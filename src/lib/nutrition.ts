@@ -1,0 +1,84 @@
+import type { Food } from "../data/foodTypes";
+import { NUTRIENTS, NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
+
+/** Scale a food's per-100g nutrients to an arbitrary gram amount.
+ *  Unknown nutrients stay null; known values scale linearly.
+ *  Non-finite or non-positive grams yield all-unknown (never a partial guess). */
+export function scaleFood(food: Food, grams: number): Record<NutrientId, number | null> {
+  const out = {} as Record<NutrientId, number | null>;
+  const valid = Number.isFinite(grams) && grams > 0;
+  for (const n of NUTRIENTS) {
+    const v = food.per100g[n.id];
+    out[n.id] = valid && typeof v === "number" ? round(v * (grams / 100), 2) : null;
+  }
+  return out;
+}
+
+export function round(v: number, dp: number): number {
+  const f = Math.pow(10, dp);
+  return Math.round(v * f) / f;
+}
+
+export interface NutrientTotal {
+  id: NutrientId;
+  label: string;
+  unit: Unit;
+  /** Sum of known contributions, or null when nothing is known. */
+  sum: number | null;
+  /** true when every logged entry contributed a known value for this nutrient. */
+  complete: boolean;
+}
+
+export interface DayTotals {
+  entries: DiaryEntryLike[];
+  kcal: number | null;
+  totals: Record<NutrientId, NutrientTotal>;
+}
+
+export interface DiaryEntryLike {
+  foodId: string;
+  grams: number;
+  meal: MealSlot;
+}
+
+export type MealSlot = "breakfast" | "lunch" | "dinner" | "snacks";
+
+export const MEALS: { id: MealSlot; label: string }[] = [
+  { id: "breakfast", label: "Breakfast" },
+  { id: "lunch", label: "Lunch" },
+  { id: "dinner", label: "Dinner" },
+  { id: "snacks", label: "Snacks" },
+];
+
+/** Totals across a set of entries. Totals may be partial sums when some
+ *  entries report unknown values for a nutrient; `complete` says whether the
+ *  sum covers every entry (so callers can show "partial data" honestly). */
+export function computeTotals(
+  entries: DiaryEntryLike[],
+  getFood: (id: string) => Food | undefined,
+): DayTotals {
+  const scaled = entries
+    .map((e) => {
+      const food = getFood(e.foodId);
+      return food ? scaleFood(food, e.grams) : null;
+    })
+    .filter((s): s is Record<NutrientId, number | null> => s !== null);
+
+  const totals = {} as Record<NutrientId, NutrientTotal>;
+  for (const n of NUTRIENTS) {
+    const known = scaled.map((s) => s[n.id]).filter((v): v is number => v !== null);
+    // unknown food lookups also break completeness
+    const complete = scaled.length === entries.length && known.length === scaled.length;
+    const sum = known.length > 0 ? round(known.reduce((a, b) => a + b, 0), 2) : null;
+    totals[n.id] = { id: n.id, label: n.label, unit: n.unit, sum, complete };
+  }
+  return { entries, kcal: totals.energy.sum, totals };
+}
+
+/** Percent of the general FDA Daily Value. Returns null when there is no DV
+ *  or the sum is unknown. Never used as a personalized target. */
+export function percentOfDailyValue(total: NutrientTotal): number | null {
+  const dv = NUTRIENT_MAP[total.id].dailyValue;
+  if (dv == null || total.sum == null) return null;
+  return round((total.sum / dv) * 100, 1);
+}

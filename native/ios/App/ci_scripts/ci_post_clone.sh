@@ -1,0 +1,99 @@
+#!/bin/sh
+# Bloom iOS — Xcode Cloud post-clone build script.
+# Location: native/ios/App/ci_scripts/ci_post_clone.sh (sibling of App.xcodeproj).
+# Runs with ci_scripts/ as the working directory. Must not depend on CWD.
+set -eu
+
+# --- 0. Locate repository root ---
+if [ -n "${CI_PRIMARY_REPOSITORY_PATH:-}" ]; then
+  REPO_ROOT="$CI_PRIMARY_REPOSITORY_PATH"
+else
+  SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+  REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
+fi
+cd "$REPO_ROOT"
+echo "[ci_post_clone] repo root: $REPO_ROOT"
+
+# --- 1. Node >= 22 via portable official distribution (no global install, no sudo) ---
+# Pin a concrete supported major. The portable tarball is downloaded to a disposable
+# directory, verified against its official SHA-256, and unpacked locally. The same
+# bootstrap is used for CI and local clean-equivalent proof.
+NODE_VERSION="22.14.0"
+NODE_ARCH="darwin-arm64"
+NODE_TARBALL="node-v${NODE_VERSION}-${NODE_ARCH}.tar.gz"
+NODE_URL="https://nodejs.org/dist/v${NODE_VERSION}/${NODE_TARBALL}"
+NODE_SHA_URL="https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"
+NODE_DIR="${REPO_ROOT}/.ci-node-${NODE_VERSION}"
+
+if [ ! -x "${NODE_DIR}/bin/node" ]; then
+  echo "[ci_post_clone] downloading Node ${NODE_VERSION} (${NODE_ARCH})..."
+  TMPDIR_NODE="$(mktemp -d)"
+  cd "$TMPDIR_NODE"
+  curl -fsSL "$NODE_URL" -o "$NODE_TARBALL"
+  curl -fsSL "$NODE_SHA_URL" -o SHASUMS256.txt
+  EXPECTED_SHA="$(grep "  ${NODE_TARBALL}\$" SHASUMS256.txt | cut -d' ' -f1)"
+  ACTUAL_SHA="$(shasum -a 256 "$NODE_TARBALL" | cut -d' ' -f1)"
+  if [ -z "$EXPECTED_SHA" ]; then
+    echo "[ci_post_clone] FATAL: could not find SHA-256 for ${NODE_TARBALL} in official SHASUMS256.txt" >&2
+    rm -rf "$TMPDIR_NODE"
+    exit 1
+  fi
+  if [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+    echo "[ci_post_clone] FATAL: Node tarball SHA-256 mismatch" >&2
+    echo "  expected: $EXPECTED_SHA" >&2
+    echo "  actual:   $ACTUAL_SHA" >&2
+    rm -rf "$TMPDIR_NODE"
+    exit 1
+  fi
+  echo "[ci_post_clone] Node tarball SHA-256 verified: $ACTUAL_SHA"
+  mkdir -p "$NODE_DIR"
+  tar -xzf "$NODE_TARBALL" -C "$NODE_DIR" --strip-components=1
+  rm -rf "$TMPDIR_NODE"
+  cd "$REPO_ROOT"
+fi
+
+export PATH="${NODE_DIR}/bin:${PATH}"
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+if [ "$NODE_MAJOR" -lt 22 ]; then
+  echo "[ci_post_clone] FATAL: node major $NODE_MAJOR < 22" >&2
+  exit 1
+fi
+echo "[ci_post_clone] node $(node --version) (pinned ${NODE_VERSION}, verified SHA-256)"
+
+# --- 2. Root web app dependencies ---
+cd "$REPO_ROOT"
+npm ci
+
+# --- 3. Native dependencies ---
+cd "$REPO_ROOT/native"
+npm ci
+
+# --- 4. Build web bundle ---
+npm run bundle:build
+
+# --- 5. Verify web bundle (fail-closed) ---
+npm run bundle:verify
+
+# --- 6. Capacitor sync into iOS project ---
+npx cap sync ios
+
+# --- 7. Fail-closed: embedded index + every manifest-listed asset hash ---
+EMBEDDED_DIR="$REPO_ROOT/native/ios/App/App/public"
+MANIFEST="$REPO_ROOT/native/artifacts/bundle-manifest.json"
+HELPER="$REPO_ROOT/native/ios/App/ci_scripts/verify-embedded-assets.mjs"
+
+if [ ! -f "$EMBEDDED_DIR/index.html" ]; then
+  echo "[ci_post_clone] FATAL: embedded index.html missing after cap sync" >&2
+  exit 1
+fi
+if [ ! -s "$EMBEDDED_DIR/index.html" ]; then
+  echo "[ci_post_clone] FATAL: embedded index.html is empty" >&2
+  exit 1
+fi
+
+node "$HELPER" "$MANIFEST" "$EMBEDDED_DIR"
+echo "[ci_post_clone] embedded asset verification passed"
+
+# --- Cleanup: remove portable node after successful run (keep source clean) ---
+# Note: kept for CI; in local proof the disposable copy is deleted entirely.
+echo "[ci_post_clone] done"
