@@ -1,0 +1,217 @@
+/* ==================================================================
+   Mike · Tracking streaks (docs/design/mike-motion/README.md)
+   The two live counters on the Diary home (Figma 87:1680, 87:1830,
+   87:2085), the zero states (89:2522, 87:1912) and the "How streaks
+   work" sheet (89:2542, 89:2552).
+
+   Scoped to the .mike-streaks* classes and imported by
+   src/components/TrackingStreaks.tsx, so it lands after global.css
+   without editing the shared stylesheet.
+
+   Materials (sampled from the board export):
+     card fill  --mike-quiet   #E3EFEE / #173B68
+     value      --mike-text    #01214E / #F2F8FE
+     label      --mike-text-2  #40566B / #BAD1EA
+     help link  --mike-focus   #155CA9 / #80F9D6
+   ================================================================== */
+
+.mike-streaks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* ---------- the two-column card ---------- */
+
+.mike-streaks-card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  background: var(--mike-quiet);
+  border-radius: var(--radius-16);
+}
+
+.mike-streak {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mike-streak-label {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+.mike-streak-value {
+  margin: 0;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+  transform-origin: left center;
+}
+
+/* The rule between the two columns. It is drawn, not typed: a pseudo
+   element keeps the definition list's content model intact. */
+.mike-streak + .mike-streak::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--space-4) / -2);
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  background: var(--mike-text-2);
+  opacity: 0.45;
+}
+
+/* ---------- the changed-counter pulse ---------- */
+
+/* 340 ms, transform + opacity only, exactly like the Figma counter pulse.
+   The value itself never changes: the number is already final. */
+@keyframes mike-streak-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  35% {
+    transform: scale(1.14);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.mike-streak-pulse {
+  animation: mike-streak-pulse 340ms ease-out;
+}
+
+/* Reduced motion: the counter still updates instantly, it simply does not
+   move. */
+@media (prefers-reduced-motion: reduce) {
+  .mike-streak-pulse {
+    animation: none;
+  }
+}
+
+/* ---------- "How streaks work" ---------- */
+
+.mike-streaks-help-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mike-focus);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mike-streaks-help-link:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-8);
+}
+
+/* ---------- the help sheet ---------- */
+
+/* A full-screen sheet on the phone, exactly like the Figma frames: the
+   canvas, the title, the two rules and one "Got it" action at the bottom. */
+.mike-streaks-help-layer {
+  position: fixed;
+  inset: var(--vv-pan, 0px) 0 auto;
+  height: var(--vv-visible, 100dvh);
+  z-index: 70;
+  background: var(--mike-canvas);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--space-6)) var(--space-5)
+    calc(env(safe-area-inset-bottom, 0px) + var(--space-8));
+}
+
+.mike-streaks-help {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 350px;
+  min-height: 100%;
+  margin: 0 auto;
+  outline: none;
+}
+
+.mike-streaks-help-title {
+  margin: 0 0 var(--space-4);
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.mike-streaks-help-heading {
+  margin: var(--space-4) 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.mike-streaks-help-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--mike-text-2);
+}
+
+.mike-streaks-help-note {
+  margin: var(--space-4) 0 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--mike-text);
+}
+
+.mike-streaks-help-done {
+  margin-top: auto;
+}
+
+/* Desktop: the sheet becomes a centred card over a scrim, so the rail and
+   the rest of the page stay visible. */
+@media (min-width: 1024px) {
+  .mike-streaks-help-layer {
+    inset: 0;
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(1, 33, 78, 0.45);
+    padding: var(--space-6);
+  }
+
+  .mike-streaks-help {
+    min-height: 0;
+    max-width: 420px;
+    padding: var(--space-6);
+    border-radius: var(--radius-16);
+    background: var(--mike-canvas);
+  }
+
+  .mike-streaks-help-done {
+    margin-top: var(--space-4);
+  }
+}

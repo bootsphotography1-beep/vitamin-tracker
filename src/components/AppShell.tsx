@@ -6,6 +6,37 @@ import { DiaryActions, QuickLogActions } from "./StickyActions";
 
 const v4 = (name: string) => `/design-assets/v4/${name}`;
 
+/* ---------- tab scroll memory ----------
+ *
+ * Each tab keeps its own scroll position across tab switches. The position
+ * is read BEFORE the view changes (the dock's own tap handler) and written
+ * back when the new view is mounted, so a long diary is not thrown away
+ * by a glance at the nutrients. */
+
+const scrollMemory = new Map<string, number>();
+
+function activeScroller(): HTMLElement | null {
+  const phone = document.querySelector(".scroll-viewport");
+  if (phone) return phone as HTMLElement;
+  const desktop = document.querySelector(".desktop-main-inner");
+  return desktop ? (desktop as HTMLElement) : null;
+}
+
+/** Remember where a view was scrolled to, before it is left. */
+export function rememberTabScroll(key: string): void {
+  const scroller = activeScroller();
+  if (scroller) scrollMemory.set(key, scroller.scrollTop);
+}
+
+/** Put a view back where the person left it. Unknown views start at the
+ *  top. */
+export function restoreTabScroll(key: string): void {
+  const scroller = activeScroller();
+  if (!scroller) return;
+  const saved = scrollMemory.get(key);
+  scroller.scrollTop = saved ?? 0;
+}
+
 /** v4 header: a centred lowercase wordmark on the page canvas. Nothing else
  *  — no leaf, no preview badge, no filled panel, no divider. */
 export function AppHeader() {
@@ -13,6 +44,17 @@ export function AppHeader() {
     <header className="app-header">
       <p className="app-title">Mike</p>
     </header>
+  );
+}
+
+/** The one accessible panel at a time. It is focusable (so a screen
+ *  reader can be sent there) and it enters with a 200ms ease-out fade and
+ *  a 6px lift. Reduce Motion switches immediately. */
+export function TabPanel({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="tab-panel" role="group" aria-label={label} tabIndex={-1}>
+      {children}
+    </div>
   );
 }
 
@@ -53,12 +95,19 @@ function NavTab({
   active: boolean;
   dispatch: ReturnType<typeof useAppState>["dispatch"];
 }) {
+  const { state } = useAppState();
   return (
     <button
       type="button"
       className={`nav-item${active ? " nav-item-active" : ""}`}
       aria-current={active ? "page" : undefined}
-      onClick={() => item.view && dispatch({ type: "navigate", view: item.view })}
+      onClick={() => {
+        if (!item.view) return;
+        // The dock never moves: only the selected state and the content
+        // change. The scroll position of the view we leave is kept.
+        rememberTabScroll(state.view);
+        dispatch({ type: "navigate", view: item.view });
+      }}
     >
       <span className={`nav-icon ${item.iconClass}`} aria-hidden="true" />
       <span className="nav-label">{item.label}</span>
@@ -94,7 +143,7 @@ function NavAdd({
  *  instance (and therefore its own duplicate-commit gate). */
 export function BottomActionLayer() {
   const { state } = useAppState();
-  if (state.search.open || state.portion != null || state.customOpen) return null;
+  if (state.search.open || state.portion != null || state.customOpen || (state.quickLog.open && state.quickLog.reviewingMeal)) return null;
   if (state.quickLog.open) {
     return (
       <div className="sticky-actions">

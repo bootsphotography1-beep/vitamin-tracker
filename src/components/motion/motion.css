@@ -1,0 +1,490 @@
+/* ==================================================================
+   Mike · motion (docs/design/mike-motion/README.md)
+
+   The walk, the save bounce, the paper flecks and the save
+   confirmation. Every duration and offset comes from the verified
+   Figma export (docs/design/mike-motion/figma-motion.json):
+
+     walk travel and bob   87:1693 / 87:1899   286 px left of rest,
+                                                settled at 1.36 s
+     alternate legs/lean   87:1694–96           ~150 ms per contact,
+                                                body settled at 1.46 s
+     save bounce           87:1800 / 87:2055   apex 140 ms, settled 580 ms
+     paper flecks          87:1801–06          stagger from 30 ms, last
+                                                one gone by 750 ms
+     save confirmation     87:1991, 87:2016    320 ms entrance
+                                                (340 ms counter pulse)
+
+   The export describes the source timelines as LOOPS. The app runs ONE
+   iteration per eligible event: nothing here repeats, and there is no
+   audio, no particle system and no external dependency.
+
+   The stage and the character scale together: every size below is a
+   share of the stage, never a fixed pixel.
+   ================================================================== */
+
+:root {
+  /* The stage materials (sampled from the Figma board). They are the
+     same in light and dark: the mint panel is the mascot's home. */
+  --mike-motion-stage: #daf4f0;
+  --mike-motion-halo: #ecfaef;
+  --mike-motion-shadow: #cfe3dd;
+
+  /* The paper flecks. */
+  --mike-fleck-mint: #3ee9c2;
+  --mike-fleck-lime: #b2f466;
+  --mike-fleck-coral: #fd836e;
+}
+
+/* ---------- the stage ---------- */
+
+.mike-stage {
+  position: relative;
+  width: 100%;
+  max-width: 350px;
+  margin: 0 auto;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--mike-motion-stage);
+  isolation: isolate;
+}
+
+/* 350 × 276 with a 214 px-wide mascot at rest; the mascot's box is
+   78% of the stage, so the visible artwork is 214 px at 390 px wide. */
+.mike-stage--welcome {
+  aspect-ratio: 350 / 276;
+  --mike-mascot-w: 78%;
+}
+
+/* 350 × 250 with a 162 px-wide mascot. */
+.mike-stage--success {
+  aspect-ratio: 350 / 250;
+  --mike-mascot-w: 59.14%;
+}
+
+.mike-stage-halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 77.5%;
+  height: 79.4%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--mike-motion-halo);
+}
+
+.mike-stage-figure {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--mike-mascot-w);
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+}
+
+.mike-stage-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The stage inside the onboarding flow keeps the same rhythm as the rest of
+ * the screen: the panel is as wide as the content column. */
+.fm-welcome-stage,
+.fm-result-stage {
+  display: block;
+  width: 100%;
+}
+
+/* ---------- the walk (87:1693–87:1696) ----------
+ *
+ * The percentages are the Figma keyframes expressed against the 500-unit
+ * art board. The travel is 286 design px = 523.8 art units = 104.76% of
+ * the board, and the bob is 5 design px = 1.83%. Because both are shares
+ * of the artwork, the character and the stage scale together.
+ *
+ * The exported timeline is 2 s long; the walk itself is finished at
+ * 1.46 s and the tail holds the rest pose. */
+
+@keyframes mike-walk-x {
+  0% {
+    transform: translateX(-104.76%);
+    animation-timing-function: linear;
+  }
+  6% {
+    transform: translateX(-91.21%);
+    animation-timing-function: linear;
+  }
+  21% {
+    transform: translateX(-63.37%);
+    animation-timing-function: linear;
+  }
+  36% {
+    transform: translateX(-37%);
+    animation-timing-function: linear;
+  }
+  51% {
+    transform: translateX(-12.45%);
+    animation-timing-function: cubic-bezier(0.215, 0.61, 0.355, 1);
+  }
+  62% {
+    transform: translateX(1.47%);
+    animation-timing-function: cubic-bezier(0.215, 0.61, 0.355, 1);
+  }
+  68% {
+    transform: translateX(0);
+    animation-timing-function: linear;
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes mike-walk-y {
+  0% {
+    transform: translateY(0);
+    animation-timing-function: ease-in-out;
+  }
+  7.5% {
+    transform: translateY(-1.83%);
+    animation-timing-function: ease-in-out;
+  }
+  15% {
+    transform: translateY(0);
+    animation-timing-function: ease-in-out;
+  }
+  22.5% {
+    transform: translateY(-1.83%);
+    animation-timing-function: ease-in-out;
+  }
+  30% {
+    transform: translateY(0);
+    animation-timing-function: ease-in-out;
+  }
+  37.5% {
+    transform: translateY(-1.83%);
+    animation-timing-function: ease-in-out;
+  }
+  45% {
+    transform: translateY(0);
+    animation-timing-function: ease-in-out;
+  }
+  52.5% {
+    transform: translateY(-1.47%);
+    animation-timing-function: ease-in-out;
+  }
+  59.5% {
+    transform: translateY(0);
+    animation-timing-function: ease-in-out;
+  }
+  65% {
+    transform: translateY(-1.83%);
+    animation-timing-function: linear;
+  }
+  70% {
+    transform: translateY(0);
+    animation-timing-function: linear;
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* The legs swing on their hips: about 150 ms per alternating contact. */
+@keyframes mike-walk-leg-left {
+  0% {
+    transform: translateX(5.5px) rotate(12deg);
+    animation-timing-function: ease-in-out;
+  }
+  7.5% {
+    transform: translateX(-5.5px) rotate(-14deg);
+    animation-timing-function: ease-in-out;
+  }
+  15% {
+    transform: translateX(5.5px) rotate(12deg);
+    animation-timing-function: ease-in-out;
+  }
+  22.5% {
+    transform: translateX(-5.5px) rotate(-14deg);
+    animation-timing-function: ease-in-out;
+  }
+  30% {
+    transform: translateX(5.5px) rotate(12deg);
+    animation-timing-function: ease-in-out;
+  }
+  37.5% {
+    transform: translateX(-5.5px) rotate(-14deg);
+    animation-timing-function: ease-in-out;
+  }
+  45% {
+    transform: translateX(5.5px) rotate(12deg);
+    animation-timing-function: ease-in-out;
+  }
+  52.5% {
+    transform: translateX(-3.66px) rotate(-10deg);
+    animation-timing-function: linear;
+  }
+  61% {
+    transform: translateX(0) rotate(0);
+    animation-timing-function: linear;
+  }
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+}
+
+@keyframes mike-walk-leg-right {
+  0% {
+    transform: translateX(-5.5px) rotate(-12deg);
+    animation-timing-function: ease-in-out;
+  }
+  7.5% {
+    transform: translateX(5.5px) rotate(14deg);
+    animation-timing-function: ease-in-out;
+  }
+  15% {
+    transform: translateX(-5.5px) rotate(-12deg);
+    animation-timing-function: ease-in-out;
+  }
+  22.5% {
+    transform: translateX(5.5px) rotate(14deg);
+    animation-timing-function: ease-in-out;
+  }
+  30% {
+    transform: translateX(-5.5px) rotate(-12deg);
+    animation-timing-function: ease-in-out;
+  }
+  37.5% {
+    transform: translateX(5.5px) rotate(14deg);
+    animation-timing-function: ease-in-out;
+  }
+  45% {
+    transform: translateX(-5.5px) rotate(-12deg);
+    animation-timing-function: ease-in-out;
+  }
+  52.5% {
+    transform: translateX(3.66px) rotate(10deg);
+    animation-timing-function: linear;
+  }
+  61% {
+    transform: translateX(0) rotate(0);
+    animation-timing-function: linear;
+  }
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+}
+
+/* The head and body lean with the walk and settle upright at 1.46 s. */
+@keyframes mike-walk-lean {
+  0% {
+    transform: rotate(3deg);
+    animation-timing-function: ease-in-out;
+  }
+  15% {
+    transform: rotate(-3deg);
+    animation-timing-function: ease-in-out;
+  }
+  30% {
+    transform: rotate(3deg);
+    animation-timing-function: ease-in-out;
+  }
+  45% {
+    transform: rotate(-3deg);
+    animation-timing-function: ease-in-out;
+  }
+  62% {
+    transform: rotate(0);
+    animation-timing-function: ease-in-out;
+  }
+  65% {
+    transform: rotate(-3deg);
+    animation-timing-function: ease-in-out;
+  }
+  73% {
+    transform: rotate(0);
+    animation-timing-function: linear;
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+
+.mike-mascot--walk .mike-travel {
+  animation: mike-walk-x 2000ms linear both;
+}
+
+.mike-mascot--walk .mike-bob {
+  animation: mike-walk-y 2000ms linear both;
+}
+
+.mike-mascot--walk .mike-leg-left {
+  animation: mike-walk-leg-left 2000ms linear both;
+}
+
+.mike-mascot--walk .mike-leg-right {
+  animation: mike-walk-leg-right 2000ms linear both;
+}
+
+.mike-mascot--walk .mike-lean {
+  animation: mike-walk-lean 2000ms linear both;
+}
+
+/* ---------- the save bounce (87:1800) ----------
+ *
+ * The first apex is at 140 ms and Mike is settled by 580 ms. The scale is
+ * about the body pivot; the travel is 6 design px = 2.2% of the board. */
+
+@keyframes mike-save-bounce {
+  0% {
+    transform: translateY(2.2%) scaleY(0.91);
+    animation-timing-function: cubic-bezier(0.215, 0.61, 0.355, 1);
+  }
+  7% {
+    transform: translateY(-4.03%) scaleY(1.06);
+    animation-timing-function: ease-in-out;
+  }
+  16% {
+    transform: translateY(0) scaleY(0.97);
+    animation-timing-function: ease-out;
+  }
+  23% {
+    transform: translateY(-1.1%) scaleY(1);
+    animation-timing-function: ease-out;
+  }
+  29% {
+    transform: translateY(0) scaleY(1);
+    animation-timing-function: linear;
+  }
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+.mike-mascot--celebrate .mike-bounce {
+  animation: mike-save-bounce 2000ms linear both;
+}
+
+/* ---------- the paper flecks (87:1801–87:1806) ----------
+ *
+ * A discrete stagger: the first fleck starts at 30 ms, 18 ms apart, and the
+ * last one is gone by 750 ms. */
+
+@keyframes mike-fleck {
+  0% {
+    opacity: 0;
+    transform: translate(20px, 14px) rotate(calc(var(--mike-fleck-rotate) + 25deg));
+  }
+  4.861% {
+    opacity: 1;
+  }
+  38.889% {
+    opacity: 0.85;
+    transform: translate(0, -10px) rotate(calc(var(--mike-fleck-rotate) + 25deg));
+  }
+  87.5% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-18px, 20px) rotate(calc(var(--mike-fleck-rotate) - 38deg));
+  }
+}
+
+.mike-flecks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mike-fleck {
+  position: absolute;
+  display: block;
+  border-radius: 2px;
+  opacity: 0;
+  transform-origin: 50% 50%;
+  animation: mike-fleck 720ms ease-out both;
+}
+
+.mike-fleck--mint {
+  background: var(--mike-fleck-mint);
+}
+
+.mike-fleck--lime {
+  background: var(--mike-fleck-lime);
+}
+
+.mike-fleck--coral {
+  background: var(--mike-fleck-coral);
+}
+
+/* ---------- the save confirmation (87:2016) ----------
+ *
+ * The compact "Added to Lunch" confirmation near Undo enters over 320 ms.
+ * The counter pulse that goes with it belongs to the streak surface. */
+
+@keyframes mike-confirm-in {
+  0% {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  56.25% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+  68.75% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.undo-row.mike-confirm {
+  animation: mike-confirm-in 320ms ease-out both;
+}
+
+/* ---------- the onboarding step transition ----------
+ *
+ * Entering content fades in over 200 ms with a 6 px rise. The background,
+ * the dock and the scroll geometry never move. */
+
+@keyframes mike-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fm-step-host {
+  animation: mike-step-in 200ms ease-out both;
+}
+
+/* ---------- reduced motion ----------
+ *
+ * Mike keeps his fixed pose, the copy, Undo and the final counters appear
+ * at once: no travel, no bob, no bounce, no flecks, no count-up and no
+ * pulse. Nothing waits and nothing loops. */
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-mascot .mike-travel,
+  .mike-mascot .mike-bob,
+  .mike-mascot .mike-bounce,
+  .mike-mascot .mike-lean,
+  .mike-mascot .mike-leg,
+  .mike-fleck,
+  .undo-row.mike-confirm,
+  .fm-step-host {
+    animation: none !important;
+  }
+
+  .mike-fleck {
+    opacity: 0 !important;
+  }
+}

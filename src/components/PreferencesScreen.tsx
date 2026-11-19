@@ -5,6 +5,14 @@ import type { MealSlot } from "../lib/nutrition";
 import { FOODS } from "../data/foods";
 import { Button } from "./ui/Button";
 import { ReminderEntryCard } from "./ReminderEntryCard";
+import { ReferenceSettings } from "./reference/ReferenceSettings";
+import { useNutritionProfile } from "./reference/useNutritionProfile";
+import { activeTableLabel } from "./reference/referenceState";
+import { useFirstMeal } from "../state/useFirstMeal";
+import { isAppleHealthEnabled } from "../lib/appleHealth";
+import { ACTIVITY_OPTIONS } from "../lib/nutritionTargets";
+import { NutritionProfileEditor } from "./nutrition-setup/NutritionProfileEditor";
+import { AppleHealthPanel } from "./nutrition-setup/AppleHealthPanel";
 
 type DietOption = { id: DietPattern; label: string };
 
@@ -27,6 +35,12 @@ const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
  *  demo/sample-diary opt-in. Saving is explicit; changes stay local. */
 export function PreferencesScreen() {
   const { state, dispatch } = useAppState();
+  const firstMeal = useFirstMeal();
+  const { profile, update } = useNutritionProfile();
+  const [showReference, setShowReference] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [showHealth, setShowHealth] = useState(false);
+  const [healthEnabled, setHealthEnabled] = useState(() => isAppleHealthEnabled());
   const [diet, setDiet] = useState<DietPattern>(state.preferences.diet);
   const [exclusions, setExclusions] = useState<ExclusionTag[]>(state.preferences.exclusions);
 
@@ -43,6 +57,31 @@ export function PreferencesScreen() {
     dispatch({ type: "loadDemo", entries: sampleDiary() });
     dispatch({ type: "toast", toast: { kind: "info", message: "Sample diary loaded" } });
   };
+
+  if (showReference) {
+    return (
+      <ReferenceSettings
+        profile={profile}
+        onSave={update}
+        onClose={() => setShowReference(false)}
+      />
+    );
+  }
+
+  if (showProfile) {
+    return (
+      <NutritionProfileEditor
+        onClose={() => setShowProfile(false)}
+        onSaved={() =>
+          dispatch({ type: "toast", toast: { kind: "success", message: "Nutrition profile saved" } })
+        }
+      />
+    );
+  }
+
+  if (showHealth) {
+    return <AppleHealthPanel variant="settings" onBack={() => setShowHealth(false)} onEnabledChange={setHealthEnabled} />;
+  }
 
   return (
     <>
@@ -97,6 +136,67 @@ export function PreferencesScreen() {
         </div>
       </section>
 
+      <section className="card pref-card" aria-label="Nutrient references">
+        <p className="pref-title">Nutrient references</p>
+        <p className="pref-sub">
+          {activeTableLabel(profile)} · optional, and stored on this device only.
+        </p>
+        <button
+          type="button"
+          className="mike-button mike-button-full mike-button-quiet"
+          data-testid="open-reference-settings"
+          onClick={() => setShowReference(true)}
+        >
+          Edit references
+        </button>
+      </section>
+
+      <section className="card pref-card" aria-label="Nutrition profile">
+        <p className="pref-title">Nutrition profile</p>
+        <p className="pref-sub">
+          {profileSummary(profile)} · optional, and stored on this device only.
+        </p>
+        <button
+          type="button"
+          className="mike-button mike-button-full mike-button-quiet"
+          data-testid="open-nutrition-profile"
+          onClick={() => setShowProfile(true)}
+        >
+          Edit nutrition profile
+        </button>
+      </section>
+
+      <section className="card pref-card" aria-label="Apple Health">
+        <p className="pref-title">Apple Health</p>
+        <p className="pref-sub">
+          {healthEnabled
+            ? "Connected · active calories only"
+            : "Not connected"}{" "}
+          · optional, and read on this device only.
+        </p>
+        <button
+          type="button"
+          className="mike-button mike-button-full mike-button-quiet"
+          data-testid="open-apple-health"
+          onClick={() => setShowHealth(true)}
+        >
+          Open Apple Health
+        </button>
+      </section>
+
+      <section className="card pref-card" aria-label="First-meal walkthrough">
+        <p className="pref-title">First-meal walkthrough</p>
+        <p className="pref-sub">Open the walkthrough. Your diary and any draft are kept.</p>
+        <button
+          type="button"
+          className="mike-button mike-button-full mike-button-quiet"
+          data-testid="open-first-meal-walkthrough"
+          onClick={() => firstMeal.replay()}
+        >
+          Open walkthrough
+        </button>
+      </section>
+
       <section className="card info-card info-card-soft" aria-label="Reference and privacy">
         <p className="strong">General FDA Daily Values</p>
         <p className="card-body">
@@ -138,6 +238,17 @@ export function PreferencesScreen() {
       </section>
     </>
   );
+}
+
+/** A short, honest summary of the optional nutrition profile. */
+function profileSummary(profile: import("../lib/nutrientReference").NutritionProfile): string {
+  const parts: string[] = [];
+  if (profile.age != null) parts.push(`Age ${profile.age}`);
+  if (profile.heightCm != null) parts.push(`${profile.heightCm} cm`);
+  if (profile.weightKg != null) parts.push(`${profile.weightKg} kg`);
+  const activity = ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label;
+  if (activity) parts.push(activity);
+  return parts.length ? parts.join(" · ") : "No details yet";
 }
 
 /** Explicitly opted-in sample entries for today, built from the real

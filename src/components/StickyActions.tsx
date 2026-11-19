@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAppState } from "../state/AppStateContext";
+import { labelMeal, useAppState } from "../state/AppStateContext";
+import { useFirstMeal } from "../state/useFirstMeal";
 import { useFoodResolver } from "../lib/foods";
 import { useMealContext } from "../lib/useMealContext";
 import {
@@ -16,16 +17,39 @@ function newEntryId(index: number): string {
 
 /** The undo affordance that follows a successful add. It sits directly above
  *  the thumb button and stays until it is used or dismissed, so a keyboard
- *  user can reach it. Undo removes only the exact ids that add created. */
+ *  user can reach it. Undo removes only the exact ids that add created.
+ *
+ *  The row is also the compact save confirmation: it enters over 320 ms
+ *  after every new save. The key is the identity of the saved rows, so each
+ *  save replays the entrance exactly once. */
 export function UndoRow() {
   const { state, dispatch } = useAppState();
+  const firstMeal = useFirstMeal();
   const log = state.lastLog;
-  if (!log) return null;
+  const receipt = firstMeal.firstMeal?.receipt;
+  const canUndoMeal = receipt && !receipt.undone && receipt.date === state.selectedDate &&
+    state.diary.some((entry) => receipt.entryIds.includes(entry.id));
+  if (!log && !canUndoMeal) return null;
+  const identity = log ? log.ids.join("|") : receipt!.entryIds.join("|");
+  const undo = () => {
+    if (log) {
+      dispatch({ type: "undoLastLog" });
+      return;
+    }
+    const outcome = firstMeal.undo();
+    if (outcome.error) dispatch({ type: "toast", toast: { kind: "error", message: outcome.error, sticky: true } });
+  };
   return (
-    <div className="undo-row" role="status" aria-live="polite">
-      <p className="undo-text">{log.label}</p>
-      <button type="button" className="undo-action" onClick={() => dispatch({ type: "undoLastLog" })}>
-        Undo
+    <div
+      className="undo-row mike-confirm"
+      key={identity}
+      role="status"
+      aria-live="polite"
+      data-testid="undo-confirmation"
+    >
+      <p className="undo-text">{log?.label ?? `Added to ${labelMeal(receipt!.meal)}`}</p>
+      <button type="button" className="undo-action" onClick={undo}>
+        {log ? "Undo" : "Undo meal"}
       </button>
     </div>
   );
@@ -53,7 +77,7 @@ export function DiaryActions() {
 
 /** The Quick Log commit bar: the selected food/portion/meal summary sits
  *  directly above the main action, and the action names the real target. */
-export function QuickLogActions() {
+export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const { quickLog, selectedDate } = state;
@@ -105,6 +129,10 @@ export function QuickLogActions() {
       return;
     }
     if (action.disabled || busy) return;
+    if (!confirmed && quickLog.selection.kind === "meal" && selectedDate > quickLog.selection.date) {
+      dispatch({ type: "reviewQuickLogMeal", reviewing: true });
+      return;
+    }
     // One-shot gate: a rapid double activation cannot log the same food twice.
     if (!gate.current!.enter()) return;
     setBusy(true);
@@ -141,7 +169,7 @@ export function QuickLogActions() {
         <p className="sticky-action-error" role="alert">
           {action.error}
         </p>
-      ) : resolved.summary ? (
+      ) : confirmed ? null : resolved.summary ? (
         <p className="sticky-action-summary" data-testid="quick-log-summary">
           {resolved.summary}
         </p>
@@ -150,13 +178,13 @@ export function QuickLogActions() {
       )}
       <button
         type="button"
-        className="sticky-action-main"
-        data-testid="quick-log-commit"
+        className={confirmed ? "mike-button mike-button-full" : "sticky-action-main"}
+        data-testid={confirmed ? "ql-later-day-log" : "quick-log-commit"}
         disabled={action.disabled || busy}
         aria-busy={busy ? "true" : undefined}
         onClick={commit}
       >
-        {action.label}
+        {confirmed ? action.label.replace(/^Log meal /, "Log ") : action.label}
       </button>
     </>
   );

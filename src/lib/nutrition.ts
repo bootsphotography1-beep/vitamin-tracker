@@ -78,7 +78,7 @@ export function computeTotals(
 /** Percent of the general FDA Daily Value. Returns null when there is no DV
  *  or the sum is unknown. Never used as a personalized target. */
 export function percentOfDailyValue(total: NutrientTotal): number | null {
-  const dv = NUTRIENT_MAP[total.id].dailyValue;
-  if (dv == null || total.sum == null) return null;
-  return round((total.sum / dv) * 100, 1);
+  const { dailyValue, referenceFormNote } = NUTRIENT_MAP[total.id];
+  if (dailyValue == null || total.sum == null || referenceFormNote) return null;
+  return round((total.sum / dailyValue) * 100, 1);
 }

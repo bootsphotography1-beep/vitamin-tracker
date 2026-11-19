@@ -7,6 +7,8 @@ import { NUTRIENT_MAP } from "../data/nutrients";
 import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
 import type { DiaryEntry } from "../lib/storage";
+import type { DraftRowSnapshot, ServingBasis } from "../lib/firstMeal";
+import type { Food } from "../data/foodTypes";
 
 const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
   { id: "breakfast", label: "Breakfast" },
@@ -18,23 +20,43 @@ const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
 /** Nutrients shown in the live "FOR YOUR PORTION" panel (design order). */
 const PANEL_ORDER = ["energy", "protein", "fiber", "calcium", "iron", "magnesium"] as const;
 
-/** Portion editor (design: 04 · Food / portion editor). Portions scale
+/** The draft destination of the portion editor.
+ *
+ *  The same portion surface — grams or servings, the same live nutrient
+ *  panel — but the confirmed amount goes into the first-meal DRAFT instead
+ *  of the diary. */
+export interface PortionDraftProps {
+  food: Food;
+  meal: MealSlot;
+  /** Preserve the confirmed amount and basis when editing a draft food. */
+  portion?: { amount: number; basis: ServingBasis };
+  onDone: (row: { amount: number; basis: ServingBasis; food: DraftRowSnapshot }) => void;
+  onCancel: () => void;
+}
+
+/** Portion editor (design: Food / portion editor). Portions scale
  *  nutrient amounts; unknown values stay unknown while scaling. */
-export function PortionScreen() {
+export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   const { state, dispatch } = useAppState();
-  const target = state.portion;
+  const target = draft ? { foodId: draft.food.id, meal: draft.meal } : state.portion;
   const getFood = useFoodResolver(state.customFoods);
-  const food = target ? getFood(target.foodId) : undefined;
+  const food = draft ? draft.food : target ? getFood(target.foodId) : undefined;
 
   const existing = useMemo<DiaryEntry | null>(
     () => (target?.entryId ? state.diary.find((e) => e.id === target.entryId) ?? null : null),
     [target, state.diary],
   );
 
-  const [mode, setMode] = useState<"grams" | "servings">("grams");
-  const [amount, setAmount] = useState(() => String(existing?.grams ?? target?.presetGrams ?? food?.servings[0]?.grams ?? 100));
-  const [grams, setGrams] = useState(() => existing?.grams ?? target?.presetGrams ?? food?.servings[0]?.grams ?? 100);
-  const [servingLabel, setServingLabel] = useState(() => food?.servings[0]?.label ?? "");
+  const startingBasis = draft?.portion?.basis;
+  const startingGrams = existing?.grams ?? target?.presetGrams ?? food?.servings[0]?.grams ?? 100;
+  const [mode, setMode] = useState<"grams" | "servings">(startingBasis?.kind === "serving" ? "servings" : "grams");
+  const [amount, setAmount] = useState(() =>
+    String(draft?.portion?.amount ?? startingGrams),
+  );
+  const [grams, setGrams] = useState(() =>
+    draft?.portion ? draft.portion.amount * (startingBasis?.kind === "serving" ? startingBasis.grams : 1) : startingGrams,
+  );
+  const [servingLabel, setServingLabel] = useState(() => startingBasis?.kind === "serving" ? startingBasis.label : food?.servings[0]?.label ?? "");
   const [meal, setMeal] = useState<MealSlot>(target?.meal ?? "breakfast");
   const [error, setError] = useState<string | null>(null);
 
@@ -107,6 +129,24 @@ export function PortionScreen() {
       setError("Enter an amount greater than 0.");
       return;
     }
+    if (draft) {
+      // The draft destination: the confirmed portion, never a diary entry.
+      const basis: ServingBasis =
+        mode === "servings"
+          ? { kind: "serving", label: selectedServing?.label ?? servingLabel, grams: selectedServing?.grams ?? grams }
+          : { kind: "grams" };
+      draft.onDone({
+        amount: mode === "servings" ? Number(amount) : grams,
+        basis,
+        food: {
+          foodId: food.id,
+          name: food.name,
+          qualifier: food.qualifier,
+          per100g: { ...food.per100g },
+        },
+      });
+      return;
+    }
     const entry: DiaryEntry = {
       id: existing?.id ?? `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       date: state.selectedDate,
@@ -129,7 +169,7 @@ export function PortionScreen() {
     <>
       <div className="screen-head">
         <p className="heading">{food.name}</p>
-        <button type="button" className="text-link" onClick={() => dispatch({ type: "closePortion" })}>
+        <button type="button" className="text-link" onClick={() => (draft ? draft.onCancel() : dispatch({ type: "closePortion" }))}>
           Close
         </button>
       </div>
@@ -185,23 +225,25 @@ export function PortionScreen() {
         </div>
       </div>
 
-      <div className="field">
-        <label className="field-label" htmlFor="portion-meal">
-          Meal
-        </label>
-        <select
-          id="portion-meal"
-          className="field-input field-select"
-          value={meal}
-          onChange={(e) => setMeal(e.target.value as MealSlot)}
-        >
-          {MEAL_OPTIONS.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      {draft ? null : (
+        <div className="field">
+          <label className="field-label" htmlFor="portion-meal">
+            Meal
+          </label>
+          <select
+            id="portion-meal"
+            className="field-input field-select"
+            value={meal}
+            onChange={(e) => setMeal(e.target.value as MealSlot)}
+          >
+            {MEAL_OPTIONS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div className="card portion-nutrition">
         <div className="portion-row">
@@ -220,7 +262,9 @@ export function PortionScreen() {
           return (
             <div key={id} className="portion-row">
               <p className="portion-label">{n.label}</p>
-              <p className="portion-value">{v == null ? "—" : `${formatNumber(v, n.unit)} ${n.unit}`}</p>
+              <p className="portion-value">
+                {v == null ? "—" : `${formatNumber(v, n.unit)} ${n.unit}`}
+              </p>
             </div>
           );
         })}
@@ -230,15 +274,19 @@ export function PortionScreen() {
       </p>
 
       <Button className="btn-dominant" onClick={save}>
-        Add to {labelMeal(meal).toLowerCase()}
+        {draft?.portion ? "Update portion" : `Add to ${labelMeal(meal).toLowerCase()}`}
       </Button>
 
-      {existing && (
+      {existing && !draft ? (
         <Button variant="secondary" onClick={() => dispatch({ type: "removeEntry", entryId: existing.id })}>
           Remove entry
         </Button>
+      ) : null}
+      {draft ? (
+        <p className="micro-note">This food joins the meal you are building. Nothing is logged until you save it.</p>
+      ) : (
+        <p className="micro-note">Editing an entry? Save changes updates this day only.</p>
       )}
-      <p className="micro-note">Editing an entry? Save changes updates this day only.</p>
     </>
   );
 }

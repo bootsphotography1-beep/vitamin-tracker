@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { useAppState } from "../state/AppStateContext";
-import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { CustomFood } from "../lib/storage";
 import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
 
-/** Nutrients offered on the label-entry form, in a stable order
- *  (the design shows a subset; all tracked nutrients may be entered). */
-const LABEL_FIELDS: { id: NutrientId; placeholder: string }[] = [
+/** Nutrients offered on the label-entry form, in a stable order. */
+const LABEL_FIELDS: { id: keyof CustomFood["perServing"]; placeholder: string }[] = [
   { id: "energy", placeholder: "kcal" },
   { id: "protein", placeholder: "g" },
+  { id: "carbohydrates", placeholder: "g" },
+  { id: "totalFat", placeholder: "g" },
   { id: "fiber", placeholder: "g" },
   { id: "calcium", placeholder: "mg" },
   { id: "iron", placeholder: "mg" },
@@ -22,7 +23,7 @@ const LABEL_FIELDS: { id: NutrientId; placeholder: string }[] = [
 
 /** Custom food label entry (design: 05 · Custom food / label entry).
  *  Blank values are stored as null — unknown — never as zero. */
-export function CustomFoodScreen() {
+export function CustomFoodScreen({ fromFirstMeal = false }: { fromFirstMeal?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const draft = state.customDraft ?? { name: "", servingGrams: "", values: {} };
   const [errors, setErrors] = useState<{ name?: string; serving?: string }>({});
@@ -63,7 +64,7 @@ export function CustomFoodScreen() {
       perServing,
       createdAt: Date.now(),
     };
-    dispatch({ type: "saveCustomFood", food });
+    dispatch({ type: "saveCustomFood", food, fromFirstMeal });
   };
 
   return (
@@ -126,7 +127,7 @@ export function CustomFoodScreen() {
         Leave unlisted nutrients blank. Blank means unknown, rather than zero.
       </p>
       <p className="micro-note">
-        Units: kcal for energy, g for protein and fiber, mg for calcium/iron/magnesium/vitamin C, mcg for vitamin D, B12 and folate.
+        Energy uses kcal. Protein, carbs, fat, and fiber use grams. Folate uses mcg DFE.
       </p>
 
       <Button onClick={save}>Save custom food</Button>
@@ -134,6 +135,3 @@ export function CustomFoodScreen() {
     </>
   );
 }
-
-// NUTRIENTS is imported to keep the nutrient list canonical in one place.
-void NUTRIENTS;

@@ -1,6 +1,29 @@
 import UIKit
 import Capacitor
 
+/// The Capacitor bridge view controller for Mike.
+///
+/// It exists for one reason: the `MikeHealth` plugin ships inside the APP
+/// target, not inside a plugin package. An app-local plugin is therefore not
+/// in Capacitor's auto-registration list, so the bridge has to be told about
+/// it by hand. Registering it here means the plugin is registered on BOTH
+/// paths that can create the bridge — the storyboard's initial view controller
+/// and the one this scene delegate installs — so `window.Capacitor.Plugins.
+/// MikeHealth` exists either way.
+///
+/// The class is deliberately NOT renamed with `@objc(...)`: the storyboard
+/// refers to it as `customModule="App"`, which resolves the Objective-C
+/// runtime name "App.MikeBridgeViewController" — the name Swift gives this
+/// class in the app module.
+final class MikeBridgeViewController: CAPBridgeViewController {
+    /// Called by Capacitor once the bridge exists and before the web view
+    /// loads, which is exactly the moment a plugin has to be registered.
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        bridge?.registerPluginInstance(MikeHealthPlugin())
+    }
+}
+
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
@@ -8,7 +31,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = CAPBridgeViewController()
+        window?.rootViewController = MikeBridgeViewController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)

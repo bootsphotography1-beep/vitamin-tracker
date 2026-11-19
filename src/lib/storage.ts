@@ -1,5 +1,6 @@
 import type { ExclusionTag } from "../data/foodTypes";
 import type { MealSlot } from "./nutrition";
+import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
 
 export interface DiaryEntry {
   /** Unique entry id (uuid-ish). */
@@ -25,6 +26,8 @@ export interface CustomFood {
   perServing: {
     energy?: number | null;
     protein?: number | null;
+    carbohydrates?: number | null;
+    totalFat?: number | null;
     fiber?: number | null;
     calcium?: number | null;
     iron?: number | null;
@@ -64,6 +67,12 @@ export interface PersistedState {
   /** v6 addition. Optional on the way in so every earlier bloom:v1 payload
    *  (old diaries, custom foods, preferences) still loads unchanged. */
   savedPortions: SavedPortion[];
+  /** M1 addition · first-run onboarding meal. Optional on the way in for
+   *  the same reason: payloads written before onboarding load unchanged.
+   *  Kept INSIDE bloom:v1 so a commit can write diary entries, the
+   *  completed-save marker and onboarding progress in one durable write.
+   *  undefined = never started (old shape preserved). */
+  firstMeal?: FirstMealState | null;
 }
 
 export const STORAGE_KEY = "bloom:v1";
@@ -119,7 +128,29 @@ function sanitize(s: PersistedState): PersistedState {
       Number.isFinite(p.grams) &&
       p.grams > 0,
   );
-  return { version: 1, diary, customFoods, preferences, demo: Boolean(s.demo), savedPortions };
+  // M1 onboarding state degrades on its own: a broken part is dropped, a
+  // wholly unusable value reads as "never started", and the diary — the
+  // user's real data — is never put at risk by it.
+  const firstMeal = sanitizeFirstMeal(s.firstMeal);
+  return { version: 1, diary, customFoods, preferences, demo: Boolean(s.demo), savedPortions, ...(firstMeal ? { firstMeal } : {}) };
+}
+
+/** Read the persisted payload currently on disk, WITHOUT sanitizing: this
+ *  is the read side of a read-modify-write merge, so it must reflect the
+ *  disk exactly. Null when absent or unreadable — callers fall back to
+ *  their in-memory snapshot, which is today's plain-snapshot behavior. */
+export function readRawState(): PersistedState | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || (parsed as PersistedState).version !== 1 || !Array.isArray((parsed as PersistedState).diary)) {
+      return null;
+    }
+    return parsed as PersistedState;
+  } catch {
+    return null;
+  }
 }
 
 /** Returns null on success, or an error message. */

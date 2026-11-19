@@ -1,39 +1,92 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
-import { computeTotals, scaleFood, percentOfDailyValue, type NutrientTotal } from "../lib/nutrition";
-import { DV_SOURCE, NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import { computeTotals } from "../lib/nutrition";
+import { macroEnergyShares, NUTRITION_ESTIMATE_NOTICE } from "../lib/nutritionTargets";
+import type { NutrientId } from "../data/nutrients";
 import { addDays, formatShort, isFuture, relativeLabel } from "../lib/dates";
-import { Button } from "./ui/Button";
-import { NutrientCard } from "./ui/NutrientCard";
 import { ThemedIcon } from "./ui/ThemedIcon";
-import { formatNumber } from "../lib/format";
-import type { DiaryEntryLike } from "../lib/nutrition";
+import { MacroTotals } from "./MacroTotals";
+import { MacroChart } from "./MacroChart";
+import { buildMacroSplit } from "./macroTotalsModel";
+import { NutrientTable } from "./NutrientTable";
+import { NutrientDetail } from "./NutrientDetail";
+import { AppleHealthEnergy } from "./nutrition-setup/AppleHealthEnergy";
+import { ReferenceSettings } from "./reference/ReferenceSettings";
+import { useNutritionProfile } from "./reference/useNutritionProfile";
+import { activeTableLabel } from "./reference/referenceState";
 
-type Category = "highlighted" | "vitamins" | "minerals";
-
-const CATEGORIES: { id: Category; label: string }[] = [
-  { id: "highlighted", label: "Highlighted" },
-  { id: "vitamins", label: "Vitamins" },
-  { id: "minerals", label: "Minerals" },
-];
-
-/** Daily nutrient detail (design: 06 · Nutrients / daily detail),
- *  plus the per-food contributors list behind "See foods that contribute". */
+/** Daily nutrients (design: Daily nutrients / Daily nutrients · pie,
+ *  Daily nutrients · bars, Micronutrient progress).
+ *
+ *  The screen is ONE scroll:
+ *    1. the day's energy and the suggested daily intake;
+ *    2. the Macro split card — a pie or bars view of the same numbers,
+ *       with Logged, Share and Suggested for each macro;
+ *    3. the micronutrient progress list — every tracked micronutrient with
+ *       a 100% reference track, plus the separate fiber row, and a link
+ *       into each nutrient's detail page.
+ *
+ *  Nothing here is invented: an amount no logged food reported is an em
+ *  dash, a reference the active table does not publish says so, and the
+ *  macro share is computed from the reported grams only. */
 export function NutrientsScreen() {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
-  const [category, setCategory] = useState<Category>("highlighted");
+  const { profile, targets, update } = useNutritionProfile();
+  const [showReference, setShowReference] = useState(false);
   const date = state.selectedDate;
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
 
-  if (state.contributors) {
-    return <Contributors nutrientId={state.contributors as NutrientId} date={date} totals={totals.totals} entries={entries} getFood={getFood} />;
+  /** The share of macro calories each macro carries, or null when the day
+   *  does not report a complete split. */
+  const shares = useMemo(() => macroEnergyShares(totals.totals), [totals]);
+  const split = useMemo(() => buildMacroSplit(totals.totals, shares, targets), [totals, shares, targets]);
+
+  const lastListScroll = useRef<number | null>(null);
+  const lastRow = useRef<NutrientId | null>(null);
+  const openNutrient = (nutrientId: NutrientId) => {
+    lastRow.current = nutrientId;
+    lastListScroll.current = document.querySelector(".scroll-viewport, .desktop-main-inner")?.scrollTop ?? 0;
+    dispatch({ type: "openNutrient", nutrientId });
+  };
+
+  useLayoutEffect(() => {
+    const scroller = document.querySelector(".scroll-viewport, .desktop-main-inner");
+    if (!scroller) return;
+    if (state.nutrientDetail) {
+      scroller.scrollTop = 0;
+    } else if (lastListScroll.current != null) {
+      scroller.scrollTop = lastListScroll.current;
+      scroller.querySelector<HTMLElement>(`button[data-nutrient="${lastRow.current}"]`)?.focus({ preventScroll: true });
+      lastListScroll.current = null;
+      lastRow.current = null;
+    }
+  }, [state.nutrientDetail]);
+
+  if (state.nutrientDetail) {
+    return <NutrientDetail
+      date={date}
+      total={totals.totals[state.nutrientDetail]}
+      entries={entries}
+      getFood={getFood}
+      profile={profile}
+      onBack={() => dispatch({ type: "closeNutrient" })}
+    />;
   }
 
-  // First known, lowest-coverage nutrient for the contribute button.
-  const lowest = lowestCoverage(entries, getFood);
+  if (showReference) {
+    return (
+      <ReferenceSettings
+        profile={profile}
+        onSave={update}
+        onClose={() => setShowReference(false)}
+      />
+    );
+  }
+
+  const hasEntries = entries.length > 0;
 
   return (
     <>
@@ -69,138 +122,36 @@ export function NutrientsScreen() {
         </button>
       </div>
 
-      <div className="screen-head">
-        <p className="heading">Your nutrients</p>
-      </div>
-      <p className="screen-sub">From today’s logged foods.</p>
+      <h1 className="mike-page-title mike-nutrients-title">Daily nutrients</h1>
 
-      <div className="chip-row" role="tablist" aria-label="Nutrient categories">
-        {CATEGORIES.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            role="tab"
-            aria-selected={category === c.id}
-            className={`chip${category === c.id ? " chip-selected" : ""}`}
-            onClick={() => setCategory(c.id)}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
+      <MacroTotals totals={totals.totals} variant="headline" suggested={targets} />
 
-      {NUTRIENTS.filter((n) => n.category === category).map((n) => (
-        <button
-          key={n.id}
-          type="button"
-          className="nutrient-row-button"
-          aria-label={`${n.label}: see foods that contribute`}
-          onClick={() => dispatch({ type: "openContributors", nutrientId: n.id })}
-        >
-          <NutrientCard total={totals.totals[n.id]} />
-        </button>
-      ))}
+      {/* The wearable's active energy, read for the same day. It is its own
+          read-only readout: it never changes the intake figures above. */}
+      <AppleHealthEnergy date={date} />
 
-      <section className="card info-card info-card-soft">
-        <p className="strong">A reference, not a diagnosis</p>
-        <p className="card-body">
-          These are general FDA Daily Values. Individual needs vary, and your diary may be incomplete.
-        </p>
-      </section>
+      <MacroChart model={split} />
 
-      <Button onClick={() => dispatch({ type: "openContributors", nutrientId: lowest ?? "calcium" })}>
-        See foods that contribute
-      </Button>
-      <p className="micro-note">{DV_SOURCE.citation}</p>
-    </>
-  );
-}
+      {targets ? <p className="mike-note">{NUTRITION_ESTIMATE_NOTICE}</p> : null}
 
-function lowestCoverage(
-  entries: DiaryEntryLike[],
-  getFood: (id: string) => import("../data/foodTypes").Food | undefined,
-): NutrientId | null {
-  const totals = computeTotals(entries, getFood);
-  let best: { id: NutrientId; pct: number } | null = null;
-  for (const n of NUTRIENTS) {
-    const pct = percentOfDailyValue(totals.totals[n.id]);
-    if (pct == null) continue;
-    if (!best || pct < best.pct) best = { id: n.id, pct };
-  }
-  return best?.id ?? null;
-}
+      <h2 className="mike-page-title mike-progress-title">Micronutrient progress</h2>
 
-function Contributors({
-  nutrientId,
-  date,
-  totals,
-  entries,
-  getFood,
-}: {
-  nutrientId: NutrientId;
-  date: string;
-  totals: Record<NutrientId, NutrientTotal>;
-  entries: { id: string; name: string; foodId: string; grams: number }[];
-  getFood: (id: string) => import("../data/foodTypes").Food | undefined;
-}) {
-  const { dispatch } = useAppState();
-  const n = NUTRIENT_MAP[nutrientId];
-
-  const rows = useMemo(() => {
-    const out = entries
-      .map((e) => {
-        const food = getFood(e.foodId);
-        const v = food ? scaleFood(food, e.grams)[nutrientId] : null;
-        return { name: e.name, grams: e.grams, value: v };
-      })
-      .filter((r) => r.value != null && r.value > 0)
-      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
-    return out;
-  }, [entries, getFood, nutrientId]);
-
-  const total = totals[nutrientId];
-
-  return (
-    <>
-      <div className="screen-head">
-        <p className="heading">Foods that contribute</p>
-        <button type="button" className="text-link" onClick={() => dispatch({ type: "closeContributors" })}>
-          Back
+      <div className="mike-row-link" role="group">
+        <span className="mike-row-link-label" data-testid="active-reference-table">
+          {activeTableLabel(profile)}
+        </span>
+        <button type="button" className="mike-row-action" onClick={() => setShowReference(true)}>
+          Edit
         </button>
       </div>
-      <p className="screen-sub">{n.label}, from {formatShort(date)}’s logged foods.</p>
 
-      <div className="card portion-nutrition">
-        <div className="portion-row">
-          <p className="portion-label">DAY TOTAL</p>
-          <p className="portion-value">
-            {total.sum == null
-              ? "Incomplete data"
-              : total.complete
-                ? `${formatNumber(total.sum, n.unit)} ${n.unit}`
-                : `${formatNumber(total.sum, n.unit)} ${n.unit} · Partial data`}
-          </p>
-        </div>
-        {rows.map((r, i) => (
-          <div key={`${r.name}-${i}`} className="portion-row">
-            <p className="portion-label">
-              {r.name} <span className="portion-sub">· {Math.round(r.grams * 10) / 10} g</span>
-            </p>
-            <p className="portion-value">
-              {r.value == null ? "—" : `${formatNumber(r.value, n.unit)} ${n.unit}`}
-            </p>
-          </div>
-        ))}
-      </div>
-      {rows.length === 0 && (
-        <section className="card info-card">
-          <p className="strong">No known contributions yet</p>
-          <p className="card-body">
-            Nothing logged today reports this nutrient, so there is nothing to compare.
-          </p>
-        </section>
-      )}
-      <p className="micro-note">General reference only. Individual needs vary.</p>
+      <p className="mike-progress-hint">Progress uses amounts reported by your logged foods.</p>
+
+      <p className="mike-note">A dash means no foods reported an amount.</p>
+
+      {!hasEntries ? <p className="mike-note">Log food to see the nutrients it reports.</p> : null}
+
+      <NutrientTable totals={totals.totals} profile={profile} onOpen={openNutrient} />
     </>
   );
 }

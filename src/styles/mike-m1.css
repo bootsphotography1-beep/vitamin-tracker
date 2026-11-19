@@ -1,0 +1,892 @@
+/* ==================================================================
+   Mike · M1 (docs/design/mike-m1/README.md)
+   The primary's palette and the daily-tracking / first-meal surfaces.
+
+   Imported at the TOP of global.css (an @import must precede every other
+   rule), so the chrome rules that USE these tokens live in global.css and
+   the classes below are only the surfaces that are new in M1 — there is
+   no cascade conflict between the two files.
+
+   Token table (README §Materials):
+     Canvas      #F0F6F4 / #01214E
+     Surface     #FFFFFF / #103460
+     Quiet ctrl  #E3EFEE / #173B68
+     Glass       #FFFFFF / #214570
+     Text        #01214E / #F2F8FE
+     Sec. text   #40566B / #BAD1EA
+     Primary     #45F9C1  · primary ink #01214E
+     Selection   #DCF7C8 / #ADF97A · selection ink #01214E
+     Accent      #FD836E
+     Validation  #9D3828 on #FFE9E3  /  #FFAC9C on #493650
+     Focus       #155CA9 / #80F9D6
+     Unavailable #DDE8EB / #25466F
+
+   Reference sizing at 390px: 20px gutters, a 350×64 primary action, a
+   366×70 dock, a 350×52 search control and 16px search text.
+   ================================================================== */
+
+:root {
+  --mike-canvas: #f0f6f4;
+  --mike-surface: #ffffff;
+  --mike-quiet: #e3efee;
+  --mike-glass: #ffffff;
+  --mike-text: #01214e;
+  --mike-text-2: #40566b;
+  --mike-mint: #45f9c1;
+  --mike-mint-ink: #01214e;
+  --mike-selection: #dcf7c8;
+  --mike-selection-ink: #01214e;
+  --mike-accent: #fd836e;
+  --mike-validation: #9d3828;
+  --mike-validation-bg: #ffe9e3;
+  --mike-focus: #155ca9;
+  --mike-unavailable: #dde8eb;
+  --mike-rule: rgba(1, 33, 78, 0.1);
+
+  /* Translucent material. The alpha belongs to the SURFACE, never to the
+     label: the ink stays fully opaque so the text keeps its contrast. */
+  --mike-glass-fill: rgba(255, 255, 255, 0.72);
+  --mike-glass-solid: #ffffff;
+  --mike-quiet-fill: rgba(227, 239, 238, 0.78);
+  --mike-mint-fill: rgba(69, 249, 193, 0.92);
+  --mike-mint-solid: #45f9c1;
+
+  --mike-blur-dock: 20px;
+  --mike-blur-search: 4px;
+  --mike-blur-log: 18px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mike-canvas: #01214e;
+    --mike-surface: #103460;
+    --mike-quiet: #173b68;
+    --mike-glass: #214570;
+    --mike-text: #f2f8fe;
+    --mike-text-2: #bad1ea;
+    --mike-selection: #adf97a;
+    --mike-selection-ink: #01214e;
+    --mike-validation: #ffac9c;
+    --mike-validation-bg: #493650;
+    --mike-focus: #80f9d6;
+    --mike-unavailable: #25466f;
+    --mike-rule: rgba(242, 248, 254, 0.14);
+
+    --mike-glass-fill: rgba(33, 69, 112, 0.74);
+    --mike-glass-solid: #103460;
+    --mike-quiet-fill: rgba(23, 59, 104, 0.78);
+    --mike-mint-fill: rgba(69, 249, 193, 0.88);
+  }
+}
+
+/* ---------- tab panel: one accessible panel at a time ---------- */
+
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  animation: mike-panel-in 200ms ease-out both;
+}
+
+@keyframes mike-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-panel {
+    animation: none !important;
+  }
+}
+
+.tab-panel:focus {
+  outline: none;
+}
+
+/* ---------- daily surfaces (canvas behind the major sections) ---------- */
+
+.app-header {
+  justify-content: flex-start;
+}
+
+.app-title, .rail-title {
+  text-transform: lowercase;
+}
+
+.mike-section {
+  background: var(--mike-canvas);
+}
+
+.mike-surface {
+  background: var(--mike-surface);
+  border-radius: var(--radius-16);
+}
+
+.mike-rule {
+  height: 1px;
+  background: var(--mike-rule);
+  border: 0;
+  margin: 0;
+}
+
+.nutrient-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  color: var(--mike-text);
+}
+
+.nutrient-detail-back {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+.nutrient-detail-title h1 {
+  font-size: 32px;
+  line-height: 1.2;
+  outline: none;
+}
+
+.nutrient-detail-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.nutrient-detail-totals div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.nutrient-detail-totals dt,
+.nutrient-detail-foods small {
+  font-size: 12px;
+  color: var(--mike-text-2);
+}
+
+.nutrient-detail-totals dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.nutrient-detail section h2 {
+  font-size: 16px;
+  margin: 0 0 var(--space-2);
+}
+
+.nutrient-detail section p {
+  margin: 0;
+  color: var(--mike-text-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.nutrient-detail section p + p {
+  margin-top: var(--space-2);
+}
+
+.nutrient-detail-foods,
+.nutrient-detail-sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+}
+
+.nutrient-detail-foods li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--mike-rule);
+}
+
+.nutrient-detail-foods li span:last-child {
+  flex-shrink: 0;
+}
+
+.nutrient-detail-foods small {
+  display: block;
+}
+
+.nutrient-detail-sources a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--mike-focus);
+}
+
+.mike-page-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.mike-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--mike-text-2);
+}
+
+.mike-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+/* Energy: a 52px Inter semibold headline. */
+.mike-energy {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.mike-energy-value {
+  margin: 0;
+  font-size: 52px;
+  line-height: 58px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--mike-text);
+}
+
+.mike-energy-unit {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+/* Protein / total carbs / total fat: three 20px columns. */
+.mike-macros {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+}
+
+.mike-macro {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.mike-macro-value {
+  margin: 0;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--mike-text);
+  white-space: nowrap;
+}
+
+.mike-macro-label {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+/* A quiet link row (Daily nutrients →, the reference table → Edit). */
+.mike-row-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.mike-row-link-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.mike-row-link-hint {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+.mike-row-action {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-text);
+  text-decoration: underline;
+  text-underline-position: from-font;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* ---------- meal groups ---------- */
+
+.mike-meal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mike-meal-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mike-meal-title {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.mike-meal-add {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-999);
+  background: none;
+  color: var(--mike-text);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mike-meal-empty {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--mike-text-2);
+}
+
+/* A food row: left-aligned name, right-aligned portion. */
+.mike-food-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  padding: var(--space-2) 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  color: var(--mike-text);
+}
+
+.mike-food-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--mike-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mike-food-portion {
+  flex: none;
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+  white-space: nowrap;
+}
+
+/* ---------- the nutrients table (one scrolling list) ---------- */
+
+.mike-table {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.mike-table-head,
+.mike-table-row {
+  display: grid;
+  grid-template-columns: 1fr 84px 104px;
+  gap: var(--space-2);
+  align-items: baseline;
+  width: 100%;
+}
+
+.mike-table-head {
+  padding: var(--space-2) 0;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+.mike-table-head > :nth-child(2),
+.mike-table-head > :nth-child(3) {
+  text-align: right;
+}
+
+.mike-table-row {
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--mike-rule);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--mike-text);
+}
+
+.mike-table-row-label {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--mike-text);
+  min-width: 0;
+}
+
+.mike-table-amount {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--mike-text);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mike-table-reference {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--mike-text-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mike-table-reference-kind {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--mike-text-2);
+}
+
+.mike-table-row-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+.mike-table-row-unavailable .mike-table-amount,
+.mike-table-row-unavailable .mike-table-reference {
+  color: var(--mike-unavailable);
+}
+
+/* ---------- reference settings ---------- */
+
+.mike-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mike-field-label {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+
+.mike-select {
+  appearance: none;
+  background-image: var(--color-field-caret);
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+  height: 48px;
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  background-color: var(--mike-quiet);
+  color: var(--mike-text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 22px;
+  padding-left: var(--space-3);
+}
+
+.mike-select:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 1px;
+}
+
+.mike-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mike-mint);
+  color: var(--mike-mint-ink);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 var(--space-4);
+}
+
+.mike-button-full {
+  width: 100%;
+  max-width: 350px;
+  margin-inline: auto;
+}
+
+.mike-button-full:not(.mike-button-quiet) {
+  min-height: 64px;
+  font-size: 18px;
+}
+
+.mike-button-quiet {
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+}
+
+.mike-button:disabled {
+  background: var(--mike-quiet);
+  color: var(--mike-text-2);
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.mike-button:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- first-meal walkthrough ---------- */
+
+.fm-overlay {
+  position: fixed;
+  inset: var(--vv-pan, 0px) 0 auto;
+  height: var(--vv-visible, 100dvh);
+  z-index: 60;
+  background: var(--mike-canvas);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--space-5)) var(--space-5)
+    calc(env(safe-area-inset-bottom, 0px) + var(--space-8));
+}
+
+.fm-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 350px;
+  margin: 0 auto;
+}
+
+.fm-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.fm-back {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+
+.fm-wordmark {
+  margin: 0;
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.fm-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: var(--radius-999);
+  background: var(--mike-selection);
+  color: var(--mike-selection-ink);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.fm-title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.fm-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--mike-text-2);
+}
+
+.fm-card {
+  background: var(--mike-surface);
+  border-radius: var(--radius-16);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.fm-card-soft {
+  background: var(--mike-quiet);
+}
+
+.fm-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  background: var(--mike-surface);
+  border: 0;
+  border-radius: var(--radius-16);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  color: var(--mike-text);
+}
+
+.fm-option-selected {
+  background: var(--mike-selection);
+}
+
+.fm-option-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.fm-option-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.fm-option-sub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+.fm-option-state {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.fm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fm-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  background: var(--mike-surface);
+  border: 0;
+  border-radius: var(--radius-12);
+  padding: var(--space-3);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  color: var(--mike-text);
+  min-height: 44px;
+}
+
+.fm-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.fm-row-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--mike-text);
+}
+
+.fm-row-sub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+.fm-error {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-12);
+  background: var(--mike-validation-bg);
+  color: var(--mike-validation);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+}
+
+.fm-icon-tile {
+  width: 102px;
+  border-radius: 24px;
+  overflow: hidden;
+}
+
+.fm-icon-tile img {
+  display: block;
+}
+
+.fm-welcome {
+  min-height: calc(var(--vv-visible, 100dvh) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--space-5) - var(--space-8));
+}
+
+.fm-welcome .fm-wordmark {
+  align-self: center;
+}
+
+.fm-welcome .fm-icon-tile {
+  margin-top: clamp(16px, 7vh, 64px);
+}
+
+.fm-welcome .fm-title {
+  font-size: clamp(32px, 10vw, 38px);
+  line-height: 1.18;
+}
+
+.fm-welcome .fm-actions {
+  margin-top: auto;
+}
+
+/* The dismissible resume affordance in the diary. */
+.fm-resume {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-radius: var(--radius-16);
+  padding: var(--space-4);
+  background: var(--mike-selection);
+  color: var(--mike-selection-ink);
+}
+
+.fm-resume-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.fm-resume-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.fm-resume-actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.fm-resume-action {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--mike-selection-ink);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+
+/* The diary clears the floating dock AND the sticky action. */
+.page-content-diary {
+  padding-bottom: calc(168px + var(--safe-bottom));
+}

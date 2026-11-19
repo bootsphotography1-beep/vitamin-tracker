@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { AppStateProvider, useAppState } from "./state/AppStateContext";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { AppStateProvider, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
-import { AppHeader, BottomActionLayer, BottomNav } from "./components/AppShell";
-import { DiaryScreen, EmptyState, MealGroup } from "./components/DiaryScreen";
+import { AppHeader, BottomActionLayer, BottomNav, TabPanel, restoreTabScroll } from "./components/AppShell";
+import { DiaryScreen } from "./components/DiaryScreen";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
 import { CustomFoodScreen } from "./components/CustomFoodScreen";
@@ -22,12 +22,14 @@ import { TimingEducationScreen } from "./components/TimingEducationScreen";
 import { StorageBanner, Toast } from "./components/Toast";
 import { useFoodResolver } from "./lib/foods";
 import { computeKeyboardGeometry, KB_INSET, VV_PAN, VV_VISIBLE } from "./lib/keyboardViewport";
-import { computeTotals, MEALS, percentOfDailyValue } from "./lib/nutrition";
+import { computeTotals, percentOfDailyValue } from "./lib/nutrition";
 import { useMealContext } from "./lib/useMealContext";
 import { NUTRIENTS } from "./data/nutrients";
 import { NutrientCard } from "./components/ui/NutrientCard";
 import { Button } from "./components/ui/Button";
 import { ThemedIcon } from "./components/ui/ThemedIcon";
+import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
+import { useFirstMeal } from "./state/useFirstMeal";
 
 /** Root: responsive shell. <1024px shows the phone layout; ≥1024px shows
  *  the desktop layout (design: 09 · Desktop layout). Both share state. */
@@ -36,20 +38,51 @@ export function App() {
   return (
     <AppStateProvider>
       <ReminderProvider>
-        {desktop ? <DesktopApp /> : <MobileApp />}
+        <FirstMealHost desktop={desktop} />
         <Toast />
       </ReminderProvider>
     </AppStateProvider>
   );
 }
 
-function MobileApp() {
+/** The first-run walkthrough host (design: the first-meal flow).
+ *
+ *  The walkthrough appears when the durable launch decision says so
+ *  (`api.view`), and never for a returning guest who already has data.
+ *  "Open diary" leaves it; the durable state decides what comes next. */
+function FirstMealHost({ desktop }: { desktop: boolean }) {
+  const api = useFirstMeal();
+  const [dismissed, setDismissed] = useState(false);
+  const kind = api.view.kind;
+
+  // A new launch decision opens the walkthrough again.
+  useEffect(() => {
+    setDismissed(false);
+  }, [kind]);
+
+  const showsFlow = !dismissed && (
+    (kind === "first-run" && api.shouldShow) || kind === "walkthrough" || kind === "draft-resume" || kind === "result"
+  );
+  return (
+    <>
+      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} />}
+      {showsFlow ? <FirstMealFlow onExit={() => setDismissed(true)} /> : null}
+    </>
+  );
+}
+
+function MobileApp({ suspended }: { suspended: boolean }) {
   const { state } = useAppState();
   useEffect(() => {
     window.scrollTo(0, 0);
     const vp = document.querySelector(".scroll-viewport");
     if (vp) (vp as HTMLElement).scrollTop = 0;
-  }, [state.view, state.search.open, state.portion, state.customOpen, state.quickLog.open]);
+  }, [state.search.open, state.portion, state.customOpen, state.quickLog.open]);
+
+  // Each tab keeps its own scroll position across a tab switch.
+  useLayoutEffect(() => {
+    restoreTabScroll(state.view);
+  }, [state.view]);
 
   // P1: the on-screen keyboard must never translate the root or hide the
   // in-app top. The shell is position:fixed, so the document itself cannot
@@ -109,7 +142,7 @@ function MobileApp() {
     const keepFocusVisible = () => {
       applyInset();
       const active = document.activeElement as HTMLElement | null;
-      const vp = document.querySelector(".scroll-viewport");
+      const vp = document.querySelector(".fm-overlay, .scroll-viewport");
       if (!active || !vp || !vp.contains(active)) return;
       // Scroll INSIDE the app's own scroller. `scrollIntoView` would also try
       // to scroll the document, which is exactly what moved the header under
@@ -141,6 +174,8 @@ function MobileApp() {
     };
   }, []);
 
+  if (suspended) return null;
+
   // A sticky action stack only exists where the dominant action lives: the
   // diary and Quick Log. Other pages keep the original scroll padding.
   const hasActions =
@@ -149,19 +184,60 @@ function MobileApp() {
     !state.customOpen &&
     (state.quickLog.open || state.view === "diary");
 
+  // The diary clears the floating dock AND the mint action above it
+  // (≈168px), so the final row is always reachable.
+  const isDiary = state.view === "diary" && !state.quickLog.open;
+  const contentClass = isDiary
+    ? " page-content-diary"
+    : hasActions
+      ? " page-content-actions"
+      : "";
+
   return (
     <div className="phone-shell">
       <AppHeader />
       <div className="scroll-viewport">
         <StorageBanner />
-        <div className={`page-content${hasActions ? " page-content-actions" : ""}`}>
-          {<PageContent />}
+        <div className={`page-content${contentClass}`}>
+          <TabPanel key={state.view} label={viewLabel(state.view)}>
+            <PageContent />
+          </TabPanel>
         </div>
       </div>
       <BottomActionLayer />
       <BottomNav />
     </div>
   );
+}
+
+/** The accessible name of the visible panel. */
+function viewLabel(view: View): string {
+  switch (view) {
+    case "nutrients":
+      return "Daily nutrients";
+    case "recommendations":
+      return "Eat better";
+    case "preferences":
+      return "You";
+    case "education":
+      return "Education";
+    case "account":
+      return "Account and sync";
+    case "signin":
+      return "Sign in";
+    case "rhythm":
+      return "Your meal rhythm";
+    case "reminders":
+      return "Meal reminders";
+    case "dailyPlan":
+      return "Your day, gently planned";
+    case "mealIdea":
+      return "A meal idea";
+    case "timing":
+      return "Meal timing";
+    default:
+      return "Your diary";
+  }
 }
 
 /** Routes the visible page: overlays first, then tab views. */
@@ -209,7 +285,7 @@ function DesktopApp() {
   const overlay = state.search.open || state.portion != null || state.customOpen;
   // Desktop has no dock and no thumb zone: the commit bar is inline and only
   // rendered while Quick Log is the visible page.
-  const showQuickLogBar = state.quickLog.open && !overlay;
+  const showQuickLogBar = state.quickLog.open && !state.quickLog.reviewingMeal && !overlay;
   return (
     <div className="desktop-shell">
       <DesktopRail />
@@ -261,15 +337,12 @@ function DesktopRail() {
 }
 
 function DesktopDiary() {
-  const { state, dispatch } = useAppState();
-  const date = state.selectedDate;
-  const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
+  const { dispatch } = useAppState();
   const ctx = useMealContext();
 
   return (
     <>
       <div className="desktop-diary-head">
-        <p className="display-heading">Your diary</p>
         <div className="desktop-diary-actions">
           <Button onClick={() => dispatch({ type: "openQuickLog", meal: ctx.meal ?? undefined })}>{ctx.actionLabel}</Button>
           <Button variant="secondary" onClick={() => dispatch({ type: "openSearch" })}>
@@ -281,11 +354,7 @@ function DesktopDiary() {
         </div>
       </div>
       <UndoRow />
-      {entries.length === 0 ? (
-        <EmptyState />
-      ) : (
-        MEALS.map((m) => <MealGroup key={m.id} meal={m.id} label={m.label} entries={entries.filter((e) => e.meal === m.id)} />)
-      )}
+      <DiaryScreen />
     </>
   );
 }

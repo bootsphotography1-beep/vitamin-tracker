@@ -1,0 +1,536 @@
+/* ==================================================================
+   Mike · nutrition charts and micronutrient progress
+   (docs/design/mike-personalized-nutrition/README.md)
+
+   Figma EZYeeAQZ3xFsG8owT7WDih, board 96:2110:
+     Daily nutrients, pie    96:2112 / 96:2625 (dark)
+     Daily nutrients, bars   96:2195 / 96:2708 (dark)
+     Empty and partial       96:2459 / 96:2972 (dark)
+     Micronutrient progress  96:2290 / 96:2803 (dark)
+
+   Imported by src/components/MacroChart.tsx, so it lands after
+   global.css without editing the shared stylesheet. Every rule is scoped
+   to the .mike-* classes of this feature.
+
+   Materials (from the board):
+     card          --mike-surface   #FFFFFF / #103460
+     quiet toggle  --mike-quiet     #E3EFEE / #173B68
+     active toggle --mike-mint      #45F9C1  (ink --mike-mint-ink)
+     track         --mike-unavailable #DDE8EB / #25466F
+     below         --mike-validation #9D3828 / #FFAC9C
+     reached       #087257 / #67E6AD
+     sodium        --mike-text-2 (below or at), --mike-validation (above)
+     macro arcs    #16A988 / #7DAC31 / #F97966 (light)
+                   --mike-mint / --mike-selection / --mike-accent (dark)
+   ================================================================== */
+
+:root {
+  --mike-reached: #087257;
+  --mike-macro-protein: #16a988;
+  --mike-macro-carbohydrates: #7dac31;
+  --mike-macro-totalfat: #f97966;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mike-reached: #67e6ad;
+    --mike-macro-protein: var(--mike-mint);
+    --mike-macro-carbohydrates: var(--mike-selection);
+    --mike-macro-totalfat: var(--mike-accent);
+  }
+}
+
+/* ---------- the Daily nutrients energy headline ---------- */
+
+/* "1,482 kcal logged" and the suggested daily intake under it. */
+.mike-section.is-headline {
+  gap: var(--space-2);
+}
+
+.mike-section.is-headline .mike-energy-value {
+  font-size: 46px;
+  line-height: 52px;
+}
+
+.mike-section.is-headline .mike-energy-unit {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.mike-suggested-energy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+/* ---------- the Macro split card ---------- */
+
+.mike-macro-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 18px;
+  border-radius: var(--radius-20);
+  background: var(--mike-surface);
+}
+
+.mike-macro-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.mike-macro-title {
+  margin: 0;
+  font-size: 19px;
+  line-height: 25px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+/* Pie / Bars: two real buttons inside one quiet control. */
+.mike-chart-toggle {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 42px;
+  padding: 0 4px;
+  border-radius: 12px;
+  background: var(--mike-quiet);
+}
+
+.mike-chart-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+  cursor: pointer;
+}
+
+.mike-chart-toggle-btn.is-active {
+  background: var(--mike-mint);
+  color: var(--mike-mint-ink);
+}
+
+.mike-chart-toggle-btn:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+/* The empty and partial states say so instead of drawing a chart. */
+.mike-macro-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 400;
+  color: var(--mike-text-2);
+}
+
+/* The chart surface: a horizontal drag switches the view, a vertical drag
+   is left to the page so the list keeps scrolling. */
+.mike-chart-surface {
+  position: relative;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+/* ---------- the donut ---------- */
+
+.mike-chart-pie {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 134px;
+}
+
+.mike-pie {
+  display: block;
+}
+
+.mike-pie-track {
+  fill: none;
+  stroke: var(--mike-unavailable);
+}
+
+.mike-pie-arc {
+  fill: none;
+  stroke-linecap: butt;
+}
+
+.mike-pie-arc.is-protein {
+  stroke: var(--mike-macro-protein);
+}
+
+.mike-pie-arc.is-carbohydrates {
+  stroke: var(--mike-macro-carbohydrates);
+}
+
+.mike-pie-arc.is-total-fat {
+  stroke: var(--mike-macro-totalfat);
+}
+
+.mike-pie-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+  transform: translateY(-4px);
+}
+
+.mike-pie-center-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.mike-pie-center-sub {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+/* ---------- the bars ---------- */
+
+.mike-chart-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.mike-bar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.mike-bar-label {
+  flex: none;
+  width: 56px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-text);
+}
+
+.mike-bar-track {
+  position: relative;
+  flex: none;
+  width: 208px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--mike-unavailable);
+  overflow: hidden;
+}
+
+.mike-bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.mike-bar-fill.is-protein {
+  background: var(--mike-macro-protein);
+}
+
+.mike-bar-fill.is-carbohydrates {
+  background: var(--mike-macro-carbohydrates);
+}
+
+.mike-bar-fill.is-total-fat {
+  background: var(--mike-macro-totalfat);
+}
+
+.mike-bar-value {
+  flex: none;
+  width: 34px;
+  text-align: right;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- the legend and its rows ---------- */
+
+.mike-macro-legend,
+.mike-macro-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.mike-macro-legend {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+.mike-macro-row {
+  height: 23px;
+}
+
+.mike-macro-legend > :nth-child(1),
+.mike-macro-row > :nth-child(1) {
+  flex: none;
+  width: 106px;
+}
+
+.mike-macro-legend > :nth-child(2),
+.mike-macro-row > :nth-child(2) {
+  flex: none;
+  width: 54px;
+}
+
+.mike-macro-legend > :nth-child(3),
+.mike-macro-row > :nth-child(3) {
+  flex: none;
+  width: 54px;
+  text-align: right;
+}
+
+.mike-macro-legend > :nth-child(4),
+.mike-macro-row > :nth-child(4) {
+  flex: none;
+  width: 76px;
+  text-align: right;
+}
+
+.mike-macro-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 500;
+  color: var(--mike-text);
+}
+
+.mike-macro-swatch {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.mike-macro-swatch.is-protein {
+  background: var(--mike-macro-protein);
+}
+
+.mike-macro-swatch.is-carbohydrates {
+  background: var(--mike-macro-carbohydrates);
+}
+
+.mike-macro-swatch.is-total-fat {
+  background: var(--mike-macro-totalfat);
+}
+
+.mike-macro-logged,
+.mike-macro-share {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-macro-suggested {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- the micronutrient progress list ---------- */
+
+.mike-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  width: 100%;
+}
+
+.mike-progress-section {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  margin: 0;
+}
+
+.mike-progress-section-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+
+.mike-progress-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  color: var(--mike-text);
+  cursor: pointer;
+}
+
+.mike-progress-row:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+.mike-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.mike-progress-name {
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.mike-progress-amount {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The kind of reference in force: RDA / AI / CDRR. */
+.mike-progress-kind {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--mike-text-2);
+}
+
+/* The 100% reference track. */
+.mike-progress-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--mike-unavailable);
+  overflow: hidden;
+}
+
+.mike-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 7px;
+  border-radius: 4px;
+  background: transparent;
+}
+
+.mike-progress-fill.is-below {
+  background: var(--mike-validation);
+}
+
+.mike-progress-fill.is-reached {
+  background: var(--mike-reached);
+}
+
+.mike-progress-fill.is-sodium-below {
+  background: var(--mike-text-2);
+}
+
+.mike-progress-fill.is-sodium-above {
+  background: var(--mike-validation);
+}
+
+.mike-progress-status {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+.mike-progress-status.is-below {
+  color: var(--mike-validation);
+}
+
+.mike-progress-status.is-reached {
+  color: var(--mike-reached);
+}
+
+.mike-progress-note {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+/* The reference table that is in force, under the section heading. */
+.mike-progress-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 400;
+  color: var(--mike-text-2);
+}
+
+.mike-progress-title {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+/* The page title of the Daily nutrients screen (32px on the board). */
+.mike-nutrients-title {
+  font-size: 32px;
+  line-height: 38px;
+}
+
+/* ---------- reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-chart-toggle-btn,
+  .mike-bar-fill,
+  .mike-progress-fill {
+    transition: none !important;
+  }
+}

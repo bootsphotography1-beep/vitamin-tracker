@@ -11,6 +11,7 @@ export function formatNumber(v: number, unit: Unit): string {
       return v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
     case "mcg":
     case "mcg DFE":
+    case "mcg RAE":
       return String(Math.round(v * 10) / 10);
   }
 }

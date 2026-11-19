@@ -1,0 +1,340 @@
+import { expect, test, type Page } from "@playwright/test";
+import { runDir } from "./runDir";
+
+/* Mike's motion (docs/design/mike-motion/README.md).
+ *
+ *  Evidence for the walk, the save celebration, the save confirmation and
+ *  the reduced-motion fallback. Every run writes into its OWN directory
+ *  under docs/verification/runs/mike-motion/<run-id>/, so a rerun can never
+ *  overwrite accepted evidence. */
+
+const VER = runDir("mike-motion");
+
+const PHONE = { width: 390, height: 844 };
+const SMALL = { width: 320, height: 568 };
+
+const CHICKEN = "usda-171477";
+const RICE = "usda-169704";
+
+async function clearStorage(page: Page) {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+}
+
+/** Seed one real logged food, so Quick Log has a shortcut to commit. */
+async function seedOneEntry(page: Page) {
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  });
+  await page.evaluate((date) => {
+    window.localStorage.setItem(
+      "bloom:v1",
+      JSON.stringify({
+        version: 1,
+        diary: [
+          { id: "seed-1", date, foodId: "usda-171477", grams: 85, name: "Chicken breast, roasted", meal: "lunch", addedAt: 1 },
+        ],
+        customFoods: [],
+        preferences: { diet: "none", exclusions: [] },
+        demo: false,
+        savedPortions: [],
+        firstMeal: {
+          onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
+          draft: null,
+          receipt: null,
+        },
+      }),
+    );
+  }, today);
+  await page.reload();
+}
+
+/** Wait for the panel entrance animation so the evidence is fully painted. */
+async function settle(page: Page) {
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForFunction(
+    () => document.getAnimations().every((a) => a.playState === "finished" || a.playState === "idle"),
+    undefined,
+    { timeout: 5000 },
+  );
+  await page.waitForTimeout(250);
+}
+
+/** The state of the mascot's motion groups, read from the live document. */
+async function motionState(page: Page) {
+  return page.evaluate(() => {
+    const read = (selector: string) => {
+      const el = document.querySelector(selector) as HTMLElement | null;
+      if (!el) return null;
+      const style = getComputedStyle(el);
+      return { animationName: style.animationName, transform: style.transform };
+    };
+    return {
+      travel: read(".mike-travel"),
+      bob: read(".mike-bob"),
+      bounce: read(".mike-bounce"),
+      legLeft: read(".mike-leg-left"),
+      flecks: document.querySelectorAll(".mike-fleck").length,
+      looping: document.getAnimations().filter((a) => {
+        const timing = a.effect?.getTiming?.();
+        return timing && (timing.iterations ?? 1) === Infinity;
+      }).length,
+    };
+  });
+}
+
+/** Log one food through the first-meal walkthrough and save it. */
+async function logFirstMeal(page: Page) {
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await page.getByTestId("fm-log-a-meal").click();
+  await page.getByTestId("fm-meal-lunch").click();
+  await page.getByTestId("fm-log-a-meal-confirm").click();
+  await expect(page.getByTestId("fm-add-food")).toBeVisible();
+  await page.getByTestId("fm-add-another-food").click();
+  await page.getByLabel("Search foods").fill("chicken");
+  await page.getByText("Chicken breast, roasted").click();
+  await expect(page.getByTestId("fm-portion")).toBeVisible();
+  await page.getByLabel("Amount (g)").fill("85");
+  await page.getByRole("button", { name: "Add to lunch" }).click();
+  await page.getByTestId("fm-review-meal").click();
+  await expect(page.getByTestId("fm-review")).toBeVisible();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize(PHONE);
+});
+
+test("Mike walks into the welcome stage once, and the screen stays usable while he walks", async ({ page }) => {
+  await clearStorage(page);
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+
+  // The walk is running: the character is off the stage to the left.
+  const start = await motionState(page);
+  expect(start.travel!.animationName).toBe("mike-walk-x");
+  expect(start.bob!.animationName).toBe("mike-walk-y");
+  expect(start.legLeft!.animationName).toBe("mike-walk-leg-left");
+  expect(start.looping).toBe(0);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${VER}/01-walk-entering.png`, fullPage: true });
+
+  // The controls are readable and usable DURING the walk.
+  await expect(page.getByText("See what your food adds up to.")).toBeVisible();
+  await expect(page.getByTestId("fm-log-a-meal")).toBeVisible();
+  await expect(page.getByTestId("fm-do-this-later")).toBeVisible();
+
+  // It settles: the character is in the middle of the stage and the
+  // animation does not repeat.
+  await settle(page);
+  const rest = await motionState(page);
+  expect(rest.travel!.transform).toBe("matrix(1, 0, 0, 1, 0, 0)");
+  expect(rest.looping).toBe(0);
+  const stage = page.getByTestId("mike-stage");
+  const box = (await stage.boundingBox())!;
+  expect(Math.round(box.width)).toBe(350);
+  expect(Math.round(box.height)).toBe(276);
+  await page.screenshot({ path: `${VER}/02-walk-settled.png`, fullPage: true });
+});
+
+test("skipping the walk takes effect at once and the walkthrough records nothing", async ({ page }) => {
+  await clearStorage(page);
+  await page.getByTestId("fm-do-this-later").click();
+  await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
+  const stored = await page.evaluate(() => window.localStorage.getItem("bloom:v1"));
+  expect(stored === null || JSON.parse(stored).diary.length === 0).toBe(true);
+});
+
+test("the first meal is saved with one bounce and six paper flecks", async ({ page }) => {
+  await clearStorage(page);
+  await logFirstMeal(page);
+  await page.getByTestId("fm-save-meal").click();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+
+  // The celebration belongs to the save that just happened.
+  const celebrating = await motionState(page);
+  expect(celebrating.bounce!.animationName).toBe("mike-save-bounce");
+  expect(celebrating.flecks).toBe(6);
+  await page.screenshot({ path: `${VER}/03-saved-celebration.png`, fullPage: true });
+
+  // The result itself is readable while the celebration plays.
+  await expect(page.getByText("Lunch logged.")).toBeVisible();
+  await expect(page.getByText("1 food saved to your diary.")).toBeVisible();
+  await expect(page.getByTestId("fm-undo")).toBeVisible();
+
+  // The flecks are gone by 750 ms and the mascot is at rest.
+  await page.waitForTimeout(900);
+  const settled = await motionState(page);
+  expect(settled.flecks).toBe(6);
+  const fleckOpacity = await page.evaluate(() => {
+    const el = document.querySelector(".mike-fleck") as HTMLElement;
+    return getComputedStyle(el).opacity;
+  });
+  expect(Number(fleckOpacity)).toBe(0);
+});
+
+test("reopening a saved result shows the resting pose and never replays the celebration", async ({ page }) => {
+  await clearStorage(page);
+  await logFirstMeal(page);
+  await page.getByTestId("fm-save-meal").click();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+  await settle(page);
+
+  // A relaunch that merely reopens the saved result: no reward, no replay.
+  await page.reload();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+  await expect(page.getByText("Lunch logged.")).toBeVisible();
+  const reopened = await motionState(page);
+  expect(reopened.bounce!.animationName).toBe("none");
+  expect(reopened.flecks).toBe(0);
+  await page.screenshot({ path: `${VER}/04-reopened-rest.png`, fullPage: true });
+});
+
+test("a durable Quick Log save shows one confirmation near Undo, and Undo takes it back", async ({ page }) => {
+  await clearStorage(page);
+  await seedOneEntry(page);
+  await page.getByTestId("quick-log-open").click();
+  await expect(page.getByTestId("quick-log-commit")).toBeVisible();
+  await page.getByTestId("quick-log-commit").click();
+
+  // The compact confirmation appears near Undo.
+  const confirmation = page.getByTestId("undo-confirmation");
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toContainText("Added to");
+  await expect(confirmation.getByRole("button", { name: "Undo" })).toBeVisible();
+  await page.screenshot({ path: `${VER}/05-confirmation.png`, fullPage: true });
+
+  // Undo removes exactly the rows the save created.
+  await confirmation.getByRole("button", { name: "Undo" }).click();
+  await expect(confirmation).toHaveCount(0);
+  const diary = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
+  expect(diary).toBe(1);
+});
+
+test("reduced motion keeps Mike still and the copy instant", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await clearStorage(page);
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+
+  const still = await motionState(page);
+  expect(still.travel!.animationName).toBe("none");
+  expect(still.bob!.animationName).toBe("none");
+  expect(still.legLeft!.animationName).toBe("none");
+  // The title and both controls are there at once: nothing waits.
+  await expect(page.getByText("See what your food adds up to.")).toBeVisible();
+  await expect(page.getByTestId("fm-log-a-meal")).toBeVisible();
+  await expect(page.getByTestId("fm-do-this-later")).toBeVisible();
+  await page.screenshot({ path: `${VER}/06-reduced-motion-welcome.png`, fullPage: true });
+
+  // The same save copy, Undo and the final counts, with no celebration.
+  await logFirstMeal(page);
+  await page.getByTestId("fm-save-meal").click();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+  await expect(page.getByText("Lunch logged.")).toBeVisible();
+  const celebrated = await motionState(page);
+  expect(celebrated.bounce!.animationName).toBe("none");
+  const fleckOpacity = await page.evaluate(() => {
+    const el = document.querySelector(".mike-fleck") as HTMLElement | null;
+    return el ? getComputedStyle(el).opacity : "0";
+  });
+  expect(Number(fleckOpacity)).toBe(0);
+  await page.screenshot({ path: `${VER}/07-reduced-motion-saved.png`, fullPage: true });
+});
+
+test("a failed write never celebrates", async ({ page }) => {
+  await clearStorage(page);
+  await logFirstMeal(page);
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "bloom:v1" && JSON.parse(value).firstMeal?.receipt) {
+        Storage.prototype.setItem = setItem;
+        throw new DOMException("Test storage failure", "QuotaExceededError");
+      }
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.getByTestId("fm-save-meal").click();
+  await expect(page.getByTestId("fm-save-error")).toBeVisible();
+  await expect(page.getByTestId("fm-result")).toHaveCount(0);
+  const diary = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
+  expect(diary).toBe(0);
+});
+
+test("the optional nutrition entry opens inside the walkthrough dialog and returns with Mike at rest", async ({ page }) => {
+  await clearStorage(page);
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await expect(page.getByTestId("fm-personalize-nutrition")).toBeVisible();
+
+  await page.getByTestId("fm-personalize-nutrition").click();
+
+  // The setup mounts INSIDE the existing walkthrough dialog.
+  await expect(page.getByTestId("nutrition-setup")).toBeVisible();
+  await expect(page.getByTestId("fm-overlay")).toHaveAttribute("aria-label", "Nutrition setup");
+  await page.screenshot({ path: `${VER}/09-nutrition-setup.png`, fullPage: true });
+
+  // Finishing the setup returns to the welcome.
+  await page.getByTestId("ns-back").click();
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+
+  // Mike is at rest: the walk never replays.
+  const rest = await motionState(page);
+  expect(rest.travel!.animationName).toBe("none");
+  expect(await page.getByTestId("mike-stage").getAttribute("data-mike-pose")).toBe("rest");
+
+  // The focus goes back to the entry that was used.
+  await expect(page.getByTestId("fm-personalize-nutrition")).toBeFocused();
+
+  // The meal draft and the diary are untouched.
+  const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1") ?? "null"));
+  expect(stored?.diary ?? []).toHaveLength(0);
+  expect(stored?.firstMeal?.draft ?? null).toBeNull();
+  expect(stored?.firstMeal?.onboarding.step ?? "welcome").toBe("welcome");
+
+  // Logging a meal still takes effect at once.
+  await page.getByTestId("fm-log-a-meal").click();
+  await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
+});
+
+test("320 px keeps the stage, the character and the controls", async ({ page }) => {
+  await page.setViewportSize(SMALL);
+  await clearStorage(page);
+  await settle(page);
+
+  const stage = page.getByTestId("mike-stage");
+  const box = (await stage.boundingBox())!;
+  // The stage and the character scale together.
+  expect(box.width).toBeLessThanOrEqual(320);
+  expect(Math.round(box.width)).toBe(280);
+  const overflow = await page.evaluate(() => ({
+    doc: document.documentElement.scrollWidth,
+    viewport: window.innerWidth,
+  }));
+  expect(overflow.doc).toBeLessThanOrEqual(320);
+  expect(overflow.viewport).toBe(320);
+  // The controls are reachable.
+  await expect(page.getByTestId("fm-log-a-meal")).toBeVisible();
+  await expect(page.getByTestId("fm-do-this-later")).toBeVisible();
+  await page.screenshot({ path: `${VER}/08-320-welcome.png`, fullPage: true });
+});
+
+test("a second save is a second event: the confirmation replays and the reward is new", async ({ page }) => {
+  await clearStorage(page);
+  await seedOneEntry(page);
+  await page.getByTestId("quick-log-open").click();
+  await page.getByTestId("quick-log-commit").click();
+  await expect(page.getByTestId("undo-confirmation")).toBeVisible();
+  const first = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
+  expect(first).toBe(2);
+
+  // Save again: the confirmation enters again for the new rows.
+  await page.getByTestId("quick-log-open").click();
+  await page.getByTestId("quick-log-commit").click();
+  await expect(page.getByTestId("undo-confirmation")).toBeVisible();
+  const entries = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
+  expect(entries).toBe(3);
+});

@@ -1,7 +1,9 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from "react";
 import type { CustomFood, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
-import { STORAGE_KEY, defaultState, loadState, saveState } from "../lib/storage";
+import { STORAGE_KEY, defaultState, loadState, readRawState, saveState } from "../lib/storage";
 import type { MealSlot } from "../lib/nutrition";
+import type { NutrientId } from "../data/nutrients";
+import { sanitizeFirstMeal, type FirstMealState } from "../lib/firstMeal";
 import {
   NO_SELECTION,
   defaultSelection,
@@ -48,6 +50,7 @@ export interface QuickLogState {
   mealExplicit: boolean;
   /** Stored by reference so a removed food can never be resurrected. */
   selection: QuickLogSelection;
+  reviewingMeal?: boolean;
 }
 
 /** The most recent successful add, for the sticky Undo above the thumb
@@ -55,6 +58,39 @@ export interface QuickLogState {
 export interface LastLog {
   ids: string[];
   label: string;
+}
+
+/** The transient save signal (the shared contract in
+ *  docs/design/mike-motion/subagent-prompts.md).
+ *
+ *  It is set ONLY after a confirmed new save — the same durable write that
+ *  records the diary entries — and it carries the committed entry ids, so a
+ *  consumer can work out exactly which rows the save created. It is never
+ *  persisted: it starts empty after a reload.
+ *
+ *  `id` is the event identity: the same save always produces the same id, so
+ *  a consumer can treat a repeated id as the same event and never replay a
+ *  reward for it. */
+export interface LogReward {
+  id: string;
+  kind: "regular" | "first-meal";
+  entryIds: string[];
+}
+
+/** The event identity of a save. Derived from the committed entry ids, so it
+ *  is stable for the same rows and different for every new save. */
+export function logRewardId(entryIds: string[]): string {
+  if (entryIds.length === 0) return "";
+  return `lr-${[...entryIds].sort().join("-")}`;
+}
+
+/** True when a reward belongs to the given rows: the reward names exactly
+ *  these entries. */
+export function rewardMatches(reward: LogReward | null, entryIds: string[]): boolean {
+  if (!reward || reward.entryIds.length === 0 || entryIds.length === 0) return false;
+  if (reward.entryIds.length !== entryIds.length) return false;
+  const wanted = new Set(entryIds);
+  return reward.entryIds.every((id) => wanted.has(id));
 }
 
 export interface AppState {
@@ -67,7 +103,7 @@ export interface AppState {
   selectedDate: string;
   portion: PortionTarget | null;
   /** Search screen state */
-  search: { open: boolean; query: string; tab: "all" | "my" };
+  search: { open: boolean; query: string; tab: "all" | "my"; meal?: MealSlot };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
   customDraft: {
@@ -77,10 +113,16 @@ export interface AppState {
   } | null;
   quickLog: QuickLogState;
   lastLog: LastLog | null;
+  /** The transient save signal. Null until a confirmed new save, and cleared
+   *  by Undo or by an action that invalidates the saved rows. */
+  logReward: LogReward | null;
   toast: ToastState | null;
   storageError: string | null;
-  /** contributors focus nutrient on the nutrients screen */
-  contributors: string | null;
+  /** First-run onboarding meal (M1). Mirrored from the durable write the
+   *  useFirstMeal hook performs; the reducer never persists it inside a
+   *  transaction path (see firstMealSync). */
+  firstMeal: FirstMealState | null;
+  nutrientDetail: NutrientId | null;
   /** The stable occurrence key of the meal idea being opened. */
   mealIdeaKey: string | null;
 }
@@ -110,8 +152,11 @@ export const initialAppState = (): AppState => {
     customDraft: null,
     quickLog: closedQuickLog(),
     lastLog: null,
+    // Transient: a reward never survives a reload.
+    logReward: null,
     toast: null,
-    contributors: null,
+    firstMeal: loaded.state.firstMeal ?? null,
+    nutrientDetail: null,
     mealIdeaKey: null,
   };
 };
@@ -145,15 +190,15 @@ export type Action =
   | { type: "undoToast" }
   | { type: "undoLastLog" }
   | { type: "dismissToast" }
-  | { type: "saveCustomFood"; food: CustomFood }
+  | { type: "saveCustomFood"; food: CustomFood; fromFirstMeal?: boolean }
   | { type: "setCustomDraft"; draft: AppState["customDraft"] }
   | { type: "setPreferences"; preferences: Preferences }
   | { type: "toast"; toast: ToastState | null }
   | { type: "retrySave" }
   | { type: "loadDemo"; entries: DiaryEntry[] }
   | { type: "clearDemo" }
-  | { type: "openContributors"; nutrientId: string }
-  | { type: "closeContributors" }
+  | { type: "openNutrient"; nutrientId: NutrientId }
+  | { type: "closeNutrient" }
   | { type: "openMealIdea"; occurrenceKey: string }
   | { type: "closeMealIdea" }
   | { type: "openQuickLog"; meal?: MealSlot }
@@ -161,8 +206,20 @@ export type Action =
   | { type: "setQuickLogTab"; tab: QuickLogTab }
   | { type: "setQuickLogMeal"; meal: MealSlot }
   | { type: "selectQuickLog"; selection: QuickLogSelection }
+  | { type: "reviewQuickLogMeal"; reviewing: boolean }
   | { type: "saveSavedPortion"; portion: SavedPortion }
-  | { type: "removeSavedPortion"; id: string };
+  | { type: "removeSavedPortion"; id: string }
+  /** Mirror of a first-meal durable write that ALREADY happened (the
+   *  useFirstMeal hook writes storage itself, once, then dispatches this).
+   *  PURE: no saveState here — the new onboarding transaction paths never
+   *  persist inside the reducer. Merging is by exact id, so a StrictMode
+   *  double dispatch is idempotent. */
+  | {
+      type: "firstMealSync";
+      firstMeal: FirstMealState | null;
+      addEntries?: DiaryEntry[];
+      removeEntryIds?: string[];
+    };
 
 function persisted(state: AppState): PersistedState {
   return {
@@ -172,13 +229,59 @@ function persisted(state: AppState): PersistedState {
     preferences: state.preferences,
     demo: state.demo,
     savedPortions: state.savedPortions,
+    // undefined (not null) when onboarding never started, so an untouched
+    // install keeps writing the exact pre-M1 payload shape.
+    ...(state.firstMeal ? { firstMeal: state.firstMeal } : {}),
   };
+}
+
+/** The PersistedState a hook or caller needs to perform its own durable
+ *  write. Same shape the reducer itself saves. */
+export function toPersisted(state: AppState): PersistedState {
+  return persisted(state);
 }
 
 function withSave(state: AppState, next: Partial<AppState>): AppState {
   const merged = { ...state, ...next };
-  const error = saveState(persisted(merged));
+  const error = saveState(mergeWithDisk(persisted(merged), state));
   return { ...merged, storageError: error };
+}
+
+/** Two writers share one bloom:v1 payload: the reducer (withSave, from its
+ *  in-memory snapshot) and the useFirstMeal hook (one explicit write per
+ *  action, then a pure firstMealSync mirror). A reducer action queued in
+ *  the same React batch as a hook action can carry a snapshot that
+ *  PREDATES the hook's write — writing it blindly would erase the hook's
+ *  save marker and committed entries from disk while memory still has
+ *  them (data loss on a crash before the next save). So every reducer
+ *  save merges with the disk first:
+ *
+ *  - firstMeal: always taken from DISK. The reducer never mutates it and
+ *    memory only lags disk (the mirror copies what the hook already
+ *    wrote), so the disk value is at least as fresh as memory's.
+ *  - hook-committed entries (ids listed in the on-disk receipt) that the
+ *    reducer has NEVER seen — absent from both the pre-merge and the
+ *    post-merge diary, i.e. a mirror still in flight — are re-added.
+ *  - reversed entries never reappear if the Undo mirror is in flight.
+ *    Entries the reducer deliberately removed (present pre-merge, gone
+ *    post-merge) stay removed. */
+function mergeWithDisk(snapshot: PersistedState, state: AppState): PersistedState {
+  const disk = readRawState();
+  const diskFirstMeal = sanitizeFirstMeal(disk?.firstMeal);
+  if (!disk || !diskFirstMeal) return snapshot; // nothing hook-owned on disk
+  const out: PersistedState = { ...snapshot, firstMeal: diskFirstMeal };
+  const receipt = diskFirstMeal.receipt;
+  if (receipt?.undone) {
+    out.diary = removeIds(snapshot.diary, receipt.entryIds);
+  } else if (receipt && receipt.entryIds.length > 0) {
+    const knownBefore = new Set(state.diary.map((e) => e.id));
+    const kept = new Set(snapshot.diary.map((e) => e.id));
+    const inFlight = disk.diary.filter(
+      (e) => receipt.entryIds.includes(e.id) && !knownBefore.has(e.id) && !kept.has(e.id),
+    );
+    if (inFlight.length > 0) out.diary = [...snapshot.diary, ...inFlight];
+  }
+  return out;
 }
 
 /** A failed write must not look like a success: the diary is left untouched,
@@ -201,6 +304,24 @@ function removeIds(diary: DiaryEntry[], ids: string[]): DiaryEntry[] {
   return diary.filter((e) => !removing.has(e.id));
 }
 
+/** Drop the transient reward when the rows it names are gone: the reward
+ *  described a save that no longer holds. */
+function withoutReward(state: AppState, ids: string[]): LogReward | null {
+  const reward = state.logReward;
+  if (!reward) return null;
+  return reward.entryIds.some((id) => ids.includes(id)) ? null : reward;
+}
+
+/** The ids of the rows a save CREATED.
+ *
+ *  A row that is already in the diary is an EDIT of that row, not a new
+ *  save: an edit never raises a reward, so the celebration cannot replay on
+ *  a correction. */
+function createdEntryIds(state: AppState, entries: DiaryEntry[]): string[] {
+  const known = new Set(state.diary.map((e) => e.id));
+  return entries.filter((e) => !known.has(e.id)).map((e) => e.id);
+}
+
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "navigate": {
@@ -212,7 +333,7 @@ export function reducer(state: AppState, action: Action): AppState {
         search: action.view === "diary" || action.view === "nutrients" || action.view === "recommendations" || action.view === "preferences"
           ? { open: false, query: "", tab: "all" }
           : state.search,
-        contributors: null,
+        nutrientDetail: null,
         // The meal idea keeps its occurrence when it is the destination, and
         // while the education screen it opened is on top of it, so the
         // "back" action can return to the same idea.
@@ -221,7 +342,7 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     }
     case "setDate": {
-      return withSave(state, { selectedDate: action.date, contributors: null });
+      return withSave(state, { selectedDate: action.date, nutrientDetail: null, quickLog: { ...state.quickLog, reviewingMeal: false } });
     }
     case "openPortion": {
       return { ...state, portion: action.target, search: { ...state.search, open: false } };
@@ -229,7 +350,7 @@ export function reducer(state: AppState, action: Action): AppState {
     case "closePortion":
       return { ...state, portion: null };
     case "openSearch":
-      return { ...state, search: { open: true, query: "", tab: "all" }, portion: null };
+      return { ...state, search: { open: true, query: "", tab: "all", meal: action.meal }, portion: null };
     case "closeSearch":
       return { ...state, search: { ...state.search, open: false } };
     case "setSearchQuery":
@@ -249,12 +370,21 @@ export function reducer(state: AppState, action: Action): AppState {
     case "saveEntry": {
       const existing = state.diary.filter((e) => e.id !== action.entry.id);
       const diary = sortedDiary([...existing, action.entry]);
+      // An edit of a row that is already logged is not a new save.
+      const created = createdEntryIds(state, [action.entry]);
       const next = withSave(state, {
         diary,
         portion: null,
         search: { ...state.search, open: false },
         quickLog: { ...state.quickLog, open: false },
         lastLog: { ids: [action.entry.id], label: `Added to ${labelMeal(action.entry.meal)}` },
+        // The save signal is raised by the same write that records the row.
+        // A failed write never reaches this point: `withSave` returns the
+        // error and `failedWrite` restores the previous state, so a rejected
+        // save can never look like a reward.
+        logReward: created.length > 0
+          ? { id: logRewardId(created), kind: "regular", entryIds: created }
+          : state.logReward,
         // The persistent Undo row above the thumb button is the success
         // feedback; a second transient toast would duplicate it and could sit
         // over the dominant action.
@@ -267,6 +397,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const ids = action.entries.map((e) => e.id);
       const diary = sortedDiary([...removeIds(state.diary, ids), ...action.entries]);
       const meal = action.entries[0].meal;
+      const created = createdEntryIds(state, action.entries);
       const next = withSave(state, {
         diary,
         portion: null,
@@ -274,6 +405,9 @@ export function reducer(state: AppState, action: Action): AppState {
         customOpen: false,
         quickLog: { ...state.quickLog, open: false },
         lastLog: { ids, label: `Added to ${labelMeal(meal)}` },
+        logReward: created.length > 0
+          ? { id: logRewardId(created), kind: "regular", entryIds: created }
+          : state.logReward,
         toast: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
@@ -282,6 +416,9 @@ export function reducer(state: AppState, action: Action): AppState {
       const removed = state.diary.find((e) => e.id === action.entryId);
       return withSave(state, {
         diary: state.diary.filter((e) => e.id !== action.entryId),
+        // Editing or removing a logged row is not a celebration: the reward
+        // for it, if any, is dropped.
+        logReward: withoutReward(state, [action.entryId]),
         toast: removed
           ? { kind: "info", message: `Removed ${removed.name}`, undoEntry: removed }
           : null,
@@ -298,6 +435,7 @@ export function reducer(state: AppState, action: Action): AppState {
           diary: removeIds(state.diary, toast.undoIds),
           toast: null,
           lastLog: null,
+          logReward: withoutReward(state, toast.undoIds),
         });
       }
       if (toast.undoEntry) {
@@ -313,20 +451,23 @@ export function reducer(state: AppState, action: Action): AppState {
         diary: removeIds(state.diary, state.lastLog.ids),
         lastLog: null,
         toast: null,
+        // Undo takes the rows back, so the reward for them is withdrawn.
+        logReward: withoutReward(state, state.lastLog.ids),
       });
     }
     case "dismissToast":
       return { ...state, toast: null };
     case "saveCustomFood": {
       const customFoods = [...state.customFoods.filter((c) => c.id !== action.food.id), action.food];
-      return withSave(state, {
+      const next = withSave(state, {
         customFoods,
         customDraft: null,
         customOpen: false,
         // Land back in search with My foods selected so the new food is findable.
-        search: { open: true, query: "", tab: "my" },
+        search: { open: !action.fromFirstMeal, query: "", tab: "my", meal: state.search.meal },
         toast: { kind: "success", message: "Saved to My foods" },
       });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "setCustomDraft":
       return { ...state, customDraft: action.draft };
@@ -337,15 +478,15 @@ export function reducer(state: AppState, action: Action): AppState {
     case "retrySave":
       return withSave(state, {});
     case "loadDemo":
-      return withSave(state, { diary: action.entries, demo: true });
+      return withSave(state, { diary: action.entries, demo: true, logReward: null });
     case "clearDemo": {
       const diary = state.diary.filter((e) => !e.id.startsWith("demo-"));
-      return withSave(state, { diary, demo: false, toast: { kind: "info", message: "Sample diary cleared" } });
+      return withSave(state, { diary, demo: false, logReward: null, toast: { kind: "info", message: "Sample diary cleared" } });
     }
-    case "openContributors":
-      return { ...state, contributors: action.nutrientId };
-    case "closeContributors":
-      return { ...state, contributors: null };
+    case "openNutrient":
+      return { ...state, nutrientDetail: action.nutrientId };
+    case "closeNutrient":
+      return { ...state, nutrientDetail: null };
     case "openMealIdea":
       return { ...state, view: "mealIdea", mealIdeaKey: action.occurrenceKey, portion: null };
     case "closeMealIdea":
@@ -395,14 +536,16 @@ export function reducer(state: AppState, action: Action): AppState {
             excludeDate: state.selectedDate,
             excludeMeal: state.quickLog.meal,
           });
-      return { ...state, quickLog: { ...state.quickLog, tab: action.tab, selection } };
+      return { ...state, quickLog: { ...state.quickLog, tab: action.tab, selection, reviewingMeal: false } };
     }
     case "setQuickLogMeal":
       // A hand-picked meal is an explicit choice: it wins over inference
       // until the user picks another one.
-      return { ...state, quickLog: { ...state.quickLog, meal: action.meal, mealExplicit: true } };
+      return { ...state, quickLog: { ...state.quickLog, meal: action.meal, mealExplicit: true, reviewingMeal: false } };
     case "selectQuickLog":
-      return { ...state, quickLog: { ...state.quickLog, selection: action.selection } };
+      return { ...state, quickLog: { ...state.quickLog, selection: action.selection, reviewingMeal: false } };
+    case "reviewQuickLogMeal":
+      return { ...state, quickLog: { ...state.quickLog, reviewingMeal: action.reviewing && state.quickLog.selection.kind === "meal" } };
     case "saveSavedPortion": {
       const savedPortions = [
         ...state.savedPortions.filter(
@@ -420,6 +563,29 @@ export function reducer(state: AppState, action: Action): AppState {
         savedPortions: state.savedPortions.filter((p) => p.id !== action.id),
         toast: { kind: "info", message: "Removed from saved portions" },
       });
+    case "firstMealSync": {
+      // PURE mirror of a durable write that already happened on disk.
+      // No withSave: the hook's saveState wrote the same payload first.
+      let diary = state.diary;
+      if (action.removeEntryIds) {
+        diary = removeIds(diary, action.removeEntryIds);
+      }
+      if (action.addEntries) {
+        const ids = action.addEntries.map((e) => e.id);
+        diary = sortedDiary([...removeIds(diary, ids), ...action.addEntries]);
+      }
+      // The onboarding commit is a real save, so it raises the signal too —
+      // the mirror only ever arrives AFTER the durable write succeeded.
+      // Undoing the batch withdraws it again, and a replayed mirror (the
+      // same rows again) never raises a second one.
+      const created = action.addEntries ? createdEntryIds(state, action.addEntries) : [];
+      const logReward = created.length > 0
+        ? { id: logRewardId(created), kind: "first-meal" as const, entryIds: created }
+        : action.removeEntryIds
+          ? withoutReward(state, action.removeEntryIds)
+          : state.logReward;
+      return { ...state, diary, firstMeal: action.firstMeal, logReward };
+    }
     default:
       return state;
   }

@@ -18,6 +18,7 @@ import {
   type SavedShortcut,
 } from "../lib/quickLog";
 import { ThemedIcon } from "./ui/ThemedIcon";
+import { QuickLogActions } from "./StickyActions";
 import type { Food } from "../data/foodTypes";
 
 /** Quick Log: real recent foods, saved portions and past meals, with an
@@ -26,6 +27,7 @@ export function QuickLogScreen() {
   const { state } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const { quickLog } = state;
+  const pendingMeal = quickLog.reviewingMeal && quickLog.selection.kind === "meal" ? quickLog.selection : null;
 
   return (
     <>
@@ -36,7 +38,12 @@ export function QuickLogScreen() {
         <Tab id="saved" label="Saved" current={quickLog.tab} />
         <Tab id="meals" label="Meals" current={quickLog.tab} />
       </div>
-      {quickLog.tab === "recent" ? (
+      {pendingMeal ? (
+        <LaterDayConfirmation
+          source={pendingMeal}
+          getFood={getFood}
+        />
+      ) : quickLog.tab === "recent" ? (
         <RecentList getFood={getFood} />
       ) : quickLog.tab === "saved" ? (
         <SavedList getFood={getFood} />
@@ -44,6 +51,59 @@ export function QuickLogScreen() {
         <MealList getFood={getFood} />
       )}
     </>
+  );
+}
+
+/** Repeating a meal into a LATER day needs the new date and slot confirmed
+ *  (design: Log this lunch again?). The confirmation states exactly where
+ *  the foods will land, and nothing is logged until it is accepted. */
+function LaterDayConfirmation({
+  source,
+  getFood,
+}: {
+  source: { date: string; meal: MealSlot };
+  getFood: (id: string) => Food | undefined;
+}) {
+  const { state, dispatch } = useAppState();
+  const { quickLog, selectedDate } = state;
+  const group = useMemo(
+    () =>
+      mealShortcuts(state.diary, getFood, { limit: Number.MAX_SAFE_INTEGER }).find(
+        (g) => g.date === source.date && g.meal === source.meal,
+      ),
+    [state.diary, getFood, source.date, source.meal],
+  );
+
+  const destination = `${relativeLabel(selectedDate)}, ${formatShort(selectedDate)}`;
+
+  return (
+    <section className="fm-card" data-testid="ql-later-day">
+      <h2 className="heading">Log this {labelMeal(source.meal).toLowerCase()} again?</h2>
+      <p className="fm-body">
+        Repeating {labelMeal(source.meal).toLowerCase()} from {formatShort(source.date)}
+      </p>
+      {group ? (
+        <div>
+          {group.items.map((item) => (
+            <div key={item.entryId} className="fm-row">
+              <span className="fm-row-text">
+                <span className="fm-row-title">{item.name}</span>
+                <span className="fm-row-sub">{formatGrams(item.grams)} g</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <p className="fm-body">
+        These foods will go into {destination} · {labelMeal(quickLog.meal)}
+      </p>
+      <div className="fm-actions">
+        <QuickLogActions confirmed />
+        <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => dispatch({ type: "reviewQuickLogMeal", reviewing: false })}>
+          Cancel
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -347,12 +407,23 @@ function MealList({ getFood }: { getFood: (id: string) => Food | undefined }) {
   );
 }
 
-function MealCard({ item, getFood }: { item: MealShortcut; getFood: (id: string) => Food | undefined }) {
+function MealCard({
+  item,
+  getFood,
+}: {
+  item: MealShortcut;
+  getFood: (id: string) => Food | undefined;
+}) {
   const { state, dispatch } = useAppState();
   const selected =
     state.quickLog.selection.kind === "meal" &&
     state.quickLog.selection.date === item.date &&
     state.quickLog.selection.meal === item.meal;
+
+  const select = () => {
+    dispatch({ type: "selectQuickLog", selection: { kind: "meal", date: item.date, meal: item.meal } });
+  };
+
   return (
     <section className={`ql-row ql-meal${selected ? " ql-row-selected" : ""}`} aria-label={`Meal from ${item.date}`}>
       <button
@@ -360,9 +431,7 @@ function MealCard({ item, getFood }: { item: MealShortcut; getFood: (id: string)
         className="ql-meal-head"
         aria-pressed={selected ? "true" : "false"}
         disabled={!item.available}
-        onClick={() =>
-          dispatch({ type: "selectQuickLog", selection: { kind: "meal", date: item.date, meal: item.meal } })
-        }
+        onClick={select}
       >
         <span className="food-content">
           <span className="ql-meal-title">

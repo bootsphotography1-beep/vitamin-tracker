@@ -1,0 +1,244 @@
+/* ==================================================================
+   Mike · personalized nutrition setup (docs/design/mike-personalized-nutrition)
+   The setup screen, the Apple Health step and the compact active-energy
+   readout.
+
+   The palette is Mike's own (mike-m1.css): the canvas, the surface, the
+   quiet control, the mint action and the validation colour all come from
+   the shared tokens, so light and dark mode need no extra rules here.
+
+   Reference sizing at 390 px: 20 px gutters, a 350 px content column, a
+   48 px field, a 64 px primary action and a 48 px quiet action. Below
+   360 px the paired fields stack into one column so nothing is squeezed.
+   ================================================================== */
+
+/* ---------- the setup flow (onboarding) ---------- */
+
+.ns-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 350px;
+  margin: 0 auto;
+}
+
+.ns-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ns-wordmark {
+  margin: 0;
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.ns-header-label {
+  margin: 0 0 0 auto;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+.ns-title {
+  margin: 0;
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--mike-text);
+}
+
+.ns-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--mike-text-2);
+}
+
+.ns-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--mike-text-2);
+}
+
+.ns-disclaimer {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+/* ---------- the profile fields ---------- */
+
+.ns-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ns-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.ns-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.ns-field-wide {
+  grid-column: 1 / -1;
+}
+
+.ns-label {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+
+.ns-input {
+  height: 48px;
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  background: var(--mike-quiet);
+  padding: 0 var(--space-3);
+  font-family: inherit;
+  /* 16px editable text: iOS must not zoom the page on focus. */
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--mike-text);
+  appearance: textfield;
+}
+
+.ns-input::-webkit-outer-spin-button,
+.ns-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.ns-input:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 1px;
+}
+
+.ns-input-invalid,
+.ns-input-invalid:focus-visible {
+  outline: 2px solid var(--mike-validation);
+  outline-offset: 0;
+}
+
+.ns-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-validation);
+}
+
+.ns-error-block {
+  margin: 0;
+}
+
+.ns-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* ---------- the Apple Health step ---------- */
+
+.ns-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ns-panel-head {
+  align-items: baseline;
+}
+
+.ns-energy-label,
+.ns-energy-source {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+.ns-energy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ns-energy-value {
+  margin: 0;
+}
+
+.ns-energy-empty {
+  margin: 0;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+/* ---------- the suggested intake ---------- */
+
+.ns-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background: var(--mike-quiet);
+  border-radius: var(--radius-16);
+  padding: var(--space-4);
+}
+
+.ns-suggestion-label {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--mike-text-2);
+}
+
+.ns-suggestion-macros {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--mike-text);
+}
+
+/* ---------- narrow screens ---------- */
+
+@media (max-width: 359px) {
+  .ns-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ns-title {
+    font-size: 28px;
+    line-height: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-flow,
+  .ns-panel {
+    animation: none !important;
+  }
+}

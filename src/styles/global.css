@@ -1,6 +1,12 @@
 /* bloom — global stylesheet. Tokens mirror docs/design/v4/tokens.json exactly
  * (v4 supersedes v3 for chrome, search, material and theme). Light is the
- * default; the dark set below is the same tokens resolved for Dark mode. */
+ * default; the dark set below is the same tokens resolved for Dark mode.
+ *
+ * M1 (docs/design/mike-m1/README.md) layers the primary's Mike palette and
+ * the daily-tracking / first-meal surfaces on top of this chrome. It is
+ * imported LAST so every rule in it is a deliberate override. */
+
+@import "./mike-m1.css";
 
 :root {
   /* The real bottom safe-area inset. It collapses to 0 while the on-screen
@@ -60,10 +66,10 @@
   /* One soft shadow for every floating surface. No inset shadow, no ring. */
   --glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
 
-  /* Focus ring for the quiet search field: primary, matching the exported
-     search-state contexts (border-2 --color-primary) and every other focus
-     ring, and keeping the accent reserved for validation errors. */
-  --color-focus: var(--color-primary);
+  /* Focus ring for the quiet search field: the primary's Mike focus token
+     (README §Materials), matching every other focus ring, and keeping the
+     accent reserved for validation errors. */
+  --color-focus: var(--mike-focus);
 
   /* Select caret — a variable so the dark set can restroke it. */
   --color-field-caret: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23285943' stroke-width='1.5'/></svg>");
@@ -317,7 +323,9 @@ html.kb-open {
      (ios.contentInset is set to "never"), and a browser with a zero inset
      inherits no strip at all. */
   padding-top: env(safe-area-inset-top, 0px);
-  background: var(--color-canvas);
+  /* M1: the canvas behind the wordmark and the major sections is the
+     primary's Mike canvas (docs/design/mike-m1/README.md §Materials). */
+  background: var(--mike-canvas);
   display: flex;
   flex-direction: column;
 }
@@ -344,7 +352,7 @@ html.kb-open {
   font-size: 26px;
   line-height: 34px;
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--mike-text);
   text-align: center;
 }
 
@@ -767,17 +775,17 @@ a.text-link:focus-visible {
   width: 100%;
   height: 52px;
   border-radius: 26px;
-  background: var(--glass-fill-search);
+  background: var(--mike-quiet-fill);
   border: 0;
   padding: 0 8px 0 16px;
   gap: 10px;
-  -webkit-backdrop-filter: blur(var(--glass-blur-search));
-  backdrop-filter: blur(var(--glass-blur-search));
+  -webkit-backdrop-filter: blur(var(--mike-blur-search));
+  backdrop-filter: blur(var(--mike-blur-search));
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .search-field {
-    background: var(--color-search);
+    background: var(--mike-quiet);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -785,7 +793,7 @@ a.text-link:focus-visible {
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .search-field {
-    background: var(--color-search);
+    background: var(--mike-quiet);
   }
 }
 
@@ -936,7 +944,7 @@ a.text-link:focus-visible {
 }
 
 .field-input:focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
 
@@ -1052,7 +1060,7 @@ a.text-link:focus-visible {
 
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -1407,27 +1415,28 @@ a:focus-visible {
   z-index: 20;
   width: calc(100% - 24px);
   max-width: 366px;
-  height: 72px;
-  border-radius: 36px;
-  padding: 6px;
+  /* M1: the dock is 366×70 at 390px (README §Materials). */
+  height: 70px;
+  border-radius: 35px;
+  padding: 5px;
   display: flex;
   align-items: center;
   gap: 2px;
   /* v6 addendum: borderless at rest. No hairline, no inset ring, no sharp
      edge highlight, and no opaque full-width backing plate — the capsule
      floats over the scrolling content. */
-  background: var(--glass-fill-dock);
+  background: var(--mike-glass-fill);
   border: 0;
   box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur-dock)) saturate(160%);
-  backdrop-filter: blur(var(--glass-blur-dock)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--mike-blur-dock)) saturate(160%);
+  backdrop-filter: blur(var(--mike-blur-dock)) saturate(160%);
 }
 
 /* Solid surface when the user asks for reduced transparency, and when the
    engine cannot paint a backdrop filter. */
 @media (prefers-reduced-transparency: reduce) {
   .bottom-nav {
-    background: var(--color-glassSolid);
+    background: var(--mike-glass-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -1435,7 +1444,7 @@ a:focus-visible {
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .bottom-nav {
-    background: var(--color-glassSolid);
+    background: var(--mike-glass-solid);
   }
 }
 
@@ -1456,19 +1465,19 @@ a:focus-visible {
 }
 
 .nav-item-active {
-  background: var(--color-navSelected);
+  background: var(--mike-selection);
 }
 
 .nav-label {
   font-size: 10px;
   line-height: 14px;
   font-weight: 500;
-  color: var(--color-muted);
+  color: var(--mike-text-2);
   white-space: nowrap;
 }
 
 .nav-item-active .nav-label {
-  color: var(--color-primary);
+  color: var(--mike-selection-ink);
 }
 
 /* Navigation icons are the exact v4 exports, bound as masks so the ink can
@@ -1478,7 +1487,7 @@ a:focus-visible {
   width: 24px;
   height: 24px;
   flex: none;
-  background-color: var(--color-muted);
+  background-color: var(--mike-text-2);
   -webkit-mask-size: 24px 24px;
   mask-size: 24px 24px;
   -webkit-mask-repeat: no-repeat;
@@ -1488,7 +1497,7 @@ a:focus-visible {
 }
 
 .nav-item-active .nav-icon {
-  background-color: var(--color-primary);
+  background-color: var(--mike-selection-ink);
 }
 
 .nav-icon-diary {
@@ -1543,7 +1552,7 @@ a:focus-visible {
   height: 32px;
   flex: none;
   border-radius: var(--radius-999);
-  background: var(--color-primary);
+  background: var(--mike-mint);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2231,7 +2240,9 @@ a:focus-visible {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(102px + var(--safe-bottom));
+  /* The dock is 70px tall and sits 14px above the safe-area bottom, so the
+     action stack floats 16px above it. */
+  bottom: calc(100px + var(--safe-bottom));
   z-index: 15;
   display: flex;
   flex-direction: column;
@@ -2245,15 +2256,15 @@ a:focus-visible {
   min-height: 64px;
   height: 64px;
   margin: 0 auto;
-  /* v6 addendum: a borderless translucent capsule (primarySoft .68/.62,
-     blur 18px, radius 32px). The label is full-opacity primary ink; the
+  /* M1: the diary's mint action is a borderless translucent capsule
+     (primary mint, blur 18px). The label is full-opacity primary ink; the
      opacity belongs to the surface, never to the whole button or its text. */
   border: 0;
   border-radius: 32px;
-  background: var(--glass-fill-log);
-  color: var(--color-primary);
-  -webkit-backdrop-filter: blur(var(--glass-blur-log));
-  backdrop-filter: blur(var(--glass-blur-log));
+  background: var(--mike-mint-fill);
+  color: var(--mike-mint-ink);
+  -webkit-backdrop-filter: blur(var(--mike-blur-log));
+  backdrop-filter: blur(var(--mike-blur-log));
   box-shadow: var(--glass-shadow);
   font-family: inherit;
   /* 18px label at 390px; the largest individual action on the screen. */
@@ -2270,21 +2281,21 @@ a:focus-visible {
 }
 
 .sticky-action-main:disabled {
-  background: var(--color-soft);
-  color: var(--color-text);
+  background: var(--mike-quiet);
+  color: var(--mike-text-2);
   border: 0;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
-  opacity: 0.72;
+  opacity: 1;
   cursor: not-allowed;
 }
 
-/* Reduced transparency / no backdrop filter: a legible solid fill, still
-   borderless. A fallback is never evidence that the glass works. */
+/* Reduced transparency / no backdrop filter: an opaque semantic surface,
+   still borderless. A fallback is never evidence that the glass works. */
 @media (prefers-reduced-transparency: reduce) {
   .sticky-action-main {
-    background: var(--color-primarySoft);
+    background: var(--mike-mint-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -2292,7 +2303,7 @@ a:focus-visible {
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .sticky-action-main {
-    background: var(--color-primarySoft);
+    background: var(--mike-mint-solid);
   }
 }
 
@@ -2328,7 +2339,8 @@ a:focus-visible {
   margin: 0 auto;
   padding: 0 var(--space-4);
   border-radius: var(--radius-16);
-  background: var(--color-primarySoft);
+  background: var(--mike-selection);
+  color: var(--mike-selection-ink);
 }
 
 .undo-text {
@@ -2336,7 +2348,7 @@ a:focus-visible {
   font-size: 14px;
   line-height: 21px;
   font-weight: 500;
-  color: var(--color-text);
+  color: var(--mike-selection-ink);
 }
 
 .undo-action {
@@ -2350,7 +2362,7 @@ a:focus-visible {
   font-size: 14px;
   line-height: 21px;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--mike-selection-ink);
   text-decoration: underline;
   text-underline-position: from-font;
   cursor: pointer;
@@ -2358,7 +2370,7 @@ a:focus-visible {
 
 /* A toast has to clear the whole stack when one is on screen. */
 .toast-above-actions {
-  bottom: calc(224px + var(--safe-bottom));
+  bottom: calc(222px + var(--safe-bottom));
 }
 
 /* The portion flow's final "Add to …" is the same dominant action there. */
