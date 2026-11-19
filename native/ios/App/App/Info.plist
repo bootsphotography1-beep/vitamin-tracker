@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Mike reads your active energy burned from Apple Health to show on the selected diary day. Mike requests read access only and never writes to Apple Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Mike uses read-only Apple Health access to show the active calories you burned on the selected diary day.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
