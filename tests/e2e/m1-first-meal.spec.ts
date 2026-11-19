@@ -92,13 +92,17 @@ async function startLunch(page: Page) {
   await page.getByTestId("fm-log-a-meal-confirm").click();
 }
 
-/** Walk from welcome through the three-food review. */
+/** Walk from welcome through the three-food review.
+ *
+ *  The food is picked by its EXACT name: the search covers the expanded USDA
+ *  catalogue too, so "Broccoli, cooked" also reaches "Broccoli, cooked,
+ *  boiled, drained, with salt" — a different food with a different weight. */
 async function logFirstMeal(page: Page) {
   await startLunch(page);
   await expect(page.getByTestId("fm-add-food")).toBeVisible();
   await page.getByTestId("fm-add-another-food").click();
   await page.getByLabel("Search foods").fill("chicken");
-  await page.getByText("Chicken breast, roasted").click();
+  await page.getByText("Chicken breast, roasted", { exact: true }).click();
   await expect(page.getByTestId("fm-portion")).toBeVisible();
   await page.getByLabel("Amount (g)").fill("85");
   await page.getByRole("button", { name: "Add to lunch" }).click();
@@ -106,13 +110,13 @@ async function logFirstMeal(page: Page) {
   await expect(page.getByTestId("fm-add-food")).toBeVisible();
   await page.getByTestId("fm-add-another-food").click();
   await page.getByLabel("Search foods").fill("brown rice");
-  await page.getByText("Brown rice, cooked").click();
+  await page.getByText("Brown rice, cooked", { exact: true }).click();
   await page.getByLabel("Amount (g)").fill("195");
   await page.getByRole("button", { name: "Add to lunch" }).click();
 
   await page.getByTestId("fm-add-another-food").click();
   await page.getByLabel("Search foods").fill("broccoli");
-  await page.getByText("Broccoli, cooked").click();
+  await page.getByText("Broccoli, cooked", { exact: true }).click();
   await page.getByLabel("Amount (g)").fill("91");
   await page.getByRole("button", { name: "Add to lunch" }).click();
 
@@ -167,14 +171,10 @@ test("M1: the diary shows the logged meal, its totals and the daily nutrients li
   await page.getByRole("button", { name: "Open diary" }).click();
 
   await expect(page.getByTestId("diary-count")).toHaveText("3 foods logged");
-  // Energy is a 52px headline; the macros are three 20px columns.
-  const energy = page.getByTestId("macro-energy");
-  await expect(energy).toBeVisible();
-  expect(await energy.evaluate((el) => getComputedStyle(el).fontSize)).toBe("52px");
-  expect(await page.getByTestId("macro-protein").evaluate((el) => getComputedStyle(el).fontSize)).toBe("20px");
-  await expect(page.getByTestId("macro-protein")).toHaveText(/^\d/);
-  await expect(page.getByTestId("macro-carbohydrates")).toHaveText(/^\d/);
-  await expect(page.getByTestId("macro-totalFat")).toHaveText(/^\d/);
+  const nutrients = page.getByTestId("diary-nutrient-preview");
+  await expect(nutrients.locator(".mike-daily-card-kcal")).toHaveText(/^\d[\d,]* kcal$/);
+  await expect(nutrients.locator(".mike-daily-card-macros")).toHaveText(/\d+ g P · .* g C · .* g F$/);
+  await expect(page.getByTestId("macro-energy")).toHaveCount(0);
 
   // The food rows are left-aligned names with right-aligned portions.
   const row = page.locator(".mike-food-row").first();
@@ -192,7 +192,7 @@ test("M1: the diary shows the logged meal, its totals and the daily nutrients li
   expect(dockBox!.y - (actionBox!.y + actionBox!.height)).toBeCloseTo(16, 0);
 
   // The daily nutrients link opens the nutrients tab.
-  await page.getByRole("button", { name: "Daily nutrients" }).click();
+  await nutrients.getByRole("button", { name: "See all daily nutrients" }).click();
   await expect(page.getByText("Daily nutrients", { exact: true }).first()).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("fm-result")).toHaveCount(0);

@@ -1,0 +1,81 @@
+/* Food search - the search surface of the primary's board (light 102:2962
+ * and 102:3071, dark 102:4385 and 102:4494).
+ *
+ * Scoped to the food search only: the result rows, the empty state, the
+ * "more matches" notice and the per-100 g note. Everything else keeps the
+ * shared chrome. Colours come from the existing light and dark tokens, so
+ * the surface follows the system colour scheme like the rest of the app. */
+
+.food-search-results {
+  display: flex;
+  flex-direction: column;
+}
+
+/* A result row: the food and its source on the left, the energy on the
+ * right, with a hairline rule between rows (never above the first row or
+ * below the last). */
+.food-search-results .food-row.search-result {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 14px 0;
+  align-items: flex-start;
+}
+
+.food-search-results .food-row.search-result + .food-row.search-result {
+  border-top: 1px solid var(--color-border);
+}
+
+.food-search-results .search-result .food-name {
+  font-weight: 600;
+  white-space: normal;
+}
+
+.food-search-results .search-result .food-sub {
+  margin-top: 2px;
+}
+
+.food-search-results .search-result .food-kcal {
+  padding-top: 1px;
+}
+
+.food-search-results .search-result .food-kcal > span:first-child {
+  font-weight: 600;
+}
+
+/* The empty state: what is wrong, what to try next, and the way out. */
+.food-search-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.food-search-empty .strong {
+  margin: 0;
+}
+
+.food-search-empty .card-body {
+  margin: 0;
+}
+
+.food-search-empty .btn {
+  margin-top: var(--space-2);
+}
+
+/* "Showing the first N of M matches" - the capped output stays honest
+ * about what it did not show. */
+.food-search-more {
+  margin: var(--space-3) 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-muted);
+}
+
+/* Every amount in the search is per 100 g, so the surface says so. */
+.food-search-note {
+  margin: var(--space-3) 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-muted);
+}

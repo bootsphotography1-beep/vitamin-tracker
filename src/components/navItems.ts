@@ -20,3 +20,18 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "eat", label: "Eat better", iconClass: "nav-icon-eat", view: "recommendations" },
   { id: "you", label: "You", iconClass: "nav-icon-you", view: "preferences" },
 ];
+
+/** The centre action. It is NOT a destination: a scrub across it keeps the
+ *  last real tab selected and never opens search. Only a deliberate tap
+ *  opens it. */
+export const NAV_ACTION_ID: NavItemId = "add";
+
+/** The item with this id. */
+export function navItem(id: NavItemId): NavItem | undefined {
+  return NAV_ITEMS.find((item) => item.id === id);
+}
+
+/** Is this the centre action? */
+export function isNavAction(item: NavItem): boolean {
+  return item.id === NAV_ACTION_ID;
+}

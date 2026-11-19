@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
-import { FOOD_MAP } from "../data/foods";
+import { CATALOG_MAP } from "../data/catalog";
 import type { Food } from "../data/foodTypes";
 
 /** Turn a custom food into a Food with per-100g values derived from the
@@ -22,10 +22,17 @@ export function customToFood(c: CustomFood): Food {
   };
 }
 
+/**
+ * Resolve a stored food id back to its record.
+ *
+ * The whole offline catalogue is reachable, so a food picked from the
+ * expanded USDA coverage still resolves after it is logged, after a
+ * relaunch and when the same meal is logged again. A food the user entered
+ * always wins over an offline record with the same id.
+ */
 export function getFoodResolver(customFoods: CustomFood[]) {
-  const map = new Map<string, Food>(Object.entries(FOOD_MAP));
-  for (const c of customFoods) map.set(c.id, customToFood(c));
-  return (id: string): Food | undefined => map.get(id);
+  const custom = new Map<string, Food>(customFoods.map((c) => [c.id, customToFood(c)]));
+  return (id: string): Food | undefined => custom.get(id) ?? CATALOG_MAP[id];
 }
 
 export function useFoodResolver(customFoods: CustomFood[]) {

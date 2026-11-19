@@ -1,8 +1,15 @@
 /**
- * The offline starter catalogue includes 28 foods from the
- * official USDA FoodData Central "SR Legacy" CSV release (April 2018),
- * downloaded from https://fdc.nal.usda.gov/download-datasets
- * (FoodData_Central_sr_legacy_food_csv_2018-04.zip).
+ * The CURATED catalogue: 28 foods from the official USDA FoodData Central
+ * "SR Legacy" CSV release (April 2018), downloaded from
+ * https://fdc.nal.usda.gov/download-datasets
+ * (FoodData_Central_sr_legacy_food_csv_2018-04.zip), plus the two Foundation
+ * Foods records in foundationFoods.ts.
+ *
+ * This list stays curated on purpose. The recommendation engine walks it
+ * and nothing else, so the wider USDA coverage added for the food search
+ * (src/data/catalog.ts) never changes a recommendation. The full catalogue
+ * is the curated list plus the expanded SR Legacy, Foundation Foods and
+ * branded records; see docs/nutrition-sources.md.
  *
  * Every value below is the CSV "amount" for that food/nutrient per 100 g,
  * with the food's exact FDC ID recorded. The original extraction and raw

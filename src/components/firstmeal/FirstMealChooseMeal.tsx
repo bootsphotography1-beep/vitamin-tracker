@@ -12,13 +12,18 @@ export interface FirstMealChooseMealProps {
 /** Choose the meal (design: Choose a meal).
  *
  *  "Choose a meal you already had. Start with whatever fits best." The
- *  choice is explicit — nothing is inferred into a record. */
+ *  choice is explicit — nothing is inferred into a record.
+ *
+ *  This is an onboarding destination: it arrives with the same short
+ *  forward entrance as every other step, and it leaves with the same one.
+ *  The selected slot is announced with `aria-pressed`, so the choice is
+ *  never a picture of a highlight. */
 export function FirstMealChooseMeal({ api, onExit }: FirstMealChooseMealProps) {
   const ctx = useMealContext();
   const [meal, setMeal] = useState<MealSlot | null>(null);
 
   return (
-    <div className="fm-inner" data-testid="fm-choose-meal">
+    <div className="fm-inner ms-choose-meal" data-testid="fm-choose-meal">
       <div className="fm-top">
         <button type="button" className="fm-back" onClick={onExit}>
           Back

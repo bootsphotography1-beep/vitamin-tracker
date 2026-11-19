@@ -16,16 +16,19 @@ export interface FirstMealWelcomeProps {
  *  "Log a meal and see the nutrients it contributed to your day." The
  *  walkthrough never records anything by itself.
  *
- *  Mike walks into the stage from the left — once, on a new or explicitly
- *  replayed welcome. The title and controls are readable and usable
- *  while he walks, and leaving the screen takes effect at once: the walk
- *  never gates anything. */
+ *  Mike is SETTLED here: on a true first launch the launch intro has
+ *  already jumped him onto the floor, and a walkthrough that is replayed
+ *  from You shows him standing. The stage never walks again, so the
+ *  welcome can never collide with the header's walk.
+ *
+ *  The title and the controls are readable and usable at once: nothing
+ *  waits for the figure, and leaving the screen takes effect at once. */
 export function FirstMealWelcome({ api, onExit, onPersonalize, personalizeRef, settled }: FirstMealWelcomeProps) {
   return (
-    <div className="fm-inner fm-welcome" data-testid="fm-welcome">
+    <div className="fm-inner fm-welcome" data-testid="fm-welcome" data-fm-settled={settled ? "true" : "false"}>
       <p className="fm-wordmark">mike</p>
       <div className="fm-welcome-stage">
-        <MikeStage size="welcome" pose={settled ? "rest" : "walk"} />
+        <MikeStage size="welcome" pose="rest" />
       </div>
       <h1 className="fm-title">See what your food adds up to.</h1>
       <p className="fm-body">

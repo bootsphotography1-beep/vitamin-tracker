@@ -48,6 +48,9 @@ export interface MikeMascotProps {
 
   /* Options */
   glasses?: boolean;
+  /** The soft shadow on the floor. Off when the ground is drawn separately
+   *  (the launch intro and the header rail). */
+  shadow?: boolean;
   background?: string;
   size?: number;
   /** Extra classes on the root <svg>. */
@@ -88,6 +91,7 @@ export function MikeMascot({
 
   // Options
   glasses = true,
+  shadow = true,
   background = "transparent",
   size = 400,
   className,
@@ -122,7 +126,7 @@ export function MikeMascot({
       <g className="mike-travel" data-mike-part="travel">
         {/* Shadow */}
         <g className="mike-shadow" data-mike-part="shadow">
-          <ellipse cx="250" cy="454" rx="130" ry="12" fill={navy} opacity=".08" />
+          {shadow ? <ellipse cx="250" cy="454" rx="130" ry="12" fill={navy} opacity=".08" /> : null}
         </g>
 
         <g className="mike-bob" data-mike-part="bob">
@@ -252,7 +256,7 @@ export function MikeMascot({
             />
 
             {/* Nutrient accent */}
-            <circle cx="402" cy="368" r="39" fill={coral} />
+            <circle className="mike-accent" data-mike-part="accent" cx="402" cy="368" r="39" fill={coral} />
 
             {/* Sprout */}
             <g
@@ -289,8 +293,8 @@ export function MikeMascot({
             </g>
 
             {/* Eyebrows */}
-            <g stroke={navy} strokeWidth="8"
-               strokeLinecap="round" fill="none">
+            <g className="mike-eyebrows" data-mike-part="eyebrows" stroke={navy}
+               strokeWidth="8" strokeLinecap="round" fill="none">
               <path d="M219 182 Q229 174 241 180" />
               <path d="M316 180 Q329 174 340 183" />
             </g>

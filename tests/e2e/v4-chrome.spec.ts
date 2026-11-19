@@ -1,14 +1,30 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/* Behaviour checks for the v4 chrome: the quiet search field, the wordmark
-   header, the two system colour schemes, the floating dock clearance and the
-   narrow viewport. These assert what a user can observe, not how the
-   stylesheet is written. */
+/* Behaviour checks for the v4 chrome, against the SHIPPED first-launch
+ * design (docs/design/mike-daily-flow/README.md · editable board
+ * EZYeeAQZ3xFsG8owT7WDih):
+ *
+ *   Welcome  102:2401  the first run opens with Log a meal, Personalize
+ *                      nutrition and Do this later.
+ *   Header   102:3593  ONE standing Mike replaces the text wordmark.
+ *   Search   102:2962  the quiet search field over the curated rows and the
+ *                      expanded USDA coverage.
+ *
+ * These assert what a user can observe, not how the stylesheet is written. */
 
-async function clearDiary(page: Page) {
+/** Open the app the way a returning person finds it.
+ *
+ *  A fresh install opens on the first-run walkthrough (Welcome, 102:2401),
+ *  so every check here first leaves it the way the design offers: "Do this
+ *  later". That records nothing and invents no diary — the shell behind the
+ *  walkthrough is simply the app's normal returning state. */
+async function openApp(page: Page) {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await page.getByTestId("fm-do-this-later").click();
+  await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
 }
 
 async function openSearch(page: Page) {
@@ -24,30 +40,38 @@ async function focusSearchWithKeyboard(page: Page) {
 
 test("search filters as you type and the clear action empties the field", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await clearDiary(page);
+  await openApp(page);
   await openSearch(page);
 
   const field = page.getByLabel("Search foods");
   const clear = page.getByRole("button", { name: "Clear search" });
+  /* The curated row is the ONLY row named exactly "Banana". The expanded
+     USDA coverage carries many names that merely CONTAIN the word — baby
+     food among them — so the curated row is named exactly, never by a
+     substring that would catch the rest. */
+  const curatedBanana = page.getByText("Banana", { exact: true });
 
   // Nothing typed: no clear action to reach for.
   await expect(clear).toHaveCount(0);
+  await expect(curatedBanana).toBeVisible();
 
   await field.fill("oats");
-  await expect(page.getByText("Rolled oats, dry")).toBeVisible();
-  await expect(page.getByText("Banana")).toHaveCount(0);
+  await expect(page.getByText("Rolled oats, dry", { exact: true })).toBeVisible();
+  // The curated Banana is not an oats match. (A USDA oatmeal record that
+  // mentions bananas IS one, and must not be mistaken for the curated row.)
+  await expect(curatedBanana).toHaveCount(0);
   await expect(clear).toBeVisible();
 
   await clear.click();
   await expect(field).toHaveValue("");
   await expect(clear).toHaveCount(0);
   // The unfiltered list is back.
-  await expect(page.getByText("Banana")).toBeVisible();
+  await expect(curatedBanana).toBeVisible();
 });
 
 test("the search field is labelled and shows a visible keyboard focus ring", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await clearDiary(page);
+  await openApp(page);
   await openSearch(page);
 
   const field = page.getByLabel("Search foods");
@@ -65,19 +89,49 @@ test("the search field is labelled and shows a visible keyboard focus ring", asy
   expect(focus!.width).toBeGreaterThanOrEqual(2);
 });
 
-test("the header carries the Mike wordmark and nothing else", async ({ page }) => {
+test("the header carries the standing Mike mascot and no visible wordmark", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await clearDiary(page);
+  await openApp(page);
 
   const header = page.locator("header.app-header");
-  await expect(header).toHaveText("Mike");
+  await expect(header).toHaveCount(1);
+
+  // ONE standing Mike on a rail (header walk and pull-to-refresh hop,
+  // 102:3593). The visible mark is the artwork, not a wordmark.
+  const figure = page.getByTestId("ms-header-mascot");
+  await expect(figure).toBeVisible();
+  await expect(page.locator(".ms-header-rail")).toHaveCount(1);
+
+  const art = header.locator("svg.ms-header-art");
+  await expect(art).toBeVisible();
+  await expect(art).toHaveAttribute("role", "img");
+  await expect(art).toHaveAttribute("aria-label", "Mike nutrition mascot");
+  const artBox = await art.boundingBox();
+  expect(artBox).not.toBeNull();
+  expect(artBox!.width).toBeGreaterThanOrEqual(48);
+  expect(artBox!.height).toBeGreaterThanOrEqual(48);
+
+  // No visible wordmark: the name is kept for assistive technology only, and
+  // it is clipped to the 1px visually-hidden utility, so nothing of it is
+  // painted. The visible mark is the artwork.
+  const title = header.locator(".app-title");
+  await expect(title).toHaveText("Mike");
+  const titleBox = await title.boundingBox();
+  expect(titleBox).not.toBeNull();
+  expect(titleBox!.width).toBeLessThanOrEqual(1);
+  expect(titleBox!.height).toBeLessThanOrEqual(1);
+  expect(await title.evaluate((el) => getComputedStyle(el).clip)).toMatch(
+    /^rect\(0px,\s*0px,\s*0px,\s*0px\)$/,
+  );
+
+  // The mark is drawn artwork, not a raster image.
   await expect(header.locator("img")).toHaveCount(0);
   await expect(page.getByText("Preview", { exact: true })).toHaveCount(0);
 });
 
 test("the system colour scheme changes the page and keeps the search quiet", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await clearDiary(page);
+  await openApp(page);
   await openSearch(page);
 
   const read = () =>
@@ -106,7 +160,7 @@ test("the system colour scheme changes the page and keeps the search quiet", asy
 
 test("the last form control scrolls clear of the floating dock", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await clearDiary(page);
+  await openApp(page);
   await openSearch(page);
   await page.getByRole("button", { name: "Create a custom food" }).click();
   await expect(page.getByText("Create a food")).toBeVisible();
@@ -125,7 +179,7 @@ test("the last form control scrolls clear of the floating dock", async ({ page }
 
 test("a 320px wide phone viewport has no horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
-  await clearDiary(page);
+  await openApp(page);
   await expect(page.getByText("Start with your next meal")).toBeVisible();
 
   const widths = await page.evaluate(() => {

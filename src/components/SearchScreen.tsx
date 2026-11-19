@@ -1,10 +1,12 @@
 import { useMemo } from "react";
 import { useAppState } from "../state/AppStateContext";
+import { CATALOG_FOODS, sourceLineFor } from "../data/catalog";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood } from "../lib/foods";
-import { filterFoods } from "../lib/search";
+import { filterFoods, MAX_SEARCH_RESULTS } from "../lib/search";
 import { ThemedIcon } from "./ui/ThemedIcon";
+import "../styles/mike-food-search.css";
 
 /** The draft destination of the search surface.
  *
@@ -18,14 +20,29 @@ export interface SearchDraftProps {
   onCreateCustom: () => void;
 }
 
-/** Add-food search over the offline starter catalogue and My foods. */
+/** Add-food search over the offline catalogue and My foods. */
 export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   const { state, dispatch } = useAppState();
   const query = draft ? draft.query : state.search.query;
   const tab = draft ? "all" : state.search.tab;
 
-  const all = useMemo<Food[]>(() => [...state.customFoods.map(customToFood), ...FOODS], [state.customFoods]);
-  const results = useMemo(() => filterFoods(all, query, tab), [all, query, tab]);
+  const custom = useMemo<Food[]>(
+    () => state.customFoods.map(customToFood),
+    [state.customFoods],
+  );
+  /** Everything the search can reach: the user's own foods, the curated
+   *  picks and the expanded USDA coverage. */
+  const all = useMemo<Food[]>(() => [...custom, ...CATALOG_FOODS], [custom]);
+  /** A blank query keeps showing the curated picks, as before. */
+  const curated = useMemo<Food[]>(() => [...custom, ...FOODS], [custom]);
+
+  const hasQuery = query.trim().length > 0;
+  const results = useMemo(
+    () => filterFoods(hasQuery ? all : curated, query, tab),
+    [all, curated, hasQuery, query, tab],
+  );
+  const shown = results.slice(0, MAX_SEARCH_RESULTS);
+  const hidden = results.length - shown.length;
 
   return (
     <>
@@ -90,46 +107,71 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
       ) : null}
 
       <p className="kicker">FOOD RESULTS</p>
-      {results.map((f) => (
-        <button
-          key={f.id}
-          type="button"
-          className="food-row search-result"
-          onClick={() =>
-            draft
-              ? draft.onSelect(f)
-              : dispatch({
-                  type: "openPortion",
-                  target: { foodId: f.id, meal: state.search.meal ?? "breakfast" },
-                })
-          }
-        >
-          <span className="food-content">
-            <span className="food-name">{f.name}</span>
-            <span className="food-sub">{f.source === "usda" ? "USDA · per 100 g" : "Your label · per serving"}</span>
-          </span>
-          <span className="food-kcal">
-            <span>{f.per100g.energy == null ? "—" : String(Math.round(f.per100g.energy))}</span>
-            <span className="food-kcal-unit">kcal</span>
-          </span>
-        </button>
-      ))}
-      {results.length === 0 && (
-        <section className="card info-card">
-          <p className="strong">Can’t find it?</p>
-          <p className="card-body">Try another name, or add the nutrition label as a custom food.</p>
-        </section>
-      )}
-      {draft ? null : <p className="card-body muted-note">Choose a food to set its portion and meal.</p>}
-      {!draft ? (
-        <button
-          type="button"
-          className="btn btn-primary btn-full"
-          onClick={() => dispatch({ type: "openCustom" })}
-        >
-          Create a custom food
-        </button>
+      <div className="food-search-results">
+        {shown.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className="food-row search-result"
+            onClick={() =>
+              draft
+                ? draft.onSelect(f)
+                : dispatch({
+                    type: "openPortion",
+                    target: { foodId: f.id, meal: state.search.meal ?? "breakfast" },
+                  })
+            }
+          >
+            <span className="food-content">
+              <span className="food-name">{f.name}</span>
+              <span className="food-sub">{sourceLineFor(f)}</span>
+            </span>
+            <span className="food-kcal">
+              <span>{f.per100g.energy == null ? "—" : String(Math.round(f.per100g.energy))}</span>
+              <span className="food-kcal-unit">kcal</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {hidden > 0 ? (
+        <p className="food-search-more">
+          Showing the first {shown.length} of {results.length} matches. Keep typing to narrow it down.
+        </p>
       ) : null}
+
+      {results.length === 0 ? (
+        <section className="food-search-empty">
+          <p className="strong">No foods match this search.</p>
+          <p className="card-body">
+            Try a different name or enter the label from your package.
+          </p>
+          {!draft ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-full"
+              onClick={() => dispatch({ type: "openCustom" })}
+            >
+              Create a custom food
+            </button>
+          ) : null}
+        </section>
+      ) : (
+        <>
+          {!draft ? <p className="card-body muted-note">Choose a food to set its portion and meal.</p> : null}
+          {!draft ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-full"
+              onClick={() => dispatch({ type: "openCustom" })}
+            >
+              Create a custom food
+            </button>
+          ) : null}
+        </>
+      )}
+
+      <p className="food-search-note">Food amounts shown per 100 g.</p>
     </>
   );
 }

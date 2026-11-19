@@ -1,0 +1,416 @@
+/* ==================================================================
+   Mike · the shell and the onboarding (docs/design/mike-daily-flow/
+   README.md §"Launch, header, and dock")
+
+   Three surfaces live here:
+
+     the header   one standing Mike on a rail, a bounded walk, and one
+                  hop after a pull at the top of the scroller
+     the dock     one glass dock with ONE selection pill that can be
+                  scrubbed with a finger
+     the launch   the centered mint-and-lime M, the fade-in, the squash
+                  and the 34 px jump of a true first launch
+
+   The stylesheet owns no behaviour: every duration below is the design's,
+   and the components decide WHEN an animation plays. Reduce Motion removes
+   every travel, every jump and every settle.
+   ================================================================== */
+
+/* ---------- the header figure ---------- */
+
+.ms-header {
+  /* The rail the figure stands on. */
+  --ms-rail: rgba(1, 33, 78, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  .ms-header {
+    --ms-rail: rgba(242, 248, 254, 0.22);
+  }
+}
+
+/* The wordmark is replaced by the figure. Its text stays for assistive
+   technology only, and it is pinned to the header's own origin so the
+   in-app top never moves. */
+.ms-header .app-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+}
+
+.ms-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ms-header-mascot {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 52px;
+  height: 52px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* The visible backing in dark mode: Mike's navy lines need a light
+   surface under them, or they disappear into the canvas. */
+.ms-header-mascot::before {
+  content: "";
+  position: absolute;
+  inset: 2px 1px 3px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ms-header-mascot::before {
+    background: var(--mike-motion-stage);
+  }
+}
+
+.ms-header-rail {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 62px;
+  height: 1px;
+  transform: translateX(-50%);
+  background: var(--ms-rail);
+  pointer-events: none;
+}
+
+/* The walk travels along the rail and stops on it. */
+.ms-header-walk {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.ms-header-walk--active {
+  animation: ms-header-walk 900ms cubic-bezier(0.33, 0.02, 0.2, 1) both;
+}
+
+.ms-header-hop {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.ms-header-hop--active {
+  animation: ms-header-hop 460ms cubic-bezier(0.3, 0.75, 0.35, 1) both;
+}
+
+/* The live pull the finger is making right now. */
+.ms-header-lift {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.ms-header-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes ms-header-walk {
+  0% {
+    transform: translateX(-26px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* The walk's bob and the two alternating steps. */
+@keyframes ms-header-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(-1px);
+  }
+  50% {
+    transform: translateY(0);
+  }
+  75% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes ms-header-leg-left {
+  0% {
+    transform: rotate(-7deg);
+  }
+  25% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+  75%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes ms-header-leg-right {
+  0% {
+    transform: rotate(7deg);
+  }
+  25% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+  75%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+/* The hop: from the release point, up, and down onto the baseline. */
+@keyframes ms-header-hop {
+  0% {
+    transform: translateY(var(--ms-hop-from, 0px));
+  }
+  38% {
+    transform: translateY(calc(var(--ms-hop-from, 0px) - 12px));
+  }
+  72%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* ---------- the dock's one selection pill ---------- */
+
+.ms-dock {
+  position: relative;
+  /* The dock OWNS its gestures: a horizontal scrub is never taken by the
+     browser as a scroll, so the pointer stream is never cancelled and the
+     release is always ours. */
+  touch-action: none;
+}
+
+.ms-dock .nav-item {
+  position: relative;
+  z-index: 1;
+}
+
+/* The pill IS the selection: the item itself never paints a background. */
+.ms-dock .nav-item.nav-item-active {
+  background: transparent;
+}
+
+.ms-dock-pill {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  height: 60px;
+  border-radius: 30px;
+  background: var(--mike-selection);
+  transform: translateX(0);
+  transition: transform 240ms cubic-bezier(0.22, 0.68, 0.32, 1);
+  will-change: transform;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* While the finger is down the pill follows the finger exactly. */
+.ms-dock-pill--dragging {
+  transition: none;
+}
+
+/* ---------- the launch intro ---------- */
+
+.ms-launch {
+  /* The quiet circular backing is a token, so the web first frame matches
+     the static iOS launch screen: the same quiet background and the same
+     M mark. */
+  --ms-launch-backing: var(--mike-motion-stage);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(
+    var(--vv-visible, 100dvh) - env(safe-area-inset-top, 0px) -
+      env(safe-area-inset-bottom, 0px) - var(--space-5) - var(--space-8)
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  .ms-launch {
+    --ms-launch-backing: var(--mike-quiet);
+  }
+}
+
+.ms-launch-stage {
+  position: relative;
+  width: min(210px, 58vw);
+  aspect-ratio: 1 / 1;
+}
+
+/* The backing is stationary: it is the mark's stage, and it never moves
+   with the hop. */
+.ms-launch-backing {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 117%;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--ms-launch-backing);
+}
+
+/* The ground and the shadow are independent of the body: they stay on the
+   floor while Mike is in the air. */
+.ms-launch-ground {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  width: 46%;
+  height: 8px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgba(16, 43, 80, 0.08);
+  animation: ms-launch-part-in 150ms ease-out 110ms both;
+}
+
+/* The jump is animated on an HTML wrapper, never on the artwork. */
+.ms-launch-body {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 91.6%;
+  animation: ms-launch-body 840ms cubic-bezier(0.3, 0.05, 0.2, 1) both;
+}
+
+.ms-launch-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Match the artwork's proportions inside the native launch circle. */
+  transform: translate(1%, -3%) scale(1.143);
+}
+
+/* The arms, the face, the sprout and the legs arrive together, between
+   110 ms and 260 ms. The coral accent is part of the MARK: it is there
+   from the very first frame, exactly as the static launch screen has it. */
+.ms-launch-art [data-mike-part="left-arm"],
+.ms-launch-art [data-mike-part="right-arm"],
+.ms-launch-art [data-mike-part="eyes"],
+.ms-launch-art [data-mike-part="mouth"],
+.ms-launch-art [data-mike-part="glasses"],
+.ms-launch-art [data-mike-part="eyebrows"],
+.ms-launch-art [data-mike-part="sprout"],
+.ms-launch-art [data-mike-part="legs"] {
+  opacity: 0;
+  animation: ms-launch-part-in 150ms ease-out 110ms both;
+}
+
+@keyframes ms-launch-part-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 290 ms squash · 460 ms apex (34 px) · 660 ms landing · 840 ms rest. */
+@keyframes ms-launch-body {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  34.5% {
+    transform: translateY(0) scale(1.08, 0.9);
+  }
+  54.8% {
+    transform: translateY(-34px) scale(1, 1);
+  }
+  78.6% {
+    transform: translateY(0) scale(1.05, 0.95);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+/* ---------- the onboarding step entrance ---------- */
+
+/* One short forward entrance between onboarding destinations: 240 ms, a
+   10 px travel and a 2 px overshoot. The doubled class keeps this rule
+   above the older step animation it replaces. */
+.ms-step-host.fm-step-host {
+  animation: ms-step-in 240ms cubic-bezier(0.22, 0.68, 0.32, 1) both;
+}
+
+@keyframes ms-step-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  68% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------- reduced motion ---------- */
+
+/* Mike keeps his fixed pose, the steps switch without animated travel and
+   the dock's pill changes place at once: nothing waits, nothing travels. */
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-header-walk--active,
+  .ms-header-hop--active,
+  .ms-header-walk .mike-bob,
+  .ms-header-walk .mike-leg-left,
+  .ms-header-walk .mike-leg-right {
+    animation: none !important;
+  }
+
+  .ms-header-lift {
+    transform: none !important;
+  }
+
+  .ms-dock-pill {
+    transition: none !important;
+  }
+
+  .ms-launch-body,
+  .ms-launch-ground,
+  .ms-launch-art [data-mike-part] {
+    animation: none !important;
+  }
+
+  .ms-launch-art [data-mike-part="left-arm"],
+  .ms-launch-art [data-mike-part="right-arm"],
+  .ms-launch-art [data-mike-part="eyes"],
+  .ms-launch-art [data-mike-part="mouth"],
+  .ms-launch-art [data-mike-part="glasses"],
+  .ms-launch-art [data-mike-part="eyebrows"],
+  .ms-launch-art [data-mike-part="sprout"],
+  .ms-launch-art [data-mike-part="legs"] {
+    opacity: 1 !important;
+  }
+
+  .ms-step-host.fm-step-host {
+    animation: none !important;
+  }
+}

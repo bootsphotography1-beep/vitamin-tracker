@@ -1,0 +1,249 @@
+/* ==================================================================
+   Mike · daily flow (docs/design/mike-daily-flow/README.md)
+
+   The surfaces the daily-flow board owns:
+     Daily nutrients card   102:2542 (dark 102:3965)
+     Empty Diary            102:3465 (dark 102:4888)
+     Saved feedback         102:3173 (dark 102:4596)
+
+   Imported by the components that own these surfaces, so it lands after
+   global.css without editing the shared stylesheet. Every rule is scoped
+   to the .mike-* classes of this feature.
+
+   Materials (from the board):
+     card surface  --mike-surface    #FFFFFF / #103460
+     text          --mike-text       #01214E / #F2F8FE
+     secondary     --mike-text-2     #40566B / #BAD1EA
+     below         --mike-validation #9D3828 / #FFAC9C
+     reached       #087257 / #67E6AD
+     unavailable   --mike-unavailable #DDE8EB / #25466F
+     link          --mike-focus      #155CA9 / #80F9D6
+   ================================================================== */
+
+/* ---------- the Daily nutrients card ---------- */
+
+.mike-daily-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  padding: 18px;
+  border-radius: var(--radius-20);
+  background: var(--mike-surface);
+}
+
+.mike-daily-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.mike-daily-card-title {
+  margin: 0;
+  font-size: 19px;
+  line-height: 25px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.mike-daily-card-see-all {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-text);
+  cursor: pointer;
+}
+
+.mike-daily-card-see-all:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+.mike-daily-card-chevron {
+  font-size: 15px;
+  line-height: 18px;
+}
+
+/* The energy and the macro grams share one line. */
+.mike-daily-card-energy {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.mike-daily-card-kcal {
+  margin: 0;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-daily-card-macros {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+  white-space: nowrap;
+}
+
+/* The three small readings.
+ *
+ *  The grid is filled COLUMN by column — label, amount, track — so the
+ *  three tracks always sit on one line, whatever an amount reads. */
+.mike-daily-card-readings {
+  display: grid;
+  grid-template-rows: auto auto auto;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 3px;
+  width: 100%;
+}
+
+.mike-daily-reading {
+  display: contents;
+}
+
+.mike-daily-reading-label {
+  margin: 0;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+.mike-daily-reading-amount {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 700;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mike-daily-reading-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mike-unavailable);
+  overflow: hidden;
+}
+
+.mike-daily-reading-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.mike-daily-reading-fill.is-below {
+  background: var(--mike-validation);
+}
+
+.mike-daily-reading-fill.is-reached {
+  background: var(--mike-reached);
+}
+
+/* ---------- the saved-feedback row ---------- */
+
+/* The confirmation is its own notice above the thumb action: what was
+   added, an Undo for exactly that save, and a dismiss button of its own. */
+.undo-row.mike-confirm {
+  gap: var(--space-2);
+  max-width: 350px;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  box-shadow: 0 6px 18px rgba(1, 33, 78, 0.1);
+}
+
+.undo-row.mike-confirm .undo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.undo-row.mike-confirm .undo-action {
+  color: var(--mike-focus);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.undo-row.mike-confirm .undo-action:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+.undo-dismiss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+  cursor: pointer;
+}
+
+.undo-dismiss:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+/* The durable Undo of an EARLIER session is a quiet action, never a
+   confirmation banner: it says nothing about a save that just happened. */
+.undo-row.mike-confirm.is-quiet {
+  justify-content: flex-end;
+  padding: 0 var(--space-4);
+  background: none;
+  box-shadow: none;
+}
+
+.undo-row.mike-confirm.is-quiet .undo-action {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+
+/* ---------- reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-daily-card-see-all,
+  .undo-dismiss {
+    transition: none !important;
+  }
+}

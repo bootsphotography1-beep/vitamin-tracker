@@ -5,21 +5,24 @@ import { DiaryPrompt } from "./DiaryPrompt";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { DateNav } from "./DateNav";
 import type { DiaryEntry } from "../lib/storage";
-import { MacroTotals } from "./MacroTotals";
+import { DiaryNutrientPreview } from "./DiaryNutrientPreview";
+import { buildDiaryNutrientPreview } from "./diaryNutrientPreviewModel";
+import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { ResumeCard } from "./firstmeal/ResumeCard";
 import { TrackingStreaks } from "./TrackingStreaks";
 
 /** The diary (design: Diary).
  *
- *  Typographic and quiet: the energy headline, three macro columns, a
- *  link into the day's nutrients, then the meal groups with left-aligned
- *  names and right-aligned portions. */
+ *  Streaks and a compact nutrient card lead into the meal groups, with
+ *  left-aligned names and right-aligned portions. */
 export function DiaryScreen() {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
+  const { profile } = useNutritionProfile();
   const date = state.selectedDate;
   const entries = state.diary.filter((e) => e.date === date);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
+  const preview = useMemo(() => buildDiaryNutrientPreview(totals.totals, profile), [totals, profile]);
 
   return (
     <>
@@ -31,22 +34,16 @@ export function DiaryScreen() {
           the phone and on the desktop diary (same component). */}
       <TrackingStreaks />
 
-      <MacroTotals totals={totals.totals} />
+      {/* The day's nutrients at a glance: the energy, the macro grams and
+          three small readings, against the active reference. */}
+      <DiaryNutrientPreview
+        model={preview}
+        onSeeAll={() => dispatch({ type: "navigate", view: "nutrients" })}
+      />
 
       <p className="mike-note" data-testid="diary-count">
         {entries.length === 0 ? "No entries yet" : `${entries.length} food${entries.length === 1 ? "" : "s"} logged`}
       </p>
-
-      <button
-        type="button"
-        className="mike-row-link"
-        onClick={() => dispatch({ type: "navigate", view: "nutrients" })}
-      >
-        <span className="mike-row-link-label">Daily nutrients</span>
-        <span className="mike-row-link-hint" aria-hidden="true">
-          ›
-        </span>
-      </button>
 
       <hr className="mike-rule" />
 

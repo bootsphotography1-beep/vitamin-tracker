@@ -1,15 +1,32 @@
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type {
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from "react";
 import { useAppState, type View } from "../state/AppStateContext";
-import { NAV_ITEMS, type NavItem } from "./navItems";
+import { NAV_ACTION_ID, NAV_ITEMS, isNavAction, type NavItem, type NavItemId } from "./navItems";
 import { ThemedIcon } from "./ui/ThemedIcon";
 import { DiaryActions, QuickLogActions } from "./StickyActions";
+import { HeaderMascot } from "./motion/HeaderMascot";
+import {
+  DOCK_TAP_SLOP_PX,
+  clampPillX,
+  isTap,
+  pillWidthFor,
+  restingPillX,
+  scrubDestination,
+  type DockCell,
+} from "./motion/dockPillModel";
+import { HEADER_WALK_SETTLE_MS } from "./motion/headerMascotModel";
+import "./motion/shell-motion.css";
 
 const v4 = (name: string) => `/design-assets/v4/${name}`;
 
 /* ---------- tab scroll memory ----------
  *
  * Each tab keeps its own scroll position across tab switches. The position
- * is read BEFORE the view changes (the dock's own tap handler) and written
+ * is read BEFORE the view changes (the dock's own activation) and written
  * back when the new view is mounted, so a long diary is not thrown away
  * by a glance at the nutrients. */
 
@@ -37,12 +54,39 @@ export function restoreTabScroll(key: string): void {
   scroller.scrollTop = saved ?? 0;
 }
 
-/** v4 header: a centred lowercase wordmark on the page canvas. Nothing else
- *  — no leaf, no preview badge, no filled panel, no divider. */
-export function AppHeader() {
+/* ---------- the header ----------
+ *
+ * ONE standing Mike replaces the text wordmark. He stands on a rail in a
+ * stable header and walks a short, bounded distance at shell entry and
+ * after a SETTLED tab change. A tab change that is still moving — a scrub
+ * across the dock — never starts a walk.
+ *
+ * The wordmark's TEXT stays for assistive technology only: the figure is
+ * the visible mark, and the header keeps its name. */
+
+export interface AppHeaderProps {
+  /** The pull distance in px the figure follows. */
+  pull?: number;
+  /** Incremented to play one hop. */
+  hopId?: number;
+  /** The pull distance at the moment of the hop, in px. */
+  hopFrom?: number;
+}
+
+export function AppHeader({ pull = 0, hopId = 0, hopFrom = 0 }: AppHeaderProps) {
+  const { state } = useAppState();
+  const [walkId, setWalkId] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWalkId((n) => n + 1), HEADER_WALK_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [state.view]);
+
   return (
-    <header className="app-header">
-      <p className="app-title">Mike</p>
+    <header className="app-header ms-header">
+      <p className="app-title ms-sr-only">Mike</p>
+      <span className="ms-header-rail" aria-hidden="true" />
+      <HeaderMascot walkId={walkId} pull={pull} hopId={hopId} hopFrom={hopFrom} />
     </header>
   );
 }
@@ -58,18 +102,206 @@ export function TabPanel({ label, children }: { label: string; children: ReactNo
   );
 }
 
-/** v4 bottom navigation: a floating glass capsule with five labelled
- *  targets. The centre Add food action is 32px but its whole item is the
- *  target. */
+/* ---------- the glass dock ----------
+ *
+ * One dock, one selection pill. The pill is 66 px wide at the 390 px
+ * reference, it follows a horizontal finger drag, and it settles into the
+ * selected cell over about 240 ms when the finger lifts.
+ *
+ * The centre **Add food** action is NOT a destination. A scrub across it
+ * keeps the last real tab selected and never opens search; only a
+ * deliberate tap opens it. A tap that moved less than the slop is a tap;
+ * anything further is a drag, and the click that follows a drag is never a
+ * second activation.
+ *
+ * The dock and the pill never move for a content change: the dock is
+ * anchored to the shell and the pill is its own layer. */
+
 export function BottomNav() {
   const { state, dispatch } = useAppState();
+  const navRef = useRef<HTMLElement>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [cells, setCells] = useState<DockCell<NavItemId>[]>([]);
+  const [dragX, setDragX] = useState<number | null>(null);
+  const drag = useRef<{ pointerId: number; startX: number; grab: number; moved: boolean } | null>(null);
+  /** When the click that follows a drag may no longer open anything. */
+  const suppressClick = useRef(0);
+  const selected = useRef<NavItemId>(activeNavId(state.view));
+
+  // The cells are measured once the dock has been laid out, and again when
+  // the window changes size.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const nav = navRef.current;
+      if (!nav) return;
+      const navRect = nav.getBoundingClientRect();
+      const next: DockCell<NavItemId>[] = [];
+      NAV_ITEMS.forEach((item, index) => {
+        const el = itemRefs.current[index];
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        next.push({ id: item.id, left: rect.left - navRect.left, width: rect.width });
+      });
+      setCells(next);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+
+  const activeId = activeNavId(state.view);
+  useEffect(() => {
+    selected.current = activeId;
+  }, [activeId]);
+
+  const activeCell = cells.find((cell) => cell.id === activeId) ?? null;
+  const pillWidth = activeCell ? pillWidthFor(activeCell.width) : 0;
+  const restX = activeCell ? restingPillX(activeCell, pillWidth) : 0;
+  const firstCell = cells[0] ?? null;
+  const lastCell = cells[cells.length - 1] ?? null;
+  const minX = firstCell && pillWidth ? restingPillX(firstCell, pillWidth) : 0;
+  const maxX = lastCell && pillWidth ? restingPillX(lastCell, pillWidth) : 0;
+
+  const selectTab = useCallback(
+    (id: NavItemId) => {
+      const item = NAV_ITEMS.find((i) => i.id === id);
+      if (!item || !item.view) return;
+      // The scroll position of the view we leave is kept, exactly as it is
+      // for a tap.
+      rememberTabScroll(state.view);
+      dispatch({ type: "navigate", view: item.view });
+    },
+    [state.view, dispatch],
+  );
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    const nav = navRef.current;
+    if (!nav) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const rect = nav.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    // The pill keeps its place under the finger: the grab offset is the
+    // distance between the finger and the pill's centre.
+    const centre = (dragX ?? restX) + pillWidth / 2;
+    drag.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      grab: x - centre,
+      moved: false,
+    };
+  };
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    const nav = navRef.current;
+    if (!d || !nav || d.pointerId !== event.pointerId) return;
+    if (!d.moved) {
+      // Below the slop this is still a tap, not a drag.
+      if (isTap(Math.abs(event.clientX - d.startX), DOCK_TAP_SLOP_PX)) return;
+      d.moved = true;
+      // The dock owns the gesture from here: the pointer is captured, so the
+      // release is handled cleanly even if the finger leaves the dock.
+      try {
+        nav.setPointerCapture(event.pointerId);
+      } catch {
+        // A browser without pointer capture still tracks the drag.
+      }
+    }
+    const rect = nav.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const centre = x - d.grab;
+    setDragX(clampPillX(centre - pillWidth / 2, minX, maxX));
+    // The closest destination updates as the drag crosses it. The centre
+    // action is not a destination: crossing it keeps the last real tab.
+    const destination = scrubDestination(cells, x, selected.current, NAV_ACTION_ID);
+    if (destination && destination !== selected.current) {
+      selected.current = destination;
+      selectTab(destination);
+    }
+  };
+
+  const endDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.pointerId !== event.pointerId) return;
+    if (!d.moved) return;
+    // The click that follows a drag is never a second activation. The
+    // window is short, and a KEYBOARD activation (detail 0) is never that
+    // click — so a following Enter is never swallowed.
+    suppressClick.current = Date.now() + 400;
+    // The pill settles into the selected cell (240 ms, in the stylesheet).
+    setDragX(null);
+  };
+
+  const onActivate = (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => {
+    // A keyboard activation has no pointer detail: it is never the click a
+    // drag generated, so it is never suppressed.
+    if (event.detail > 0 && suppressClick.current > Date.now()) {
+      suppressClick.current = 0;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    suppressClick.current = 0;
+    if (isNavAction(item)) {
+      // A deliberate tap opens search. A scrub never reaches here.
+      dispatch({ type: "openSearch" });
+      return;
+    }
+    selectTab(item.id);
+  };
+
+  /** The click a drag generates lands on the dock itself, because the
+   *  pointer was captured. It is consumed here: it never opens anything,
+   *  and it never leaves a suppression behind for the next activation. */
+  const onNavClick = (event: ReactMouseEvent<HTMLElement>) => {
+    if (event.detail > 0 && suppressClick.current > Date.now()) {
+      suppressClick.current = 0;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
   return (
-    <nav className="bottom-nav" aria-label="Main">
-      {NAV_ITEMS.map((item) =>
+    <nav
+      ref={navRef}
+      className="bottom-nav ms-dock"
+      aria-label="Main"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onClick={onNavClick}
+    >
+      {pillWidth > 0 ? (
+        <span
+          className={`ms-dock-pill${dragX !== null ? " ms-dock-pill--dragging" : ""}`}
+          data-testid="ms-dock-pill"
+          aria-hidden="true"
+          style={{ width: `${pillWidth}px`, transform: `translateX(${dragX ?? restX}px)` }}
+        />
+      ) : null}
+      {NAV_ITEMS.map((item, index) =>
         item.id === "add" ? (
-          <NavAdd key={item.id} item={item} dispatch={dispatch} />
+          <NavAdd
+            key={item.id}
+            item={item}
+            register={(el) => {
+              itemRefs.current[index] = el;
+            }}
+            onActivate={onActivate}
+          />
         ) : (
-          <NavTab key={item.id} item={item} active={isActive(item, state.view)} dispatch={dispatch} />
+          <NavTab
+            key={item.id}
+            item={item}
+            active={isActive(item, state.view)}
+            register={(el) => {
+              itemRefs.current[index] = el;
+            }}
+            onActivate={onActivate}
+          />
         ),
       )}
     </nav>
@@ -86,28 +318,31 @@ function isActive(item: NavItem, view: View): boolean {
   return false;
 }
 
+/** The real tab the dock currently shows. The centre action is never a
+ *  destination, so it is never the selected tab. */
+function activeNavId(view: View): NavItemId {
+  const item = NAV_ITEMS.find((i) => i.view != null && isActive(i, view));
+  return item ? item.id : "diary";
+}
+
 function NavTab({
   item,
   active,
-  dispatch,
+  register,
+  onActivate,
 }: {
   item: NavItem;
   active: boolean;
-  dispatch: ReturnType<typeof useAppState>["dispatch"];
+  register: (el: HTMLButtonElement | null) => void;
+  onActivate: (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => void;
 }) {
-  const { state } = useAppState();
   return (
     <button
+      ref={register}
       type="button"
       className={`nav-item${active ? " nav-item-active" : ""}`}
       aria-current={active ? "page" : undefined}
-      onClick={() => {
-        if (!item.view) return;
-        // The dock never moves: only the selected state and the content
-        // change. The scroll position of the view we leave is kept.
-        rememberTabScroll(state.view);
-        dispatch({ type: "navigate", view: item.view });
-      }}
+      onClick={(event) => onActivate(event, item)}
     >
       <span className={`nav-icon ${item.iconClass}`} aria-hidden="true" />
       <span className="nav-label">{item.label}</span>
@@ -117,17 +352,20 @@ function NavTab({
 
 function NavAdd({
   item,
-  dispatch,
+  register,
+  onActivate,
 }: {
   item: NavItem;
-  dispatch: ReturnType<typeof useAppState>["dispatch"];
+  register: (el: HTMLButtonElement | null) => void;
+  onActivate: (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => void;
 }) {
   return (
     <button
+      ref={register}
       type="button"
       className="nav-item"
       aria-label="Add food"
-      onClick={() => dispatch({ type: "openSearch" })}
+      onClick={(event) => onActivate(event, item)}
     >
       <span className="nav-add-circle">
         <ThemedIcon light={v4("80571.svg")} dark={v4("93775.svg")} width={24} height={24} />
@@ -138,9 +376,9 @@ function NavAdd({
 }
 
 /** The sticky action layer above the dock. It is mounted once for the whole
- *  phone shell, so there is never a duplicate action bar when a screen
- *  re-renders or the keyboard opens. Each action keeps its own component
- *  instance (and therefore its own duplicate-commit gate). */
+ * phone shell, so there is never a duplicate action bar when a screen
+ * re-renders or the keyboard opens. Each action keeps its own component
+ * instance (and therefore its own duplicate-commit gate). */
 export function BottomActionLayer() {
   const { state } = useAppState();
   if (state.search.open || state.portion != null || state.customOpen || (state.quickLog.open && state.quickLog.reviewingMeal)) return null;

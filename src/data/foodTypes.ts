@@ -10,6 +10,9 @@ export interface Serving {
 
 export type DietPattern = "none" | "vegetarian" | "vegan";
 
+/** Which official USDA release a record came from. */
+export type FoodDataset = "sr-legacy" | "foundation" | "branded";
+
 /** Foods a preference filter can exclude. Only these explicit tags exist.
  *  "meat" is an internal tag (never shown in the UI exclusion chips) used by
  *  the vegetarian/vegan pattern filters. */
@@ -23,6 +26,20 @@ export interface Food {
   fdcId?: number;
   /** Data provenance: "usda" (SR Legacy) or "label" (user-entered). */
   source: "usda" | "label";
+  /** Which official USDA release the record came from. Absent = unknown. */
+  dataset?: FoodDataset;
+  /** Brand on a branded label record, e.g. "Signature Farms". */
+  brand?: string;
+  /** Company behind a branded label record, e.g. "Safeway, Inc.". */
+  brandOwner?: string | null;
+  /** The verbatim USDA description, kept next to a readable `name`. */
+  description?: string;
+  /** Label ingredients, branded records only. */
+  ingredients?: string | null;
+  /** Barcode on a branded label record. */
+  gtinUpc?: string | null;
+  /** USDA publication date of the record. */
+  publicationDate?: string | null;
   /** Short qualifier shown under the name, e.g. "dry", "plain, low-fat". */
   qualifier?: string;
   /** Nutrient amounts per 100 g. */

@@ -116,6 +116,7 @@ export interface AppState {
   /** The transient save signal. Null until a confirmed new save, and cleared
    *  by Undo or by an action that invalidates the saved rows. */
   logReward: LogReward | null;
+  dismissedConfirmationId: string | null;
   toast: ToastState | null;
   storageError: string | null;
   /** First-run onboarding meal (M1). Mirrored from the durable write the
@@ -154,6 +155,7 @@ export const initialAppState = (): AppState => {
     lastLog: null,
     // Transient: a reward never survives a reload.
     logReward: null,
+    dismissedConfirmationId: null,
     toast: null,
     firstMeal: loaded.state.firstMeal ?? null,
     nutrientDetail: null,
@@ -189,6 +191,7 @@ export type Action =
   | { type: "removeEntry"; entryId: string }
   | { type: "undoToast" }
   | { type: "undoLastLog" }
+  | { type: "dismissSaveConfirmation"; id: string }
   | { type: "dismissToast" }
   | { type: "saveCustomFood"; food: CustomFood; fromFirstMeal?: boolean }
   | { type: "setCustomDraft"; draft: AppState["customDraft"] }
@@ -455,6 +458,10 @@ export function reducer(state: AppState, action: Action): AppState {
         logReward: withoutReward(state, state.lastLog.ids),
       });
     }
+    case "dismissSaveConfirmation":
+      return state.logReward?.id === action.id && state.dismissedConfirmationId !== action.id
+        ? { ...state, dismissedConfirmationId: action.id }
+        : state;
     case "dismissToast":
       return { ...state, toast: null };
     case "saveCustomFood": {

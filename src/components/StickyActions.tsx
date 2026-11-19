@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { labelMeal, useAppState } from "../state/AppStateContext";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAppState } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
 import { useFoodResolver } from "../lib/foods";
 import { useMealContext } from "../lib/useMealContext";
+import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
+import "../styles/mike-daily-flow.css";
 import {
   CommitGate,
   buildLogEntries,
@@ -15,41 +17,102 @@ function newEntryId(index: number): string {
   return `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}-${index}`;
 }
 
-/** The undo affordance that follows a successful add. It sits directly above
- *  the thumb button and stays until it is used or dismissed, so a keyboard
- *  user can reach it. Undo removes only the exact ids that add created.
+/** How long the save confirmation stays on screen before it hides itself. */
+const CONFIRMATION_MS = 6000;
+
+/** The undo affordance that follows a successful add.
  *
- *  The row is also the compact save confirmation: it enters over 320 ms
- *  after every new save. The key is the identity of the saved rows, so each
- *  save replays the entrance exactly once. */
+ *  The row is the compact save confirmation: it appears for every new
+ *  durable save, says what was added, offers Undo for exactly the rows
+ *  that save created, and can be dismissed on its own — dismissing hides
+ *  the notice and keeps the food.
+ *
+ *  It hides itself after about six seconds, and the timer pauses while the
+ *  row is hovered or focused, so a keyboard user is never rushed. Every
+ *  save is a new event: the row replays for the next one.
+ *
+ *  A receipt from an EARLIER session is not a confirmation — it is the
+ *  durable Undo for the meal that was logged then. It stays available as a
+ *  quiet action, never as a stale "Added to …" banner. */
 export function UndoRow() {
   const { state, dispatch } = useAppState();
   const firstMeal = useFirstMeal();
-  const log = state.lastLog;
-  const receipt = firstMeal.firstMeal?.receipt;
-  const canUndoMeal = receipt && !receipt.undone && receipt.date === state.selectedDate &&
-    state.diary.some((entry) => receipt.entryIds.includes(entry.id));
-  if (!log && !canUndoMeal) return null;
-  const identity = log ? log.ids.join("|") : receipt!.entryIds.join("|");
-  const undo = () => {
-    if (log) {
-      dispatch({ type: "undoLastLog" });
-      return;
-    }
+  const receipt = firstMeal.firstMeal?.receipt ?? null;
+  const reward = state.logReward;
+
+  const event = useMemo<SaveEvent | null>(
+    () => resolveSaveEvent(reward, state.lastLog, receipt),
+    [reward, state.lastLog, receipt],
+  );
+
+  const undoMeal = () => {
     const outcome = firstMeal.undo();
     if (outcome.error) dispatch({ type: "toast", toast: { kind: "error", message: outcome.error, sticky: true } });
   };
+
+  if (event) {
+    const entry = state.diary.find((candidate) => event.ids.includes(candidate.id));
+    if (!entry || entry.date !== state.selectedDate || state.dismissedConfirmationId === event.id) return null;
+    return (
+      <SaveConfirmation
+        key={event.id}
+        event={event}
+        savedAt={entry.addedAt}
+        onUndo={event.kind === "first-meal" ? undoMeal : () => dispatch({ type: "undoLastLog" })}
+      />
+    );
+  }
+
+  // No confirmation is running: a receipt from an earlier session still
+  // offers its durable Undo, as a quiet action and never as a banner.
+  if (!canUndoReceipt(receipt, state.selectedDate, state.diary.map((entry) => entry.id))) return null;
+  return (
+    <div className="undo-row mike-confirm is-quiet" data-testid="undo-durable">
+      <button type="button" className="undo-action" onClick={undoMeal}>
+        Undo meal
+      </button>
+    </div>
+  );
+}
+
+function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedAt: number; onUndo: () => void }) {
+  const { dispatch } = useAppState();
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+  const remaining = useRef(Math.max(0, Math.min(CONFIRMATION_MS, savedAt + CONFIRMATION_MS - Date.now())));
+  const dismiss = useCallback(() => dispatch({ type: "dismissSaveConfirmation", id: event.id }), [dispatch, event.id]);
+
+  useEffect(() => {
+    if (paused) return;
+    const startedAt = performance.now();
+    const timer = window.setTimeout(dismiss, remaining.current);
+    return () => {
+      window.clearTimeout(timer);
+      remaining.current = Math.max(0, remaining.current - (performance.now() - startedAt));
+    };
+  }, [dismiss, paused]);
+
+  if (remaining.current === 0) return null;
   return (
     <div
       className="undo-row mike-confirm"
-      key={identity}
       role="status"
       aria-live="polite"
       data-testid="undo-confirmation"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+      }}
     >
-      <p className="undo-text">{log?.label ?? `Added to ${labelMeal(receipt!.meal)}`}</p>
-      <button type="button" className="undo-action" onClick={undo}>
-        {log ? "Undo" : "Undo meal"}
+      <p className="undo-text">{event.label}</p>
+      <button type="button" className="undo-action" onClick={onUndo}>
+        {event.undoLabel}
+      </button>
+      <button type="button" className="undo-dismiss" aria-label="Dismiss confirmation" onClick={dismiss}>
+        <span aria-hidden="true">✕</span>
       </button>
     </div>
   );

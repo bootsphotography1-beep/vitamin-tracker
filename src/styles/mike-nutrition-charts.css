@@ -1,6 +1,7 @@
 /* ==================================================================
    Mike · nutrition charts and micronutrient progress
-   (docs/design/mike-personalized-nutrition/README.md)
+   (docs/design/mike-personalized-nutrition/README.md,
+    docs/design/mike-daily-flow/README.md)
 
    Figma EZYeeAQZ3xFsG8owT7WDih, board 96:2110:
      Daily nutrients, pie    96:2112 / 96:2625 (dark)
@@ -8,11 +9,14 @@
      Empty and partial       96:2459 / 96:2972 (dark)
      Micronutrient progress  96:2290 / 96:2803 (dark)
 
+   and the daily-flow board 102:2341:
+     Macro ring and bar pages 102:2686 / 102:2818 (dark 102:4109 / 102:4241)
+
    Imported by src/components/MacroChart.tsx, so it lands after
    global.css without editing the shared stylesheet. Every rule is scoped
    to the .mike-* classes of this feature.
 
-   Materials (from the board):
+   Materials (from the boards):
      card          --mike-surface   #FFFFFF / #103460
      quiet toggle  --mike-quiet     #E3EFEE / #173B68
      active toggle --mike-mint      #45F9C1  (ink --mike-mint-ink)
@@ -20,15 +24,15 @@
      below         --mike-validation #9D3828 / #FFAC9C
      reached       #087257 / #67E6AD
      sodium        --mike-text-2 (below or at), --mike-validation (above)
-     macro arcs    #16A988 / #7DAC31 / #F97966 (light)
+     macro arcs    #16886E / #62891E / #BA503E (light)
                    --mike-mint / --mike-selection / --mike-accent (dark)
    ================================================================== */
 
 :root {
   --mike-reached: #087257;
-  --mike-macro-protein: #16a988;
-  --mike-macro-carbohydrates: #7dac31;
-  --mike-macro-totalfat: #f97966;
+  --mike-macro-protein: #16886e;
+  --mike-macro-carbohydrates: #62891e;
+  --mike-macro-totalfat: #ba503e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -93,40 +97,48 @@
   color: var(--mike-text);
 }
 
-/* Pie / Bars: two real buttons inside one quiet control. */
-.mike-chart-toggle {
-  display: flex;
-  align-items: center;
-  flex: none;
-  height: 42px;
-  padding: 0 4px;
-  border-radius: 12px;
-  background: var(--mike-quiet);
-}
-
-.mike-chart-toggle-btn {
+/* The two pagination dots below the chart. They are real buttons, so the
+   pages work with a keyboard and a screen reader, and each one names the
+   view it opens. */
+.mike-chart-dots {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 54px;
-  height: 34px;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 0;
+}
+
+/* The dot is the board's 10 px mark; the button around it is a 24 px
+   target, so it can be tapped without hunting. */
+.mike-chart-dot {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 50%;
   background: none;
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--mike-text-2);
   cursor: pointer;
 }
 
-.mike-chart-toggle-btn.is-active {
-  background: var(--mike-mint);
-  color: var(--mike-mint-ink);
+.mike-chart-dot::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mike-unavailable);
+  transform: translate(-50%, -50%);
 }
 
-.mike-chart-toggle-btn:focus-visible {
+.mike-chart-dot.is-active::before {
+  background: var(--mike-text);
+}
+
+.mike-chart-dot:focus-visible {
   outline: 2px solid var(--mike-focus);
   outline-offset: 2px;
 }
@@ -140,75 +152,120 @@
   color: var(--mike-text-2);
 }
 
-/* The chart surface: a horizontal drag switches the view, a vertical drag
-   is left to the page so the list keeps scrolling. */
-.mike-chart-surface {
+/* The two-page chart region: a horizontal drag moves between the pages, a
+   vertical drag is left to the page so the list keeps scrolling. The pages
+   are side by side in one track, so they always share ONE height. */
+.mike-chart-pages {
   position: relative;
   width: 100%;
+  /* The chart keeps the board's proportions: the ring never grows past a
+     comfortable size on a wide screen, where its labels stay the same. */
+  max-width: 480px;
+  margin-inline: auto;
+  overflow: hidden;
   touch-action: pan-y;
 }
 
-/* ---------- the donut ---------- */
-
-.mike-chart-pie {
-  position: relative;
+.mike-chart-track {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 134px;
+  align-items: stretch;
+  width: 100%;
+  transition: transform 240ms ease-out;
 }
 
-.mike-pie {
+.mike-chart-page {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+}
+
+/* ---------- the ring ---------- */
+
+/* The ring and its outside labels share one coordinate system, so the box
+   keeps the 320 : 250 shape of the board at every width. */
+.mike-ring {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 320 / 250;
+}
+
+.mike-ring-svg {
+  position: absolute;
+  inset: 0;
   display: block;
+  width: 100%;
+  height: 100%;
 }
 
-.mike-pie-track {
+.mike-ring-track {
   fill: none;
   stroke: var(--mike-unavailable);
 }
 
-.mike-pie-arc {
+.mike-ring-arc {
   fill: none;
   stroke-linecap: butt;
 }
 
-.mike-pie-arc.is-protein {
+.mike-ring-arc.is-protein {
   stroke: var(--mike-macro-protein);
 }
 
-.mike-pie-arc.is-carbohydrates {
+.mike-ring-arc.is-carbohydrates {
   stroke: var(--mike-macro-carbohydrates);
 }
 
-.mike-pie-arc.is-total-fat {
+.mike-ring-arc.is-total-fat {
   stroke: var(--mike-macro-totalfat);
 }
 
-.mike-pie-center {
+/* The labels sit OUTSIDE the ring, beside the sector they belong to. */
+.mike-ring-label {
   position: absolute;
-  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  margin: 0;
-  text-align: center;
+  gap: 1px;
+  white-space: nowrap;
   pointer-events: none;
-  transform: translateY(-4px);
 }
 
-.mike-pie-center-title {
+.mike-ring-label[data-anchor="start"] {
+  transform: translate(0, -50%);
+}
+
+.mike-ring-label[data-anchor="middle"] {
+  transform: translate(-50%, -50%);
+}
+
+.mike-ring-label[data-anchor="end"] {
+  transform: translate(-100%, -50%);
+}
+
+.mike-ring-label-name {
   font-size: 13px;
   line-height: 18px;
   font-weight: 600;
   color: var(--mike-text);
 }
 
-.mike-pie-center-sub {
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 500;
-  color: var(--mike-text-2);
+.mike-ring-label-value {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-ring-label.is-protein .mike-ring-label-value {
+  color: var(--mike-macro-protein);
+}
+
+.mike-ring-label.is-carbohydrates .mike-ring-label-value {
+  color: var(--mike-macro-carbohydrates);
+}
+
+.mike-ring-label.is-total-fat .mike-ring-label-value {
+  color: var(--mike-macro-totalfat);
 }
 
 /* ---------- the bars ---------- */
@@ -216,30 +273,60 @@
 .mike-chart-bars {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  /* The bars spread over the page's height, the way the board draws them. */
+  justify-content: space-evenly;
+  gap: 18px;
+  height: 100%;
   width: 100%;
 }
 
 .mike-bar-row {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+/* The name and the share share one line: the share at the right of the
+   bar, in the macro's own colour. */
+.mike-bar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: var(--space-2);
   width: 100%;
 }
 
 .mike-bar-label {
-  flex: none;
-  width: 56px;
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 500;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
   color: var(--mike-text);
+}
+
+.mike-bar-value {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-bar-value.is-protein {
+  color: var(--mike-macro-protein);
+}
+
+.mike-bar-value.is-carbohydrates {
+  color: var(--mike-macro-carbohydrates);
+}
+
+.mike-bar-value.is-total-fat {
+  color: var(--mike-macro-totalfat);
 }
 
 .mike-bar-track {
   position: relative;
-  flex: none;
-  width: 208px;
+  display: block;
+  width: 100%;
   height: 8px;
   border-radius: 4px;
   background: var(--mike-unavailable);
@@ -264,17 +351,6 @@
 
 .mike-bar-fill.is-total-fat {
   background: var(--mike-macro-totalfat);
-}
-
-.mike-bar-value {
-  flex: none;
-  width: 34px;
-  text-align: right;
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--mike-text);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- the legend and its rows ---------- */
@@ -528,7 +604,8 @@
 /* ---------- reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .mike-chart-toggle-btn,
+  .mike-chart-track,
+  .mike-chart-dot,
   .mike-bar-fill,
   .mike-progress-fill {
     transition: none !important;

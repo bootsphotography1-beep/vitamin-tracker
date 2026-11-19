@@ -260,21 +260,28 @@ function mountChart(model: ReturnType<typeof buildMacroSplit>) {
   return {
     container,
     view: () => container.querySelector("[data-testid='macro-chart']")?.getAttribute("data-view") ?? null,
+    /** A control of the chart, found by its ACCESSIBLE name. */
     button: (label: string) => {
-      const found = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
+      const found = Array.from(container.querySelectorAll("button")).find(
+        (b) => b.getAttribute("aria-label") === label,
+      );
       if (!found) throw new Error(`button not found: ${label}`);
       return found;
     },
     click: (label: string) => {
       act(() => {
         container.querySelectorAll("button").forEach((b) => {
-          if (b.textContent?.trim() === label) b.click();
+          if (b.getAttribute("aria-label") === label) b.click();
         });
       });
     },
     touch: (type: string, x: number, y: number) => {
       const event = new Event(type, { bubbles: true });
-      Object.defineProperty(event, "changedTouches", { value: [{ clientX: x, clientY: y }] });
+      const changedTouches = [{ clientX: x, clientY: y }];
+      Object.defineProperties(event, {
+        changedTouches: { value: changedTouches },
+        touches: { value: type === "touchstart" ? changedTouches : [] },
+      });
       act(() => {
         container.querySelector("[data-testid='macro-chart']")?.dispatchEvent(event);
       });
@@ -287,18 +294,37 @@ function mountChart(model: ReturnType<typeof buildMacroSplit>) {
 }
 
 describe("the chart surface", () => {
-  it("switches between the pie and the bars with the toggle", () => {
+  it("opens on the ring and moves to the bars with the pagination dots", () => {
     const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
     const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
-    expect(chart.view()).toBe("pie");
-    chart.click("Bars");
+    expect(chart.view()).toBe("ring");
+    chart.click("Bars view");
     expect(chart.view()).toBe("bars");
-    chart.click("Pie");
-    expect(chart.view()).toBe("pie");
+    chart.click("Ring view");
+    expect(chart.view()).toBe("ring");
     chart.unmount();
   });
 
-  it("switches on a horizontal swipe and leaves a vertical drag alone", () => {
+  it("names both pages for a screen reader", () => {
+    const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
+    const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
+    expect(chart.button("Ring view")).toBeTruthy();
+    expect(chart.button("Bars view")).toBeTruthy();
+    chart.unmount();
+  });
+
+  it("keeps the ring's centre empty and puts the labels outside it", () => {
+    const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
+    const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
+    expect(chart.container.querySelector(".mike-pie-center")).toBeNull();
+    const labels = chart.container.querySelectorAll(".mike-ring-label");
+    expect(labels).toHaveLength(3);
+    const texts = Array.from(labels).map((label) => label.textContent);
+    expect(texts).toEqual(["Protein23%", "Carbs49%", "Fat28%"]);
+    chart.unmount();
+  });
+
+  it("moves between the pages on a horizontal swipe and leaves a vertical drag alone", () => {
     const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
     const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
     chart.touch("touchstart", 200, 300);
@@ -306,11 +332,15 @@ describe("the chart surface", () => {
     expect(chart.view()).toBe("bars");
     chart.touch("touchstart", 100, 300);
     chart.touch("touchend", 200, 295);
-    expect(chart.view()).toBe("pie");
+    expect(chart.view()).toBe("ring");
     // A vertical drag belongs to the page.
     chart.touch("touchstart", 200, 300);
     chart.touch("touchend", 205, 420);
-    expect(chart.view()).toBe("pie");
+    expect(chart.view()).toBe("ring");
+    chart.touch("touchstart", 200, 300);
+    chart.touch("touchcancel", 150, 300);
+    chart.touch("touchend", 100, 300);
+    expect(chart.view()).toBe("ring");
     chart.unmount();
   });
 

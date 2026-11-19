@@ -1,11 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type CDPSession, type Page } from "@playwright/test";
 import { runDir } from "./runDir";
 
-/* Mike's motion (docs/design/mike-motion/README.md).
+/* Mike's shell and motion (docs/design/mike-daily-flow/README.md §"Launch,
+ * header, and dock", plus docs/design/mike-motion/README.md).
  *
- *  Evidence for the walk, the save celebration, the save confirmation and
- *  the reduced-motion fallback. Every run writes into its OWN directory
- *  under docs/verification/runs/mike-motion/<run-id>/, so a rerun can never
+ *  Evidence for the launch intro, the header figure, the dock's one
+ *  selection pill, the save celebration and the reduced-motion fallback.
+ *  Every run writes into its OWN directory under
+ *  docs/verification/runs/mike-motion/<run-id>/, so a rerun can never
  *  overwrite accepted evidence. */
 
 const VER = runDir("mike-motion");
@@ -106,47 +108,260 @@ async function logFirstMeal(page: Page) {
   await expect(page.getByTestId("fm-review")).toBeVisible();
 }
 
+/** Leave the walkthrough for the diary, so the shell is on screen. */
+async function leaveWalkthrough(page: Page) {
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await page.getByTestId("fm-do-this-later").click();
+  await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
+}
+
+/** The middle of a dock destination, in page coordinates. */
+async function dockPoint(page: Page, name: string): Promise<{ x: number; y: number }> {
+  const box = await page.getByRole("button", { name, exact: true }).boundingBox();
+  if (!box) throw new Error(`no dock target named ${name}`);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/* ---------- real touch, through the browser's own touch pipeline ----------
+ *
+ * A touch scroll makes the browser cancel the POINTER stream
+ * (pointercancel) and then end the TOUCH stream (touchend). A gesture
+ * tracked with pointer events therefore loses the pull exactly when it
+ * matters. These helpers drive the real touch events, so the evidence is
+ * the phone's behaviour and not a mouse's. */
+
+async function touchStart(cdp: CDPSession, x: number, y: number) {
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y, id: 1, radiusX: 6, radiusY: 6, force: 1 }],
+  });
+}
+
+async function touchMove(cdp: CDPSession, x: number, y: number) {
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x, y, id: 1, radiusX: 6, radiusY: 6, force: 1 }],
+  });
+}
+
+async function touchEnd(cdp: CDPSession) {
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize(PHONE);
 });
 
-test("Mike walks into the welcome stage once, and the screen stays usable while he walks", async ({ page }) => {
+test("the launch intro plays once on a true first launch, and the welcome follows", async ({ page }) => {
+  await clearStorage(page);
+
+  // The intro is on screen: the centered M, not the welcome.
+  await expect(page.getByTestId("ms-launch")).toBeVisible();
+  await expect(page.getByTestId("fm-welcome")).toHaveCount(0);
+  await page.screenshot({ path: `${VER}/10-launch-intro.png`, fullPage: true });
+
+  // The jump is animated on an HTML wrapper, and the ground stays put.
+  const intro = await page.evaluate(() => {
+    const body = document.querySelector('[data-testid="ms-launch-body"]') as HTMLElement;
+    const ground = document.querySelector('[data-testid="ms-launch-ground"]') as HTMLElement;
+    const backing = document.querySelector('[data-testid="ms-launch-backing"]') as HTMLElement;
+    const leg = document.querySelector('.ms-launch-art [data-mike-part="legs"]') as HTMLElement;
+    const accent = document.querySelector('.ms-launch-art [data-mike-part="accent"]') as HTMLElement;
+    const bodyStyle = getComputedStyle(body);
+    const legStyle = getComputedStyle(leg);
+    return {
+      bodyAnimation: bodyStyle.animationName,
+      bodyDuration: bodyStyle.animationDuration,
+      groundAnimation: getComputedStyle(ground).animationName,
+      legAnimation: legStyle.animationName,
+      legDelay: legStyle.animationDelay,
+      accentOpacity: getComputedStyle(accent).opacity,
+      backing: getComputedStyle(backing).backgroundColor,
+    };
+  });
+  expect(intro.bodyAnimation).toBe("ms-launch-body");
+  expect(intro.bodyDuration).toBe("0.84s");
+  expect(intro.groundAnimation).toBe("ms-launch-part-in");
+  // The shadow and limbs fade in together between 110 and 260 ms.
+  expect(intro.legAnimation).toBe("ms-launch-part-in");
+  expect(intro.legDelay).toBe("0.11s");
+  // The coral accent is part of the MARK: it is there from frame one, and
+  // the quiet circular backing is the token the static launch screen uses.
+  expect(Number(intro.accentOpacity)).toBe(1);
+  expect(intro.backing).toBe("rgb(218, 244, 240)");
+
+  // By 840 ms the welcome is there, with Mike settled.
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await expect(page.getByTestId("ms-launch")).toHaveCount(0);
+  expect(await page.getByTestId("mike-stage").getAttribute("data-mike-pose")).toBe("rest");
+  await expect(page.getByTestId("fm-log-a-meal")).toBeVisible();
+  await expect(page.getByTestId("fm-personalize-nutrition")).toBeVisible();
+  await expect(page.getByTestId("fm-do-this-later")).toBeVisible();
+  await page.screenshot({ path: `${VER}/11-launch-welcome.png`, fullPage: true });
+
+  // The intro records nothing about the person.
+  const stored = await page.evaluate(() => window.localStorage.getItem("bloom:v1"));
+  expect(stored === null || JSON.parse(stored).diary.length === 0).toBe(true);
+});
+
+test("the launch intro never plays twice, and Reduce Motion skips it entirely", async ({ page }) => {
   await clearStorage(page);
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
 
-  // The walk is running: the character is off the stage to the left.
-  const start = await motionState(page);
-  expect(start.travel!.animationName).toBe("mike-walk-x");
-  expect(start.bob!.animationName).toBe("mike-walk-y");
-  expect(start.legLeft!.animationName).toBe("mike-walk-leg-left");
-  expect(start.looping).toBe(0);
-  await page.waitForTimeout(250);
-  await page.screenshot({ path: `${VER}/01-walk-entering.png`, fullPage: true });
+  // The marker is its own key: the diary payload is untouched.
+  const marker = await page.evaluate(() => window.localStorage.getItem("bloom:launch-intro:v1"));
+  expect(marker).toBe("1");
 
-  // The controls are readable and usable DURING the walk.
-  await expect(page.getByText("See what your food adds up to.")).toBeVisible();
-  await expect(page.getByTestId("fm-log-a-meal")).toBeVisible();
-  await expect(page.getByTestId("fm-do-this-later")).toBeVisible();
+  // A routine reopening goes straight to the walkthrough.
+  await page.reload();
+  await expect(page.getByTestId("fm-overlay")).toBeVisible();
+  expect(await page.getByTestId("ms-launch").count()).toBe(0);
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
 
-  // It settles: the character is in the middle of the stage and the
-  // animation does not repeat.
-  await settle(page);
-  const rest = await motionState(page);
-  expect(rest.travel!.transform).toBe("matrix(1, 0, 0, 1, 0, 0)");
-  expect(rest.looping).toBe(0);
-  const stage = page.getByTestId("mike-stage");
-  const box = (await stage.boundingBox())!;
-  expect(Math.round(box.width)).toBe(350);
-  expect(Math.round(box.height)).toBe(276);
-  await page.screenshot({ path: `${VER}/02-walk-settled.png`, fullPage: true });
+  // Reduce Motion never plays it, even on a fresh install.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await clearStorage(page);
+  await expect(page.getByTestId("fm-overlay")).toBeVisible();
+  expect(await page.getByTestId("ms-launch").count()).toBe(0);
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
 });
 
-test("skipping the walk takes effect at once and the walkthrough records nothing", async ({ page }) => {
+test("skipping the walkthrough takes effect at once and the walkthrough records nothing", async ({ page }) => {
   await clearStorage(page);
   await page.getByTestId("fm-do-this-later").click();
   await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
   const stored = await page.evaluate(() => window.localStorage.getItem("bloom:v1"));
   expect(stored === null || JSON.parse(stored).diary.length === 0).toBe(true);
+});
+
+test("the dock has one selection pill, and a scrub across Add never opens search", async ({ page }) => {
+  await clearStorage(page);
+  await leaveWalkthrough(page);
+
+  // ONE pill, 66 px wide at the 390 px reference.
+  const pill = page.getByTestId("ms-dock-pill");
+  await expect(pill).toHaveCount(1);
+  const pillBox = (await pill.boundingBox())!;
+  expect(Math.round(pillBox.width)).toBe(66);
+
+  // It rests on the selected destination.
+  const diary = await dockPoint(page, "Diary");
+  expect(Math.abs(pillBox.x + pillBox.width / 2 - diary.x)).toBeLessThan(2);
+  await expect(page.getByRole("button", { name: "Diary", exact: true })).toHaveAttribute("aria-current", "page");
+
+  // A scrub from Nutrients onto the centre action keeps the last real tab
+  // selected, and never opens search.
+  const nutrients = await dockPoint(page, "Nutrients");
+  const add = await dockPoint(page, "Add food");
+  await page.mouse.move(nutrients.x, nutrients.y);
+  await page.mouse.down();
+  await page.mouse.move(add.x, add.y, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.getByLabel("Search foods")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nutrients", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.screenshot({ path: `${VER}/12-dock-scrub.png`, fullPage: true });
+
+  // A scrub that reaches a real destination selects it.
+  const you = await dockPoint(page, "You");
+  await page.mouse.move(nutrients.x, nutrients.y);
+  await page.mouse.down();
+  await page.mouse.move(you.x, you.y, { steps: 16 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "You", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByLabel("Search foods")).toHaveCount(0);
+
+  // A deliberate tap on the centre action opens search.
+  await page.getByRole("button", { name: "Add food", exact: true }).click();
+  await expect(page.getByLabel("Search foods")).toBeVisible();
+});
+
+test("the header figure walks after a settled tab change and hops after a pull", async ({ page }) => {
+  await clearStorage(page);
+  await leaveWalkthrough(page);
+
+  // ONE standing figure, on a rail.
+  const figure = page.getByTestId("ms-header-mascot");
+  await expect(figure).toHaveCount(1);
+  await expect(page.locator(".ms-header-rail")).toHaveCount(1);
+
+  // The walk plays once per settled tab change.
+  const before = Number(await figure.getAttribute("data-ms-walk"));
+  await page.getByRole("button", { name: "Nutrients", exact: true }).click();
+  await page.waitForTimeout(400);
+  const after = Number(await figure.getAttribute("data-ms-walk"));
+  expect(after).toBeGreaterThan(before);
+
+  // A pull at the top of the scroller moves the figure, and the release
+  // above the threshold hops once.
+  const viewport = page.locator(".scroll-viewport");
+  const box = (await viewport.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 96, { steps: 10 });
+  const pull = Number(await figure.getAttribute("data-ms-pull"));
+  expect(pull).toBeGreaterThan(0);
+  await page.mouse.up();
+  expect(Number(await figure.getAttribute("data-ms-hop"))).toBe(1);
+  // The figure settles back onto the baseline.
+  await page.waitForTimeout(600);
+  expect(Number(await figure.getAttribute("data-ms-pull"))).toBe(0);
+  await page.screenshot({ path: `${VER}/13-header-hop.png`, fullPage: true });
+});
+
+test("a real touch pull hops once, and a real touch scrub moves the dock", async ({ browser, baseURL }) => {
+  // A phone context: touch events, a mobile viewport, the real touch
+  // pipeline — pointer cancellation included.
+  const context = await browser.newContext({ ...devices["iPhone 13"], baseURL });
+  const page = await context.newPage();
+  try {
+    await page.goto("/");
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page.getByTestId("fm-welcome")).toBeVisible();
+    await page.getByTestId("fm-do-this-later").click();
+    await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
+
+    const cdp = await context.newCDPSession(page);
+    const figure = page.getByTestId("ms-header-mascot");
+
+    // A finger that pulls the top of the scroller down: the figure follows
+    // the pull, and the release above the threshold hops exactly once.
+    const viewport = page.locator(".scroll-viewport");
+    const box = (await viewport.boundingBox())!;
+    const x = box.x + box.width / 2;
+    await touchStart(cdp, x, box.y + 15);
+    for (let step = 1; step <= 12; step++) {
+      await touchMove(cdp, x, box.y + 15 + (115 * step) / 12);
+    }
+    const pull = Number(await figure.getAttribute("data-ms-pull"));
+    expect(pull).toBeGreaterThan(0);
+    await touchEnd(cdp);
+    expect(Number(await figure.getAttribute("data-ms-hop"))).toBe(1);
+    // The pull always resets, whatever the gesture ended as.
+    expect(Number(await figure.getAttribute("data-ms-pull"))).toBe(0);
+    await page.screenshot({ path: `${VER}/14-touch-pull.png`, fullPage: true });
+
+    // A finger that scrubs the dock sideways: the dock owns the gesture,
+    // the closest destination follows it, and search never opens.
+    const diary = await dockPoint(page, "Diary");
+    const you = await dockPoint(page, "You");
+    await touchStart(cdp, diary.x, diary.y);
+    for (let step = 1; step <= 12; step++) {
+      await touchMove(cdp, diary.x + ((you.x - diary.x) * step) / 12, diary.y);
+    }
+    await touchEnd(cdp);
+    await expect(page.getByRole("button", { name: "You", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByLabel("Search foods")).toHaveCount(0);
+    await page.screenshot({ path: `${VER}/15-touch-scrub.png`, fullPage: true });
+
+    // A keyboard activation right after the scrub is never swallowed by the
+    // click the scrub generated: the FIRST Enter works.
+    await page.getByRole("button", { name: "Add food", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("Search foods")).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test("the first meal is saved with one bounce and six paper flecks", async ({ page }) => {
@@ -220,6 +435,9 @@ test("reduced motion keeps Mike still and the copy instant", async ({ page }) =>
   await clearStorage(page);
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
 
+  // The intro never plays under Reduce Motion.
+  expect(await page.getByTestId("ms-launch").count()).toBe(0);
+
   const still = await motionState(page);
   expect(still.travel!.animationName).toBe("none");
   expect(still.bob!.animationName).toBe("none");
@@ -281,7 +499,7 @@ test("the optional nutrition entry opens inside the walkthrough dialog and retur
   await page.getByTestId("ns-back").click();
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
 
-  // Mike is at rest: the walk never replays.
+  // Mike is at rest: the stage never walks.
   const rest = await motionState(page);
   expect(rest.travel!.animationName).toBe("none");
   expect(await page.getByTestId("mike-stage").getAttribute("data-mike-pose")).toBe("rest");
@@ -303,6 +521,7 @@ test("the optional nutrition entry opens inside the walkthrough dialog and retur
 test("320 px keeps the stage, the character and the controls", async ({ page }) => {
   await page.setViewportSize(SMALL);
   await clearStorage(page);
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await settle(page);
 
   const stage = page.getByTestId("mike-stage");
@@ -326,6 +545,7 @@ test("a second save is a second event: the confirmation replays and the reward i
   await clearStorage(page);
   await seedOneEntry(page);
   await page.getByTestId("quick-log-open").click();
+  await expect(page.getByTestId("quick-log-commit")).toBeVisible();
   await page.getByTestId("quick-log-commit").click();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
   const first = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);

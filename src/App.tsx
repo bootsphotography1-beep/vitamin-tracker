@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppStateProvider, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
 import { AppHeader, BottomActionLayer, BottomNav, TabPanel, restoreTabScroll } from "./components/AppShell";
+import { usePullToHop } from "./components/motion/usePullToHop";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
@@ -73,6 +74,22 @@ function FirstMealHost({ desktop }: { desktop: boolean }) {
 
 function MobileApp({ suspended }: { suspended: boolean }) {
   const { state } = useAppState();
+  // The main scroller: the top-of-page pull is read from it.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  // The top-of-page pull: the header figure follows the finger and hops
+  // once when the pull is released above the threshold.
+  const [pull, setPull] = useState(0);
+  const pullRef = useRef(0);
+  const [hop, setHop] = useState({ id: 0, from: 0 });
+  const onPull = useCallback((px: number) => {
+    pullRef.current = px;
+    setPull(px);
+  }, []);
+  const onHop = useCallback(() => {
+    setHop((h) => ({ id: h.id + 1, from: pullRef.current }));
+  }, []);
+  const pullHandlers = usePullToHop({ scroller, onPull, onHop });
+
   useEffect(() => {
     window.scrollTo(0, 0);
     const vp = document.querySelector(".scroll-viewport");
@@ -91,7 +108,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   // iOS also PANS the visual viewport toward the focused field, so
   // visualViewport.offsetTop can be positive. The pan moves the whole layout
   // viewport up inside the visible area: a shell anchored at layout y = 0
-  // then paints UNDER the status bar / Dynamic Island and the wordmark
+  // then paints UNDER the status bar / Dynamic Island and the mascot
   // disappears.
   //
   // The geometry is published as two custom properties, both from the same
@@ -195,8 +212,8 @@ function MobileApp({ suspended }: { suspended: boolean }) {
 
   return (
     <div className="phone-shell">
-      <AppHeader />
-      <div className="scroll-viewport">
+      <AppHeader pull={pull} hopId={hop.id} hopFrom={hop.from} />
+      <div className="scroll-viewport" ref={setScroller} {...pullHandlers}>
         <StorageBanner />
         <div className={`page-content${contentClass}`}>
           <TabPanel key={state.view} label={viewLabel(state.view)}>
@@ -313,8 +330,7 @@ function DesktopRail() {
   ];
   return (
     <nav className="desktop-rail" aria-label="Main">
-      {/* v4: the wordmark stands alone — no leaf, no boxed rail surface. */}
-      <p className="rail-title">Mike</p>
+      <AppHeader />
       <p className="rail-kicker">NUTRITION, THOUGHTFULLY</p>
       <div className="rail-nav">
         {tabs.map((t) => (

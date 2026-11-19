@@ -105,6 +105,35 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize(PHONE);
 });
 
+/** Seed one real logged food, so Quick Log has a shortcut to commit. */
+async function seedOneEntry(page: Page) {
+  const today = await todayKey(page);
+  await page.evaluate(
+    ({ today, chicken }) => {
+      window.localStorage.setItem(
+        "bloom:v1",
+        JSON.stringify({
+          version: 1,
+          diary: [
+            { id: "seed-1", date: today, foodId: chicken, grams: 85, name: "Chicken breast, roasted", meal: "lunch", addedAt: 1 },
+          ],
+          customFoods: [],
+          preferences: { diet: "none", exclusions: [] },
+          demo: false,
+          savedPortions: [],
+          firstMeal: {
+            onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
+            draft: null,
+            receipt: null,
+          },
+        }),
+      );
+    },
+    { today, chicken: CHICKEN },
+  );
+  await page.reload();
+}
+
 test("the nutrients screen draws the macro split and the micronutrient progress", async ({ page }) => {
   await clearStorage(page);
   await seed(page);
@@ -115,31 +144,47 @@ test("the nutrients screen draws the macro split and the micronutrient progress"
   await expect(page.getByTestId("macro-suggested-energy")).toContainText("Suggested daily intake");
   await expect(page.getByText("These estimates are general suggestions")).toBeVisible();
 
-  // The chart starts as a pie and the toggle switches it to the bars.
+  // The chart opens on the ring and the dots move it to the bars.
   const chart = page.getByTestId("macro-chart");
-  await expect(chart).toHaveAttribute("data-view", "pie");
-  await expect(chart.locator(".mike-pie-arc.is-total-fat")).toHaveCSS("stroke", "rgb(249, 121, 102)");
+  await expect(chart).toHaveAttribute("data-view", "ring");
+  await expect(chart.locator(".mike-ring-arc.is-total-fat")).toHaveCSS("stroke", "rgb(186, 80, 62)");
   await settle(page);
-  await page.screenshot({ path: `${VER}/01-pie.png` });
+  await page.screenshot({ path: `${VER}/01-ring.png` });
 
-  await page.getByRole("button", { name: "Bars", exact: true }).click();
+  await page.getByRole("button", { name: "Bars view" }).click();
   await expect(chart).toHaveAttribute("data-view", "bars");
-  await expect(chart.locator(".mike-bar-fill.is-total-fat")).toHaveCSS("background-color", "rgb(249, 121, 102)");
+  await expect(chart.locator(".mike-bar-fill.is-total-fat")).toHaveCSS("background-color", "rgb(186, 80, 62)");
   await settle(page);
   await page.screenshot({ path: `${VER}/02-bars.png` });
 
-  await page.getByRole("button", { name: "Pie", exact: true }).click();
-  await expect(chart).toHaveAttribute("data-view", "pie");
+  await page.getByRole("button", { name: "Ring view" }).click();
+  await expect(chart).toHaveAttribute("data-view", "ring");
 
-  await chart.evaluate((node) => {
-    const touch = (type: string, x: number, y: number) => {
-      const changed = new Touch({ identifier: 1, target: node, clientX: x, clientY: y });
-      node.dispatchEvent(new TouchEvent(type, { bubbles: true, changedTouches: [changed] }));
-    };
-    touch("touchstart", 240, 200);
-    touch("touchend", 140, 202);
-  });
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const box = (await chart.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const swipe = async (dx: number, dy: number) => {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let step = 1; step <= 10; step += 1) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x + dx * step / 10, y: y + dy * step / 10 }],
+      });
+    }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await swipe(-100, 2);
   await expect(chart).toHaveAttribute("data-view", "bars");
+
+  // A vertical drag belongs to the page, never to the chart.
+  const scroller = page.locator(".scroll-viewport");
+  const scrollTop = await scroller.evaluate((node) => node.scrollTop);
+  await swipe(3, -125);
+  await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBeGreaterThan(scrollTop);
+  await expect(chart).toHaveAttribute("data-view", "bars");
+  await touch.detach();
 
   // The micronutrient progress: fiber plus all 29 micronutrients.
   const rows = page.locator("button[data-nutrient]");
@@ -227,4 +272,207 @@ test("a nutrient opens its detail and Back restores the list and the focus", asy
     return scroller?.scrollTop ?? 0;
   });
   expect(Math.abs(after - before)).toBeLessThanOrEqual(2);
+});
+
+/* ---------- the daily flow (docs/design/mike-daily-flow/README.md) ---------- */
+
+test("the chart region is two pages of one height, and the dots name them", async ({ page }) => {
+  await clearStorage(page);
+  await seed(page);
+  await page.getByRole("button", { name: "Nutrients", exact: true }).click();
+
+  const chart = page.getByTestId("macro-chart");
+  await expect(chart.locator('[data-page="ring"]')).toBeVisible();
+  await expect(chart.locator('[data-page="bars"]')).toBeVisible();
+
+  // Both pages share ONE height, so moving between them never resizes the
+  // card and never moves the rows below it.
+  const heights = await chart.evaluate((node) =>
+    Array.from(node.querySelectorAll(".mike-chart-page")).map((page) =>
+      Math.round(page.getBoundingClientRect().height),
+    ),
+  );
+  expect(heights).toHaveLength(2);
+  expect(heights[0]).toBe(heights[1]);
+  expect(heights[0]).toBeGreaterThan(0);
+
+  // The ring's centre is empty and every macro's name and share sit OUTSIDE
+  // it, beside the sector they belong to.
+  expect(await chart.locator(".mike-ring-svg text").count()).toBe(0);
+  const labels = chart.locator(".mike-ring-label");
+  await expect(labels).toHaveCount(3);
+  await expect(labels.nth(0)).toContainText("%");
+  await expect(labels.nth(1)).toContainText("%");
+  await expect(labels.nth(2)).toContainText("%");
+
+  // The two dots are real buttons with an accessible name each.
+  await expect(page.getByRole("button", { name: "Ring view" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bars view" })).toBeVisible();
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await settle(page);
+  await page.screenshot({ path: `${VER}/12-ring-dark.png` });
+  await page.emulateMedia({ colorScheme: "light" });
+  await settle(page);
+
+  // The bar page puts the share at the right of each bar.
+  await page.getByRole("button", { name: "Bars view" }).click();
+  const bar = chart.locator('[data-page="bars"] .mike-bar-row').first();
+  const label = await bar.locator(".mike-bar-label").boundingBox();
+  const value = await bar.locator(".mike-bar-value").boundingBox();
+  expect(value!.x).toBeGreaterThan(label!.x);
+});
+
+test("the chart keeps its labels inside a narrow screen", async ({ page }) => {
+  await clearStorage(page);
+  await seed(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole("button", { name: "Nutrients", exact: true }).click();
+
+  const chart = page.getByTestId("macro-chart");
+  await expect(chart.locator(".mike-ring-label")).toHaveCount(3);
+  await settle(page);
+
+  const boxes = await chart.evaluate((node) =>
+    Array.from(node.querySelectorAll(".mike-ring-label")).map((label) => {
+      const rect = label.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    }),
+  );
+  for (const box of boxes) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(320);
+    expect(box.top).toBeGreaterThanOrEqual(0);
+  }
+  // The page itself never scrolls sideways.
+  const overflow = await page.evaluate(() => ({
+    doc: document.documentElement.scrollWidth,
+    viewport: window.innerWidth,
+  }));
+  expect(overflow.doc).toBeLessThanOrEqual(320);
+  await page.screenshot({ path: `${VER}/08-ring-320.png` });
+});
+
+test("the diary carries the day's nutrients at a glance", async ({ page }) => {
+  await clearStorage(page);
+  await seed(page);
+
+  const card = page.getByTestId("diary-nutrient-preview");
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Daily nutrients" })).toBeVisible();
+
+  // The energy and the macro grams are the selected day's own numbers.
+  await expect(card.locator(".mike-daily-card-kcal")).toHaveText(/^\d[\d,]* kcal$/);
+  await expect(card.locator(".mike-daily-card-macros")).toHaveText(
+    /^\d+(\.\d+)? g P · \d+(\.\d+)? g C · \d+(\.\d+)? g F$/,
+  );
+
+  // The three small readings, each with its own track.
+  const readings = card.locator(".mike-daily-reading");
+  await expect(readings).toHaveCount(3);
+  await expect(readings.nth(0)).toContainText("Fiber");
+  await expect(readings.nth(1)).toContainText("Iron");
+  await expect(readings.nth(2)).toContainText("Vitamin C");
+  await expect(readings.nth(0).locator(".mike-daily-reading-amount")).toHaveText(/of \d+ g/);
+  await expect(readings.nth(1).locator(".mike-daily-reading-amount")).toHaveText(/of \d+ mg/);
+  await expect(readings.nth(2).locator(".mike-daily-reading-amount")).toHaveText(/of \d+ mg/);
+  await settle(page);
+  await page.screenshot({ path: `${VER}/09-diary-card.png` });
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await settle(page);
+  await page.screenshot({ path: `${VER}/11-diary-card-dark.png` });
+  await page.emulateMedia({ colorScheme: "light" });
+  await settle(page);
+
+  // "See all" opens the full nutrient list.
+  await card.getByRole("button", { name: "See all daily nutrients" }).click();
+  await expect(page.getByRole("heading", { name: "Daily nutrients", exact: true })).toBeVisible();
+});
+
+test("an empty diary shows the card with dashes, never a zero", async ({ page }) => {
+  await clearStorage(page);
+  await seed(page);
+  await page.evaluate(() => {
+    const raw = JSON.parse(window.localStorage.getItem("bloom:v1")!);
+    raw.diary = [];
+    window.localStorage.setItem("bloom:v1", JSON.stringify(raw));
+  });
+  await page.reload();
+
+  const card = page.getByTestId("diary-nutrient-preview");
+  await expect(card.locator(".mike-daily-card-kcal")).toHaveText("— kcal");
+  await expect(card.locator(".mike-daily-card-macros")).toHaveText("Protein — · Carbs — · Fat —");
+  await expect(card.locator(".mike-daily-reading-amount").first()).toHaveText("—");
+  // The neutral track: nothing is filled and nothing claims a share.
+  const fill = card.locator(".mike-daily-reading-fill").first();
+  expect(await fill.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+});
+
+test("the save confirmation can be dismissed, and it never outlives the session", async ({ page }) => {
+  await clearStorage(page);
+  await seedOneEntry(page);
+
+  await page.getByTestId("quick-log-open").click();
+  await expect(page.getByTestId("quick-log-commit")).toBeVisible();
+  await page.getByTestId("quick-log-commit").click();
+
+  // The confirmation, its own Undo and its own dismiss button.
+  const confirmation = page.getByTestId("undo-confirmation");
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation.locator(".undo-text")).toHaveText(/^Added to /);
+  await expect(confirmation.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(confirmation.getByRole("button", { name: "Dismiss confirmation" })).toBeVisible();
+  await settle(page);
+  await page.screenshot({ path: `${VER}/10-confirmation.png` });
+
+  // Dismissing hides the notice and keeps the food.
+  await confirmation.getByRole("button", { name: "Dismiss confirmation" }).click();
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
+  await expect(page.getByTestId("diary-count")).toHaveText("2 foods logged");
+  await page.getByRole("button", { name: "Nutrients", exact: true }).click();
+  await page.getByRole("button", { name: "Diary", exact: true }).click();
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
+
+  // A new save is a new event: the confirmation comes back.
+  await page.getByTestId("quick-log-open").click();
+  await page.getByTestId("quick-log-commit").click();
+  await expect(page.getByTestId("undo-confirmation")).toBeVisible();
+
+  // A relaunch never brings a stale confirmation back.
+  await page.reload();
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
+  await expect(page.getByText("Added to", { exact: false }).first()).toHaveCount(0);
+});
+
+test("the confirmation hides itself after about six seconds", async ({ page }) => {
+  await clearStorage(page);
+  await seedOneEntry(page);
+
+  await page.getByTestId("quick-log-open").click();
+  await page.getByTestId("quick-log-commit").click();
+  const confirmation = page.getByTestId("undo-confirmation");
+  await expect(confirmation).toBeVisible();
+
+  // It hides itself — the food stays.
+  await expect(confirmation).toBeHidden({ timeout: 9000 });
+  await expect(page.getByTestId("diary-count")).toHaveText("2 foods logged");
+});
+
+test("the confirmation waits while it is hovered", async ({ page }) => {
+  await clearStorage(page);
+  await seedOneEntry(page);
+
+  await page.getByTestId("quick-log-open").click();
+  await page.getByTestId("quick-log-commit").click();
+  const confirmation = page.getByTestId("undo-confirmation");
+  await expect(confirmation).toBeVisible();
+
+  // The timeout pauses while the pointer is on the notice.
+  await confirmation.hover();
+  await page.waitForTimeout(7000);
+  await expect(confirmation).toBeVisible();
+
+  await confirmation.getByRole("button", { name: "Dismiss confirmation" }).click();
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
 });

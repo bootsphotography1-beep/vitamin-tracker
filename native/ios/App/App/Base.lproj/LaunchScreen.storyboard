@@ -1,32 +1,57 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="17132" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
-    <device id="retina4_7" orientation="portrait" appearance="light"/>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="24093.7" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="MKL-lc-vc01">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
     <dependencies>
         <deployment identifier="iOS"/>
-        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="17105"/>
-        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="24053.1"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
         <!--View Controller-->
-        <scene sceneID="EHf-IW-A2E">
+        <scene sceneID="MKL-lc-sc01">
             <objects>
-                <viewController id="01J-lp-oVM" sceneMemberID="viewController">
-                    <imageView key="view" userInteractionEnabled="NO" contentMode="scaleAspectFill" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="Splash" id="snD-IY-ifK">
-                        <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
-                    </imageView>
+                <viewController id="MKL-lc-vc01" sceneMemberID="viewController">
+                    <view key="view" userInteractionEnabled="NO" contentMode="scaleToFill" insetsLayoutMarginsFromSafeArea="NO" id="MKL-lc-root" userLabel="Launch Canvas">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+                        <subviews>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="LaunchCanvas" translatesAutoresizingMaskIntoConstraints="NO" id="MKL-lc-canvas" userLabel="Canvas">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                            </imageView>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="LaunchBacking" translatesAutoresizingMaskIntoConstraints="NO" id="MKL-lc-backing" userLabel="Quiet Circle">
+                                <rect key="frame" x="73.64999999999999" y="303.14999999999998" width="245.7" height="245.7"/>
+                            </imageView>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="LaunchMark" translatesAutoresizingMaskIntoConstraints="NO" id="MKL-lc-mark" userLabel="M Mark">
+                                <rect key="frame" x="96.3" y="321.1" width="200.6" height="205.4"/>
+                            </imageView>
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="MKL-lc-safe"/>
+                        <constraints>
+                            <constraint firstItem="MKL-lc-canvas" firstAttribute="top" secondItem="MKL-lc-root" secondAttribute="top" id="MKL-lc-c01"/>
+                            <constraint firstItem="MKL-lc-canvas" firstAttribute="leading" secondItem="MKL-lc-root" secondAttribute="leading" id="MKL-lc-c02"/>
+                            <constraint firstItem="MKL-lc-canvas" firstAttribute="trailing" secondItem="MKL-lc-root" secondAttribute="trailing" id="MKL-lc-c03"/>
+                            <constraint firstItem="MKL-lc-canvas" firstAttribute="bottom" secondItem="MKL-lc-root" secondAttribute="bottom" id="MKL-lc-c04"/>
+                            <constraint firstItem="MKL-lc-backing" firstAttribute="centerX" secondItem="MKL-lc-root" secondAttribute="centerX" id="MKL-lc-c05"/>
+                            <constraint firstItem="MKL-lc-backing" firstAttribute="centerY" secondItem="MKL-lc-root" secondAttribute="centerY" id="MKL-lc-c06"/>
+                            <constraint firstItem="MKL-lc-backing" firstAttribute="width" constant="245.7" id="MKL-lc-c07"/>
+                            <constraint firstItem="MKL-lc-backing" firstAttribute="height" constant="245.7" id="MKL-lc-c08"/>
+                            <constraint firstItem="MKL-lc-mark" firstAttribute="centerX" secondItem="MKL-lc-backing" secondAttribute="centerX" constant="0.1" id="MKL-lc-c09"/>
+                            <constraint firstItem="MKL-lc-mark" firstAttribute="centerY" secondItem="MKL-lc-backing" secondAttribute="centerY" constant="-2.2" id="MKL-lc-c10"/>
+                            <constraint firstItem="MKL-lc-mark" firstAttribute="width" constant="200.6" id="MKL-lc-c11"/>
+                            <constraint firstItem="MKL-lc-mark" firstAttribute="height" constant="205.4" id="MKL-lc-c12"/>
+                        </constraints>
+                        <color key="backgroundColor" red="0.94117647058823528" green="0.96470588235294119" blue="0.95686274509803926" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                    </view>
                 </viewController>
-                <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="MKL-lc-ff" userLabel="First Responder" sceneMemberID="firstResponder"/>
             </objects>
             <point key="canvasLocation" x="53" y="375"/>
         </scene>
     </scenes>
     <resources>
-        <image name="Splash" width="1366" height="1366"/>
-        <systemColor name="systemBackgroundColor">
-            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
-        </systemColor>
+        <image name="LaunchBacking" width="246" height="246"/>
+        <image name="LaunchCanvas" width="390" height="844"/>
+        <image name="LaunchMark" width="201" height="206"/>
     </resources>
 </document>
