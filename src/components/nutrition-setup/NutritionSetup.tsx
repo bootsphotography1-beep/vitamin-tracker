@@ -4,6 +4,7 @@ import { NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
 import { useNutritionProfile, type NutritionProfileDraft } from "../reference/useNutritionProfile";
 import { AppleHealthPanel } from "./AppleHealthPanel";
 import { NutritionProfileForm } from "./NutritionProfileForm";
+import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import "../../styles/mike-nutrition-setup.css";
 
 export type NutritionSetupStep = "profile" | "health";
@@ -51,8 +52,10 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
       setError(message);
       return;
     }
-    setError(null);
-    setStep("health");
+    transitionOnboarding("forward", () => {
+      setError(null);
+      setStep("health");
+    }, "setup");
   };
 
   return (
@@ -68,8 +71,10 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
               onFinish();
               return;
             }
-            setError(null);
-            setStep("profile");
+            transitionOnboarding("back", () => {
+              setError(null);
+              setStep("profile");
+            }, "setup");
           }}
         >
           Back
@@ -78,7 +83,7 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
         <p className="ns-header-label">Nutrition setup</p>
       </div>
 
-      <div className="ns-step-content mike-enter" key={step}>
+      <div className="ns-step-content" data-direction={step === "health" ? "forward" : "back"} data-enter key={step}>
         {step === "profile" ? (
           <>
             <h1 className="ns-title">Make it yours</h1>
@@ -103,8 +108,10 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
                   className="mike-button mike-button-full mike-button-quiet"
                   data-testid="ns-skip-for-now"
                   onClick={() => {
-                    setError(null);
-                    setStep("health");
+                      transitionOnboarding("forward", () => {
+                        setError(null);
+                        setStep("health");
+                      }, "setup");
                   }}
                 >
                   Skip for now

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { CATALOG_FOODS, sourceLineFor } from "../data/catalog";
 import { FOODS } from "../data/foods";
@@ -6,6 +6,7 @@ import type { Food } from "../data/foodTypes";
 import { customToFood } from "../lib/foods";
 import { filterFoods, MAX_SEARCH_RESULTS } from "../lib/search";
 import { ThemedIcon } from "./ui/ThemedIcon";
+import { BarcodeScan } from "./BarcodeScan";
 import "../styles/mike-food-search.css";
 
 /** The draft destination of the search surface.
@@ -23,6 +24,7 @@ export interface SearchDraftProps {
 /** Add-food search over the offline catalogue and My foods. */
 export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   const { state, dispatch } = useAppState();
+  const [scannerOpen, setScannerOpen] = useState(false);
   const query = draft ? draft.query : state.search.query;
   const tab = draft ? "all" : state.search.tab;
 
@@ -43,6 +45,13 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   );
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   const hidden = results.length - shown.length;
+  const selectFood = (food: Food) => {
+    if (draft) {
+      draft.onSelect(food);
+      return;
+    }
+    dispatch({ type: "openPortion", target: { foodId: food.id, meal: state.search.meal ?? "breakfast" } });
+  };
 
   return (
     <>
@@ -97,6 +106,25 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </div>
       </div>
 
+      <button type="button" className="barcode-open" onClick={() => setScannerOpen(true)}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3M8 8v8m4-8v8m4-8v8" />
+        </svg>
+        Scan barcode
+      </button>
+
+      {scannerOpen ? (
+        <BarcodeScan
+          onClose={() => setScannerOpen(false)}
+          onSelect={(food) => { setScannerOpen(false); selectFood(food); }}
+          onCreate={() => {
+            setScannerOpen(false);
+            if (draft) draft.onCreateCustom();
+            else dispatch({ type: "openCustom" });
+          }}
+        />
+      ) : null}
+
       {draft ? <button type="button" className="mike-row-action" onClick={draft.onCreateCustom}>Create a private food</button> : null}
 
       {!draft ? (
@@ -113,14 +141,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
             key={f.id}
             type="button"
             className="food-row search-result"
-            onClick={() =>
-              draft
-                ? draft.onSelect(f)
-                : dispatch({
-                    type: "openPortion",
-                    target: { foodId: f.id, meal: state.search.meal ?? "breakfast" },
-                  })
-            }
+            onClick={() => selectFood(f)}
           >
             <span className="food-content">
               <span className="food-name">{f.name}</span>

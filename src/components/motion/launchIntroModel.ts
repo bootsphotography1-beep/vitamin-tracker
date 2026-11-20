@@ -1,13 +1,12 @@
 /* A first launch keeps the same vector silhouette through the reveal and hop. */
 
-export const LAUNCH_FADE_START_MS = 80;
-export const LAUNCH_FADE_END_MS = 190;
-export const LAUNCH_HOP_START_MS = 200;
-export const LAUNCH_APEX_MS = 320;
-export const LAUNCH_APEX_PX = 12;
-export const LAUNCH_LAND_MS = 500;
-export const LAUNCH_SETTLE_MS = 600;
-export const LAUNCH_FADE_MS = LAUNCH_FADE_END_MS - LAUNCH_FADE_START_MS;
+export const LAUNCH_FADE_START_MS = 450;
+export const LAUNCH_FADE_END_MS = 1400;
+export const LAUNCH_HOP_START_MS = 2900;
+export const LAUNCH_APEX_MS = 3120;
+export const LAUNCH_APEX_PX = 14;
+export const LAUNCH_LAND_MS = 3420;
+export const LAUNCH_SETTLE_MS = 3600;
 
 /** The intro's own storage key. It never appears in the diary payload. */
 export const LAUNCH_INTRO_KEY = "bloom:launch-intro:v1";

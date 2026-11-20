@@ -1,56 +1,28 @@
-/* ==================================================================
-   Mike · M1 (docs/design/mike-m1/README.md)
-   The primary's palette and the daily-tracking / first-meal surfaces.
-
-   Imported at the TOP of global.css (an @import must precede every other
-   rule), so the chrome rules that USE these tokens live in global.css and
-   the classes below are only the surfaces that are new in M1 — there is
-   no cascade conflict between the two files.
-
-   Token table (README §Materials):
-     Canvas      #F0F6F4 / #01214E
-     Surface     #FFFFFF / #103460
-     Quiet ctrl  #E3EFEE / #173B68
-     Glass       #FFFFFF / #214570
-     Text        #01214E / #F2F8FE
-     Sec. text   #40566B / #BAD1EA
-     Primary     #45F9C1  · primary ink #01214E
-     Selection   #DCF7C8 / #ADF97A · selection ink #01214E
-     Accent      #FD836E
-     Validation  #9D3828 on #FFE9E3  /  #FFAC9C on #493650
-     Focus       #155CA9 / #80F9D6
-     Unavailable #DDE8EB / #25466F
-
-   Reference sizing at 390px: 20px gutters, a 350×64 primary action, a
-   366×70 dock, a 350×52 search control and 16px search text.
-   ================================================================== */
-
+/* Mike’s paper-and-plum palette. Figma 121:2938. */
 :root {
-  --mike-canvas: #f0f6f4;
-  --mike-surface: #ffffff;
-  --mike-quiet: #e3efee;
-  --mike-glass: #ffffff;
-  --mike-text: #01214e;
-  --mike-text-2: #40566b;
-  --mike-mint: #45f9c1;
-  --mike-mint-ink: #01214e;
-  --mike-selection: #dcf7c8;
-  --mike-selection-ink: #01214e;
-  --mike-accent: #fd836e;
-  --mike-validation: #9d3828;
-  --mike-validation-bg: #ffe9e3;
-  --mike-focus: #155ca9;
-  --mike-unavailable: #dde8eb;
-  --mike-rule: rgba(1, 33, 78, 0.1);
-
-  /* Translucent material. The alpha belongs to the SURFACE, never to the
-     label: the ink stays fully opaque so the text keeps its contrast. */
-  --mike-glass-fill: rgba(255, 255, 255, 0.72);
-  --mike-glass-solid: #ffffff;
-  --mike-quiet-fill: rgba(227, 239, 238, 0.78);
-  --mike-mint-fill: rgba(69, 249, 193, 0.92);
-  --mike-mint-solid: #45f9c1;
-
+  --mike-canvas: #fbf5ec;
+  --mike-surface: #fffcf7;
+  --mike-quiet: #efe4d9;
+  --mike-glass: #fffcf7;
+  --mike-text: #32233a;
+  --mike-text-2: #604d63;
+  --mike-mint: #f4ba83;
+  --mike-mint-ink: #32233a;
+  --mike-selection: #ebddf1;
+  --mike-selection-ink: #4e315c;
+  --mike-accent: #985042;
+  --mike-validation: #985042;
+  --mike-validation-bg: #fae4dc;
+  --mike-focus: #744c90;
+  --mike-success: #426a51;
+  --mike-unavailable: #dbccdd;
+  --mike-rule: #dbccdd;
+  --mike-scanner: #211b29;
+  --mike-glass-fill: rgba(255, 252, 247, 0.78);
+  --mike-glass-solid: var(--mike-surface);
+  --mike-quiet-fill: rgba(239, 228, 217, 0.78);
+  --mike-mint-fill: rgba(244, 186, 131, 0.92);
+  --mike-mint-solid: var(--mike-mint);
   --mike-blur-dock: 20px;
   --mike-blur-search: 4px;
   --mike-blur-log: 18px;
@@ -58,24 +30,25 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --mike-canvas: #01214e;
-    --mike-surface: #103460;
-    --mike-quiet: #173b68;
-    --mike-glass: #214570;
-    --mike-text: #f2f8fe;
-    --mike-text-2: #bad1ea;
-    --mike-selection: #adf97a;
-    --mike-selection-ink: #01214e;
-    --mike-validation: #ffac9c;
-    --mike-validation-bg: #493650;
-    --mike-focus: #80f9d6;
-    --mike-unavailable: #25466f;
-    --mike-rule: rgba(242, 248, 254, 0.14);
-
-    --mike-glass-fill: rgba(33, 69, 112, 0.74);
-    --mike-glass-solid: #103460;
-    --mike-quiet-fill: rgba(23, 59, 104, 0.78);
-    --mike-mint-fill: rgba(69, 249, 193, 0.88);
+    --mike-canvas: #211b29;
+    --mike-surface: #2d2536;
+    --mike-quiet: #3b3045;
+    --mike-glass: #2d2536;
+    --mike-text: #f9f0e7;
+    --mike-text-2: #d2bdcf;
+    --mike-selection: #52405e;
+    --mike-selection-ink: #f4e5f9;
+    --mike-accent: #ffb2a6;
+    --mike-validation: #ffb2a6;
+    --mike-validation-bg: #472e38;
+    --mike-focus: #e0bbf1;
+    --mike-success: #a3d9ae;
+    --mike-unavailable: #56465e;
+    --mike-rule: #56465e;
+    --mike-scanner: #17131d;
+    --mike-glass-fill: rgba(45, 37, 54, 0.85);
+    --mike-quiet-fill: rgba(59, 48, 69, 0.78);
+    --mike-mint-fill: rgba(244, 186, 131, 0.9);
   }
 }
 

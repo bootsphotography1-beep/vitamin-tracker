@@ -18,18 +18,19 @@
 // 4. An 8-digit code is NOT silently treated as EAN-8. It is either declared
 //    (`format: "ean8"` / `format: "upc_e"`) or reported as an explicitly
 //    ambiguous/unsupported format.
-// 5. UPC-E is NOT expanded into a UPC-A. The GS1 expansion table was not
-//    verifiable from a primary source in the docs writer's session (SET26 is
-//    flagged "not verified") and food-data-and-barcodes.md §4c explicitly
-//    says the app must not attempt the expansion until that rule is confirmed
-//    from a primary GS1 source. `expandUpcE` therefore REFUSES by default and
-//    accepts an injected, verified table — after which every expansion is
-//    validated with the modulo-10 check digit, so a wrong table cannot
-//    silently produce a wrong UPC-A.
+// 5. UPC-E expansion is OFF by DEFAULT in the legacy helper `expandUpcE`, to
+//    preserve the CLI/scaffold contract: it refuses without an injected table.
+//    A PRIMARY source has since been verified — GS1 General Specifications
+//    release 26.0 §5.2.2.4.2 Table 5-7 — so the LIVE product path
+//    (`canonicalizeProductBarcode`) uses `GS1_UPC_E_EXPANSION`, expands only an
+//    EXPLICITLY declared UPC-E, and validates the check digit on the expanded
+//    UPC-A. The two paths intentionally differ; do not enable the table in the
+//    legacy helper, or the scaffold tests that assert refusal would break.
 //
 // ── Honest status ─────────────────────────────────────────────────────────────
-// No live USDA FoodData Central call was made while writing this file (no
-// data.gov API key is registered). Nothing here is proven against a live API.
+// No live USDA FoodData Central call was made while writing this file. The
+// UPC-E expansion table below is transcribed from the verified primary GS1
+// source named on it; the four official worked examples are covered in tests.
 
 export type BarcodeFormat = "ean8" | "upc12" | "ean13" | "gtin14" | "upc_e";
 
@@ -39,7 +40,9 @@ export type GtinErrorReason =
   | "unsupported_length"
   | "check_digit_invalid"
   | "ambiguous_format"
-  | "upc_e_expansion_unverified";
+  | "upc_e_expansion_unverified"
+  | "upc_e_expansion_failed"
+  | "upc_e_check_digit_invalid";
 
 export interface GtinError {
   ok: false;
@@ -337,4 +340,225 @@ export function matchesGtin(scan: CanonicalGtin, providerGtinUpc: unknown): bool
 export function canonicalizeProviderGtin(providerGtinUpc: unknown): CanonicalGtin | null {
   const result = canonicalizeGtin(providerGtinUpc);
   return result.ok ? result : null;
+}
+
+// ── LIVE product path ─────────────────────────────────────────────────────────
+//
+// The legacy helpers above are unchanged so the CLI/scaffold tests keep their
+// behaviour. The functions below are used by the ACTUAL app (HTTP route + web
+// lookup). They are backed by a verified primary-source table, so they can:
+//   * expand an EXPLICITLY declared UPC-E into its UPC-A (never an 8-digit
+//     code with no declared format — that stays ambiguous), and
+//   * match an EXPLICITLY declared EAN-8 against the exact or zero-padded
+//     `gtinUpc` a provider returns (the legacy `matchesGtin` canonicalises an
+//     8-digit provider value with no format, so it silently rejects it).
+
+/**
+ * GS1 General Specifications, release 26.0, §5.2.2.4.2, Table 5-7 —
+ * https://ref.gs1.org/standards/genspecs/ (primary, verified).
+ *
+ * UPC-E compresses a UPC-A by suppressing zeros. Its eight printed digits are
+ * `N d1 d2 d3 d4 d5 d6 C`: number system N (0 or 1), six data digits, and
+ * check digit C. The suppressed zeros are reinserted according to d6:
+ *
+ *   d6 = 0,1,2 → N d1 d2 d6 0 0 0 0 d3 d4 d5  (check)
+ *   d6 = 3     → N d1 d2 d3 0 0 0 0 0 d4 d5  (check)
+ *   d6 = 4     → N d1 d2 d3 d4 0 0 0 0 0 d5  (check)
+ *   d6 = 5..9  → N d1 d2 d3 d4 d5 0 0 0 0 d6  (check)
+ *
+ * The table re-derives the check digit from the expanded 11-digit body.
+ * `canonicalizeProductBarcode` additionally requires the printed UPC-E check
+ * digit to equal that derived check digit, so a mistyped UPC-E is rejected.
+ */
+export const GS1_UPC_E_EXPANSION: UpcEExpansionTable = {
+  sourceReference:
+    "GS1 General Specifications, release 26.0, §5.2.2.4.2, Table 5-7 (https://ref.gs1.org/standards/genspecs/)",
+  expand: (numberSystemAndData: string): string => {
+    if (!/^[01][0-9]{6}$/.test(numberSystemAndData)) {
+      throw new Error("UPC-E number system must be 0 or 1, followed by six data digits");
+    }
+    const ns = numberSystemAndData[0];
+    const d1 = numberSystemAndData[1];
+    const d2 = numberSystemAndData[2];
+    const d3 = numberSystemAndData[3];
+    const d4 = numberSystemAndData[4];
+    const d5 = numberSystemAndData[5];
+    const d6 = numberSystemAndData[6];
+    let body: string;
+    if (d6 === "0" || d6 === "1" || d6 === "2") {
+      body = `${ns}${d1}${d2}${d6}0000${d3}${d4}${d5}`;
+    } else if (d6 === "3") {
+      body = `${ns}${d1}${d2}${d3}00000${d4}${d5}`;
+    } else if (d6 === "4") {
+      body = `${ns}${d1}${d2}${d3}${d4}00000${d5}`;
+    } else {
+      body = `${ns}${d1}${d2}${d3}${d4}${d5}0000${d6}`;
+    }
+    return body + String(computeGtinCheckDigit(body));
+  },
+};
+
+interface VerifiedUpcEExpansion {
+  ok: true;
+  upcA: string;
+  checkDigitValid: true;
+}
+
+/**
+ * Expand an explicitly declared 8-digit UPC-E with the verified GS1 table.
+ * The modulo-10 check digit is validated on the EXPANDED UPC-A (GS1 derives
+ * the printed UPC-E check digit from the compressed UPC-A body, so checking
+ * the literal UPC-E digits with the generic GTIN rule would be wrong).
+ */
+function expandDeclaredUpcE(digits: string): VerifiedUpcEExpansion | GtinError {
+  if (digits.length !== 8) {
+    return {
+      ok: false,
+      reason: "unsupported_length",
+      message: `a UPC-E code is 8 digits (data + check); got ${digits.length}`,
+      scanned: digits,
+    };
+  }
+  if (!/^[01]/.test(digits)) {
+    return {
+      ok: false,
+      reason: "upc_e_expansion_failed",
+      message: "UPC-E number system must be 0 or 1; this code was not expanded",
+      scanned: digits,
+    };
+  }
+  let upcA: string;
+  try {
+    upcA = GS1_UPC_E_EXPANSION.expand(digits.slice(0, 7));
+  } catch {
+    return { ok: false, reason: "upc_e_expansion_failed", message: "UPC-E expansion failed", scanned: digits };
+  }
+  if (!/^[0-9]{12}$/.test(upcA)) {
+    return {
+      ok: false,
+      reason: "upc_e_expansion_failed",
+      message: "UPC-E expansion produced a malformed UPC-A",
+      scanned: digits,
+    };
+  }
+  if (!isValidGtinCheckDigit(upcA)) {
+    return {
+      ok: false,
+      reason: "upc_e_check_digit_invalid",
+      message: "the expanded UPC-A check digit is invalid",
+      scanned: digits,
+    };
+  }
+  if (Number(upcA[11]) !== Number(digits[7])) {
+    return {
+      ok: false,
+      reason: "upc_e_check_digit_invalid",
+      message: "the printed UPC-E check digit does not match the expanded UPC-A check digit",
+      scanned: digits,
+    };
+  }
+  return { ok: true, upcA, checkDigitValid: true };
+}
+
+/** The canonical result for the LIVE barcode path (HTTP route + web lookup). */
+export interface ProductBarcode {
+  ok: true;
+  /** Exact typed/printed code (transport noise stripped). Retained for UI. */
+  scanned: string;
+  /** The format the caller declared, when it declared one. */
+  declaredFormat?: BarcodeFormat;
+  /** Resolved format. A declared UPC-E stays "upc_e" even after expansion. */
+  format: BarcodeFormat;
+  /** Exact canonical GTIN-14 identity (from the expanded UPC-A for UPC-E). */
+  canonicalGtin14: string;
+  /** Provider search term: the expanded UPC-A for UPC-E, else the scanned digits. */
+  searchTerm: string;
+  /** Present only when a declared UPC-E was expanded. */
+  expandedUpcA?: string;
+  /** Always true: a product barcode is accepted only when its check digit validates. */
+  checkDigitValid: true;
+  /** Always exact canonical comparison on the live path. */
+  matchStrategy: "canonical_gtin14";
+  notes: string[];
+}
+
+/**
+ * Canonicalise a barcode on the LIVE product path.
+ *
+ * Only an EXPLICITLY declared UPC-E is expanded (via the verified GS1 table);
+ * an undeclared 8-digit code stays ambiguous and is rejected — never guessed.
+ * Explicit EAN-8 is kept as GTIN-8. Leading zeros and the printed raw code are
+ * preserved for display; the expanded UPC-A is the provider search term and
+ * the basis of the canonical GTIN-14 used for exact comparison.
+ */
+export function canonicalizeProductBarcode(
+  raw: unknown,
+  options: CanonicalizeOptions = {},
+): ProductBarcode | GtinError {
+  const normalized = normalizeBarcodeDigits(raw);
+  if (!normalized.ok) {
+    return { ok: false, reason: normalized.reason, message: normalized.message };
+  }
+  const digits = normalized.digits;
+
+  const formatResult = detectBarcodeFormat(digits, options.format);
+  if (!formatResult.ok) {
+    return { ok: false, reason: formatResult.reason, message: formatResult.message, scanned: digits };
+  }
+  const format = formatResult.format;
+  const notes: string[] = [];
+
+  let canonicalGtin14: string;
+  let searchTerm = digits;
+  let expandedUpcA: string | undefined;
+
+  if (format === "upc_e") {
+    const expanded = expandDeclaredUpcE(digits);
+    if (!expanded.ok) return expanded;
+    expandedUpcA = expanded.upcA;
+    searchTerm = expanded.upcA;
+    canonicalGtin14 = toGtin14(expanded.upcA);
+    notes.push(
+      `Declared UPC-E ${digits} expanded to UPC-A ${expanded.upcA} using ${GS1_UPC_E_EXPANSION.sourceReference}.`,
+    );
+    notes.push("The printed UPC-E is retained for display; the expanded UPC-A is the search term and canonical identity.");
+  } else {
+    if (!isValidGtinCheckDigit(digits)) {
+      return { ok: false, reason: "check_digit_invalid", message: "the check digit does not match", scanned: digits };
+    }
+    canonicalGtin14 = toGtin14(digits);
+    if (format === "ean8") {
+      notes.push("Explicitly declared EAN-8 (GTIN-8); kept as GTIN-8, never converted to UPC-E.");
+    }
+  }
+
+  return {
+    ok: true,
+    scanned: digits,
+    declaredFormat: options.format,
+    format,
+    canonicalGtin14,
+    searchTerm,
+    ...(expandedUpcA ? { expandedUpcA } : {}),
+    checkDigitValid: true,
+    matchStrategy: "canonical_gtin14",
+    notes,
+  };
+}
+
+/**
+ * Exact canonical comparison for the live path. Provider `gtinUpc` values are
+ * GTINs: an eight-digit value is an EAN-8 (GTIN-8), never a UPC-E (expanding it
+ * would guess an ambiguous format). Declaring "ean8" for eight-digit provider
+ * values lets an explicit EAN-8 scan match the exact value AND its zero-padded
+ * 13/14-digit forms, without collapsing any cross-length identity distinction.
+ */
+export function matchesProductBarcode(product: ProductBarcode, providerGtinUpc: unknown): boolean {
+  if (typeof providerGtinUpc !== "string") return false;
+  const normalized = normalizeBarcodeDigits(providerGtinUpc);
+  if (!normalized.ok) return false;
+  const digits = normalized.digits;
+  const provider = canonicalizeGtin(digits, digits.length === 8 ? { format: "ean8" } : {});
+  if (!provider.ok) return false;
+  return provider.canonicalGtin14 === product.canonicalGtin14;
 }

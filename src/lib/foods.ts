@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { CATALOG_MAP } from "../data/catalog";
 import type { Food } from "../data/foodTypes";
+import { getRememberedFood } from "./barcodeLookup";
 
 /** Turn a custom food into a Food with per-100g values derived from the
  *  per-serving label amounts. Blank label values stay unknown (null). */
@@ -32,7 +33,10 @@ export function customToFood(c: CustomFood): Food {
  */
 export function getFoodResolver(customFoods: CustomFood[]) {
   const custom = new Map<string, Food>(customFoods.map((c) => [c.id, customToFood(c)]));
-  return (id: string): Food | undefined => custom.get(id) ?? CATALOG_MAP[id];
+  // A food the user entered always wins. Barcode-scanned foods remembered on
+  // this device are resolved from their own durable cache (survives reload),
+  // ahead of the bundled catalogue for ids the catalogue does not own.
+  return (id: string): Food | undefined => custom.get(id) ?? CATALOG_MAP[id] ?? getRememberedFood(id);
 }
 
 export function useFoodResolver(customFoods: CustomFood[]) {

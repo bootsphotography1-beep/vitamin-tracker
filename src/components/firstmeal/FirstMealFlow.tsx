@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppState, type View } from "../../state/AppStateContext";
 import { useFirstMeal } from "../../state/useFirstMeal";
 import { FirstMealWelcome } from "./FirstMealWelcome";
@@ -11,7 +11,11 @@ import { NutritionSetup } from "../nutrition-setup/NutritionSetup";
 import { LaunchIntro } from "../motion/LaunchIntro";
 import { markLaunchIntroSeen, shouldPlayLaunchIntro } from "../motion/launchIntroModel";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { transitionOnboarding } from "./transitionOnboarding";
 import "../motion/shell-motion.css";
+import "./onboarding-motion.css";
+
+const STEP_ORDER = { welcome: 0, "choose-meal": 1, "add-food": 2, review: 3, result: 4 };
 
 /** The first-run walkthrough (design: the first-meal flow).
  *
@@ -44,8 +48,27 @@ export function FirstMealFlow({ onExit }: { onExit: () => void }) {
       reducedMotion: reduced,
     }),
   );
-  const stepKey = screen !== "none" ? `dialog-${screen}` : `step-${api.step ?? "welcome"}`;
-  const animateStep = screen !== "nutrition" && stepKey !== "step-result";
+  const launchedHere = useRef(intro);
+  const step = api.step ?? "welcome";
+  const stepKey = screen === "none" ? step : `dialog-${screen}`;
+  const rank = STEP_ORDER[step] + (screen === "none" ? 0 : 0.5);
+  const previous = useRef({ key: stepKey, rank, direction: "forward" });
+  const direction = stepKey === previous.current.key
+    ? previous.current.direction
+    : rank < previous.current.rank ? "back" : "forward";
+  const content = useRef<HTMLDivElement>(null);
+  const finishIntro = useCallback(() => setIntro(false), []);
+  const returningToWelcome = step === "welcome" && screen === "none" && welcomeSettled;
+  const progress = screen === "none" && rank >= 1 && rank <= 3 ? rank : 0;
+
+  useLayoutEffect(() => {
+    previous.current = { key: stepKey, rank, direction };
+    if (content.current) content.current.inert = intro;
+  }, [stepKey, rank, direction, intro]);
+
+  useEffect(() => {
+    if (reduced && intro) finishIntro();
+  }, [reduced, intro, finishIntro]);
 
   useLayoutEffect(() => {
     const overlay = dialog.current;
@@ -53,9 +76,9 @@ export function FirstMealFlow({ onExit }: { onExit: () => void }) {
     overlay.scrollTop = 0;
     // The setup owns focus while its fixed header stays mounted.
     if (screen === "nutrition") return;
-    const target = screen === "none" && welcomeSettled ? personalizeButton.current ?? overlay : overlay;
+    const target = returningToWelcome ? personalizeButton.current ?? overlay : overlay;
     target.focus({ preventScroll: true });
-  }, [intro, screen, stepKey, welcomeSettled]);
+  }, [intro, screen, stepKey, returningToWelcome]);
 
   // The intro is marked as seen the moment it starts, so it can never play
   // twice — and it writes nothing else.
@@ -80,11 +103,19 @@ export function FirstMealFlow({ onExit }: { onExit: () => void }) {
   };
 
   return (
-    <div ref={dialog} className="fm-overlay" data-testid="fm-overlay" role="dialog" aria-modal="true" aria-label={screen === "nutrition" ? "Nutrition setup" : "Log your first meal"} tabIndex={-1}>
-      {intro ? (
-        <LaunchIntro onDone={() => setIntro(false)} />
-      ) : (
-      <div className={animateStep ? "fm-step-host mike-enter" : "fm-step-host"} key={stepKey}>
+    <div ref={dialog} className="fm-overlay fm-journey" data-testid="fm-overlay" role="dialog" aria-modal="true" aria-label={screen === "nutrition" ? "Nutrition setup" : "Log your first meal"} tabIndex={-1}>
+      {progress > 0 ? (
+        <div className="fm-progress" role="progressbar" aria-label="First meal progress" aria-valuemin={0} aria-valuemax={3} aria-valuenow={progress}>
+          <span style={{ width: `${(progress / 3) * 100}%` }} />
+        </div>
+      ) : null}
+      <div ref={content} aria-hidden={intro || undefined} className="fm-journey-viewport">
+      <div
+        className="fm-step-host"
+        data-direction={direction}
+        data-enter={step !== "welcome" && step !== "result" && screen !== "nutrition" || undefined}
+        key={stepKey}
+      >
         {screen === "discard" ? (
           <FirstMealDiscard api={api} onExit={onExit} onBack={() => setScreen("none")} />
         ) : screen === "change-meal" ? (
@@ -93,19 +124,25 @@ export function FirstMealFlow({ onExit }: { onExit: () => void }) {
           <FirstMealStale api={api} onExit={onExit} onBack={() => setScreen("none")} />
         ) : screen === "nutrition" ? (
           <NutritionSetup onFinish={() => setScreen("none")} />
-        ) : api.step === "welcome" || api.step == null ? (
+        ) : step === "welcome" ? (
           <FirstMealWelcome
             api={api}
             onExit={onExit}
+            onStartMeal={() => transitionOnboarding("forward", () => { api.chooseMealScreen(); })}
             onPersonalize={() => {
               setWelcomeSettled(true);
               setScreen("nutrition");
             }}
             personalizeRef={personalizeButton}
-            settled={welcomeSettled}
+            settled={welcomeSettled || launchedHere.current}
           />
         ) : api.step === "choose-meal" ? (
-          <FirstMealChooseMeal api={api} onExit={onExit} />
+          <FirstMealChooseMeal
+            api={api}
+            onBack={() => transitionOnboarding("back", () => { api.begin(); })}
+            onChoose={(meal) => transitionOnboarding("forward", () => { api.chooseMeal(meal); })}
+            onExit={onExit}
+          />
         ) : api.step === "result" ? (
           <FirstMealResult
             api={api}
@@ -121,7 +158,7 @@ export function FirstMealFlow({ onExit }: { onExit: () => void }) {
             onStale={() => setScreen("stale")}
             onEdit={(rowId) => {
               setEditRowId(rowId);
-              api.setStep("add-food");
+              transitionOnboarding("back", () => { api.setStep("add-food"); });
             }}
           />
         ) : (
@@ -130,12 +167,13 @@ export function FirstMealFlow({ onExit }: { onExit: () => void }) {
             onExit={onExit}
             onChangeMeal={() => setScreen("change-meal")}
             onDiscard={() => setScreen("discard")}
-            onReview={() => api.setStep("review")}
+            onReview={() => transitionOnboarding("forward", () => { api.setStep("review"); })}
             initialEditRowId={editRowId}
           />
         )}
       </div>
-      )}
+      </div>
+      {intro ? <LaunchIntro onDone={finishIntro} /> : null}
     </div>
   );
 }

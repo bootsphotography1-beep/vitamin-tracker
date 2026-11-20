@@ -141,23 +141,23 @@ function pointer(host: HTMLElement, selector: string, type: string, clientX: num
 
 describe("the launch intro", () => {
   it("runs the design's timeline", () => {
-    expect(LAUNCH_FADE_START_MS).toBe(80);
-    expect(LAUNCH_FADE_END_MS).toBe(190);
-    expect(LAUNCH_HOP_START_MS).toBe(200);
-    expect(LAUNCH_APEX_MS).toBe(320);
-    expect(LAUNCH_APEX_PX).toBe(12);
-    expect(LAUNCH_LAND_MS).toBe(500);
-    expect(LAUNCH_SETTLE_MS).toBe(600);
+    expect(LAUNCH_FADE_START_MS).toBe(450);
+    expect(LAUNCH_FADE_END_MS).toBe(1400);
+    expect(LAUNCH_HOP_START_MS).toBe(2900);
+    expect(LAUNCH_APEX_MS).toBe(3120);
+    expect(LAUNCH_APEX_PX).toBe(14);
+    expect(LAUNCH_LAND_MS).toBe(3420);
+    expect(LAUNCH_SETTLE_MS).toBe(3600);
   });
 
   it("moves through its phases in order", () => {
     expect(launchPhase(0)).toBe("m");
-    expect(launchPhase(80)).toBe("reveal");
-    expect(launchPhase(189)).toBe("reveal");
-    expect(launchPhase(200)).toBe("lift");
-    expect(launchPhase(320)).toBe("apex");
-    expect(launchPhase(500)).toBe("landing");
-    expect(launchPhase(600)).toBe("settled");
+    expect(launchPhase(450)).toBe("reveal");
+    expect(launchPhase(1399)).toBe("reveal");
+    expect(launchPhase(2900)).toBe("lift");
+    expect(launchPhase(3120)).toBe("apex");
+    expect(launchPhase(3420)).toBe("landing");
+    expect(launchPhase(3600)).toBe("settled");
   });
 
   it("plays on a true first launch only", () => {

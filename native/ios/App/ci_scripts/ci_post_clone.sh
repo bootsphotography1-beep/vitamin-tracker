@@ -14,11 +14,11 @@ fi
 cd "$REPO_ROOT"
 echo "[ci_post_clone] repo root: $REPO_ROOT"
 
-# --- 1. Node >= 22 via portable official distribution (no global install, no sudo) ---
+# --- 1. Node >= 24 via portable official distribution (no global install, no sudo) ---
 # Pin a concrete supported major. The portable tarball is downloaded to a disposable
 # directory, verified against its official SHA-256, and unpacked locally. The same
 # bootstrap is used for CI and local clean-equivalent proof.
-NODE_VERSION="22.14.0"
+NODE_VERSION="24.22.3"
 NODE_ARCH="darwin-arm64"
 NODE_TARBALL="node-v${NODE_VERSION}-${NODE_ARCH}.tar.gz"
 NODE_URL="https://nodejs.org/dist/v${NODE_VERSION}/${NODE_TARBALL}"
@@ -54,8 +54,8 @@ fi
 
 export PATH="${NODE_DIR}/bin:${PATH}"
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-if [ "$NODE_MAJOR" -lt 22 ]; then
-  echo "[ci_post_clone] FATAL: node major $NODE_MAJOR < 22" >&2
+if [ "$NODE_MAJOR" -lt 24 ]; then
+  echo "[ci_post_clone] FATAL: node major $NODE_MAJOR < 24" >&2
   exit 1
 fi
 echo "[ci_post_clone] node $(node --version) (pinned ${NODE_VERSION}, verified SHA-256)"

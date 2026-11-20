@@ -1,0 +1,327 @@
+// Headless barcode lookup — CLIENT CONTRACT (no UI, no camera, no key).
+//
+// The caller owns all presentation. On `match`, the caller MUST show the
+// returned `foods` as explicit choices and let the user pick one; the first
+// hit is never auto-selected. A barcode is only an identifier — every returned
+// food carries the provenance of the RECORD that was found, and a nutrient the
+// source did not report stays unknown (absent), never 0.
+//
+// Live canonicalisation uses the shared product rules: an explicitly declared
+// UPC-E is expanded to its UPC-A with the verified GS1 Table 5-7 (the printed
+// code stays in `scanned` for UI; the expanded `searchTerm` goes to the route),
+// and an explicitly declared EAN-8 matches exact or zero-padded provider values.
+// The legacy CLI/scaffold helpers keep their original, stricter behaviour.
+//
+// The lookup order is:
+//   1. Validate locally with the shared GTIN rules (leading zeros preserved).
+//   2. Look in the already-bundled USDA branded catalogue — no write needed.
+//   3. Look in the durable on-device cache (previously remembered scans).
+//   4. Ask the configured server route (`VITE_BARCODE_LOOKUP_URL`). When the
+//      URL is absent, or the device is offline, the answer is `unavailable` —
+//      deliberately distinct from a genuine `not-found` from the server.
+
+import type { Food } from "../data/foodTypes";
+import { BRANDED_FOODS } from "../data/brandedFoods";
+import { NUTRIENT_MAP } from "../data/nutrients";
+import {
+  canonicalizeProductBarcode,
+  matchesProductBarcode,
+  type BarcodeFormat,
+  type ProductBarcode,
+} from "../../backend/food-data/gtin";
+
+export type { BarcodeFormat };
+
+export type BarcodeResult =
+  | { status: "match"; foods: Food[] }
+  | { status: "invalid"; reason: string; message: string }
+  | { status: "not-found"; message: string }
+  | { status: "unavailable"; message: string };
+
+// ── Durable on-device food cache ─────────────────────────────────────────────
+// Kept under its OWN key so a barcode scan can never corrupt `bloom:v1` (the
+// diary/custom-food payload). Every read and write is defensive: a malformed
+// cache, a partial nutrient table or a storage failure degrades to "empty",
+// never to a crash or a fabricated value.
+
+const BARCODE_FOODS_KEY = "bloom:barcode-foods:v1";
+let rememberedCache: Record<string, Food> | null = null;
+const VALID_NUTRIENT_KEYS = new Set<string>(Object.keys(NUTRIENT_MAP));
+
+function hasStorage(): boolean {
+  try {
+    return typeof localStorage !== "undefined";
+  } catch {
+    return false;
+  }
+}
+
+/** Validate/normalise an untrusted value into a Food, or null if unusable. */
+export function sanitizeBarcodeFood(value: unknown): Food | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.id !== "string" || !raw.id) return null;
+  if (typeof raw.name !== "string" || !raw.name) return null;
+  if (raw.source !== "usda" && raw.source !== "label") return null;
+
+  // Guard partial / malformed nutrient units. Only a KNOWN nutrient key with a
+  // FINITE, NONNEGATIVE amount (including a reported 0) is kept; anything else
+  // is dropped = unknown, never 0 or a fabricated/negative value.
+  const per100g: Food["per100g"] = {};
+  if (raw.per100g && typeof raw.per100g === "object" && !Array.isArray(raw.per100g)) {
+    for (const [key, amount] of Object.entries(raw.per100g as Record<string, unknown>)) {
+      if (!VALID_NUTRIENT_KEYS.has(key)) continue;
+      if (typeof amount === "number" && Number.isFinite(amount) && amount >= 0) {
+        per100g[key as keyof Food["per100g"]] = amount;
+      }
+    }
+  }
+
+  // Only servings with a KNOWN gram weight survive. A serving without grams is
+  // not a usable portion and is never guessed.
+  const servings: Food["servings"] = [];
+  if (Array.isArray(raw.servings)) {
+    for (const entry of raw.servings) {
+      if (!entry || typeof entry !== "object") continue;
+      const serving = entry as Record<string, unknown>;
+      if (typeof serving.label !== "string" || typeof serving.grams !== "number") continue;
+      if (!Number.isFinite(serving.grams) || serving.grams <= 0) continue;
+      servings.push({ label: serving.label, grams: serving.grams });
+    }
+  }
+
+  const food: Food = {
+    id: raw.id,
+    name: raw.name,
+    source: raw.source,
+    per100g,
+    servings,
+  };
+  const optionalString: Array<keyof Food> = ["brand", "brandOwner", "description", "ingredients", "gtinUpc", "publicationDate", "qualifier", "dataset"];
+  for (const key of optionalString) {
+    const v = raw[key as string];
+    if (typeof v === "string") (food as unknown as Record<string, unknown>)[key as string] = v;
+  }
+  if (typeof raw.fdcId === "number" && Number.isInteger(raw.fdcId)) food.fdcId = raw.fdcId;
+  if (Array.isArray(raw.tags)) {
+    food.tags = raw.tags.filter((t): t is NonNullable<Food["tags"]>[number] => typeof t === "string");
+  }
+  return food;
+}
+
+function loadRemembered(): Record<string, Food> {
+  if (rememberedCache) return rememberedCache;
+  const empty: Record<string, Food> = {};
+  if (!hasStorage()) {
+    rememberedCache = empty;
+    return rememberedCache;
+  }
+  try {
+    const raw = localStorage.getItem(BARCODE_FOODS_KEY);
+    if (!raw) {
+      rememberedCache = empty;
+      return rememberedCache;
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      rememberedCache = empty;
+      return rememberedCache;
+    }
+    const result: Record<string, Food> = {};
+    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const food = sanitizeBarcodeFood(value);
+      // A malformed entry is dropped; it never blocks the other entries.
+      if (food && food.id === id) result[id] = food;
+    }
+    rememberedCache = result;
+  } catch {
+    rememberedCache = empty;
+  }
+  return rememberedCache;
+}
+
+/**
+ * Store a food in the durable, on-device barcode cache. Safe to call with an
+ * untrusted value. Returns true only when the write actually succeeded; a
+ * malformed record or a failing storage backend returns false and never
+ * throws. Re-reading after a reload is handled by `loadRemembered`.
+ */
+export function rememberBarcodeFood(food: Food): boolean {
+  const clean = sanitizeBarcodeFood(food);
+  if (!clean) return false;
+  // Bundled branded foods already resolve from the catalogue after reload, so
+  // writing a duplicate entry is unnecessary (and contrary to the documented
+  // "need no write" rule). Report success without a write: the caller still
+  // accepts the selection, but the durable cache stays free of bundled ids.
+  if (BRANDED_FOODS.some((bundled) => bundled.id === clean.id)) return true;
+  if (!hasStorage()) return false;
+  const current = { ...loadRemembered() };
+  current[clean.id] = clean;
+  try {
+    localStorage.setItem(BARCODE_FOODS_KEY, JSON.stringify(current));
+  } catch {
+    // Roll the in-memory view back to what is actually on disk.
+    rememberedCache = null;
+    return false;
+  }
+  rememberedCache = current;
+  return true;
+}
+
+/** Resolve a remembered food by id. Feeds `getFoodResolver` in ./foods. */
+export function getRememberedFood(id: string): Food | undefined {
+  return loadRemembered()[id];
+}
+
+/** Remembered foods whose gtinUpc matches the scan exactly (leading zeros kept). */
+export function getRememberedFoodsByGtin(scan: ProductBarcode): Food[] {
+  return Object.values(loadRemembered()).filter(
+    (food) => typeof food.gtinUpc === "string" && matchesProductBarcode(scan, food.gtinUpc),
+  );
+}
+
+/** Drop the in-memory view so the next read re-reads durable storage (e.g.
+ *  after a reload or a change in another tab). */
+export function reloadRememberedFoods(): void {
+  rememberedCache = null;
+}
+
+/** Test/maintenance helper: forget all remembered barcode foods. */
+export function clearRememberedFoods(): void {
+  rememberedCache = {};
+  if (!hasStorage()) return;
+  try {
+    localStorage.removeItem(BARCODE_FOODS_KEY);
+  } catch {
+    /* nothing else to do — the in-memory view is already cleared */
+  }
+}
+
+// ── Lookup ───────────────────────────────────────────────────────────────────
+
+function configuredUrl(): string | null {
+  // Read at call time (not module load) so configuration is observable after
+  // startup and testable. The key is NEVER taken from here — only the URL.
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  let value = env?.VITE_BARCODE_LOOKUP_URL;
+  // Node/SSR and test runners may expose VITE_* on process.env instead of on
+  // import.meta.env; accept either. No key is ever read here.
+  if (!value) {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    value = proc?.env?.VITE_BARCODE_LOOKUP_URL;
+  }
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function distinctFoods(foods: Food[]): Food[] {
+  const seen = new Set<string>();
+  return foods.filter((food) => {
+    if (seen.has(food.id)) return false;
+    seen.add(food.id);
+    return true;
+  });
+}
+
+/**
+ * Look up a scanned barcode. `raw` is the exact scanned string; leading zeros
+ * are preserved by the shared GTIN validator. `format` may be declared (it is
+ * required for 8-digit codes). `signal` aborts the network request.
+ */
+export async function lookupBarcode(
+  raw: string,
+  format?: BarcodeFormat,
+  signal?: AbortSignal,
+): Promise<BarcodeResult> {
+  const scan = canonicalizeProductBarcode(raw, format ? { format } : {});
+  if (!scan.ok) {
+    return { status: "invalid", reason: scan.reason, message: scan.message };
+  }
+
+  // Bundled USDA branded foods (and previously remembered scans) need no
+  // network write. Their ids are already resolvable by getFoodResolver.
+  const localMatches: Food[] = [];
+  for (const food of BRANDED_FOODS) {
+    if (food.gtinUpc && matchesProductBarcode(scan, food.gtinUpc)) localMatches.push(food);
+  }
+  for (const food of getRememberedFoodsByGtin(scan)) {
+    if (!localMatches.some((existing) => existing.id === food.id)) localMatches.push(food);
+  }
+  if (localMatches.length > 0) {
+    return { status: "match", foods: distinctFoods(localMatches) };
+  }
+
+  const base = configuredUrl();
+  if (!base) {
+    return { status: "unavailable", message: "barcode lookup is not configured" };
+  }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { status: "unavailable", message: "barcode lookup is unavailable offline" };
+  }
+
+  let target: URL;
+  try {
+    target = new URL(base, typeof location !== "undefined" ? location.href : undefined);
+  } catch {
+    return { status: "unavailable", message: "barcode lookup URL is invalid" };
+  }
+  // Send the provider search term, not the printed code: an explicitly
+  // declared UPC-E is expanded to its UPC-A with the verified GS1 table. The
+  // expanded term is a 12-digit UPC-A (unambiguous), so no format is needed;
+  // an EAN-8 term is still 8 digits and MUST carry its declared format.
+  target.searchParams.set("code", scan.searchTerm);
+  if (scan.format === "ean8") target.searchParams.set("format", "ean8");
+
+  let response: Response;
+  try {
+    response = await fetch(target.toString(), {
+      method: "GET",
+      headers: { accept: "application/json" },
+      signal,
+    });
+  } catch {
+    return { status: "unavailable", message: "barcode lookup could not be reached" };
+  }
+
+  if (response.status === 400) {
+    let reason = "invalid_code";
+    let message = "the barcode was rejected";
+    try {
+      const payload = (await response.json()) as { reason?: string; message?: string };
+      if (typeof payload.reason === "string") reason = payload.reason;
+      if (typeof payload.message === "string") message = payload.message;
+    } catch {
+      /* keep the generic message */
+    }
+    return { status: "invalid", reason, message };
+  }
+  if (response.status === 429 || response.status === 503 || response.status >= 500 || !response.ok) {
+    return { status: "unavailable", message: "barcode lookup is temporarily unavailable" };
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    return { status: "unavailable", message: "barcode lookup returned an unreadable response" };
+  }
+  if (!payload || typeof payload !== "object") {
+    return { status: "unavailable", message: "barcode lookup returned an unexpected response" };
+  }
+  const result = payload as { status?: string; foods?: unknown };
+  if (result.status === "not-found") {
+    return { status: "not-found", message: "no product matched this barcode" };
+  }
+  if (result.status === "match" && Array.isArray(result.foods)) {
+    const foods = result.foods
+      .map(sanitizeBarcodeFood)
+      .filter((food): food is Food => food !== null)
+      // Defence in depth: never accept a keyword first hit as a barcode match.
+      .filter((food) => typeof food.gtinUpc === "string" && matchesProductBarcode(scan, food.gtinUpc));
+    if (foods.length > 0) {
+      // Return explicit choices; the caller decides which one (if any) to use.
+      return { status: "match", foods: distinctFoods(foods) };
+    }
+    return { status: "not-found", message: "no product matched this barcode" };
+  }
+  return { status: "unavailable", message: "barcode lookup returned an unexpected response" };
+}

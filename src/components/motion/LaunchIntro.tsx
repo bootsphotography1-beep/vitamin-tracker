@@ -15,13 +15,16 @@ export function LaunchIntro({ onDone }: LaunchIntroProps) {
   }, [onDone]);
 
   return (
-    <div className="ms-launch" data-testid="ms-launch" aria-hidden="true">
-      <div className="ms-launch-stage" data-testid="ms-launch-stage">
+    <div className="ms-launch" data-testid="ms-launch">
+      <div className="ms-launch-stage" data-testid="ms-launch-stage" aria-hidden="true">
         <div className="ms-launch-ground" data-testid="ms-launch-ground" />
         <div className="ms-launch-body" data-testid="ms-launch-body">
           <MikeMascot className="ms-launch-art" size={210} shadow={false} />
         </div>
       </div>
+      <button type="button" className="ms-launch-skip" onClick={onDone}>
+        Skip intro
+      </button>
     </div>
   );
 }

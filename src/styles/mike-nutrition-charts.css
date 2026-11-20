@@ -38,9 +38,9 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --mike-reached: #67e6ad;
-    --mike-macro-protein: var(--mike-mint);
-    --mike-macro-carbohydrates: var(--mike-selection);
-    --mike-macro-totalfat: var(--mike-accent);
+    --mike-macro-protein: #81dabd;
+    --mike-macro-carbohydrates: #dec0f0;
+    --mike-macro-totalfat: #ffab96;
   }
 }
 

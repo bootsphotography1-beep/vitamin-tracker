@@ -6,6 +6,7 @@ export interface FirstMealWelcomeProps {
   api: FirstMealApi;
   /** Leave the walkthrough and open the diary. */
   onExit: () => void;
+  onStartMeal: () => void;
   onPersonalize: () => void;
   personalizeRef: Ref<HTMLButtonElement>;
   settled: boolean;
@@ -21,7 +22,7 @@ export interface FirstMealWelcomeProps {
  *
  *  The title and the controls are readable and usable at once: nothing
  *  waits for the figure, and leaving the screen takes effect at once. */
-export function FirstMealWelcome({ api, onExit, onPersonalize, personalizeRef, settled }: FirstMealWelcomeProps) {
+export function FirstMealWelcome({ api, onExit, onStartMeal, onPersonalize, personalizeRef, settled }: FirstMealWelcomeProps) {
   return (
     <div className="fm-inner fm-welcome" data-testid="fm-welcome" data-fm-settled={settled ? "true" : "false"}>
       <p className="fm-wordmark">mike</p>
@@ -37,7 +38,7 @@ export function FirstMealWelcome({ api, onExit, onPersonalize, personalizeRef, s
           type="button"
           className="mike-button mike-button-full"
           data-testid="fm-log-a-meal"
-          onClick={() => api.chooseMealScreen()}
+          onClick={onStartMeal}
         >
           Log a meal
         </button>

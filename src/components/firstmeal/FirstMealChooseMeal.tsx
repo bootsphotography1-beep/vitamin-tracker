@@ -6,6 +6,8 @@ import { mealTitle, mealTitleLower } from "./firstMealFormat";
 
 export interface FirstMealChooseMealProps {
   api: FirstMealApi;
+  onBack: () => void;
+  onChoose: (meal: MealSlot) => void;
   onExit: () => void;
 }
 
@@ -18,14 +20,14 @@ export interface FirstMealChooseMealProps {
  *  forward entrance as every other step, and it leaves with the same one.
  *  The selected slot is announced with `aria-pressed`, so the choice is
  *  never a picture of a highlight. */
-export function FirstMealChooseMeal({ api, onExit }: FirstMealChooseMealProps) {
+export function FirstMealChooseMeal({ api, onBack, onChoose, onExit }: FirstMealChooseMealProps) {
   const ctx = useMealContext();
   const [meal, setMeal] = useState<MealSlot | null>(null);
 
   return (
     <div className="fm-inner ms-choose-meal" data-testid="fm-choose-meal">
       <div className="fm-top">
-        <button type="button" className="fm-back" onClick={onExit}>
+        <button type="button" className="fm-back" onClick={onBack}>
           Back
         </button>
         <p className="fm-wordmark">mike</p>
@@ -66,7 +68,7 @@ export function FirstMealChooseMeal({ api, onExit }: FirstMealChooseMealProps) {
           disabled={meal == null}
           data-testid="fm-log-a-meal-confirm"
           onClick={() => {
-            if (meal) api.chooseMeal(meal);
+              if (meal) onChoose(meal);
           }}
         >
           Log a meal

@@ -3,13 +3,13 @@ import Capacitor
 
 /// The Capacitor bridge view controller for Mike.
 ///
-/// It exists for one reason: the `MikeHealth` plugin ships inside the APP
-/// target, not inside a plugin package. An app-local plugin is therefore not
-/// in Capacitor's auto-registration list, so the bridge has to be told about
-/// it by hand. Registering it here means the plugin is registered on BOTH
-/// paths that can create the bridge — the storyboard's initial view controller
-/// and the one this scene delegate installs — so `window.Capacitor.Plugins.
-/// MikeHealth` exists either way.
+/// It exists for one reason: the `MikeHealth` and `MikeBarcode` plugins ship
+/// inside the APP target, not inside a plugin package. App-local plugins are
+/// therefore not in Capacitor's auto-registration list, so the bridge has to
+/// be told about them by hand. Registering them here means each plugin is
+/// registered on BOTH paths that can create the bridge — the storyboard's
+/// initial view controller and the one this scene delegate installs — so
+/// `window.Capacitor.Plugins.MikeHealth` and `...MikeBarcode` exist either way.
 ///
 /// The class is deliberately NOT renamed with `@objc(...)`: the storyboard
 /// refers to it as `customModule="App"`, which resolves the Objective-C
@@ -26,6 +26,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             webView.underPageBackgroundColor = canvas
         }
         bridge?.registerPluginInstance(MikeHealthPlugin())
+        bridge?.registerPluginInstance(MikeBarcodePlugin())
     }
 }
 

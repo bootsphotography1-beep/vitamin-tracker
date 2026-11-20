@@ -9,6 +9,7 @@ import { formatShort } from "../../lib/dates";
 import type { Food } from "../../data/foodTypes";
 import type { DraftRow, DraftRowSnapshot, ServingBasis } from "../../lib/firstMeal";
 import { draftChip, mealTitle, portionLabel } from "./firstMealFormat";
+import { transitionOnboarding } from "./transitionOnboarding";
 
 export interface FirstMealAddFoodProps {
   api: FirstMealApi;
@@ -36,11 +37,20 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const getFood = useFoodResolver(state.customFoods);
   const initialRow = api.draft?.rows.find((row) => row.rowId === initialEditRowId);
   const [mode, setMode] = useState<Mode>(initialRow ? "portion" : "list");
+  const [direction, setDirection] = useState<"forward" | "back">();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Food | null>(() => initialRow ? foodForDraftRow(initialRow, getFood(initialRow.food.foodId)) : null);
   const [editingRowId, setEditingRowId] = useState<string | null>(initialRow?.rowId ?? null);
   const [error, setError] = useState<string | null>(null);
   const draft = api.draft;
+  const openMode = (next: Mode, prepare?: () => void) => {
+    const direction = next === "list" ? "back" : "forward";
+    transitionOnboarding(direction, () => {
+      prepare?.();
+      setDirection(direction);
+      setMode(next);
+    }, "food");
+  };
 
   if (!draft) {
     return null;
@@ -55,9 +65,9 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
 
   if (mode === "search") {
     return (
-      <div className="fm-inner" data-testid="fm-search">
+      <div className="fm-inner fm-food-view" data-testid="fm-search" data-enter={!!direction} data-direction={direction}>
         <div className="fm-top">
-          <button type="button" className="fm-back" onClick={() => setMode("list")}>
+          <button type="button" className="fm-back" onClick={() => openMode("list")}>
             Back
           </button>
           <p className="fm-wordmark">mike</p>
@@ -68,11 +78,10 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           draft={{
             query,
             onQueryChange: setQuery,
-            onSelect: (food) => {
+            onSelect: (food) => openMode("portion", () => {
               setSelected(food);
               setEditingRowId(null);
-              setMode("portion");
-            },
+            }),
             onCreateCustom: () => {
               setQuery("");
               dispatch({ type: "openCustom" });
@@ -86,9 +95,9 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   if (mode === "portion" && selected) {
     const editingRow = draft.rows.find((row) => row.rowId === editingRowId);
     return (
-      <div className="fm-inner" data-testid="fm-portion">
+      <div className="fm-inner fm-food-view" data-testid="fm-portion" data-enter={!!direction} data-direction={direction}>
         <div className="fm-top">
-          <button type="button" className="fm-back" onClick={() => setMode("list")}>
+          <button type="button" className="fm-back" onClick={() => openMode("list")}>
             Back
           </button>
           <p className="fm-wordmark">mike</p>
@@ -104,15 +113,15 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
               const outcome = editingRowId ? api.updateRow(editingRowId, row) : api.addRow(row);
               setError(outcome.error);
               if (!outcome.ok) return;
+              openMode("list", () => {
+                setSelected(null);
+                setEditingRowId(null);
+              });
+            },
+            onCancel: () => openMode("list", () => {
               setSelected(null);
               setEditingRowId(null);
-              setMode("list");
-            },
-            onCancel: () => {
-              setSelected(null);
-              setEditingRowId(null);
-              setMode("list");
-            },
+            }),
           }}
         />
       </div>
@@ -122,7 +131,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const rows = draft.rows;
 
   return (
-    <div className="fm-inner" data-testid="fm-add-food">
+    <div className="fm-inner fm-food-view" data-testid="fm-add-food" data-enter={!!direction} data-direction={direction}>
       <div className="fm-top">
         <button type="button" className="fm-back" onClick={onExit}>
           Back
@@ -148,11 +157,10 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                 <button
                   type="button"
                   className="mike-row-action"
-                  onClick={() => {
+                  onClick={() => openMode("portion", () => {
                     setSelected(foodForDraftRow(row, getFood(row.food.foodId)));
                     setEditingRowId(row.rowId);
-                    setMode("portion");
-                  }}
+                  })}
                 >
                   Edit
                 </button>
@@ -176,7 +184,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           type="button"
           className="mike-button mike-button-full mike-button-quiet"
           data-testid="fm-add-another-food"
-          onClick={() => setMode("search")}
+          onClick={() => openMode("search")}
         >
           {rows.length === 0 ? "Add a food" : "Add another food"}
         </button>

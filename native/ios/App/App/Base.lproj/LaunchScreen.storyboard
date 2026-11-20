@@ -18,15 +18,15 @@
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
                         <subviews>
                             <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="LaunchMark" translatesAutoresizingMaskIntoConstraints="NO" id="MKL-lc-mark" userLabel="M Mark">
-                                <rect key="frame" x="96.3" y="321.1" width="200.6" height="205.4"/>
+                                <rect key="frame" x="-64.2" y="156.8" width="521.56" height="534.04"/>
                             </imageView>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="MKL-lc-safe"/>
                         <constraints>
                             <constraint firstItem="MKL-lc-mark" firstAttribute="centerX" secondItem="MKL-lc-root" secondAttribute="centerX" constant="0.1" id="MKL-lc-c09"/>
                             <constraint firstItem="MKL-lc-mark" firstAttribute="centerY" secondItem="MKL-lc-root" secondAttribute="centerY" constant="-2.2" id="MKL-lc-c10"/>
-                            <constraint firstItem="MKL-lc-mark" firstAttribute="width" constant="200.6" id="MKL-lc-c11"/>
-                            <constraint firstItem="MKL-lc-mark" firstAttribute="height" constant="205.4" id="MKL-lc-c12"/>
+                            <constraint firstItem="MKL-lc-mark" firstAttribute="width" constant="521.56" id="MKL-lc-c11"/>
+                            <constraint firstItem="MKL-lc-mark" firstAttribute="height" constant="534.04" id="MKL-lc-c12"/>
                         </constraints>
                         <color key="backgroundColor" name="LaunchCanvas"/>
                     </view>
@@ -39,7 +39,7 @@
     <resources>
         <image name="LaunchMark" width="201" height="206"/>
         <namedColor name="LaunchCanvas">
-            <color red="0.94117647058823528" green="0.96470588235294119" blue="0.95686274509803926" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+            <color red="0.984313725490196" green="0.96078431372549" blue="0.925490196078431" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
     </resources>
 </document>

@@ -1,0 +1,111 @@
+.barcode-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--mike-selection);
+  color: var(--mike-selection-ink);
+  font: 600 16px var(--font);
+  cursor: pointer;
+}
+
+.barcode-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 20px) 20px
+    calc(env(safe-area-inset-bottom, 0px) + 24px);
+  overflow-y: auto;
+  background: var(--mike-canvas);
+  color: var(--mike-text);
+}
+
+.barcode-dialog::backdrop { background: var(--mike-canvas); }
+
+.barcode-flow,
+.barcode-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.barcode-flow { max-width: 350px; margin-inline: auto; }
+.barcode-back { justify-self: start; margin-bottom: var(--space-3); }
+.barcode-flow .fm-title:focus { outline: none; }
+
+.barcode-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 350 / 382;
+  border-radius: 28px;
+  background: var(--mike-scanner);
+}
+
+.barcode-preview video,
+.barcode-guide {
+  position: absolute;
+}
+
+.barcode-preview video {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.barcode-guide {
+  width: min(70%, 232px);
+  fill: none;
+  stroke: var(--mike-mint);
+  stroke-width: 3;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.barcode-card,
+.barcode-label {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: 20px;
+  background: var(--mike-surface);
+  color: var(--mike-text-2);
+}
+
+.barcode-card h2,
+.barcode-card p {
+  margin: 0;
+}
+
+.barcode-card h2 {
+  color: var(--mike-text);
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.barcode-card button { margin-top: var(--space-2); }
+.barcode-digits { margin: 0; color: var(--mike-text-2); font-variant-numeric: tabular-nums; }
+
+.barcode-label :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 12px;
+  background: var(--mike-canvas);
+  color: var(--mike-text);
+  font: 500 18px var(--font);
+  font-variant-numeric: tabular-nums;
+}

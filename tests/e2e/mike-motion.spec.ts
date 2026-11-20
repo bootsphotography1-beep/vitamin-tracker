@@ -155,9 +155,9 @@ test.beforeEach(async ({ page }) => {
 test("the launch intro plays once on a true first launch, and the welcome follows", async ({ page }) => {
   await clearStorage(page);
 
-  // The intro is on screen: the centered M, not the welcome.
+  // Welcome is prepared behind the intro and unavailable to assistive technology.
   await expect(page.getByTestId("ms-launch")).toBeVisible();
-  await expect(page.getByTestId("fm-welcome")).toHaveCount(0);
+  await expect(page.getByTestId("fm-welcome").locator("..").locator("..")).toHaveAttribute("aria-hidden", "true");
   await page.screenshot({ path: `${VER}/10-launch-intro.png`, fullPage: true });
 
   // The jump is animated on an HTML wrapper, and the ground stays put.
@@ -173,25 +173,25 @@ test("the launch intro plays once on a true first launch, and the welcome follow
       bodyDuration: bodyStyle.animationDuration,
       groundAnimation: getComputedStyle(ground).animationName,
       legAnimation: legStyle.animationName,
-      legDelay: legStyle.animationDelay,
       accentOpacity: getComputedStyle(accent).opacity,
       transforms: body.getAnimations().flatMap((animation) =>
         animation.effect instanceof KeyframeEffect ? animation.effect.getKeyframes().map((key) => key.transform) : [],
       ),
     };
   });
-  expect(intro.bodyAnimation).toBe("mike-launch-hop");
-  expect(intro.bodyDuration).toBe("0.6s");
-  expect(intro.groundAnimation).toBe("mike-launch-reveal");
-  // The shadow and limbs fade in together between 80 and 190 ms.
-  expect(intro.legAnimation).toBe("mike-launch-reveal");
-  expect(intro.legDelay).toBe("0.08s");
+  expect(intro.bodyAnimation).toBe("mike-launch-portrait");
+  expect(intro.bodyDuration).toBe("3.6s");
+  expect(intro.groundAnimation).toBe("mike-launch-details");
+  // The limbs and ground appear together during the pullback.
+  expect(intro.legAnimation).toBe("mike-launch-details");
   // The accent is visible from frame one, and the silhouette retains its proportions.
   expect(Number(intro.accentOpacity)).toBe(1);
-  expect(intro.transforms.every((value) => /^translateY\(/.test(String(value)))).toBe(true);
+  expect(intro.transforms).toContain("scale(2.6)");
+  expect(intro.transforms).toContain("translateY(-14px)");
+  expect(intro.transforms.some((value) => /scale[XY]\(/.test(String(value)))).toBe(false);
   await expect(page.getByTestId("ms-launch-backing")).toHaveCount(0);
 
-  // At 600 ms the welcome opens with Mike settled.
+  // The launch layer fades away over the already-mounted welcome.
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await expect(page.getByTestId("ms-launch")).toHaveCount(0);
   await expect(page.getByTestId("mike-stage")).toHaveAttribute("data-mike-pose", "rest");
@@ -234,6 +234,21 @@ test("skipping the walkthrough takes effect at once and the walkthrough records 
   await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
   const stored = await page.evaluate(() => window.localStorage.getItem("bloom:v1"));
   expect(stored === null || JSON.parse(stored).diary.length === 0).toBe(true);
+});
+
+test("onboarding steps spring forward and reverse when going back", async ({ page }) => {
+  await clearStorage(page);
+  await page.getByRole("button", { name: "Skip intro" }).click();
+  await page.getByTestId("fm-log-a-meal").click();
+  await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
+  const steps = page.locator(".fm-step-host");
+  await expect(steps).toHaveAttribute("data-direction", "forward");
+  await expect(page.getByRole("progressbar", { name: "First meal progress" })).toHaveAttribute("aria-valuenow", "1");
+  await expect(page.locator("html")).not.toHaveAttribute("data-mike-journey");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(steps).toHaveAttribute("data-direction", "back");
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "First meal progress" })).toHaveCount(0);
 });
 
 test("the dock has one selection pill, and a scrub across Add never opens search", async ({ page }) => {
@@ -287,7 +302,7 @@ test("Mike holds the same pose through ordinary navigation", async ({ page }) =>
   const figure = page.getByTestId("ms-header-mascot");
   await expect(figure).toHaveCount(1);
   const legs = figure.locator('[data-mike-part="legs"]');
-  await expect(legs).toHaveCSS("fill", "rgb(186, 209, 234)");
+  await expect(legs).toHaveCSS("fill", "rgb(210, 189, 207)");
   expect(await figure.evaluate((element) => getComputedStyle(element, "::before").content)).toBe("none");
 
   const resting = await figure.boundingBox();
