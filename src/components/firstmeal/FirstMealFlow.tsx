@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppState, type View } from "../../state/AppStateContext";
 import { useFirstMeal } from "../../state/useFirstMeal";
 import { FirstMealWelcome } from "./FirstMealWelcome";
@@ -44,9 +44,18 @@ export function FirstMealFlow({ onExit }: { onExit: () => void }) {
       reducedMotion: reduced,
     }),
   );
-  useEffect(() => {
-    dialog.current?.focus();
-  }, []);
+  const stepKey = screen !== "none" ? `dialog-${screen}` : `step-${api.step ?? "welcome"}`;
+  const animateStep = screen !== "nutrition" && stepKey !== "step-result";
+
+  useLayoutEffect(() => {
+    const overlay = dialog.current;
+    if (!overlay) return;
+    overlay.scrollTop = 0;
+    // The setup owns focus while its fixed header stays mounted.
+    if (screen === "nutrition") return;
+    const target = screen === "none" && welcomeSettled ? personalizeButton.current ?? overlay : overlay;
+    target.focus({ preventScroll: true });
+  }, [intro, screen, stepKey, welcomeSettled]);
 
   // The intro is marked as seen the moment it starts, so it can never play
   // twice — and it writes nothing else.
@@ -54,11 +63,6 @@ export function FirstMealFlow({ onExit }: { onExit: () => void }) {
     if (!intro) return;
     markLaunchIntroSeen();
   }, [intro]);
-
-  useEffect(() => {
-    if (screen === "nutrition" && dialog.current) dialog.current.scrollTop = 0;
-    if (screen === "none" && welcomeSettled) personalizeButton.current?.focus();
-  }, [screen, welcomeSettled]);
 
   const leaveResult = (view: View): string | null => {
     const result = api.result();
@@ -75,18 +79,12 @@ export function FirstMealFlow({ onExit }: { onExit: () => void }) {
     return null;
   };
 
-  // Entering content fades in over 240 ms with a 10 px forward travel and
-  // a 2 px overshoot. The key changes with the visible screen, so the
-  // transition plays once per step. The background, the dock and the scroll
-  // geometry never move.
-  const stepKey = screen !== "none" ? `dialog-${screen}` : `step-${api.step ?? "welcome"}`;
-
   return (
     <div ref={dialog} className="fm-overlay" data-testid="fm-overlay" role="dialog" aria-modal="true" aria-label={screen === "nutrition" ? "Nutrition setup" : "Log your first meal"} tabIndex={-1}>
       {intro ? (
         <LaunchIntro onDone={() => setIntro(false)} />
       ) : (
-      <div className="fm-step-host ms-step-host" key={stepKey}>
+      <div className={animateStep ? "fm-step-host mike-enter" : "fm-step-host"} key={stepKey}>
         {screen === "discard" ? (
           <FirstMealDiscard api={api} onExit={onExit} onBack={() => setScreen("none")} />
         ) : screen === "change-meal" ? (

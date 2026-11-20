@@ -163,14 +163,18 @@
   max-width: 480px;
   margin-inline: auto;
   overflow: hidden;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 
 .mike-chart-track {
   display: flex;
   align-items: stretch;
   width: 100%;
-  transition: transform 240ms ease-out;
+  transition: transform 220ms var(--mike-settle-easing);
+}
+
+.mike-chart-track[data-dragging="true"] {
+  transition: none;
 }
 
 .mike-chart-page {

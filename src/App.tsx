@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import { AppStateProvider, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
 import { AppHeader, BottomActionLayer, BottomNav, TabPanel, restoreTabScroll } from "./components/AppShell";
 import { usePullToHop } from "./components/motion/usePullToHop";
+import { refreshCue, type PullPhase } from "./components/motion/headerMascotModel";
+import { useReducedMotion } from "./components/motion/useReducedMotion";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
@@ -22,6 +24,7 @@ import { DesktopQuickLogActions, UndoRow } from "./components/StickyActions";
 import { TimingEducationScreen } from "./components/TimingEducationScreen";
 import { StorageBanner, Toast } from "./components/Toast";
 import { useFoodResolver } from "./lib/foods";
+import { loadState, readRawState } from "./lib/storage";
 import { computeKeyboardGeometry, KB_INSET, VV_PAN, VV_VISIBLE } from "./lib/keyboardViewport";
 import { computeTotals, percentOfDailyValue } from "./lib/nutrition";
 import { useMealContext } from "./lib/useMealContext";
@@ -73,22 +76,64 @@ function FirstMealHost({ desktop }: { desktop: boolean }) {
 }
 
 function MobileApp({ suspended }: { suspended: boolean }) {
-  const { state } = useAppState();
+  const { state, dispatch } = useAppState();
+  const [tabEntrance, setTabEntrance] = useState<View | null>(null);
   // The main scroller: the top-of-page pull is read from it.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  // The top-of-page pull: the header figure follows the finger and hops
-  // once when the pull is released above the threshold.
+  // The surface: the header and the page move together during a pull.
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
   const [pull, setPull] = useState(0);
-  const pullRef = useRef(0);
-  const [hop, setHop] = useState({ id: 0, from: 0 });
-  const onPull = useCallback((px: number) => {
-    pullRef.current = px;
-    setPull(px);
+  const [phase, setPhase] = useState<PullPhase>("rest");
+  const [hopId, setHopId] = useState(0);
+  const [status, setStatus] = useState("");
+  const reduced = useReducedMotion();
+
+  /* The announcement is polite: it never interrupts. It is cleared first, so
+   * the same words are announced again after a second refresh. */
+  const announce = useCallback((message: string) => {
+    setStatus("");
+    window.setTimeout(() => setStatus(message), 40);
   }, []);
-  const onHop = useCallback(() => {
-    setHop((h) => ({ id: h.id + 1, from: pullRef.current }));
-  }, []);
-  const pullHandlers = usePullToHop({ scroller, onPull, onHop });
+
+  /* The refresh RE-READS the diary that is on disk. It never writes, and it
+   * never moves the person: the selected day, the tab, the focus and the
+   * transient state are all left exactly as they were. */
+  const runRefresh = useCallback(async (): Promise<boolean> => {
+    const loaded = loadState();
+    if (loaded.error) {
+      // Unreadable data is never replaced by a guess: nothing changes.
+      announce("Your saved diary could not be read, so nothing changed.");
+      return false;
+    }
+    if (!readRawState()) {
+      // Nothing is stored: the diary on screen is already the whole story.
+      announce("Your diary is up to date.");
+      return true;
+    }
+    dispatch({ type: "reloadDiary", diary: loaded.state.diary });
+    announce("Your diary is up to date.");
+    return true;
+  }, [announce, dispatch]);
+
+  // The hop belongs to the settle: the header hops once, after a successful
+  // refresh has come back, and never under Reduce Motion.
+  const onSettled = useCallback(
+    (ok: boolean) => {
+      if (ok && !reduced) setHopId((id) => id + 1);
+    },
+    [reduced],
+  );
+
+  const pullHandlers = usePullToHop({
+    surface,
+    scroller,
+    onPull: setPull,
+    onPhase: setPhase,
+    onRefresh: runRefresh,
+    onSettled,
+    reducedMotion: reduced,
+  });
+  const cue = refreshCue(phase, pull);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -100,6 +145,10 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   useLayoutEffect(() => {
     restoreTabScroll(state.view);
   }, [state.view]);
+
+  useEffect(() => {
+    if (tabEntrance !== null && tabEntrance !== state.view) setTabEntrance(null);
+  }, [state.view, tabEntrance]);
 
   // P1: the on-screen keyboard must never translate the root or hide the
   // in-app top. The shell is position:fixed, so the document itself cannot
@@ -211,18 +260,41 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       : "";
 
   return (
-    <div className="phone-shell">
-      <AppHeader pull={pull} hopId={hop.id} hopFrom={hop.from} />
-      <div className="scroll-viewport" ref={setScroller} {...pullHandlers}>
-        <StorageBanner />
-        <div className={`page-content${contentClass}`}>
-          <TabPanel key={state.view} label={viewLabel(state.view)}>
-            <PageContent />
-          </TabPanel>
+    <div className="phone-shell" data-pull-offset={Math.round(pull)}>
+      {/* The cue sits in the room the pull opens, above the header. */}
+      <p className="mike-refresh-cue" data-testid="mike-refresh-cue">
+        {cue ?? ""}
+      </p>
+      {/* The header and the active page move together; the dock and the
+          sticky actions are siblings, and they never move. */}
+      <div
+        className="mike-refresh-surface"
+        ref={setSurface}
+        data-pull-phase={phase}
+        style={{ "--mike-pull-offset": `${pull}px` } as CSSProperties}
+        {...pullHandlers}
+      >
+        <AppHeader hopId={hopId} />
+        <div className="scroll-viewport" ref={setScroller}>
+          <StorageBanner />
+          <div className={`page-content${contentClass}`}>
+            <TabPanel key={state.view} label={viewLabel(state.view)} animate={tabEntrance === state.view}>
+              <PageContent />
+            </TabPanel>
+          </div>
         </div>
       </div>
       <BottomActionLayer />
-      <BottomNav />
+      <BottomNav onTabEntrance={setTabEntrance} />
+      {/* The completion is announced politely: it never interrupts. */}
+      <p
+        className="ms-sr-only"
+        role="status"
+        aria-live="polite"
+        data-testid="mike-refresh-status"
+      >
+        {status}
+      </p>
     </div>
   );
 }

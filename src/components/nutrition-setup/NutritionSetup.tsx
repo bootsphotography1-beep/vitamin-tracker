@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { todayKey } from "../../lib/dates";
 import { NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
 import { useNutritionProfile, type NutritionProfileDraft } from "../reference/useNutritionProfile";
@@ -38,8 +38,11 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
   const [error, setError] = useState<string | null>(null);
   const backButton = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    backButton.current?.focus();
+  useLayoutEffect(() => {
+    const button = backButton.current;
+    const overlay = button?.closest(".fm-overlay");
+    if (overlay) overlay.scrollTop = 0;
+    button?.focus({ preventScroll: true });
   }, [step]);
 
   const saveProfile = (draft: NutritionProfileDraft) => {
@@ -75,42 +78,44 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
         <p className="ns-header-label">Nutrition setup</p>
       </div>
 
-      {step === "profile" ? (
-        <>
-          <h1 className="ns-title">Make it yours</h1>
-          <p className="ns-body">
-            Use your details to see suggested calories and macros, plus adult vitamin and mineral references.
-          </p>
+      <div className="ns-step-content mike-enter" key={step}>
+        {step === "profile" ? (
+          <>
+            <h1 className="ns-title">Make it yours</h1>
+            <p className="ns-body">
+              Use your details to see suggested calories and macros, plus adult vitamin and mineral references.
+            </p>
 
-          <NutritionProfileForm
-            profile={profile}
-            onSubmit={saveProfile}
-            submitLabel="Continue"
-            error={error}
-            note={
-              <>
-                <p className="ns-note">Optional · Your profile stays on this device.</p>
-                <p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>
-              </>
-            }
-            secondary={
-              <button
-                type="button"
-                className="mike-button mike-button-full mike-button-quiet"
-                data-testid="ns-skip-for-now"
-                onClick={() => {
-                  setError(null);
-                  setStep("health");
-                }}
-              >
-                Skip for now
-              </button>
-            }
-          />
-        </>
-      ) : (
-        <AppleHealthPanel date={todayKey()} onContinue={onFinish} />
-      )}
+            <NutritionProfileForm
+              profile={profile}
+              onSubmit={saveProfile}
+              submitLabel="Continue"
+              error={error}
+              note={
+                <>
+                  <p className="ns-note">Optional · Your profile stays on this device.</p>
+                  <p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>
+                </>
+              }
+              secondary={
+                <button
+                  type="button"
+                  className="mike-button mike-button-full mike-button-quiet"
+                  data-testid="ns-skip-for-now"
+                  onClick={() => {
+                    setError(null);
+                    setStep("health");
+                  }}
+                >
+                  Skip for now
+                </button>
+              }
+            />
+          </>
+        ) : (
+          <AppleHealthPanel date={todayKey()} onContinue={onFinish} />
+        )}
+      </div>
     </div>
   );
 }

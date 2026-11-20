@@ -75,25 +75,23 @@
 
 /* ---------- the changed-counter pulse ---------- */
 
-/* 340 ms, transform + opacity only, exactly like the Figma counter pulse.
-   The value itself never changes: the number is already final. */
+/* A short lift on the counter whose saved value increased. */
 @keyframes mike-streak-pulse {
   0% {
-    transform: scale(1);
-    opacity: 1;
+    transform: translateY(0);
+    animation-timing-function: ease-out;
   }
-  35% {
-    transform: scale(1.14);
-    opacity: 0.72;
+  34.6154% {
+    transform: translateY(-2px);
+    animation-timing-function: ease-in-out;
   }
   100% {
-    transform: scale(1);
-    opacity: 1;
+    transform: translateY(0);
   }
 }
 
 .mike-streak-pulse {
-  animation: mike-streak-pulse 340ms ease-out;
+  animation: mike-streak-pulse 260ms;
 }
 
 /* Reduced motion: the counter still updates instantly, it simply does not

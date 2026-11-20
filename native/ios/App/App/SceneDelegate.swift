@@ -20,6 +20,11 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     /// loads, which is exactly the moment a plugin has to be registered.
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        if let canvas = UIColor(named: "LaunchCanvas"), let webView {
+            webView.backgroundColor = canvas
+            webView.scrollView.backgroundColor = canvas
+            webView.underPageBackgroundColor = canvas
+        }
         bridge?.registerPluginInstance(MikeHealthPlugin())
     }
 }

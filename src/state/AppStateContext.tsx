@@ -212,6 +212,10 @@ export type Action =
   | { type: "reviewQuickLogMeal"; reviewing: boolean }
   | { type: "saveSavedPortion"; portion: SavedPortion }
   | { type: "removeSavedPortion"; id: string }
+  /** A pull-to-refresh RE-READ of the diary that is on disk.
+   *  PURE: it never writes. The selected day, the tab, the drafts and the
+   *  transient state are all left exactly as they were. */
+  | { type: "reloadDiary"; diary: DiaryEntry[] }
   /** Mirror of a first-meal durable write that ALREADY happened (the
    *  useFirstMeal hook writes storage itself, once, then dispatches this).
    *  PURE: no saveState here — the new onboarding transaction paths never
@@ -570,6 +574,12 @@ export function reducer(state: AppState, action: Action): AppState {
         savedPortions: state.savedPortions.filter((p) => p.id !== action.id),
         toast: { kind: "info", message: "Removed from saved portions" },
       });
+    case "reloadDiary": {
+      // A refresh RE-READS what is on disk, and it never writes: the diary
+      // is the only thing that changes. The selected day, the tab, the
+      // drafts, the search and the transient signals are all untouched.
+      return { ...state, diary: sortedDiary(action.diary) };
+    }
     case "firstMealSync": {
       // PURE mirror of a durable write that already happened on disk.
       // No withSave: the hook's saveState wrote the same payload first.

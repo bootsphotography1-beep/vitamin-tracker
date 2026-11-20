@@ -1,6 +1,7 @@
 import { useRef, useState, type TouchEvent } from "react";
 import "../styles/mike-nutrition-charts.css";
 import "../styles/mike-daily-flow.css";
+import { useReducedMotion } from "./motion/useReducedMotion";
 import { macroSlug, normalizedShares, type MacroSplitModel } from "./macroTotalsModel";
 import {
   RING_BAND,
@@ -32,6 +33,15 @@ export type MacroChartView = "ring" | "bars";
 
 /** A horizontal drag of this many pixels moves to the next page. */
 const SWIPE_THRESHOLD = 40;
+const AXIS_SLOP = 8;
+
+interface ChartSwipe {
+  id: number;
+  x: number;
+  y: number;
+  axis: "horizontal" | "vertical" | null;
+  baseOffset: number;
+}
 
 export interface MacroChartProps {
   model: MacroSplitModel;
@@ -39,26 +49,68 @@ export interface MacroChartProps {
 
 export function MacroChart({ model }: MacroChartProps) {
   const [view, setView] = useState<MacroChartView>("ring");
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const touchStart = useRef<ChartSwipe | null>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const page = view === "ring" ? 0 : 1;
+
+  const cancelSwipe = () => {
+    touchStart.current = null;
+    setDragOffset(null);
+  };
+
+  const showView = (next: MacroChartView) => {
+    cancelSwipe();
+    setView(next);
+  };
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length !== 1) {
+      cancelSwipe();
+      return;
+    }
     const touch = event.touches[0];
-    touchStart.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+    touchStart.current = { id: touch.identifier, x: touch.clientX, y: touch.clientY, axis: null, baseOffset: 0 };
+  };
+
+  const onTouchMove = (event: TouchEvent<HTMLDivElement>) => {
+    const start = touchStart.current;
+    if (!start || start.axis === "vertical") return;
+    const touch = event.touches[0];
+    if (event.touches.length !== 1 || touch.identifier !== start.id) {
+      cancelSwipe();
+      return;
+    }
+
+    const viewport = event.currentTarget;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    const width = viewport.clientWidth;
+    if (!start.axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < AXIS_SLOP) return;
+      start.axis = Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
+      if (start.axis === "vertical") return;
+      // Pick up from the painted position if the previous page is still settling.
+      const paintedX = track.current?.getBoundingClientRect().left ?? viewport.getBoundingClientRect().left;
+      start.baseOffset = paintedX - viewport.getBoundingClientRect().left + page * width;
+    }
+    if (!reduced) {
+      setDragOffset(Math.min(page * width, Math.max((page - 1) * width, dx + start.baseOffset)));
+    }
   };
 
   const onTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
     const start = touchStart.current;
-    touchStart.current = null;
-    if (!start) return;
-    const touch = event.changedTouches[0];
+    cancelSwipe();
+    if (!start || start.axis === "vertical" || event.touches.length !== 0) return;
+    const touch = Array.from(event.changedTouches).find((item) => item.identifier === start.id);
+    if (!touch) return;
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
-    // A vertical drag belongs to the page, never to the chart.
-    if (Math.abs(dx) < SWIPE_THRESHOLD || Math.abs(dx) <= Math.abs(dy)) return;
+    if (Math.abs(dx) < SWIPE_THRESHOLD || (start.axis === null && Math.abs(dx) <= Math.abs(dy))) return;
     setView(dx < 0 ? "bars" : "ring");
   };
-
-  const page = view === "ring" ? 0 : 1;
 
   return (
     <section className="mike-macro-card" aria-label="Macro split">
@@ -75,10 +127,16 @@ export function MacroChart({ model }: MacroChartProps) {
             data-testid="macro-chart"
             data-view={view}
             onTouchStart={onTouchStart}
+            onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
-            onTouchCancel={() => { touchStart.current = null; }}
+            onTouchCancel={cancelSwipe}
           >
-            <div className="mike-chart-track" style={{ transform: `translateX(-${page * 100}%)` }}>
+            <div
+              ref={track}
+              className="mike-chart-track"
+              data-dragging={dragOffset !== null && !reduced}
+              style={{ transform: `translateX(calc(${-page * 100}% + ${reduced ? 0 : dragOffset ?? 0}px))` }}
+            >
               <div className="mike-chart-page" data-page="ring" aria-hidden={view !== "ring"}>
                 <MacroRing model={model} />
               </div>
@@ -94,14 +152,14 @@ export function MacroChart({ model }: MacroChartProps) {
               className={`mike-chart-dot${view === "ring" ? " is-active" : ""}`}
               aria-label="Ring view"
               aria-current={view === "ring" ? "true" : undefined}
-              onClick={() => setView("ring")}
+              onClick={() => showView("ring")}
             />
             <button
               type="button"
               className={`mike-chart-dot${view === "bars" ? " is-active" : ""}`}
               aria-label="Bars view"
               aria-current={view === "bars" ? "true" : undefined}
-              onClick={() => setView("bars")}
+              onClick={() => showView("bars")}
             />
           </div>
         </>

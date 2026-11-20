@@ -1,23 +1,10 @@
 import type { CSSProperties } from "react";
 import { MikeMascot } from "./MikeMascot";
-import { MIKE_FLECKS, type MikePose } from "./motionModel";
+import { MIKE_FLECKS, MIKE_FLECK_LIFE_MS, type MikePose } from "./motionModel";
 import "./motion.css";
 
-/* Mike's stage (docs/design/mike-motion/README.md).
- *
- *  The stage is the pale mint panel Mike stands in: a 350 × 276 px panel on
- *  the 390 px welcome screen with a 214 px-wide mascot at rest, and a
- *  350 × 250 px panel on the saved-result screen with a 162 px-wide mascot.
- *  The stage and the character scale together on smaller screens, so every
- *  size below is a share of the stage, never a fixed pixel.
- *
- *  The stage owns NO timing: the walk, the bounce and the flecks are CSS
- *  keyframes in motion.css, taken from the verified Figma timelines. */
-
 export interface MikeStageProps {
-  /** rest = the standing pose, walk = the entrance, celebrate = the save. */
   pose?: MikePose;
-  /** welcome = 350 × 276, success = 350 × 250. */
   size?: "welcome" | "success";
   className?: string;
 }
@@ -33,8 +20,9 @@ function FleckBurst() {
           top: `${fleck.y}%`,
           width: `${fleck.w}px`,
           height: `${fleck.h}px`,
-          animationDelay: `${fleck.delay}ms`,
           "--mike-fleck-rotate": `${fleck.rotate}deg`,
+          "--mike-fleck-x": fleck.x < 50 ? "-7px" : "7px",
+          "--mike-fleck-duration": `${MIKE_FLECK_LIFE_MS}ms`,
         };
         return (
           <span
@@ -60,9 +48,10 @@ export function MikeStage({ pose = "rest", size = "welcome", className }: MikeSt
       data-mike-stage={size}
       data-mike-pose={pose}
     >
-      <span className="mike-stage-halo" data-mike-part="halo" aria-hidden="true" />
       <div className="mike-stage-figure" data-mike-part="figure">
-        <MikeMascot pose={pose} className="mike-stage-art" />
+        <div className="mike-stage-pose">
+          <MikeMascot pose={pose} className="mike-stage-art" />
+        </div>
       </div>
       {pose === "celebrate" ? <FleckBurst /> : null}
     </div>

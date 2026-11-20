@@ -14,10 +14,14 @@
 
 /* ---------- the setup flow (onboarding) ---------- */
 
-.ns-flow {
+.ns-flow,
+.ns-step-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.ns-flow {
   width: 100%;
   max-width: 350px;
   margin: 0 auto;
@@ -233,12 +237,5 @@
   .ns-title {
     font-size: 28px;
     line-height: 34px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ns-flow,
-  .ns-panel {
-    animation: none !important;
   }
 }

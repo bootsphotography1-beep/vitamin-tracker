@@ -14,7 +14,7 @@ import { useFirstMeal } from "../src/state/useFirstMeal";
 import { STORAGE_KEY, loadState, type DiaryEntry } from "../src/lib/storage";
 import { MikeMascot, MIKE_BODY_PIVOT, MIKE_LEFT_HIP, MIKE_RIGHT_HIP } from "../src/components/motion/MikeMascot";
 import { MikeStage } from "../src/components/motion/MikeStage";
-import { MIKE_FLECKS, MIKE_FLECK_FIRST_MS, MIKE_FLECK_LIFE_MS, MIKE_FLECK_STEP_MS, fleckDelay } from "../src/components/motion/motionModel";
+import { MIKE_FLECKS } from "../src/components/motion/motionModel";
 
 /* Mike's motion (docs/design/mike-motion/README.md).
  *
@@ -281,12 +281,12 @@ describe("the mascot artwork", () => {
 });
 
 describe("the stage", () => {
-  it("shows the halo and the character, and the flecks only for a celebration", () => {
-    const { host, root, unmount } = renderInto(createElement(MikeStage, { size: "welcome", pose: "walk" }));
-    expect(host.querySelector('[data-mike-part="halo"]')).not.toBeNull();
+  it("shows the character on the canvas and the flecks for a celebration", () => {
+    const { host, root, unmount } = renderInto(createElement(MikeStage, { size: "welcome", pose: "rest" }));
+    expect(host.querySelector('[data-mike-part="halo"]')).toBeNull();
     expect(host.querySelector('[data-mike-part="figure"]')).not.toBeNull();
     expect(host.querySelectorAll(".mike-fleck")).toHaveLength(0);
-    expect(host.querySelector("svg")!.getAttribute("data-mike-pose")).toBe("walk");
+    expect(host.querySelector("svg")!.getAttribute("data-mike-pose")).toBe("rest");
     act(() => root.render(createElement(MikeStage, { size: "success", pose: "celebrate" })));
     expect(host.querySelectorAll(".mike-fleck")).toHaveLength(6);
     expect(host.querySelector("svg")!.getAttribute("data-mike-pose")).toBe("celebrate");
@@ -295,18 +295,8 @@ describe("the stage", () => {
 });
 
 describe("the celebration flecks", () => {
-  it("staggers from 30 ms and is gone by 750 ms", () => {
-    expect(MIKE_FLECKS).toHaveLength(6);
-    expect(MIKE_FLECKS.map((f) => f.delay)).toEqual([
-      30, 48, 66, 84, 102, 120,
-    ]);
-    expect(fleckDelay(0)).toBe(MIKE_FLECK_FIRST_MS);
-    expect(fleckDelay(1) - fleckDelay(0)).toBe(MIKE_FLECK_STEP_MS);
-    // The last fleck finishes 120 ms after the first one started.
-    expect(MIKE_FLECK_FIRST_MS + 5 * MIKE_FLECK_STEP_MS + MIKE_FLECK_LIFE_MS).toBe(750);
-  });
-
   it("uses the three paper colours of the design", () => {
+    expect(MIKE_FLECKS).toHaveLength(6);
     expect(new Set(MIKE_FLECKS.map((f) => f.color))).toEqual(new Set(["mint", "lime", "coral"]));
   });
 });

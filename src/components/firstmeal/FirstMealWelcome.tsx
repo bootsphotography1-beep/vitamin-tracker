@@ -16,10 +16,8 @@ export interface FirstMealWelcomeProps {
  *  "Log a meal and see the nutrients it contributed to your day." The
  *  walkthrough never records anything by itself.
  *
- *  Mike is SETTLED here: on a true first launch the launch intro has
- *  already jumped him onto the floor, and a walkthrough that is replayed
- *  from You shows him standing. The stage never walks again, so the
- *  welcome can never collide with the header's walk.
+ *  Mike stands in the welcome after the launch hop and when the
+ *  walkthrough is opened from You.
  *
  *  The title and the controls are readable and usable at once: nothing
  *  waits for the figure, and leaving the screen takes effect at once. */

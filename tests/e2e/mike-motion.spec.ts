@@ -80,7 +80,7 @@ async function motionState(page: Page) {
     return {
       travel: read(".mike-travel"),
       bob: read(".mike-bob"),
-      bounce: read(".mike-bounce"),
+      bounce: read(".mike-stage-pose"),
       legLeft: read(".mike-leg-left"),
       flecks: document.querySelectorAll(".mike-fleck").length,
       looping: document.getAnimations().filter((a) => {
@@ -164,7 +164,6 @@ test("the launch intro plays once on a true first launch, and the welcome follow
   const intro = await page.evaluate(() => {
     const body = document.querySelector('[data-testid="ms-launch-body"]') as HTMLElement;
     const ground = document.querySelector('[data-testid="ms-launch-ground"]') as HTMLElement;
-    const backing = document.querySelector('[data-testid="ms-launch-backing"]') as HTMLElement;
     const leg = document.querySelector('.ms-launch-art [data-mike-part="legs"]') as HTMLElement;
     const accent = document.querySelector('.ms-launch-art [data-mike-part="accent"]') as HTMLElement;
     const bodyStyle = getComputedStyle(body);
@@ -176,24 +175,27 @@ test("the launch intro plays once on a true first launch, and the welcome follow
       legAnimation: legStyle.animationName,
       legDelay: legStyle.animationDelay,
       accentOpacity: getComputedStyle(accent).opacity,
-      backing: getComputedStyle(backing).backgroundColor,
+      transforms: body.getAnimations().flatMap((animation) =>
+        animation.effect instanceof KeyframeEffect ? animation.effect.getKeyframes().map((key) => key.transform) : [],
+      ),
     };
   });
-  expect(intro.bodyAnimation).toBe("ms-launch-body");
-  expect(intro.bodyDuration).toBe("0.84s");
-  expect(intro.groundAnimation).toBe("ms-launch-part-in");
-  // The shadow and limbs fade in together between 110 and 260 ms.
-  expect(intro.legAnimation).toBe("ms-launch-part-in");
-  expect(intro.legDelay).toBe("0.11s");
-  // The coral accent is part of the MARK: it is there from frame one, and
-  // the quiet circular backing is the token the static launch screen uses.
+  expect(intro.bodyAnimation).toBe("mike-launch-hop");
+  expect(intro.bodyDuration).toBe("0.6s");
+  expect(intro.groundAnimation).toBe("mike-launch-reveal");
+  // The shadow and limbs fade in together between 80 and 190 ms.
+  expect(intro.legAnimation).toBe("mike-launch-reveal");
+  expect(intro.legDelay).toBe("0.08s");
+  // The accent is visible from frame one, and the silhouette retains its proportions.
   expect(Number(intro.accentOpacity)).toBe(1);
-  expect(intro.backing).toBe("rgb(218, 244, 240)");
+  expect(intro.transforms.every((value) => /^translateY\(/.test(String(value)))).toBe(true);
+  await expect(page.getByTestId("ms-launch-backing")).toHaveCount(0);
 
-  // By 840 ms the welcome is there, with Mike settled.
+  // At 600 ms the welcome opens with Mike settled.
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await expect(page.getByTestId("ms-launch")).toHaveCount(0);
-  expect(await page.getByTestId("mike-stage").getAttribute("data-mike-pose")).toBe("rest");
+  await expect(page.getByTestId("mike-stage")).toHaveAttribute("data-mike-pose", "rest");
+  await expect(page.getByTestId("mike-stage")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(page.getByTestId("fm-log-a-meal")).toBeVisible();
   await expect(page.getByTestId("fm-personalize-nutrition")).toBeVisible();
   await expect(page.getByTestId("fm-do-this-later")).toBeVisible();
@@ -259,6 +261,7 @@ test("the dock has one selection pill, and a scrub across Add never opens search
   await page.mouse.up();
   await expect(page.getByLabel("Search foods")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Nutrients", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".tab-panel")).toHaveCSS("animation-name", "none");
   await page.screenshot({ path: `${VER}/12-dock-scrub.png`, fullPage: true });
 
   // A scrub that reaches a real destination selects it.
@@ -269,46 +272,35 @@ test("the dock has one selection pill, and a scrub across Add never opens search
   await page.mouse.up();
   await expect(page.getByRole("button", { name: "You", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByLabel("Search foods")).toHaveCount(0);
+  await expect(page.locator(".tab-panel")).toHaveCSS("animation-name", "none");
 
   // A deliberate tap on the centre action opens search.
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(page.getByLabel("Search foods")).toBeVisible();
 });
 
-test("the header figure walks after a settled tab change and hops after a pull", async ({ page }) => {
+test("Mike holds the same pose through ordinary navigation", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
   await clearStorage(page);
   await leaveWalkthrough(page);
 
-  // ONE standing figure, on a rail.
   const figure = page.getByTestId("ms-header-mascot");
   await expect(figure).toHaveCount(1);
-  await expect(page.locator(".ms-header-rail")).toHaveCount(1);
+  const legs = figure.locator('[data-mike-part="legs"]');
+  await expect(legs).toHaveCSS("fill", "rgb(186, 209, 234)");
+  expect(await figure.evaluate((element) => getComputedStyle(element, "::before").content)).toBe("none");
 
-  // The walk plays once per settled tab change.
-  const before = Number(await figure.getAttribute("data-ms-walk"));
+  const resting = await figure.boundingBox();
   await page.getByRole("button", { name: "Nutrients", exact: true }).click();
-  await page.waitForTimeout(400);
-  const after = Number(await figure.getAttribute("data-ms-walk"));
-  expect(after).toBeGreaterThan(before);
-
-  // A pull at the top of the scroller moves the figure, and the release
-  // above the threshold hops once.
-  const viewport = page.locator(".scroll-viewport");
-  const box = (await viewport.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + 12);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2, box.y + 96, { steps: 10 });
-  const pull = Number(await figure.getAttribute("data-ms-pull"));
-  expect(pull).toBeGreaterThan(0);
-  await page.mouse.up();
-  expect(Number(await figure.getAttribute("data-ms-hop"))).toBe(1);
-  // The figure settles back onto the baseline.
-  await page.waitForTimeout(600);
-  expect(Number(await figure.getAttribute("data-ms-pull"))).toBe(0);
-  await page.screenshot({ path: `${VER}/13-header-hop.png`, fullPage: true });
+  await expect(page.locator(".tab-panel")).toHaveCSS("animation-name", "mike-panel-in");
+  await expect(page.locator(".tab-panel")).toHaveCSS("transform", "none");
+  await expect(figure).toHaveAttribute("data-ms-hop", "0");
+  expect(await figure.boundingBox()).toEqual(resting);
+  expect(await figure.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.screenshot({ path: `${VER}/13-header-rest.png`, fullPage: true });
 });
 
-test("a real touch pull hops once, and a real touch scrub moves the dock", async ({ browser, baseURL }) => {
+test("a real touch scrub moves the dock", async ({ browser, baseURL }) => {
   // A phone context: touch events, a mobile viewport, the real touch
   // pipeline — pointer cancellation included.
   const context = await browser.newContext({ ...devices["iPhone 13"], baseURL });
@@ -322,25 +314,6 @@ test("a real touch pull hops once, and a real touch scrub moves the dock", async
     await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
 
     const cdp = await context.newCDPSession(page);
-    const figure = page.getByTestId("ms-header-mascot");
-
-    // A finger that pulls the top of the scroller down: the figure follows
-    // the pull, and the release above the threshold hops exactly once.
-    const viewport = page.locator(".scroll-viewport");
-    const box = (await viewport.boundingBox())!;
-    const x = box.x + box.width / 2;
-    await touchStart(cdp, x, box.y + 15);
-    for (let step = 1; step <= 12; step++) {
-      await touchMove(cdp, x, box.y + 15 + (115 * step) / 12);
-    }
-    const pull = Number(await figure.getAttribute("data-ms-pull"));
-    expect(pull).toBeGreaterThan(0);
-    await touchEnd(cdp);
-    expect(Number(await figure.getAttribute("data-ms-hop"))).toBe(1);
-    // The pull always resets, whatever the gesture ended as.
-    expect(Number(await figure.getAttribute("data-ms-pull"))).toBe(0);
-    await page.screenshot({ path: `${VER}/14-touch-pull.png`, fullPage: true });
-
     // A finger that scrubs the dock sideways: the dock owns the gesture,
     // the closest destination follows it, and search never opens.
     const diary = await dockPoint(page, "Diary");
@@ -364,7 +337,7 @@ test("a real touch pull hops once, and a real touch scrub moves the dock", async
   }
 });
 
-test("the first meal is saved with one bounce and six paper flecks", async ({ page }) => {
+test("the first meal is saved with one hop and six paper flecks", async ({ page }) => {
   await clearStorage(page);
   await logFirstMeal(page);
   await page.getByTestId("fm-save-meal").click();
@@ -372,7 +345,7 @@ test("the first meal is saved with one bounce and six paper flecks", async ({ pa
 
   // The celebration belongs to the save that just happened.
   const celebrating = await motionState(page);
-  expect(celebrating.bounce!.animationName).toBe("mike-save-bounce");
+  expect(celebrating.bounce!.animationName).toBe("mike-save-hop");
   expect(celebrating.flecks).toBe(6);
   await page.screenshot({ path: `${VER}/03-saved-celebration.png`, fullPage: true });
 
@@ -381,8 +354,9 @@ test("the first meal is saved with one bounce and six paper flecks", async ({ pa
   await expect(page.getByText("1 food saved to your diary.")).toBeVisible();
   await expect(page.getByTestId("fm-undo")).toBeVisible();
 
-  // The flecks are gone by 750 ms and the mascot is at rest.
-  await page.waitForTimeout(900);
+  // The color accent and the hop finish together.
+  await expect(page.locator(".mike-fleck").first()).toHaveCSS("animation-duration", "0.36s, 0.36s");
+  await settle(page);
   const settled = await motionState(page);
   expect(settled.flecks).toBe(6);
   const fleckOpacity = await page.evaluate(() => {
@@ -428,6 +402,36 @@ test("a durable Quick Log save shows one confirmation near Undo, and Undo takes 
   await expect(confirmation).toHaveCount(0);
   const diary = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
   expect(diary).toBe(1);
+});
+
+test("a first regular save cues the streaks once when the Diary returns", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 19, 9, 0));
+  await clearStorage(page);
+  await leaveWalkthrough(page);
+  await expect(page.getByTestId("streak-days")).toHaveText("0");
+  await page.evaluate(() => {
+    const observed: string[] = [];
+    document.addEventListener("animationstart", (event) => {
+      if (event.animationName !== "mike-streak-pulse" || !(event.target instanceof HTMLElement)) return;
+      observed.push(event.target.dataset.testid ?? "");
+      document.documentElement.dataset.cuedStreaks = observed.sort().join(",");
+    });
+  });
+
+  await page.getByRole("button", { name: "Add food", exact: true }).click();
+  await page.getByLabel("Search foods").fill("Chicken breast, roasted");
+  await page.getByText("Chicken breast, roasted", { exact: true }).click();
+  await page.getByLabel("Amount (g)").fill("85");
+  await page.getByRole("button", { name: "Add to breakfast", exact: true }).click();
+
+  await expect(page.getByTestId("streak-days")).toHaveText("1");
+  await expect(page.getByTestId("streak-meals")).toHaveText("1");
+  const cues = page.locator("html");
+  await expect(cues).toHaveAttribute("data-cued-streaks", "streak-days,streak-meals");
+  await page.getByRole("button", { name: "Nutrients", exact: true }).click();
+  await page.getByRole("button", { name: "Diary", exact: true }).click();
+  await settle(page);
+  await expect(cues).toHaveAttribute("data-cued-streaks", "streak-days,streak-meals");
 });
 
 test("reduced motion keeps Mike still and the copy instant", async ({ page }) => {

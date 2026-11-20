@@ -77,6 +77,7 @@ export function UndoRow() {
 
 function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedAt: number; onUndo: () => void }) {
   const { dispatch } = useAppState();
+  const [enter] = useState(() => Date.now() - savedAt < 500);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = hovered || focused;
@@ -96,7 +97,7 @@ function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedA
   if (remaining.current === 0) return null;
   return (
     <div
-      className="undo-row mike-confirm"
+      className={enter ? "undo-row mike-confirm mike-enter" : "undo-row mike-confirm"}
       role="status"
       aria-live="polite"
       data-testid="undo-confirmation"

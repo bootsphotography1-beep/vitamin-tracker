@@ -2,6 +2,8 @@
 
 [Editable design board](https://www.figma.com/design/EZYeeAQZ3xFsG8owT7WDih?node-id=102-2341) · [First-launch prototype](https://www.figma.com/proto/EZYeeAQZ3xFsG8owT7WDih?node-id=102-2343&starting-point-node-id=102%3A2343) · [Verified launch timing preview](launch-preview.mp4)
 
+Use the [revised mascot and page refresh handoff](mascot-refresh.md) for the current launch, mascot and pull behavior.
+
 The board uses Mike’s existing light and dark variables, Inter, vector mascot, food controls, and dock icons. Mobile examples use 390 × 844 px and 20 px gutters. Adapt to 320 px through desktop, including keyboard and safe-area changes. Build in React/Vite and package the same web UI in Capacitor. Numbers and meal names illustrate layout. Real amounts come from the selected diary date.
 
 | Screen | Light node | Dark node |

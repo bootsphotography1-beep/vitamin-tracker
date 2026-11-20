@@ -96,11 +96,10 @@ test("the header carries the standing Mike mascot and no visible wordmark", asyn
   const header = page.locator("header.app-header");
   await expect(header).toHaveCount(1);
 
-  // ONE standing Mike on a rail (header walk and pull-to-refresh hop,
-  // 102:3593). The visible mark is the artwork, not a wordmark.
+  // The header uses a single standing mascot on the canvas.
   const figure = page.getByTestId("ms-header-mascot");
   await expect(figure).toBeVisible();
-  await expect(page.locator(".ms-header-rail")).toHaveCount(1);
+  await expect(page.locator(".ms-header-rail")).toHaveCount(0);
 
   const art = header.locator("svg.ms-header-art");
   await expect(art).toBeVisible();

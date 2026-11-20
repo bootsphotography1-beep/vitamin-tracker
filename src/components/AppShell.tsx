@@ -18,7 +18,6 @@ import {
   scrubDestination,
   type DockCell,
 } from "./motion/dockPillModel";
-import { HEADER_WALK_SETTLE_MS } from "./motion/headerMascotModel";
 import "./motion/shell-motion.css";
 
 const v4 = (name: string) => `/design-assets/v4/${name}`;
@@ -54,49 +53,19 @@ export function restoreTabScroll(key: string): void {
   scroller.scrollTop = saved ?? 0;
 }
 
-/* ---------- the header ----------
- *
- * ONE standing Mike replaces the text wordmark. He stands on a rail in a
- * stable header and walks a short, bounded distance at shell entry and
- * after a SETTLED tab change. A tab change that is still moving — a scrub
- * across the dock — never starts a walk.
- *
- * The wordmark's TEXT stays for assistive technology only: the figure is
- * the visible mark, and the header keeps its name. */
-
-export interface AppHeaderProps {
-  /** The pull distance in px the figure follows. */
-  pull?: number;
-  /** Incremented to play one hop. */
-  hopId?: number;
-  /** The pull distance at the moment of the hop, in px. */
-  hopFrom?: number;
-}
-
-export function AppHeader({ pull = 0, hopId = 0, hopFrom = 0 }: AppHeaderProps) {
-  const { state } = useAppState();
-  const [walkId, setWalkId] = useState(0);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setWalkId((n) => n + 1), HEADER_WALK_SETTLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [state.view]);
-
+export function AppHeader({ hopId = 0 }: { hopId?: number }) {
   return (
     <header className="app-header ms-header">
       <p className="app-title ms-sr-only">Mike</p>
-      <span className="ms-header-rail" aria-hidden="true" />
-      <HeaderMascot walkId={walkId} pull={pull} hopId={hopId} hopFrom={hopFrom} />
+      <HeaderMascot hopId={hopId} />
     </header>
   );
 }
 
-/** The one accessible panel at a time. It is focusable (so a screen
- *  reader can be sent there) and it enters with a 200ms ease-out fade and
- *  a 6px lift. Reduce Motion switches immediately. */
-export function TabPanel({ label, children }: { label: string; children: ReactNode }) {
+/** The single accessible content panel. A dock tap fades in the new contents. */
+export function TabPanel({ label, animate, children }: { label: string; animate: boolean; children: ReactNode }) {
   return (
-    <div className="tab-panel" role="group" aria-label={label} tabIndex={-1}>
+    <div className="tab-panel" data-enter={animate} role="group" aria-label={label} tabIndex={-1}>
       {children}
     </div>
   );
@@ -106,7 +75,7 @@ export function TabPanel({ label, children }: { label: string; children: ReactNo
  *
  * One dock, one selection pill. The pill is 66 px wide at the 390 px
  * reference, it follows a horizontal finger drag, and it settles into the
- * selected cell over about 240 ms when the finger lifts.
+ * selected cell over 200 ms when the finger lifts.
  *
  * The centre **Add food** action is NOT a destination. A scrub across it
  * keeps the last real tab selected and never opens search; only a
@@ -117,9 +86,10 @@ export function TabPanel({ label, children }: { label: string; children: ReactNo
  * The dock and the pill never move for a content change: the dock is
  * anchored to the shell and the pill is its own layer. */
 
-export function BottomNav() {
+export function BottomNav({ onTabEntrance }: { onTabEntrance?: (view: View | null) => void }) {
   const { state, dispatch } = useAppState();
   const navRef = useRef<HTMLElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [cells, setCells] = useState<DockCell<NavItemId>[]>([]);
   const [dragX, setDragX] = useState<number | null>(null);
@@ -164,30 +134,33 @@ export function BottomNav() {
   const maxX = lastCell && pillWidth ? restingPillX(lastCell, pillWidth) : 0;
 
   const selectTab = useCallback(
-    (id: NavItemId) => {
+    (id: NavItemId, animate: boolean) => {
       const item = NAV_ITEMS.find((i) => i.id === id);
       if (!item || !item.view) return;
       // The scroll position of the view we leave is kept, exactly as it is
       // for a tap.
       rememberTabScroll(state.view);
+      if (item.view !== state.view) onTabEntrance?.(animate ? item.view : null);
       dispatch({ type: "navigate", view: item.view });
     },
-    [state.view, dispatch],
+    [state.view, dispatch, onTabEntrance],
   );
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     const nav = navRef.current;
-    if (!nav) return;
+    if (!nav || drag.current) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const rect = nav.getBoundingClientRect();
     const x = event.clientX - rect.left;
-    // The pill keeps its place under the finger: the grab offset is the
-    // distance between the finger and the pill's centre.
-    const centre = (dragX ?? restX) + pillWidth / 2;
+    // Preserve the grab point when starting on the pill. A touch that starts
+    // on another tab picks up the centre when it becomes a scrub.
+    const paintedPill = pillRef.current?.getBoundingClientRect();
+    const centre = paintedPill ? paintedPill.left - rect.left + pillWidth / 2 : restX + pillWidth / 2;
+    const grab = x - centre;
     drag.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
-      grab: x - centre,
+      grab: Math.abs(grab) <= pillWidth / 2 ? grab : 0,
       moved: false,
     };
   };
@@ -217,20 +190,19 @@ export function BottomNav() {
     const destination = scrubDestination(cells, x, selected.current, NAV_ACTION_ID);
     if (destination && destination !== selected.current) {
       selected.current = destination;
-      selectTab(destination);
+      selectTab(destination, false);
     }
   };
 
   const endDrag = (event: ReactPointerEvent<HTMLElement>) => {
     const d = drag.current;
-    drag.current = null;
     if (!d || d.pointerId !== event.pointerId) return;
+    drag.current = null;
     if (!d.moved) return;
     // The click that follows a drag is never a second activation. The
     // window is short, and a KEYBOARD activation (detail 0) is never that
     // click — so a following Enter is never swallowed.
     suppressClick.current = Date.now() + 400;
-    // The pill settles into the selected cell (240 ms, in the stylesheet).
     setDragX(null);
   };
 
@@ -249,7 +221,7 @@ export function BottomNav() {
       dispatch({ type: "openSearch" });
       return;
     }
-    selectTab(item.id);
+    selectTab(item.id, true);
   };
 
   /** The click a drag generates lands on the dock itself, because the
@@ -272,10 +244,17 @@ export function BottomNav() {
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onLostPointerCapture={(event) => {
+        if (event.target === event.currentTarget) endDrag(event);
+      }}
+      onPointerLeave={(event) => {
+        if (!drag.current?.moved) endDrag(event);
+      }}
       onClick={onNavClick}
     >
       {pillWidth > 0 ? (
         <span
+          ref={pillRef}
           className={`ms-dock-pill${dragX !== null ? " ms-dock-pill--dragging" : ""}`}
           data-testid="ms-dock-pill"
           aria-hidden="true"

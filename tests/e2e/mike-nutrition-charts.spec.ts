@@ -159,13 +159,14 @@ test("the nutrients screen draws the macro split and the micronutrient progress"
 
   await page.getByRole("button", { name: "Ring view" }).click();
   await expect(chart).toHaveAttribute("data-view", "ring");
+  await settle(page);
 
   const touch = await page.context().newCDPSession(page);
   await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   const box = (await chart.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
-  const swipe = async (dx: number, dy: number) => {
+  const swipe = async (dx: number, dy: number, beforeRelease?: () => Promise<void>, cancel = false) => {
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
     for (let step = 1; step <= 10; step += 1) {
       await touch.send("Input.dispatchTouchEvent", {
@@ -173,9 +174,21 @@ test("the nutrients screen draws the macro split and the micronutrient progress"
         touchPoints: [{ x: x + dx * step / 10, y: y + dy * step / 10 }],
       });
     }
-    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await beforeRelease?.();
+    await touch.send("Input.dispatchTouchEvent", { type: cancel ? "touchCancel" : "touchEnd", touchPoints: [] });
   };
-  await swipe(-100, 2);
+  const track = chart.locator(".mike-chart-track");
+  const checkLiveDrag = async () => {
+    await expect(chart).toHaveAttribute("data-view", "ring");
+    await expect(track).toHaveAttribute("data-dragging", "true");
+    await expect(track).toHaveCSS("transition-duration", "0s");
+    await expect.poll(async () => Math.round((await track.boundingBox())!.x - box.x)).toBe(-100);
+  };
+  await swipe(-100, 2, checkLiveDrag, true);
+  await expect(track).toHaveAttribute("data-dragging", "false");
+  await expect(chart).toHaveAttribute("data-view", "ring");
+  await settle(page);
+  await swipe(-100, 2, checkLiveDrag);
   await expect(chart).toHaveAttribute("data-view", "bars");
 
   // A vertical drag belongs to the page, never to the chart.

@@ -32,7 +32,7 @@ import {
   LAUNCH_INTRO_KEY,
   LAUNCH_LAND_MS,
   LAUNCH_SETTLE_MS,
-  LAUNCH_SQUASH_MS,
+  LAUNCH_HOP_START_MS,
   hasSeenLaunchIntro,
   launchPhase,
   markLaunchIntroSeen,
@@ -46,7 +46,7 @@ import {
  *
  *  1. The launch intro plays ONCE, on a true first launch, and its timeline
  *     is the design's.
- *  2. The header figure follows a pull and hops once above the threshold.
+ *  2. A top-of-page pull is counted once when it passes the threshold.
  *  3. The dock has ONE selection pill. A scrub across the centre action
  *     keeps the last real tab and never opens search; only a deliberate
  *     tap opens it. */
@@ -141,23 +141,23 @@ function pointer(host: HTMLElement, selector: string, type: string, clientX: num
 
 describe("the launch intro", () => {
   it("runs the design's timeline", () => {
-    expect(LAUNCH_FADE_START_MS).toBe(110);
-    expect(LAUNCH_FADE_END_MS).toBe(260);
-    expect(LAUNCH_SQUASH_MS).toBe(290);
-    expect(LAUNCH_APEX_MS).toBe(460);
-    expect(LAUNCH_APEX_PX).toBe(34);
-    expect(LAUNCH_LAND_MS).toBe(660);
-    expect(LAUNCH_SETTLE_MS).toBe(840);
+    expect(LAUNCH_FADE_START_MS).toBe(80);
+    expect(LAUNCH_FADE_END_MS).toBe(190);
+    expect(LAUNCH_HOP_START_MS).toBe(200);
+    expect(LAUNCH_APEX_MS).toBe(320);
+    expect(LAUNCH_APEX_PX).toBe(12);
+    expect(LAUNCH_LAND_MS).toBe(500);
+    expect(LAUNCH_SETTLE_MS).toBe(600);
   });
 
   it("moves through its phases in order", () => {
     expect(launchPhase(0)).toBe("m");
-    expect(launchPhase(110)).toBe("assembling");
-    expect(launchPhase(259)).toBe("assembling");
-    expect(launchPhase(290)).toBe("squash");
-    expect(launchPhase(460)).toBe("apex");
-    expect(launchPhase(660)).toBe("landing");
-    expect(launchPhase(840)).toBe("settled");
+    expect(launchPhase(80)).toBe("reveal");
+    expect(launchPhase(189)).toBe("reveal");
+    expect(launchPhase(200)).toBe("lift");
+    expect(launchPhase(320)).toBe("apex");
+    expect(launchPhase(500)).toBe("landing");
+    expect(launchPhase(600)).toBe("settled");
   });
 
   it("plays on a true first launch only", () => {
@@ -523,17 +523,17 @@ describe("the header", () => {
     );
     expect(host.querySelectorAll("[data-testid='ms-header-mascot']")).toHaveLength(1);
     expect(host.querySelector(".app-title")!.textContent).toBe("Mike");
-    expect(host.querySelector(".ms-header-rail")).not.toBeNull();
+    expect(host.querySelector(".ms-header-rail")).toBeNull();
     unmount();
   });
 
-  it("passes the pull and the hop to the figure", () => {
+  it("plays the completed refresh hop on the whole figure", () => {
     const { host, unmount } = renderInto(
-      createElement(AppStateProvider, null, createElement(AppHeader, { pull: 24, hopId: 2, hopFrom: 24 })),
+      createElement(AppStateProvider, null, createElement(AppHeader, { hopId: 2 })),
     );
     const figure = host.querySelector("[data-testid='ms-header-mascot']") as HTMLElement;
-    expect(figure.getAttribute("data-ms-pull")).toBe("24");
     expect(figure.getAttribute("data-ms-hop")).toBe("2");
+    expect(figure.querySelector(".ms-header-hop > svg")).not.toBeNull();
     unmount();
   });
 });

@@ -1,22 +1,8 @@
 import type { CSSProperties } from "react";
 
-/* Mike · the editable mascot (docs/design/mike-motion/mascot/MikeMascot.jsx).
- *
- * The owner-supplied React SVG is the authoritative production artwork: every
- * path, colour and pose control below is preserved exactly as authored.
- * Three adaptations were needed for the app:
- *
- *  1. The two legs are separate groups with a HIP PIVOT, so each leg can be
- *     swung on its own (the walk alternates them). The authored leg shapes,
- *     shoes and sole strokes are untouched — only the grouping changed.
- *  2. The shared `id` attributes became scoped class names and data
- *     attributes, so several instances can live in one document without
- *     colliding. Nothing in the artwork referenced them.
- *  3. The props are typed, and the pose (rest / walk / celebrate) is a class
- *     the scoped stylesheet drives. The component itself owns NO timing:
- *     the verified Figma timelines live in motion.css.
- *
- * The art board is 500 × 500 user units. */
+/* The owner's 500 × 500 artwork, with scoped part names for multiple
+ * instances. Callers animate the whole figure. Dark mode lightens the
+ * exposed limbs while preserving the navy face details. */
 
 export interface MikeMascotProps {
   /* Expressions */
@@ -48,14 +34,13 @@ export interface MikeMascotProps {
 
   /* Options */
   glasses?: boolean;
-  /** The soft shadow on the floor. Off when the ground is drawn separately
-   *  (the launch intro and the header rail). */
+  /** The soft shadow below the figure. */
   shadow?: boolean;
   background?: string;
   size?: number;
   /** Extra classes on the root <svg>. */
   className?: string;
-  /** The animation pose. The stylesheet owns every duration. */
+  /** The pose selected by the surrounding stage. */
   pose?: "rest" | "walk" | "celebrate";
 }
 
@@ -98,6 +83,7 @@ export function MikeMascot({
   pose = "rest",
 }: MikeMascotProps) {
   const transition = "transform 250ms ease";
+  const limbInk = `var(--mike-mascot-limb, ${navy})`;
   const rootClass = ["mike-mascot", `mike-mascot--${pose}`, className]
     .filter(Boolean)
     .join(" ");
@@ -115,14 +101,6 @@ export function MikeMascot({
     >
       <rect width="500" height="500" fill={background} />
 
-      {/*
-        The motion groups nest so each transform owns one axis:
-          .mike-travel  the walk across the stage (horizontal)
-          .mike-bob     the walk's vertical bob
-          .mike-bounce  the save bounce (a squash, not a move)
-        The shadow travels with Mike but never bobs or squashes: it stays on
-        the floor.
-      */}
       <g className="mike-travel" data-mike-part="travel">
         {/* Shadow */}
         <g className="mike-shadow" data-mike-part="shadow">
@@ -136,7 +114,7 @@ export function MikeMascot({
           style={{ transformOrigin: `${MIKE_BODY_PIVOT.x}px ${MIKE_BODY_PIVOT.y}px` }}
         >
         {/* Legs — one group each, pivoted at the hip. */}
-        <g className="mike-legs" data-mike-part="legs" fill={navy}>
+        <g className="mike-legs" data-mike-part="legs" fill={limbInk}>
           <g
             className="mike-leg mike-leg-left"
             data-mike-part="left-leg"
@@ -175,7 +153,7 @@ export function MikeMascot({
           <path
             d="M155 286 Q119 310 102 262
                Q92 241 105 230"
-            stroke={navy}
+            stroke={limbInk}
             strokeWidth="19"
             strokeLinecap="round"
             fill="none"
@@ -184,7 +162,7 @@ export function MikeMascot({
             d="M94 229 Q86 212 92 195 Q97 184 106 194
                L110 215 Q132 206 135 226
                Q137 244 119 250 Q100 256 94 229Z"
-            fill={navy}
+            fill={limbInk}
           />
           <g stroke={coral} strokeWidth="7"
              strokeLinecap="round">
@@ -204,12 +182,12 @@ export function MikeMascot({
           <path
             d="M354 298 Q403 310 407 332
                Q415 356 390 365"
-            stroke={navy}
+            stroke={limbInk}
             strokeWidth="18"
             strokeLinecap="round"
             fill="none"
           />
-          <circle cx="388" cy="363" r="12" fill={navy} />
+          <circle cx="388" cy="363" r="12" fill={limbInk} />
         </g>
 
         {/* Main body and face */}

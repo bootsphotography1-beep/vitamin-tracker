@@ -1,22 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { useAppState, type AppState, type LogReward } from "../state/AppStateContext";
+import { rewardMatches, useAppState, type LogReward } from "../state/AppStateContext";
 import { changedCounters, getTrackingStreaks, nextStreakBoundary } from "../lib/trackingStreaks";
 import "../styles/mike-streaks.css";
 
-const NO_PULSE = { days: false, meals: false };
-
-/** Read the save signal defensively.
- *
- *  The signal lives on AppState (`logReward`), owned by the animation
- *  worker. It is read through the shared type but accessed structurally, so
- *  a missing field is simply "no reward" and the counters keep working
- *  whatever the state happens to carry. */
-function readLogReward(state: AppState): LogReward | null {
-  const raw = (state as { logReward?: LogReward | null }).logReward;
-  if (!raw || typeof raw.id !== "string" || !Array.isArray(raw.entryIds)) return null;
-  return raw;
-}
+const PULSE_MS = 260;
+const seenRewards = new WeakSet<LogReward>();
 
 /** The local zone signature: it changes when the device moves to another
  *  zone or crosses a DST boundary. */
@@ -40,18 +29,24 @@ function zoneSignature(): string {
 export function TrackingStreaks() {
   const { state } = useAppState();
   const entries = state.diary;
-  const reward = readLogReward(state);
+  const reward = state.logReward;
 
   const [now, setNow] = useState(() => new Date());
-  const [pulse, setPulse] = useState(NO_PULSE);
+  const [pulse, setPulse] = useState<{ id: string; days: boolean; meals: boolean } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  // The reward ids already handled in this session. A reward that was ALREADY
-  // set when this view mounted must not pulse: reopening the Diary is not a
-  // new save. A repeated id is the same event, so it never pulses twice.
-  const seenRewardIdsRef = useRef<Set<string>>(new Set(reward ? [reward.id] : []));
+  const lastRewardId = useRef<string | null>(null);
+  // Quick Log unmounts the Diary. When a save returns directly to it, the
+  // fresh signal is already present on mount and belongs to that save.
+  const [initialReward] = useState(() => {
+    if (!reward) return null;
+    const savedAt = entries.find((entry) => entry.id === reward.entryIds[0])?.addedAt;
+    const isFresh = reward.kind === "regular" && savedAt !== undefined
+      && Date.now() - savedAt < 1000 && rewardMatches(reward, state.lastLog?.ids ?? []);
+    return isFresh ? null : reward;
+  });
   const restoreFocusRef = useRef(false);
 
   const streaks = useMemo(() => getTrackingStreaks(entries, now), [entries, now]);
@@ -121,25 +116,24 @@ export function TrackingStreaks() {
   // reopening the Diary or loading history never pulses a counter, and a
   // counter that did not GROW is never pulsed.
   useEffect(() => {
-    if (!reward) return;
-    if (seenRewardIdsRef.current.has(reward.id)) return;
-    // The comparison must be against the state that ALREADY contains the
-    // save. If the signal arrives a render before its entries do, wait for
-    // them instead of reading a stale diary.
+    if (!reward || reward === initialReward || reward.kind !== "regular") return;
+    if (lastRewardId.current === reward.id || seenRewards.has(reward)) return;
     const ids = reward.entryIds;
-    const saved = ids.length === 0 || ids.every((id) => entries.some((entry) => entry.id === id));
-    if (!saved) return;
-    seenRewardIdsRef.current.add(reward.id);
-    const changed = changedCounters(entries, ids, now);
-    if (!changed.days && !changed.meals) return;
-    setPulse({ days: changed.days, meals: changed.meals });
-  }, [reward, entries, now]);
+    if (!ids.every((id) => entries.some((entry) => entry.id === id))) return;
+    lastRewardId.current = reward.id;
+    seenRewards.add(reward);
+    const current = new Date();
+    setNow(current);
+    const changed = changedCounters(entries, ids, current);
+    if (changed.days || changed.meals) setPulse({ id: reward.id, ...changed });
+  }, [reward, initialReward, entries]);
 
   useEffect(() => {
-    if (!pulse.days && !pulse.meals) return;
-    const timer = window.setTimeout(() => setPulse(NO_PULSE), 900);
+    if (!pulse) return;
+    const timer = window.setTimeout(() => setPulse(null), PULSE_MS);
     return () => window.clearTimeout(timer);
   }, [pulse]);
+  const activePulse = pulse?.id === reward?.id ? pulse : null;
 
   /* ---- the help sheet ------------------------------------------------ */
   const openHelp = useCallback(() => {
@@ -194,7 +188,8 @@ export function TrackingStreaks() {
         <div className="mike-streak">
           <dt className="mike-streak-label">Days in a row</dt>
           <dd
-            className={`mike-streak-value${pulse.days ? " mike-streak-pulse" : ""}`}
+            key={activePulse?.days ? activePulse.id : "days"}
+            className={`mike-streak-value${activePulse?.days ? " mike-streak-pulse" : ""}`}
             data-testid="streak-days"
           >
             {streaks.days}
@@ -203,7 +198,8 @@ export function TrackingStreaks() {
         <div className="mike-streak">
           <dt className="mike-streak-label">Meals in a row</dt>
           <dd
-            className={`mike-streak-value${pulse.meals ? " mike-streak-pulse" : ""}`}
+            key={activePulse?.meals ? activePulse.id : "meals"}
+            className={`mike-streak-value${activePulse?.meals ? " mike-streak-pulse" : ""}`}
             data-testid="streak-meals"
           >
             {streaks.meals}
@@ -222,10 +218,7 @@ export function TrackingStreaks() {
         How streaks work
       </button>
 
-      {/* The sheet is PORTALED to the document body. The diary panel carries
-          a filled transform animation, which makes it a containing block and
-          a stacking context: a sheet rendered in place would be trapped
-          inside the scroll viewport and under the floating dock. */}
+      {/* The dialog belongs above the scroll viewport and the floating dock. */}
       {helpOpen
         ? createPortal(
             <div className="mike-streaks-help-layer" data-testid="streaks-help-layer">
