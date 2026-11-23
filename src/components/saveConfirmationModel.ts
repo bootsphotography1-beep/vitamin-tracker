@@ -1,5 +1,6 @@
 import { labelMeal, type LastLog, type LogReward } from "../state/AppStateContext";
 import type { FirstMealReceipt } from "../lib/firstMeal";
+import type { DiaryEntry } from "../lib/storage";
 
 /** The save confirmation's model (docs/design/mike-daily-flow/README.md ·
  *  "A durable save briefly shows Added to Breakfast (use the actual meal),
@@ -18,9 +19,29 @@ export interface SaveEvent {
   ids: string[];
   /** "Added to Breakfast" */
   label: string;
-  /** "Undo" or "Undo meal" */
+  /** "Banana · 60 g" for one row, "3 foods" for a batch. Read from the
+   *  durable event's exact row ids, never invented. */
+  detail?: string;
+  /** The inline card's heading after the brief notice clears:
+   *  "Last addition · Lunch". */
+  inlineLabel?: string;
+  /** The selected day the rows belong to (the date guard for the inline
+   *  recovery card). */
+  date?: string;
+  /** The action scoped to this exact save. */
   undoLabel: string;
   kind: "regular" | "first-meal";
+}
+
+/** The exact scope of a save: one row reads with its food and weight, a
+ *  batch reads with an honest count. */
+export function savedRowsDetail(rows: readonly DiaryEntry[]): string {
+  if (rows.length === 1) {
+    const grams = Math.round(rows[0].grams * 10) / 10;
+    return `${rows[0].name} · ${grams} g`;
+  }
+  if (rows.length > 1) return `${rows.length} foods`;
+  return "";
 }
 
 /** The event the confirmation is currently about, or null when there is
@@ -34,6 +55,7 @@ export function resolveSaveEvent(
   reward: LogReward | null,
   lastLog: LastLog | null,
   receipt: FirstMealReceipt | null,
+  diary: readonly DiaryEntry[] = [],
 ): SaveEvent | null {
   if (!reward || reward.entryIds.length === 0) return null;
 
@@ -45,7 +67,7 @@ export function resolveSaveEvent(
       id: reward.id,
       ids: reward.entryIds,
       label: `Added to ${labelMeal(receipt.meal)}`,
-      undoLabel: "Undo meal",
+      undoLabel: `Undo meal · ${labelMeal(receipt.meal)}`,
       kind: "first-meal",
     };
   }
@@ -53,11 +75,18 @@ export function resolveSaveEvent(
   if (!lastLog) return null;
   if (lastLog.ids.length !== reward.entryIds.length) return null;
   if (!lastLog.ids.every((id) => reward.entryIds.includes(id))) return null;
+  // The exact rows come from the durable event's ids. Reading the LIVE diary
+  // keeps the copy exact and never describes a row that was edited away.
+  const rows = diary.filter((entry) => reward.entryIds.includes(entry.id));
+  const meal = rows[0]?.meal;
   return {
     id: reward.id,
     ids: reward.entryIds,
     label: lastLog.label,
-    undoLabel: "Undo",
+    detail: savedRowsDetail(rows),
+    inlineLabel: meal ? `Last addition · ${labelMeal(meal)}` : "Last addition",
+    date: rows[0]?.date,
+    undoLabel: "Undo last add",
     kind: "regular",
   };
 }

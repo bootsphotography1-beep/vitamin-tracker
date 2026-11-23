@@ -19,6 +19,7 @@
  *   node scripts/import-offline-food-catalog.mjs --cache <dir>   # reuse downloads
  *   node scripts/import-offline-food-catalog.mjs --offline       # fail if a download is missing
  *   node scripts/import-offline-food-catalog.mjs --out <dir>     # write elsewhere
+ *   node scripts/import-offline-food-catalog.mjs --branded-only  # only brandedFoods.ts
  *
  * No API key is stored in the repo: the branded records come from the public
  * USDA DEMO_KEY endpoint, and the two archives come from the public USDA
@@ -65,10 +66,65 @@ const FOUNDATION_RELEASE = "FoodData_Central_foundation_food_json_2026-10-29";
 const FDC_API = "https://api.nal.usda.gov/fdc/v1/food";
 const DEMO_KEY = "DEMO_KEY";
 
-/** The two branded records the design calls for, by FDC id. */
+/**
+ * The verified branded records, by official FDC id. The first two are the
+ * original ground-beef labels and MUST stay first and unchanged - existing
+ * tests and the barcode contract refer to them by id and by gtinUpc.
+ *
+ * Every id below was read from the official FoodData Central Branded release
+ * (fdc.nal.usda.gov, October 2026) or the /fdc/v1/food/{id} API. The brand is
+ * the label brand; the brand owner comes from the source record itself.
+ */
 const BRANDED_IDS = [
   { fdcId: 2378255, brand: "Signature Farms" },
   { fdcId: 2618266, brand: "IBP" },
+  // Cereals and oats
+  { fdcId: 2517161, brand: "Cheerios" },
+  { fdcId: 610432, brand: "Cheerios" },
+  { fdcId: 2485431, brand: "Quaker" },
+  { fdcId: 2015811, brand: "Nature's Path" },
+  { fdcId: 2518855, brand: "Kellogg's" },
+  // Yogurts and dairy
+  { fdcId: 1871560, brand: "Chobani" },
+  { fdcId: 360742, brand: "Fage" },
+  { fdcId: 2027068, brand: "Siggi's" },
+  { fdcId: 2278099, brand: "Fairlife" },
+  { fdcId: 1870277, brand: "Sargento" },
+  // Plant milks
+  { fdcId: 2309560, brand: "Oatly" },
+  { fdcId: 1910683, brand: "Califia Farms" },
+  { fdcId: 1575644, brand: "Silk" },
+  // Protein, snack bars and shakes
+  { fdcId: 1864905, brand: "KIND" },
+  { fdcId: 562237, brand: "Clif Bar" },
+  { fdcId: 496362, brand: "Quest" },
+  { fdcId: 1896501, brand: "RXBAR" },
+  { fdcId: 758542, brand: "Nature Valley" },
+  { fdcId: 2278095, brand: "Fairlife" },
+  // Breads, pastas and grains
+  { fdcId: 2471432, brand: "Dave's Killer Bread" },
+  { fdcId: 1856192, brand: "Barilla" },
+  { fdcId: 1858879, brand: "Kodiak Cakes" },
+  { fdcId: 1460868, brand: "Triscuit" },
+  { fdcId: 2383064, brand: "Siete" },
+  // Nut butters and dips
+  { fdcId: 1851232, brand: "Skippy" },
+  { fdcId: 1921903, brand: "Justin's" },
+  { fdcId: 719018, brand: "Justin's" },
+  { fdcId: 2016390, brand: "Sabra" },
+  { fdcId: 1927460, brand: "Sabra" },
+  // Sauces, soups and packaged staples
+  { fdcId: 1854781, brand: "Rao's" },
+  { fdcId: 1852429, brand: "Amy's" },
+  { fdcId: 610466, brand: "Annie's" },
+  { fdcId: 608244, brand: "Campbell's" },
+  { fdcId: 1133845, brand: "Northern Catch" },
+  { fdcId: 368568, brand: "La Costeña" },
+  // Beverages
+  { fdcId: 1457178, brand: "Gatorade" },
+  { fdcId: 2560333, brand: "LaCroix" },
+  { fdcId: 1915424, brand: "Vita Coco" },
+  { fdcId: 1951317, brand: "Vita Coco" },
 ];
 
 /* -- tiny ZIP reader (stored + deflate), so the script needs no unzip ----- */
@@ -153,6 +209,40 @@ function tagsFor(description, category) {
   ) {
     tags.push("gluten");
   }
+  return tags;
+}
+
+/* -- branded preference tags ---------------------------------------------
+ * Branded records do not use the SR Legacy food categories. Their claims are
+ * read from the USDA `brandedFoodCategory` and the verbatim ingredient list.
+ * A tag is written only when the source makes the claim; absence never means
+ * "free of". "meat" is inferred from a meat category or an explicit meat
+ * ingredient - it is never hardcoded on a food that is not meat. */
+const BRANDED_MEAT = /\b(beef|pork|bacon|chicken|turkey|lamb|veal|sausage|pepperoni|meatball|ham|gelatin)\b/i;
+const BRANDED_FISH = /\b(tuna|salmon|anchov\w*|sardine|cod|haddock|fish|shrimp|crab|clam|surimi)\b/i;
+const BRANDED_EGG = /\begg(?:s|\s+whites?|\s+yolks?)?\b/i;
+const BRANDED_PEANUT = /\bpeanut/i;
+// "butter" is deliberately absent: "peanut butter" and "almond butter" are
+// nut butters, not dairy. Real dairy always says milk/cheese/yogurt/cream/whey.
+const BRANDED_DAIRY = /\b(milk|cheese|yogurt|cream|whey|casein|skyr|kefir)\b/i;
+const BRANDED_PLANT_MILK =
+  /\b(oat\s?milk|oatmilk|almond\s?milk|almondmilk|soy\s?milk|soymilk|coconut\s?milk|coconutmilk|plant\s?milk|nutmilk)\b/i;
+const BRANDED_GLUTEN = /\b(wheat|barley|rye|malt|gluten)\b/i;
+
+function tagsForBranded(record) {
+  const category = record.brandedFoodCategory ?? "";
+  const text = [record.ingredients, category, record.description].filter(Boolean).join(" ");
+  const plantMilk = BRANDED_PLANT_MILK.test(text) || /plant based milk/i.test(category);
+  const tags = [];
+  if (/meat|beef|pork|poultry|sausage|lamb|seafood/i.test(category) || BRANDED_MEAT.test(text)) {
+    tags.push("meat");
+  }
+  if (/finfish|seafood/i.test(category) || BRANDED_FISH.test(text)) tags.push("fish");
+  if (!plantMilk && BRANDED_DAIRY.test(text)) tags.push("dairy");
+  if (BRANDED_EGG.test(text)) tags.push("eggs");
+  if (BRANDED_PEANUT.test(text)) tags.push("peanuts");
+  if (TREE_NUT_WORDS.test(text)) tags.push("treeNuts");
+  if (BRANDED_GLUTEN.test(text)) tags.push("gluten");
   return tags;
 }
 
@@ -339,12 +429,34 @@ async function buildFoundation({ cacheDir, offline }) {
 /* -- branded records (official FDC API) ----------------------------------- */
 
 /** "96% LEAN/4% FAT GROUND BEEF" -> "Ground beef <middot> 96% lean / 4% fat".
- *  The verbatim source description is kept alongside it. */
-function brandedDisplayName(description) {
+ *  The verbatim source description is kept alongside it. That first path is
+ *  left untouched so the two original ground-beef records keep their exact
+ *  names. Every other label is only tidied - never reworded or invented. */
+function brandedDisplayName(description, brand) {
   const m = /^(\d{1,3})\s*%\s*lean\s*\/\s*(\d{1,3})\s*%\s*fat\s+(.+)$/i.exec(description);
-  if (!m) return description;
-  const food = m[3].trim().toLowerCase();
-  return `${food.charAt(0).toUpperCase()}${food.slice(1)} \u00b7 ${m[1]}% lean / ${m[2]}% fat`;
+  if (m) {
+    const food = m[3].trim().toLowerCase();
+    return `${food.charAt(0).toUpperCase()}${food.slice(1)} \u00b7 ${m[1]}% lean / ${m[2]}% fat`;
+  }
+  let text = String(description).replace(/\s+/g, " ").trim();
+  if (brand) {
+    const escaped = brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    text = text.replace(new RegExp(`^${escaped},\\s*`, "i"), "");
+  }
+  // A trailing "..., VANILLA" that only repeats the head is not a new claim.
+  const comma = text.lastIndexOf(",");
+  if (comma > 0) {
+    const head = text.slice(0, comma).toLowerCase();
+    const tail = text.slice(comma + 1).toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
+    if (tail.length >= 3 && head.includes(tail)) text = text.slice(0, comma).trim();
+  }
+  // Package sizes are not part of the food's name.
+  text = text.replace(/\s*1?X?\d+(?:\.\d+)?\s*(?:OZA|OZ|GRM|MLT|ML|LB)\b\s*$/i, "");
+  text = text.replace(/\b([A-Za-z]+)-\s+([A-Za-z]+)\b/g, "$1-$2");
+  if (text === text.toUpperCase() && /[A-Z]{3}/.test(text)) {
+    text = text.toLowerCase().replace(/(^|[\s([/,-])([a-z])/g, (_all, sep, c) => sep + c.toUpperCase());
+  }
+  return text.trim();
 }
 
 async function buildBranded({ cacheDir, offline }) {
@@ -366,18 +478,25 @@ async function buildBranded({ cacheDir, offline }) {
       if (Number.isFinite(value)) per100g[NUTRIENT_IDS[i]] = value;
     }
     const servingGrams = Number(payload.servingSize);
-    const servingLabel = (payload.householdServingFullText || "").trim();
+    let servingLabel = (payload.householdServingFullText || "").trim();
+    if (/^(none|null)$|null/i.test(servingLabel)) servingLabel = "";
+    const unit = String(payload.servingSizeUnit ?? "GRM").toUpperCase();
+    const isGram = unit === "G" || unit === "GRM" || unit === "GRAM" || unit === "GRAMS";
     const servings = [];
-    if (Number.isFinite(servingGrams) && servingGrams > 0) {
+    if (isGram && Number.isFinite(servingGrams) && servingGrams > 0) {
       servings.push([
         servingLabel ? `${servingLabel} (${servingGrams} g)` : `Serving (${servingGrams} g)`,
         servingGrams,
       ]);
+    } else {
+      // A volume-only measure (ml) is never written as grams. The per-100 g
+      // amounts are still usable through an honest 100 g reference serving.
+      servings.push(["100 g", 100]);
     }
     records.push({
       fdcId,
       brand,
-      name: brandedDisplayName(payload.description),
+      name: brandedDisplayName(payload.description, brand),
       description: payload.description,
       brandOwner: payload.brandOwner ?? null,
       ingredients: payload.ingredients ?? null,
@@ -385,6 +504,7 @@ async function buildBranded({ cacheDir, offline }) {
       publicationDate: payload.publicationDate ?? null,
       per100g,
       servings,
+      tags: tagsForBranded(payload),
     });
   }
   return records;
@@ -441,15 +561,16 @@ function brandedFile(records) {
     publicationDate: ${JSON.stringify(r.publicationDate)},
     per100g: { ${per100g} },
     servings: [${servings}],
-    tags: ["meat"],
+    tags: ${JSON.stringify(r.tags)},
   }`;
   }).join(",\n");
   return `/**
  * GENERATED FILE - do not edit by hand.
  * Regenerate with: node scripts/import-offline-food-catalog.mjs
  *
- * Verified USDA branded records, read from the official FoodData Central
- * API (/fdc/v1/food/{id}, public DEMO_KEY).
+ * Verified USDA branded records, read from official FoodData Central sources:
+ * the /fdc/v1/food/{id} API (public DEMO_KEY) and the published Branded
+ * release. Every value is the source value in the source unit.
  *
  * Only the nutrients the record actually reports are carried over. A nutrient
  * the record does not report stays UNKNOWN (absent) - it is never written as
@@ -476,41 +597,51 @@ async function main() {
   const cacheDir = resolve(flag("cache") ?? join(tmpdir(), "bloom-usda-offline-catalog"));
   const outDir = resolve(flag("out") ?? join(REPO, "src", "data"));
   const offline = has("offline");
+  const brandedOnly = has("branded-only");
   mkdirSync(cacheDir, { recursive: true });
   mkdirSync(outDir, { recursive: true });
 
-  process.stdout.write("- SR Legacy ...\n");
-  const sr = await buildSrLegacy({ cacheDir, offline });
-  process.stdout.write("- Foundation Foods ...\n");
-  const foundation = await buildFoundation({ cacheDir, offline });
+  let sr = null;
+  let foundation = null;
+  if (!brandedOnly) {
+    process.stdout.write("- SR Legacy ...\n");
+    sr = await buildSrLegacy({ cacheDir, offline });
+    process.stdout.write("- Foundation Foods ...\n");
+    foundation = await buildFoundation({ cacheDir, offline });
+  }
   process.stdout.write("- Branded records ...\n");
   const branded = await buildBranded({ cacheDir, offline });
 
-  writeFileSync(join(outDir, "srLegacyCatalog.ts"), blobFile({
-    dataset: "SR_LEGACY",
-    label: "USDA FoodData Central - SR Legacy",
-    release: sr.release,
-    url: sr.archiveUrl,
-    sha: sr.archiveSha256,
-    lines: sr.lines,
-    notes: "Energy is USDA nutrient 208 (Energy, KCAL). Folate is nutrient 435\n * (Folate, DFE) only; no other folate form is substituted.",
-  }));
+  if (sr && foundation) {
+    writeFileSync(join(outDir, "srLegacyCatalog.ts"), blobFile({
+      dataset: "SR_LEGACY",
+      label: "USDA FoodData Central - SR Legacy",
+      release: sr.release,
+      url: sr.archiveUrl,
+      sha: sr.archiveSha256,
+      lines: sr.lines,
+      notes: "Energy is USDA nutrient 208 (Energy, KCAL). Folate is nutrient 435\n * (Folate, DFE) only; no other folate form is substituted.",
+    }));
 
-  writeFileSync(join(outDir, "foundationCatalog.ts"), blobFile({
-    dataset: "FOUNDATION",
-    label: "USDA FoodData Central - Foundation Foods",
-    release: foundation.release,
-    url: foundation.archiveUrl,
-    sha: foundation.archiveSha256,
-    lines: foundation.lines,
-    notes: "Energy is nutrient 208 when the record reports it, otherwise 957\n * (Atwater general factors). Folate, DFE (435) is not reported by this\n * release, so folate stays UNKNOWN for every Foundation record.",
-  }));
+    writeFileSync(join(outDir, "foundationCatalog.ts"), blobFile({
+      dataset: "FOUNDATION",
+      label: "USDA FoodData Central - Foundation Foods",
+      release: foundation.release,
+      url: foundation.archiveUrl,
+      sha: foundation.archiveSha256,
+      lines: foundation.lines,
+      notes: "Energy is nutrient 208 when the record reports it, otherwise 957\n * (Atwater general factors). Folate, DFE (435) is not reported by this\n * release, so folate stays UNKNOWN for every Foundation record.",
+    }));
+  }
 
   writeFileSync(join(outDir, "brandedFoods.ts"), brandedFile(branded));
 
   process.stdout.write(
-    `\nSR Legacy      ${sr.recordCount} records  (sha256 ${sr.archiveSha256.slice(0, 12)})\n` +
-    `Foundation     ${foundation.recordCount} records  (sha256 ${foundation.archiveSha256.slice(0, 12)})\n` +
+    (sr && foundation
+      ? `SR Legacy      ${sr.recordCount} records  (sha256 ${sr.archiveSha256.slice(0, 12)})\n` +
+        `Foundation     ${foundation.recordCount} records  (sha256 ${foundation.archiveSha256.slice(0, 12)})\n`
+      : "SR Legacy      skipped (--branded-only)\n" +
+        "Foundation     skipped (--branded-only)\n") +
     `Branded        ${branded.length} records\n` +
     `Written to     ${outDir}\n`,
   );

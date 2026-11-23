@@ -4,7 +4,7 @@ import { NUTRIENTS, NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nut
 /** Scale a food's per-100g nutrients to an arbitrary gram amount.
  *  Unknown nutrients stay null; known values scale linearly.
  *  Non-finite or non-positive grams yield all-unknown (never a partial guess). */
-export function scaleFood(food: Food, grams: number): Record<NutrientId, number | null> {
+export function scaleFood(food: Pick<Food, "per100g">, grams: number): Record<NutrientId, number | null> {
   const out = {} as Record<NutrientId, number | null>;
   const valid = Number.isFinite(grams) && grams > 0;
   for (const n of NUTRIENTS) {

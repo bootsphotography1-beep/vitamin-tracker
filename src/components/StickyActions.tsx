@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAppState } from "../state/AppStateContext";
+import { labelMeal, useAppState } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
 import { useFoodResolver } from "../lib/foods";
 import { useMealContext } from "../lib/useMealContext";
 import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
+import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
+import { UndoSavedMeal } from "./UndoSavedMeal";
 import "../styles/mike-daily-flow.css";
 import {
   CommitGate,
@@ -31,46 +33,72 @@ const CONFIRMATION_MS = 6000;
  *  row is hovered or focused, so a keyboard user is never rushed. Every
  *  save is a new event: the row replays for the next one.
  *
- *  A receipt from an EARLIER session is not a confirmation — it is the
- *  durable Undo for the meal that was logged then. It stays available as a
- *  quiet action, never as a stale "Added to …" banner. */
+ *  The walkthrough has its own saved screen. Its durable undo lives with
+ *  the logged meal link in the diary. */
 export function UndoRow() {
+  const { state, dispatch } = useAppState();
+  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary);
+  const entry = event && state.diary.find((candidate) =>
+    candidate.date === state.selectedDate && event.ids.includes(candidate.id),
+  );
+  if (!event || !entry || state.dismissedConfirmationId === event.id) return null;
+  return (
+    <SaveConfirmation
+      key={event.id}
+      event={event}
+      savedAt={entry.addedAt}
+      onUndo={() => dispatch({ type: "undoLastLog", eventId: event.id })}
+    />
+  );
+}
+
+/** The exact saved entries from the first-meal walkthrough. */
+export function SavedMealUndo() {
   const { state, dispatch } = useAppState();
   const firstMeal = useFirstMeal();
   const receipt = firstMeal.firstMeal?.receipt ?? null;
-  const reward = state.logReward;
-
-  const event = useMemo<SaveEvent | null>(
-    () => resolveSaveEvent(reward, state.lastLog, receipt),
-    [reward, state.lastLog, receipt],
-  );
+  const receiptEntries = receipt ? state.diary.filter((entry) => receipt.entryIds.includes(entry.id)) : [];
+  if (!receipt || receiptEntries.length === 0) return null;
+  if (!canUndoReceipt(receipt, state.selectedDate, receiptEntries.map((entry) => entry.id))) return null;
 
   const undoMeal = () => {
+    // Capture the ACTUAL current rows (ids, dates, meals and amounts) before
+    // the scoped removal: these — not a rebuilt receipt — are what the toast's
+    // Undo restores, together with the receipt, in one durable write.
+    const removedRows = receiptEntries.map((entry) => ({ ...entry }));
     const outcome = firstMeal.undo();
-    if (outcome.error) dispatch({ type: "toast", toast: { kind: "error", message: outcome.error, sticky: true } });
+    // A failed undo keeps the receipt and the diary and reports the failure;
+    // only a completed, id-scoped removal announces success in the diary.
+    dispatch({
+      type: "toast",
+      toast: outcome.error
+        ? { kind: "error", message: outcome.error, sticky: true }
+        : {
+            kind: "success",
+            message: undoRemovalAnnouncement(receiptEntries),
+            // A first-meal batch keeps its own scope and its own retry path.
+            removal: { actionLabel: "Restore meal" },
+            restoreRemoved: { draftId: receipt.draftId, rows: removedRows },
+          },
+    });
   };
+  const meal = receiptEntries[0].meal;
+  const scopedMeal = receiptEntries.every((entry) => entry.meal === meal) ? labelMeal(meal) : null;
+  // The Diary receipt is a REMOVAL action, not the walkthrough result's Undo.
+  // A mixed batch names its wider scope instead of implying one meal.
+  const label = removeFirstMealLabel(scopedMeal);
 
-  if (event) {
-    const entry = state.diary.find((candidate) => event.ids.includes(candidate.id));
-    if (!entry || entry.date !== state.selectedDate || state.dismissedConfirmationId === event.id) return null;
-    return (
-      <SaveConfirmation
-        key={event.id}
-        event={event}
-        savedAt={entry.addedAt}
-        onUndo={event.kind === "first-meal" ? undoMeal : () => dispatch({ type: "undoLastLog" })}
-      />
-    );
-  }
-
-  // No confirmation is running: a receipt from an earlier session still
-  // offers its durable Undo, as a quiet action and never as a banner.
-  if (!canUndoReceipt(receipt, state.selectedDate, state.diary.map((entry) => entry.id))) return null;
   return (
-    <div className="undo-row mike-confirm is-quiet" data-testid="undo-durable">
-      <button type="button" className="undo-action" onClick={undoMeal}>
-        Undo meal
-      </button>
+    <div className="diary-saved-undo">
+      <UndoSavedMeal
+        className="text-link text-link-danger"
+        label={label}
+        title={`${label}?`}
+        confirmLabel={label}
+        meal={scopedMeal}
+        entries={receiptEntries}
+        onUndo={undoMeal}
+      />
     </div>
   );
 }
@@ -108,10 +136,13 @@ function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedA
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
       }}
     >
-      <p className="undo-text">{event.label}</p>
-      <button type="button" className="undo-action" onClick={onUndo}>
-        {event.undoLabel}
-      </button>
+      <div className="mike-confirm-copy">
+        <p className="undo-text">{event.label}</p>
+        {event.detail ? <p className="mike-confirm-detail">{event.detail}</p> : null}
+        <button type="button" className="undo-action" onClick={onUndo}>
+          {event.undoLabel}
+        </button>
+      </div>
       <button type="button" className="undo-dismiss" aria-label="Dismiss confirmation" onClick={dismiss}>
         <span aria-hidden="true">✕</span>
       </button>
@@ -119,23 +150,56 @@ function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedA
   );
 }
 
-/** The diary's dominant action: the largest single target on the screen and
- *  the closest one to the thumb. */
+/** The late, inline arm of the SAME save event. Once the brief notice has
+ *  timed out or been dismissed, the exact-row Undo moves into the Diary
+ *  scroller for the selected day and session. It is the only recovery
+ *  affordance on screen at that point, and it is never recreated on a
+ *  reload, an edit or a newer log (all of which clear the transient event). */
+export function LastAdditionRecovery() {
+  const { state, dispatch } = useAppState();
+  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary);
+  if (!event || event.kind !== "regular") return null;
+  // While the brief notice is on screen it owns the affordance.
+  if (state.dismissedConfirmationId !== event.id) return null;
+  const entry = state.diary.find((candidate) =>
+    candidate.date === state.selectedDate && event.ids.includes(candidate.id),
+  );
+  if (!entry) return null;
+  return (
+    <div className="mike-inline-recovery" role="status" aria-live="polite" data-testid="inline-last-addition">
+      <p className="mike-inline-recovery-title">{event.inlineLabel}</p>
+      {event.detail ? <p className="mike-inline-recovery-detail">{event.detail}</p> : null}
+      <button
+        type="button"
+        className="mike-inline-recovery-action"
+        onClick={() => dispatch({ type: "undoLastLog", eventId: event.id })}
+      >
+        {event.undoLabel}
+      </button>
+    </div>
+  );
+}
+
+/** The save feedback still lives in the footer; the Log food action itself
+ *  is inline directly after the date on every text size. */
 export function DiaryActions() {
+  return <UndoRow />;
+}
+
+/** The diary's dominant action, inline in the content after DateNav. The
+ *  `quick-log-open` id stays canonical so every existing flow keeps working. */
+export function DiaryLogButton() {
   const { dispatch } = useAppState();
   const ctx = useMealContext();
   return (
-    <>
-      <UndoRow />
-      <button
-        type="button"
-        className="sticky-action-main"
-        data-testid="quick-log-open"
-        onClick={() => dispatch({ type: "openQuickLog", meal: ctx.meal ?? undefined })}
-      >
-        {ctx.actionLabel}
-      </button>
-    </>
+    <button
+      type="button"
+      className="sticky-action-main diary-log-inline"
+      data-testid="quick-log-open"
+      onClick={() => dispatch({ type: "openQuickLog", meal: ctx.meal ?? undefined })}
+    >
+      {ctx.actionLabel}
+    </button>
   );
 }
 
@@ -144,7 +208,8 @@ export function DiaryActions() {
 export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
-  const { quickLog, selectedDate } = state;
+  const { quickLog } = state;
+  const { date } = quickLog;
   const [busy, setBusy] = useState(false);
   const gate = useRef<CommitGate | null>(null);
   if (gate.current == null) gate.current = new CommitGate();
@@ -168,14 +233,18 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
         diary: state.diary,
         savedPortions: state.savedPortions,
         getFood,
-        excludeDate: selectedDate,
+        excludeDate: date,
         excludeMeal: quickLog.meal,
       }),
-    [quickLog.tab, quickLog.meal, state.diary, state.savedPortions, selectedDate, getFood],
+    [quickLog.tab, quickLog.meal, state.diary, state.savedPortions, date, getFood],
   );
   const action = tabEmpty
     ? { label: "Search foods", opensSearch: true, disabled: false, error: null }
     : quickLogActionLabel(quickLog.selection, resolved, quickLog.meal);
+  const repeatsEntry = !action.opensSearch && !action.error && resolved.items.some((item) => state.diary.some((entry) =>
+    entry.date === date && entry.meal === quickLog.meal &&
+    entry.foodId === item.foodId && entry.grams === item.grams,
+  ));
 
   // A rejected save must not leave the button dead: the reducer turns the
   // failure into a new sticky error toast, and that is the signal to reopen
@@ -193,7 +262,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
       return;
     }
     if (action.disabled || busy) return;
-    if (!confirmed && quickLog.selection.kind === "meal" && selectedDate > quickLog.selection.date) {
+    if (!confirmed && quickLog.selection.kind === "meal" && date > quickLog.selection.date) {
       dispatch({ type: "reviewQuickLogMeal", reviewing: true });
       return;
     }
@@ -202,7 +271,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
     setBusy(true);
     const result = buildLogEntries({
       selection: quickLog.selection,
-      date: selectedDate,
+      date,
       meal: quickLog.meal,
       now: Date.now(),
       makeId: newEntryId,
@@ -227,6 +296,9 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
 
   return (
     <>
+      {repeatsEntry ? (
+        <p className="sticky-action-summary">This meal already has the same food and portion.</p>
+      ) : null}
       {tabEmpty ? (
         <p className="sticky-action-summary">Nothing here yet · search to add a food</p>
       ) : action.error ? (
@@ -238,7 +310,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
           {resolved.summary}
         </p>
       ) : (
-        <p className="sticky-action-summary">Find a food to get started</p>
+        <p className="sticky-action-summary">Tap a food above to select it, or search all foods</p>
       )}
       <button
         type="button"
@@ -248,7 +320,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
         aria-busy={busy ? "true" : undefined}
         onClick={commit}
       >
-        {confirmed ? action.label.replace(/^Log meal /, "Log ") : action.label}
+        {repeatsEntry ? "Add another" : confirmed ? action.label.replace(/^Log meal /, "Log ") : action.label}
       </button>
     </>
   );

@@ -5,8 +5,6 @@ import { mealTitle } from "./firstMealFormat";
 
 export interface FirstMealConfirmProps {
   api: FirstMealApi;
-  /** Leave the walkthrough. */
-  onExit: () => void;
   /** Back to the food list / the review. */
   onBack: () => void;
 }
@@ -15,7 +13,7 @@ export interface FirstMealConfirmProps {
  *
  *  Discarding is always explicit and always confirmed: the draft's foods
  *  are removed only when the person says so. */
-export function FirstMealDiscard({ api, onBack, onExit }: FirstMealConfirmProps) {
+export function FirstMealDiscard({ onBack, onExit }: { onBack: () => void; onExit: () => void }) {
   return (
     <div className="fm-inner" data-testid="fm-discard">
       <div className="fm-top">
@@ -29,7 +27,7 @@ export function FirstMealDiscard({ api, onBack, onExit }: FirstMealConfirmProps)
       <div className="fm-actions">
         <button
           type="button"
-          className="mike-button mike-button-full mike-button-quiet"
+          className="mike-button mike-button-full"
           data-testid="fm-keep-editing"
           onClick={onBack}
         >
@@ -37,12 +35,9 @@ export function FirstMealDiscard({ api, onBack, onExit }: FirstMealConfirmProps)
         </button>
         <button
           type="button"
-          className="mike-button mike-button-full"
+          className="mike-button mike-button-full mike-button-quiet"
           data-testid="fm-discard-confirm"
-          onClick={() => {
-            api.discard();
-            onExit();
-          }}
+          onClick={onExit}
         >
           Discard draft
         </button>
@@ -66,15 +61,17 @@ export function FirstMealChangeMeal({ api, onBack }: FirstMealConfirmProps) {
       </div>
       <h1 className="fm-title">Change this meal</h1>
       <p className="fm-body">This moves all of the foods you chose to a different meal.</p>
-      <div role="group" aria-label="Choose a meal">
+      <div role="radiogroup" aria-label="Choose a meal">
         {MEALS.map((m) => {
           const selected = current === m.id;
           return (
             <button
               key={m.id}
               type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={m.label}
               className={`fm-option${selected ? " fm-option-selected" : ""}`}
-              aria-pressed={selected}
               data-testid={`fm-change-meal-${m.id}`}
               onClick={() => {
                 api.setMeal(m.id as MealSlot);

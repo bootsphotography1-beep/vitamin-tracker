@@ -11,6 +11,26 @@
   flex-direction: column;
 }
 
+.search-filter {
+  position: relative;
+  min-height: 44px;
+}
+
+.search-filter input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.search-filter:has(input:focus-visible) {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
 /* A result row: the food and its source on the left, the energy on the
  * right, with a hairline rule between rows (never above the first row or
  * below the last). */
@@ -37,10 +57,16 @@
 
 .food-search-results .search-result .food-kcal {
   padding-top: 1px;
+  flex: none;
+  text-align: end;
 }
 
 .food-search-results .search-result .food-kcal > span:first-child {
   font-weight: 600;
+}
+
+.food-search-results .search-result .food-kcal-unit {
+  white-space: nowrap;
 }
 
 /* The empty state: what is wrong, what to try next, and the way out. */
@@ -79,3 +105,39 @@
   line-height: 18px;
   color: var(--color-muted);
 }
+
+/* ------------------------------------------------------------------ */
+/* Round 8 · focused results while the software keyboard is up          */
+/* ------------------------------------------------------------------ */
+
+/* `mike-search-focused` is published by SearchScreen only while BOTH the
+ * native keyboard covers the lower band AND the query holds text. The field,
+ * its caret, its clear control, the logging destination and one complete
+ * result stay above the accessory bar; the scan / filter / custom-food
+ * controls return on Done or when the query is cleared. Nothing is unmounted,
+ * so the query, filters, return path and destination are all retained. */
+html.mike-search-focused .search-secondary { display: none; }
+
+/* The no-match status must stay readable above the keyboard; only its
+ * secondary custom-food action waits for dismissal. */
+html.mike-search-focused .food-search-empty .btn { display: none; }
+html.mike-search-focused .food-search-empty {
+  padding: 12px 14px;
+  gap: 4px;
+}
+html.mike-search-focused .food-search-empty .strong { font-size: 22px; }
+
+/* One full result row above the bar: name, source and energy are all legible
+ * and the row keeps a full-width, 44px+ target for a single physical tap. */
+html.mike-search-focused .food-search-results .food-row.search-result:first-child {
+  min-height: 60px;
+  padding: 10px 12px;
+}
+html.mike-search-focused .food-search-results .food-row.search-result:first-child .food-name {
+  overflow-wrap: anywhere;
+}
+
+/* The remaining matches stay in the SAME scroll region — no second scroller,
+ * no clipped answer. A tap on any row keeps the identity it was given at
+ * pointerdown (see the shared row-tap latch in keyboardViewport.ts). */
+html.mike-search-focused .food-search-results { gap: 5px; }

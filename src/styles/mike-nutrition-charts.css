@@ -29,18 +29,18 @@
    ================================================================== */
 
 :root {
-  --mike-reached: #087257;
-  --mike-macro-protein: #16886e;
-  --mike-macro-carbohydrates: #62891e;
-  --mike-macro-totalfat: #ba503e;
+  --mike-reached: #14805a;
+  --mike-macro-protein: #0e7c86;
+  --mike-macro-carbohydrates: #c97a16;
+  --mike-macro-totalfat: #d94632;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --mike-reached: #67e6ad;
-    --mike-macro-protein: #81dabd;
-    --mike-macro-carbohydrates: #dec0f0;
-    --mike-macro-totalfat: #ffab96;
+    --mike-reached: #38d194;
+    --mike-macro-protein: #3cc8d6;
+    --mike-macro-carbohydrates: #f5ae45;
+    --mike-macro-totalfat: #ff6f59;
   }
 }
 
@@ -97,50 +97,18 @@
   color: var(--mike-text);
 }
 
-/* The two pagination dots below the chart. They are real buttons, so the
-   pages work with a keyboard and a screen reader, and each one names the
-   view it opens. */
-.mike-chart-dots {
+/* Both chart views have a visible button and can also be swiped. */
+.mike-chart-views {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 4px;
+  gap: 8px;
   width: 100%;
-  padding: 2px 0;
 }
 
-/* The dot is the board's 10 px mark; the button around it is a 24 px
-   target, so it can be tapped without hunting. */
-.mike-chart-dot {
-  position: relative;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-}
-
-.mike-chart-dot::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--mike-unavailable);
-  transform: translate(-50%, -50%);
-}
-
-.mike-chart-dot.is-active::before {
-  background: var(--mike-text);
-}
-
-.mike-chart-dot:focus-visible {
-  outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
+.mike-chart-choice {
+  min-width: 70px;
+  min-height: 44px;
 }
 
 /* The empty and partial states say so instead of drawing a chart. */
@@ -185,12 +153,11 @@
 
 /* ---------- the ring ---------- */
 
-/* The ring and its outside labels share one coordinate system, so the box
-   keeps the 320 : 250 shape of the board at every width. */
 .mike-ring {
   position: relative;
-  width: 100%;
-  aspect-ratio: 320 / 250;
+  width: min(100%, 180px);
+  aspect-ratio: 1;
+  margin-inline: auto;
 }
 
 .mike-ring-svg {
@@ -221,55 +188,6 @@
 
 .mike-ring-arc.is-total-fat {
   stroke: var(--mike-macro-totalfat);
-}
-
-/* The labels sit OUTSIDE the ring, beside the sector they belong to. */
-.mike-ring-label {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.mike-ring-label[data-anchor="start"] {
-  transform: translate(0, -50%);
-}
-
-.mike-ring-label[data-anchor="middle"] {
-  transform: translate(-50%, -50%);
-}
-
-.mike-ring-label[data-anchor="end"] {
-  transform: translate(-100%, -50%);
-}
-
-.mike-ring-label-name {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--mike-text);
-}
-
-.mike-ring-label-value {
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.mike-ring-label.is-protein .mike-ring-label-value {
-  color: var(--mike-macro-protein);
-}
-
-.mike-ring-label.is-carbohydrates .mike-ring-label-value {
-  color: var(--mike-macro-carbohydrates);
-}
-
-.mike-ring-label.is-total-fat .mike-ring-label-value {
-  color: var(--mike-macro-totalfat);
 }
 
 /* ---------- the bars ---------- */
@@ -359,49 +277,29 @@
 
 /* ---------- the legend and its rows ---------- */
 
-.mike-macro-legend,
-.mike-macro-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.mike-macro-table {
   width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
 }
 
-.mike-macro-legend {
+.mike-macro-table :is(th, td) {
+  padding: 3px 0 3px 5px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.mike-macro-table :is(th, td):first-child {
+  width: 35%;
+  padding-left: 0;
+  text-align: left;
+}
+
+.mike-macro-legend th {
   font-size: 11px;
-  line-height: 16px;
+  line-height: 1.45;
   font-weight: 500;
   color: var(--mike-text-2);
-}
-
-.mike-macro-row {
-  height: 23px;
-}
-
-.mike-macro-legend > :nth-child(1),
-.mike-macro-row > :nth-child(1) {
-  flex: none;
-  width: 106px;
-}
-
-.mike-macro-legend > :nth-child(2),
-.mike-macro-row > :nth-child(2) {
-  flex: none;
-  width: 54px;
-}
-
-.mike-macro-legend > :nth-child(3),
-.mike-macro-row > :nth-child(3) {
-  flex: none;
-  width: 54px;
-  text-align: right;
-}
-
-.mike-macro-legend > :nth-child(4),
-.mike-macro-row > :nth-child(4) {
-  flex: none;
-  width: 76px;
-  text-align: right;
 }
 
 .mike-macro-name {
@@ -548,7 +446,7 @@
 }
 
 .mike-progress-fill.is-below {
-  background: var(--mike-validation);
+  background: var(--mike-teal);
 }
 
 .mike-progress-fill.is-reached {
@@ -568,14 +466,6 @@
   line-height: 18px;
   font-weight: 500;
   color: var(--mike-text-2);
-}
-
-.mike-progress-status.is-below {
-  color: var(--mike-validation);
-}
-
-.mike-progress-status.is-reached {
-  color: var(--mike-reached);
 }
 
 .mike-progress-note {
@@ -609,7 +499,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mike-chart-track,
-  .mike-chart-dot,
+  .mike-chart-choice,
   .mike-bar-fill,
   .mike-progress-fill {
     transition: none !important;

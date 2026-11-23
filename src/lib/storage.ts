@@ -1,6 +1,7 @@
 import type { ExclusionTag } from "../data/foodTypes";
 import type { MealSlot } from "./nutrition";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
+import { sanitizeFoodLogDraft, upsertFoodLogDraft, type FoodLogDraft } from "./foodLogDraft";
 
 export interface DiaryEntry {
   /** Unique entry id (uuid-ish). */
@@ -73,6 +74,16 @@ export interface PersistedState {
    *  completed-save marker and onboarding progress in one durable write.
    *  undefined = never started (old shape preserved). */
   firstMeal?: FirstMealState | null;
+  /** Round 7 · unfinished ORDINARY food-log checkpoint. Optional so every
+   *  earlier bloom:v1 payload loads unchanged. Distinct from `firstMeal`: a
+   *  walkthrough draft and an ordinary unfinished log never clear each other.
+   *  Rides the same single durable write so a failed save keeps the input and
+   *  a successful add clears it in the transaction that records the entry. */
+  foodLogDraft?: FoodLogDraft | null;
+  /** Round 7 · all independently started unfinished logs. Optional so every
+   *  earlier bloom:v1 payload loads unchanged; `foodLogDraft` above is kept as
+   *  a legacy mirror of the oldest entry for older readers. */
+  foodLogDrafts?: FoodLogDraft[];
 }
 
 export const STORAGE_KEY = "bloom:v1";
@@ -132,7 +143,43 @@ function sanitize(s: PersistedState): PersistedState {
   // wholly unusable value reads as "never started", and the diary — the
   // user's real data — is never put at risk by it.
   const firstMeal = sanitizeFirstMeal(s.firstMeal);
-  return { version: 1, diary, customFoods, preferences, demo: Boolean(s.demo), savedPortions, ...(firstMeal ? { firstMeal } : {}) };
+  const foodLogDrafts = readFoodLogDrafts(s);
+  return {
+    version: 1,
+    diary,
+    customFoods,
+    preferences,
+    demo: Boolean(s.demo),
+    savedPortions,
+    ...(firstMeal ? { firstMeal } : {}),
+    ...(foodLogDrafts.length ? { foodLogDrafts, foodLogDraft: foodLogDrafts[0] } : {}),
+  };
+}
+
+/** Every unfinished log on disk, newest list first. The canonical `foodLogDrafts`
+ *  array wins; a legacy single-slot `foodLogDraft` is promoted into it (never
+ *  duplicated against an entry that already carries its id). */
+export function readFoodLogDrafts(raw: PersistedState | null | undefined): FoodLogDraft[] {
+  if (!raw) return [];
+  let drafts: FoodLogDraft[] = [];
+  if (Array.isArray(raw.foodLogDrafts)) {
+    for (const candidate of raw.foodLogDrafts) {
+      const draft = sanitizeFoodLogDraft(candidate);
+      if (draft) drafts.push(draft);
+    }
+  }
+  const legacy = sanitizeFoodLogDraft(raw.foodLogDraft);
+  if (legacy) drafts = upsertFoodLogDraft(drafts, legacy);
+  return drafts;
+}
+
+/** Write drafts as the canonical array, keeping the legacy single slot in sync
+ *  for older readers. An empty list removes both fields entirely. */
+export function withFoodLogDrafts(s: PersistedState, drafts: FoodLogDraft[]): PersistedState {
+  const base: PersistedState = { ...s };
+  delete base.foodLogDraft;
+  delete base.foodLogDrafts;
+  return drafts.length ? { ...base, foodLogDrafts: drafts, foodLogDraft: drafts[0] } : base;
 }
 
 /** Read the persisted payload currently on disk, WITHOUT sanitizing: this

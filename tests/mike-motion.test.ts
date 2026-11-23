@@ -133,6 +133,15 @@ describe("the save signal", () => {
     expect(undone.diary).toHaveLength(0);
   });
 
+  it("an Undo tied to an older save cannot undo a newer one", () => {
+    const initial = initialAppState();
+    const first = reducer(initial, { type: "saveEntry", entry: entry("e-1", { date: initial.selectedDate }) });
+    const second = reducer(first, { type: "saveEntry", entry: entry("e-2", { date: initial.selectedDate }) });
+    expect(reducer(second, { type: "undoLastLog", eventId: first.logReward!.id })).toBe(second);
+    const undone = reducer(second, { type: "undoLastLog", eventId: second.logReward!.id });
+    expect(undone.diary.map((row) => row.id)).toEqual(["e-1"]);
+  });
+
   it("undoing the onboarding batch withdraws the reward", () => {
     const saved = reducer(initialAppState(), {
       type: "firstMealSync",
@@ -238,40 +247,30 @@ describe("the save signal", () => {
 /* ------------------------------------------------------------------ */
 
 describe("the mascot artwork", () => {
-  it("keeps the two legs in separate groups with a hip pivot", () => {
-    const { host, unmount } = renderInto(createElement(MikeMascot));
+  it("renders the bespoke studio Complete-M hero with illuminated legs and micronutrient pips", () => {
+    const { host, unmount } = renderInto(createElement(MikeMascot, { size: 400 }));
     const left = host.querySelector('[data-mike-part="left-leg"]');
     const right = host.querySelector('[data-mike-part="right-leg"]');
     expect(left).not.toBeNull();
     expect(right).not.toBeNull();
-    expect((left as HTMLElement).getAttribute("style")).toContain(`${MIKE_LEFT_HIP.x}px ${MIKE_LEFT_HIP.y}px`);
-    expect((right as HTMLElement).getAttribute("style")).toContain(`${MIKE_RIGHT_HIP.x}px ${MIKE_RIGHT_HIP.y}px`);
-    // Each leg carries its own path and its own shoe.
-    expect(left!.querySelectorAll("path").length).toBeGreaterThanOrEqual(2);
-    expect(right!.querySelectorAll("path").length).toBeGreaterThanOrEqual(2);
-    // The legs are behind the body.
+    expect(host.querySelector(".mike-mascot-studio-img")).not.toBeNull();
+    expect(host.querySelectorAll(".mike-micro-pip")).toHaveLength(3);
+    unmount();
+  });
+
+  it("renders the compact Complete-M vector mark with legs behind the M body", () => {
+    const { host, unmount } = renderInto(createElement(MikeMascot, { size: 52 }));
     const legs = host.querySelector('[data-mike-part="legs"]')!;
     const body = host.querySelector('[data-mike-part="body"]')!;
+    expect(legs).not.toBeNull();
+    expect(body).not.toBeNull();
     expect(legs.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     unmount();
   });
 
-  it("keeps the motion groups and the expression controls", () => {
-    const { host, unmount } = renderInto(createElement(MikeMascot, { blink: 1, mouthOpen: 0, lookX: 4, glasses: false }));
-    for (const part of ["travel", "bob", "bounce", "lean", "legs", "left-arm", "right-arm", "sprout", "eyes", "mouth"]) {
-      expect(host.querySelector(`[data-mike-part="${part}"]`), part).not.toBeNull();
-    }
-    // A closed mouth is a stroke, not a filled shape.
-    const mouth = host.querySelector('[data-mike-part="mouth"] path')!;
-    expect(mouth.getAttribute("fill")).toBe("none");
-    // The glasses can be turned off.
-    expect(host.querySelector('[data-mike-part="glasses"]')).toBeNull();
-    unmount();
-  });
-
-  it("scopes its ids so two instances never collide", () => {
+  it("scopes compact emblem gradient ids so two instances never collide", () => {
     const { host, unmount } = renderInto(
-      createElement("div", null, createElement(MikeMascot, { key: "a" }), createElement(MikeMascot, { key: "b" })),
+      createElement("div", null, createElement(MikeMascot, { key: "a", size: 52 }), createElement(MikeMascot, { key: "b", size: 52 })),
     );
     expect(host.querySelectorAll("svg").length).toBe(2);
     const ids = Array.from(host.querySelectorAll("[id]")).map((el) => el.getAttribute("id"));
@@ -286,10 +285,10 @@ describe("the stage", () => {
     expect(host.querySelector('[data-mike-part="halo"]')).toBeNull();
     expect(host.querySelector('[data-mike-part="figure"]')).not.toBeNull();
     expect(host.querySelectorAll(".mike-fleck")).toHaveLength(0);
-    expect(host.querySelector("svg")!.getAttribute("data-mike-pose")).toBe("rest");
+    expect(host.querySelector(".mike-mascot")!.getAttribute("data-mike-pose")).toBe("rest");
     act(() => root.render(createElement(MikeStage, { size: "success", pose: "celebrate" })));
     expect(host.querySelectorAll(".mike-fleck")).toHaveLength(6);
-    expect(host.querySelector("svg")!.getAttribute("data-mike-pose")).toBe("celebrate");
+    expect(host.querySelector(".mike-mascot")!.getAttribute("data-mike-pose")).toBe("celebrate");
     unmount();
   });
 });

@@ -25,7 +25,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Mike uses the camera only while you are scanning a barcode, to read the code on your device. No photos or camera images leave your device.</string>
+	<string>Mike uses the camera while you scan a barcode or photograph a meal to estimate portions on your device with Apple Vision. No photos or camera images leave your device.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Mike lets you pick a meal photo from your library to estimate portions on your device with Apple Vision. Photos stay on your device.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Mike reads your active energy burned from Apple Health to show on the selected diary day. Mike requests read access only and never writes to Apple Health.</string>
 	<key>NSHealthUpdateUsageDescription</key>

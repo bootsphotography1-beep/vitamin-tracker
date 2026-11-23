@@ -1,0 +1,138 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  clearStoredSession,
+  fetchAuthUser,
+  oauthUrl as buildOAuthUrl,
+  readStoredSession,
+  readSupabaseConfig,
+  signInWithEmail as authSignIn,
+  signOut as authSignOut,
+  signUpWithEmail as authSignUp,
+  type AuthOutcome,
+  type AuthSession,
+} from "../lib/supabaseAuth";
+
+export interface AuthState {
+  status: "guest" | "authenticated";
+  user: { id: string; email: string } | null;
+  /** False in this local build: never fake a cloud sign-in or OAuth success. */
+  configured: boolean;
+  busy: boolean;
+  error: string | null;
+}
+
+interface AuthContextValue extends AuthState {
+  signUpWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
+  signInWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
+  signOut: () => Promise<AuthOutcome>;
+  clearError: () => void;
+  oauthUrl: (provider: "apple" | "google") => string | null;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+/** Session is restored synchronously so the first render already has the
+ *  right status; a malformed or expired payload is discarded by the lib. */
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<AuthSession | null>(() => readStoredSession());
+  const [configured] = useState(() => readSupabaseConfig().configured);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // A restored session is rechecked against the live GoTrue user endpoint,
+  // but ONLY in a configured build — an unconfigured build makes no network
+  // call and simply honours the locally stored session.
+  useEffect(() => {
+    if (!configured || !session) return;
+    let active = true;
+    void fetchAuthUser(session.accessToken).then((result) => {
+      if (!active) return;
+      if (result.ok && result.user?.id) {
+        setSession((current) =>
+          current && current.accessToken === session.accessToken
+            ? { ...current, user: result.user! }
+            : current,
+        );
+      } else if (result.unauthorized) {
+        clearStoredSession();
+        setSession(null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // The token, not the user object, identifies the session being verified.
+  }, [configured, session?.accessToken]);
+
+  const signUpWithEmail = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
+    if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await authSignUp(email, password);
+      if (outcome.ok && outcome.session) setSession(outcome.session);
+      if (!outcome.ok) setError(outcome.message);
+      return outcome;
+    } finally {
+      setBusy(false);
+    }
+  }, [busy]);
+
+  const signInWithEmail = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
+    if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await authSignIn(email, password);
+      if (outcome.ok && outcome.session) setSession(outcome.session);
+      if (!outcome.ok) setError(outcome.message);
+      return outcome;
+    } finally {
+      setBusy(false);
+    }
+  }, [busy]);
+
+  const signOut = useCallback(async (): Promise<AuthOutcome> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await authSignOut();
+      clearStoredSession();
+      setSession(null);
+      if (!outcome.ok) setError(outcome.message);
+      return outcome;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const clearError = useCallback(() => setError(null), []);
+  const oauthUrl = useCallback(
+    (provider: "apple" | "google") => (configured ? buildOAuthUrl(provider) : null),
+    [configured],
+  );
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      status: session ? "authenticated" : "guest",
+      user: session?.user ?? null,
+      configured,
+      busy,
+      error,
+      signUpWithEmail,
+      signInWithEmail,
+      signOut,
+      clearError,
+      oauthUrl,
+    }),
+    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, clearError, oauthUrl],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth outside provider");
+  return ctx;
+}

@@ -18,8 +18,7 @@ export type AppleHealthView =
   | "connected"
   | "no-data"
   | "error"
-  | "unavailable"
-  | "skipped";
+  | "unavailable";
 
 export interface AppleHealthPanelProps {
   /** The local day to read. Defaults to today. */
@@ -44,7 +43,7 @@ const PREFERENCE_ERROR =
 
 /**
  * The Apple Health step (design: Apple Health · optional / connected / no
- * data / access unavailable / skipped).
+ * data / access unavailable).
  *
  * The connection is offered, never assumed: the system prompt is requested
  * on an explicit tap and never on load. HealthKit does not report a read
@@ -79,7 +78,6 @@ export function AppleHealthPanel({
   const generation = useRef(0);
   /** What "Try again" repeats. */
   const lastAction = useRef<"connect" | "stop">("connect");
-
   const read = useCallback(async (day: string) => {
     const current = ++generation.current;
     try {
@@ -163,16 +161,6 @@ export function AppleHealthPanel({
     setView("offer");
   };
 
-  const notNow = () => {
-    // The connection is already off in this state, so nothing is claimed
-    // about it: the person simply continues without it.
-    setAppleHealthEnabled(false);
-    setEnabled(false);
-    setKilocalories(null);
-    onEnabledChange?.(false);
-    setView("skipped");
-  };
-
   const title = view === "offer" ? "Bring in active calories" : "Apple Health";
   const isSettings = variant === "settings";
 
@@ -209,7 +197,7 @@ export function AppleHealthPanel({
           {view === "offer" ? (
             <p className="ns-body">
               If you wear an Apple Watch or another wearable that syncs with Apple Health, Mike can read the
-              active calories it records.
+              active calories it records.{onContinue ? " You can connect later from You." : ""}
             </p>
           ) : null}
 
@@ -225,12 +213,6 @@ export function AppleHealthPanel({
           {view === "unavailable" ? (
             <p className="ns-body">
               Active calorie import is available in the Mike iPhone app on devices that support Apple Health.
-            </p>
-          ) : null}
-
-          {view === "skipped" ? (
-            <p className="ns-body">
-              You can connect later from You. Your suggested intake uses the activity level you chose.
             </p>
           ) : null}
 
@@ -301,7 +283,7 @@ export function AppleHealthPanel({
               </button>
             ) : null}
 
-            {view === "unavailable" || view === "skipped" ? (
+            {view === "unavailable" ? (
               onContinue ? (
                 <button
                   type="button"
@@ -330,7 +312,7 @@ export function AppleHealthPanel({
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet"
                 data-testid="apple-health-not-now"
-                onClick={notNow}
+                onClick={onContinue}
               >
                 Not now
               </button>

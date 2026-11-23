@@ -14,6 +14,7 @@ export function formatAmount(value: number | null, unit: Unit | string): string 
   if (value == null || !Number.isFinite(value)) return EM_DASH;
   const rounded = round(value);
   if (unit === "kcal") return String(Math.round(rounded));
+  if (value > 0 && value < 0.1) return formatGroupedNumber(value);
   if (rounded >= 100) return String(Math.round(rounded));
   return String(Math.round(rounded * 10) / 10);
 }
@@ -30,8 +31,8 @@ export function formatAmountWithUnit(value: number | null, unit: Unit | string):
  *  amount is grouped exactly like the reference it is measured against. */
 export function formatGroupedNumber(value: number | null): string {
   if (value == null || !Number.isFinite(value)) return EM_DASH;
-  const rounded = round(value);
-  return rounded.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  if (value > 0 && value < 0.005) return "<0.01";
+  return round(value).toLocaleString("en-US", { maximumFractionDigits: value > 0 && value < 0.1 ? 2 : 1 });
 }
 
 /** A grouped whole number, e.g. "1,482" — the energy headline. */
@@ -176,14 +177,12 @@ export const MACRO_PARTIAL_MESSAGE = "Some foods are missing macro data.";
 
 /** The percentage a progress row shows.
  *
- *  Below 100 the value is FLOORED, so an amount that has not reached its
- *  reference can never read "100%" — and therefore can never read as
- *  reached. At or above 100 it is rounded, so a reached amount reads
- *  "117%". The bar geometry always uses the exact ratio, never this
- *  number. */
+ *  Round to the nearest percentage point. Cap values below the reference
+ *  at 99% so the displayed value stays consistent with "Below". The bar
+ *  geometry uses the exact ratio. */
 export function renderPercent(percent: number): number {
   if (!Number.isFinite(percent)) return 0;
-  if (percent < 100) return Math.floor(percent);
+  if (percent < 100) return Math.min(99, Math.round(percent));
   return Math.round(percent);
 }
 

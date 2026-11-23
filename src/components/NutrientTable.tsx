@@ -36,16 +36,15 @@ export function NutrientTable({ totals, profile, onOpen }: NutrientTableProps) {
 }
 
 function ProgressRow({ row, onOpen }: { row: NutrientProgressRow; onOpen: (id: NutrientId) => void }) {
-  // The kind of reference is named whenever it is not the general Daily
-  // Value, so an RDA is never mistaken for a label value.
   const kind = row.kind && row.kind !== "DV" ? row.kind : null;
+  const status = row.kind === "DV" && row.percent !== null ? `${row.statusText} DV` : row.statusText;
   return (
     <button
       type="button"
       className={`mike-progress-row is-${row.status}`}
       data-nutrient={row.id}
       data-status={row.status}
-      aria-label={`${row.label}: ${row.amountText}${kind ? ` ${kind}` : ""}. ${row.statusText}. Open details`}
+      aria-label={`${row.label}: ${row.amountText}${kind ? ` ${kind}` : ""}. ${status}. Open details`}
       onClick={() => onOpen(row.id)}
     >
       <span className="mike-progress-head">
@@ -55,13 +54,13 @@ function ProgressRow({ row, onOpen }: { row: NutrientProgressRow; onOpen: (id: N
           {kind ? <span className="mike-progress-kind">{` · ${kind}`}</span> : null}
         </span>
       </span>
-      <span className="mike-progress-track" role="presentation">
+      <span className="mike-progress-track" aria-hidden="true">
         <span
           className={`mike-progress-fill is-${row.status}`}
           style={{ width: `${row.fill * 100}%` }}
         />
       </span>
-      <span className={`mike-progress-status is-${row.status}`}>{row.statusText}</span>
+      <span className="mike-progress-status">{status}</span>
       {row.partial ? <span className="mike-progress-note">Partial food data</span> : null}
     </button>
   );

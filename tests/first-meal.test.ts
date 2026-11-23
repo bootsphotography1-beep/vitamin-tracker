@@ -189,10 +189,10 @@ describe("returning guest bypass", () => {
     expect(shouldShowFirstRun(plan.next.firstMeal!, plan.next.diary)).toBe(false);
   });
 
-  it("resumeView replays the result after a save, and never restores an undone meal", () => {
+  it("resumeView opens Diary after a save or an undo", () => {
     const plan = commitOk(persistedWith(addThreeRows(freshFirstMeal())));
     if (plan.kind !== "write") throw new Error("expected write");
-    expect(resumeView(plan.next.firstMeal, TODAY)).toEqual({ kind: "result" });
+    expect(resumeView(plan.next.firstMeal, TODAY)).toEqual({ kind: "diary" });
     const undo = buildFirstMealUndo(plan.next, NOW + 5);
     if (!undo.ok || undo.plan.kind !== "write") throw new Error("expected write");
     expect(resumeView(undo.plan.next.firstMeal, TODAY)).toEqual({ kind: "diary" });
@@ -511,6 +511,22 @@ describe("result", () => {
     expect(result.kcal).not.toBeNull();
   });
 
+  it("uses the edited grams for a saved entry while retaining its nutrient source", () => {
+    const state = committedState();
+    const receipt = state.firstMeal!.receipt!;
+    const original = receipt.rows.find((row) => row.foodId === OATS)!;
+    const before = computeFirstMealResult(state.diary, receipt);
+    const updated = state.diary.map((entry) => entry.id === original.entryId
+      ? { ...entry, grams: original.grams + 100 }
+      : entry);
+    const after = computeFirstMealResult(updated, receipt);
+    expect(after.rows.find((row) => row.entryId === original.entryId)).toMatchObject({
+      grams: original.grams + 100,
+      basis: { kind: "grams" },
+    });
+    expect(after.kcal).toBeCloseTo(before.kcal! + original.per100g.energy!);
+  });
+
   it("reports unknown when no row reports a nutrient, and still confirms the meal", () => {
     let fm = freshFirstMeal();
     fm = addDraftRow(fm, { rowId: "r1", amount: 100, basis: { kind: "grams" }, food: PRIVATE_SNAP, now: NOW });
@@ -695,10 +711,9 @@ describe("walkthrough lifecycle", () => {
     expect(replayed.onboarding.finished).toBe(false);
     // ...but the previous batch's save marker survives: still undoable.
     expect(replayed.receipt!.entryIds).toEqual(plan.receipt.entryIds);
-    // An active replayed tour wins over the old result on resume.
+    // A replayed tour is restored even with a previous receipt.
     expect(resumeView(replayed, TODAY)).toEqual({ kind: "walkthrough", step: "welcome" });
-    // The old result still resumes when there is no active tour.
-    expect(resumeView(plan.next.firstMeal, TODAY)).toEqual({ kind: "result" });
+    expect(resumeView(plan.next.firstMeal, TODAY)).toEqual({ kind: "diary" });
   });
 
   it("returns to the diary after leaving the result and permits a walkthrough after undo", () => {
@@ -914,5 +929,24 @@ describe("first-meal hook at launch", () => {
       act(() => expect(api.chooseMealScreen().ok).toBe(true));
     });
     expect(loadState().state.firstMeal?.onboarding.step).toBe("choose-meal");
+  });
+
+  it("exposes exact repeats so Review can ask before saving without blocking", () => {
+    const fm = addDraftRow(freshFirstMeal(), {
+      rowId: "r1", amount: 40, basis: { kind: "grams" }, food: snap(OATS), now: NOW,
+    });
+    const diary: DiaryEntry[] = [
+      { id: "saved-1", date: TODAY, foodId: OATS, grams: 40, name: snap(OATS).name, meal: "lunch", addedAt: 1 },
+    ];
+    expect(saveState(persistedWith(fm, diary))).toBeNull();
+    withFirstMeal((api) => {
+      expect(api.duplicates).toEqual([
+        { rowId: "r1", name: snap(OATS).name, grams: 40, source: "diary", entryId: "saved-1" },
+      ]);
+    });
+    // The draft and the diary are untouched by the read-only check.
+    const loaded = loadState().state;
+    expect(loaded.firstMeal!.draft!.rows).toHaveLength(1);
+    expect(loaded.diary).toHaveLength(1);
   });
 });

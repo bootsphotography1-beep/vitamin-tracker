@@ -302,12 +302,12 @@ test("Mike holds the same pose through ordinary navigation", async ({ page }) =>
   const figure = page.getByTestId("ms-header-mascot");
   await expect(figure).toHaveCount(1);
   const legs = figure.locator('[data-mike-part="legs"]');
-  await expect(legs).toHaveCSS("fill", "rgb(210, 189, 207)");
+  await expect(legs).toHaveCSS("fill", "rgb(183, 199, 185)");
   expect(await figure.evaluate((element) => getComputedStyle(element, "::before").content)).toBe("none");
 
   const resting = await figure.boundingBox();
   await page.getByRole("button", { name: "Nutrients", exact: true }).click();
-  await expect(page.locator(".tab-panel")).toHaveCSS("animation-name", "mike-panel-in");
+  await expect(page.getByRole("button", { name: "Nutrients", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".tab-panel")).toHaveCSS("transform", "none");
   await expect(figure).toHaveAttribute("data-ms-hop", "0");
   expect(await figure.boundingBox()).toEqual(resting);
@@ -381,21 +381,18 @@ test("the first meal is saved with one hop and six paper flecks", async ({ page 
   expect(Number(fleckOpacity)).toBe(0);
 });
 
-test("reopening a saved result shows the resting pose and never replays the celebration", async ({ page }) => {
+test("relaunch opens Diary without repeating the celebration", async ({ page }) => {
   await clearStorage(page);
   await logFirstMeal(page);
   await page.getByTestId("fm-save-meal").click();
   await expect(page.getByTestId("fm-result")).toBeVisible();
   await settle(page);
 
-  // A relaunch that merely reopens the saved result: no reward, no replay.
   await page.reload();
-  await expect(page.getByTestId("fm-result")).toBeVisible();
-  await expect(page.getByText("Lunch logged.")).toBeVisible();
-  const reopened = await motionState(page);
-  expect(reopened.bounce!.animationName).toBe("none");
-  expect(reopened.flecks).toBe(0);
-  await page.screenshot({ path: `${VER}/04-reopened-rest.png`, fullPage: true });
+  await expect(page.getByTestId("fm-result")).toHaveCount(0);
+  await expect(page.getByTestId("diary-count")).toHaveText("1 food logged");
+  await expect(page.locator(".mike-fleck")).toHaveCount(0);
+  await page.screenshot({ path: `${VER}/04-reopened-diary.png`, fullPage: true });
 });
 
 test("a durable Quick Log save shows one confirmation near Undo, and Undo takes it back", async ({ page }) => {
@@ -403,17 +400,18 @@ test("a durable Quick Log save shows one confirmation near Undo, and Undo takes 
   await seedOneEntry(page);
   await page.getByTestId("quick-log-open").click();
   await expect(page.getByTestId("quick-log-commit")).toBeVisible();
+  await page.locator(".ql-row-main").first().click();
   await page.getByTestId("quick-log-commit").click();
 
   // The compact confirmation appears near Undo.
   const confirmation = page.getByTestId("undo-confirmation");
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toContainText("Added to");
-  await expect(confirmation.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(confirmation.getByRole("button", { name: "Undo last add" })).toBeVisible();
   await page.screenshot({ path: `${VER}/05-confirmation.png`, fullPage: true });
 
   // Undo removes exactly the rows the save created.
-  await confirmation.getByRole("button", { name: "Undo" }).click();
+  await confirmation.getByRole("button", { name: "Undo last add" }).click();
   await expect(confirmation).toHaveCount(0);
   const diary = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
   expect(diary).toBe(1);
@@ -511,7 +509,7 @@ test("the optional nutrition entry opens inside the walkthrough dialog and retur
 
   // The setup mounts INSIDE the existing walkthrough dialog.
   await expect(page.getByTestId("nutrition-setup")).toBeVisible();
-  await expect(page.getByTestId("fm-overlay")).toHaveAttribute("aria-label", "Nutrition setup");
+  await expect(page.getByRole("dialog", { name: "Log your first meal — Nutrition setup" })).toBeVisible();
   await page.screenshot({ path: `${VER}/09-nutrition-setup.png`, fullPage: true });
 
   // Finishing the setup returns to the welcome.
@@ -565,6 +563,7 @@ test("a second save is a second event: the confirmation replays and the reward i
   await seedOneEntry(page);
   await page.getByTestId("quick-log-open").click();
   await expect(page.getByTestId("quick-log-commit")).toBeVisible();
+  await page.locator(".ql-row-main").first().click();
   await page.getByTestId("quick-log-commit").click();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
   const first = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
@@ -572,6 +571,7 @@ test("a second save is a second event: the confirmation replays and the reward i
 
   // Save again: the confirmation enters again for the new rows.
   await page.getByTestId("quick-log-open").click();
+  await page.locator(".ql-row-main").first().click();
   await page.getByTestId("quick-log-commit").click();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
   const entries = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);

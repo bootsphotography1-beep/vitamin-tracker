@@ -1,6 +1,7 @@
 import { useAppState } from "../state/AppStateContext";
 import { addDays, formatShort, isFuture, relativeLabel } from "../lib/dates";
 import { ThemedIcon } from "./ui/ThemedIcon";
+import { FieldIcon } from "./ui/FieldIcon";
 
 /** Shared prev/next day navigation (design: "Selected diary date"). */
 export function DateNav({ compact = false }: { compact?: boolean }) {
@@ -19,6 +20,7 @@ export function DateNav({ compact = false }: { compact?: boolean }) {
       </button>
       <div className="date-button">
         <p className={`date-title${compact ? " date-title-compact" : ""}`}>
+          <FieldIcon name="calendar" size={17} />
           {relativeLabel(date)} · {formatShort(date)}
         </p>
         {state.demo && <p className="date-sub">Sample diary</p>}

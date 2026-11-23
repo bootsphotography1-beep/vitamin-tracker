@@ -104,6 +104,13 @@
   grid-column: 1 / -1;
 }
 
+.ns-units .chip { min-height: 44px; }
+.ns-estimate-method { color: var(--mike-text-2); font-size: 13px; line-height: 1.5; }
+.ns-estimate-method > button {
+  min-height: 44px;
+  text-align: start;
+}
+
 .ns-label {
   font-size: 12px;
   line-height: 18px;
@@ -238,4 +245,11 @@
     font-size: 28px;
     line-height: 34px;
   }
+}
+
+/* Round 11 (Tester 2 F1): stack paired profile inputs at accessibility text
+   sizes so "Sex for references" ("Leave blank") gets full width without
+   mid-word truncation in light or dark mode. */
+html[data-mike-large-text] .ns-grid {
+  grid-template-columns: minmax(0, 1fr);
 }

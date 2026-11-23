@@ -3,8 +3,15 @@ dist/
 coverage/
 test-results/
 playwright-report/
+docs/verification/playwright-report/
+docs/verification/runs/
 *.log
 .DS_Store
+
+# Local agent skills & hooks (never commit to GitHub)
+.agents/
+.codex/
+skills-lock.json
 
 # Env files and secrets — never commit real values; .env.example (placeholders only) stays committable
 .env

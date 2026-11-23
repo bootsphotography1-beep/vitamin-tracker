@@ -7,6 +7,7 @@ import {
   findSavedPortion,
   formatGrams,
   mealShortcuts,
+  NO_SELECTION,
   rankMealsByMeal,
   rankRecentByMeal,
   recentShortcuts,
@@ -18,6 +19,7 @@ import {
   type SavedShortcut,
 } from "../lib/quickLog";
 import { ThemedIcon } from "./ui/ThemedIcon";
+import { FieldIcon } from "./ui/FieldIcon";
 import { QuickLogActions } from "./StickyActions";
 import type { Food } from "../data/foodTypes";
 
@@ -31,7 +33,7 @@ export function QuickLogScreen() {
 
   return (
     <>
-      <QuickLogHead />
+      <QuickLogHead canSearch={!pendingMeal} />
       <Destination />
       <div className="chip-row ql-tabs" role="tablist" aria-label="Quick log lists">
         <Tab id="recent" label="Recent" current={quickLog.tab} />
@@ -65,7 +67,7 @@ function LaterDayConfirmation({
   getFood: (id: string) => Food | undefined;
 }) {
   const { state, dispatch } = useAppState();
-  const { quickLog, selectedDate } = state;
+  const { quickLog } = state;
   const group = useMemo(
     () =>
       mealShortcuts(state.diary, getFood, { limit: Number.MAX_SAFE_INTEGER }).find(
@@ -74,7 +76,7 @@ function LaterDayConfirmation({
     [state.diary, getFood, source.date, source.meal],
   );
 
-  const destination = `${relativeLabel(selectedDate)}, ${formatShort(selectedDate)}`;
+  const destination = `${relativeLabel(quickLog.date)}, ${formatShort(quickLog.date)}`;
 
   return (
     <section className="fm-card" data-testid="ql-later-day">
@@ -107,17 +109,22 @@ function LaterDayConfirmation({
   );
 }
 
-function QuickLogHead() {
+function QuickLogHead({ canSearch }: { canSearch: boolean }) {
   const { dispatch } = useAppState();
   return (
     <>
       <div className="screen-head">
-        <p className="heading">Quick log</p>
+        <h1 className="heading">Quick log</h1>
         <button type="button" className="text-link" onClick={() => dispatch({ type: "closeQuickLog" })}>
           Close
         </button>
       </div>
-      <p className="screen-sub">Your usual foods. Fewer steps.</p>
+      <p className="screen-sub">Log from recent foods, saved portions, or past meals.</p>
+      {canSearch ? (
+        <button type="button" className="mike-button mike-button-quiet ql-search" onClick={() => dispatch({ type: "openSearch" })}>
+          Search all foods
+        </button>
+      ) : null}
     </>
   );
 }
@@ -126,7 +133,8 @@ function QuickLogHead() {
  *  silently replaced with today) and the meal the food will land in. */
 function Destination() {
   const { state, dispatch } = useAppState();
-  const { selectedDate, quickLog } = state;
+  const { quickLog } = state;
+  const { date } = quickLog;
   return (
     <section className="card ql-destination" aria-label="Where this will be logged">
       <div className="date-row">
@@ -134,13 +142,13 @@ function Destination() {
           type="button"
           className="date-arrow"
           aria-label="Previous day"
-          onClick={() => dispatch({ type: "setDate", date: addDays(selectedDate, -1) })}
+          onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, -1) })}
         >
           <ThemedIcon light="/design-assets/v4/e509f.svg" dark="/design-assets/v4/d7c92.svg" width={20} height={20} style={{ transform: "rotate(180deg)" }} />
         </button>
         <div className="date-button">
           <p className="date-title">
-            {relativeLabel(selectedDate)} · {formatShort(selectedDate)}
+            {relativeLabel(date)} · {formatShort(date)}
           </p>
           <p className="date-sub">Logging to this day</p>
         </div>
@@ -148,8 +156,8 @@ function Destination() {
           type="button"
           className="date-arrow"
           aria-label="Next day"
-          disabled={isFuture(selectedDate)}
-          onClick={() => dispatch({ type: "setDate", date: addDays(selectedDate, 1) })}
+          disabled={isFuture(date)}
+          onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, 1) })}
         >
           <ThemedIcon light="/design-assets/v4/eff3b.svg" dark="/design-assets/v4/1b921.svg" width={20} height={20} />
         </button>
@@ -200,6 +208,14 @@ function kcalLine(food: Food | undefined, grams: number) {
   );
 }
 
+function SelectionMark() {
+  return (
+    <span className="ql-selection-mark" aria-hidden="true">
+      <FieldIcon name="check" size={16} /> Selected
+    </span>
+  );
+}
+
 function RecentList({ getFood }: { getFood: (id: string) => Food | undefined }) {
   const { state } = useAppState();
   // Ranking never hides a row: the shortcuts that belong to the destination
@@ -243,7 +259,7 @@ function RecentRow({ item }: { item: RecentShortcut }) {
         aria-pressed={selected ? "true" : "false"}
         disabled={unavailable}
         onClick={() =>
-          dispatch({ type: "selectQuickLog", selection: { kind: "recent", foodId: item.foodId, grams: item.grams } })
+          dispatch({ type: "selectQuickLog", selection: selected ? NO_SELECTION : { kind: "recent", foodId: item.foodId, grams: item.grams } })
         }
       >
         <span className="food-content">
@@ -254,6 +270,7 @@ function RecentRow({ item }: { item: RecentShortcut }) {
           </span>
         </span>
         {kcalLine(item.food, item.grams)}
+        {selected ? <SelectionMark /> : null}
       </button>
       {selected && (
         <div className="ql-row-actions">
@@ -333,7 +350,7 @@ function SavedRow({ item }: { item: SavedShortcut }) {
         aria-pressed={selected ? "true" : "false"}
         disabled={unavailable}
         onClick={() =>
-          dispatch({ type: "selectQuickLog", selection: { kind: "saved", savedId: item.portion.id } })
+          dispatch({ type: "selectQuickLog", selection: selected ? NO_SELECTION : { kind: "saved", savedId: item.portion.id } })
         }
       >
         <span className="food-content">
@@ -344,6 +361,7 @@ function SavedRow({ item }: { item: SavedShortcut }) {
           </span>
         </span>
         {kcalLine(item.food, item.portion.grams)}
+        {selected ? <SelectionMark /> : null}
       </button>
       {selected && (
         <div className="ql-row-actions">
@@ -382,12 +400,12 @@ function MealList({ getFood }: { getFood: (id: string) => Food | undefined }) {
     () =>
       rankMealsByMeal(
         mealShortcuts(state.diary, getFood, {
-          excludeDate: state.selectedDate,
+          excludeDate: state.quickLog.date,
           excludeMeal: state.quickLog.meal,
         }),
         state.quickLog.meal,
       ),
-    [state.diary, getFood, state.selectedDate, state.quickLog.meal],
+    [state.diary, getFood, state.quickLog.date, state.quickLog.meal],
   );
   if (items.length === 0) {
     return (
@@ -421,7 +439,7 @@ function MealCard({
     state.quickLog.selection.meal === item.meal;
 
   const select = () => {
-    dispatch({ type: "selectQuickLog", selection: { kind: "meal", date: item.date, meal: item.meal } });
+    dispatch({ type: "selectQuickLog", selection: selected ? NO_SELECTION : { kind: "meal", date: item.date, meal: item.meal } });
   };
 
   return (
@@ -442,6 +460,7 @@ function MealCard({
             {item.available ? "" : " · no longer available"}
           </span>
         </span>
+        {selected ? <SelectionMark /> : null}
       </button>
       <div className="ql-meal-items">
         {item.items.map((food) => {

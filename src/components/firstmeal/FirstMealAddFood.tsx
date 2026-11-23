@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { SearchScreen } from "../SearchScreen";
 import { CustomFoodScreen } from "../CustomFoodScreen";
 import { PortionScreen } from "../PortionScreen";
+import { SigninScreen } from "../SigninScreen";
 import { useAppState } from "../../state/AppStateContext";
 import { useFoodResolver } from "../../lib/foods";
 import { formatShort } from "../../lib/dates";
 import type { Food } from "../../data/foodTypes";
 import type { DraftRow, DraftRowSnapshot, ServingBasis } from "../../lib/firstMeal";
-import { draftChip, mealTitle, portionLabel } from "./firstMealFormat";
+import { deferLabel, draftChip, draftFoodEnergy, mealTitle, portionLabel } from "./firstMealFormat";
 import { transitionOnboarding } from "./transitionOnboarding";
 
 export interface FirstMealAddFoodProps {
@@ -41,8 +42,33 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Food | null>(() => initialRow ? foodForDraftRow(initialRow, getFood(initialRow.food.foodId)) : null);
   const [editingRowId, setEditingRowId] = useState<string | null>(initialRow?.rowId ?? null);
+  const [signinOpen, setSigninOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Round 9: removing one unsaved row is confirmed in place. The dialog and
+  // its error are ephemeral component state — only the confirmed action calls
+  // the existing durable api.removeRow, and a failed write leaves both the
+  // row and the dialog intact so the same action can be retried.
+  const [removingRowId, setRemovingRowId] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const removeDialogRef = useRef<HTMLDialogElement>(null);
+  const removeTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const addFoodRef = useRef<HTMLButtonElement>(null);
+  const focusAfterRemoveRef = useRef<"trigger" | "add-food" | null>(null);
+  const removeTitleId = useId();
+  const removeDescId = useId();
   const draft = api.draft;
+  const panel = useRef<HTMLDivElement>(null);
+  const screen = signinOpen ? "signin" : mode === "search" && state.customOpen ? "custom" : mode;
+  const previousScreen = useRef(screen);
+
+  useLayoutEffect(() => {
+    if (previousScreen.current === screen) return;
+    previousScreen.current = screen;
+    const overlay = panel.current?.closest(".fm-overlay");
+    if (overlay) overlay.scrollTop = 0;
+    panel.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+  }, [screen]);
+
   const openMode = (next: Mode, prepare?: () => void) => {
     const direction = next === "list" ? "back" : "forward";
     transitionOnboarding(direction, () => {
@@ -52,6 +78,49 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
     }, "food");
   };
 
+  // Open the native modal; Keep food is first in focus order (autoFocus).
+  useEffect(() => {
+    const dialog = removeDialogRef.current;
+    if (dialog && removingRowId && !dialog.open) dialog.showModal();
+  }, [removingRowId]);
+
+  // Focus returns to the tapped Remove row after Keep food / Escape, and to
+  // the Add food action after a successful removal (which unmounts the row's
+  // trigger button).
+  useEffect(() => {
+    if (removingRowId !== null) return;
+    const target = focusAfterRemoveRef.current;
+    focusAfterRemoveRef.current = null;
+    if (!target) return;
+    const el = target === "add-food" ? addFoodRef.current : removeTriggerRef.current;
+    el?.focus({ preventScroll: true });
+  }, [removingRowId]);
+
+  const openRemove = (rowId: string, trigger: HTMLButtonElement) => {
+    removeTriggerRef.current = trigger;
+    focusAfterRemoveRef.current = "trigger";
+    setRemoveError(null);
+    setRemovingRowId(rowId);
+  };
+
+  const keepFood = () => {
+    setRemovingRowId(null);
+    setRemoveError(null);
+  };
+
+  const confirmRemove = () => {
+    if (!removingRowId) return;
+    const outcome = api.removeRow(removingRowId);
+    if (!outcome.ok) {
+      // Row and dialog stay put; the SAME Remove food action can retry.
+      setRemoveError("Couldn't remove the food. Try again.");
+      return;
+    }
+    focusAfterRemoveRef.current = "add-food";
+    setRemoveError(null);
+    setRemovingRowId(null);
+  };
+
   if (!draft) {
     return null;
   }
@@ -59,13 +128,36 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const meal = draft.meal;
   const chip = draftChip(meal, formatShort(draft.date));
 
+  if (signinOpen) {
+    return (
+      <div ref={panel} className="fm-inner">
+        <span className="fm-chip">{chip}</span>
+        <SigninScreen
+          onBack={() => setSigninOpen(false)}
+          onContinueAsGuest={() => setSigninOpen(false)}
+        />
+      </div>
+    );
+  }
+
   if (mode === "search" && state.customOpen) {
-    return <div className="fm-inner"><span className="fm-chip">{chip}</span><CustomFoodScreen fromFirstMeal /></div>;
+    return (
+      <div ref={panel} className="fm-inner">
+        <span className="fm-chip">{chip}</span>
+        <CustomFoodScreen
+          fromFirstMeal
+          onSignIn={() => {
+            dispatch({ type: "closeCustom" });
+            setSigninOpen(true);
+          }}
+        />
+      </div>
+    );
   }
 
   if (mode === "search") {
     return (
-      <div className="fm-inner fm-food-view" data-testid="fm-search" data-enter={!!direction} data-direction={direction}>
+      <div ref={panel} className="fm-inner fm-food-view fm-search-view" data-testid="fm-search" data-enter={!!direction} data-direction={direction}>
         <div className="fm-top">
           <button type="button" className="fm-back" onClick={() => openMode("list")}>
             Back
@@ -73,17 +165,36 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           <p className="fm-wordmark">mike</p>
         </div>
         <span className="fm-chip">{chip}</span>
-        <h1 className="fm-title">What was in your {mealTitle(meal).toLowerCase()}?</h1>
+        <h1 className="fm-title" tabIndex={-1}>{`What was in your ${mealTitle(meal).toLowerCase()}?`}</h1>
         <SearchScreen
           draft={{
             query,
+            meal,
             onQueryChange: setQuery,
             onSelect: (food) => openMode("portion", () => {
               setSelected(food);
               setEditingRowId(null);
             }),
+            onQuickAdd: (food, grams) => {
+              const outcome = api.addRow({
+                amount: grams,
+                basis: { kind: "grams" },
+                food: {
+                  foodId: food.id,
+                  name: food.name,
+                  qualifier: food.qualifier,
+                  per100g: { ...food.per100g },
+                },
+              });
+              setError(outcome.error);
+              if (outcome.ok) {
+                openMode("list", () => {
+                  setSelected(null);
+                  setEditingRowId(null);
+                });
+              }
+            },
             onCreateCustom: () => {
-              setQuery("");
               dispatch({ type: "openCustom" });
             },
           }}
@@ -95,7 +206,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   if (mode === "portion" && selected) {
     const editingRow = draft.rows.find((row) => row.rowId === editingRowId);
     return (
-      <div className="fm-inner fm-food-view" data-testid="fm-portion" data-enter={!!direction} data-direction={direction}>
+      <div ref={panel} className="fm-inner fm-food-view" data-testid="fm-portion" data-enter={!!direction} data-direction={direction}>
         <div className="fm-top">
           <button type="button" className="fm-back" onClick={() => openMode("list")}>
             Back
@@ -118,10 +229,6 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                 setEditingRowId(null);
               });
             },
-            onCancel: () => openMode("list", () => {
-              setSelected(null);
-              setEditingRowId(null);
-            }),
           }}
         />
       </div>
@@ -129,17 +236,32 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   }
 
   const rows = draft.rows;
+  const removingRow = rows.find((row) => row.rowId === removingRowId) ?? null;
 
   return (
-    <div className="fm-inner fm-food-view" data-testid="fm-add-food" data-enter={!!direction} data-direction={direction}>
+    <>
+    <div ref={panel} className="fm-inner fm-food-view" data-testid="fm-add-food" data-enter={!!direction} data-direction={direction}>
       <div className="fm-top">
-        <button type="button" className="fm-back" onClick={onExit}>
-          Back
+        {/*
+         * This is the first step INSIDE a draft: there is no earlier in-draft
+         * page to go back to. The header exit defers the draft and returns to
+         * wherever the tour was opened from. Its visible text IS its whole
+         * accessible name (no aria-label), it is not styled as a Back action,
+         * and it is the only exit here — Discard is a separate, explicit
+         * destructive choice below.
+         */}
+        <button
+          type="button"
+          className="fm-back fm-defer-exit"
+          data-testid="fm-close"
+          onClick={onExit}
+        >
+          {deferLabel(!!draft)}
         </button>
         <p className="fm-wordmark">mike</p>
       </div>
       <span className="fm-chip">{chip}</span>
-      <h1 className="fm-title">
+      <h1 className="fm-title" tabIndex={-1}>
         {rows.length === 0 ? `What's in your ${mealTitle(meal).toLowerCase()}?` : `Your ${mealTitle(meal).toLowerCase()}`}
       </h1>
 
@@ -152,11 +274,14 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
               <div className="fm-row" data-testid="fm-draft-row">
                 <span className="fm-row-text">
                   <span className="fm-row-title">{row.food.name}</span>
-                  <span className="fm-row-sub">{portionLabel(row.amount, row.basis)}</span>
+                  <span className="fm-row-sub">
+                    <span>{portionLabel(row.amount, row.basis)}</span> · {draftFoodEnergy(row)}
+                  </span>
                 </span>
                 <button
                   type="button"
                   className="mike-row-action"
+                  aria-label={`Edit ${row.food.name}`}
                   onClick={() => openMode("portion", () => {
                     setSelected(foodForDraftRow(row, getFood(row.food.foodId)));
                     setEditingRowId(row.rowId);
@@ -168,7 +293,8 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                   type="button"
                   className="mike-row-action"
                   aria-label={`Remove ${row.food.name}`}
-                  onClick={() => api.removeRow(row.rowId)}
+                  data-testid="fm-remove-row"
+                  onClick={(event) => openRemove(row.rowId, event.currentTarget)}
                 >
                   Remove
                 </button>
@@ -181,8 +307,9 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
 
       <div className="fm-actions">
         <button
+          ref={addFoodRef}
           type="button"
-          className="mike-button mike-button-full mike-button-quiet"
+          className={`mike-button mike-button-full${rows.length > 0 ? " mike-button-quiet" : ""}`}
           data-testid="fm-add-another-food"
           onClick={() => openMode("search")}
         >
@@ -208,24 +335,61 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         >
           Change meal
         </button>
-        <button
-          type="button"
-          className="fm-resume-action"
-          data-testid="fm-defer"
-          onClick={() => {
-            api.defer();
-            onExit();
-          }}
-        >
-          Do this later
-        </button>
-        <button type="button" className="fm-resume-action" data-testid="fm-discard" onClick={onDiscard}>
+        <button type="button" className="fm-resume-action fm-resume-action-danger" data-testid="fm-discard" onClick={onDiscard}>
           Discard draft
         </button>
       </div>
 
       <p className="mike-note">Nothing is logged until you save the meal.</p>
     </div>
+
+    {removingRow ? (
+      <dialog
+        ref={removeDialogRef}
+        className="mike-confirm-dialog mike-remove-food-dialog"
+        role="alertdialog"
+        aria-labelledby={removeTitleId}
+        aria-describedby={removeDescId}
+        data-testid="fm-remove-dialog"
+        onCancel={(event) => {
+          // Escape is the safe path: keep the draft as it was.
+          event.preventDefault();
+          keepFood();
+        }}
+      >
+        <h2 id={removeTitleId}>Remove this food?</h2>
+        <div id={removeDescId}>
+          <p className="fm-remove-detail" data-testid="fm-remove-detail">
+            {`${removingRow.food.name} · ${portionLabel(removingRow.amount, removingRow.basis)} · ${mealTitle(meal)}`}
+          </p>
+          <p className="fm-remove-scope">This removes one food from your unsaved meal.</p>
+        </div>
+        {removeError ? (
+          <p className="fm-remove-error" role="alert" data-testid="fm-remove-error">{removeError}</p>
+        ) : null}
+        <form
+          method="dialog"
+          className="mike-confirm-dialog-actions"
+          onSubmit={(event) => {
+            event.preventDefault();
+            keepFood();
+          }}
+        >
+          <button type="submit" className="mike-button" autoFocus data-testid="fm-remove-keep">
+            Keep food
+          </button>
+          <button
+            type="button"
+            className="mike-button mike-button-quiet mike-button-danger"
+            data-testid="fm-remove-confirm"
+            onClick={confirmRemove}
+          >
+            Remove food
+          </button>
+        </form>
+      </dialog>
+    ) : null}
+    </>
   );
 }
 

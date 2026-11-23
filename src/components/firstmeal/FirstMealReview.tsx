@@ -1,7 +1,13 @@
 import { useState } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
-import { draftChip, mealTitle, portionLabel } from "./firstMealFormat";
+import { computeDraftNutrientTotals } from "../../lib/firstMeal";
+import { formatNumber } from "../../lib/format";
+import type { NutrientId } from "../../data/nutrients";
+import { draftChip, draftFoodEnergy, gramsLabel, mealTitle, portionLabel, reviewNutrientLabel } from "./firstMealFormat";
+
+/** The five headline nutrients, in the review's fixed order. */
+const REVIEW_NUTRIENTS: NutrientId[] = ["energy", "protein", "carbohydrates", "totalFat", "fiber"];
 
 export interface FirstMealReviewProps {
   api: FirstMealApi;
@@ -13,16 +19,26 @@ export interface FirstMealReviewProps {
   onStale: () => void;
   /** Back to the food list. */
   onEdit: (rowId?: string) => void;
+  /** Open the explicit discard confirmation (also lives here, not only in
+   *  the food list). */
+  onDiscard: () => void;
+  /** "Save for later" when there is a draft to keep, else "Do this later". */
+  exitLabel: string;
 }
 
 /** The review (design: Review your lunch).
  *
  *  "Save only from Review." The meal is not written anywhere until the
  *  save succeeds; a failed write keeps every food and offers a retry. */
-export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit }: FirstMealReviewProps) {
+export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel }: FirstMealReviewProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // An exact repeat is a CONFIRMATION, never a block: the person either
+  // acknowledges it ("Save anyway") or goes back to add a different portion.
+  const [acknowledged, setAcknowledged] = useState(false);
   const draft = api.draft;
+  const duplicates = api.duplicates;
+  const needsConfirmation = duplicates.length > 0 && !acknowledged;
 
   if (!draft) {
     return null;
@@ -31,6 +47,22 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit }: 
   const meal = draft.meal;
   const rows = draft.rows;
   const chip = draftChip(meal, formatShort(draft.date));
+  // Same aggregation, coverage and formatting as the saved result — but
+  // computed from the in-progress draft before anything is written.
+  const totals = computeDraftNutrientTotals(draft);
+
+  // One unified notice, deduped by food + weight + where it was found, so the
+  // same repeat is never reported twice just because it appears in two rows.
+  const duplicateCopy = Array.from(
+    new Map(
+      duplicates.map((d) => [
+        `${d.name}|${d.grams}|${d.source}`,
+        d.source === "diary"
+          ? `${d.name} · ${gramsLabel(d.grams)} is already in ${mealTitle(meal).toLowerCase()} on ${formatShort(draft.date)}.`
+          : `${d.name} · ${gramsLabel(d.grams)} appears twice in this meal.`,
+      ]),
+    ).values(),
+  );
 
   const save = () => {
     if (busy) return;
@@ -49,6 +81,11 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit }: 
     setError(outcome.error ?? "Your meal couldn't be saved. Your foods are still here.");
   };
 
+  const saveAnyway = () => {
+    setAcknowledged(true);
+    save();
+  };
+
   return (
     <div className="fm-inner" data-testid="fm-review">
       <div className="fm-top">
@@ -58,7 +95,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit }: 
         <p className="fm-wordmark">mike</p>
       </div>
       <span className="fm-chip">{chip}</span>
-      <h1 className="fm-title">Review your {mealTitle(meal).toLowerCase()}</h1>
+      <h1 className="fm-title">{`Review your ${mealTitle(meal).toLowerCase()}`}</h1>
       <p className="fm-body">
         {rows.length} food{rows.length === 1 ? "" : "s"} · {formatShort(draft.date)}
       </p>
@@ -78,7 +115,9 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit }: 
               <div className="fm-row">
                 <span className="fm-row-text">
                   <span className="fm-row-title">{row.food.name}</span>
-                  <span className="fm-row-sub">{portionLabel(row.amount, row.basis)}</span>
+                  <span className="fm-row-sub">
+                    <span>{portionLabel(row.amount, row.basis)}</span> · {draftFoodEnergy(row)}
+                  </span>
                 </span>
                 <button type="button" className="mike-row-action" aria-label={`Edit ${row.food.name}`} onClick={() => onEdit(row.rowId)}>
                   Edit
@@ -89,6 +128,28 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit }: 
           ))}
         </div>
       )}
+
+      {totals.anyNutrientKnown ? (
+        <div className="fm-card" data-testid="fm-review-totals">
+          <p className="strong">Nutrients so far</p>
+          <div className="mike-macros">
+            {REVIEW_NUTRIENTS.map((id) => {
+              const total = totals.totals[id];
+              return (
+                <div className="mike-macro" key={id}>
+                  <p className="mike-macro-value">
+                    {total.sum == null ? "—" : `${formatNumber(total.sum, total.unit)} ${total.unit}`}
+                  </p>
+                  <p className="mike-macro-label">{reviewNutrientLabel(id, total.label)}</p>
+                </div>
+              );
+            })}
+          </div>
+          {REVIEW_NUTRIENTS.some((id) => totals.totals[id].coverage === "partial") ? (
+            <p className="mike-note">Some foods do not report every nutrient.</p>
+          ) : null}
+        </div>
+      ) : null}
 
       {error ? (
         <p className="fm-error" role="alert" data-testid="fm-save-error">
@@ -106,17 +167,49 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit }: 
         </div>
       ) : null}
 
+      {needsConfirmation ? (
+        <div className="fm-card fm-card-soft" data-testid="fm-duplicate-warning" role="group" aria-label="Possible duplicate food">
+          <p className="strong" aria-live="polite">Did you already log this exact portion?</p>
+          {duplicateCopy.map((copy) => (
+            <p className="card-body" key={copy}>{copy}</p>
+          ))}
+          <p className="mike-note">A repeat is often deliberate — you decide.</p>
+          <div className="fm-actions">
+            <button
+              type="button"
+              className="mike-button mike-button-full"
+              data-testid="fm-edit-duplicate-draft"
+              onClick={() => onEdit()}
+            >
+              Edit draft
+            </button>
+            <button
+              type="button"
+              className="mike-button mike-button-full mike-button-quiet"
+              data-testid="fm-save-anyway"
+              disabled={busy}
+              aria-busy={busy ? "true" : undefined}
+              onClick={saveAnyway}
+            >
+              {busy ? "Saving…" : "Save anyway"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="fm-actions">
-        <button
-          type="button"
-          className="mike-button mike-button-full"
-          data-testid="fm-save-meal"
-          disabled={rows.length === 0 || busy}
-          aria-busy={busy ? "true" : undefined}
-          onClick={save}
-        >
-          {busy ? "Saving…" : "Save meal"}
-        </button>
+        {needsConfirmation ? null : (
+          <button
+            type="button"
+            className="mike-button mike-button-full"
+            data-testid="fm-save-meal"
+            disabled={rows.length === 0 || busy}
+            aria-busy={busy ? "true" : undefined}
+            onClick={save}
+          >
+            {busy ? "Saving…" : "Save meal"}
+          </button>
+        )}
         {error ? (
           <button
             type="button"
@@ -140,13 +233,12 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit }: 
           type="button"
           className="fm-resume-action"
           data-testid="fm-review-defer"
-          onClick={() => {
-            // Deferring keeps the draft resumable from the diary.
-            api.defer();
-            onExit();
-          }}
+          onClick={onExit}
         >
-          Do this later
+          {exitLabel}
+        </button>
+        <button type="button" className="fm-resume-action fm-resume-action-danger" data-testid="fm-review-discard" onClick={onDiscard}>
+          Discard draft
         </button>
       </div>
     </div>

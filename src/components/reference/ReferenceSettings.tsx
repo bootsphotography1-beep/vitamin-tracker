@@ -187,7 +187,7 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
           <option value="">General FDA Daily Values</option>
           {SEX_OPTIONS.map((o) => (
             <option key={o.id} value={o.id}>
-              {o.label}
+              {`DRI · Adult ${o.label.toLowerCase()}`}
             </option>
           ))}
         </select>
@@ -200,7 +200,8 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
       ) : null}
 
       <p className="mike-note">
-        Mike uses published adult reference values when you select both fields. You can switch back to FDA Daily Values at any time. <a href={DRI_SOURCE.url}>Reference sources</a>
+        Mike uses published adult reference values when you select both fields. You can switch back to FDA Daily Values at any time.{" "}
+        <a href={DRI_SOURCE.url} className="mike-inline-link">Reference sources</a>
       </p>
 
       {error ? (

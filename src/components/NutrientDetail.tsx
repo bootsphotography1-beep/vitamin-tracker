@@ -16,10 +16,11 @@ interface NutrientDetailProps {
   getFood: (id: string) => Food | undefined;
   profile: NutritionProfile;
   onBack: () => void;
+  onSelectEntry?: (entry: DiaryEntry) => void;
 }
 
 /** One detail template, backed by the registry and the selected day's entries. */
-export function NutrientDetail({ date, total, entries, getFood, profile, onBack }: NutrientDetailProps) {
+export function NutrientDetail({ date, total, entries, getFood, profile, onBack, onSelectEntry }: NutrientDetailProps) {
   const { id, label, unit } = total;
   const definition = NUTRIENT_MAP[id];
   const education = MICRONUTRIENT_EDUCATION[id];
@@ -87,8 +88,27 @@ export function NutrientDetail({ date, total, entries, getFood, profile, onBack 
           <ul className="nutrient-detail-foods">
             {reported.map(({ entry, value }) => (
               <li key={entry.id}>
-                <span>{entry.name}<small>{formatAmountWithUnit(entry.grams, "g")}</small></span>
-                <span>{formatAmountWithUnit(value, unit)}</span>
+                {onSelectEntry ? (
+                  <button
+                    type="button"
+                    className="nutrient-detail-food-btn"
+                    onClick={() => onSelectEntry(entry)}
+                  >
+                    <span className="nutrient-detail-food-name">
+                      {entry.name}
+                      <small>{formatAmountWithUnit(entry.grams, "g")}</small>
+                    </span>
+                    <span className="nutrient-detail-food-val">
+                      {formatAmountWithUnit(value, unit)}
+                      <span className="nutrient-detail-chevron" aria-hidden="true">›</span>
+                    </span>
+                  </button>
+                ) : (
+                  <>
+                    <span>{entry.name}<small>{formatAmountWithUnit(entry.grams, "g")}</small></span>
+                    <span>{formatAmountWithUnit(value, unit)}</span>
+                  </>
+                )}
               </li>
             ))}
           </ul>

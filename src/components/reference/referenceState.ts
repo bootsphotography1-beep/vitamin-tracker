@@ -135,11 +135,15 @@ export function resolveReference(id: NutrientId, profile: NutritionProfile): Res
       caveat: info.driCaveat,
     };
   }
+  /* The general label table has no Daily Value for this nutrient. Say that
+   * directly: `info.note` can be a DRI-profile message ("set your adult age
+   * band…"), which describes a different table and must not leak into the
+   * FDA view. A genuine DRI path is resolved above and is untouched. */
   return {
     value: null,
     unit: def.unit,
     kind: null,
-    note: info.note ?? "No published value for this table.",
+    note: "FDA has no Daily Value for this nutrient.",
     caveat: info.driCaveat,
   };
 }

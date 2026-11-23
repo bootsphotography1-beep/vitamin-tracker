@@ -156,11 +156,11 @@ describe("the micronutrient progress", () => {
     expect(over.statusText).toBe("Reached · 100%");
   });
 
-  it("floors a percentage under 100 and rounds one at or above it", () => {
+  it("rounds to the nearest percentage point without showing 100 below the reference", () => {
     expect(renderPercent(99.9)).toBe(99);
     expect(renderPercent(99.999)).toBe(99);
     expect(renderPercent(68)).toBe(68);
-    expect(renderPercent(68.9)).toBe(68);
+    expect(renderPercent(68.9)).toBe(69);
     expect(renderPercent(116.67)).toBe(117);
     expect(renderPercent(100)).toBe(100);
   });
@@ -170,6 +170,13 @@ describe("the micronutrient progress", () => {
     expect(row.amountText).toBe("0 of 15 mcg");
     expect(row.statusText).toBe("Below · 0%");
     expect(row.fill).toBe(0);
+  });
+
+  it("distinguishes trace quantities and percentages from a measured zero", () => {
+    const row = buildProgressRow("thiamin", total("thiamin", 0.04), {});
+    expect(row.amountText).toBe("0.04 of 1.2 mg");
+    expect(row.statusText).toBe("Below · 3%");
+    expect(buildProgressRow("thiamin", total("thiamin", 0.01), {}).statusText).toBe("Below · <1%");
   });
 
   it("says No food data when no food reported an amount", () => {
@@ -195,9 +202,25 @@ describe("the micronutrient progress", () => {
 
   it("has its own state when the table publishes no value", () => {
     const row = buildProgressRow("fluoride", total("fluoride", 1200), {});
+    expect(row.amountText).toBe("1200 mcg");
     expect(row.status).toBe("no-reference");
     expect(row.statusText).toBe("No published reference");
     expect(row.percent).toBeNull();
+  });
+
+  it("shows the amount with its unit when the table publishes no value", () => {
+    const row = buildProgressRow("fluoride", total("fluoride", 2.6), {});
+    expect(row.amountText).toBe("2.6 mcg");
+    expect(row.status).toBe("no-reference");
+    expect(row.statusText).toBe("No published reference");
+    expect(row.percent).toBeNull();
+  });
+
+  it("keeps the no-data state when neither an amount nor a reference exists", () => {
+    const row = buildProgressRow("fluoride", total("fluoride", null), {});
+    expect(row.amountText).toBe(EM_DASH);
+    expect(row.status).toBe("no-data");
+    expect(row.statusText).toBe("No food data");
   });
 
   it("treats sodium as a limit, not a goal", () => {
@@ -245,6 +268,35 @@ describe("the reference mode", () => {
   it("uses the published table when the mode says nothing", () => {
     expect(usesDriTable(MALE_TABLE)).toBe(true);
     expect(activeTableLabel(MALE_TABLE)).toBe("Ages 31–50 years · Male table");
+  });
+
+  it("says the FDA has no Daily Value when the general table has none", () => {
+    const fluoride = resolveReference("fluoride", {});
+    expect(fluoride.value).toBeNull();
+    expect(fluoride.kind).toBeNull();
+    expect(fluoride.note).toBe("FDA has no Daily Value for this nutrient.");
+    // A missing DRI profile is a different table's message; it must not leak.
+    expect(fluoride.note).not.toContain("age band");
+  });
+
+  it("keeps the sodium Daily Value as a limit", () => {
+    const sodium = resolveReference("sodium", {});
+    expect(sodium.value).toBe(2300);
+    expect(sodium.unit).toBe("mg");
+    expect(sodium.kind).toBe("DV");
+    const row = buildProgressRow("sodium", total("sodium", 2400), {});
+    expect(row.status).toBe("sodium-above");
+    expect(row.statusText).toBe("Above benchmark");
+  });
+
+  it("keeps a genuine DRI reference and its honest absent reason", () => {
+    const vitaminA = resolveReference("vitaminA", MALE_TABLE);
+    expect(vitaminA.value).toBe(900);
+    expect(vitaminA.unit).toBe("mcg RAE");
+    expect(vitaminA.kind).toBe("RDA");
+    const energy = resolveReference("energy", MALE_TABLE);
+    expect(energy.value).toBeNull();
+    expect(energy.note).toBe("Energy needs are individualized; no general reference value is applied.");
   });
 });
 
@@ -313,14 +365,14 @@ describe("the chart surface", () => {
     chart.unmount();
   });
 
-  it("keeps the ring's centre empty and puts the labels outside it", () => {
-    const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
+  it("keeps small slice labels in readable table rows", () => {
+    const totals = totalsFor({ energy: 105, protein: 1.29, carbohydrates: 26.95, totalFat: 0.39 });
     const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
-    expect(chart.container.querySelector(".mike-pie-center")).toBeNull();
-    const labels = chart.container.querySelectorAll(".mike-ring-label");
-    expect(labels).toHaveLength(3);
-    const texts = Array.from(labels).map((label) => label.textContent);
-    expect(texts).toEqual(["Protein23%", "Carbs49%", "Fat28%"]);
+    const image = chart.container.querySelector(".mike-ring-svg");
+    expect(image?.getAttribute("aria-label")).toBe("Share of macro calories: Protein 4%, Carbs 93%, Fat 3%");
+    expect(image?.querySelector("text")).toBeNull();
+    const rows = chart.container.querySelectorAll(".mike-macro-row");
+    expect(Array.from(rows).map((row) => row.querySelector(".mike-macro-share")?.textContent)).toEqual(["4%", "93%", "3%"]);
     chart.unmount();
   });
 

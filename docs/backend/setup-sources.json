@@ -1,0 +1,529 @@
+[
+  {
+    "id": "SET1",
+    "url": "https://supabase.com/docs/guides/api/api-keys",
+    "title": "API keys",
+    "publisher": "Supabase",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Describes four key types (publishable, secret, legacy anon, legacy service_role), which Postgres role each maps to, where each may be placed, and the migration path from legacy JWT keys to the new short keys.",
+    "claims_supported": [
+      "publishable key is safe to expose to browser, mobile, CLI and source code",
+      "secret key bypasses Row Level Security and must stay in developer-controlled components",
+      "the anon and service_role keys are deprecated by the end of 2026 in favour of sb_publishable and sb_secret keys",
+      "legacy and new key systems work at the same time until the legacy keys are disabled separately in the dashboard",
+      "publishable key maps to the anon role when signed out and the authenticated role when signed in",
+      "secret key maps to the service_role role, which has BYPASSRLS and skips every RLS policy",
+      "a secret key is rejected when used from a browser because the platform matches the User-Agent header",
+      "a secret key must not appear in a web page, source code, a bundled package, a URL, a query parameter or a chat message",
+      "running supabase start prints a publishable key and a secret key for the local project, and supabase status prints them again",
+      "Edge Functions should use the @supabase/server SDK rather than reading the key from the environment",
+      "SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY still exist in the Edge Function runtime but carry the legacy keys",
+      "publishable and secret keys are not JWTs and are sent on the apikey header"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET2",
+    "url": "https://supabase.com/docs/guides/local-development/cli/getting-started",
+    "title": "Supabase CLI",
+    "publisher": "Supabase",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Documents the local-development workflow: a container runtime is required, supabase init creates the local scaffold, supabase start launches the stack, and the CLI prints the local URLs and keys.",
+    "claims_supported": [
+      "supabase init creates a supabase directory with config.toml and only local files; it does not sign in or connect to a hosted project",
+      "supabase start launches the local Postgres, Auth and Storage services and prints local credentials",
+      "the local stack runs in containers, so a container runtime must be installed first",
+      "the documentation lists Docker Desktop, OrbStack, Rancher Desktop, Podman and colima as compatible runtimes and recommends OrbStack on macOS",
+      "an experimental native runtime runs each service as a local process on Linux and macOS on Apple silicon",
+      "default local ports are 54321 for the API gateway, 54322 for Postgres, 54323 for Studio and 54324 for the local mail catcher",
+      "the local Postgres connection string is postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+      "local keys are printed under Authentication Keys in the supabase start output",
+      "supabase stop does not reset the local database, while supabase stop --no-backup deletes local schema and data changes",
+      "supabase db dump --data-only can regenerate a seed file, and supabase db diff can save local schema changes as a migration"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET3",
+    "url": "https://supabase.com/docs/reference/cli",
+    "title": "Supabase CLI reference",
+    "publisher": "Supabase",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Command reference for the Supabase CLI, including project creation, linking, migrations, database reset, tests, functions and secrets.",
+    "claims_supported": [
+      "supabase projects create creates a hosted project and accepts --db-password, --org-id and a project name",
+      "supabase link connects the local directory to a hosted project and validates the PostgREST configuration against the local config file",
+      "supabase migration list lists the migration files in supabase/migrations next to the migration history of the target database, defaulting to the local database and accepting --remote",
+      "supabase test db executes pgTAP tests against a database and requires the local stack to be running",
+      "supabase db push applies pending migrations to the linked project",
+      "supabase db dump exports the database",
+      "supabase functions serve runs Edge Functions locally and supabase functions deploy publishes them",
+      "supabase secrets set stores secrets on a remote project, individually or with --env-file"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET4",
+    "url": "https://supabase.com/docs/reference/cli/supabase-db-reset",
+    "title": "supabase db reset - Supabase CLI reference",
+    "publisher": "Supabase",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Reference entry for the reset command used by the local migration and seed path.",
+    "claims_supported": [
+      "supabase db reset resets a database to a clean state and requires the local stack to be started",
+      "it recreates the local Postgres container and applies all local migrations found in supabase/migrations",
+      "if test data is defined in supabase/seed.sql it is seeded after the migrations",
+      "the --linked, --project-ref, --db-url and --local flags are deprecated in favour of --remote",
+      "supabase db push applies pending migration files to a remote database"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET5",
+    "url": "https://supabase.com/docs/guides/auth/auth-otp",
+    "title": "Passwordless email sign-in",
+    "publisher": "Supabase",
+    "source_revision": "page stated 'Updated Nov 6, 2026'",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Describes Supabase Auth's two passwordless email methods - Magic Link and Email OTP - and how each is enabled and called from a client.",
+    "claims_supported": [
+      "Magic Links are a passwordless sign-in where the user clicks a link sent to their email address",
+      "Magic Links work only with email addresses and are one-time use only",
+      "email authentication methods including Magic Links are enabled by default",
+      "Email OTPs are a six-digit code and share the implementation with Magic Links, and are also enabled by default",
+      "by default a user can request an OTP once every 60 seconds, and codes expire after one hour",
+      "the client call is signInWithOtp with emailRedirectTo and shouldCreateUser options, where shouldCreateUser false prevents automatic sign-up",
+      "a PKCE flow needs the Magic Link template to carry the token hash and the app to exchange it with verifyOtp at an /auth/confirm route"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET6",
+    "url": "https://supabase.com/docs/guides/auth/redirect-urls",
+    "title": "Redirect URLs",
+    "publisher": "Supabase",
+    "source_revision": "page stated 'Updated Oct 30, 2026'",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Explains how the redirect URL allow list and the Site URL control where users are sent after sign-in.",
+    "claims_supported": [
+      "redirect URLs are configured on the URL Configuration page of the dashboard",
+      "the Site URL is the default redirect when the code passes no redirectTo",
+      "the Site URL setting matters for email confirmations and password resets",
+      "wildcards are supported in the allow list, including ** for preview deployments",
+      "the documentation recommends setting the exact redirect URL path for the site URL in production"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET7",
+    "url": "https://supabase.com/docs/guides/auth/social-login/auth-apple",
+    "title": "Sign in with Apple",
+    "publisher": "Supabase",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Console configuration for Sign in with Apple in Supabase Auth, including the Apple Developer artefacts required and the secret-rotation obligation.",
+    "claims_supported": [
+      "the Apple provider is configured on the Supabase dashboard's provider page",
+      "the Apple Developer console must supply a Team ID, an App ID with Sign in with Apple enabled, and a Services ID for the web flow",
+      "the Services ID website URL is the Supabase project domain and the redirect URL is https://<project-ref>.supabase.co/auth/v1/callback",
+      "a signing key (.p8) is created in the Apple Developer console and used to generate the client secret",
+      "when using the OAuth flow the client secret must be regenerated every 6 months using the signing key",
+      "if a native App ID is also listed, the Services ID must be listed first because the web flow uses the first client ID",
+      "Apple's identity token does not include the user's full name after the first sign-in",
+      "the local development redirect for Apple in the CLI configuration is http://localhost:54321/auth/v1/callback"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET8",
+    "url": "https://supabase.com/docs/guides/auth/social-login/auth-google",
+    "title": "Sign in with Google",
+    "publisher": "Supabase",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Console configuration for Google sign-in, including the OAuth client type, the authorized origins and the authorized redirect URI that points at the Supabase callback.",
+    "claims_supported": [
+      "create an OAuth client ID of type Web application in the Google Auth Platform console",
+      "the application URL goes in Authorized JavaScript origins, with http://localhost:<port> added while developing locally and removed before production",
+      "the Supabase project callback URL goes in Authorized redirect URIs, and http://127.0.0.1:54321/auth/v1/callback is the local development value",
+      "the client ID and client secret are entered on the Supabase dashboard's Google provider page",
+      "for local development the secret can be held in an environment variable referenced from config.toml with secret = env(...)",
+      "when several client IDs are configured they are comma-separated with the web client ID first"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET9",
+    "url": "https://supabase.com/docs/guides/functions",
+    "title": "Edge Functions",
+    "publisher": "Supabase",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Overview of the Edge Function runtime, the local parity workflow and the operational characteristics a builder needs.",
+    "claims_supported": [
+      "the runtime is the Supabase Edge Runtime, a Deno-compatible runtime with TypeScript first",
+      "functions are .ts files that export a handler",
+      "supabase functions serve provides a local runtime similar to production for faster iteration",
+      "functions can be deployed from the dashboard, the CLI or MCP",
+      "cold starts are possible, so functions should be short-lived and idempotent and heavy long-running jobs belong in background workers",
+      "database connections need care in the Edge Runtime"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET10",
+    "url": "https://supabase.com/docs/guides/functions/secrets",
+    "title": "Environment variables (Edge Function secrets)",
+    "publisher": "Supabase",
+    "source_revision": "page stated 'Updated Sep 30, 2026'",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Documents how Edge Function secrets are supplied locally and remotely, and the gitignore rule that applies to them.",
+    "claims_supported": [
+      "locally, Edge Functions read secrets from supabase/functions/.env, which the local stack loads on supabase start",
+      "the secrets file must be added to .gitignore, and an .env.example template is not sufficient because the runtime reads the values rather than the names",
+      "remotely, secrets are set with supabase secrets set, with supabase secrets set --env-file, or in the dashboard",
+      "deployed functions read a new secret immediately, so a redeploy is not required"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET11",
+    "url": "https://supabase.com/docs/guides/platform/backups",
+    "title": "Database Backups",
+    "publisher": "Supabase",
+    "source_revision": "page stated 'Updated Nov 12, 2026'",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Describes automated backups, point-in-time recovery and the export recommendation for projects that are not on a paid plan.",
+    "claims_supported": [
+      "all Pro, Team and Enterprise projects are backed up daily",
+      "Pro can access the last 7 days of daily backups, Team 14 days and Enterprise up to 30 days",
+      "the page recommends that free tier projects regularly export their data using the Supabase CLI db dump command and keep off-site backups",
+      "deleting a project permanently removes all associated data, including backups, and the action is irreversible",
+      "point-in-time recovery is available on paid plans and is priced by the recovery retention period",
+      "database backups do not include objects stored through the Storage API"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET12",
+    "url": "https://supabase.com/pricing",
+    "title": "Pricing",
+    "publisher": "Supabase",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Plan comparison used only to describe the free tier's constraints for a development project.",
+    "claims_supported": [
+      "the Free plan is $0 per month with unlimited API requests, 50,000 monthly active users, a 500 MB database, 5 GB egress and 1 GB file storage",
+      "free projects are paused after 1 week of inactivity",
+      "there is a limit of 2 active free projects, and paused projects do not count against it",
+      "the Pro plan starts at $25 per month with the first project included",
+      "the local Docker setup and the Supabase CLI are usable without a paid plan"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET13",
+    "url": "https://fdc.nal.usda.gov/api-guide.html",
+    "title": "FoodData Central API Guide",
+    "publisher": "USDA Agricultural Research Service - FoodData Central",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "The official API guide: access, endpoints, rate limits, key responsibility and the public-domain licensing statement.",
+    "claims_supported": [
+      "a data.gov API key must be incorporated into every API request",
+      "it is the key holder's responsibility to keep the key out of public places, and API keys discovered online are deactivated",
+      "the default rate limit is 1,000 requests per hour per IP address",
+      "exceeding the rate limit returns HTTP 429 and temporarily blocks the API key for one hour",
+      "responses carry X-RateLimit-Limit and X-RateLimit-Remaining headers",
+      "the DEMO_KEY used in the documentation examples is limited to 30 requests per hour and 50 per day",
+      "a higher request rate can be requested by contacting FoodData Central",
+      "the endpoints are /food/{fdcId}, /foods, /foods/list and /foods/search",
+      "the dataType parameter of the search and list endpoints takes an array of values",
+      "FoodData Central data are in the public domain under CC0 1.0, no permission is needed for their use, and USDA requests that users list FoodData Central as the source",
+      "the guide publishes a suggested citation for FoodData Central"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET14",
+    "url": "https://fdc.nal.usda.gov/api-key-signup",
+    "title": "Get an API Key - FoodData Central",
+    "publisher": "USDA Agricultural Research Service - FoodData Central",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified (page fetched; the signup form itself is not machine-readable)",
+    "excerpt": "The key signup page. It restates the key-holder responsibility and the deactivation policy for keys found in public places.",
+    "claims_supported": [
+      "an API key is obtained from this page for use with the FoodData Central API",
+      "the key holder is responsible for keeping the key out of public availability",
+      "API keys discovered in public places such as code repositories are deactivated to prevent misuse"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET15",
+    "url": "https://fdc.nal.usda.gov/data-documentation",
+    "title": "Data Type Documentation - FoodData Central",
+    "publisher": "USDA Agricultural Research Service - FoodData Central",
+    "source_revision": "SR Legacy final release stated as April 2018 on the page",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "The comparison table defining each FoodData Central data type and linking its documentation.",
+    "claims_supported": [
+      "the five data types are Foundation Foods, SR Legacy, Branded Foods, Survey Foods (FNDDS) and Experimental Foods",
+      "Foundation Foods provide data and metadata on individual samples of commodity-derived minimally processed foods with insight into variability",
+      "SR Legacy provides historic data on food components including nutrients derived from analyses, calculations and published literature, with a final release in April 2018",
+      "Branded Foods provide data from labels of national and international branded foods collected by a public-private partnership",
+      "Survey Foods (FNDDS) provide data on nutrients and portion weights for foods and beverages reported in What We Eat in America / NHANES",
+      "Experimental Foods are data published in peer-reviewed journals with USDA collaboration"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET16",
+    "url": "https://fdc.nal.usda.gov/api-spec/fdc_api.html",
+    "title": "FoodData Central API OpenAPI specification (HTML view)",
+    "publisher": "USDA Agricultural Research Service - FoodData Central",
+    "source_revision": "spec served from the live API site on 2026-11-16; no version date shown in the HTML view",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified (page fetched 2026-11-16; one claim derived from it was wrong and is corrected in this record)",
+    "excerpt": "The machine-readable API specification, used to confirm the barcode field and its scope across the search, list and detail endpoints. Correction 2026-11-16: this record originally claimed gtinUpc was a search/list request parameter; the request schemas contain no such field.",
+    "claims_supported": [
+      "the gtinUpc field is a GTIN or UPC code identifying the food and applies only to Branded Foods",
+      "the ndbNumber field is the Foundation and SR Legacy equivalent and does not apply to Branded Foods",
+      "CORRECTED 2026-11-16: gtinUpc is NOT a search or list request parameter — the FoodSearchCriteria and FoodListCriteria request schemas and the GET query-parameter inventories of /v1/foods/search and /v1/foods/list do not include it; a barcode lookup must instead run a documented Branded search and compare gtinUpc values on the returned records as exact canonical GTIN-14",
+      "gtinUpc is returned on Branded food records",
+      "the pageSize parameter of the search and list endpoints defaults to 50 and is capped at 200"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET17",
+    "url": "https://openfoodfacts.github.io/openfoodfacts-server/api/",
+    "title": "Introduction to Open Food Facts API documentation",
+    "publisher": "Open Food Facts (Product Opener)",
+    "source_revision": "no revision date shown on the page when accessed; the page lists v3.6 as the current sub-version",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "The official API documentation: version status, licensing, rate limits, the User-Agent convention, deployments and the data-quality caveat.",
+    "claims_supported": [
+      "API v3 is current and recommended for new integrations, and v2 is deprecated and kept only for backward compatibility",
+      "the database is available under the Open Database License, the individual contents under the Database Contents License, and product images under CC BY-SA 3.0",
+      "the documentation asks users to read the terms of use and to fill in an API usage form",
+      "the rate limit is 15 requests per minute per IP address for product reads and 10 requests per minute per IP address for search queries, and search should not be used for search-as-you-type",
+      "global rate limits can return HTTP 503, and exceeding the per-IP limits can result in an IP ban",
+      "requests should always carry a custom User-Agent in the form AppName/Version (ContactEmail)",
+      "read operations need no authentication beyond the custom User-Agent, while write operations require authentication",
+      "the staging deployment is world.openfoodfacts.net and requires HTTP basic auth, and the documentation asks that testing is done against staging",
+      "the data are provided voluntarily by users and the project states there are no assurances that the data are accurate, complete or reliable",
+      "bulk needs are served by the published CSV or JSONL exports rather than the API",
+      "structured search is available in API v2 and not in v3"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET18",
+    "url": "https://openfoodfacts.github.io/openfoodfacts-server/api/ref-barcode-normalization/",
+    "title": "Reference: Barcode Normalization",
+    "publisher": "Open Food Facts (Product Opener)",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Defines the barcode families the project sees and the zero-padding normalisation it applies to the code field.",
+    "claims_supported": [
+      "EAN-13 / GTIN-13 is a 13-digit barcode",
+      "EAN-8 is an 8-digit barcode that is the short form of an EAN-13 with five leading zeros",
+      "UPC-A / UPC-12 is a 12-digit barcode that can take a leading zero to become the corresponding EAN-13",
+      "UPC-E is a 7-digit barcode, the short version of UPC-A",
+      "EAN-14 / GTIN-14 is used for non-consumer-facing products such as a case",
+      "barcodes of 7 digits or fewer after leading zeros are removed are padded to 8 digits, and barcodes of 9 to 12 digits are padded to 13 digits",
+      "the API normalises the barcode in the code field for both read and write requests"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET19",
+    "url": "https://openfoodfacts.github.io/openfoodfacts-server/api/tutorials/scanning-barcodes/",
+    "title": "Implementing a World-Class Barcode Scan Experience for Your App",
+    "publisher": "Open Food Facts (Product Opener)",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Practical guidance on pre-processing a scanned barcode, the not-found outcome, the User-Agent convention and the manual-entry fallback.",
+    "claims_supported": [
+      "a scanned barcode should be normalised before querying, by padding with leading zeros to 13 digits",
+      "the Open Food Facts server normalises the barcode itself, so a client should not duplicate that logic",
+      "calculating the check digit is the recommended way to know whether a scanned barcode is valid",
+      "the guidance notes that some producers issue barcodes that are not properly constructed, so edge cases exist",
+      "a product-not-found result is a normal outcome that should be presented as a friendly state rather than an error",
+      "a manual barcode entry fallback should always be provided",
+      "requests should carry a proper User-Agent identifying the application"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET20",
+    "url": "https://gs1.org/edi-xml/technical-user-guide/Item_Numbers",
+    "title": "Communicating GS1 trade item numbers",
+    "publisher": "GS1",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "The GS1 operational rule for representing a GTIN in data exchanges, including the zero-padding table per encodation.",
+    "claims_supported": [
+      "a GTIN has a different number of characters depending on the encodation used",
+      "GS1 recommends that a GTIN is always stored as a 14-digit number in databases",
+      "shorter formats are filled in with leading zeroes up to 14 characters: GTIN-13 becomes one zero plus 13 digits, UPC-A becomes two zeroes plus 12, GTIN-8 becomes six zeroes plus 8",
+      "in GS1 XML the GTIN data type is defined as 14 numeric characters, so the full 14 digits must be transmitted"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET21",
+    "url": "https://gs1.org/docs/idkeys/GS1_GTIN_Executive_Summary.pdf",
+    "title": "GS1 GTIN Executive Summary",
+    "publisher": "GS1",
+    "source_revision": "copyright 2015 GS1 AISBL",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "A GS1 document showing the four GTIN formats and the uniform 14-digit representation with leading-zero padding and the position of the check digit.",
+    "claims_supported": [
+      "for applications that require a uniform 14-digit format, leading zeroes need to be added: six for GTIN-8, two for GTIN-12 and one for GTIN-13",
+      "the GTIN structure is GS1 Company Prefix (variable start position, variable length) plus item reference, plus the indicator digit for GTIN-14, plus the check digit",
+      "the check digit is the final digit of the GTIN"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET22",
+    "url": "https://en.wikipedia.org/wiki/Global_Trade_Item_Number",
+    "title": "Global Trade Item Number",
+    "publisher": "Wikipedia",
+    "source_revision": "no revision date captured; the article carries a 'needs more citations' banner at the time of access",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified but secondary - used only where a primary GS1 page could not be extracted",
+    "excerpt": "Secondary reference for the GTIN family: lengths, component structure, the modulo-10 check digit and the UPC-E relationship to GTIN-12.",
+    "claims_supported": [
+      "GTINs may be eight, 12, 13 or 14 digits long and combine a company prefix, an item reference and a calculated check digit",
+      "the GTIN-14 form adds an indicator digit that can be 0 to 9",
+      "the check digit follows the standard modulo 10 calculation",
+      "a GTIN-12 can be encoded as a GTIN-13 by adding a padding zero in the second position",
+      "UPC-E encodes a GTIN-12 with zero suppression of four zeros, and the GS1 encoding and decoding rules use the entire GTIN-12"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET23",
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia",
+    "title": "MediaDevices: getUserMedia() method",
+    "publisher": "MDN Web Docs (Mozilla)",
+    "source_revision": "page stated 'last modified on Nov 30, 2025'",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "The browser-side requirements for camera access: secure context, user permission, error types and Permissions Policy.",
+    "claims_supported": [
+      "the feature is available only in secure contexts, meaning HTTPS or localhost",
+      "in an insecure context navigator.mediaDevices is undefined and calling the method raises a TypeError",
+      "user permission is always required before a media input can be used",
+      "a denied permission rejects with NotAllowedError and an unavailable device rejects with NotFoundError",
+      "the returned promise may neither resolve nor reject if the user ignores the permission prompt",
+      "the Permissions Policy directives camera and microphone control access, including inside an iframe",
+      "browsers are required to display an indicator that a camera or microphone is in use",
+      "a document in a sandboxed iframe cannot call getUserMedia without the allow-same-origin sandbox attribute"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET24",
+    "url": "https://developer.apple.com/documentation/bundleresources/information_property_list/nscamerausagedescription",
+    "title": "NSCameraUsageDescription",
+    "publisher": "Apple Inc.",
+    "source_revision": "documentation page, platform availability stated from iOS 7.0; page copyright 2026",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "The Info.plist key that must accompany camera access in a future native app.",
+    "claims_supported": [
+      "NSCameraUsageDescription is a message that tells people why the app is requesting access to the device camera",
+      "the key is required if the app uses APIs that access the device camera",
+      "the key is available from iOS 7.0 onwards"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  },
+  {
+    "id": "SET25",
+    "url": "https://world.openfoodfacts.net/api/v3/product/3017620422003.json",
+    "title": "Open Food Facts v3 product read - staging observation",
+    "publisher": "Open Food Facts (Product Opener)",
+    "source_revision": "live API response observed on 2026-11-16",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Two read-only staging calls made to confirm the response envelope and the not-found behaviour. A known barcode returned status success with a nutriments object; an unknown barcode returned HTTP 404 with structured errors.",
+    "claims_supported": [
+      "GET /api/v3/product/{code}.json returns an envelope containing code, status, result, errors, warnings and product",
+      "a known barcode returned status success and a product object including product_name, brands, quantity, serving_size, ingredients_text and nutriments",
+      "the nutriments object carries per-nutrient value, per-100 g and unit variants",
+      "an unknown or malformed barcode returned HTTP 404 with a structured error including an invalid_code case"
+    ],
+    "excerpt_type": "observation of an API response (not a quotation)"
+  },
+  {
+    "id": "SET26",
+    "url": "https://www.gs1.org/standards/id-keys/gtin",
+    "title": "Global Trade Item Number (GTIN) - GS1",
+    "publisher": "GS1",
+    "source_revision": "not extractable - see retrieval status",
+    "access_date": "2026-11-16",
+    "retrieval_status": "not verified - the page returned HTTP 200 for a browser user agent but its body text is JavaScript-rendered and could not be extracted, and HTTP 403 for the default agent; no claim in these documents relies on it",
+    "excerpt": "Listed for completeness. No content was extracted and no fact is sourced from it.",
+    "claims_supported": [],
+    "excerpt_type": "not applicable - no usable text extracted"
+  },
+  {
+    "id": "SET27",
+    "url": "https://wiki.openfoodfacts.org/Barcode_normalization",
+    "title": "Barcode normalization - Open Food Facts wiki",
+    "publisher": "Open Food Facts",
+    "source_revision": "not retrievable - see retrieval status",
+    "access_date": "2026-11-16",
+    "retrieval_status": "not verified - the wiki is protected by an anti-bot challenge and no archive snapshot was available; the normalisation rules used in these documents come from SET18 instead",
+    "excerpt": "Listed for completeness. No content was extracted and no fact is sourced from it.",
+    "claims_supported": [],
+    "excerpt_type": "not applicable - no usable text extracted"
+  },
+  {
+    "id": "SET28",
+    "url": "https://supabase.com/docs/reference/cli/supabase-test-db",
+    "title": "supabase test db - Supabase CLI reference",
+    "publisher": "Supabase",
+    "source_revision": "no revision date shown on the page when accessed",
+    "access_date": "2026-11-16",
+    "retrieval_status": "verified",
+    "excerpt": "Reference entry for the pgTAP test runner used to execute the repository's RLS isolation suite.",
+    "claims_supported": [
+      "supabase test db executes pgTAP tests against a database and requires the local stack to be running",
+      "it runs pg_prove in a container with unit test files volume mounted from the supabase/tests directory",
+      "test files may use either the .sql or the .pg suffix",
+      "each test file is wrapped in its own transaction and is rolled back regardless of success or failure",
+      "the command runs against the local database by default and accepts --remote for a linked project",
+      "supabase test new creates a new test file from a template"
+    ],
+    "excerpt_type": "paraphrase (not a verbatim quotation)"
+  }
+]

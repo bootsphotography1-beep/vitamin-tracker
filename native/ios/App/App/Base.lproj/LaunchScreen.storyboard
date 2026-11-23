@@ -39,7 +39,7 @@
     <resources>
         <image name="LaunchMark" width="201" height="206"/>
         <namedColor name="LaunchCanvas">
-            <color red="0.984313725490196" green="0.96078431372549" blue="0.925490196078431" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+            <color red="0.9607843137254902" green="0.9647058823529412" blue="0.9215686274509803" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
     </resources>
 </document>

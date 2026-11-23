@@ -183,10 +183,10 @@ export function TrackingStreaks() {
   };
 
   return (
-    <div className="mike-streaks" data-testid="tracking-streaks">
+    <section className="mike-streaks" aria-label="Current streaks across all diary days" data-testid="tracking-streaks">
       <dl className="mike-streaks-card">
         <div className="mike-streak">
-          <dt className="mike-streak-label">Days in a row</dt>
+          <dt className="mike-streak-label">{streaks.days === 1 ? "Day in a row" : "Days in a row"}</dt>
           <dd
             key={activePulse?.days ? activePulse.id : "days"}
             className={`mike-streak-value${activePulse?.days ? " mike-streak-pulse" : ""}`}
@@ -196,7 +196,7 @@ export function TrackingStreaks() {
           </dd>
         </div>
         <div className="mike-streak">
-          <dt className="mike-streak-label">Meals in a row</dt>
+          <dt className="mike-streak-label">{streaks.meals === 1 ? "Meal in a row" : "Meals in a row"}</dt>
           <dd
             key={activePulse?.meals ? activePulse.id : "meals"}
             className={`mike-streak-value${activePulse?.meals ? " mike-streak-pulse" : ""}`}
@@ -258,6 +258,6 @@ export function TrackingStreaks() {
             document.body,
           )
         : null}
-    </div>
+    </section>
   );
 }

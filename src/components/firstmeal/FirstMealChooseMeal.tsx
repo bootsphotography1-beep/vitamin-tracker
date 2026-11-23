@@ -1,11 +1,11 @@
-import { useState } from "react";
-import type { FirstMealApi } from "../../state/useFirstMeal";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { MEALS, type MealSlot } from "../../lib/nutrition";
 import { useMealContext } from "../../lib/useMealContext";
 import { mealTitle, mealTitleLower } from "./firstMealFormat";
+import { FieldIcon } from "../ui/FieldIcon";
+import { MealIcon } from "../ui/MealIcon";
 
 export interface FirstMealChooseMealProps {
-  api: FirstMealApi;
   onBack: () => void;
   onChoose: (meal: MealSlot) => void;
   onExit: () => void;
@@ -20,9 +20,22 @@ export interface FirstMealChooseMealProps {
  *  forward entrance as every other step, and it leaves with the same one.
  *  The selected slot is announced with `aria-pressed`, so the choice is
  *  never a picture of a highlight. */
-export function FirstMealChooseMeal({ api, onBack, onChoose, onExit }: FirstMealChooseMealProps) {
+export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChooseMealProps) {
   const ctx = useMealContext();
   const [meal, setMeal] = useState<MealSlot | null>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  /** A real single-select: arrow keys move focus and the selection together,
+   *  matching the radiogroup semantics the buttons advertise. */
+  const onOptionKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
+    const back = event.key === "ArrowUp" || event.key === "ArrowLeft";
+    if (!forward && !back) return;
+    event.preventDefault();
+    const next = (index + (forward ? 1 : -1) + MEALS.length) % MEALS.length;
+    setMeal(MEALS[next].id);
+    optionRefs.current[next]?.focus();
+  };
 
   return (
     <div className="fm-inner ms-choose-meal" data-testid="fm-choose-meal">
@@ -33,29 +46,37 @@ export function FirstMealChooseMeal({ api, onBack, onChoose, onExit }: FirstMeal
         <p className="fm-wordmark">mike</p>
       </div>
 
-      <h1 className="fm-title">What did you eat today?</h1>
+      <h1 className="fm-title">What did you eat <em>today?</em></h1>
       <p className="fm-body">Choose a meal you already had. Start with whatever fits best.</p>
 
-      <div role="group" aria-label="Choose a meal">
-        {MEALS.map((m) => {
+      <div role="radiogroup" aria-label="Choose a meal">
+        {MEALS.map((m, index) => {
           const selected = meal === m.id;
           const suggested = ctx.meal === m.id;
           return (
             <button
               key={m.id}
+              ref={(el) => { optionRefs.current[index] = el; }}
               type="button"
+              role="radio"
+              aria-checked={selected}
+              // An explicit name keeps the status/hint text below from being
+              // concatenated into the accessible name ("Lunch Selected…").
+              aria-label={m.label}
+              tabIndex={selected || (meal == null && index === 0) ? 0 : -1}
               className={`fm-option${selected ? " fm-option-selected" : ""}`}
-              aria-pressed={selected}
               data-testid={`fm-meal-${m.id}`}
               onClick={() => setMeal(m.id)}
+              onKeyDown={(event) => onOptionKeyDown(event, index)}
             >
+              <MealIcon meal={m.id} />
               <span className="fm-option-text">
                 <span className="fm-option-title">{m.label}</span>
                 <span className="fm-option-sub">
                   {selected ? `Selected` : suggested ? "Suggested from local time" : `Choose ${mealTitleLower(m.id)}`}
                 </span>
               </span>
-              {selected ? <span className="fm-option-state">Selected</span> : null}
+              <FieldIcon name={selected ? "check" : "arrow"} />
             </button>
           );
         })}
@@ -77,12 +98,9 @@ export function FirstMealChooseMeal({ api, onBack, onChoose, onExit }: FirstMeal
           type="button"
           className="mike-button mike-button-full mike-button-quiet"
           data-testid="fm-not-eaten-yet"
-          onClick={() => {
-            api.defer();
-            onExit();
-          }}
+          onClick={onExit}
         >
-          I haven&rsquo;t eaten yet
+          Log a meal later
         </button>
       </div>
 

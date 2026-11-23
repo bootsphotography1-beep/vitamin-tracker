@@ -1,16 +1,20 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import type { NutritionProfile, ReferenceSex } from "../../lib/nutrientReference";
+import type { NutritionProfile } from "../../lib/nutrientReference";
 import {
   ACTIVITY_OPTIONS,
+  ACTIVITY_MULTIPLIERS,
   AGE_MAX,
   AGE_MIN,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
+  estimateNutritionTargets,
   validateNutritionProfile,
   type NutritionFieldError,
 } from "../../lib/nutritionTargets";
+import { formatNumber, groupThousands } from "../../lib/format";
+import { round } from "../../lib/nutrition";
 import type { NutritionProfileDraft } from "../reference/useNutritionProfile";
 import "../../styles/mike-nutrition-setup.css";
 
@@ -21,7 +25,7 @@ export interface NutritionProfileFormProps {
   onSubmit: (draft: NutritionProfileDraft) => void;
   /** The label on the primary action. */
   submitLabel?: string;
-  /** Extra actions under the primary action (the onboarding "Skip for now"). */
+  /** Extra actions under the primary action, such as skipping onboarding setup. */
   secondary?: ReactNode;
   /** A note shown between the fields and the actions. */
   note?: ReactNode;
@@ -32,6 +36,18 @@ export interface NutritionProfileFormProps {
 }
 
 type FieldName = "age" | "heightCm" | "weightKg";
+type Measurement = Exclude<FieldName, "age">;
+type Units = "metric" | "us";
+
+const METRIC_PER_US_UNIT: Record<Measurement, number> = { heightCm: 2.54, weightKg: 0.45359237 };
+const HEIGHT_IN_RANGE = [HEIGHT_MIN_CM, HEIGHT_MAX_CM].map((cm) => cm / METRIC_PER_US_UNIT.heightCm);
+const WEIGHT_LB_RANGE = [WEIGHT_MIN_KG, WEIGHT_MAX_KG].map((kg) => kg / METRIC_PER_US_UNIT.weightKg);
+const ACTIVITY_GUIDE = {
+  sedentary: "Mostly seated, with little structured exercise",
+  light: "Regular walking or light exercise",
+  moderate: "More movement through the day or several exercise sessions a week",
+  "very-active": "Frequent vigorous exercise or a physically demanding day",
+} as const;
 
 /** The person's own words for one field, kept as text until it is valid. */
 interface Draft {
@@ -57,6 +73,17 @@ function numberOrUndefined(raw: string): number | undefined {
   if (trimmed === "") return undefined;
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function profileFromDraft(draft: Draft, profile: NutritionProfile): NutritionProfile {
+  return {
+    ...profile,
+    sex: draft.sex === "female" || draft.sex === "male" ? draft.sex : undefined,
+    age: numberOrUndefined(draft.age),
+    heightCm: numberOrUndefined(draft.heightCm),
+    weightKg: numberOrUndefined(draft.weightKg),
+    activity: ACTIVITY_OPTIONS.find((option) => option.id === draft.activity)?.id,
+  };
 }
 
 /**
@@ -86,6 +113,9 @@ export function NutritionProfileForm({
   const [draft, setDraft] = useState<Draft>(() => draftFrom(profile));
   const [dirty, setDirty] = useState(false);
   const [issues, setIssues] = useState<NutritionFieldError[]>([]);
+  const [units, setUnits] = useState<Units>("metric");
+  const [usInput, setUsInput] = useState<Partial<Record<Measurement, string>>>({});
+  const [showMethod, setShowMethod] = useState(false);
   const ageRef = useRef<HTMLInputElement>(null);
   const heightRef = useRef<HTMLInputElement>(null);
   const weightRef = useRef<HTMLInputElement>(null);
@@ -99,11 +129,25 @@ export function NutritionProfileForm({
 
   const issueFor = (field: FieldName): string | undefined =>
     issues.find((i) => i.field === field)?.message;
+  const isUS = units === "us";
+  const nextProfile = profileFromDraft(draft, profile);
+  const preview = estimateNutritionTargets(nextProfile);
 
   const update = (key: keyof Draft, value: string) => {
     setDirty(true);
     setDraft((prev) => ({ ...prev, [key]: value }));
     setIssues((prev) => prev.filter((i) => i.field !== key));
+  };
+
+  const measureValue = (key: Measurement): string => {
+    if (!isUS) return draft[key];
+    const metric = numberOrUndefined(draft[key]);
+    return usInput[key] ?? (metric == null ? "" : String(round(metric / METRIC_PER_US_UNIT[key], 2)));
+  };
+
+  const updateMeasurement = (key: Measurement, value: string) => {
+    setUsInput((values) => ({ ...values, [key]: isUS ? value : undefined }));
+    update(key, isUS && value !== "" ? String(round(Number(value) * METRIC_PER_US_UNIT[key], 6)) : value);
   };
 
   const focusFirstIssue = (found: NutritionFieldError[]) => {
@@ -131,19 +175,7 @@ export function NutritionProfileForm({
       return;
     }
 
-    const next: NutritionProfileDraft = {
-      // The reference fields (sex, age band, general mode) are kept: the
-      // energy profile and the reference table are independent.
-      ...profile,
-      sex: (draft.sex === "female" || draft.sex === "male" ? (draft.sex as ReferenceSex) : undefined),
-      age: numberOrUndefined(draft.age),
-      heightCm: numberOrUndefined(draft.heightCm),
-      weightKg: numberOrUndefined(draft.weightKg),
-      activity: (ACTIVITY_OPTIONS.some((o) => o.id === draft.activity)
-        ? draft.activity
-        : undefined) as NutritionProfileDraft["activity"],
-    };
-    onSubmit(next);
+    onSubmit(nextProfile);
   };
 
   return (
@@ -184,15 +216,24 @@ export function NutritionProfileForm({
             value={draft.sex}
             onChange={(e) => update("sex", e.target.value)}
           >
-            <option value="">Choose</option>
+            <option value="">Not specified</option>
             <option value="female">Female</option>
             <option value="male">Male</option>
           </select>
         </div>
 
+        <div className="ns-field-wide chip-row ns-units" role="group" aria-label="Measurement units">
+          <button type="button" className={`chip${!isUS ? " chip-selected" : ""}`} aria-pressed={!isUS} onClick={() => setUnits("metric")}>
+            cm and kg
+          </button>
+          <button type="button" className={`chip${isUS ? " chip-selected" : ""}`} aria-pressed={isUS} onClick={() => setUnits("us")}>
+            in and lb
+          </button>
+        </div>
+
         <div className="ns-field">
           <label className="ns-label" htmlFor={`${prefix}-height`}>
-            Height (cm)
+            {isUS ? "Height (in)" : "Height (cm)"}
           </label>
           <input
             id={`${prefix}-height`}
@@ -201,23 +242,23 @@ export function NutritionProfileForm({
             type="number"
             inputMode="decimal"
             step={0.5}
-            min={HEIGHT_MIN_CM}
-            max={HEIGHT_MAX_CM}
-            value={draft.heightCm}
+            min={isUS ? HEIGHT_IN_RANGE[0] : HEIGHT_MIN_CM}
+            max={isUS ? HEIGHT_IN_RANGE[1] : HEIGHT_MAX_CM}
+            value={measureValue("heightCm")}
             aria-invalid={issueFor("heightCm") ? true : undefined}
             aria-describedby={issueFor("heightCm") ? `${prefix}-height-error` : undefined}
-            onChange={(e) => update("heightCm", e.target.value)}
+            onChange={(e) => updateMeasurement("heightCm", e.target.value)}
           />
           {issueFor("heightCm") ? (
             <p className="ns-error" id={`${prefix}-height-error`} role="alert">
-              {issueFor("heightCm")}
+              {isUS ? `Enter a height between about ${HEIGHT_IN_RANGE.map((bound) => round(bound, 1)).join(" and ")} in.` : issueFor("heightCm")}
             </p>
           ) : null}
         </div>
 
         <div className="ns-field">
           <label className="ns-label" htmlFor={`${prefix}-weight`}>
-            Weight (kg)
+            {isUS ? "Weight (lb)" : "Weight (kg)"}
           </label>
           <input
             id={`${prefix}-weight`}
@@ -226,16 +267,16 @@ export function NutritionProfileForm({
             type="number"
             inputMode="decimal"
             step={0.1}
-            min={WEIGHT_MIN_KG}
-            max={WEIGHT_MAX_KG}
-            value={draft.weightKg}
+            min={isUS ? WEIGHT_LB_RANGE[0] : WEIGHT_MIN_KG}
+            max={isUS ? WEIGHT_LB_RANGE[1] : WEIGHT_MAX_KG}
+            value={measureValue("weightKg")}
             aria-invalid={issueFor("weightKg") ? true : undefined}
             aria-describedby={issueFor("weightKg") ? `${prefix}-weight-error` : undefined}
-            onChange={(e) => update("weightKg", e.target.value)}
+            onChange={(e) => updateMeasurement("weightKg", e.target.value)}
           />
           {issueFor("weightKg") ? (
             <p className="ns-error" id={`${prefix}-weight-error`} role="alert">
-              {issueFor("weightKg")}
+              {isUS ? `Enter a weight between about ${WEIGHT_LB_RANGE.map((bound) => round(bound, 1)).join(" and ")} lb.` : issueFor("weightKg")}
             </p>
           ) : null}
         </div>
@@ -260,6 +301,15 @@ export function NutritionProfileForm({
         </div>
       </div>
 
+      {preview ? (
+        <section className="ns-suggestion" aria-label="Estimated maintenance" data-testid="nutrition-profile-preview">
+          <p className="ns-suggestion-label">Estimated maintenance</p>
+          <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
+          <p className="ns-suggestion-macros">
+            Protein {formatNumber(preview.protein, "g")} g · Carbs {formatNumber(preview.carbohydrates, "g")} g · Fat {formatNumber(preview.totalFat, "g")} g
+          </p>
+        </section>
+      ) : null}
       {note}
 
       {error ? (
@@ -273,6 +323,27 @@ export function NutritionProfileForm({
           {submitLabel}
         </button>
         {secondary}
+      </div>
+
+      <div className="ns-estimate-method">
+        <button
+          type="button"
+          className="text-link"
+          aria-expanded={showMethod}
+          aria-controls={`${prefix}-estimate-method`}
+          onClick={() => setShowMethod((visible) => !visible)}
+        >
+          How suggestions are calculated
+        </button>
+        <div id={`${prefix}-estimate-method`} hidden={!showMethod}>
+          <p>Mike uses the Mifflin–St Jeor resting-energy equation and adjusts it for your activity level. The estimate is for weight maintenance.</p>
+          <ul>
+            {ACTIVITY_OPTIONS.map(({ id, label }) => (
+              <li key={id}>{label} ({ACTIVITY_MULTIPLIERS[id]}×) · {ACTIVITY_GUIDE[id]}</li>
+            ))}
+          </ul>
+          <p>The estimate allocates 20% of calories to protein, 50% to carbs, and 30% to fat. All five fields are needed to calculate targets. You can leave them blank and still log food.</p>
+        </div>
       </div>
     </form>
   );

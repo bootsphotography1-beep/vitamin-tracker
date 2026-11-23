@@ -3,7 +3,8 @@ import { rewardMatches, useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatNumber } from "../../lib/format";
 import { MikeStage } from "../motion/MikeStage";
-import { mealTitle, savedCountLabel } from "./firstMealFormat";
+import { UndoSavedMeal } from "../UndoSavedMeal";
+import { fromThisMealLabel, mealTitle, savedCountLabel, undoRemovalAnnouncement } from "./firstMealFormat";
 
 export interface FirstMealResultProps {
   api: FirstMealApi;
@@ -11,8 +12,10 @@ export interface FirstMealResultProps {
   onExit: () => string | null;
   /** Open the day's nutrients. */
   onSeeNutrients: () => string | null;
-  /** Open optional meal reminder settings. */
-  onSetReminders: () => string | null;
+  /** Opt-in jump to the logged meal. The default "Open diary" lands at the
+   *  TOP so Daily Nutrients is the first thing seen; this is the deliberate,
+   *  separate choice to scroll down to the saved food. */
+  onJumpToMeal: () => string | null;
 }
 
 /** The saved result (design: Lunch logged).
@@ -22,10 +25,9 @@ export interface FirstMealResultProps {
  *  offers the exact undo.
  *
  *  The celebration belongs to the save that just happened: Mike bounces
- *  once and the paper flecks burst. Reopening a previously saved result
- *  shows the resting pose and the saved details, with no replay. */
-export function FirstMealResult({ api, onExit, onSeeNutrients, onSetReminders }: FirstMealResultProps) {
-  const { state } = useAppState();
+ *  once and the paper flecks burst. */
+export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal }: FirstMealResultProps) {
+  const { state, dispatch } = useAppState();
   const result = api.result();
   const [error, setError] = useState<string | null>(null);
   const receipt = api.firstMeal?.receipt ?? null;
@@ -56,11 +58,29 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onSetReminders }:
   const partial = Object.values(result.totals).some((t) => t.coverage === "partial");
 
   const undo = () => {
+    // Snapshot the real current rows before the scoped removal, so that the
+    // toast's Undo can restore exactly what this deletion took — including
+    // the receipt — in a single durable transaction.
+    const removedRows = receipt
+      ? state.diary.filter((entry) => receipt.entryIds.includes(entry.id)).map((entry) => ({ ...entry }))
+      : [];
     const outcome = api.undo();
     if (!outcome.ok) {
       setError(outcome.error ?? "That meal couldn't be removed.");
       return;
     }
+    // The removal already succeeded. Announce it on the diary we are about
+    // to open — the app toast lives above the walkthrough and survives the
+    // result → diary transition, so the announcement is not lost. Only a
+    // confirmed deletion offers the restore Undo and Dismiss.
+    dispatch({
+      type: "toast",
+      toast: {
+        kind: "success",
+        message: undoRemovalAnnouncement(result.rows),
+        ...(receipt ? { restoreRemoved: { draftId: receipt.draftId, rows: removedRows } } : {}),
+      },
+    });
     setError(onExit());
   };
 
@@ -74,7 +94,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onSetReminders }:
       <p className="fm-body">{savedCountLabel(result.savedCount)}</p>
 
       <div className="fm-card">
-        <p className="strong">From this {mealTitle(result.meal).toLowerCase()}</p>
+        <p className="strong">{fromThisMealLabel(result.meal)}</p>
         <div className="mike-macros">
           <div className="mike-macro">
             <p className="mike-macro-value">{energy == null ? "—" : `${Math.round(energy)} kcal`}</p>
@@ -119,20 +139,27 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onSetReminders }:
         <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
           Open diary
         </button>
+        <button
+          type="button"
+          className="mike-button mike-button-full mike-button-quiet"
+          data-testid="fm-jump-to-meal"
+          onClick={() => setError(onJumpToMeal())}
+        >
+          Jump to logged meal
+        </button>
         <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => setError(onSeeNutrients())}>
           See all nutrients
         </button>
-        <button type="button" className="mike-button mike-button-full mike-button-quiet" data-testid="fm-undo" onClick={undo}>
-          Undo meal
-        </button>
-      </div>
-
-      <div className="fm-card fm-card-soft">
-        <p className="strong">Meal reminders</p>
-        <p className="card-body">You can add a schedule whenever you are ready.</p>
-        <button type="button" className="mike-button mike-button-quiet" onClick={() => setError(onSetReminders())}>
-          Set up reminders
-        </button>
+        {result.rows.length > 0 ? (
+          <UndoSavedMeal
+            className="mike-button mike-button-full mike-button-quiet"
+            testId="fm-undo"
+            label="Undo meal"
+            meal={mealTitle(result.meal)}
+            entries={result.rows}
+            onUndo={undo}
+          />
+        ) : null}
       </div>
     </div>
   );

@@ -66,7 +66,7 @@
   --color-focus: var(--mike-focus);
 
   /* Select caret — a variable so the dark set can restroke it. */
-  --color-field-caret: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23744c90' stroke-width='1.5'/></svg>");
+  --color-field-caret: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23444d49' stroke-width='1.5'/></svg>");
 
   /* Exact v4 exports bound as masks for the navigation icons. The mask keeps
      the exported geometry and lets the icon follow the semantic ink colour
@@ -116,7 +116,7 @@
 
     --color-glassEdgeLine: rgba(210, 189, 207, 0.32);
 
-    --color-field-caret: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23e0bbf1' stroke-width='1.5'/></svg>");
+    --color-field-caret: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23b2bcb8' stroke-width='1.5'/></svg>");
 
     --nav-icon-diary: url("/design-assets/v4/9f09b.svg");
     --nav-icon-nutrients: url("/design-assets/v4/28349.svg");

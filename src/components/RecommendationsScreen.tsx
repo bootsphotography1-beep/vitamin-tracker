@@ -155,9 +155,10 @@ export function RecommendationsScreen() {
 function PlanLinkCard() {
   const { dispatch } = useAppState();
   return (
-    <section className="card card-v5 card-blue" aria-label="Your day, gently planned">
-      <p className="switch-label tone-blue">Your day, gently planned</p>
-      <p className="small-text">Today's food ideas, timed to your meals. Preview only — nothing is sent.</p>
+    <section className="card card-v5 card-blue mike-plan-feature" aria-label="Your day, gently planned">
+      <p className="mike-plan-label">Your daily plan</p>
+      <h2>Ideas for your day</h2>
+      <p className="small-text">See what might fit your next meal.</p>
       <Button variant="secondary" onClick={() => dispatch({ type: "navigate", view: "dailyPlan" })}>
         See today's plan
       </Button>

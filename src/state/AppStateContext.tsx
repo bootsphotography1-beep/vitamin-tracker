@@ -1,12 +1,19 @@
-import { createContext, useContext, useMemo, useReducer, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useReducer, type ReactNode } from "react";
 import type { CustomFood, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
-import { STORAGE_KEY, defaultState, loadState, readRawState, saveState } from "../lib/storage";
+import { STORAGE_KEY, defaultState, loadState, readFoodLogDrafts, readRawState, saveState, withFoodLogDrafts } from "../lib/storage";
 import type { MealSlot } from "../lib/nutrition";
 import type { NutrientId } from "../data/nutrients";
 import { sanitizeFirstMeal, type FirstMealState } from "../lib/firstMeal";
 import {
+  removeFoodLogDraft,
+  upsertFoodLogDraft,
+  type FoodLogDraft,
+  type RestoredPortion,
+} from "../lib/foodLogDraft";
+import {
   NO_SELECTION,
   defaultSelection,
+  quickLogPreselection,
   type QuickLogSelection,
   type QuickLogTab,
 } from "../lib/quickLog";
@@ -33,6 +40,8 @@ export interface PortionTarget {
   /** Existing entry id when editing. */
   entryId?: string;
   presetGrams?: number;
+  /** Cold-resume: restore the exact editor state of an unfinished log. */
+  restored?: RestoredPortion;
 }
 
 export interface Draft {
@@ -43,6 +52,7 @@ export interface Draft {
 export interface QuickLogState {
   open: boolean;
   tab: QuickLogTab;
+  date: string;
   /** The explicit destination meal. Never inferred from the clock. */
   meal: MealSlot;
   /** True once the user has chosen the meal by hand. An explicit choice
@@ -123,7 +133,17 @@ export interface AppState {
    *  useFirstMeal hook performs; the reducer never persists it inside a
    *  transaction path (see firstMealSync). */
   firstMeal: FirstMealState | null;
+  /** Round 7 · every unfinished ORDINARY food log (separate from firstMeal).
+   *  Each has its own stable id, so a deferred draft survives a later save or
+   *  discard. */
+  foodLogDrafts: FoodLogDraft[];
+  /** The log currently being edited. Null at a fresh entry point; set by a
+   *  checkpoint and by resume, so a save/discard can clear exactly one draft. */
+  activeFoodLogDraftId: string | null;
+  /** A failed checkpoint keeps the input and surfaces the truth here. */
+  foodLogDraftError: string | null;
   nutrientDetail: NutrientId | null;
+  dailyPlanOrigin: "recommendations" | "rhythm" | "reminders";
   /** The stable occurrence key of the meal idea being opened. */
   mealIdeaKey: string | null;
 }
@@ -135,37 +155,48 @@ export interface ToastState {
   undoIds?: string[];
   /** A removed entry snapshot, so Undo can restore it. */
   undoEntry?: DiaryEntry;
+  /** A removed first-meal batch: its Undo restores the receipt and these
+   *  exact current row snapshots in one durable write. */
+  restoreRemoved?: { draftId: string; rows: DiaryEntry[] };
+  /** Presentation of a recoverable removal. These notices never time out;
+   *  they stay until used, explicitly dismissed or superseded. The action
+   *  label distinguishes one entry ("Restore entry") from a first-meal
+   *  batch ("Restore meal"). */
+  removal?: { actionLabel: string; title?: string; detail?: string };
+  /** A failed single-row restore keeps the removal recoverable and says so. */
+  restoreError?: string;
   /** persists until dismissed (storage failure) */
   sticky?: boolean;
 }
 
 export const initialAppState = (): AppState => {
   const loaded = loadState();
+  const today = localToday();
   return {
     ...defaultState(),
     ...loaded.state,
     storageError: loaded.error,
     view: "diary",
-    selectedDate: localToday(),
+    selectedDate: today,
     portion: null,
     search: { open: false, query: "", tab: "all" },
     customOpen: false,
     customDraft: null,
-    quickLog: closedQuickLog(),
+    quickLog: { open: false, tab: "recent", date: today, meal: "breakfast", mealExplicit: false, selection: NO_SELECTION },
     lastLog: null,
     // Transient: a reward never survives a reload.
     logReward: null,
     dismissedConfirmationId: null,
     toast: null,
     firstMeal: loaded.state.firstMeal ?? null,
+    foodLogDrafts: readFoodLogDrafts(loaded.state),
+    activeFoodLogDraftId: null,
+    foodLogDraftError: null,
     nutrientDetail: null,
+    dailyPlanOrigin: "recommendations",
     mealIdeaKey: null,
   };
 };
-
-function closedQuickLog(): QuickLogState {
-  return { open: false, tab: "recent", meal: "breakfast", mealExplicit: false, selection: NO_SELECTION };
-}
 
 function localToday(): string {
   const d = new Date();
@@ -178,7 +209,7 @@ function localToday(): string {
 export type Action =
   | { type: "navigate"; view: View }
   | { type: "setDate"; date: string }
-  | { type: "openPortion"; target: PortionTarget }
+  | { type: "openPortion"; target: PortionTarget; /** SearchScreen continuing the same checkpointed session. */ continueDraft?: boolean }
   | { type: "closePortion" }
   | { type: "openSearch"; meal?: MealSlot }
   | { type: "closeSearch" }
@@ -186,11 +217,13 @@ export type Action =
   | { type: "setSearchTab"; tab: "all" | "my" }
   | { type: "openCustom" }
   | { type: "closeCustom" }
-  | { type: "saveEntry"; entry: DiaryEntry }
+  | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }
   | { type: "saveEntries"; entries: DiaryEntry[] }
   | { type: "removeEntry"; entryId: string }
+  /** Pure mirror of a durable single-row restore the hook already wrote. */
+  | { type: "restoredEntry"; entry: DiaryEntry }
   | { type: "undoToast" }
-  | { type: "undoLastLog" }
+  | { type: "undoLastLog"; eventId?: string }
   | { type: "dismissSaveConfirmation"; id: string }
   | { type: "dismissToast" }
   | { type: "saveCustomFood"; food: CustomFood; fromFirstMeal?: boolean }
@@ -207,6 +240,21 @@ export type Action =
   | { type: "openQuickLog"; meal?: MealSlot }
   | { type: "closeQuickLog" }
   | { type: "setQuickLogTab"; tab: QuickLogTab }
+  /** Round 7 · unfinished ordinary food-log checkpoint. */
+  | { type: "checkpointFoodLogDraft"; draft: FoodLogDraft }
+  | { type: "clearFoodLogDraft"; id?: string; step?: FoodLogDraft["step"] }
+  | { type: "resumeFoodLog"; draft: FoodLogDraft }
+  /** Pure mirror of a durable draft write the caller already performed (the
+   *  useFoodLogRecovery hook writes storage itself, once, then dispatches
+   *  this). A failed write dispatches it with only `error` so the input and
+   *  the on-disk draft stay exactly as they were. */
+  | {
+      type: "foodLogDraftsSync";
+      drafts?: FoodLogDraft[];
+      activeId?: string | null;
+      error: string | null;
+    }
+  | { type: "setQuickLogDate"; date: string }
   | { type: "setQuickLogMeal"; meal: MealSlot }
   | { type: "selectQuickLog"; selection: QuickLogSelection }
   | { type: "reviewQuickLogMeal"; reviewing: boolean }
@@ -226,10 +274,12 @@ export type Action =
       firstMeal: FirstMealState | null;
       addEntries?: DiaryEntry[];
       removeEntryIds?: string[];
+      /** A restore is a real write but NOT a new save: no celebration. */
+      silent?: boolean;
     };
 
 function persisted(state: AppState): PersistedState {
-  return {
+  const base: PersistedState = {
     version: 1,
     diary: state.diary,
     customFoods: state.customFoods,
@@ -240,6 +290,16 @@ function persisted(state: AppState): PersistedState {
     // install keeps writing the exact pre-M1 payload shape.
     ...(state.firstMeal ? { firstMeal: state.firstMeal } : {}),
   };
+  return withFoodLogDrafts(base, state.foodLogDrafts);
+}
+
+/** Drafts for a save transaction, taken from DISK first so a checkpoint that
+ *  was written after this component's render snapshot is never dropped by a
+ *  stale reducer write. Unreadable disk falls back to the in-memory list. */
+function draftsForSave(state: AppState, draftId?: string): FoodLogDraft[] {
+  const disk = readRawState();
+  const current = disk ? readFoodLogDrafts(disk) : state.foodLogDrafts;
+  return draftId ? removeFoodLogDraft(current, draftId) : current;
 }
 
 /** The PersistedState a hook or caller needs to perform its own durable
@@ -332,9 +392,12 @@ function createdEntryIds(state: AppState, entries: DiaryEntry[]): string[] {
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "navigate": {
+      const from = state.view;
+      const enteringPlan = action.view === "dailyPlan" && (from === "recommendations" || from === "rhythm" || from === "reminders");
       return {
         ...state,
         view: action.view,
+        dailyPlanOrigin: enteringPlan ? from : state.dailyPlanOrigin,
         portion: null,
         quickLog: state.quickLog.open ? { ...state.quickLog, open: false } : state.quickLog,
         search: action.view === "diary" || action.view === "nutrients" || action.view === "recommendations" || action.view === "preferences"
@@ -352,18 +415,109 @@ export function reducer(state: AppState, action: Action): AppState {
       return withSave(state, { selectedDate: action.date, nutrientDetail: null, quickLog: { ...state.quickLog, reviewingMeal: false } });
     }
     case "openPortion": {
-      return { ...state, portion: action.target, search: { ...state.search, open: false } };
+      return {
+        ...state,
+        portion: action.target,
+        search: { ...state.search, open: false },
+        // A fresh entry point starts its OWN unfinished log. Only the search
+        // screen handing its checkpoint on to the portion editor keeps the id.
+        activeFoodLogDraftId: action.continueDraft ? state.activeFoodLogDraftId : null,
+      };
     }
     case "closePortion":
       return { ...state, portion: null };
     case "openSearch":
-      return { ...state, search: { open: true, query: "", tab: "all", meal: action.meal }, portion: null };
+      return {
+        ...state,
+        search: { open: true, query: "", tab: "all", meal: action.meal ?? (state.quickLog.open ? state.quickLog.meal : undefined) },
+        portion: null,
+        // A new Add-food flow is an independent log; an earlier deferred
+        // draft stays in foodLogDrafts, discoverable from the Diary.
+        activeFoodLogDraftId: null,
+        foodLogDraftError: null,
+      };
     case "closeSearch":
       return { ...state, search: { ...state.search, open: false } };
     case "setSearchQuery":
       return { ...state, search: { ...state.search, query: action.query } };
     case "setSearchTab":
       return { ...state, search: { ...state.search, tab: action.tab } };
+    case "checkpointFoodLogDraft": {
+      // Upsert by stable id: continuing a session (search → portion, or an
+      // edit after resume) updates that one draft instead of replacing the
+      // list. A failed write keeps the input and says so.
+      const drafts = upsertFoodLogDraft(state.foodLogDrafts, action.draft);
+      const next = { ...state, foodLogDrafts: drafts, activeFoodLogDraftId: action.draft.id, foodLogDraftError: null };
+      const error = saveState(mergeWithDisk(persisted(next), state));
+      return { ...next, foodLogDraftError: error };
+    }
+    case "clearFoodLogDraft": {
+      // Clear exactly one log. An id identifies a session; `step` is kept for
+      // the legacy single-slot callers. Either way an unrelated draft survives.
+      const target = action.id
+        ? state.foodLogDrafts.find((d) => d.id === action.id) ?? null
+        : action.step
+          ? state.foodLogDrafts.find((d) => d.step === action.step) ?? null
+          : null;
+      if (!target) return state;
+      const drafts = removeFoodLogDraft(state.foodLogDrafts, target.id);
+      const next = {
+        ...state,
+        foodLogDrafts: drafts,
+        activeFoodLogDraftId: state.activeFoodLogDraftId === target.id ? null : state.activeFoodLogDraftId,
+        foodLogDraftError: null,
+      };
+      const error = saveState(mergeWithDisk(persisted(next), state));
+      return { ...next, foodLogDraftError: error };
+    }
+    case "foodLogDraftsSync":
+      // The durable write already happened in useFoodLogRecovery. Only the
+      // fields supplied are mirrored, so a pure end-of-session update cannot
+      // roll back drafts written in an earlier dispatch of the same batch.
+      return {
+        ...state,
+        ...(action.drafts ? { foodLogDrafts: action.drafts } : {}),
+        ...(action.activeId !== undefined ? { activeFoodLogDraftId: action.activeId } : {}),
+        foodLogDraftError: action.error,
+      };
+    case "resumeFoodLog": {
+      const d = action.draft;
+      // Restore the ORIGINAL destination, not today's clock: a past day and a
+      // Quick Log source both survive the relaunch and are used for the save.
+      const quickLog = d.quickLog
+        ? { ...state.quickLog, open: true, date: d.date, meal: d.meal, reviewingMeal: false }
+        : state.quickLog;
+      if (d.step === "portion" && d.food) {
+        return {
+          ...state,
+          selectedDate: d.date,
+          quickLog,
+          portion: {
+            foodId: d.food.foodId,
+            meal: d.meal,
+            restored: {
+              amount: d.amount,
+              mode: d.mode,
+              servingLabel: d.servingLabel,
+              servingGrams: d.servingGrams,
+            },
+          },
+          search: { ...state.search, open: false },
+          // Edits after resume keep updating THIS session's draft.
+          activeFoodLogDraftId: d.id,
+          foodLogDraftError: null,
+        };
+      }
+      return {
+        ...state,
+        selectedDate: d.date,
+        quickLog,
+        search: { open: true, query: d.query, tab: d.tab, meal: d.meal },
+        portion: null,
+        activeFoodLogDraftId: d.id,
+        foodLogDraftError: null,
+      };
+    }
     case "openCustom":
       return {
         ...state,
@@ -377,14 +531,27 @@ export function reducer(state: AppState, action: Action): AppState {
     case "saveEntry": {
       const existing = state.diary.filter((e) => e.id !== action.entry.id);
       const diary = sortedDiary([...existing, action.entry]);
-      // An edit of a row that is already logged is not a new save.
+      // An edit of a row that is already logged is not a new save. The
+      // confirmation still belongs to the save that CREATED the row; its copy
+      // reads the live row, so an edited weight is never stale copy.
       const created = createdEntryIds(state, [action.entry]);
+      // Clear ONLY the draft this add completes, in the SAME durable write
+      // that records the row. Drafts are read fresh from disk so an unrelated
+      // deferred log (or a checkpoint written after this render) survives.
+      const drafts = draftsForSave(state, action.draftId);
       const next = withSave(state, {
         diary,
+        selectedDate: state.quickLog.open ? action.entry.date : state.selectedDate,
         portion: null,
         search: { ...state.search, open: false },
         quickLog: { ...state.quickLog, open: false },
-        lastLog: { ids: [action.entry.id], label: `Added to ${labelMeal(action.entry.meal)}` },
+        foodLogDrafts: drafts,
+        activeFoodLogDraftId:
+          action.draftId && state.activeFoodLogDraftId === action.draftId ? null : state.activeFoodLogDraftId,
+        foodLogDraftError: null,
+        lastLog: created.length > 0
+          ? { ids: created, label: `Added to ${labelMeal(action.entry.meal)}` }
+          : state.lastLog,
         // The save signal is raised by the same write that records the row.
         // A failed write never reaches this point: `withSave` returns the
         // error and `failedWrite` restores the previous state, so a rejected
@@ -392,10 +559,13 @@ export function reducer(state: AppState, action: Action): AppState {
         logReward: created.length > 0
           ? { id: logRewardId(created), kind: "regular", entryIds: created }
           : state.logReward,
+        // A new save is a new event: the brief notice may play again even if
+        // the previous one was dismissed or timed out.
+        dismissedConfirmationId: created.length > 0 ? null : state.dismissedConfirmationId,
         // The persistent Undo row above the thumb button is the success
         // feedback; a second transient toast would duplicate it and could sit
         // over the dominant action.
-        toast: null,
+        toast: created.length > 0 ? null : { kind: "info", message: "Changes saved." },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -407,30 +577,51 @@ export function reducer(state: AppState, action: Action): AppState {
       const created = createdEntryIds(state, action.entries);
       const next = withSave(state, {
         diary,
+        selectedDate: state.quickLog.open ? action.entries[0].date : state.selectedDate,
         portion: null,
         search: { ...state.search, open: false },
         customOpen: false,
         quickLog: { ...state.quickLog, open: false },
-        lastLog: { ids, label: `Added to ${labelMeal(meal)}` },
+        // A Quick Log batch is not an ordinary unfinished log: every draft,
+        // including earlier deferred ones, is left exactly as it was.
+        lastLog: created.length > 0
+          ? { ids: created, label: `Added to ${labelMeal(meal)}` }
+          : state.lastLog,
         logReward: created.length > 0
           ? { id: logRewardId(created), kind: "regular", entryIds: created }
           : state.logReward,
+        dismissedConfirmationId: created.length > 0 ? null : state.dismissedConfirmationId,
         toast: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "removeEntry": {
       const removed = state.diary.find((e) => e.id === action.entryId);
-      return withSave(state, {
+      if (!removed) return state;
+      const next = withSave(state, {
         diary: state.diary.filter((e) => e.id !== action.entryId),
+        portion: state.portion?.entryId === action.entryId ? null : state.portion,
         // Editing or removing a logged row is not a celebration: the reward
         // for it, if any, is dropped.
         logReward: withoutReward(state, [action.entryId]),
-        toast: removed
-          ? { kind: "info", message: `Removed ${removed.name}`, undoEntry: removed }
-          : null,
+        toast: {
+          kind: "info",
+          message: "Entry removed",
+          removal: {
+            title: "Entry removed",
+            detail: `${removed.name} · ${Math.round(removed.grams * 10) / 10} g · ${labelMeal(removed.meal)}`,
+            actionLabel: "Restore entry",
+          },
+          undoEntry: removed,
+        },
       });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
     }
+    case "restoredEntry":
+      // Pure mirror: the durable write happened in useDiaryRecovery, once.
+      return state.diary.some((entry) => entry.id === action.entry.id)
+        ? { ...state, toast: null }
+        : { ...state, diary: sortedDiary([...state.diary, action.entry]), toast: null };
     case "undoToast": {
       const toast = state.toast;
       if (!toast) return state;
@@ -448,19 +639,33 @@ export function reducer(state: AppState, action: Action): AppState {
       if (toast.undoEntry) {
         const entry = toast.undoEntry;
         if (state.diary.some((e) => e.id === entry.id)) return withSave(state, { toast: null });
-        return withSave(state, { diary: sortedDiary([...state.diary, entry]), toast: null });
+        const next = withSave(state, { diary: sortedDiary([...state.diary, entry]), toast: null });
+        // A failed durable restore leaves the diary and its totals untouched
+        // and keeps the SAME removal on screen, so Restore stays retryable.
+        if (next.storageError) {
+          return { ...state, toast: { ...toast, restoreError: next.storageError } };
+        }
+        return next;
       }
       return withSave(state, { toast: null });
     }
     case "undoLastLog": {
       if (!state.lastLog) return state;
-      return withSave(state, {
+      if (action.eventId !== undefined) {
+        const ids = state.lastLog.ids;
+        if (state.logReward?.id !== action.eventId ||
+            !state.diary.some((entry) => entry.date === state.selectedDate && ids.includes(entry.id))) return state;
+      }
+      const next = withSave(state, {
         diary: removeIds(state.diary, state.lastLog.ids),
         lastLog: null,
         toast: null,
+        // The used event must not leave a stale inline card behind.
+        dismissedConfirmationId: null,
         // Undo takes the rows back, so the reward for them is withdrawn.
         logReward: withoutReward(state, state.lastLog.ids),
       });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "dismissSaveConfirmation":
       return state.logReward?.id === action.id && state.dismissedConfirmationId !== action.id
@@ -510,6 +715,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const meal = state.quickLog.mealExplicit
         ? state.quickLog.meal
         : (action.meal ?? state.quickLog.meal);
+      const candidate = defaultSelection(state.diary, getFood, meal);
       return {
         ...state,
         view: "diary",
@@ -519,40 +725,58 @@ export function reducer(state: AppState, action: Action): AppState {
         quickLog: {
           open: true,
           tab: "recent",
+          date: state.selectedDate,
           meal,
           mealExplicit: state.quickLog.mealExplicit,
           // Preselection is a convenience, never a record of food, and it is
           // always a row that is visible in the list.
-          selection: defaultSelection(state.diary, getFood, meal),
+          selection: quickLogPreselection(candidate, state.diary, state.selectedDate),
         },
       };
     }
     case "closeQuickLog":
       return { ...state, quickLog: { ...state.quickLog, open: false } };
+    case "setQuickLogDate": {
+      if (state.quickLog.date === action.date) return state;
+      // Past-day date previews never preselect a row so tapping commit cannot
+      // accidentally log to another day. Stepping back to Today restores the
+      // normal Today preselection when safe.
+      if (action.date !== localToday()) {
+        return { ...state, quickLog: { ...state.quickLog, date: action.date, selection: NO_SELECTION, reviewingMeal: false } };
+      }
+      const candidate = selectionForTab(state.quickLog.tab, {
+        diary: state.diary,
+        savedPortions: state.savedPortions,
+        getFood: getFoodResolver(state.customFoods),
+        excludeDate: action.date,
+        excludeMeal: state.quickLog.meal,
+      });
+      const selection = quickLogPreselection(candidate, state.diary, action.date);
+      return { ...state, quickLog: { ...state.quickLog, date: action.date, selection, reviewingMeal: false } };
+    }
     case "setQuickLogTab": {
       // The visible list and the commit must always agree: a tab never keeps
       // a selection that belongs to another tab, so the commit can never log
       // a row the user cannot see.
-      const getFood = getFoodResolver(state.customFoods);
-      const belongs =
-        (action.tab === "recent" && state.quickLog.selection.kind === "recent") ||
-        (action.tab === "saved" && state.quickLog.selection.kind === "saved") ||
-        (action.tab === "meals" && state.quickLog.selection.kind === "meal");
-      const selection = belongs
-        ? state.quickLog.selection
-        : selectionForTab(action.tab, {
-            diary: state.diary,
-            savedPortions: state.savedPortions,
-            getFood,
-            excludeDate: state.selectedDate,
-            excludeMeal: state.quickLog.meal,
-          });
+      if (action.tab === state.quickLog.tab) return state;
+      const candidate = selectionForTab(action.tab, {
+        diary: state.diary,
+        savedPortions: state.savedPortions,
+        getFood: getFoodResolver(state.customFoods),
+        excludeDate: state.quickLog.date,
+        excludeMeal: state.quickLog.meal,
+      });
+      const selection = quickLogPreselection(candidate, state.diary, state.quickLog.date);
       return { ...state, quickLog: { ...state.quickLog, tab: action.tab, selection, reviewingMeal: false } };
     }
-    case "setQuickLogMeal":
+    case "setQuickLogMeal": {
       // A hand-picked meal is an explicit choice: it wins over inference
       // until the user picks another one.
-      return { ...state, quickLog: { ...state.quickLog, meal: action.meal, mealExplicit: true, reviewingMeal: false } };
+      const current = state.quickLog.selection;
+      const selection = current.kind === "meal" && current.date === state.quickLog.date && current.meal === action.meal
+        ? NO_SELECTION : current;
+      return { ...state, quickLog: { ...state.quickLog, meal: action.meal, selection, mealExplicit: true, reviewingMeal: false } };
+    }
     case "selectQuickLog":
       return { ...state, quickLog: { ...state.quickLog, selection: action.selection, reviewingMeal: false } };
     case "reviewQuickLogMeal":
@@ -564,10 +788,11 @@ export function reducer(state: AppState, action: Action): AppState {
         ),
         action.portion,
       ];
-      return withSave(state, {
+      const next = withSave(state, {
         savedPortions,
         toast: { kind: "success", message: "Saved this portion" },
       });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "removeSavedPortion":
       return withSave(state, {
@@ -596,11 +821,15 @@ export function reducer(state: AppState, action: Action): AppState {
       // Undoing the batch withdraws it again, and a replayed mirror (the
       // same rows again) never raises a second one.
       const created = action.addEntries ? createdEntryIds(state, action.addEntries) : [];
-      const logReward = created.length > 0
-        ? { id: logRewardId(created), kind: "first-meal" as const, entryIds: created }
-        : action.removeEntryIds
-          ? withoutReward(state, action.removeEntryIds)
-          : state.logReward;
+      // A restore puts back rows that were genuinely removed; it is not a new
+      // save, so it never raises a reward / replays the save celebration.
+      const logReward = action.silent
+        ? withoutReward(state, action.removeEntryIds ?? [])
+        : created.length > 0
+          ? { id: logRewardId(created), kind: "first-meal" as const, entryIds: created }
+          : action.removeEntryIds
+            ? withoutReward(state, action.removeEntryIds)
+            : state.logReward;
       return { ...state, diary, firstMeal: action.firstMeal, logReward };
     }
     default:
@@ -630,6 +859,96 @@ export function useAppState(): Ctx {
   const ctx = useContext(AppStateContext);
   if (!ctx) throw new Error("useAppState outside provider");
   return ctx;
+}
+
+export interface FoodLogWriteOutcome {
+  ok: boolean;
+  error: string | null;
+}
+
+/** Durable operations for ordinary unfinished logs.
+ *
+ *  Each call performs ONE `saveState` from a fresh disk read and only then
+ *  mirrors the result in memory. That gives the exit dialogs a synchronous
+ *  outcome — close on success, keep the input on failure — instead of
+ *  checking last render's `foodLogDraftError` straight after a dispatch.
+ *  A failed write changes neither disk nor the in-memory draft list. */
+export function useFoodLogRecovery() {
+  const { state, dispatch } = useAppState();
+
+  const diskPayload = useCallback((): PersistedState => {
+    const disk = readRawState();
+    if (!disk) return toPersisted(state);
+    // Onboarding is hook-owned: keep the disk value so a reducer-side draft
+    // write cannot erase a first-meal save marker. Undefined (not null) keeps
+    // the pre-onboarding payload shape.
+    const firstMeal = sanitizeFirstMeal(disk.firstMeal);
+    return firstMeal ? { ...disk, firstMeal } : { ...disk, firstMeal: undefined };
+  }, [state]);
+
+  const persist = useCallback((drafts: FoodLogDraft[], activeId: string | null): FoodLogWriteOutcome => {
+    const error = saveState(withFoodLogDrafts(diskPayload(), drafts));
+    if (error) {
+      dispatch({ type: "foodLogDraftsSync", error });
+      return { ok: false, error };
+    }
+    dispatch({ type: "foodLogDraftsSync", drafts, activeId, error: null });
+    return { ok: true, error: null };
+  }, [diskPayload, dispatch]);
+
+  const checkpoint = useCallback((draft: FoodLogDraft): FoodLogWriteOutcome => {
+    const current = readFoodLogDrafts(readRawState());
+    return persist(upsertFoodLogDraft(current, draft), draft.id);
+  }, [persist]);
+
+  const discard = useCallback((id: string | null): FoodLogWriteOutcome => {
+    const current = readFoodLogDrafts(readRawState());
+    const drafts = removeFoodLogDraft(current, id);
+    if (drafts.length === current.length) {
+      // Nothing durable to remove; clear a dangling active pointer in memory
+      // without a redundant write.
+      if (id && state.activeFoodLogDraftId === id) {
+        dispatch({ type: "foodLogDraftsSync", activeId: null, error: null });
+      }
+      return { ok: true, error: null };
+    }
+    return persist(drafts, state.activeFoodLogDraftId === id ? null : state.activeFoodLogDraftId);
+  }, [persist, state.activeFoodLogDraftId, dispatch]);
+
+  /** Finish editing without discarding: the draft stays resumable, but the
+   *  next Add-food entry point starts an independent session. */
+  const endSession = useCallback(() => {
+    dispatch({ type: "foodLogDraftsSync", activeId: null, error: null });
+  }, [dispatch]);
+
+  return { checkpoint, discard, endSession };
+}
+
+/** Durable recovery for one removed Diary row.
+ *
+ *  The write happens HERE, in an event handler, not inside the reducer:
+ *  reducers may be double-invoked in development, and a retryable action must
+ *  have a single synchronous outcome so a failed write can report the truth
+ *  and leave the SAME removal on screen. The reducer only mirrors a write
+ *  that already succeeded. */
+export function useDiaryRecovery() {
+  const { dispatch } = useAppState();
+
+  const restoreEntry = useCallback((entry: DiaryEntry): FoodLogWriteOutcome => {
+    const disk = readRawState();
+    if (!disk) return { ok: false, error: "That entry couldn't be restored. Try again." };
+    const existing = disk.diary.find((candidate) => candidate.id === entry.id);
+    if (existing) {
+      dispatch({ type: "restoredEntry", entry: existing });
+      return { ok: true, error: null };
+    }
+    const error = saveState({ ...disk, diary: sortedDiary([...disk.diary, entry]) });
+    if (error) return { ok: false, error };
+    dispatch({ type: "restoredEntry", entry });
+    return { ok: true, error: null };
+  }, [dispatch]);
+
+  return { restoreEntry };
 }
 
 export { STORAGE_KEY };

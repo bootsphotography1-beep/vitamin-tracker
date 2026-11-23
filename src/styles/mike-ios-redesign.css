@@ -1,0 +1,2310 @@
+/* Crisp Clinical Daylight × Signature Coral (Hevy × MacroFactor × Cronometer).
+   Zero violet/lavender anywhere; 1px crisp hairlines, tabular numbers, iOS native sans. */
+:root {
+  --mike-canvas: #f6f6f4;
+  --mike-surface: #ffffff;
+  --mike-quiet: #efefe9;
+  --mike-glass: var(--mike-surface);
+  --mike-text: #121716;
+  --mike-text-2: #444d49;
+  --mike-mint: #d94632;
+  --mike-mint-ink: #ffffff;
+  --mike-coral: #d94632;
+  --mike-coral-soft: #fff1ee;
+  --mike-coral-border: #f8cfc8;
+  --mike-selection: var(--mike-coral-soft);
+  --mike-selection-ink: var(--mike-text);
+  --mike-focus: #c83e2b;
+  --mike-success: #14805a;
+  --mike-teal: #0e7c86;
+  --mike-amber: #c97a16;
+  --mike-accent: #b91c1c;
+  --mike-validation: #b91c1c;
+  --mike-validation-bg: #fef2f2;
+  --mike-rule: #e3e2dc;
+  --mike-unavailable: #e6e5df;
+  --mike-scanner: #14181c;
+  --mike-glass-fill: #fffffff2;
+  --mike-quiet-fill: #efefe9f5;
+  --mike-mint-fill: var(--mike-mint);
+  /* Studio dark hero surface seamlessly matching mike-mascot-hero.jpg (#14181C) */
+  --mike-forest: #14181c;
+  --mike-forest-detail: #1d2329;
+  --mike-forest-track: #3b444e;
+  --mike-forest-ink: #f5f7f8;
+  --mike-forest-muted: #b8c2c9;
+  --mike-peach: #f9e8d2;
+  --mike-green: #ddf3ea;
+  --mike-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+  --mike-ease: cubic-bezier(.2, .8, .2, 1);
+  --mike-shadow: 0 4px 16px rgba(18, 23, 22, 0.06), 0 1px 2px rgba(18, 23, 22, 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mike-canvas: #0c0e10;
+    --mike-surface: #16191d;
+    --mike-quiet: #20242a;
+    --mike-text: #f3f5f4;
+    --mike-text-2: #b2bcb8;
+    --mike-mint: #ff6f59;
+    --mike-mint-ink: #140705;
+    --mike-coral: #ff6f59;
+    --mike-coral-soft: #2b1815;
+    --mike-coral-border: #4f2a24;
+    --mike-focus: #ff826e;
+    --mike-success: #38d194;
+    --mike-teal: #3cc8d6;
+    --mike-amber: #f5ae45;
+    --mike-accent: #f87171;
+    --mike-validation: #f87171;
+    --mike-validation-bg: #2c1718;
+    --mike-rule: #292e36;
+    --mike-unavailable: #2b313a;
+    --mike-glass-fill: #16191df2;
+    --mike-quiet-fill: #20242af5;
+    --mike-forest: #14181c;
+    --mike-forest-detail: #1e242a;
+    --mike-forest-track: #424c57;
+    --mike-forest-muted: #c2ccd4;
+    --mike-peach: #352718;
+    --mike-green: #163026;
+    --mike-shadow: 0 8px 24px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.28);
+  }
+}
+
+/* Impeccable Craft Floor: theme native browser/WebView surfaces */
+::selection {
+  background: var(--mike-coral-soft);
+  color: var(--mike-text);
+}
+input, textarea {
+  caret-color: var(--mike-coral);
+}
+:root {
+  accent-color: var(--mike-coral);
+}
+h1, h2, h3, .mike-page-title, .heading, .fm-title {
+  text-wrap: balance;
+}
+p, .card-body, .fm-body {
+  text-wrap: pretty;
+}
+
+/* Navigation chrome */
+html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
+
+.phone-shell {
+  max-width: 560px;
+  animation: mike-shell-in 260ms var(--mike-ease);
+}
+
+@keyframes mike-shell-in {
+  from { opacity: .3; }
+  to { opacity: 1; }
+}
+
+.ms-header.app-header {
+  height: 60px;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mike-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+}
+
+.ms-header .app-title {
+  position: static;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -.065em;
+}
+
+.mike-brand-caption {
+  color: var(--mike-text-2);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+
+.ms-header .ms-header-mascot {
+  left: auto;
+  right: 70px;
+  top: 11px;
+  bottom: auto;
+  width: 36px;
+  height: 36px;
+  transform: none;
+}
+
+.mike-profile-link {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+  cursor: pointer;
+}
+
+.scroll-viewport {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overflow-anchor: none;
+}
+.scroll-viewport[data-page-swipe] { touch-action: pan-y pinch-zoom; }
+.page-content { padding-top: 7px; }
+.tab-panel { gap: 13px; }
+
+.phone-bottom {
+  position: relative;
+  z-index: 11;
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 calc(8px + var(--safe-bottom));
+  background: var(--mike-canvas);
+}
+
+.phone-bottom .bottom-nav.ms-dock,
+.phone-bottom .sticky-actions {
+  position: relative;
+  inset: auto;
+}
+
+.phone-bottom .sticky-actions {
+  padding-inline: var(--space-5);
+}
+
+.mike-refresh-surface .scroll-viewport { scroll-padding-block: 8px; }
+.mike-refresh-surface .page-content { padding-bottom: calc(96px + var(--safe-bottom)); }
+html[data-mike-large-text] .mike-refresh-surface .page-content { padding-bottom: calc(112px + var(--safe-bottom)); }
+
+.mike-page-swipe-hint {
+  margin: -2px var(--space-5) 0;
+  color: var(--mike-text-2);
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+html.kb-open .mike-page-swipe-hint,
+html[data-mike-voice-over] .mike-page-swipe-hint { display: none; }
+
+.bottom-nav.ms-dock {
+  bottom: calc(8px + var(--safe-bottom));
+  width: calc(100% - 28px);
+  max-width: none;
+  height: 64px;
+  padding: 5px 0;
+  gap: 0;
+  border-radius: 24px;
+  box-shadow: var(--mike-shadow);
+}
+
+.ms-dock .nav-item {
+  height: 52px;
+  gap: 4px;
+  border-radius: 16px;
+}
+
+.ms-dock .ms-dock-pill {
+  top: 5px;
+  height: 32px;
+  border-radius: 13px;
+}
+
+.ms-dock .nav-icon.field-nav-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 30px;
+  background: transparent;
+  color: var(--mike-text-2);
+  -webkit-mask: none;
+  mask: none;
+}
+
+.ms-dock .nav-item-active .field-nav-icon { color: var(--mike-text); }
+.ms-dock .nav-label { font-weight: 600; }
+
+.ms-dock .nav-add-circle {
+  width: 48px;
+  height: 32px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--mike-mint);
+  color: var(--mike-mint-ink);
+  box-shadow: none;
+}
+
+html[data-mike-large-text] .phone-shell .app-header { min-height: 56px; height: auto; }
+html[data-mike-large-text] .mike-brand-caption { display: none; }
+html[data-mike-large-text] .ms-dock { -webkit-text-size-adjust: 132%; height: auto; min-height: 64px; padding: 6px 4px; }
+html[data-mike-large-text] .ms-dock .nav-item { height: auto; min-height: 52px; padding-inline: 2px; }
+html[data-mike-large-text] .ms-dock .nav-label { white-space: normal; line-height: 1.15; }
+html[data-mike-large-text] .mike-daily-card-readings { display: flex; flex-direction: column; gap: 12px; }
+html[data-mike-large-text] .mike-daily-reading { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; }
+html[data-mike-large-text] .mike-daily-reading-track { grid-column: 1 / -1; }
+html[data-mike-large-text] .mike-streaks { grid-template-columns: minmax(0, 1fr); }
+html[data-mike-large-text] .mike-streaks-help-link { max-width: none; justify-self: start; }
+html[data-mike-large-text] .mike-page-swipe-hint { display: none; }
+/* One Quick Log action, inline after the date at every text size. The footer
+   only ever carries transient save feedback now. */
+.diary-log-inline { display: block; width: 100%; max-width: 350px; margin-inline: auto; }
+html[data-mike-large-text] .date-title {
+  display: block;
+  max-width: 100%;
+  padding-block: 4px;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.25;
+}
+html[data-mike-large-text] .date-title svg { display: none; }
+html[data-mike-large-text] :is(.btn, .mike-button, .mike-meal-name, .settings-row-copy, .mike-page-title, .fm-title, .ns-title) {
+  overflow-wrap: anywhere;
+}
+html[data-mike-large-text] .btn.btn-dominant { min-height: 64px; height: auto; padding-block: 8px; }
+html[data-mike-large-text] .fm-welcome-stage { height: 160px; }
+html[data-mike-large-text] .fm-card .mike-macros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html[data-mike-large-text] .fm-card .mike-macro-value { white-space: normal; overflow-wrap: anywhere; }
+
+.sticky-action-main {
+  max-width: none;
+  min-height: 52px;
+  height: auto;
+  padding-block: 8px;
+  border-radius: 18px;
+  background: var(--mike-mint);
+  box-shadow: none;
+  font-size: 15px;
+  transition: scale 160ms var(--mike-ease), filter 160ms ease;
+}
+
+/* Type, controls, and shared forms */
+.mike-page-title,
+.screen-head > .heading,
+.fm-title,
+.ns-title {
+  font-family: var(--mike-display);
+  font-size: clamp(34px, 12vw, 48px);
+  font-weight: 400;
+  line-height: .99;
+  letter-spacing: -.02em;
+  color: var(--mike-text);
+  margin: 0;
+}
+
+.screen-head > .heading { font-size: clamp(30px, 10vw, 44px); }
+/* Headings wrap between words, never mid-word, at accessibility sizes. */
+html[data-mike-large-text] .mike-nutrients-title { font-size: clamp(26px, 8vw, 32px); line-height: 1.05; overflow-wrap: normal; word-break: normal; }
+html[data-mike-large-text] .mike-progress-title { font-size: clamp(19px, 5.7vw, 22px); line-height: 1.15; }
+/* Programmatic headings announce the new screen. Interactive controls keep their focus ring. */
+:is(.fm-journey h1, .mike-page-title)[tabindex="-1"]:focus { outline: none; }
+.screen-head { align-items: center; gap: 12px; }
+.screen-sub { margin: 0; color: var(--mike-text-2); }
+.screen-head > .text-link { flex: none; min-width: 44px; min-height: 44px; }
+.ql-search { align-self: flex-start; }
+.ql-meal-head { min-height: 44px; align-items: center; gap: 8px; }
+.ql-selection-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--mike-focus);
+  font-size: 12px;
+  font-weight: 600;
+}
+.portion-quantity .chip { min-width: 44px; min-height: 44px; }
+.ns-step-content > .ns-panel { background: transparent; }
+
+:is(.card, .mike-surface, .fm-card, .quick-log-card, .barcode-card, .ns-panel) {
+  border-radius: 22px;
+}
+
+:is(.btn, .mike-button, .fm-option, .settings-row) {
+  min-height: 44px;
+  border-radius: 17px;
+  transition: background-color 160ms ease, color 160ms ease, scale 160ms var(--mike-ease);
+}
+
+button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):active:not(:disabled) {
+  scale: .985;
+}
+
+:is(.btn-primary, .mike-button:not(.mike-button-quiet, :disabled)) {
+  background: var(--mike-mint);
+  color: var(--mike-mint-ink);
+}
+
+:is(.input, .field-input, .ns-input, .fm-input) {
+  min-height: 48px;
+  border-radius: 14px;
+}
+
+.date-row {
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding-inline: 0;
+}
+
+.date-row .date-arrow { background: transparent; flex: none; }
+.date-row .date-arrow:disabled { opacity: .42; }
+.date-title { display: flex; justify-content: center; align-items: center; gap: 7px; }
+.date-title svg { flex: none; color: var(--mike-text-2); }
+
+/* Diary and nutrition console — open editorial canvas with crisp 1px hairlines (no card stacks) */
+.mike-daily-card {
+  gap: 12px;
+  min-height: 0;
+  padding: 6px 0 18px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--mike-rule);
+}
+
+.mike-daily-card-title { font-size: 14px; font-weight: 600; color: var(--mike-text); }
+.mike-daily-card-see-all { color: var(--mike-focus); font-weight: 600; }
+.mike-daily-card-see-all:focus-visible { outline-color: var(--mike-focus); }
+.mike-daily-card-energy { display: block; }
+
+.mike-daily-card-kcal {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  color: var(--mike-text);
+  font: 700 38px/1 var(--mike-display);
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-daily-card-kcal span {
+  display: inline;
+  margin: 0;
+  font: 500 14px/20px var(--mike-display);
+  letter-spacing: 0;
+  color: var(--mike-text-2);
+}
+
+.mike-daily-card-kcal span::after { content: " logged" / ""; }
+
+/* MacroFactor-inspired proportional macro console */
+.mike-macro-console {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mike-macro-bar {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--mike-unavailable);
+}
+
+.mike-macro-bar-seg {
+  height: 100%;
+  min-width: 4px;
+  border-radius: 999px;
+  transition: width 260ms var(--mike-ease);
+}
+.mike-macro-bar-seg.is-protein { background: var(--mike-teal); }
+.mike-macro-bar-seg.is-carbohydrates { background: var(--mike-amber); }
+.mike-macro-bar-seg.is-total-fat { background: var(--mike-coral); }
+.mike-macro-bar-empty { width: 100%; height: 100%; background: transparent; }
+
+.mike-macro-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mike-macro-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mike-macro-col-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+
+.mike-macro-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: none;
+}
+.mike-macro-dot.is-protein { background: var(--mike-teal); }
+.mike-macro-dot.is-carbohydrates { background: var(--mike-amber); }
+.mike-macro-dot.is-total-fat { background: var(--mike-coral); }
+
+.mike-macro-col-value {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-daily-divider {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--mike-rule);
+}
+
+/* Cronometer-depth 6-micronutrient grid (3×2 at Large, stacked at AXL) */
+.mike-daily-card-readings.mike-daily-card-readings--micro {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto;
+  grid-auto-flow: row;
+  gap: 12px 12px;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.mike-daily-card-readings--micro .mike-daily-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mike-daily-reading-label { color: var(--mike-text-2); font-size: 12px; font-weight: 500; }
+.mike-daily-reading-amount { color: var(--mike-text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mike-daily-card-foot { display: flex; flex-direction: column; gap: 2px; }
+.mike-daily-reference { margin: 0; color: var(--mike-text-2); font-size: 12px; font-weight: 500; line-height: 1.35; }
+.mike-daily-reading-track { background: var(--mike-unavailable); height: 5px; border-radius: 999px; }
+.mike-daily-reading .mike-daily-reading-fill { height: 5px; border-radius: 999px; transition: width 260ms var(--mike-ease); }
+.mike-daily-reading .mike-daily-reading-fill.is-below { background: var(--mike-teal); }
+.mike-daily-reading .mike-daily-reading-fill.is-reached { background: var(--mike-success); }
+.mike-daily-reading .mike-daily-reading-fill:not(.is-below, .is-reached) { background: transparent; }
+
+html[data-mike-large-text] .mike-daily-card-readings.mike-daily-card-readings--micro {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html[data-mike-large-text] .mike-macro-cols {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mike-streaks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  background: var(--mike-quiet);
+  border-radius: 16px;
+}
+
+.mike-streaks-card { padding: 0; border-radius: 0; gap: 10px; background: transparent; }
+.mike-streak-value { font-size: 19px; line-height: 22px; }
+.mike-streak-label { font-size: 10px; line-height: 14px; }
+.mike-streak + .mike-streak::before { background: var(--mike-rule); opacity: 1; }
+.mike-streaks-help-link { max-width: 68px; align-self: center; font-size: 11px; line-height: 14px; }
+
+.prompt-foot { flex-wrap: wrap; }
+html[data-mike-large-text] .prompt-foot { align-items: flex-start; flex-direction: column; }
+html[data-mike-large-text] .prompt-foot-separator { display: none; }
+.prompt-foot .text-link { min-height: 44px; }
+
+.diary-meal-jump {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  text-align: start;
+}
+
+.diary-saved-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.diary-saved-undo > .text-link { min-height: 44px; }
+.diary-saved-undo > .text-link.text-link-danger,
+.text-link.text-link-danger,
+.fm-resume-action.fm-resume-action-danger {
+  color: var(--mike-accent);
+}
+
+/* Harmonize Diary meal-suggestion prompt card with Mike's warm sage/cream palette. */
+.prompt-card {
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+}
+.prompt-title { color: var(--mike-text); }
+.prompt-foot { color: var(--mike-text-2); }
+
+.diary-meals-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 4px; }
+.diary-meals-heading h2, .settings-group h2, .settings-heading {
+  margin: 0;
+  color: var(--mike-text);
+  font: 700 20px/1.2 var(--mike-display);
+  letter-spacing: -.02em;
+}
+
+.diary-meals { display: grid; gap: 0; }
+.mike-meal {
+  padding: 10px 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--mike-rule);
+}
+.mike-meal:last-child {
+  border-bottom: 0;
+}
+.mike-meal.mike-meal--empty {
+  padding: 6px 0;
+  background: transparent;
+}
+.mike-meal-head { justify-content: flex-start; gap: 12px; min-height: 44px; }
+.mike-meal-name { flex: 1; min-width: 0; }
+.mike-meal-name .mike-meal-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 21px; }
+.mike-meal--empty .mike-meal-title { color: var(--mike-text-2); font-weight: 500; }
+.mike-meal-add {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+  border-radius: 12px;
+  transition: background-color 150ms var(--mike-ease), color 150ms var(--mike-ease), transform 90ms var(--mike-ease);
+}
+.mike-meal-add:active {
+  background: var(--mike-coral-soft);
+  color: var(--mike-coral);
+  transform: scale(0.96);
+}
+.mike-food-row { padding-left: 48px; }
+.mike-food-identity { display: grid; gap: 2px; text-align: start; min-width: 0; }
+.mike-food-source { color: var(--mike-text-2); font-size: 12px; }
+.mike-food-measures { display: grid; gap: 2px; text-align: end; font-variant-numeric: tabular-nums; }
+.mike-food-energy { color: var(--mike-text-2); font-size: 12px; }
+html[data-mike-large-text] .mike-food-row { padding-left: 0; }
+html[data-mike-large-text] .mike-food-identity { flex: 1; }
+html[data-mike-large-text] .mike-food-name { white-space: normal; overflow-wrap: anywhere; }
+html[data-mike-large-text] .mike-food-measures { flex: none; white-space: nowrap; }
+
+/* Cohesive neutral clinical icon tiles — zero pastel rainbow scatter, zero lavender */
+.meal-icon, .settings-row-icon, .search-result-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--mike-quiet);
+  color: var(--mike-text-2);
+}
+.mike-meal:not(.mike-meal--empty) .meal-icon {
+  background: var(--mike-coral-soft);
+  color: var(--mike-coral);
+}
+
+.mike-section.is-headline {
+  padding: 6px 0 18px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--mike-rule);
+  border-radius: 0;
+}
+
+.mike-section.is-headline .mike-energy-value {
+  font: 700 40px/1 var(--mike-display);
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-text);
+}
+.mike-section.is-headline :is(.mike-energy-unit, .mike-suggested-energy) { color: var(--mike-text-2); }
+.mike-macro-title { font: 700 20px/1.2 var(--mike-display); letter-spacing: -.02em; }
+
+/* First-run journey */
+.fm-overlay {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  padding-bottom: calc(var(--safe-bottom) + 14px);
+}
+
+.fm-inner { max-width: 410px; gap: 14px; }
+.fm-back { text-decoration: none; color: var(--mike-text); }
+.fm-back::before { content: '‹' / ''; margin-right: 6px; font-size: 20px; vertical-align: -1px; }
+/* The draft header's "Save for later" is a deferral, not a Back action. */
+.fm-back.fm-defer-exit::before { content: none; }
+.fm-top { justify-content: space-between; }
+.fm-wordmark { font-size: 29px; line-height: 36px; font-weight: 700; letter-spacing: -.065em; }
+.fm-title em { display: block; font-weight: 400; }
+.fm-journey .fm-progress { height: 4px; max-width: 410px; margin: 6px auto 10px; }
+.fm-progress-step {
+  max-width: 410px;
+  margin: 0 auto;
+  color: var(--mike-text-2);
+  font-size: 12px;
+}
+
+.fm-inner.fm-welcome {
+  gap: 13px;
+  min-height: calc(var(--vv-visible, 100dvh) - env(safe-area-inset-top, 0px) - var(--safe-bottom) - 22px);
+}
+
+.fm-welcome .fm-wordmark { align-self: flex-start; font-size: 36px; line-height: 43px; margin: 0 0 4px; }
+.fm-welcome .fm-title { font-size: clamp(34px, 11vw, 46px); line-height: .99; margin: 13px 0 0; }
+.fm-welcome .fm-body { max-width: 34ch; }
+.fm-welcome .fm-actions { margin-top: auto; }
+
+.fm-welcome-stage, .fm-result-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  min-height: 140px;
+  border-radius: 30px;
+  background: var(--mike-forest);
+  overflow: hidden;
+}
+
+.fm-welcome-stage { height: clamp(158px, 36dvh, 302px); }
+.fm-result-stage { height: clamp(140px, 26dvh, 238px); }
+
+:is(.fm-welcome-stage, .fm-result-stage)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  height: 74%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--mike-forest-detail);
+}
+
+.fm-welcome-stage::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  right: 18px;
+  top: 14px;
+  background: var(--mike-peach);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.fm-welcome-stage .mike-stage { height: 100%; max-width: none; --mike-mascot-w: min(62%, 220px); }
+.fm-result-stage .mike-stage { height: 100%; max-width: none; --mike-mascot-w: min(52%, 170px); }
+.onboarding-spark { position: absolute; z-index: 0; color: var(--mike-mint); opacity: 0.55; pointer-events: none; }
+.onboarding-spark-top { left: 12px; top: 12px; }
+.onboarding-spark-bottom { right: 12px; bottom: 10px; }
+
+.fm-actions { gap: 6px; }
+.fm-actions .mike-button { min-height: 48px; }
+.fm-journey .fm-welcome .mike-button { min-height: 52px; max-width: none; }
+.fm-journey .fm-welcome .mike-button.fm-personalize { background: var(--mike-surface); color: var(--mike-text); }
+.fm-journey .fm-welcome .mike-button-quiet:not(.fm-personalize) { background: transparent; }
+.fm-journey .mike-button:not(.mike-button-quiet, :disabled) { box-shadow: none; }
+.fm-journey .mike-button:not(.mike-button-quiet, :disabled):active { box-shadow: none; }
+.fm-option {
+  min-height: 60px;
+  gap: 12px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--mike-rule);
+  border-radius: 0;
+  background: transparent;
+}
+.fm-option:last-of-type { border-bottom: 0; }
+.fm-option + .fm-option { margin-top: 0; }
+.fm-option.fm-option-selected {
+  padding-inline: 10px;
+  border-radius: 14px;
+  background: var(--mike-coral-soft);
+  border-bottom-color: transparent;
+}
+.fm-option > svg { flex: none; margin-right: 4px; color: var(--mike-text-2); }
+.fm-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--mike-rule);
+  border-radius: 0;
+  padding: 12px 0;
+}
+.fm-card.fm-card-soft {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--mike-quiet);
+  border: 0;
+}
+.ns-panel { background: var(--mike-surface); }
+
+@media (max-height: 745px) {
+  .fm-welcome-stage .mike-stage { --mike-mascot-w: min(57%, 29dvh, 205px); }
+  .fm-welcome .fm-title { margin-top: 4px; }
+  .fm-journey .fm-welcome .mike-button { min-height: 46px; }
+}
+
+/* Food lookup and supporting screens */
+html.kb-open .phone-shell:is([data-route="search"], [data-route="portion"], [data-route="custom"]) .phone-bottom { display: none; }
+
+/* Keep enough scrollable room below an edit surface while the keyboard is up.
+   Without it a field near the end of the content can be at max scroll already,
+   so a late inline error has nowhere to move into view above the accessory
+   bar. Only active while kb-open, so resting layout is unchanged. */
+html.kb-open .page-content,
+html.kb-open .fm-inner { padding-bottom: 200px; }
+html.kb-open .fm-search-view { gap: 8px; }
+html.kb-open .fm-search-view .fm-chip { display: none; }
+html.kb-open .fm-search-view .fm-title { font-size: 26px; }
+html.kb-open .fm-search-view .mike-row-action { align-self: flex-start; }
+
+.search-row { display: flex; align-items: stretch; gap: 8px; }
+.search-row .search-field { flex: 1; min-width: 0; min-height: 52px; border-radius: 17px; background: var(--mike-surface); }
+.search-row .barcode-open {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  min-height: 52px;
+  padding: 0;
+  border-radius: 17px;
+  border: 0;
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+}
+
+.food-search-results { gap: 0; }
+.food-search-results .food-row.search-result {
+  align-items: center;
+  min-height: 60px;
+  gap: 11px;
+  padding: 11px 2px;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--mike-rule);
+}
+.food-search-results .food-row.search-result:last-child { border-bottom: 0; }
+.food-search-results .food-row.search-result + .food-row.search-result { border-top: 0; }
+.food-search-results .search-result:active { background: var(--mike-quiet); border-radius: 10px; }
+.food-search-empty { padding: 14px 0; background: transparent; border-radius: 0; }
+.food-search-empty .strong { font: 400 27px/1.1 var(--mike-display); }
+
+.barcode-dialog[open] { animation: mike-sheet-in 240ms var(--mike-ease); }
+.barcode-dialog .barcode-preview { border-radius: 24px; }
+.mike-lookup { display: flex; align-items: center; gap: 12px; }
+.mike-loading-indicator {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 2px solid var(--mike-rule);
+  border-top-color: var(--mike-focus);
+  border-radius: 50%;
+  animation: mike-loading 850ms linear infinite;
+}
+@keyframes mike-loading { to { transform: rotate(1turn); } }
+@keyframes mike-sheet-in { from { opacity: .35; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+.settings-group { display: grid; gap: 0; }
+.settings-group h2, .settings-heading { font-size: 25px; margin: 14px 0 6px; }
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  border: 0;
+  border-bottom: 1px solid var(--mike-rule);
+  border-radius: 0;
+  padding: 10px 2px;
+  background: transparent;
+  color: var(--mike-text);
+  text-align: left;
+  cursor: pointer;
+}
+.settings-row:last-of-type {
+  border-bottom: 0;
+}
+.settings-row-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.settings-row-copy strong { font-size: 15px; font-weight: 600; }
+.settings-row-copy > span { font-size: 12px; color: var(--mike-text-2); }
+.settings-row > svg { flex: none; color: var(--mike-text-2); }
+.settings-signin { justify-self: start; }
+
+.card.mike-plan-feature {
+  align-items: flex-start;
+  gap: 7px;
+  padding: 18px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--mike-forest);
+  color: var(--mike-forest-ink);
+}
+.mike-plan-feature h2 { margin: 0; font: 400 35px/1 var(--mike-display); }
+.mike-plan-label { margin: 0; color: var(--mike-forest-muted); font-size: 10px; font-weight: 600; letter-spacing: .075em; text-transform: uppercase; }
+.mike-plan-feature .small-text { color: var(--mike-forest-muted); }
+.mike-plan-feature .btn-secondary { padding: 0; background: transparent; color: var(--mike-mint); border: 0; }
+.mike-plan-feature .btn-secondary:focus-visible { outline-color: var(--mike-mint); }
+
+.nutrient-detail-totals {
+  padding: 17px 18px;
+  background: var(--mike-forest);
+  color: var(--mike-forest-ink);
+  border-radius: 24px;
+}
+.nutrient-detail .nutrient-detail-totals dt { color: var(--mike-forest-muted); }
+.nutrient-detail .nutrient-detail-totals dd { font: 400 31px/1.08 var(--mike-display); color: var(--mike-forest-ink); }
+
+.desktop-shell .mike-brand-caption { display: none; }
+.desktop-shell .ms-header .ms-header-mascot { left: auto; right: 64px; }
+.desktop-main-inner { animation: mike-shell-in 240ms var(--mike-ease); }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.phone-shell, .desktop-main-inner, .barcode-dialog[open], .mike-loading-indicator) { animation: none; }
+  :is(.mike-daily-reading .mike-daily-reading-fill, .sticky-action-main, .btn, .mike-button, .fm-option, .settings-row) { transition: none; }
+  button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):active:not(:disabled) { scale: none; }
+}
+
+/* The snapshots keep the chrome and the scroll container in place. */
+html[data-mike-page] .scroll-viewport { view-transition-name: mike-page-content; }
+html[data-mike-page] { --page-travel: 28px; --page-exit: -16px; }
+html[data-mike-page='back'] { --page-travel: -28px; --page-exit: 16px; }
+html[data-mike-page]::view-transition-group(mike-page-content) { overflow: hidden; animation-duration: 270ms; }
+html[data-mike-page]::view-transition-old(root) { display: none; }
+html[data-mike-page]::view-transition-new(root) { animation: none; }
+html[data-mike-page]::view-transition-old(mike-page-content) { animation: mike-page-exit 220ms ease both; mix-blend-mode: normal; }
+html[data-mike-page]::view-transition-new(mike-page-content) { animation: mike-page-enter 270ms var(--mike-ease) both; mix-blend-mode: normal; }
+@keyframes mike-page-exit { to { opacity: 0; transform: translateX(var(--page-exit)); } }
+@keyframes mike-page-enter { from { opacity: 0; transform: translateX(var(--page-travel)); } to { opacity: 1; transform: none; } }
+
+/* ------------------------------------------------------------------ */
+/* Round 7 · ordinary food-log recovery + removal restore               */
+/* ------------------------------------------------------------------ */
+
+/* Unfinished-log row sits directly under the inline Diary action. */
+.foodlog-resume { margin: 4px 0; padding: 12px 0; }
+.foodlog-resume-kicker {
+  margin: 0 0 6px;
+  color: var(--mike-text-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+.foodlog-resume-title { margin: 0; font: 700 20px/1.2 var(--mike-display); letter-spacing: -0.02em; }
+.foodlog-resume-description { margin: 4px 0 12px; color: var(--mike-text-2); }
+.foodlog-resume-error { margin: 0 0 12px; color: var(--mike-validation); font-size: 13px; }
+.foodlog-error { margin: 8px 0; color: var(--mike-validation); font-size: 13px; }
+.foodlog-resume-discard { display: block; margin: 12px auto 0; }
+
+/* Safe-exit dialog: Keep editing is the lime primary; Discard is quiet red. */
+.foodlog-exit-error { margin: -6px 0 12px; color: var(--mike-validation); font-size: 13px; }
+.mike-button-danger { color: var(--mike-accent); }
+
+/* Draft row removal (Figma 127:463 · board 165:446): one exact unsaved row,
+   safe Keep food default, and a retryable inline write error. Reuses the
+   shared .mike-confirm-dialog surface and theme tokens so dark mode and
+   Dynamic Type keep working. */
+.mike-remove-food-dialog p { margin: 0; }
+.mike-remove-food-dialog .fm-remove-detail {
+  color: var(--mike-text);
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+}
+.mike-remove-food-dialog .fm-remove-scope {
+  margin: 8px 0 18px;
+  color: var(--mike-text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.mike-remove-food-dialog .fm-remove-error {
+  margin: 0 0 14px;
+  color: var(--mike-validation);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+/* A recoverable removal uses the forest toast. Restore / Dismiss stay usable
+   at accessibility text sizes: the title and scope detail wrap in full and
+   the actions never shrink or cover them. */
+.toast { flex-wrap: wrap; align-items: center; }
+.toast-copy { flex: 1 1 160px; min-width: 0; }
+.toast-removal { background: var(--mike-forest); color: var(--mike-forest-ink); }
+.toast-removal .toast-action { min-height: 44px; padding: 8px 10px; }
+.phone-bottom .toast-removal {
+  position: static;
+  transform: none;
+  width: auto;
+  max-height: 40dvh;
+  overflow-y: auto;
+  margin-inline: var(--space-5);
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  box-shadow: none;
+}
+.phone-bottom .toast-removal .toast-action { color: var(--mike-focus); }
+.phone-bottom .toast-removal .toast-error-text { color: var(--mike-validation); }
+.toast-detail { margin: 2px 0 0; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.toast-error-text { margin: 4px 0 0; font-size: 12px; line-height: 17px; color: var(--mike-forest-ink); }
+html[data-mike-large-text] .toast { flex-wrap: wrap; }
+html[data-mike-large-text] .toast-message,
+html[data-mike-large-text] .toast-detail { overflow-wrap: anywhere; }
+html[data-mike-large-text] .toast-actions { flex-wrap: wrap; width: 100%; }
+
+/* ------------------------------------------------------------------ */
+/* Round 8 · accessibility text sizes, keyboard, and entry recovery     */
+/* ------------------------------------------------------------------ */
+
+/* Search: the field owns the whole row; the separate barcode action is
+ * immediately below it in reading order with a full 44px target. Clear only
+ * reserves room inside the field when there is actually a query to clear. */
+.barcode-label { display: none; }
+.search-input { padding-right: 16px; }
+.search-field.has-clear .search-input { padding-right: 52px; }
+
+html[data-mike-large-text] .search-row { flex-direction: column; }
+html[data-mike-large-text] .search-row .search-field { width: 100%; }
+html[data-mike-large-text] .search-row .barcode-open {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  gap: 8px;
+  border-radius: 14px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--mike-text);
+  background: var(--mike-quiet);
+}
+html[data-mike-large-text] .barcode-label { display: inline; }
+html[data-mike-large-text] .search-row .barcode-open .barcode-label {
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  font: inherit;
+}
+
+/* Portion: stack Amount, Serving, Meal in reading order. The selected
+ * serving keeps its value and unit, wraps instead of clipping, and keeps a
+ * full-width picker affordance. The inline error uses the whole line. */
+html[data-mike-large-text] .amount-grid { grid-template-columns: minmax(0, 1fr); }
+html[data-mike-large-text] .field-select {
+  height: auto;
+  min-height: 48px;
+  padding-block: 8px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html[data-mike-large-text] .field-error,
+html[data-mike-large-text] .portion-value { white-space: normal; overflow-wrap: anywhere; }
+
+/* Remove entry lives with the date of the row it changes, quiet but legible
+ * and at least 44px high, and stays there after the add feedback expires. */
+.portion-edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.portion-remove-entry {
+  flex: none;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--mike-surface);
+  color: var(--mike-accent);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.portion-remove-entry:hover { background: var(--mike-quiet); }
+.portion-remove-entry:focus-visible { outline: 2px solid var(--mike-focus); outline-offset: 2px; }
+html[data-mike-large-text] .portion-edit-actions { align-items: flex-start; flex-direction: column; }
+html[data-mike-large-text] .portion-remove-entry { width: 100%; }
+
+/* The secondary Save portion action names its Quick Log destination right
+ * underneath it, sharing the muted caption treatment. */
+.portion-reuse-note {
+  margin: -6px 0 0;
+  color: var(--mike-text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+html[data-mike-large-text] .portion-reuse-note { overflow-wrap: anywhere; }
+
+/* Round 8 · the ordinary portion commit owns an ALLOCATED footer region in
+ * the phone shell, between the scroller and the dock. It is a normal flex
+ * child (not a fixed overlay), so the scroller's measured bottom ends at the
+ * footer's top edge and no portion content can peek through beneath the
+ * action. The region is content-sized: it grows with the button's label at
+ * large text, keeps the phone's bottom safe area, and clears together with
+ * the dock while a software keyboard is up (the whole `.phone-bottom` is
+ * hidden for this route). The first-meal walkthrough and the desktop renderer
+ * have no phone footer, so the same single control stays inline there. */
+.phone-route-footer {
+  flex: none;
+}
+.phone-shell[data-route="portion"] .phone-route-footer {
+  padding: 10px var(--space-5) 0;
+  background: var(--mike-canvas);
+}
+.phone-shell[data-route="portion"] .portion-commit-lane {
+  position: static;
+  width: 100%;
+  max-width: 350px;
+  margin-inline: auto;
+}
+
+/* Round 8 · long food titles at accessibility text sizes. Close gets its own
+ * 44-point minimum row above a full-width, naturally wrapping title. The
+ * `column-reverse` only changes painting order: the DOM (and screen-reader)
+ * order stays title then Close, so semantics and routing are untouched. The
+ * source line, logging date, Remove entry and the rest of the editor keep
+ * their existing wrapping and scroll normally. Outside the ordinary phone
+ * portion route — standard text, desktop and the walkthrough — the shared
+ * title/Close row is unchanged. */
+html[data-mike-large-text] .phone-shell[data-route="portion"] .screen-head {
+  flex-direction: column-reverse;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 8px;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .screen-head > .heading {
+  width: 100%;
+  line-height: 1.04;
+  overflow-wrap: anywhere;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .screen-head > .text-link {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 44px;
+}
+
+/* Round 8 · the ordinary search takes the same compact heading as the
+ * walkthrough while a query is being typed with the keyboard up. This is the
+ * design's focused-results state: the screen title, exit and destination stay
+ * on screen, but the short heading and single-line destination leave room for
+ * the search field and one complete result above the accessory bar. */
+html.mike-search-focused .screen-head { gap: 8px; }
+html.mike-search-focused .screen-head > .heading {
+  font-size: 26px;
+  line-height: 1.16;
+  padding-top: 2px;
+}
+html[data-mike-large-text].mike-search-focused .page-content {
+  padding-top: 12px;
+}
+html.mike-search-focused .screen-sub {
+  font-size: 14px;
+  line-height: 1.2;
+}
+html.mike-search-focused .search-row .search-field { width: 100%; }
+/* The walkthrough names the logging destination in its chip. It is compact
+ * enough to keep while typing and is part of the focused-search design, so it
+ * overrides the generic kb-open rule that hides it at rest. */
+html.kb-open.mike-search-focused .fm-search-view .fm-chip {
+  display: inline-flex;
+  padding-block: 2px;
+}
+html.kb-open.mike-search-focused .fm-search-view { gap: 5px; }
+
+/* ------------------------------------------------------------------ */
+/* Round 9 · ordinary portion at rest (Figma 159:453 / 159:489)         */
+/* ------------------------------------------------------------------ */
+
+/* The board's short prompt replaces the long question only on the ordinary
+ * phone portion route at accessibility text sizes. Standard text, desktop and
+ * the first-meal walkthrough keep "How much did you have?". */
+.portion-heading-short { display: none; }
+html[data-mike-large-text] .phone-shell[data-route="portion"] .portion-heading-long { display: none; }
+html[data-mike-large-text] .phone-shell[data-route="portion"] .portion-heading-short { display: inline; }
+
+/* Tighten the large display title and the vertical rhythm so the first
+ * visible amount label and its native keypad target sit in the first viewport
+ * for a short name (402 × 874 reference). The scroller still owns long
+ * titles, a tall error and shorter devices, and the footer still owns the one
+ * Add / Save control plus the dock. */
+html[data-mike-large-text] .phone-shell[data-route="portion"] .screen-head > .heading {
+  font-size: clamp(27px, 8vw, 34px);
+  line-height: 1.04;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .heading-tight { margin-top: 0; }
+html[data-mike-large-text] .phone-shell[data-route="portion"] .screen-sub { line-height: 1.2; }
+
+/* ------------------------------------------------------------------ */
+/* Round 9 fixer · Nutrition profile title at larger text sizes (D1)   */
+/* ------------------------------------------------------------------ */
+
+/* You → Nutrition profile. Under Accessibility Extra Large the title used to
+ * keep `clamp(34px, 12vw, 48px)` and the global `overflow-wrap: anywhere`, so
+ * "Nutrition profile" broke mid-word into four lines beside a squeezed Close.
+ * Give Close its own 44pt trailing row and let the heading own the full width
+ * at a width-responsive size. `column-reverse` changes painting only — the
+ * DOM / screen-reader order stays h1 then Close, matching the Round 8 portion
+ * pattern. Standard text, desktop and every other screen are untouched. */
+html[data-mike-large-text] [data-testid="nutrition-profile-editor"] .screen-head {
+  flex-direction: column-reverse;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 8px;
+}
+html[data-mike-large-text] [data-testid="nutrition-profile-editor"] .screen-head > .mike-row-action {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+}
+html[data-mike-large-text] [data-testid="nutrition-profile-editor"] .mike-page-title {
+  width: 100%;
+  font-size: clamp(24px, 7.6vw, 33px);
+  line-height: 1.09;
+  /* Overrides the global large-text `overflow-wrap: anywhere` so words wrap
+   * only at spaces ("Nutrition" / "profile"), never mid-word. */
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* ------------------------------------------------------------------ */
+/* Round 11 · SmartEat-inspired onboarding bento, guest gate & polish  */
+/* ------------------------------------------------------------------ */
+
+.mike-inline-link {
+  color: var(--mike-focus);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mike-inline-link:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* SmartEat-inspired onboarding bento stage inside Mike's forest hero card */
+.fm-welcome-stage {
+  padding: 14px;
+  touch-action: pan-y;
+}
+.fm-bento {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.fm-bento-balance {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  align-items: center;
+  gap: 10px;
+}
+.fm-bento-mascot {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+.fm-bento-mascot .mike-stage {
+  --mike-mascot-w: min(100%, 152px);
+}
+.fm-bento-cards {
+  display: grid;
+  gap: 8px;
+}
+.fm-bento-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 16px;
+  background: var(--mike-forest-detail);
+  border: 1px solid color-mix(in srgb, var(--mike-forest-track) 55%, transparent);
+  color: var(--mike-forest-ink);
+  text-align: center;
+}
+.fm-bento-kicker {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mike-forest-muted);
+}
+.fm-bento-metric {
+  width: 100%;
+  text-align: center;
+  font: 700 22px/1 var(--mike-display);
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-forest-ink);
+  margin-top: 2px;
+}
+.fm-bento-sub {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--mike-forest-muted);
+}
+.fm-bento-macro-bar {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 7px;
+  margin: 4px 0 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--mike-forest-track);
+}
+.fm-bento-seg { height: 100%; border-radius: 999px; }
+.fm-bento-seg.is-protein { background: #3cc8d6; }
+.fm-bento-seg.is-carbs { background: #f5ae45; }
+.fm-bento-seg.is-fat { background: #ff6f59; }
+.fm-bento-micro-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin: 4px 0 2px;
+}
+.fm-micro-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.fm-micro-tag.is-emerald { background: rgba(56, 209, 148, 0.2); color: #7aeac0; }
+.fm-micro-tag.is-coral { background: rgba(255, 111, 89, 0.22); color: #ff9c8e; }
+.fm-micro-tag.is-amber { background: rgba(245, 174, 69, 0.22); color: #fbd084; }
+.fm-micro-tag.is-teal { background: rgba(60, 200, 214, 0.22); color: #84e1eb; }
+
+.fm-bento-catalog,
+.fm-bento-guest {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  max-width: 310px;
+}
+.fm-bento-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 15px;
+  background: var(--mike-forest-detail);
+  border: 1px solid color-mix(in srgb, var(--mike-forest-track) 55%, transparent);
+  color: var(--mike-forest-ink);
+}
+.fm-bento-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.fm-bento-badge-emerald { background: #22b886; color: #071f17; }
+.fm-bento-badge-amber { background: #f5ae45; color: #241604; }
+.fm-bento-badge-coral { background: #ff6f59; color: #1a0906; }
+.fm-bento-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.fm-bento-row-copy strong {
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--mike-forest-ink);
+}
+.fm-bento-row-copy span {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--mike-forest-muted);
+}
+.fm-bento-pill-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--mike-forest-detail);
+  border: 1px solid color-mix(in srgb, var(--mike-forest-track) 55%, transparent);
+  color: var(--mike-forest-ink);
+}
+.fm-bento-pill-card strong {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+/* Expanding capsule page indicators (SmartEat-inspired) */
+.fm-welcome-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 2px 0;
+}
+.fm-welcome-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mike-rule);
+  cursor: pointer;
+}
+/* 44px accessible hit slop without bloating visual layout */
+.fm-welcome-dot::after {
+  content: "";
+  position: absolute;
+  inset: -14px -8px;
+}
+.fm-welcome-dot.is-active {
+  width: 26px;
+  background: var(--mike-focus);
+}
+.fm-welcome-dot:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 3px;
+}
+.fm-welcome-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fm-welcome .fm-title { margin-top: 2px; }
+.fm-guest-hint {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mike-text-2);
+}
+
+html[data-mike-large-text] .fm-welcome-stage {
+  height: auto;
+  min-height: 150px;
+}
+html[data-mike-large-text] .fm-bento-balance {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-mike-large-text] .fm-bento-cards {
+  display: none;
+}
+
+/* Round 11, 13 & 15 (Tester 2): compact AXL portion vertical rhythm so Close,
+   food heading, Remove entry, Amount (g), and the full inline validation error
+   all fit simultaneously above the allocated Save changes footer at scrollTop 0
+   while preserving every 44pt minimum touch target. */
+html[data-mike-large-text] .phone-shell[data-route="portion"] .page-content {
+  padding-top: 0;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .tab-panel {
+  gap: 3px;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .screen-head {
+  gap: 0;
+}
+html[data-mike-large-text].kb-open .phone-shell[data-route="portion"] .screen-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--mike-canvas);
+  padding-block: 4px;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .screen-head > .text-link {
+  margin-top: -6px;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .screen-head > .heading {
+  font-size: clamp(21px, 6.4vw, 26px);
+  line-height: 1.02;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .screen-sub {
+  font-size: 12px;
+  line-height: 1.14;
+  margin: 0;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .portion-edit-actions {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .portion-remove-entry {
+  width: auto;
+  padding: 4px 12px;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .heading-tight {
+  font-size: 17px;
+  line-height: 1.1;
+  margin: 0;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .field {
+  gap: 3px;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .field-error {
+  font-size: 12px;
+  line-height: 1.18;
+  margin: 0;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .phone-route-footer {
+  padding: 4px var(--space-5) 0;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant {
+  min-height: 50px;
+  padding-block: 4px;
+}
+
+/* Visually distinguish disabled primary buttons from live lime primaries while
+   keeping >= 4.5:1 readable label contrast. */
+.btn-primary:disabled,
+.btn-primary[disabled] {
+  background: var(--mike-quiet);
+  color: var(--mike-text-2);
+  border: 1px solid var(--mike-rule);
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* Round 11 (Tester 4 visual polish): give removal toast actions comfortable
+   wrapping room so Restore entry & Dismiss never cramp two-line details. */
+.phone-bottom .toast-removal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.phone-bottom .toast-removal .toast-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* Auth gate & Quick Log Search button visual polish */
+.auth-gate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--mike-surface);
+}
+.ql-search.mike-button {
+  width: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+/* Crisp Clinical Daylight typography & card borders across app surfaces */
+.mike-page-title,
+.screen-head > .heading {
+  font-family: var(--mike-display);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.fm-title {
+  font-family: var(--mike-display);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.fm-title em {
+  font-style: normal;
+  color: var(--mike-coral);
+}
+/* Open-canvas de-carding: use whitespace and 1px hairlines instead of boxing every section */
+.card:not(.mike-plan-feature),
+.mike-macro-card,
+.mike-streaks {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--mike-rule);
+  border-radius: 0;
+  padding-inline: 0;
+  box-shadow: none;
+}
+.mike-streaks {
+  padding-block: 8px 14px;
+}
+.ms-dock {
+  border: 1px solid var(--mike-rule);
+}
+.nav-item-active {
+  color: var(--mike-coral);
+}
+.nav-item-active .nav-label {
+  color: var(--mike-coral);
+  font-weight: 600;
+}
+
+/* Photo Food Scan & Visual Gram Estimator trigger + modal sheet */
+.photo-estimate-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--mike-coral-border);
+  background: var(--mike-coral-soft);
+  color: var(--mike-focus);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 90ms var(--mike-ease), background-color 150ms var(--mike-ease);
+}
+.photo-estimate-trigger:active {
+  transform: scale(0.985);
+}
+.photo-estimate-trigger:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+.estimator-sheet {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 20px));
+  max-height: min(88dvh, 760px);
+  padding: 0;
+  border: 1px solid var(--mike-rule);
+  border-radius: 22px;
+  background: var(--mike-canvas);
+  color: var(--mike-text);
+  overflow: hidden;
+  box-shadow: var(--mike-shadow);
+}
+.estimator-content {
+  display: flex;
+  flex-direction: column;
+  max-height: min(88dvh, 760px);
+}
+.estimator-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 18px 14px;
+}
+.estimator-sheet::backdrop {
+  background: rgba(12, 14, 16, 0.56);
+}
+.estimator-header {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 10px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--mike-rule);
+  background: var(--mike-canvas);
+}
+.estimator-header-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.estimator-close {
+  flex: none;
+  width: auto;
+  white-space: nowrap;
+  padding-inline: 14px;
+}
+.estimator-header h2 {
+  margin: 0;
+  font: 700 20px/1.2 var(--mike-display);
+  letter-spacing: -0.02em;
+}
+.estimator-header h2:focus,
+.estimator-title:focus {
+  outline: none;
+}
+.estimator-meal {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+html[data-mike-large-text] .estimator-header {
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: 6px;
+  padding: 12px 16px 10px;
+}
+html[data-mike-large-text] .estimator-close {
+  align-self: flex-end;
+}
+html[data-mike-large-text] .calai-viewfinder {
+  padding: 16px 14px;
+}
+html[data-mike-large-text] .calai-capture-actions .btn,
+html[data-mike-large-text] .calai-capture-actions button {
+  height: auto;
+  min-height: 48px;
+  white-space: normal;
+  padding-block: 10px;
+  line-height: 1.25;
+}
+.estimator-photo-box,
+.estimator-matcher,
+.estimator-size,
+.estimator-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0;
+  margin-bottom: 8px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--mike-rule);
+}
+.estimator-search-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+.estimator-search {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+  font-size: 15px;
+}
+.estimator-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--mike-rule);
+}
+.estimator-photo-note,
+.estimator-selected,
+.estimator-disclosure {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mike-text-2);
+}
+/* Refined neutral dark-ink snackbar for non-error toasts */
+.toast:not(.toast-error) {
+  background: #14181c;
+  color: #f5f7f8;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+@media (prefers-color-scheme: dark) {
+  .toast:not(.toast-error) {
+    background: #232930;
+    color: #f5f7f8;
+    border-color: #363f49;
+  }
+}
+.estimator-photo-frame {
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--mike-quiet);
+  border: 1px solid var(--mike-rule);
+}
+.estimator-photo-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.estimator-capture-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.estimator-photo-trigger,
+.estimator-library-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  padding-inline: 12px;
+}
+.estimator-vision-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--mike-emerald-soft);
+  border: 1px solid color-mix(in srgb, var(--mike-emerald) 26%, transparent);
+}
+.estimator-vision-kicker {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mike-emerald);
+}
+.estimator-vision-matches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.estimator-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--mike-quiet);
+  border: 1px solid var(--mike-rule);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mike-text);
+}
+.estimator-notice-warn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--mike-coral-soft);
+  border-color: var(--mike-coral-border);
+}
+.estimator-notice-warn p {
+  margin: 0;
+}
+@media (max-width: 340px) {
+  .estimator-capture-row {
+    grid-template-columns: 1fr;
+  }
+}
+.estimator-quick-chips,
+.estimator-anchors,
+.estimator-prep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.estimator-finetune {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+.estimator-finetune input[type="range"] {
+  width: 100%;
+  accent-color: var(--mike-coral);
+}
+.estimator-weight-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.estimator-weight {
+  margin: 0;
+  font: 700 28px/1.1 var(--mike-display);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-text);
+}
+.estimator-range {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--mike-quiet);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-text-2);
+}
+.estimator-macros,
+.estimator-micros {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.estimator-macro,
+.estimator-micro {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--mike-quiet);
+}
+.estimator-metric-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+.estimator-metric-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+.estimator-confidence {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--mike-text);
+}
+.estimator-basis {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mike-text-2);
+}
+.mike-ring {
+  position: relative;
+}
+.mike-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+.mike-ring-center-value {
+  font: 700 24px/1.05 var(--mike-display);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-text);
+}
+.mike-ring-center-label {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+.estimator-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ---------- Cal AI–style Photo-to-Log Sheet ---------- */
+.calai-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.calai-viewfinder {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 20px;
+  border-radius: 20px;
+  background: var(--mike-forest);
+  color: var(--mike-forest-ink);
+  text-align: center;
+  overflow: hidden;
+}
+.calai-corner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-color: rgba(255, 255, 255, 0.34);
+  border-style: solid;
+  border-width: 0;
+  pointer-events: none;
+}
+.calai-corner-tl { top: 14px; left: 14px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 8px; }
+.calai-corner-tr { top: 14px; right: 14px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 8px; }
+.calai-corner-bl { bottom: 14px; left: 14px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 8px; }
+.calai-corner-br { bottom: 14px; right: 14px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 8px; }
+.calai-viewfinder-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: rgba(255, 111, 89, 0.16);
+  color: #ff7a64;
+  margin-bottom: 2px;
+}
+.calai-viewfinder-title {
+  margin: 0;
+  font: 700 18px/1.2 var(--mike-display);
+  letter-spacing: -0.02em;
+  color: var(--mike-forest-ink);
+}
+.calai-viewfinder-sub {
+  margin: 0;
+  max-width: 28ch;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mike-forest-muted);
+}
+.calai-capture-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.calai-camera-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.calai-manual-link {
+  display: block;
+  width: 100%;
+  text-align: center;
+  margin-top: 2px;
+}
+.calai-photo-hero {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--mike-forest);
+  margin-bottom: 12px;
+}
+.calai-photo-hero img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.calai-photo-overlay {
+  position: absolute;
+  inset-inline: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.calai-vision-pill {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(18, 23, 22, 0.82);
+  color: #f5f7f8;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.calai-retake-pill {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #121716;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.calai-result-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 8px;
+  margin-bottom: 6px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+}
+.calai-food-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.calai-food-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.calai-food-name {
+  margin: 0;
+  font: 700 20px/1.18 var(--mike-display);
+  letter-spacing: -0.025em;
+  color: var(--mike-text);
+}
+.calai-confidence-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--mike-green);
+  color: var(--mike-success);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.calai-change-link {
+  flex: none;
+}
+.calai-alt-matches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.calai-hero-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 0 14px;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--mike-rule);
+}
+.calai-kcal-block {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.calai-kcal-value {
+  font: 800 32px/1 var(--mike-display);
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-text);
+}
+.calai-kcal-unit {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+.calai-gram-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.calai-step-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 50%;
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.calai-gram-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+.calai-gram-readout strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--mike-text);
+}
+.calai-gram-readout span {
+  font-size: 11.5px;
+  color: var(--mike-text-2);
+}
+.calai-macro-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--mike-rule);
+}
+.calai-macro-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0;
+  border-radius: 0;
+  background: transparent;
+}
+.calai-macro-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+.calai-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.calai-dot.is-protein { background: var(--mike-teal); }
+.calai-dot.is-carbs { background: var(--mike-amber); }
+.calai-dot.is-fat { background: var(--mike-coral); }
+.calai-macro-value {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-text);
+}
+.calai-micro-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px;
+  row-gap: 0;
+}
+.calai-micro-cell {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--mike-rule);
+}
+.calai-refine-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--mike-text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.calai-refine-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+.calai-actions {
+  position: static;
+  flex: none;
+  padding: 12px 18px 18px;
+  margin-top: 0;
+  border-top: 1px solid var(--mike-rule);
+  background: var(--mike-canvas);
+}
+
+.portion-save-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.portion-save-block .portion-reuse-note {
+  margin: 0;
+}
+.portion-micros-toggle {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 6px 0;
+  text-align: left;
+}
+
+.nutrient-detail-food-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--mike-text);
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nutrient-detail-food-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-weight: 600;
+}
+.nutrient-detail-food-name small {
+  color: var(--mike-text-2);
+  font-weight: 500;
+}
+.nutrient-detail-food-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.nutrient-detail-chevron {
+  color: var(--mike-text-2);
+  font-size: 18px;
+  line-height: 1;
+}

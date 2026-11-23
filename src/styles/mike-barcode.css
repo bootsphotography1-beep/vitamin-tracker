@@ -74,7 +74,8 @@
 }
 
 .barcode-card,
-.barcode-label {
+.barcode-label,
+.barcode-field {
   display: grid;
   gap: var(--space-2);
   margin: 0;
@@ -98,7 +99,7 @@
 .barcode-card button { margin-top: var(--space-2); }
 .barcode-digits { margin: 0; color: var(--mike-text-2); font-variant-numeric: tabular-nums; }
 
-.barcode-label :is(input, select) {
+.barcode-field :is(input, select) {
   width: 100%;
   min-height: 44px;
   padding: 6px 12px;

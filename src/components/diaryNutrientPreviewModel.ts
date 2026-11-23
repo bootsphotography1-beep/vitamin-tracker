@@ -4,31 +4,27 @@ import type { NutritionProfile } from "../lib/nutrientReference";
 import { EM_DASH, formatAmountWithUnit, formatGroupedInteger, MACRO_ORDER } from "./macroTotalsModel";
 import { buildProgressRow, type NutrientProgressRow, type ProgressStatus } from "./nutrientProgressModel";
 
-/** The Diary's daily-nutrient preview (design: Diary · nutrition at a glance).
+/** The Diary's daily-nutrient console (Hevy × MacroFactor × Cronometer depth).
  *
- *  One compact card under the streaks: the day's energy, the grams the day
- *  actually carries for the three macros, and three small readings for
- *  fiber, iron and vitamin C.
- *
- *  The model reuses the EXISTING reference model (nutrientProgressModel →
- *  referenceState), so the card never invents a reference of its own: the
- *  amount, the reference, the below/reached state and the partial flag all
- *  come from the same place the full nutrient list uses. */
+ *  Reuses the authoritative reference model (nutrientProgressModel →
+ *  referenceState) so no number is ever invented. Unknown amounts remain `—`. */
 
-/** The three readings the preview shows. */
+/** Core three readings preserved for compatibility. */
 export const DIARY_PREVIEW_NUTRIENTS: NutrientId[] = ["fiber", "iron", "vitaminC"];
 
-/** The macro initials the preview line uses ("86 g P"). */
-const MACRO_INITIALS: Record<string, string> = {
-  protein: "P",
-  carbohydrates: "C",
-  totalFat: "F",
-};
+/** Extended Cronometer-depth micronutrients displayed alongside core readings. */
+export const DIARY_EXTENDED_MICRONUTRIENTS: NutrientId[] = ["calcium", "magnesium", "vitaminD"];
 
 const MACRO_NAMES: Record<string, string> = {
   protein: "Protein",
   carbohydrates: "Carbs",
   totalFat: "Fat",
+};
+
+const MACRO_KCAL_PER_G: Record<string, number> = {
+  protein: 4,
+  carbohydrates: 4,
+  totalFat: 9,
 };
 
 export interface DiaryPreviewReading {
@@ -44,34 +40,32 @@ export interface DiaryPreviewReading {
   partial: boolean;
 }
 
+export interface DiaryMacroSegment {
+  id: NutrientId;
+  slug: "protein" | "carbohydrates" | "total-fat";
+  label: string;
+  gramsText: string;
+  sharePercent: number;
+}
+
 export interface DiaryNutrientPreviewModel {
   /** "1,382 kcal", or "— kcal" when nothing reported energy. */
   energyText: string;
-  /** "86 g P · 119 g C · 32 g F". */
+  /** "Protein 86 g · Carbs 119 g · Fat 32 g". */
   macroLine: string;
+  macroSegments: DiaryMacroSegment[];
   readings: DiaryPreviewReading[];
+  extendedReadings: DiaryPreviewReading[];
+  hasMissingAmounts: boolean;
 }
 
-/** One macro's segment of the preview line.
- *
- *  A known amount reads as its grams and the macro's initial ("86 g P"). An
- *  unknown amount has no number to abbreviate, so it reads as the macro's
- *  name and an em dash ("Protein —"). */
+/** One named macro and its amount, or a dash for missing data. */
 export function diaryMacroSegment(id: NutrientId, total: NutrientTotal | undefined): string {
   const amount = total?.sum;
-  if (amount == null || !Number.isFinite(amount)) return `${MACRO_NAMES[id] ?? id} —`;
-  const initial = MACRO_INITIALS[id];
-  const grams = formatAmountWithUnit(amount, "g");
-  return initial ? `${grams} ${initial}` : grams;
+  const grams = amount == null || !Number.isFinite(amount) ? EM_DASH : formatAmountWithUnit(amount, "g");
+  return `${MACRO_NAMES[id] ?? id} ${grams}`;
 }
 
-/** The text one preview reading carries.
- *
- *  A reading with a reference reads the amount against it ("16 of 28 g").
- *  A reading with NO data reads as a dash. A reading whose reference the
- *  active table does not publish (or whose chemical form is not comparable)
- *  has an amount but no share of a reference to measure it against, so it
- *  reads the amount alone — never a borrowed number. */
 export function previewReadingText(id: NutrientId, row: NutrientProgressRow, total: NutrientTotal): string {
   if (row.status === "no-data") return EM_DASH;
   if (row.status === "no-reference" || row.status === "different-forms") {
@@ -81,10 +75,23 @@ export function previewReadingText(id: NutrientId, row: NutrientProgressRow, tot
   return row.amountText;
 }
 
-/** Build the Diary's daily-nutrient preview for one day.
- *
- *  `totals` are the selected date's totals and `profile` is the active
- *  reference profile: the same pair the full nutrient list uses. */
+function buildReading(
+  id: NutrientId,
+  totals: Record<NutrientId, NutrientTotal>,
+  profile: NutritionProfile,
+): DiaryPreviewReading {
+  const total = totals[id];
+  const row = buildProgressRow(id, total, profile);
+  return {
+    id,
+    label: row.label,
+    text: previewReadingText(id, row, total),
+    fill: row.fill,
+    status: row.status,
+    partial: row.partial,
+  };
+}
+
 export function buildDiaryNutrientPreview(
   totals: Record<NutrientId, NutrientTotal>,
   profile: NutritionProfile,
@@ -95,18 +102,32 @@ export function buildDiaryNutrientPreview(
 
   const macroLine = MACRO_ORDER.map((id) => diaryMacroSegment(id, totals[id])).join(" · ");
 
-  const readings = DIARY_PREVIEW_NUTRIENTS.map((id) => {
-    const total = totals[id];
-    const row = buildProgressRow(id, total, profile);
+  const rawMacroKcal = MACRO_ORDER.map((id) => {
+    const g = totals[id]?.sum;
+    return g != null && Number.isFinite(g) && g > 0 ? g * (MACRO_KCAL_PER_G[id] ?? 4) : 0;
+  });
+  const totalMacroKcal = rawMacroKcal.reduce((acc, v) => acc + v, 0);
+  const macroSegments: DiaryMacroSegment[] = MACRO_ORDER.map((id, idx) => {
+    const amount = totals[id]?.sum;
+    const gramsText = amount == null || !Number.isFinite(amount) ? EM_DASH : formatAmountWithUnit(amount, "g");
+    const slug = id === "totalFat" ? "total-fat" : (id as "protein" | "carbohydrates");
+    const sharePercent = totalMacroKcal > 0 ? (rawMacroKcal[idx] / totalMacroKcal) * 100 : 0;
     return {
       id,
-      label: row.label,
-      text: previewReadingText(id, row, total),
-      fill: row.fill,
-      status: row.status,
-      partial: row.partial,
+      slug,
+      label: MACRO_NAMES[id] ?? id,
+      gramsText,
+      sharePercent,
     };
   });
 
-  return { energyText, macroLine, readings };
+  const readings = DIARY_PREVIEW_NUTRIENTS.map((id) => buildReading(id, totals, profile));
+  const extendedReadings = DIARY_EXTENDED_MICRONUTRIENTS.map((id) => buildReading(id, totals, profile));
+
+  const hasMissingAmounts = energy == null
+    || MACRO_ORDER.some((id) => totals[id].sum == null)
+    || readings.some((reading) => reading.status === "no-data")
+    || extendedReadings.some((reading) => reading.status === "no-data");
+
+  return { energyText, macroLine, macroSegments, readings, extendedReadings, hasMissingAmounts };
 }

@@ -64,6 +64,19 @@ export type QuickLogSelection =
 
 export const NO_SELECTION: QuickLogSelection = { kind: "none" };
 
+/** Same-day repeats stay visible and require a deliberate selection. */
+export function quickLogPreselection(
+  selection: QuickLogSelection,
+  diary: DiaryEntry[],
+  date: string,
+): QuickLogSelection {
+  if (selection.kind === "meal" && selection.date === date) return NO_SELECTION;
+  if (selection.kind !== "recent") return selection;
+  return diary.some((entry) =>
+    entry.date === date && entry.foodId === selection.foodId,
+  ) ? NO_SELECTION : selection;
+}
+
 /** Newest first, deduped by food+grams, always keeping a real source entry. */
 export function recentShortcuts(
   diary: DiaryEntry[],

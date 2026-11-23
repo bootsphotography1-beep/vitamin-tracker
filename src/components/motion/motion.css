@@ -50,6 +50,106 @@
   height: 100%;
 }
 
+/* Bespoke Complete-M studio hero with animated leg illumination & micronutrient pips */
+.mike-mascot-studio {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #14181c;
+  animation: mike-studio-breathe 3.6s ease-in-out infinite;
+}
+
+.mike-mascot-studio-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  pointer-events: none;
+}
+
+.mike-leg-glow {
+  position: absolute;
+  bottom: 13%;
+  width: 24%;
+  height: 7%;
+  border-radius: 999px;
+  pointer-events: none;
+  animation: mike-leg-pulse 2.6s ease-in-out infinite;
+}
+
+.mike-leg-glow--coral {
+  left: 18%;
+  border: 2px solid #ff765c;
+}
+
+.mike-leg-glow--emerald {
+  right: 18%;
+  border: 2px solid #38e0a8;
+  animation-delay: 0.7s;
+}
+
+.mike-micro-pip {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  pointer-events: none;
+  animation: mike-pip-orbit 3.4s ease-in-out infinite;
+}
+
+.mike-micro-pip--1 {
+  top: 22%;
+  left: 11%;
+  background: #38d194;
+  box-shadow: 0 0 10px rgba(56, 209, 148, 0.85);
+}
+
+.mike-micro-pip--2 {
+  top: 30%;
+  right: 10%;
+  background: #ff7866;
+  box-shadow: 0 0 10px rgba(255, 120, 102, 0.85);
+  animation-delay: 1.1s;
+}
+
+.mike-micro-pip--3 {
+  top: 62%;
+  left: 9%;
+  background: #f5ae45;
+  box-shadow: 0 0 10px rgba(245, 174, 69, 0.85);
+  animation-delay: 2s;
+}
+
+@keyframes mike-studio-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes mike-leg-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.94); }
+  50% { opacity: 0.95; transform: scale(1.1); }
+}
+
+@keyframes mike-pip-orbit {
+  0%, 100% { opacity: 0.55; transform: translateY(0) scale(0.9); }
+  50% { opacity: 1; transform: translateY(-5px) scale(1.18); }
+}
+
+.mike-mascot-mark .mike-leg {
+  animation: mike-mark-leg-glow 2.8s ease-in-out infinite;
+}
+
+.mike-mascot-mark .mike-leg-right {
+  animation-delay: 0.6s;
+}
+
+@keyframes mike-mark-leg-glow {
+  0%, 100% { opacity: 0.82; }
+  50% { opacity: 1; filter: drop-shadow(0 0 3px currentColor); }
+}
+
 /* The stage inside the onboarding flow keeps the same rhythm as the rest of
  * the screen: the panel is as wide as the content column. */
 .fm-welcome-stage,
@@ -146,7 +246,11 @@
 @media (prefers-reduced-motion: reduce) {
   .mike-stage--celebrate .mike-stage-pose,
   .mike-fleck,
-  .mike-enter {
+  .mike-enter,
+  .mike-mascot-studio,
+  .mike-leg-glow,
+  .mike-micro-pip,
+  .mike-mascot-mark .mike-leg {
     animation: none !important;
   }
 

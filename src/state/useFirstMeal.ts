@@ -6,12 +6,15 @@ import {
   addDraftRow,
   beginWalkthrough,
   buildFirstMealCommit,
+  buildFirstMealRestore,
   buildFirstMealUndo,
   computeFirstMealResult,
   deferOnboarding,
   discardDraft,
+  findDuplicateRows,
   isStaleDraft,
   removeDraftRow,
+  replayOnboarding,
   resolveStaleDate,
   resumeOnboarding,
   resumeView,
@@ -23,6 +26,7 @@ import {
   startMealChoice,
   updateDraftRow,
   type DraftRowSnapshot,
+  type DuplicateWarning,
   type FirstMealResult,
   type FirstMealState,
   type OnboardStep,
@@ -49,8 +53,7 @@ import type { MealSlot } from "../lib/nutrition";
 
 export interface CommitOutcome {
   ok: boolean;
-  /** True when the result was replayed from an existing save marker
-   *  (repeated tap, relaunch, StrictMode replay) — nothing was written. */
+  /** The commit was already recorded, so this call wrote nothing. */
   replayed: boolean;
   error: string | null;
 }
@@ -74,10 +77,12 @@ export interface FirstMealApi {
   stale: boolean;
   draft: FirstMealState["draft"];
   step: OnboardStep | null;
-  /** The durable launch decision: what a fresh app start should show
-   *  (first-run / walkthrough / draft-resume+stale / result / diary),
-   *  including the post-Undo "never restore an undone meal" rule. */
+  /** The screen to restore from disk on a fresh launch. */
   view: ResumeView;
+  /** Exact repeats in the draft — against saved diary rows and against
+   *  exact twins inside the draft. Advisory: Review shows them before save
+   *  but they never block a legitimate repeat. */
+  duplicates: DuplicateWarning[];
 
   /* walkthrough lifecycle */
   begin(): WriteOutcome;
@@ -109,6 +114,9 @@ export interface FirstMealApi {
    *  re-runs it without losing anything. */
   retry(): CommitOutcome;
   undo(): UndoOutcome;
+  /** Restore a scoped removal: put back the receipt and the exact rows that
+   *  deletion removed, in one durable write. Not a new save — no celebration. */
+  restore(rows: DiaryEntry[], draftId?: string): UndoOutcome;
 
   /* derived, read-only */
   /** The result for THIS batch only (its committed entry ids), with
@@ -142,7 +150,7 @@ export function useFirstMeal(): FirstMealApi {
   /** One durable write + pure mirror. The engine computed `next` in full;
    *  a failure leaves both disk and memory untouched. */
   const write = useCallback(
-    (next: Parameters<typeof saveState>[0], mirror: { firstMeal: FirstMealState | null; addEntries?: DiaryEntry[]; removeEntryIds?: string[] }): WriteOutcome => {
+    (next: Parameters<typeof saveState>[0], mirror: { firstMeal: FirstMealState | null; addEntries?: DiaryEntry[]; removeEntryIds?: string[]; silent?: boolean }): WriteOutcome => {
       const error = saveState(next);
       if (error) return { ok: false, error };
       dispatch({ type: "firstMealSync", ...mirror });
@@ -180,6 +188,20 @@ export function useFirstMeal(): FirstMealApi {
     return out.ok ? { ok: true, error: null } : { ok: false, error: out.error };
   }, [write, diskPayload]);
 
+  const restore = useCallback((rows: DiaryEntry[], draftId?: string): UndoOutcome => {
+    const plan = buildFirstMealRestore(diskPayload(), rows, draftId);
+    if (!plan.ok) return { ok: false, error: plan.error };
+    if (plan.plan.kind === "noop") return { ok: true, error: null };
+    const restorePlan = plan.plan;
+    const restoredIds = new Set(restorePlan.restoredEntryIds);
+    const restored = restorePlan.next.diary.filter((entry) => restoredIds.has(entry.id));
+    const out = write(
+      restorePlan.next,
+      { firstMeal: restorePlan.next.firstMeal ?? null, addEntries: restored, silent: true },
+    );
+    return out;
+  }, [write, diskPayload]);
+
   const api = useMemo<FirstMealApi>(() => ({
     firstMeal: state.firstMeal,
     shouldShow: shouldShowFirstRun(state.firstMeal, state.diary),
@@ -187,6 +209,7 @@ export function useFirstMeal(): FirstMealApi {
     draft: state.firstMeal?.draft ?? null,
     step: state.firstMeal?.onboarding.step ?? null,
     view: resumeView(state.firstMeal, todayKey()),
+    duplicates: findDuplicateRows(state.firstMeal?.draft ?? null, state.diary),
 
     begin: () => apply((fm) => beginWalkthrough(fm, Date.now())),
     chooseMealScreen: () => apply((fm) => startMealChoice(fm ?? beginWalkthrough(null, Date.now()))),
@@ -206,7 +229,8 @@ export function useFirstMeal(): FirstMealApi {
     }),
     resumeDraft: () => apply((fm) => (fm ? resumeOnboarding(fm) : null)),
     discard: () => apply((fm) => (fm ? discardDraft(fm) : null)),
-    replay: () => apply((fm) => beginWalkthrough(fm, Date.now())),
+    // Reopen an ACTIVE draft directly; only a draftless tour starts fresh.
+    replay: () => apply((fm) => replayOnboarding(fm, Date.now())),
     resolveStale: (choice) => apply((fm) => (fm ? resolveStaleDate(fm, choice, todayKey(), Date.now()) : null)),
 
     addRow: (row) =>
@@ -223,13 +247,14 @@ export function useFirstMeal(): FirstMealApi {
     commit,
     retry: commit,
     undo,
+    restore,
 
     result: () => {
       const receipt = state.firstMeal?.receipt ?? null;
       if (!receipt) return null;
       return computeFirstMealResult(state.diary, receipt);
     },
-  }), [state, apply, commit, undo]);
+  }), [state, apply, commit, undo, restore]);
 
   return api;
 }

@@ -1,4 +1,4 @@
-import type { NutrientId } from "../data/nutrients";
+import type { NutrientId, Unit } from "../data/nutrients";
 import { NUTRIENTS } from "../data/nutrients";
 import type { NutrientRecord } from "../data/foodTypes";
 import { hashString } from "./hash";
@@ -273,16 +273,33 @@ export function resumeOnboarding(fm: FirstMealState): FirstMealState {
   return { ...fm, onboarding: { ...fm.onboarding, deferred: false, step } };
 }
 
-/** EXPLICIT draft discard. The draft is gone; the walkthrough stays
- *  deferred (replayable from Settings) unless the first meal was already
- *  saved, in which case it stays finished. */
+/** Discard only the draft and return to the app. Any previous receipt and
+ *  completed onboarding flag stay intact. */
 export function discardDraft(fm: FirstMealState): FirstMealState {
   if (!fm.draft) return fm;
   return {
     ...fm,
     draft: null,
-    onboarding: fm.onboarding.finished ? fm.onboarding : { ...fm.onboarding, deferred: true },
+    onboarding: { ...fm.onboarding, deferred: true },
   };
+}
+
+/** Reopening the walkthrough from You (Settings). This is the durable
+ *  counterpart of the resume card: when an ACTIVE draft exists it reopens
+ *  that draft directly at its natural step — it never resets a live draft
+ *  to the welcome screen. Only a walkthrough with no draft starts clean.
+ *
+ *  Setting `deferred: false` is what makes the launch decision change from
+ *  "diary" back to the walkthrough (and makes a repeated/same-screen replay
+ *  reopen the same draft instead of leaving the flow dismissed). The draft,
+ *  its date, rows and any previous save marker are all preserved. */
+export function replayOnboarding(fm: FirstMealState | null, now: number): FirstMealState {
+  if (!fm) return beginWalkthrough(null, now);
+  if (fm.draft) {
+    const step: OnboardStep = fm.draft.rows.length > 0 ? "review" : "add-food";
+    return { ...fm, onboarding: { ...fm.onboarding, deferred: false, step } };
+  }
+  return beginWalkthrough(fm, now);
 }
 
 /* ------------------------------------------------------------------ */
@@ -331,30 +348,18 @@ export type ResumeView =
   | { kind: "first-run" }
   | { kind: "walkthrough"; step: OnboardStep }
   | { kind: "draft-resume"; step: "add-food" | "review"; stale: boolean }
-  | { kind: "result" }
   | { kind: "diary" };
 
-/** What a fresh launch should show, derived from persisted state alone.
- *
- * Priority: an undone batch can never be restored; an ACTIVE tour (a
- * draft, or a replayed walkthrough whose step is still inside the flow)
- * wins over an older batch's save marker, so replaying the walkthrough
- * after a save resumes the tour instead of re-showing the old result. */
+/** Restore unfinished steps or open Diary. The save receipt keeps the
+ * committed batch available for Undo without reopening its confirmation. */
 export function resumeView(fm: FirstMealState | null, today: string): ResumeView {
   if (!fm) return { kind: "first-run" };
-  const { onboarding, draft, receipt } = fm;
-  if (onboarding.deferred) return { kind: "diary" };
-  const tourActive =
-    onboarding.step !== "result" &&
-    (draft != null || onboarding.step === "welcome" || onboarding.step === "choose-meal" || onboarding.step === "add-food" || onboarding.step === "review");
-  if (tourActive) {
-    if (draft) {
-      return { kind: "draft-resume", step: onboarding.step === "review" ? "review" : "add-food", stale: isStaleDraft(draft, today) };
-    }
-    return { kind: "walkthrough", step: onboarding.step };
+  const { onboarding, draft } = fm;
+  if (onboarding.deferred || onboarding.step === "result") return { kind: "diary" };
+  if (draft) {
+    return { kind: "draft-resume", step: onboarding.step === "review" ? "review" : "add-food", stale: isStaleDraft(draft, today) };
   }
-  if (receipt && !receipt.undone) return { kind: "result" };
-  return { kind: "diary" };
+  return { kind: "walkthrough", step: onboarding.step };
 }
 
 /* ------------------------------------------------------------------ */
@@ -384,6 +389,73 @@ export function validateDraftRows(draft: FirstMealDraft | null): RowIssue[] {
     }
   }
   return issues;
+}
+
+/* ------------------------------------------------------------------ */
+/* duplicate detection (read-only, precise)                            */
+/* ------------------------------------------------------------------ */
+
+/** An exact repeat: the SAME food at the SAME gram weight, in the SAME meal
+ *  on the SAME date. Portion size is part of the identity, so two deliberate
+ *  portions of one food (100 g and 150 g) are never mistaken for a repeat. */
+export interface DuplicateWarning {
+  /** The draft row that looks like a repeat. */
+  rowId: string;
+  name: string;
+  grams: number;
+  /** `diary`: already logged. `draft`: an exact twin elsewhere in this meal. */
+  source: "diary" | "draft";
+  /** The saved entry this row matches, when `source === "diary"`. */
+  entryId?: string;
+  /** The other draft row this row matches, when `source === "draft"`. */
+  otherRowId?: string;
+}
+
+/** Normalise a gram weight for exact comparison. Nutrient scaling rounds to
+ *  2dp; matching at the same precision keeps a float artefact (0.1 + 0.2)
+ *  from hiding — or inventing — an exact repeat. */
+function gramKey(grams: number): string {
+  return String(Math.round(grams * 100) / 100);
+}
+
+function duplicateKey(foodId: string, grams: number, meal: MealSlot, date: string): string {
+  return `${foodId}|${gramKey(grams)}|${meal}|${date}`;
+}
+
+/** Find exact repeats of the draft's rows — against what is ALREADY in the
+ *  diary, and against exact twins inside the draft itself.
+ *
+ *  This is advisory only: it never blocks a save and never mutates state.
+ *  A repeated food is often intentional (a second helping, a ingredient in
+ *  two portions), so the caller offers an explicit "Save anyway" alongside
+ *  "Add another and save". Deliberate duplicates keep their own row ids and
+ *  produce their own diary entries — idempotency and undo are untouched. */
+export function findDuplicateRows(draft: FirstMealDraft | null, diary: DiaryEntry[]): DuplicateWarning[] {
+  if (!draft) return [];
+  const warnings: DuplicateWarning[] = [];
+
+  const byKey = new Map<string, DiaryEntry>();
+  for (const entry of diary) {
+    byKey.set(duplicateKey(entry.foodId, entry.grams, entry.meal, entry.date), entry);
+  }
+
+  const seenInDraft = new Map<string, DraftRow>();
+  for (const row of draft.rows) {
+    const grams = rowGrams(row.amount, row.basis);
+    const key = duplicateKey(row.food.foodId, grams, draft.meal, draft.date);
+    const saved = byKey.get(key);
+    if (saved) {
+      warnings.push({ rowId: row.rowId, name: row.food.name, grams, source: "diary", entryId: saved.id });
+      continue;
+    }
+    const twin = seenInDraft.get(key);
+    if (twin) {
+      warnings.push({ rowId: row.rowId, name: row.food.name, grams, source: "draft", otherRowId: twin.rowId });
+    } else {
+      seenInDraft.set(key, row);
+    }
+  }
+  return warnings;
 }
 
 /* ------------------------------------------------------------------ */
@@ -563,6 +635,66 @@ export function buildFirstMealUndo(current: PersistedState, now: number): UndoRe
 }
 
 /* ------------------------------------------------------------------ */
+/* restore an undone walkthrough meal (explicit, exact, durable)        */
+/* ------------------------------------------------------------------ */
+
+/** The removal toast's Undo is a SEPARATE, explicit action — not a replay of
+ *  the original save. It puts back the receipt AND exactly the rows that the
+ *  scoped deletion removed (their real, current snapshots: ids, dates, meals
+ *  and amounts), in ONE durable write, so a later write or relaunch retains
+ *  them. Guards make a stale or repeated activation harmless, and the caller
+ *  keeps the toast so a failed write can be retried. PURE. */
+export type RestorePlan =
+  | { kind: "noop" }
+  | { kind: "write"; next: PersistedState; restoredEntryIds: string[] };
+
+export type RestoreResult =
+  | { ok: true; plan: RestorePlan }
+  | { ok: false; error: string };
+
+export function buildFirstMealRestore(
+  current: PersistedState,
+  rows: DiaryEntry[],
+  expectedDraftId?: string,
+): RestoreResult {
+  const fm = current.firstMeal ?? null;
+  const receipt = fm?.receipt ?? null;
+  if (!receipt) return { ok: false, error: "There is no removed meal to restore." };
+  // An intact (never removed or already restored) receipt has nothing to do.
+  if (!receipt.undone) return { ok: true, plan: { kind: "noop" } };
+  // Stale payload from a different batch cannot restore this one.
+  if (expectedDraftId && receipt.draftId !== expectedDraftId) {
+    return { ok: false, error: "That removal belongs to an earlier meal." };
+  }
+  if (rows.length === 0 || rows.length !== receipt.entryIds.length) {
+    return { ok: false, error: "That removal no longer matches the saved meal." };
+  }
+  // Restore ONLY the exact ids this deletion removed — unrelated entries and
+  // later drafts survive untouched.
+  const removed = new Set(receipt.entryIds);
+  if (rows.some((row) => !removed.has(row.id)) || removed.size !== new Set(rows.map((row) => row.id)).size) {
+    return { ok: false, error: "That removal no longer matches the saved meal." };
+  }
+  // Idempotency: if the rows are already back (a repeated activation after a
+  // successful write), do nothing — no second write and no second celebration.
+  const present = new Set(current.diary.map((entry) => entry.id));
+  if (rows.every((row) => present.has(row.id))) return { ok: true, plan: { kind: "noop" } };
+
+  const restored = rows
+    .filter((row) => !present.has(row.id))
+    .map((row) => ({ ...row }));
+  const next: PersistedState = {
+    ...current,
+    diary: [...current.diary, ...restored].sort((a, b) => a.addedAt - b.addedAt),
+    firstMeal: {
+      ...fm!,
+      receipt: { ...receipt, undone: false, undoneAt: null },
+    },
+  };
+  return { ok: true, plan: { kind: "write", next, restoredEntryIds: restored.map((row) => row.id) } };
+}
+
+/* ------------------------------------------------------------------ */
 /* result (this batch only, partial/unknown coverage)                  */
 /* ------------------------------------------------------------------ */
 
@@ -579,7 +711,7 @@ export interface FirstMealResultRow {
 export interface FirstMealNutrientTotal {
   id: NutrientId;
   label: string;
-  unit: string;
+  unit: Unit;
   /** Sum of known contributions, or null when nothing is known. */
   sum: number | null;
   /** complete: every row reported it · partial: only some did ·
@@ -602,9 +734,8 @@ export interface FirstMealResult {
   savedAt: number;
 }
 
-/** The result is computed from the committed entry ids (this batch only,
- *  even when the date already has other logs), using the nutrient values
- *  captured at commit so a catalog change never rewrites history. */
+/** Use the current portions of the committed entries and the nutrient
+ *  values captured at commit. The receipt scopes the result to this batch. */
 export function computeFirstMealResult(diary: DiaryEntry[], receipt: FirstMealReceipt): FirstMealResult {
   if (receipt.undone) {
     return {
@@ -619,8 +750,13 @@ export function computeFirstMealResult(diary: DiaryEntry[], receipt: FirstMealRe
       savedAt: receipt.savedAt,
     };
   }
-  const present = new Set(diary.map((e) => e.id));
-  const committedRows = receipt.rows.filter((r) => present.has(r.entryId));
+  const entryById = new Map(diary.map((entry) => [entry.id, entry]));
+  const committedRows = receipt.rows.flatMap((row) => {
+    const entry = entryById.get(row.entryId);
+    if (!entry) return [];
+    if (entry.grams === row.grams) return [row];
+    return [{ ...row, grams: entry.grams, amount: entry.grams, basis: { kind: "grams" } as const }];
+  });
   const rows: FirstMealResultRow[] = committedRows.map((r) => ({
     entryId: r.entryId,
     rowId: r.rowId,
@@ -631,15 +767,38 @@ export function computeFirstMealResult(diary: DiaryEntry[], receipt: FirstMealRe
     basis: r.basis,
   }));
 
+  const { totals, anyNutrientKnown } = aggregateNutrientTotals(committedRows);
+
+  return {
+    date: receipt.date,
+    meal: receipt.meal,
+    rows,
+    savedCount: rows.length,
+    kcal: totals.energy.sum,
+    totals,
+    anyNutrientKnown,
+    undone: false,
+    savedAt: receipt.savedAt,
+  };
+}
+
+/** A row's nutrient contribution source: its per-100g snapshot and the gram
+ *  weight actually logged. Both committed receipt rows and in-progress draft
+ *  rows satisfy this, so review and result share ONE aggregation and one
+ *  coverage model — they can never report different totals for the same food. */
+type NutrientSource = { per100g: NutrientRecord; grams: number };
+
+function aggregateNutrientTotals(sources: NutrientSource[]): {
+  totals: Record<NutrientId, FirstMealNutrientTotal>;
+  anyNutrientKnown: boolean;
+} {
   const totals = {} as Record<NutrientId, FirstMealNutrientTotal>;
   let anyKnown = false;
   for (const n of NUTRIENTS) {
-    // Contributions from the per-100g values captured at commit: the result
-    // never re-resolves the catalog, so a refresh cannot rewrite it. Each
-    // contribution is rounded to 2dp exactly like the diary's nutrient
-    // scaling (nutrition.scaleFood), so the two views can't diverge; a
-    // non-finite contribution (corrupt data) reads as unknown, never NaN.
-    const contributions = committedRows.map((r) => {
+    // Each contribution is rounded to 2dp exactly like the diary's nutrient
+    // scaling (nutrition.scaleFood), so the views can't diverge; a non-finite
+    // contribution (corrupt data) reads as unknown, never NaN.
+    const contributions = sources.map((r) => {
       const v = r.per100g[n.id];
       if (typeof v !== "number" || !Number.isFinite(v) || !Number.isFinite(r.grams)) return null;
       return round((v * r.grams) / 100, 2);
@@ -656,18 +815,20 @@ export function computeFirstMealResult(diary: DiaryEntry[], receipt: FirstMealRe
       coverage: sum === null ? "unknown" : complete ? "complete" : "partial",
     };
   }
+  return { totals, anyNutrientKnown: anyKnown };
+}
 
-  return {
-    date: receipt.date,
-    meal: receipt.meal,
-    rows,
-    savedCount: rows.length,
-    kcal: totals.energy.sum,
-    totals,
-    anyNutrientKnown: anyKnown,
-    undone: false,
-    savedAt: receipt.savedAt,
-  };
+/** Live totals for the draft currently being reviewed. Same aggregation,
+ *  same partial/unknown coverage, same captured snapshots as the saved
+ *  result — but computed before the write, from the confirmed rows only. */
+export function computeDraftNutrientTotals(draft: FirstMealDraft | null): {
+  totals: Record<NutrientId, FirstMealNutrientTotal>;
+  anyNutrientKnown: boolean;
+} {
+  if (!draft) return { totals: emptyTotals(), anyNutrientKnown: false };
+  return aggregateNutrientTotals(
+    draft.rows.map((r) => ({ per100g: r.food.per100g, grams: rowGrams(r.amount, r.basis) })),
+  );
 }
 
 function emptyTotals(): Record<NutrientId, FirstMealNutrientTotal> {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
@@ -6,9 +6,9 @@ import type {
 } from "react";
 import { useAppState, type View } from "../state/AppStateContext";
 import { NAV_ACTION_ID, NAV_ITEMS, isNavAction, type NavItem, type NavItemId } from "./navItems";
-import { ThemedIcon } from "./ui/ThemedIcon";
 import { DiaryActions, QuickLogActions } from "./StickyActions";
 import { HeaderMascot } from "./motion/HeaderMascot";
+import { FieldIcon } from "./ui/FieldIcon";
 import {
   DOCK_TAP_SLOP_PX,
   clampPillX,
@@ -19,8 +19,6 @@ import {
   type DockCell,
 } from "./motion/dockPillModel";
 import "./motion/shell-motion.css";
-
-const v4 = (name: string) => `/design-assets/v4/${name}`;
 
 /* ---------- tab scroll memory ----------
  *
@@ -53,11 +51,40 @@ export function restoreTabScroll(key: string): void {
   scroller.scrollTop = saved ?? 0;
 }
 
-export function AppHeader({ hopId = 0 }: { hopId?: number }) {
+/* ---------- allocated route footer ----------
+ *
+ * The phone shell reserves a real, content-sized region between its scroller
+ * and the dock for the single route-level commit (ordinary Add / Save
+ * changes). It is a normal flex child, NOT a fixed overlay: the scroller's
+ * measured bottom therefore ends at the footer's top edge, so no scrolled
+ * content can peek through beneath the action. The container is published
+ * through context so a screen can portal its commit into this region while
+ * keeping its own state and logic. On desktop and in the first-meal
+ * walkthrough there is no phone footer (the value is null), so the commit
+ * stays inline exactly as before. */
+
+export const RouteFooterContext = createContext<HTMLElement | null>(null);
+
+/** The live footer container, or null where the commit must stay inline. */
+export function useRouteFooterTarget(): HTMLElement | null {
+  return useContext(RouteFooterContext);
+}
+
+export function AppHeader({ hopId = 0, onNavigate }: { hopId?: number; onNavigate?: (view: View) => void }) {
+  const { state, dispatch } = useAppState();
   return (
     <header className="app-header ms-header">
-      <p className="app-title ms-sr-only">Mike</p>
+      <div className="mike-brand">
+        <p className="app-title">Mike</p>
+      </div>
       <HeaderMascot hopId={hopId} />
+      <button type="button" className="mike-profile-link" aria-label="Your profile" onClick={() => {
+        rememberTabScroll(state.view);
+        if (onNavigate) onNavigate("preferences");
+        else dispatch({ type: "navigate", view: "preferences" });
+      }}>
+        <FieldIcon name="user" />
+      </button>
     </header>
   );
 }
@@ -86,7 +113,10 @@ export function TabPanel({ label, animate, children }: { label: string; animate:
  * The dock and the pill never move for a content change: the dock is
  * anchored to the shell and the pill is its own layer. */
 
-export function BottomNav({ onTabEntrance }: { onTabEntrance?: (view: View | null) => void }) {
+export function BottomNav({ onNavigate, onSearch }: {
+  onNavigate?: (view: View, animate: boolean) => void;
+  onSearch?: () => void;
+}) {
   const { state, dispatch } = useAppState();
   const navRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
@@ -140,15 +170,15 @@ export function BottomNav({ onTabEntrance }: { onTabEntrance?: (view: View | nul
       // The scroll position of the view we leave is kept, exactly as it is
       // for a tap.
       rememberTabScroll(state.view);
-      if (item.view !== state.view) onTabEntrance?.(animate ? item.view : null);
-      dispatch({ type: "navigate", view: item.view });
+      if (onNavigate) onNavigate(item.view, animate);
+      else dispatch({ type: "navigate", view: item.view });
     },
-    [state.view, dispatch, onTabEntrance],
+    [state.view, dispatch, onNavigate],
   );
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     const nav = navRef.current;
-    if (!nav || drag.current) return;
+    if (!nav || drag.current || document.documentElement.hasAttribute("data-mike-voice-over")) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const rect = nav.getBoundingClientRect();
     const x = event.clientX - rect.left;
@@ -218,7 +248,8 @@ export function BottomNav({ onTabEntrance }: { onTabEntrance?: (view: View | nul
     suppressClick.current = 0;
     if (isNavAction(item)) {
       // A deliberate tap opens search. A scrub never reaches here.
-      dispatch({ type: "openSearch" });
+      if (onSearch) onSearch();
+      else dispatch({ type: "openSearch" });
       return;
     }
     selectTab(item.id, true);
@@ -323,7 +354,9 @@ function NavTab({
       aria-current={active ? "page" : undefined}
       onClick={(event) => onActivate(event, item)}
     >
-      <span className={`nav-icon ${item.iconClass}`} aria-hidden="true" />
+      <span className="nav-icon field-nav-icon" aria-hidden="true">
+        <FieldIcon name={item.id === "diary" ? "book" : item.id === "nutrients" ? "chart" : item.id === "eat" ? "leaf" : "user"} />
+      </span>
       <span className="nav-label">{item.label}</span>
     </button>
   );
@@ -343,11 +376,11 @@ function NavAdd({
       ref={register}
       type="button"
       className="nav-item"
-      aria-label="Add food"
+      aria-label={item.label}
       onClick={(event) => onActivate(event, item)}
     >
-      <span className="nav-add-circle">
-        <ThemedIcon light={v4("80571.svg")} dark={v4("93775.svg")} width={24} height={24} />
+      <span className="nav-add-circle" aria-hidden="true">
+        <FieldIcon name="plus" />
       </span>
       <span className="nav-label">{item.label}</span>
     </button>

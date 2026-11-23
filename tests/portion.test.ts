@@ -15,14 +15,14 @@ import { STORAGE_KEY, type PersistedState } from "../src/lib/storage";
  * arithmetic in the test file itself would only restate the implementation. */
 
 function Harness({ target }: { target: PortionTarget }) {
-  const { dispatch } = useAppState();
+  const { state, dispatch } = useAppState();
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
     dispatch({ type: "openPortion", target });
   }, [dispatch, target]);
-  return createElement(PortionScreen);
+  return state.portion ? createElement(PortionScreen) : null;
 }
 
 interface Mounted {
@@ -173,13 +173,105 @@ describe("portion conversion is what gets persisted", () => {
     }
   });
 
-  it("an invalid amount is rejected and nothing is persisted", () => {
+  it("switching units keeps the actual amount and its nutrient preview", () => {
+    const app = mountPortion(target);
+    try {
+      app.setAmount("80");
+      expect(app.container.querySelector("select")?.selectedOptions[0]?.textContent).toBe("Custom amount");
+      app.clickButton("Servings");
+      expect(app.input().value).toBe("2");
+      expect(app.panel()).toContain("2 × 40 g = 80 g");
+      app.clickButton("Grams");
+      expect(app.input().value).toBe("80");
+      app.addToBreakfast();
+      expect(app.persisted().diary[0].grams).toBe(80);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("an invalid amount is checkpointed verbatim but never becomes a diary entry", () => {
     const app = mountPortion(target);
     try {
       app.setAmount("0");
       expect(app.container.textContent).toContain("Enter an amount greater than 0.");
       app.addToBreakfast();
-      expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+      // The raw invalid input is a recoverable draft; the diary stays empty.
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      expect(raw, "invalid input is still durably checkpointed").toBeTruthy();
+      const state = JSON.parse(raw as string) as PersistedState;
+      expect(state.diary).toHaveLength(0);
+      expect(state.foodLogDrafts?.[0].amount).toBe("0");
+      expect(state.foodLogDraft?.amount).toBe("0");
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("blank and implausible amounts are kept raw and cannot be added", () => {
+    for (const invalid of ["", "20000", "abc"]) {
+      window.localStorage.clear();
+      const app = mountPortion(target);
+      try {
+        app.setAmount(invalid);
+        app.addToBreakfast();
+        const state = JSON.parse(window.localStorage.getItem(STORAGE_KEY) as string) as PersistedState;
+        expect(state.diary).toHaveLength(0);
+        expect(state.foodLogDrafts?.[0].amount).toBe(invalid);
+      } finally {
+        app.unmount();
+      }
+    }
+  });
+});
+
+/* Round 8 · the amount editor is revealed as ONE group: its visible label,
+ * the input (with caret/selection untouched) and the full inline error. A
+ * restored invalid value and an error typed after focus both keep that
+ * association, so the shell can bring the whole group above the accessory bar. */
+describe("portion keyboard focus group", () => {
+  it("a restored invalid amount shows the full message beside its visible label", () => {
+    window.localStorage.clear();
+    const restored: PortionTarget = {
+      foodId: "usda-173904",
+      meal: "breakfast",
+      restored: { amount: "0", mode: "servings", servingLabel: "40 g", servingGrams: 40 },
+    };
+    const app = mountPortion(restored);
+    try {
+      const input = app.input();
+      expect(input.value).toBe("0");
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      const errorId = input.getAttribute("aria-describedby");
+      expect(errorId).toBeTruthy();
+      const error = document.getElementById(errorId!);
+      expect(error?.textContent).toBe("Enter an amount greater than 0.");
+      const label = Array.from(app.container.querySelectorAll<HTMLLabelElement>("label.field-label"))
+        .find((node) => node.htmlFor === input.id);
+      expect(label?.textContent).toBe("Number of servings");
+      expect(app.container.querySelector("[data-mike-amount-editor]")).toBeTruthy();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("a late zero error keeps the same input focused with its full description", () => {
+    window.localStorage.clear();
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    try {
+      const input = app.input();
+      act(() => { input.focus(); });
+      expect(document.activeElement).toBe(input);
+      // A valid amount first: no error, so only the label accompanies the
+      // field. Then the late error must appear on the SAME element.
+      app.setAmount("120");
+      expect(input.getAttribute("aria-invalid")).toBeNull();
+      app.setAmount("0");
+      expect(document.activeElement).toBe(input);
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      const errorId = input.getAttribute("aria-describedby");
+      expect(errorId).toBeTruthy();
+      expect(document.getElementById(errorId!)?.textContent).toBe("Enter an amount greater than 0.");
     } finally {
       app.unmount();
     }

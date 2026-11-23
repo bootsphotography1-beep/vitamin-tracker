@@ -22,8 +22,8 @@ export function ResumeCard() {
   return (
     <section className="fm-resume" data-testid="fm-resume">
       <p className="fm-resume-title">Finish logging your meal</p>
-      <p className="fm-resume-body">
-        {mealTitle(draft.meal)} · {rows} {noun} in your draft
+      <p className="fm-resume-body" data-testid="fm-resume-status" role="status">
+        Saved for later · {mealTitle(draft.meal)} · {rows} {noun} in your draft
       </p>
       <div className="fm-resume-actions">
         <button

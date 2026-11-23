@@ -11,6 +11,7 @@ async function clearDiary(page: Page) {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await page.getByTestId("fm-do-this-later").click();
 }
 
 /** Opt into the sample diary through the explicit Preferences control. */
@@ -49,12 +50,13 @@ test("search and portion flow with validation", async ({ page }) => {
 
   await page.getByText("Rolled oats, dry").click();
   await expect(page.getByText("How much did you have?")).toBeVisible();
+  const amount = page.getByRole("textbox", { name: "Amount (g)", exact: true });
   // Invalid amount shows the design's validation message.
-  await page.getByLabel("Amount").fill("0");
+  await amount.fill("0");
   await expect(page.getByText("Enter an amount greater than 0.")).toBeVisible();
   await page.screenshot({ path: `${VER}/portion-error.png`, fullPage: true });
   // Live scaling panel for 40 g.
-  await page.getByLabel("Amount").fill("40");
+  await amount.fill("40");
   await expect(page.getByText("152 kcal")).toBeVisible();
   await page.screenshot({ path: `${VER}/portion.png`, fullPage: true });
 
@@ -67,6 +69,14 @@ test("custom food flow", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await clearDiary(page);
   await page.getByRole("button", { name: "Add food" }).first().click();
+  const filters = page.getByRole("radiogroup", { name: "Food catalogue" });
+  const allFoods = filters.getByRole("radio", { name: "All foods" });
+  const myFoods = filters.getByRole("radio", { name: "My foods" });
+  await expect(allFoods).toBeChecked();
+  await allFoods.press("ArrowRight");
+  await expect(myFoods).toBeChecked();
+  await myFoods.press("ArrowLeft");
+  await expect(allFoods).toBeChecked();
   await page.getByRole("button", { name: "Create a custom food" }).click();
   await expect(page.getByText("Create a food")).toBeVisible();
 
@@ -79,8 +89,8 @@ test("custom food flow", async ({ page }) => {
   await page.getByRole("button", { name: "Save custom food" }).click();
   await expect(page.getByText("Saved to My foods")).toBeVisible();
 
-  // It appears under My foods.
-  await page.getByRole("button", { name: "My foods" }).click();
+  await expect(myFoods).toBeChecked();
+  await expect(allFoods).not.toBeChecked();
   await expect(page.getByText("My fortified oat drink")).toBeVisible();
   await page.screenshot({ path: `${VER}/custom-food.png`, fullPage: true });
 
@@ -95,15 +105,14 @@ test("nutrient summary screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadSample(page);
   await page.getByRole("button", { name: "Nutrients", exact: true }).click();
-  await expect(page.getByText("Your nutrients")).toBeVisible();
-  await expect(page.getByText("A reference, not a diagnosis")).toBeVisible();
-  await page.getByRole("tab", { name: "Vitamins" }).click();
-  await expect(page.getByText("Vitamin C")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Daily nutrients", exact: true })).toBeVisible();
+  const vitaminC = page.locator('button[data-nutrient="vitaminC"]');
+  await expect(vitaminC).toBeVisible();
   await page.screenshot({ path: `${VER}/nutrients.png`, fullPage: true });
 
   // Contributors list is computed from the day's entries.
-  await page.getByRole("button", { name: "See foods that contribute", exact: true }).click();
-  await expect(page.getByText("Foods that contribute")).toBeVisible();
+  await vitaminC.click();
+  await expect(page.getByRole("heading", { name: "Foods that contribute", exact: true })).toBeVisible();
   await page.screenshot({ path: `${VER}/contributors.png`, fullPage: true });
 });
 
@@ -122,7 +131,7 @@ test("desktop layout at 1440px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadSample(page);
   await page.getByRole("button", { name: "Diary", exact: true }).click();
-  await expect(page.getByText("Your diary")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
   await expect(page.getByText("Today so far")).toBeVisible();
   await expect(page.getByText("NUTRITION, THOUGHTFULLY")).toBeVisible();
   await page.screenshot({ path: `${VER}/desktop-1440.png` });

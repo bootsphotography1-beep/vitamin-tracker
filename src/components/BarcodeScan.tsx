@@ -137,7 +137,7 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
         ) : page === "manual" ? (
           <form className="barcode-form" onSubmit={submit}>
             <p className="fm-body">Type the digits printed under the barcode.</p>
-            <label className="barcode-label">
+            <label className="barcode-field">
               Barcode number
               <input
                 ref={input}
@@ -152,7 +152,7 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
               />
             </label>
             {isShortCode ? (
-              <label className="barcode-label">
+              <label className="barcode-field">
                 8-digit barcode type
                 <select
                   value={shortFormat}
@@ -175,7 +175,10 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
         ) : page === "checking" ? (
           <>
             <p className="barcode-digits">{digits}</p>
-            <p className="barcode-card" role="status">Checking USDA FoodData Central</p>
+            <div className="barcode-card mike-lookup" role="status">
+              <span className="mike-loading-indicator" aria-hidden="true" />
+              Checking USDA FoodData Central
+            </div>
             <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => close()}>Cancel</button>
           </>
         ) : page === "match" ? (

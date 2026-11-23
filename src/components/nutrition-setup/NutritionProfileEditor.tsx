@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
 import { useNutritionProfile, type NutritionProfileDraft } from "../reference/useNutritionProfile";
 import { NutritionProfileForm } from "./NutritionProfileForm";
@@ -22,8 +22,15 @@ export interface NutritionProfileEditorProps {
  * references".
  */
 export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEditorProps) {
-  const { profile, update, targets } = useNutritionProfile();
+  const { profile, update } = useNutritionProfile();
   const [error, setError] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useLayoutEffect(() => {
+    const scroll = heading.current?.closest<HTMLElement>(".scroll-viewport, .desktop-main-inner");
+    if (scroll) scroll.scrollTop = 0;
+    heading.current?.focus({ preventScroll: true });
+  }, []);
 
   const save = (draft: NutritionProfileDraft) => {
     const message = update(draft);
@@ -39,9 +46,9 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
   return (
     <div className="tab-panel" data-testid="nutrition-profile-editor">
       <div className="screen-head">
-        <p className="mike-page-title">Nutrition profile</p>
-        <button type="button" className="mike-row-action" onClick={onClose}>
-          Back
+        <h1 ref={heading} className="mike-page-title" tabIndex={-1}>Nutrition profile</h1>
+        <button type="button" className="mike-row-action" data-testid="ns-profile-close" onClick={onClose}>
+          Close
         </button>
       </div>
 
@@ -54,22 +61,8 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
         onSubmit={save}
         submitLabel="Save profile"
         error={error}
-        note={<p className="ns-note">Optional · Your profile stays on this device.</p>}
+        note={<p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>}
       />
-
-      {targets ? (
-        <section className="ns-suggestion" aria-label="Suggested intake">
-          <p className="ns-suggestion-label">SUGGESTED INTAKE</p>
-          <p className="mike-energy-value ns-energy-value">
-            {Math.round(targets.energy)} <span className="mike-energy-unit">kcal</span>
-          </p>
-          <p className="ns-suggestion-macros">
-            Protein {Math.round(targets.protein)} g · Carbohydrate {Math.round(targets.carbohydrates)} g ·
-            Total fat {Math.round(targets.totalFat)} g
-          </p>
-          <p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>
-        </section>
-      ) : null}
     </div>
   );
 }

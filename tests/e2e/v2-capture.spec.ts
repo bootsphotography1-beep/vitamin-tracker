@@ -9,6 +9,7 @@ async function clearDiary(page: Page) {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await page.getByRole("button", { name: "Go to diary", exact: true }).click();
 }
 
 async function loadSample(page: Page) {
@@ -78,10 +79,10 @@ test("v3 portion servings", async ({ page }) => {
   await page.getByRole("button", { name: "Add food" }).first().click();
   await page.getByLabel("Search foods").fill("oats");
   await page.getByText("Rolled oats, dry").click();
-  await page.getByRole("button", { name: "Servings" }).click();
-  await page.getByLabel("Servings").fill("0.5");
+  await page.getByRole("radio", { name: "Servings" }).click();
+  await page.getByLabel("Number of servings").fill("0.5");
   await capture(page, `${VER}/v3-portion-servings-half.png`);
-  await page.getByLabel("Servings").fill("2");
+  await page.getByLabel("Number of servings").fill("2");
   await capture(page, `${VER}/v3-portion-servings-double.png`);
 });
 
@@ -97,7 +98,7 @@ test("v3 custom food editor", async ({ page }) => {
   await page.getByLabel("Energy per serving (kcal)").fill("160");
   await page.getByRole("button", { name: "Save custom food" }).click();
   await expect(page.getByText("Saved to My foods")).toBeVisible();
-  await page.getByRole("button", { name: "My foods" }).click();
+  await expect(page.getByRole("radio", { name: "My foods" })).toBeChecked();
   await expect(page.getByText("My fortified oat drink")).toBeVisible();
   await capture(page, `${VER}/v3-custom-food-saved.png`);
 });
@@ -106,7 +107,7 @@ test("v3 nutrients", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadSample(page);
   await page.getByRole("button", { name: "Nutrients", exact: true }).click();
-  await expect(page.getByText("Your nutrients")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Daily nutrients", exact: true })).toBeVisible();
   await capture(page, `${VER}/v3-nutrients.png`);
 });
 
@@ -114,8 +115,8 @@ test("v3 contributors", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadSample(page);
   await page.getByRole("button", { name: "Nutrients", exact: true }).click();
-  await page.getByRole("button", { name: "See foods that contribute", exact: true }).click();
-  await expect(page.getByText("Foods that contribute")).toBeVisible();
+  await page.locator('button[data-nutrient="vitaminC"]').click();
+  await expect(page.getByRole("heading", { name: "Foods that contribute", exact: true })).toBeVisible();
   await capture(page, `${VER}/v3-contributors.png`);
 });
 
@@ -161,6 +162,6 @@ test("v3 desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadSample(page);
   await page.getByRole("button", { name: "Diary", exact: true }).click();
-  await expect(page.getByText("Your diary")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
   await capture(page, `${VER}/v3-desktop-1440.png`);
 });

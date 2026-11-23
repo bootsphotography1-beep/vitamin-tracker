@@ -4,8 +4,7 @@ import { useFoodResolver } from "../lib/foods";
 import { computeTotals } from "../lib/nutrition";
 import { macroEnergyShares, NUTRITION_ESTIMATE_NOTICE } from "../lib/nutritionTargets";
 import type { NutrientId } from "../data/nutrients";
-import { addDays, formatShort, isFuture, relativeLabel } from "../lib/dates";
-import { ThemedIcon } from "./ui/ThemedIcon";
+import { DateNav } from "./DateNav";
 import { MacroTotals } from "./MacroTotals";
 import { MacroChart } from "./MacroChart";
 import { buildMacroSplit } from "./macroTotalsModel";
@@ -73,6 +72,10 @@ export function NutrientsScreen() {
       getFood={getFood}
       profile={profile}
       onBack={() => dispatch({ type: "closeNutrient" })}
+      onSelectEntry={(entry) => dispatch({
+        type: "openPortion",
+        target: { entryId: entry.id, foodId: entry.foodId, meal: entry.meal },
+      })}
     />;
   }
 
@@ -90,39 +93,8 @@ export function NutrientsScreen() {
 
   return (
     <>
-      <div className="date-row">
-        <button type="button" className="date-arrow" aria-label="Previous day" onClick={() => dispatch({ type: "setDate", date: addDays(date, -1) })}>
-          <ThemedIcon
-            light="/design-assets/v4/e509f.svg"
-            dark="/design-assets/v4/d7c92.svg"
-            width={20}
-            height={20}
-            style={{ transform: "rotate(180deg)" }}
-          />
-        </button>
-        <div className="date-button">
-          <p className="date-title">
-            {relativeLabel(date)} · {formatShort(date)}
-          </p>
-          {state.demo && <p className="date-sub">Sample diary</p>}
-        </div>
-        <button
-          type="button"
-          className="date-arrow"
-          aria-label="Next day"
-          disabled={isFuture(date)}
-          onClick={() => dispatch({ type: "setDate", date: addDays(date, 1) })}
-        >
-          <ThemedIcon
-            light="/design-assets/v4/eff3b.svg"
-            dark="/design-assets/v4/1b921.svg"
-            width={20}
-            height={20}
-          />
-        </button>
-      </div>
-
-      <h1 className="mike-page-title mike-nutrients-title">Daily nutrients</h1>
+      <h1 className="mike-page-title mike-nutrients-title" tabIndex={-1}>Daily nutrients</h1>
+      <DateNav />
 
       <MacroTotals totals={totals.totals} variant="headline" suggested={targets} />
 

@@ -75,7 +75,8 @@ export const MICRONUTRIENT_PROGRESS_IDS: NutrientId[] = TABLE_NUTRIENTS.filter((
  *
  *  The same unit reads "612 of 900 mcg RAE"; a different chemical form
  *  reads "9.1 mg · reference 16 mg NE", because "9.1 of 16" would pretend
- *  the two numbers measure the same thing. */
+ *  the two numbers measure the same thing. With no published reference the
+ *  amount stands alone with its unit ("2.6 mcg"). */
 export function buildProgressAmountText(
   id: NutrientId,
   amount: number | null,
@@ -83,14 +84,18 @@ export function buildProgressAmountText(
   referenceUnit: string,
 ): string {
   const def = NUTRIENT_MAP[id];
+  // No reference: the logged amount is still a real measurement. Say it with
+  // its unit ("2.6 mcg") rather than "2.6 of —", which reads like a broken
+  // fraction. An unknown amount stays the em dash and the no-data state.
+  if (referenceValue == null) {
+    return amount == null ? EM_DASH : formatAmountWithUnit(amount, def.unit);
+  }
   if (referenceUnit !== def.unit) {
     const amountText = amount == null ? EM_DASH : formatAmountWithUnit(amount, def.unit);
-    const referenceText = referenceValue == null ? EM_DASH : formatReference(referenceValue, referenceUnit);
-    return `${amountText} · reference ${referenceText}`;
+    return `${amountText} · reference ${formatReference(referenceValue, referenceUnit)}`;
   }
   const amountText = amount == null ? EM_DASH : formatGroupedNumber(amount);
-  const referenceText = referenceValue == null ? EM_DASH : formatReference(referenceValue, referenceUnit);
-  return `${amountText} of ${referenceText}`;
+  return `${amountText} of ${formatReference(referenceValue, referenceUnit)}`;
 }
 
 /** One row of the micronutrient progress list. */
@@ -148,13 +153,11 @@ export function buildProgressRow(
     };
   }
 
-  // The exact ratio decides the state and the bar; only the TEXT is
-  // rendered, and a value under 100 is floored so it can never read as
-  // reached.
+  // The exact ratio decides the state and the bar. Round only the label.
   const ratio = amount / reference.value;
   const percent = ratio * 100;
   const fill = Math.min(Math.max(ratio, 0), 1);
-  const shown = renderPercent(percent);
+  const shown = percent > 0 && percent < 1 ? "<1%" : `${renderPercent(percent)}%`;
 
   // Sodium is a limit, not a goal: it has no "reached" state.
   if (id === "sodium") {
@@ -172,10 +175,10 @@ export function buildProgressRow(
   return {
     ...base,
     percent,
-    percentText: `${shown}%`,
+    percentText: shown,
     fill,
     status: reached ? "reached" : "below",
-    statusText: `${reached ? "Reached" : "Below"} · ${shown}%`,
+    statusText: `${reached ? "Reached" : "Below"} · ${shown}`,
   };
 }
 

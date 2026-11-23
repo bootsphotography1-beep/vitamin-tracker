@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useAppState } from "../state/AppStateContext";
+import { labelMeal, useAppState } from "../state/AppStateContext";
 import { useReminders } from "../state/ReminderContext";
 import { resolveMealContext, type MealContext } from "../lib/mealContext";
 
@@ -32,14 +32,23 @@ export function useMealContext(): MealContext {
   const diary = state.diary;
 
   return useMemo(
-    () =>
-      resolveMealContext({
+    () => {
+      const context = resolveMealContext({
         now,
         selectedDate: state.selectedDate,
         schedule,
-        // A "usual" may only be mentioned when the diary really holds it.
-        hasHistory: (meal) => (meal ? diary.some((e) => e.meal === meal) : false),
-      }),
-    [now, scheduleKey, state.selectedDate, diary, schedule],
+        hasHistory: (meal) => !state.demo && meal !== null &&
+          new Set(diary.filter((e) => e.meal === meal && e.date < state.selectedDate).map((e) => e.date)).size >= 2,
+      });
+      if (!context.meal || !diary.some((e) => e.meal === context.meal && e.date === state.selectedDate)) return context;
+      const meal = labelMeal(context.meal);
+      return {
+        ...context,
+        heading: `${meal} is logged`,
+        actionLabel: `Add to ${meal.toLowerCase()}`,
+        body: "Add any other foods you had with this meal.",
+      };
+    },
+    [now, scheduleKey, state.selectedDate, state.demo, diary, schedule],
   );
 }

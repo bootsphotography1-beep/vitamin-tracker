@@ -316,8 +316,10 @@
   text-decoration: underline;
   text-underline-position: from-font;
   min-height: 44px;
+  min-width: 44px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   padding: 0 var(--space-1);
   background: none;
   border: 0;
@@ -863,4 +865,17 @@
 /* The diary clears the floating dock AND the sticky action. */
 .page-content-diary {
   padding-bottom: calc(168px + var(--safe-bottom));
+}
+
+/* Round 8 · focused results inside the first-meal walkthrough. The compact
+ * title and the hidden chip are already owned by the shared keyboard rules;
+ * here the wordmark row and the destination keep the same quiet treatment so
+ * the full-width query and first result sit above the native accessory bar. */
+html.mike-search-focused .fm-search-view .fm-title {
+  font-size: 26px;
+  line-height: 1.08;
+}
+html.mike-search-focused .fm-search-view .fm-top { gap: 8px; }
+html.mike-search-focused .fm-search-view .food-search-results {
+  margin-top: 0;
 }

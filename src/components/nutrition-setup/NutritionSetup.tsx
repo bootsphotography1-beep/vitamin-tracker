@@ -11,7 +11,7 @@ export type NutritionSetupStep = "profile" | "health";
 
 export interface NutritionSetupProps {
   /** The setup is done: return to the welcome screen. */
-  onFinish: () => void;
+  onFinish: (profileSaved: boolean) => void;
   /** Open straight on a step (the wearable step can be opened on its own). */
   initialStep?: NutritionSetupStep;
 }
@@ -25,7 +25,7 @@ export interface NutritionSetupProps {
  *
  *   - Continue saves the valid fields that were entered and opens the
  *     wearable step;
- *   - Skip for now skips the profile and STILL offers the wearable;
+ *   - Skip returns directly to Welcome without saving profile changes;
  *   - Back is always available, and "Not now" is always available on the
  *     wearable step.
  *
@@ -37,13 +37,16 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
   const { profile, update } = useNutritionProfile();
   const [step, setStep] = useState<NutritionSetupStep>(initialStep);
   const [error, setError] = useState<string | null>(null);
+  const [profileSaved, setProfileSaved] = useState(false);
   const backButton = useRef<HTMLButtonElement>(null);
+  const profileHeading = useRef<HTMLHeadingElement>(null);
+  const finish = () => onFinish(profileSaved);
 
   useLayoutEffect(() => {
     const button = backButton.current;
     const overlay = button?.closest(".fm-overlay");
     if (overlay) overlay.scrollTop = 0;
-    button?.focus({ preventScroll: true });
+    (profileHeading.current ?? button)?.focus({ preventScroll: true });
   }, [step]);
 
   const saveProfile = (draft: NutritionProfileDraft) => {
@@ -54,6 +57,7 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
     }
     transitionOnboarding("forward", () => {
       setError(null);
+      setProfileSaved(true);
       setStep("health");
     }, "setup");
   };
@@ -68,7 +72,7 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
           data-testid="ns-back"
           onClick={() => {
             if (step === "profile") {
-              onFinish();
+              finish();
               return;
             }
             transitionOnboarding("back", () => {
@@ -86,9 +90,10 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
       <div className="ns-step-content" data-direction={step === "health" ? "forward" : "back"} data-enter key={step}>
         {step === "profile" ? (
           <>
-            <h1 className="ns-title">Make it yours</h1>
+            <h1 ref={profileHeading} className="ns-title" tabIndex={-1}>Make it yours</h1>
             <p className="ns-body">
-              Use your details to see suggested calories and macros, plus adult vitamin and mineral references.
+              You can log food and see nutrient references without a profile. Add your details whenever
+              you want suggested calorie and macro targets.
             </p>
 
             <NutritionProfileForm
@@ -108,19 +113,17 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
                   className="mike-button mike-button-full mike-button-quiet"
                   data-testid="ns-skip-for-now"
                   onClick={() => {
-                      transitionOnboarding("forward", () => {
-                        setError(null);
-                        setStep("health");
-                      }, "setup");
+                    setError(null);
+                    finish();
                   }}
                 >
-                  Skip for now
+                  Skip and return to welcome
                 </button>
               }
             />
           </>
         ) : (
-          <AppleHealthPanel date={todayKey()} onContinue={onFinish} />
+          <AppleHealthPanel date={todayKey()} onContinue={finish} />
         )}
       </div>
     </div>

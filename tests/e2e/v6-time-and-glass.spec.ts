@@ -106,10 +106,10 @@ test("addendum: the diary prompt reflects the time of day", async ({ page }) => 
   });
 
   // 06:00 local is inside the breakfast window.
-  await expect(page.getByText("Breakfast, at your pace")).toBeVisible();
-  await expect(page.getByText("Your usual breakfast is ready to log.")).toBeVisible();
+  await expect(page.getByText("Breakfast is logged")).toBeVisible();
+  await expect(page.getByText("Add any other foods you had with this meal.")).toBeVisible();
   await expect(page.getByText("Based on local time · Change")).toBeVisible();
-  await expect(mainAction(page)).toHaveText("Log breakfast");
+  await expect(mainAction(page)).toHaveText("Add to breakfast");
 
   await capture(page, "addendum-diary-prompt-light");
 });
@@ -131,7 +131,7 @@ test("addendum: a historical date is neutral and never becomes today", async ({ 
   await capture(page, "addendum-historical-neutral-light");
 });
 
-test("addendum: the floating bars are borderless glass over real content", async ({ page }) => {
+test("addendum: the inline action and the dock reserve their own space", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page, {
@@ -150,69 +150,47 @@ test("addendum: the floating bars are borderless glass over real content", async
   const action = mainAction(page);
   const dockBox = await dock.boundingBox();
   const actionBox = await action.boundingBox();
+  const dateBox = await page.locator(".date-row").boundingBox();
   expect(dockBox).not.toBeNull();
   expect(actionBox).not.toBeNull();
 
-  // Borderless at rest: no outline, no hairline, no inset ring.
-  for (const [name, locator] of [["dock", dock], ["log action", action]] as const) {
-    const style = await locator.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return {
-        borderWidths: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth],
-        outlineWidth: s.outlineWidth,
-        outlineStyle: s.outlineStyle,
-        boxShadow: s.boxShadow,
-        backdrop: s.backdropFilter || s.webkitBackdropFilter || "none",
-        background: s.backgroundColor,
-      };
-    });
-    expect(style.borderWidths, `${name} border`).toEqual(["0px", "0px", "0px", "0px"]);
-    // No outline is PAINTED at rest. (`outline-style: none` is the browser's
-    // own default state; the computed width is irrelevant when nothing is
-    // drawn.)
-    expect(
-      style.outlineStyle === "none" || style.outlineWidth === "0px",
-      `${name} outline`,
-    ).toBe(true);
-    expect(style.backdrop, `${name} backdrop-filter`).toContain("blur");
-    expect(style.boxShadow, `${name} shadow`).toContain("rgba(0, 0, 0, 0.1)");
-    expect(style.background, `${name} fill`).toMatch(/rgba\(.*0\.\d+\)/);
-  }
-
-  // The Log capsule keeps its dominant geometry.
-  expect(actionBox!.width).toBeCloseTo(350, 0);
-  expect(actionBox!.height).toBeCloseTo(64, 0);
-  // 16px above the dock, never over it.
-  expect(dockBox!.y - (actionBox!.y + actionBox!.height)).toBeCloseTo(16, 0);
-
-  // The content really continues BEHIND the floating bars. Scroll until a
-  // real meal row sits inside the capsule band: the capsule floats over the
-  // scrolling page instead of pushing it away.
-  const overlap = await page.evaluate(() => {
-    const vp = document.querySelector(".scroll-viewport") as HTMLElement;
-    const action = document.querySelector('[data-testid="quick-log-open"]') as HTMLElement;
-    const rows = Array.from(document.querySelectorAll(".food-row"));
-    for (let top = 0; top <= vp.scrollHeight; top += 8) {
-      vp.scrollTop = top;
-      const a = action.getBoundingClientRect();
-      const band = rows.filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.bottom > a.top + 8 && r.top < a.bottom - 8;
-      });
-      if (band.length > 0) {
-        return { found: band.length, scrollTop: vp.scrollTop, scrollable: vp.scrollHeight > vp.clientHeight };
-      }
-    }
-    return { found: 0, scrollTop: vp.scrollTop, scrollable: vp.scrollHeight > vp.clientHeight };
+  // The dock keeps its borderless frosted glass.
+  const dockStyle = await dock.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      borderWidths: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth],
+      outlineStyle: s.outlineStyle,
+      backdrop: s.backdropFilter || s.webkitBackdropFilter || "none",
+    };
   });
-  expect(overlap.scrollable).toBe(true);
-  expect(overlap.found).toBeGreaterThan(0);
-  await settle(page);
+  expect(dockStyle.borderWidths).toEqual(["0px", "0px", "0px", "0px"]);
+  expect(dockStyle.outlineStyle === "none").toBe(true);
+  expect(dockStyle.backdrop).toContain("blur");
 
-  await capture(page, "addendum-glass-behind-light");
+  // The action is the existing lime primary button in the content, directly
+  // after the date — not a second floating capsule in the footer.
+  const actionStyle = await action.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { background: s.backgroundColor, border: s.borderTopWidth };
+  });
+  expect(actionStyle.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(actionStyle.border).toBe("0px");
+  expect(actionBox!.width).toBeCloseTo(350, 0);
+  expect(actionBox!.height).toBeGreaterThanOrEqual(44);
+  expect(actionBox!.y).toBeGreaterThanOrEqual(dateBox!.y + dateBox!.height);
+  await expect(page.locator(".phone-bottom").getByTestId("quick-log-open")).toHaveCount(0);
+
+  // Scroll content and dock keep separate bounds.
+  const scroller = page.locator(".scroll-viewport");
+  const viewportBox = (await scroller.boundingBox())!;
+  expect(viewportBox.y + viewportBox.height).toBeLessThanOrEqual(dockBox!.y + 0.5);
+  expect(dockBox!.y).toBeGreaterThan(actionBox!.y);
+  await expect(page.getByRole("button", { name: "Add food to Snacks" })).toBeVisible();
+
+  await capture(page, "addendum-footer-light");
 });
 
-test("addendum: the content is visible AROUND the floating capsules", async ({ page }) => {
+test("addendum: the page is visible around the floating dock", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page, {
@@ -232,13 +210,16 @@ test("addendum: the content is visible AROUND the floating capsules", async ({ p
   });
   await settle(page);
 
-  // The capsule is narrower than the viewport, so the space beside it is the
-  // page, not an opaque full-width backing plate.
-  const box = await mainAction(page).boundingBox();
-  const wrapper = await page.locator(".sticky-actions").boundingBox();
-  expect(box!.width).toBeLessThan(wrapper!.width);
-  const wrapperBg = await page.locator(".sticky-actions").evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(wrapperBg).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  // The dock capsule is narrower than the viewport, so the space beside it is
+  // the page, not an opaque full-width backing plate.
+  const dockBox = (await page.locator(".bottom-nav").boundingBox())!;
+  expect(dockBox.width).toBeLessThan(PHONE.width);
+  const shellBg = await page.locator(".phone-shell").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(shellBg).not.toBe("rgba(0, 0, 0, 0)");
+
+  // The action scrolls with the content rather than floating in the footer.
+  await expect(mainAction(page)).toBeVisible();
+  await expect(page.locator(".phone-bottom").getByTestId("quick-log-open")).toHaveCount(0);
 
   await capture(page, "addendum-glass-around-light");
 });
@@ -268,7 +249,7 @@ test("addendum: the same glass in dark mode", async ({ page }) => {
   });
   expect(dockStyle.border).toBe("0px");
   expect(dockStyle.backdrop).toContain("blur");
-  expect(dockStyle.bg).toMatch(/rgba\(.*0\.\d+\)/);
+  expect(dockStyle.bg).not.toBe("rgba(0, 0, 0, 0)");
 
   await capture(page, "addendum-glass-dark");
 });
@@ -392,6 +373,7 @@ test("P1: the search custom-food action stays reachable with the field focused",
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page);
+  await page.getByTestId("fm-do-this-later").click();
 
   await page.getByRole("button", { name: "Add food", exact: true }).first().click();
   const search = page.getByLabel("Search foods");

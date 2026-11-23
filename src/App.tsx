@@ -1,8 +1,18 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
-import { AppStateProvider, useAppState, type View } from "./state/AppStateContext";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
+import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
-import { AppHeader, BottomActionLayer, BottomNav, TabPanel, restoreTabScroll } from "./components/AppShell";
+import {
+  AppHeader,
+  BottomActionLayer,
+  BottomNav,
+  RouteFooterContext,
+  TabPanel,
+  rememberTabScroll,
+  restoreTabScroll,
+} from "./components/AppShell";
 import { usePullToHop } from "./components/motion/usePullToHop";
+import { usePageSwipe } from "./components/motion/usePageSwipe";
 import { refreshCue, type PullPhase } from "./components/motion/headerMascotModel";
 import { useReducedMotion } from "./components/motion/useReducedMotion";
 import { DiaryScreen } from "./components/DiaryScreen";
@@ -20,12 +30,24 @@ import { RemindersScreen } from "./components/RemindersScreen";
 import { DailyPlanScreen } from "./components/DailyPlanScreen";
 import { MealIdeaScreen } from "./components/MealIdeaScreen";
 import { QuickLogScreen } from "./components/QuickLogScreen";
-import { DesktopQuickLogActions, UndoRow } from "./components/StickyActions";
+import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { TimingEducationScreen } from "./components/TimingEducationScreen";
 import { StorageBanner, Toast } from "./components/Toast";
 import { useFoodResolver } from "./lib/foods";
 import { loadState, readRawState } from "./lib/storage";
-import { computeKeyboardGeometry, KB_INSET, VV_PAN, VV_VISIBLE } from "./lib/keyboardViewport";
+import {
+  computeKeyboardGeometry,
+  focusedResultsFit,
+  keyboardIsVisible,
+  newerViewportReading,
+  revealScrollDelta,
+  visibleBandEdge,
+  KB_INSET,
+  KEYBOARD_MIN_HEIGHT,
+  VV_PAN,
+  VV_VISIBLE,
+  type ViewportReading,
+} from "./lib/keyboardViewport";
 import { computeTotals, percentOfDailyValue } from "./lib/nutrition";
 import { useMealContext } from "./lib/useMealContext";
 import { NUTRIENTS } from "./data/nutrients";
@@ -43,7 +65,6 @@ export function App() {
     <AppStateProvider>
       <ReminderProvider>
         <FirstMealHost desktop={desktop} />
-        <Toast />
       </ReminderProvider>
     </AppStateProvider>
   );
@@ -51,35 +72,48 @@ export function App() {
 
 /** The first-run walkthrough host (design: the first-meal flow).
  *
- *  The walkthrough appears when the durable launch decision says so
- *  (`api.view`), and never for a returning guest who already has data.
- *  "Open diary" leaves it; the durable state decides what comes next. */
+ *  Launch restores unfinished steps. The confirmation belongs to the save
+ *  event in this session, while the durable receipt keeps Undo in Diary. */
 function FirstMealHost({ desktop }: { desktop: boolean }) {
   const api = useFirstMeal();
-  const [dismissed, setDismissed] = useState(false);
+  const { state } = useAppState();
+  const firstLaunch = useRef(api.shouldShow);
   const kind = api.view.kind;
+  const showsSavedResult = api.step === "result" && api.firstMeal?.onboarding.deferred === false &&
+    state.logReward?.kind === "first-meal" &&
+    rewardMatches(state.logReward, api.firstMeal.receipt?.entryIds ?? []);
+  const showsFlow = (kind === "first-run" && firstLaunch.current) ||
+    kind === "walkthrough" || kind === "draft-resume" || showsSavedResult;
+  const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
+  const wasShowingFlow = useRef(showsFlow);
 
-  // A new launch decision opens the walkthrough again.
-  useEffect(() => {
-    setDismissed(false);
-  }, [kind]);
+  useLayoutEffect(() => {
+    if (wasShowingFlow.current && !showsFlow) {
+      const walkthrough = document.getElementById("first-meal-walkthrough");
+      const heading = document.querySelector<HTMLElement>(".mike-page-title");
+      (walkthrough ?? heading)?.focus({ preventScroll: true });
+    }
+    wasShowingFlow.current = showsFlow;
+  }, [showsFlow]);
 
-  const showsFlow = !dismissed && (
-    (kind === "first-run" && api.shouldShow) || kind === "walkthrough" || kind === "draft-resume" || kind === "result"
-  );
   return (
     <>
-      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} />}
-      {showsFlow ? <FirstMealFlow onExit={() => setDismissed(true)} /> : null}
+      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} removalInFooter={removalInFooter} />}
+      {showsFlow ? <FirstMealFlow /> : null}
+      {removalInFooter ? null : <Toast />}
     </>
   );
 }
 
-function MobileApp({ suspended }: { suspended: boolean }) {
+function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removalInFooter: boolean }) {
   const { state, dispatch } = useAppState();
-  const [tabEntrance, setTabEntrance] = useState<View | null>(null);
   // The main scroller: the top-of-page pull is read from it.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  // The allocated route footer (Add / Save changes) is a real flex child of
+  // the phone shell, between the scroller and the dock — not a fixed overlay.
+  // Its DOM node is published through context so PortionScreen can portal its
+  // one commit control here without lifting any of its state.
+  const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   // The surface: the header and the page move together during a pull.
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
   const [pull, setPull] = useState(0);
@@ -87,6 +121,75 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const [hopId, setHopId] = useState(0);
   const [status, setStatus] = useState("");
   const reduced = useReducedMotion();
+  const [showSwipeHint, setShowSwipeHint] = useState(() => {
+    try {
+      return sessionStorage.getItem("mike:page-swipe-used") !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const tabIndex = PRIMARY_TABS.indexOf(state.view);
+  const route = state.search.open ? "search"
+    : state.portion ? "portion"
+    : state.customOpen ? "custom"
+    : state.quickLog.open ? state.quickLog.reviewingMeal ? "repeat-meal" : "quick-log"
+    : state.nutrientDetail ?? state.view;
+  const page = useRef<HTMLDivElement>(null);
+  const previous = useRef({ route, tabIndex });
+  const tabTransition = useRef<ViewTransition | null>(null);
+  const cancelTabTransition = useCallback(() => {
+    const transition = tabTransition.current;
+    if (!transition) return false;
+    tabTransition.current = null;
+    delete document.documentElement.dataset.mikePage;
+    transition.skipTransition();
+    return true;
+  }, []);
+
+  useLayoutEffect(() => () => { cancelTabTransition(); }, [cancelTabTransition, suspended]);
+
+  const navigateTab = useCallback((view: View, animate = true) => {
+    const interrupted = cancelTabTransition();
+    const update = () => dispatch({ type: "navigate", view });
+    const root = document.documentElement;
+    if (interrupted || !animate || reduced || view === state.view || !document.startViewTransition || root.dataset.mikeJourney) {
+      update();
+      return;
+    }
+    root.dataset.mikePage = PRIMARY_TABS.indexOf(view) < tabIndex ? "back" : "forward";
+    const transition = document.startViewTransition(() => {
+      // The browser still invokes the callback after skipTransition().
+      if (tabTransition.current === transition) flushSync(update);
+    });
+    tabTransition.current = transition;
+    const clear = () => {
+      if (tabTransition.current !== transition) return;
+      tabTransition.current = null;
+      delete root.dataset.mikePage;
+    };
+    void transition.finished.then(clear, clear);
+  }, [cancelTabTransition, dispatch, reduced, state.view, tabIndex]);
+
+  const openDockSearch = () => {
+    cancelTabTransition();
+    dispatch({ type: "openSearch" });
+  };
+
+  const swipeEnabled = !suspended && route === state.view && tabIndex >= 0;
+  const swipe = usePageSwipe(swipeEnabled, (direction) => {
+    const target = PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
+    if (!target) return;
+    if (showSwipeHint) {
+      setShowSwipeHint(false);
+      try {
+        sessionStorage.setItem("mike:page-swipe-used", "1");
+      } catch {
+        // The hint is still dismissed for this mount.
+      }
+    }
+    rememberTabScroll(state.view);
+    navigateTab(target);
+  });
 
   /* The announcement is polite: it never interrupts. It is cleared first, so
    * the same words are announced again after a second refresh. */
@@ -135,7 +238,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   });
   const cue = refreshCue(phase, pull);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     window.scrollTo(0, 0);
     const vp = document.querySelector(".scroll-viewport");
     if (vp) (vp as HTMLElement).scrollTop = 0;
@@ -146,9 +249,27 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     restoreTabScroll(state.view);
   }, [state.view]);
 
-  useEffect(() => {
-    if (tabEntrance !== null && tabEntrance !== state.view) setTabEntrance(null);
-  }, [state.view, tabEntrance]);
+  useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = { route, tabIndex };
+    if (suspended || reduced || from.route === route || document.documentElement.dataset.mikePage) return;
+    const backwards = from.tabIndex !== tabIndex && from.tabIndex >= 0 && tabIndex >= 0
+      ? tabIndex < from.tabIndex
+      : route === state.view || (route === "search" && from.route === "portion");
+    /* The ordinary portion commit is a viewport-fixed lane above the dock.
+     * A transform on .page-content would make it a containing block for that
+     * fixed child, parking the action inside the tall scroll content for the
+     * length of the transition. Fade the portion route instead so the action
+     * is in its lane on the very first frame. */
+    const keyframes: Keyframe[] = route === "portion"
+      ? [{ opacity: 0.42 }, { opacity: 1 }]
+      : [
+          { opacity: 0.42, transform: `translateX(${backwards ? -25 : 25}px)` },
+          { opacity: 1, transform: "translateX(0)" },
+        ];
+    const animation = page.current?.animate?.(keyframes, { duration: 270, easing: "cubic-bezier(.2,.75,.25,1)" });
+    return () => animation?.cancel();
+  }, [reduced, route, state.view, suspended, tabIndex]);
 
   // P1: the on-screen keyboard must never translate the root or hide the
   // in-app top. The shell is position:fixed, so the document itself cannot
@@ -174,27 +295,93 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     const vv = window.visualViewport;
     if (!vv) return;
     const root = document.documentElement;
-    const geometry = () =>
-      computeKeyboardGeometry({
+    /* WebKit can deliver a stale `resize` after a newer pan (or the other way
+     * round). Each event carries its OWN timestamp as the sequence, so a late
+     * delivery cannot promote an older measurement over a newer one. */
+    let reading: ViewportReading | null = null;
+    /* Round 9 · WebKit can shorten AND pan the viewport so far that
+     * `innerHeight` equals `visualViewport.height`; the old
+     * `innerHeight - visualHeight > 80` predicate then collapses to zero while
+     * the keyboard is plainly up. The native bridge reports the real software
+     * keyboard lifecycle. Until/if it reports, a stable resting visual height
+     * is the browser fallback (a hardware keyboard never shrinks it). */
+    type KeyboardWindow = Window & { __mikeKeyboardVisible?: boolean };
+    const keyboardWindow = window as KeyboardWindow;
+    let nativeKeyboard: boolean | null =
+      typeof keyboardWindow.__mikeKeyboardVisible === "boolean"
+        ? keyboardWindow.__mikeKeyboardVisible!
+        : null;
+    let restingHeight = vv.height > 0 ? vv.height : window.innerHeight;
+    // A width change or an unpanned height change without keyboard evidence
+    // can reset the browser baseline. WebKit can also change innerHeight
+    // while revealing the keyboard, so height alone cannot reset it.
+    let restingInnerHeight = window.innerHeight;
+    let restingWidth = window.innerWidth;
+    let preKeyboardScroll: { el: HTMLElement; top: number } | null = null;
+    const keyboardOpen = () => root.classList.contains("kb-open");
+    const geometry = (sequence: number) => {
+      reading = newerViewportReading(reading, {
+        sequence,
         innerHeight: window.innerHeight,
         visualHeight: vv.height,
         offsetTop: vv.offsetTop,
       });
+      return computeKeyboardGeometry(reading);
+    };
+    const revealEvent = "mike:reveal-focused";
     const isEditing = () => {
       const el = document.activeElement as HTMLElement | null;
       if (!el) return false;
       return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable;
     };
-    const applyInset = () => {
-      const g = geometry();
-      if (!isEditing()) {
+    const applyInset = (sequence: number) => {
+      const g = geometry(sequence);
+      const wasOpen = keyboardOpen();
+      const layoutHeightChanged = Math.abs(window.innerHeight - restingInnerHeight) > 20;
+      if (window.innerWidth !== restingWidth ||
+          (layoutHeightChanged && !wasOpen && g.pan === 0 && g.inset <= KEYBOARD_MIN_HEIGHT)) {
+        restingInnerHeight = window.innerHeight;
+        restingWidth = window.innerWidth;
+        restingHeight = vv.height > 0 ? vv.height : window.innerHeight;
+      }
+      const open = keyboardIsVisible({
+        native: nativeKeyboard,
+        restingHeight,
+        visualHeight: vv.height,
+        editing: isEditing(),
+        wasOpen,
+      });
+      if (!open) {
         // No keyboard: the shell keeps its resting geometry (top 0,
-        // height 100dvh).
+        // height 100dvh). Refresh the fallback baseline only while idle, so a
+        // pan or a shortened band during editing can never overwrite it.
+        if (!isEditing()) restingHeight = vv.height > 0 ? vv.height : window.innerHeight;
         root.style.removeProperty(KB_INSET);
         root.style.removeProperty(VV_PAN);
         root.style.removeProperty(VV_VISIBLE);
         root.classList.remove("kb-open");
+        if (wasOpen && preKeyboardScroll) {
+          const saved = preKeyboardScroll;
+          preKeyboardScroll = null;
+          const restoreScroll = () => {
+            if (!saved.el.isConnected || root.classList.contains("kb-open")) return;
+            saved.el.scrollTop = saved.top;
+            const fieldError = saved.el.querySelector(".field-error") as HTMLElement | null;
+            if (fieldError) {
+              const scrollerRect = saved.el.getBoundingClientRect();
+              const errorRect = fieldError.getBoundingClientRect();
+              const overflow = errorRect.bottom - (scrollerRect.bottom - 10);
+              if (overflow > 0) saved.el.scrollTop += Math.ceil(overflow);
+            }
+          };
+          requestAnimationFrame(restoreScroll);
+          window.setTimeout(restoreScroll, 280);
+        }
         return;
+      }
+      if (!wasOpen) {
+        const portionScroller = document.querySelector('.phone-shell[data-route="portion"] .scroll-viewport') as HTMLElement | null;
+        preKeyboardScroll = portionScroller ? { el: portionScroller, top: portionScroller.scrollTop } : null;
       }
       root.style.setProperty(KB_INSET, `${Math.round(g.inset)}px`);
       root.style.setProperty(VV_PAN, `${Math.round(g.pan)}px`);
@@ -202,37 +389,206 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       // layout viewport: the shell's box must be the visible band itself.
       root.style.setProperty(VV_VISIBLE, `${Math.round(g.visibleHeight)}px`);
       // With the keyboard open the home-indicator area is covered, so the
-      // bottom safe-area inset collapses to zero.
-      root.classList.toggle("kb-open", g.inset > 80);
+      // bottom safe-area inset collapses to zero. The class now follows the
+      // trustworthy visibility signal, not a height delta that can collapse.
+      root.classList.add("kb-open");
     };
-    const keepFocusVisible = () => {
-      applyInset();
-      const active = document.activeElement as HTMLElement | null;
-      const vp = document.querySelector(".fm-overlay, .scroll-viewport");
-      if (!active || !vp || !vp.contains(active)) return;
-      // Scroll INSIDE the app's own scroller. `scrollIntoView` would also try
-      // to scroll the document, which is exactly what moved the header under
-      // the status bar.
-      const vpRect = vp.getBoundingClientRect();
-      const fieldRect = active.getBoundingClientRect();
-      // The visible band of the layout viewport: it starts at the pan
-      // (visualViewport.offsetTop) and ends where the keyboard begins. It is
-      // the same band the shell occupies.
-      const g = geometry();
-      const visibleTop = Math.max(vpRect.top, g.pan);
-      const visibleBottom = Math.min(vpRect.bottom, g.pan + g.visibleHeight);
-      if (fieldRect.bottom > visibleBottom - 12) {
-        vp.scrollTop += fieldRect.bottom - (visibleBottom - 12);
-      } else if (fieldRect.top < visibleTop + 12) {
-        vp.scrollTop -= visibleTop + 12 - fieldRect.top;
+    /* The closest ancestor that actually scrolls. The first-meal journey has
+     * its own `.fm-overlay`; the rest of the app uses `.scroll-viewport`.
+     * Querying both selectors returns whichever appears first in the DOM —
+     * the phone shell — even while the overlay covers it, which scrolled the
+     * wrong surface. */
+    const scrollingAncestor = (el: HTMLElement): HTMLElement | null => {
+      for (let node = el.parentElement; node; node = node.parentElement) {
+        const overflow = getComputedStyle(node).overflowY;
+        if ((overflow === "auto" || overflow === "scroll" || overflow === "overlay") &&
+            node.scrollHeight > node.clientHeight) {
+          return node;
+        }
       }
+      return null;
     };
-    applyInset();
+
+    /* The editor is revealed as a whole: the field, its visible label (the
+     * "Amount (g)" / "Number of servings" caption in the design) and its whole
+     * inline error share one `aria-describedby` association. Keeping them in
+     * one group means a late error can never be revealed without its field,
+     * and the label can never be left behind the accessory bar. */
+    const focusGroup = (active: HTMLElement): HTMLElement[] => {
+      const group = [active];
+      const describedBy = active.getAttribute("aria-describedby");
+      if (describedBy) {
+        for (const id of describedBy.split(/\s+/)) {
+          const el = document.getElementById(id);
+          if (el && el.isConnected && (el.classList.contains("field-error") || el.getAttribute("role") === "alert")) {
+            group.push(el);
+          }
+        }
+      }
+      if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+        for (const label of active.labels ?? []) {
+          // Visually hidden labels must not skew the measured band.
+          if (label.classList.contains("sr-only") || label.classList.contains("ms-sr-only")) continue;
+          if (label.getClientRects().length > 0) group.push(label);
+        }
+      }
+      return group;
+    };
+
+    /** While a query is present the compact results layout keeps the search
+     *  field and its first complete result in one group. The result is only
+     *  added when both fit above the keyboard — at Accessibility Extra Large
+     *  the query and caret always win over a result row. */
+    const revealGroup = (active: HTMLElement, bandTop: number, bandBottom: number): HTMLElement[] => {
+      const core = focusGroup(active);
+      if (active.id !== "food-search" || !(active instanceof HTMLInputElement) || !active.value.trim()) {
+        return core;
+      }
+      const firstResult = document.querySelector<HTMLElement>("[data-mike-focus-result]");
+      if (!firstResult) return core;
+      const withResult = [...core, firstResult];
+      const rects = withResult.map((node) => node.getBoundingClientRect());
+      const top = Math.min(...rects.map((rect) => rect.top));
+      const bottom = Math.max(...rects.map((rect) => rect.bottom));
+      return focusedResultsFit({ queryTop: top, firstResultBottom: bottom, bandTop, bandBottom })
+        ? withResult
+        : core;
+    };
+
+    let observer: MutationObserver | null = null;
+    let watched: HTMLElement | null = null;
+    let focusPending = 0;
+
+    const stopWatching = () => {
+      observer?.disconnect();
+      observer = null;
+      watched = null;
+    };
+
+    /* Scroll INSIDE the app's own scroller. `scrollIntoView` would also try
+     * to scroll the document, which is exactly what moved the header under
+     * the status bar. The band ends at the keyboard (the native accessory bar
+     * is part of that covered area), so the full group lands above it. */
+    const revealFocused = (sequence: number) => {
+      applyInset(sequence);
+      const g = geometry(sequence);
+      if (!keyboardOpen()) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !isEditing()) return;
+      const vp = scrollingAncestor(active);
+      if (!vp) return;
+      // Every bound below is read NOW from getBoundingClientRect(), so they
+      // share one coordinate system and one unit (CSS px). The shell is sized
+      // to the visible band, so the scroller's own bottom edge is the top of
+      // the native obstruction — regardless of whether WebKit reports rects
+      // relative to the layout or the visual viewport. The header keeps the
+      // top clear of the status area / Dynamic Island.
+      const vpRect = vp.getBoundingClientRect();
+      const header = document.querySelector(".app-header");
+      const headerBottom = header ? header.getBoundingClientRect().bottom : vpRect.top;
+      const bandTop = Math.max(vpRect.top, headerBottom) + 12;
+      // The measured keyboard ceiling is kept as a second bound: it never
+      // trusts a stale scroller rect, and it includes the accessory bar.
+      // Reading it from the pan + current visible height is invariant to the
+      // order in which WebKit delivers the pan and the resize events.
+      const bandBottom = Math.min(vpRect.bottom, visibleBandEdge(g)) - 12;
+      const rects = revealGroup(active, bandTop, bandBottom).map((node) => node.getBoundingClientRect());
+      const top = Math.min(...rects.map((rect) => rect.top));
+      const bottom = Math.max(...rects.map((rect) => rect.bottom));
+      const delta = revealScrollDelta({ groupTop: top, groupBottom: bottom, bandTop, bandBottom });
+      // Only the app's own scroller moves: focus, caret and selection stay
+      // with the field the user is repairing.
+      if (delta !== 0) vp.scrollTop += delta;
+    };
+
+    /* An error can arrive AFTER the keyboard resize (the amount was valid
+     * when the keypad rose). Watch only the focused field's own container,
+     * and only while the keyboard is open, so unrelated mutations never
+     * reposition anything. */
+    const watchFocusedField = () => {
+      const active = document.activeElement as HTMLElement | null;
+      const field = active?.closest<HTMLElement>(".field") ?? null;
+      if (!field || !root.classList.contains("kb-open") || field === watched) return;
+      stopWatching();
+      watched = field;
+      observer = new MutationObserver(() => {
+        // MutationObserver callbacks run after the DOM commit, so the group's
+        // rects are already final. Reveal synchronously here rather than
+        // waiting for a frame: a late error must be readable on the very next
+        // paint, independent of frame scheduling under load.
+        if (!root.classList.contains("kb-open") || !isEditing()) return;
+        revealFocused(performance.now());
+      });
+      observer.observe(field, { childList: true, subtree: true, characterData: true });
+    };
+
+    const keepFocusVisible = (event?: Event) => {
+      const sequence = event?.timeStamp ?? performance.now();
+      revealFocused(sequence);
+      watchFocusedField();
+    };
+    const onFocusIn = (event: Event) => {
+      if (!isEditing()) {
+        stopWatching();
+        return;
+      }
+      if (root.classList.contains("kb-open")) keepFocusVisible(event);
+    };
+
+    /* Tapping the accessory bar's Done (or blurring to a non-editable
+     * control) dismisses the keyboard without a focusin on a new field. A
+     * frame after focusout lets the browser settle; if no editable field
+     * holds focus, the shell returns to its resting geometry and the dock
+     * comes back. This also covers focus moving between several fields. */
+    const onFocusOut = (event: Event) => {
+      if (focusPending) cancelAnimationFrame(focusPending);
+      const sequence = event.timeStamp;
+      focusPending = requestAnimationFrame(() => {
+        focusPending = 0;
+        if (isEditing()) return;
+        stopWatching();
+        applyInset(sequence);
+      });
+    };
+
+    /* iOS pans the visual viewport AFTER the keyboard resize on iPhone 17.
+     * Applying the inset alone left the first focus one pan too high, so a
+     * pan while editing now re-reveals the active group as well. Same for the
+     * compact-search class changing the layout after the keyboard rose: the
+     * SearchScreen publishes this event when its focused-results state flips. */
+    const onViewportScroll = (event: Event) => {
+      if (isEditing() && keyboardOpen()) keepFocusVisible(event);
+      else applyInset(event.timeStamp);
+    };
+    const onRevealRequest = (event: Event) => keepFocusVisible(event);
+
+    /* The native bridge publishes UIKeyboard lifecycle changes here. It is
+     * authoritative: it is the only signal that survives WebKit reporting
+     * converged layout/visual heights. Re-reveal on BOTH show and hide so a
+     * late error is caught even if focus and resize have already settled. */
+    const nativeKeyboardEvent = "mike:keyboard";
+    const onNativeKeyboard = (event: Event) => {
+      const detail = (event as CustomEvent<{ visible?: boolean }>).detail;
+      if (typeof detail?.visible === "boolean") nativeKeyboard = detail.visible;
+      keepFocusVisible(event);
+    };
+
+    applyInset(performance.now());
     vv.addEventListener("resize", keepFocusVisible);
-    vv.addEventListener("scroll", applyInset);
+    vv.addEventListener("scroll", onViewportScroll);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    document.addEventListener(revealEvent, onRevealRequest);
+    window.addEventListener(nativeKeyboardEvent, onNativeKeyboard);
     return () => {
       vv.removeEventListener("resize", keepFocusVisible);
-      vv.removeEventListener("scroll", applyInset);
+      vv.removeEventListener("scroll", onViewportScroll);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener(revealEvent, onRevealRequest);
+      window.removeEventListener(nativeKeyboardEvent, onNativeKeyboard);
+      if (focusPending) cancelAnimationFrame(focusPending);
+      stopWatching();
       root.style.removeProperty(KB_INSET);
       root.style.removeProperty(VV_PAN);
       root.style.removeProperty(VV_VISIBLE);
@@ -242,25 +598,9 @@ function MobileApp({ suspended }: { suspended: boolean }) {
 
   if (suspended) return null;
 
-  // A sticky action stack only exists where the dominant action lives: the
-  // diary and Quick Log. Other pages keep the original scroll padding.
-  const hasActions =
-    !state.search.open &&
-    state.portion == null &&
-    !state.customOpen &&
-    (state.quickLog.open || state.view === "diary");
-
-  // The diary clears the floating dock AND the mint action above it
-  // (≈168px), so the final row is always reachable.
-  const isDiary = state.view === "diary" && !state.quickLog.open;
-  const contentClass = isDiary
-    ? " page-content-diary"
-    : hasActions
-      ? " page-content-actions"
-      : "";
-
   return (
-    <div className="phone-shell" data-pull-offset={Math.round(pull)}>
+    <RouteFooterContext.Provider value={footerEl}>
+    <div className="phone-shell" data-pull-offset={Math.round(pull)} data-route={route}>
       {/* The cue sits in the room the pull opens, above the header. */}
       <p className="mike-refresh-cue" data-testid="mike-refresh-cue">
         {cue ?? ""}
@@ -274,18 +614,28 @@ function MobileApp({ suspended }: { suspended: boolean }) {
         style={{ "--mike-pull-offset": `${pull}px` } as CSSProperties}
         {...pullHandlers}
       >
-        <AppHeader hopId={hopId} />
-        <div className="scroll-viewport" ref={setScroller}>
+        <AppHeader hopId={hopId} onNavigate={navigateTab} />
+        <div className="scroll-viewport" ref={setScroller} data-page-swipe={swipeEnabled || undefined} {...swipe}>
           <StorageBanner />
-          <div className={`page-content${contentClass}`}>
-            <TabPanel key={state.view} label={viewLabel(state.view)} animate={tabEntrance === state.view}>
+          <div ref={page} className="page-content">
+            <TabPanel key={state.view} label={viewLabel(state.view)} animate={false}>
               <PageContent />
             </TabPanel>
           </div>
         </div>
       </div>
-      <BottomActionLayer />
-      <BottomNav onTabEntrance={setTabEntrance} />
+      <footer className="phone-bottom">
+        {/* Allocated route footer: a real flex child before the dock. The
+            single Add / Save changes control is portalled here by the ordinary
+            portion editor. It carries the same safe-area padding as the dock
+            and it clears together with the dock while a keyboard is up. */}
+        {route === "portion" ? (
+          <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
+        ) : null}
+        <BottomActionLayer />
+        {removalInFooter && route === "diary" ? <Toast /> : null}
+        <BottomNav onNavigate={navigateTab} onSearch={openDockSearch} />
+      </footer>
       {/* The completion is announced politely: it never interrupts. */}
       <p
         className="ms-sr-only"
@@ -296,8 +646,11 @@ function MobileApp({ suspended }: { suspended: boolean }) {
         {status}
       </p>
     </div>
+    </RouteFooterContext.Provider>
   );
 }
+
+const PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations", "preferences"];
 
 /** The accessible name of the visible panel. */
 function viewLabel(view: View): string {
@@ -442,6 +795,7 @@ function DesktopDiary() {
         </div>
       </div>
       <UndoRow />
+      <SavedMealUndo />
       <DiaryScreen />
     </>
   );

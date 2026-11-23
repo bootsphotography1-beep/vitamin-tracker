@@ -19,7 +19,7 @@ import { PlanStateCard, type StateTone } from "./PlanStateCard";
  *  schedule, the saved diary and the saved exclusions. It is a PREVIEW:
  *  nothing is sent, and the screen says so. */
 export function DailyPlanScreen() {
-  const { dispatch } = useAppState();
+  const { state, dispatch } = useAppState();
   const { plan, localDate, pauseToday, resumeToday, isPaused } = useReminders();
 
   const paused = isPaused(localDate);
@@ -36,7 +36,10 @@ export function DailyPlanScreen() {
   return (
     <>
       <div className="screen-head">
-        <p className="heading">Your day, gently planned</p>
+        <h1 className="heading">Your day, gently planned</h1>
+        <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: state.dailyPlanOrigin })}>
+          Back
+        </button>
       </div>
       <p className="screen-sub">Today · Preview · Nothing will be sent</p>
 

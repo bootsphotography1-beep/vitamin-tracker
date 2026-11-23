@@ -9,16 +9,10 @@ import {
   diaryMacroSegment,
   DIARY_PREVIEW_NUTRIENTS,
 } from "../src/components/diaryNutrientPreviewModel";
-import {
-  MIN_LABEL_SEPARATION,
-  RING_VIEW_HEIGHT,
-  RING_VIEW_WIDTH,
-  ringLabels,
-  ringSectors,
-  smallestGap,
-} from "../src/components/macroRingLayout";
-import { canUndoReceipt, resolveSaveEvent } from "../src/components/saveConfirmationModel";
-import { buildMacroSplit, macroEnergyShares, type MacroTargets } from "../src/components/macroTotalsModel";
+import { RING_RADIUS, ringSectors } from "../src/components/macroRingLayout";
+import { canUndoReceipt, resolveSaveEvent, savedRowsDetail } from "../src/components/saveConfirmationModel";
+import { removeFirstMealLabel } from "../src/components/firstmeal/firstMealFormat";
+import type { DiaryEntry } from "../src/lib/storage";
 
 /* The daily flow (docs/design/mike-daily-flow/README.md · "Diary,
  * confirmation, and charts").
@@ -28,8 +22,7 @@ import { buildMacroSplit, macroEnergyShares, type MacroTargets } from "../src/co
  *     reference, and never invents an amount;
  *   - an amount no food reported is a dash over a neutral track, never a
  *     zero and never a borrowed number;
- *   - the ring's centre stays empty and every label stays outside the
- *     ring, beside its own sector;
+ *   - the ring's sectors are contiguous and retain their original order;
  *   - a confirmation belongs to ONE save event, names exactly that save's
  *     rows, and never survives a relaunch. */
 
@@ -60,8 +53,6 @@ const BOARD_DAY = {
   vitaminC: 76,
 };
 
-const BOARD_TARGETS: MacroTargets = { energy: 2250, protein: 112.5, carbohydrates: 281.25, totalFat: 75 };
-
 /** The general FDA Daily Values — the table in force without a profile. */
 const GENERAL: NutritionProfile = {};
 
@@ -69,7 +60,7 @@ describe("the Diary's daily-nutrient preview", () => {
   it("reads the day's energy and the grams the day actually carries", () => {
     const preview = buildDiaryNutrientPreview(totalsFor(BOARD_DAY), GENERAL);
     expect(preview.energyText).toBe("1,382 kcal");
-    expect(preview.macroLine).toBe("86 g P · 119 g C · 32 g F");
+    expect(preview.macroLine).toBe("Protein 86 g · Carbs 119 g · Fat 32 g");
   });
 
   it("reads the board's three small readings against the active reference", () => {
@@ -115,68 +106,23 @@ describe("the Diary's daily-nutrient preview", () => {
 
   it("never abbreviates an amount it does not have", () => {
     expect(diaryMacroSegment("protein", total("protein", null))).toBe("Protein —");
-    expect(diaryMacroSegment("protein", total("protein", 0))).toBe("0 g P");
+    expect(diaryMacroSegment("protein", total("protein", 0))).toBe("Protein 0 g");
   });
 });
 
 describe("the macro ring", () => {
-  function labelsFor(shares: Record<"protein" | "carbohydrates" | "totalFat", number>) {
-    const totals = totalsFor({ energy: 1482, protein: 100, carbohydrates: 100, totalFat: 100 });
-    const split = buildMacroSplit(totals, shares, BOARD_TARGETS);
-    const sectors = ringSectors(shares);
-    return { sectors, labels: ringLabels(sectors, split.rows) };
-  }
-
   it("starts at twelve o'clock and closes the ring", () => {
-    const { sectors } = labelsFor({ protein: 31, carbohydrates: 43, totalFat: 26 });
+    const sectors = ringSectors({ protein: 31, carbohydrates: 43, totalFat: 26 });
+    const circumference = 2 * Math.PI * RING_RADIUS;
     expect(sectors.map((sector) => sector.id)).toEqual(["protein", "carbohydrates", "totalFat"]);
-    expect(sectors[0].startAngle).toBe(0);
-    expect(sectors[1].startAngle).toBeCloseTo(31 * 3.6, 5);
-    expect(sectors[2].startAngle).toBeCloseTo(74 * 3.6, 5);
-    // The three sectors add up to the whole ring.
-    expect(sectors.reduce((sum, sector) => sum + sector.share, 0)).toBeCloseTo(100, 5);
-  });
-
-  it("keeps every label beside its own sector and inside the box", () => {
-    const { labels } = labelsFor({ protein: 31, carbohydrates: 43, totalFat: 26 });
-    expect(labels).toHaveLength(3);
-    expect(labels.map((label) => label.label)).toEqual(["Protein", "Carbs", "Fat"]);
-    expect(labels.map((label) => label.percentText)).toEqual(["31%", "43%", "26%"]);
-    expect(labels.map((label) => label.fallback)).toEqual([false, false, false]);
-    for (const label of labels) {
-      expect(label.x).toBeGreaterThanOrEqual(0);
-      expect(label.x).toBeLessThanOrEqual(RING_VIEW_WIDTH);
-      expect(label.y).toBeGreaterThanOrEqual(0);
-      expect(label.y).toBeLessThanOrEqual(RING_VIEW_HEIGHT);
-    }
-    // The board's day: protein right, carbs below, fat left.
-    const byId = new Map(labels.map((label) => [label.id, label]));
-    expect(byId.get("protein")!.x).toBeGreaterThan(RING_VIEW_WIDTH / 2);
-    expect(byId.get("carbohydrates")!.y).toBeGreaterThan(RING_VIEW_HEIGHT / 2);
-    expect(byId.get("totalFat")!.x).toBeLessThan(RING_VIEW_WIDTH / 2);
-  });
-
-  it("moves a tiny sector to a readable position instead of colliding", () => {
-    // Carbs share 3% and sit right next to protein: their labels would
-    // overlap, so the labels move to the three readable positions.
-    const { labels } = labelsFor({ protein: 30, carbohydrates: 3, totalFat: 67 });
-    // The labels' angles, clockwise from twelve o'clock, in order.
-    const angles = labels
-      .map((label) => {
-        const radians = Math.atan2(label.x - RING_VIEW_WIDTH / 2, RING_VIEW_HEIGHT / 2 - label.y);
-        return ((radians * 180) / Math.PI + 360) % 360;
-      })
-      .sort((a, b) => a - b);
-    expect(smallestGap(angles)).toBeGreaterThanOrEqual(MIN_LABEL_SEPARATION);
-    // The tiny sector is the one that moved.
-    expect(labels.find((label) => label.id === "carbohydrates")!.fallback).toBe(true);
-    // The biggest sector keeps the position nearest its own.
-    expect(labels.find((label) => label.id === "totalFat")!.x).toBeLessThan(RING_VIEW_WIDTH / 2);
+    expect(sectors[0].offset).toBe(0);
+    expect(sectors[1].offset).toBeCloseTo(0.31 * circumference, 5);
+    expect(sectors[2].offset).toBeCloseTo(0.74 * circumference, 5);
+    expect(sectors.reduce((sum, sector) => sum + sector.length, 0)).toBeCloseTo(circumference, 5);
   });
 
   it("draws no sector at all when there is no split", () => {
     expect(ringSectors(null)).toEqual([]);
-    expect(ringLabels([], [])).toEqual([]);
   });
 });
 
@@ -205,8 +151,20 @@ describe("the save confirmation", () => {
     const event = resolveSaveEvent(reward, log, null);
     expect(event).not.toBeNull();
     expect(event!.label).toBe("Added to Breakfast");
-    expect(event!.undoLabel).toBe("Undo");
+    expect(event!.undoLabel).toBe("Undo last add");
     expect(event!.ids).toEqual(["a"]);
+  });
+
+  it("names the exact saved row and the Diary's scoped removal", () => {
+    const row = {
+      id: "a", date: "2026-11-21", meal: "lunch", foodId: "usda-173944",
+      name: "Banana", grams: 60, addedAt: 1,
+    } as DiaryEntry;
+    expect(savedRowsDetail([row])).toBe("Banana · 60 g");
+    expect(savedRowsDetail([row, { ...row, id: "b" }])).toBe("2 foods");
+    expect(savedRowsDetail([])).toBe("");
+    expect(removeFirstMealLabel("Lunch")).toBe("Remove first lunch");
+    expect(removeFirstMealLabel(null)).toBe("Remove first logged meal");
   });
 
   it("offers nothing when the signal and the log describe different rows", () => {
@@ -221,7 +179,7 @@ describe("the save confirmation", () => {
       receipt,
     );
     expect(event!.label).toBe("Added to Lunch");
-    expect(event!.undoLabel).toBe("Undo meal");
+    expect(event!.undoLabel).toBe("Undo meal · Lunch");
     expect(event!.ids).toEqual(["a", "b"]);
   });
 

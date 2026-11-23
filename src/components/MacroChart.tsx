@@ -2,6 +2,7 @@ import { useRef, useState, type TouchEvent } from "react";
 import "../styles/mike-nutrition-charts.css";
 import "../styles/mike-daily-flow.css";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { FieldIcon } from "./ui/FieldIcon";
 import { macroSlug, normalizedShares, type MacroSplitModel } from "./macroTotalsModel";
 import {
   RING_BAND,
@@ -11,7 +12,6 @@ import {
   RING_VIEW_HEIGHT,
   RING_VIEW_WIDTH,
   SECTOR_GAP,
-  ringLabels,
   ringSectors,
 } from "./macroRingLayout";
 
@@ -25,9 +25,8 @@ import {
  *  page keeps scrolling.
  *
  *  The two pages are the same numbers drawn two ways, so switching never
- *  changes the data. The two dots below the chart are real buttons (so the
- *  pages work with a keyboard and a screen reader) and each one names the
- *  view it opens. */
+ *  changes the data. The two buttons below the chart are usable with a
+ *  keyboard and a screen reader. Each one names the view it opens. */
 
 export type MacroChartView = "ring" | "bars";
 
@@ -113,7 +112,7 @@ export function MacroChart({ model }: MacroChartProps) {
   };
 
   return (
-    <section className="mike-macro-card" aria-label="Macro split">
+    <section className="mike-macro-card" aria-label="Macro split" data-page-swipe-ignore>
       <div className="mike-macro-head">
         <h2 className="mike-macro-title">Macro split</h2>
       </div>
@@ -146,55 +145,70 @@ export function MacroChart({ model }: MacroChartProps) {
             </div>
           </div>
 
-          <div className="mike-chart-dots" role="group" aria-label="Chart pages">
+          <div className="mike-chart-views" role="group" aria-label="Macro chart view">
             <button
               type="button"
-              className={`mike-chart-dot${view === "ring" ? " is-active" : ""}`}
+              className={`chip mike-chart-choice${view === "ring" ? " chip-selected" : ""}`}
               aria-label="Ring view"
-              aria-current={view === "ring" ? "true" : undefined}
+              aria-pressed={view === "ring"}
               onClick={() => showView("ring")}
-            />
+            >
+              Ring
+              {view === "ring" ? <FieldIcon name="check" size={14} /> : null}
+            </button>
             <button
               type="button"
-              className={`mike-chart-dot${view === "bars" ? " is-active" : ""}`}
+              className={`chip mike-chart-choice${view === "bars" ? " chip-selected" : ""}`}
               aria-label="Bars view"
-              aria-current={view === "bars" ? "true" : undefined}
+              aria-pressed={view === "bars"}
               onClick={() => showView("bars")}
-            />
+            >
+              Bars
+              {view === "bars" ? <FieldIcon name="check" size={14} /> : null}
+            </button>
           </div>
+          <p className="mike-note mike-macro-basis" id="macro-share-basis">
+            Shares use estimates of 4 kcal/g for protein and carbs and 9 kcal/g for fat. Logged calories use the food sources' reported values.
+          </p>
         </>
       )}
 
-      <div className="mike-macro-legend" role="presentation">
-        <span>Macro</span>
-        <span>Logged</span>
-        <span className="is-right">Share</span>
-        <span className="is-right">Suggested</span>
-      </div>
-
-      {model.rows.map((row) => (
-        <div key={row.id} className="mike-macro-row" data-macro={row.id}>
-          <span className="mike-macro-name">
-            <span className={`mike-macro-swatch is-${macroSlug(row.id)}`} aria-hidden="true" />
-            {row.label}
-          </span>
-          <span className="mike-macro-logged">{row.loggedText}</span>
-          <span className="mike-macro-share">{row.shareText}</span>
-          <span className="mike-macro-suggested">{row.suggestedText}</span>
-        </div>
-      ))}
+      <table className="mike-macro-table" aria-label="Daily macronutrients" aria-describedby={model.message ? undefined : "macro-share-basis"}>
+        <thead>
+          <tr className="mike-macro-legend">
+            <th scope="col">Macro</th>
+            <th scope="col">Logged</th>
+            <th scope="col">Share</th>
+            {model.energySuggested != null ? <th scope="col">Suggested</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {model.rows.map((row) => (
+            <tr key={row.id} className="mike-macro-row" data-macro={row.id}>
+              <th scope="row">
+                <span className="mike-macro-name">
+                  <span className={`mike-macro-swatch is-${macroSlug(row.id)}`} aria-hidden="true" />
+                  {row.label}
+                </span>
+              </th>
+              <td className="mike-macro-logged">{row.loggedText}</td>
+              <td className="mike-macro-share">{row.shareText}</td>
+              {model.energySuggested != null ? <td className="mike-macro-suggested">{row.suggestedText}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
 
-/** The ring: one arc per macro, from twelve o'clock, clockwise.
- *
- *  The centre stays EMPTY, and every macro's name and share sit OUTSIDE
- *  the ring, beside the sector they belong to. */
+/** One arc per macro. The table presents all three labels in fixed rows. */
 function MacroRing({ model }: { model: MacroSplitModel }) {
   const sectors = ringSectors(normalizedShares(model));
-  const labels = ringLabels(sectors, model.rows);
   const circumference = 2 * Math.PI * RING_RADIUS;
+  const topRow = model.rows
+    .filter((row) => row.sharePercent != null)
+    .sort((a, b) => (b.sharePercent ?? 0) - (a.sharePercent ?? 0))[0] ?? null;
 
   return (
     <div className="mike-ring">
@@ -228,22 +242,12 @@ function MacroRing({ model }: { model: MacroSplitModel }) {
           ))}
         </g>
       </svg>
-
-      {labels.map((label) => (
-        <div
-          key={label.id}
-          className={`mike-ring-label is-${macroSlug(label.id)}`}
-          data-macro={label.id}
-          data-anchor={label.anchor}
-          style={{
-            left: `${(label.x / RING_VIEW_WIDTH) * 100}%`,
-            top: `${(label.y / RING_VIEW_HEIGHT) * 100}%`,
-          }}
-        >
-          <span className="mike-ring-label-name">{label.label}</span>
-          <span className="mike-ring-label-value">{label.percentText}</span>
+      {topRow ? (
+        <div className="mike-ring-center" aria-hidden="true">
+          <strong className="mike-ring-center-value">{topRow.shareText}</strong>
+          <span className="mike-ring-center-label">{topRow.label}</span>
         </div>
-      ))}
+      ) : null}
     </div>
   );
 }

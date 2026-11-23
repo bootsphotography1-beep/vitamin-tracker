@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { useAppState } from "../state/AppStateContext";
 import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
 import type { MealSlot } from "../lib/nutrition";
 import { FOODS } from "../data/foods";
 import { Button } from "./ui/Button";
-import { ReminderEntryCard } from "./ReminderEntryCard";
+import { FieldIcon } from "./ui/FieldIcon";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { activeTableLabel } from "./reference/referenceState";
@@ -43,6 +43,14 @@ export function PreferencesScreen() {
   const [healthEnabled, setHealthEnabled] = useState(() => isAppleHealthEnabled());
   const [diet, setDiet] = useState<DietPattern>(state.preferences.diet);
   const [exclusions, setExclusions] = useState<ExclusionTag[]>(state.preferences.exclusions);
+
+  // The walkthrough row doubles as a durable resume status: a deferred,
+  // non-empty draft is called out; an explicitly discarded draft (no draft)
+  // falls back to the neutral copy.
+  const firstMealDraft = firstMeal.draft;
+  const firstMealDetail = firstMealDraft && firstMeal.firstMeal?.onboarding.deferred
+    ? `Resume your draft · ${firstMealDraft.rows.length} food${firstMealDraft.rows.length === 1 ? "" : "s"}`
+    : "Get to know Mike";
 
   const toggleExclusion = (id: ExclusionTag) => {
     setExclusions((prev) => (prev.includes(id) ? prev.filter((e) => e !== id) : [...prev, id]));
@@ -85,11 +93,25 @@ export function PreferencesScreen() {
 
   return (
     <>
-      <div className="screen-head">
-        <p className="heading">Make it work for you</p>
-      </div>
-      <p className="screen-sub">Shape the foods we suggest.</p>
+      <h1 className="mike-page-title">You</h1>
+      <p className="screen-sub">Make Mike work for you.</p>
 
+      <section className="settings-group" aria-labelledby="you-nutrition">
+        <h2 id="you-nutrition">Nutrition</h2>
+        <SettingsRow title="Nutrition profile" detail={profileSummary(profile)} icon="target" testId="open-nutrition-profile" actionLabel="Edit nutrition profile" onClick={() => setShowProfile(true)} />
+        <SettingsRow title="Apple Health" detail={healthEnabled ? "Connected · active calories only" : "Read activity and energy"} icon="heart" testId="open-apple-health" actionLabel="Open Apple Health" onClick={() => setShowHealth(true)} />
+        <SettingsRow title="Nutrient references" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit references" onClick={() => setShowReference(true)} />
+      </section>
+
+      <section className="settings-group" aria-labelledby="you-app">
+        <h2 id="you-app">Your app</h2>
+        <SettingsRow title="Meal reminders" detail="Choose your meal times and quiet hours" icon="sun" actionLabel="Set your rhythm" onClick={() => dispatch({ type: "navigate", view: "rhythm" })} />
+        <SettingsRow title="Account and sync" detail="Manage account access and your data" icon="user" actionLabel="Open account" onClick={() => dispatch({ type: "navigate", view: "account" })} />
+        <SettingsRow id="first-meal-walkthrough" title="First-meal walkthrough" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open walkthrough" onClick={() => firstMeal.replay()} />
+        <button type="button" className="text-link settings-signin" onClick={() => dispatch({ type: "navigate", view: "signin" })}>Sign in</button>
+      </section>
+
+      <h2 className="settings-heading">Eating preferences</h2>
       <section className="card pref-card" aria-label="Eating pattern">
         <p className="pref-title">Eating pattern</p>
         <p className="pref-sub">Optional. Change it any time.</p>
@@ -136,89 +158,6 @@ export function PreferencesScreen() {
         </div>
       </section>
 
-      <section className="card pref-card" aria-label="Nutrient references">
-        <p className="pref-title">Nutrient references</p>
-        <p className="pref-sub">
-          {activeTableLabel(profile)} · optional, and stored on this device only.
-        </p>
-        <button
-          type="button"
-          className="mike-button mike-button-full mike-button-quiet"
-          data-testid="open-reference-settings"
-          onClick={() => setShowReference(true)}
-        >
-          Edit references
-        </button>
-      </section>
-
-      <section className="card pref-card" aria-label="Nutrition profile">
-        <p className="pref-title">Nutrition profile</p>
-        <p className="pref-sub">
-          {profileSummary(profile)} · optional, and stored on this device only.
-        </p>
-        <button
-          type="button"
-          className="mike-button mike-button-full mike-button-quiet"
-          data-testid="open-nutrition-profile"
-          onClick={() => setShowProfile(true)}
-        >
-          Edit nutrition profile
-        </button>
-      </section>
-
-      <section className="card pref-card" aria-label="Apple Health">
-        <p className="pref-title">Apple Health</p>
-        <p className="pref-sub">
-          {healthEnabled
-            ? "Connected · active calories only"
-            : "Not connected"}{" "}
-          · optional, and read on this device only.
-        </p>
-        <button
-          type="button"
-          className="mike-button mike-button-full mike-button-quiet"
-          data-testid="open-apple-health"
-          onClick={() => setShowHealth(true)}
-        >
-          Open Apple Health
-        </button>
-      </section>
-
-      <section className="card pref-card" aria-label="First-meal walkthrough">
-        <p className="pref-title">First-meal walkthrough</p>
-        <p className="pref-sub">Open the walkthrough. Your diary and any draft are kept.</p>
-        <button
-          type="button"
-          className="mike-button mike-button-full mike-button-quiet"
-          data-testid="open-first-meal-walkthrough"
-          onClick={() => firstMeal.replay()}
-        >
-          Open walkthrough
-        </button>
-      </section>
-
-      <section className="card info-card info-card-soft" aria-label="Reference and privacy">
-        <p className="strong">General FDA Daily Values</p>
-        <p className="card-body">
-          A shared reference for adults, not a personalized nutrition prescription.
-        </p>
-        <p className="card-body">Your diary stays in this browser. No account is needed for the prototype.</p>
-      </section>
-
-      <section className="card info-card" aria-label="Account and sync">
-        <p className="strong">Account &amp; sync</p>
-        <p className="card-body">Manage sign-in, data export and deletion.</p>
-        <Button variant="secondary" onClick={() => dispatch({ type: "navigate", view: "account" })}>
-          Open account
-        </Button>
-        <Button variant="secondary" onClick={() => dispatch({ type: "navigate", view: "signin" })}>
-          Sign in
-        </Button>
-      </section>
-
-      {/* v5 entry card: placed after Account & sync (design: entry.md). */}
-      <ReminderEntryCard />
-
       <Button onClick={save}>Save preferences</Button>
 
       <section className="card info-card" aria-label="Sample diary">
@@ -237,6 +176,25 @@ export function PreferencesScreen() {
         </div>
       </section>
     </>
+  );
+}
+
+function SettingsRow({ id, title, detail, icon, actionLabel, testId, onClick }: {
+  id?: string;
+  title: string;
+  detail: string;
+  icon: ComponentProps<typeof FieldIcon>["name"];
+  actionLabel: string;
+  testId?: string;
+  onClick: () => void;
+}) {
+  const detailId = `setting-${icon}`;
+  return (
+    <button id={id} type="button" className="settings-row" data-testid={testId} aria-label={`${title}, ${actionLabel}`} aria-describedby={detailId} onClick={onClick}>
+      <span className="settings-row-icon" data-icon={icon}><FieldIcon name={icon} /></span>
+      <span className="settings-row-copy"><strong>{title}</strong><span id={detailId}>{detail}</span></span>
+      <FieldIcon name="arrow" />
+    </button>
   );
 }
 

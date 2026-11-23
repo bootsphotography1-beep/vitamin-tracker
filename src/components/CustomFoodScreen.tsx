@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { CustomFood } from "../lib/storage";
@@ -23,8 +24,15 @@ const LABEL_FIELDS: { id: keyof CustomFood["perServing"]; placeholder: string }[
 
 /** Custom food label entry (design: 05 · Custom food / label entry).
  *  Blank values are stored as null — unknown — never as zero. */
-export function CustomFoodScreen({ fromFirstMeal = false }: { fromFirstMeal?: boolean } = {}) {
+export function CustomFoodScreen({
+  fromFirstMeal = false,
+  onSignIn,
+}: {
+  fromFirstMeal?: boolean;
+  onSignIn?: () => void;
+} = {}) {
   const { state, dispatch } = useAppState();
+  const auth = useAuth();
   const draft = state.customDraft ?? { name: "", servingGrams: "", values: {} };
   const [errors, setErrors] = useState<{ name?: string; serving?: string }>({});
 
@@ -67,10 +75,78 @@ export function CustomFoodScreen({ fromFirstMeal = false }: { fromFirstMeal?: bo
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });
   };
 
+  // Creating a custom food needs an account; logging from the full catalogue
+  // does not. Guests get a clear gate with two honest ways forward.
+  if (auth.status !== "authenticated") {
+    return (
+      <section className="card info-card" data-testid="custom-food-auth-gate">
+        <div className="screen-head">
+          <h1 className="heading" tabIndex={-1}>Sign up to create custom foods</h1>
+          <button type="button" className="text-link" onClick={() => dispatch({ type: "closeCustom" })}>
+            Cancel
+          </button>
+        </div>
+        <p className="card-body">
+          Guest mode lets you log from the full USDA and packaged food catalogue without an account. Create a free account to save your own custom nutrition labels.
+        </p>
+        {!auth.configured ? (
+          <p className="card-body" role="status">Cloud accounts aren’t available yet.</p>
+        ) : null}
+        {!auth.configured ? (
+          <>
+            <Button
+              data-testid="custom-food-continue-guest"
+              onClick={() => dispatch({ type: "closeCustom" })}
+            >
+              Continue as guest
+            </Button>
+            <Button
+              variant="secondary"
+              data-testid="custom-food-go-signup"
+              onClick={() => {
+                if (onSignIn) {
+                  onSignIn();
+                  return;
+                }
+                dispatch({ type: "closeCustom" });
+                dispatch({ type: "navigate", view: "signin" });
+              }}
+            >
+              Sign up or sign in
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              data-testid="custom-food-go-signup"
+              onClick={() => {
+                if (onSignIn) {
+                  onSignIn();
+                  return;
+                }
+                dispatch({ type: "closeCustom" });
+                dispatch({ type: "navigate", view: "signin" });
+              }}
+            >
+              Sign up or sign in
+            </Button>
+            <Button
+              variant="secondary"
+              data-testid="custom-food-continue-guest"
+              onClick={() => dispatch({ type: "closeCustom" })}
+            >
+              Continue as guest
+            </Button>
+          </>
+        )}
+      </section>
+    );
+  }
+
   return (
     <>
       <div className="screen-head">
-        <p className="heading">Create a food</p>
+        <h1 className="heading" tabIndex={-1}>Create a food</h1>
         <button type="button" className="text-link" onClick={() => dispatch({ type: "closeCustom" })}>
           Cancel
         </button>

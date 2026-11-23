@@ -268,7 +268,8 @@ test("a nutrient opens its detail and Back restores the list and the focus", asy
   await page.getByRole("button", { name: "Nutrients", exact: true }).click();
 
   const row = page.locator('button[data-nutrient="vitaminC"]');
-  await row.scrollIntoViewIfNeeded();
+  await expect(row).toBeVisible();
+  await scrollTo(page, 'button[data-nutrient="vitaminC"]');
   const before = await page.evaluate(() => {
     const scroller = document.querySelector(".scroll-viewport, .desktop-main-inner");
     return scroller?.scrollTop ?? 0;
@@ -289,7 +290,7 @@ test("a nutrient opens its detail and Back restores the list and the focus", asy
 
 /* ---------- the daily flow (docs/design/mike-daily-flow/README.md) ---------- */
 
-test("the chart region is two pages of one height, and the dots name them", async ({ page }) => {
+test("both chart views share a height and have labeled controls", async ({ page }) => {
   await clearStorage(page);
   await seed(page);
   await page.getByRole("button", { name: "Nutrients", exact: true }).click();
@@ -309,16 +310,12 @@ test("the chart region is two pages of one height, and the dots name them", asyn
   expect(heights[0]).toBe(heights[1]);
   expect(heights[0]).toBeGreaterThan(0);
 
-  // The ring's centre is empty and every macro's name and share sit OUTSIDE
-  // it, beside the sector they belong to.
-  expect(await chart.locator(".mike-ring-svg text").count()).toBe(0);
-  const labels = chart.locator(".mike-ring-label");
-  await expect(labels).toHaveCount(3);
-  await expect(labels.nth(0)).toContainText("%");
-  await expect(labels.nth(1)).toContainText("%");
-  await expect(labels.nth(2)).toContainText("%");
+  // The labels stay in the table, where small slices cannot overlap.
+  await expect(chart.locator(".mike-ring-svg text")).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Daily macronutrients" }).locator(".mike-macro-share")).toHaveCount(3);
+  await expect(page.locator("#macro-share-basis")).toContainText("4 kcal/g");
 
-  // The two dots are real buttons with an accessible name each.
+  // Both views have visible and accessible names.
   await expect(page.getByRole("button", { name: "Ring view" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Bars view" })).toBeVisible();
 
@@ -336,18 +333,18 @@ test("the chart region is two pages of one height, and the dots name them", asyn
   expect(value!.x).toBeGreaterThan(label!.x);
 });
 
-test("the chart keeps its labels inside a narrow screen", async ({ page }) => {
+test("the chart and its table fit a narrow screen", async ({ page }) => {
   await clearStorage(page);
   await seed(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.getByRole("button", { name: "Nutrients", exact: true }).click();
 
-  const chart = page.getByTestId("macro-chart");
-  await expect(chart.locator(".mike-ring-label")).toHaveCount(3);
+  const table = page.getByRole("table", { name: "Daily macronutrients" });
+  await expect(table.locator(".mike-macro-share")).toHaveCount(3);
   await settle(page);
 
-  const boxes = await chart.evaluate((node) =>
-    Array.from(node.querySelectorAll(".mike-ring-label")).map((label) => {
+  const boxes = await table.evaluate((node) =>
+    Array.from(node.querySelectorAll("th, td")).map((label) => {
       const rect = label.getBoundingClientRect();
       return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
     }),
@@ -377,7 +374,7 @@ test("the diary carries the day's nutrients at a glance", async ({ page }) => {
   // The energy and the macro grams are the selected day's own numbers.
   await expect(card.locator(".mike-daily-card-kcal")).toHaveText(/^\d[\d,]* kcal$/);
   await expect(card.locator(".mike-daily-card-macros")).toHaveText(
-    /^\d+(\.\d+)? g P · \d+(\.\d+)? g C · \d+(\.\d+)? g F$/,
+    /^Protein \d+(\.\d+)? g · Carbs \d+(\.\d+)? g · Fat \d+(\.\d+)? g$/,
   );
 
   // The three small readings, each with its own track.
@@ -428,13 +425,14 @@ test("the save confirmation can be dismissed, and it never outlives the session"
 
   await page.getByTestId("quick-log-open").click();
   await expect(page.getByTestId("quick-log-commit")).toBeVisible();
+  await page.locator(".ql-row-main").first().click();
   await page.getByTestId("quick-log-commit").click();
 
   // The confirmation, its own Undo and its own dismiss button.
   const confirmation = page.getByTestId("undo-confirmation");
   await expect(confirmation).toBeVisible();
   await expect(confirmation.locator(".undo-text")).toHaveText(/^Added to /);
-  await expect(confirmation.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(confirmation.getByRole("button", { name: "Undo last add" })).toBeVisible();
   await expect(confirmation.getByRole("button", { name: "Dismiss confirmation" })).toBeVisible();
   await settle(page);
   await page.screenshot({ path: `${VER}/10-confirmation.png` });
@@ -449,6 +447,7 @@ test("the save confirmation can be dismissed, and it never outlives the session"
 
   // A new save is a new event: the confirmation comes back.
   await page.getByTestId("quick-log-open").click();
+  await page.locator(".ql-row-main").first().click();
   await page.getByTestId("quick-log-commit").click();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
 
@@ -463,11 +462,14 @@ test("the confirmation hides itself after about six seconds", async ({ page }) =
   await seedOneEntry(page);
 
   await page.getByTestId("quick-log-open").click();
+  await page.locator(".ql-row-main").first().click();
   await page.getByTestId("quick-log-commit").click();
   const confirmation = page.getByTestId("undo-confirmation");
   await expect(confirmation).toBeVisible();
 
-  // It hides itself — the food stays.
+  // The notice pauses while hovered (verified separately); park the pointer
+  // away so this checks the short timer itself. The food stays.
+  await page.mouse.move(5, 5);
   await expect(confirmation).toBeHidden({ timeout: 9000 });
   await expect(page.getByTestId("diary-count")).toHaveText("2 foods logged");
 });
@@ -477,6 +479,7 @@ test("the confirmation waits while it is hovered", async ({ page }) => {
   await seedOneEntry(page);
 
   await page.getByTestId("quick-log-open").click();
+  await page.locator(".ql-row-main").first().click();
   await page.getByTestId("quick-log-commit").click();
   const confirmation = page.getByTestId("undo-confirmation");
   await expect(confirmation).toBeVisible();
