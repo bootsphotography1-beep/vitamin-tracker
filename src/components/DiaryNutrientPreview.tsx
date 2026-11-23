@@ -1,14 +1,41 @@
-import type { DiaryNutrientPreviewModel, DiaryPreviewReading } from "./diaryNutrientPreviewModel";
+import { useRef, useState, type TouchEvent } from "react";
+import type { DiaryNutrientPreviewModel, DiaryPreviewReading, DiaryTargetBar } from "./diaryNutrientPreviewModel";
 import "../styles/mike-daily-flow.css";
 
-/** The Diary's Crisp Clinical Daylight nutrient console
- *  (Hevy × MacroFactor macro clarity + Cronometer micronutrient coverage). */
+/** The Diary's swipeable daily-nutrient console (Cronometer target-bar clarity
+ *  × Mike's open-canvas hairline aesthetic). Always reflects TOTAL LOGGED for
+ *  the selected day. */
 export interface DiaryNutrientPreviewProps {
   model: DiaryNutrientPreviewModel;
   hasEntries: boolean;
   referenceLabel: string;
   /** Open the full nutrient list for the selected day. */
   onSeeAll: () => void;
+}
+
+const SLIDE_COUNT = 2;
+const SWIPE_THRESHOLD = 36;
+
+function TargetBarRow({ bar }: { bar: DiaryTargetBar }) {
+  return (
+    <div className="mike-target-bar-row" data-macro={bar.id}>
+      <div className="mike-target-bar-head">
+        <span className="mike-target-bar-name">
+          <strong>{bar.label}</strong>
+          <span className="mike-target-bar-amount"> — {bar.text}</span>
+        </span>
+        <span className={`mike-target-bar-pct${bar.overTarget ? " is-over" : ""}`}>
+          {bar.percent == null ? "—" : `${bar.percent}%`}
+        </span>
+      </div>
+      <span className="mike-target-bar-track" role="presentation">
+        <span
+          className={`mike-target-bar-fill is-${bar.slug}`}
+          style={{ width: `${bar.fillPercent}%` }}
+        />
+      </span>
+    </div>
+  );
 }
 
 function ReadingCell({ reading }: { reading: DiaryPreviewReading }) {
@@ -35,79 +62,117 @@ function ReadingCell({ reading }: { reading: DiaryPreviewReading }) {
 }
 
 export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, onSeeAll }: DiaryNutrientPreviewProps) {
+  const [slide, setSlide] = useState(0);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const allReadings = [...model.readings, ...model.extendedReadings];
-  const hasMacroBar = model.macroSegments.some((seg) => seg.sharePercent > 0);
+
+  const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length !== 1) return;
+    const t = event.touches[0];
+    touchStart.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const onTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || event.changedTouches.length === 0) return;
+    const t = event.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < SWIPE_THRESHOLD || Math.abs(dx) <= Math.abs(dy)) return;
+    if (dx < 0) setSlide((prev) => Math.min(SLIDE_COUNT - 1, prev + 1));
+    else setSlide((prev) => Math.max(0, prev - 1));
+  };
 
   return (
-    <section className="mike-daily-card" aria-label="Daily nutrients" data-testid="diary-nutrient-preview">
+    <section
+      className="mike-daily-card"
+      aria-label="Daily nutrients"
+      data-testid="diary-nutrient-preview"
+      data-page-swipe-ignore
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
       <div className="mike-daily-card-head">
-        <h2 className="mike-daily-card-title">Daily nutrients</h2>
         <button
           type="button"
-          className="mike-daily-card-see-all"
+          className="mike-daily-card-targets-btn"
           aria-label="See all daily nutrients"
           onClick={onSeeAll}
         >
-          <span>See all</span>
-          <span className="mike-daily-card-chevron" aria-hidden="true">
-            ›
-          </span>
+          <span className="mike-daily-card-kicker">TARGETS</span>
+          <span className="mike-daily-card-chevron" aria-hidden="true">›</span>
         </button>
+        <span className="mike-daily-total-badge" data-testid="diary-total-logged-badge">
+          TOTAL LOGGED
+        </span>
       </div>
 
-      <div className="mike-daily-card-energy">
-        <p className="mike-daily-card-kcal">
-          {model.energyText.replace(/ kcal$/, "")} <span>kcal</span>
-        </p>
-        <p className="mike-daily-card-macros sr-only">{model.macroLine}</p>
-      </div>
+      {/* Preserve canonical accessible energy & macro summary for screen readers */}
+      <p className="mike-daily-card-kcal sr-only">
+        {model.energyText.replace(/ kcal$/, "")} <span>kcal</span>
+      </p>
+      <p className="mike-daily-card-macros sr-only">{model.macroLine}</p>
 
-      {/* MacroFactor-inspired proportional 3-macro bar + tabular columns */}
-      <div className="mike-macro-console">
-        <div className="mike-macro-bar" role="presentation">
-          {hasMacroBar ? (
-            model.macroSegments.map((seg) =>
-              seg.sharePercent > 0 ? (
-                <span
-                  key={seg.id}
-                  className={`mike-macro-bar-seg is-${seg.slug}`}
-                  style={{ width: `${seg.sharePercent}%` }}
-                />
-              ) : null,
-            )
-          ) : (
-            <span className="mike-macro-bar-empty" />
-          )}
-        </div>
-        <div className="mike-macro-cols">
-          {model.macroSegments.map((seg) => (
-            <div key={seg.id} className="mike-macro-col" data-macro={seg.id}>
-              <span className="mike-macro-col-label">
-                <span className={`mike-macro-dot is-${seg.slug}`} aria-hidden="true" />
-                {seg.label}
-              </span>
-              <span className="mike-macro-col-value">{seg.gramsText}</span>
-            </div>
+      {slide === 0 ? (
+        <div className="mike-target-bars" data-testid="diary-slide-macros">
+          {model.targetBars.map((bar) => (
+            <TargetBarRow key={bar.id} bar={bar} />
           ))}
         </div>
-      </div>
+      ) : (
+        <div className="mike-daily-micros-slide" data-testid="diary-slide-micros">
+          <div className="mike-daily-card-readings mike-daily-card-readings--micro">
+            {allReadings.map((reading) => (
+              <ReadingCell key={reading.id} reading={reading} />
+            ))}
+          </div>
+          <div className="mike-daily-card-foot">
+            <p className="mike-daily-reference">{referenceLabel}</p>
+            {!hasEntries || model.hasMissingAmounts ? (
+              <p className="mike-daily-reference">
+                {hasEntries ? "A dash means no foods reported an amount." : "Nothing logged for this day yet."}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      )}
 
-      <hr className="mike-daily-divider" />
-
-      {/* Cronometer-depth 6-micronutrient coverage strip */}
-      <div className="mike-daily-card-readings mike-daily-card-readings--micro">
-        {allReadings.map((reading) => (
-          <ReadingCell key={reading.id} reading={reading} />
-        ))}
-      </div>
-
-      <div className="mike-daily-card-foot">
-        <p className="mike-daily-reference">{referenceLabel}</p>
-        {!hasEntries || model.hasMissingAmounts ? (
-          <p className="mike-daily-reference">
-            {hasEntries ? "A dash means no foods reported an amount." : "Nothing logged for this day yet."}
-          </p>
-        ) : null}
+      <div className="mike-carousel-pager" role="group" aria-label="Daily summary pages">
+        <button
+          type="button"
+          className="mike-carousel-arrow"
+          aria-label="Previous summary view"
+          disabled={slide === 0}
+          onClick={() => setSlide((prev) => Math.max(0, prev - 1))}
+        >
+          ‹
+        </button>
+        <div className="mike-carousel-dots">
+          <button
+            type="button"
+            className={`mike-carousel-dot${slide === 0 ? " is-active" : ""}`}
+            aria-label="Energy and macronutrients"
+            aria-pressed={slide === 0}
+            onClick={() => setSlide(0)}
+          />
+          <button
+            type="button"
+            className={`mike-carousel-dot${slide === 1 ? " is-active" : ""}`}
+            aria-label="Highlighted vitamins and minerals"
+            aria-pressed={slide === 1}
+            onClick={() => setSlide(1)}
+          />
+        </div>
+        <button
+          type="button"
+          className="mike-carousel-arrow"
+          aria-label="Next summary view"
+          disabled={slide === SLIDE_COUNT - 1}
+          onClick={() => setSlide((prev) => Math.min(SLIDE_COUNT - 1, prev + 1))}
+        >
+          ›
+        </button>
       </div>
     </section>
   );

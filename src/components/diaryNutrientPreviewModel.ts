@@ -1,19 +1,27 @@
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
 import type { NutritionProfile } from "../lib/nutrientReference";
+import { estimateNutritionTargets } from "../lib/nutritionTargets";
 import { EM_DASH, formatAmountWithUnit, formatGroupedInteger, MACRO_ORDER } from "./macroTotalsModel";
 import { buildProgressRow, type NutrientProgressRow, type ProgressStatus } from "./nutrientProgressModel";
+import { resolveReference } from "./reference/referenceState";
 
-/** The Diary's daily-nutrient console (Hevy × MacroFactor × Cronometer depth).
+/** The Diary's daily-nutrient console (Cronometer target-bar clarity × Mike
+ *  open-canvas restraint).
  *
  *  Reuses the authoritative reference model (nutrientProgressModel →
- *  referenceState) so no number is ever invented. Unknown amounts remain `—`. */
+ *  referenceState) and personalized targets so no number is ever invented.
+ *  Unknown amounts remain `—`. */
 
 /** Core three readings preserved for compatibility. */
 export const DIARY_PREVIEW_NUTRIENTS: NutrientId[] = ["fiber", "iron", "vitaminC"];
 
 /** Extended Cronometer-depth micronutrients displayed alongside core readings. */
 export const DIARY_EXTENDED_MICRONUTRIENTS: NutrientId[] = ["calcium", "magnesium", "vitaminD"];
+
+/** General FDA 2,000 kcal nutrition-label reference energy used when no
+ *  personalized maintenance estimate has been configured. */
+const GENERAL_REFERENCE_KCAL = 2000;
 
 const MACRO_NAMES: Record<string, string> = {
   protein: "Protein",
@@ -48,12 +56,29 @@ export interface DiaryMacroSegment {
   sharePercent: number;
 }
 
+export interface DiaryTargetBar {
+  id: "energy" | "protein" | "carbohydrates" | "totalFat";
+  slug: "energy" | "protein" | "carbohydrates" | "total-fat";
+  label: string;
+  /** e.g. "2,320 / 2,000 kcal" or "160.8 / 133 g" or "— / 2,000 kcal". */
+  text: string;
+  /** Rounded percentage of target (may exceed 100), or null when unknown. */
+  percent: number | null;
+  /** Clamped 0..100 fill width for the horizontal track. */
+  fillPercent: number;
+  overTarget: boolean;
+}
+
 export interface DiaryNutrientPreviewModel {
   /** "1,382 kcal", or "— kcal" when nothing reported energy. */
   energyText: string;
   /** "Protein 86 g · Carbs 119 g · Fat 32 g". */
   macroLine: string;
   macroSegments: DiaryMacroSegment[];
+  /** Cronometer-style Energy + Protein + Carbs + Fat progress bars. */
+  targetBars: DiaryTargetBar[];
+  /** True when targetBars use the user's personalized maintenance estimate. */
+  usesPersonalizedTargets: boolean;
   readings: DiaryPreviewReading[];
   extendedReadings: DiaryPreviewReading[];
   hasMissingAmounts: boolean;
@@ -92,6 +117,42 @@ function buildReading(
   };
 }
 
+function formatTargetAmount(value: number, unit: "kcal" | "g"): string {
+  if (unit === "kcal") return formatGroupedInteger(value);
+  return value >= 100 ? formatGroupedInteger(Math.round(value)) : String(Math.round(value * 10) / 10);
+}
+
+function buildTargetBar(
+  id: DiaryTargetBar["id"],
+  slug: DiaryTargetBar["slug"],
+  label: string,
+  unit: "kcal" | "g",
+  sum: number | null | undefined,
+  target: number | null,
+): DiaryTargetBar {
+  const known = sum != null && Number.isFinite(sum);
+  const consumedStr = known
+    ? unit === "kcal"
+      ? formatGroupedInteger(sum)
+      : formatAmountWithUnit(sum, "g").replace(/ g$/, "")
+    : EM_DASH;
+  const targetStr = target != null && Number.isFinite(target) && target > 0
+    ? formatTargetAmount(target, unit)
+    : null;
+  const text = targetStr ? `${consumedStr} / ${targetStr} ${unit}` : `${consumedStr} ${unit}`;
+  const pct = known && target != null && target > 0 ? Math.round((sum / target) * 100) : null;
+  const fillPercent = pct == null ? 0 : Math.min(100, Math.max(pct > 0 ? 3 : 0, pct));
+  return {
+    id,
+    slug,
+    label,
+    text,
+    percent: pct,
+    fillPercent,
+    overTarget: pct != null && pct > 100,
+  };
+}
+
 export function buildDiaryNutrientPreview(
   totals: Record<NutrientId, NutrientTotal>,
   profile: NutritionProfile,
@@ -121,6 +182,19 @@ export function buildDiaryNutrientPreview(
     };
   });
 
+  const personalized = estimateNutritionTargets(profile);
+  const energyTarget = personalized?.energy ?? GENERAL_REFERENCE_KCAL;
+  const proteinTarget = personalized?.protein ?? resolveReference("protein", profile).value ?? 50;
+  const carbsTarget = personalized?.carbohydrates ?? resolveReference("carbohydrates", profile).value ?? 275;
+  const fatTarget = personalized?.totalFat ?? resolveReference("totalFat", profile).value ?? 78;
+
+  const targetBars: DiaryTargetBar[] = [
+    buildTargetBar("energy", "energy", "Energy", "kcal", totals.energy?.sum, energyTarget),
+    buildTargetBar("protein", "protein", "Protein", "g", totals.protein?.sum, proteinTarget),
+    buildTargetBar("carbohydrates", "carbohydrates", "Carbs", "g", totals.carbohydrates?.sum, carbsTarget),
+    buildTargetBar("totalFat", "total-fat", "Fat", "g", totals.totalFat?.sum, fatTarget),
+  ];
+
   const readings = DIARY_PREVIEW_NUTRIENTS.map((id) => buildReading(id, totals, profile));
   const extendedReadings = DIARY_EXTENDED_MICRONUTRIENTS.map((id) => buildReading(id, totals, profile));
 
@@ -129,5 +203,14 @@ export function buildDiaryNutrientPreview(
     || readings.some((reading) => reading.status === "no-data")
     || extendedReadings.some((reading) => reading.status === "no-data");
 
-  return { energyText, macroLine, macroSegments, readings, extendedReadings, hasMissingAmounts };
+  return {
+    energyText,
+    macroLine,
+    macroSegments,
+    targetBars,
+    usesPersonalizedTargets: personalized != null,
+    readings,
+    extendedReadings,
+    hasMissingAmounts,
+  };
 }

@@ -28,6 +28,8 @@ function Harness({ target }: { target: PortionTarget }) {
 interface Mounted {
   container: HTMLDivElement;
   clickButton: (label: string) => void;
+  selectUnit: (value: string) => void;
+  unitSelect: () => HTMLSelectElement;
   input: () => HTMLInputElement;
   panel: () => string;
   setAmount: (value: string) => void;
@@ -51,6 +53,19 @@ function mountPortion(target: PortionTarget): Mounted {
     );
     if (!found) throw new Error(`button not found: ${label}`);
     return found;
+  };
+  const unitSelect = (): HTMLSelectElement => {
+    const found = container.querySelector<HTMLSelectElement>('[data-testid="portion-unit-select"]');
+    if (!found) throw new Error("portion unit select not found");
+    return found;
+  };
+  const selectUnit = (value: string) => {
+    const el = unitSelect();
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")!.set!;
+      setter.call(el, value);
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
   };
   const input = (): HTMLInputElement => {
     const found = container.querySelector<HTMLInputElement>("input.field-input");
@@ -80,6 +95,8 @@ function mountPortion(target: PortionTarget): Mounted {
   return {
     container,
     clickButton: (label: string) => click(button(label)),
+    selectUnit,
+    unitSelect,
     input,
     panel,
     setAmount,
@@ -120,10 +137,12 @@ describe("portion quantity scaling", () => {
 describe("portion conversion is what gets persisted", () => {
   const target: PortionTarget = { foodId: "usda-173904", meal: "breakfast" };
 
+  const oatsServing = FOOD_MAP["usda-173904"].servings[0].label;
+
   it("0.5 servings is converted with the serving weight and persists 20 g", () => {
     const app = mountPortion(target);
     try {
-      app.clickButton("Servings");
+      app.selectUnit(oatsServing);
       app.setAmount("0.5");
       // The app shows the conversion it will save: 0.5 × 40 g = 20 g.
       expect(app.panel()).toContain("0.5 × 40 g = 20 g");
@@ -143,7 +162,7 @@ describe("portion conversion is what gets persisted", () => {
   it("2 servings is converted with the serving weight and persists 80 g", () => {
     const app = mountPortion(target);
     try {
-      app.clickButton("Servings");
+      app.selectUnit(oatsServing);
       app.setAmount("2");
       expect(app.panel()).toContain("2 × 40 g = 80 g");
 
@@ -162,6 +181,8 @@ describe("portion conversion is what gets persisted", () => {
     try {
       app.setAmount("40");
       expect(app.panel()).toContain("40 g");
+      expect(app.container.querySelector('[data-testid="portion-energy-summary"]')).not.toBeNull();
+      expect(app.container.querySelector('[data-testid="portion-daily-total"]')).not.toBeNull();
 
       app.addToBreakfast();
 
@@ -173,15 +194,15 @@ describe("portion conversion is what gets persisted", () => {
     }
   });
 
-  it("switching units keeps the actual amount and its nutrient preview", () => {
+  it("switching units in the single Serving Size selector keeps the actual amount and its nutrient preview", () => {
     const app = mountPortion(target);
     try {
       app.setAmount("80");
-      expect(app.container.querySelector("select")?.selectedOptions[0]?.textContent).toBe("Custom amount");
-      app.clickButton("Servings");
+      expect(app.unitSelect().value).toBe("__grams__");
+      app.selectUnit(oatsServing);
       expect(app.input().value).toBe("2");
       expect(app.panel()).toContain("2 × 40 g = 80 g");
-      app.clickButton("Grams");
+      app.selectUnit("__grams__");
       expect(app.input().value).toBe("80");
       app.addToBreakfast();
       expect(app.persisted().diary[0].grams).toBe(80);

@@ -3,7 +3,10 @@ import { useAppState, useFoodLogRecovery } from "../state/AppStateContext";
 import { CATALOG_FOODS, sourceLineFor } from "../data/catalog";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
-import { customToFood } from "../lib/foods";
+import { customToFood, useFoodResolver } from "../lib/foods";
+import { computeTotals, type MealSlot } from "../lib/nutrition";
+import { formatNumber } from "../lib/format";
+import { formatAmountWithUnit } from "./macroTotalsModel";
 import { filterFoods, MAX_SEARCH_RESULTS } from "../lib/search";
 import { ThemedIcon } from "./ui/ThemedIcon";
 import { BarcodeScan } from "./BarcodeScan";
@@ -24,8 +27,6 @@ import {
   type RowTapState,
 } from "../lib/keyboardViewport";
 import "../styles/mike-food-search.css";
-
-import type { MealSlot } from "../lib/nutrition";
 
 /** The draft destination of the search surface.
  *
@@ -133,6 +134,19 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     () => state.customFoods.map(customToFood),
     [state.customFoods],
   );
+  const getFood = useFoodResolver(state.customFoods);
+  const dayTotalSummary = useMemo(() => {
+    if (draft) return null;
+    const dayEntries = state.diary.filter((e) => e.date === targetDate);
+    if (dayEntries.length === 0) return null;
+    const t = computeTotals(dayEntries, getFood).totals;
+    const parts: string[] = [];
+    if (t.energy.sum != null) parts.push(`${formatNumber(t.energy.sum, "kcal")} kcal`);
+    if (t.protein.sum != null) parts.push(`${formatAmountWithUnit(t.protein.sum, "g")} P`);
+    if (t.carbohydrates.sum != null) parts.push(`${formatAmountWithUnit(t.carbohydrates.sum, "g")} C`);
+    if (t.totalFat.sum != null) parts.push(`${formatAmountWithUnit(t.totalFat.sum, "g")} F`);
+    return parts.join(" · ");
+  }, [draft, state.diary, targetDate, getFood]);
   /** Everything the search can reach: the user's own foods, the curated
    *  picks and the expanded USDA coverage. */
   const all = useMemo<Food[]>(() => [...custom, ...CATALOG_FOODS], [custom]);
@@ -308,12 +322,19 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </button>
       </div> : null}
       {draft ? null : (
-        <p className="screen-sub" data-testid="search-destination">
-          {/* Name the same effective meal and day the portion editor will
-              receive — from the global Add food route, a meal button, Quick
-              Log preview, or a resumed past-day draft. */}
-          {`Log to ${mealTitle(destinationMeal)} · ${formatShort(targetDate)}`}
-        </p>
+        <div className="search-dest-group">
+          <p className="screen-sub" data-testid="search-destination">
+            {/* Name the same effective meal and day the portion editor will
+                receive — from the global Add food route, a meal button, Quick
+                Log preview, or a resumed past-day draft. */}
+            {`Log to ${mealTitle(destinationMeal)} · ${formatShort(targetDate)}`}
+          </p>
+          {dayTotalSummary ? (
+            <p className="search-day-total search-secondary" data-testid="search-day-total">
+              Total logged: {dayTotalSummary}
+            </p>
+          ) : null}
+        </div>
       )}
 
       <div className="search-row">

@@ -1,8 +1,7 @@
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatNumber } from "../lib/format";
-import { sourceLineFor } from "../data/catalog";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { DateNav } from "./DateNav";
 import type { DiaryEntry } from "../lib/storage";
@@ -14,10 +13,11 @@ import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { TrackingStreaks } from "./TrackingStreaks";
 import { FieldIcon } from "./ui/FieldIcon";
-import { MealIcon } from "./ui/MealIcon";
+import { formatAmountWithUnit } from "./macroTotalsModel";
 import { DiaryLogButton, LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
 
-/** The diary starts with the nutrient summary and the meals behind it. */
+/** The diary starts with the swipeable total-logged nutrient summary and
+ *  collapsible meal groups with live macro subtotals beneath it. */
 export function DiaryScreen() {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
@@ -45,19 +45,13 @@ export function DiaryScreen() {
       <FoodLogResumeCard />
       <ResumeCard />
 
-      {/* The day's nutrients at a glance: the energy, the macro grams and
-          three small readings, against the active reference. */}
+      {/* Swipeable total-logged nutrient console (Macros + Highlighted Micros). */}
       <DiaryNutrientPreview
         model={preview}
         hasEntries={entries.length > 0}
         referenceLabel={activeTableLabel(profile)}
         onSeeAll={() => dispatch({ type: "navigate", view: "nutrients" })}
       />
-
-      {/* The brief add confirmation lives above the dock; once it clears, the
-          same exact-row Undo moves here, after the nutrient summary and before
-          the first-meal links. Only one of the two is ever on screen. */}
-      <LastAdditionRecovery />
 
       {savedMeal ? (
         <div className="diary-saved-actions">
@@ -81,6 +75,10 @@ export function DiaryScreen() {
           <MealGroup key={m.id} meal={m.id} label={m.label} entries={mealOf(entries, m.id)} />
         ))}
       </div>
+
+      {/* Inline recovery stays below Meals so Daily Nutrients flows directly into
+          collapsible meal groups without a "Last addition" banner cluttering the top. */}
+      <LastAdditionRecovery />
 
       <TrackingStreaks />
       {entries.length === 0 ? <EmptyState /> : null}
@@ -110,8 +108,22 @@ export function EmptyState() {
 }
 
 export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: string; entries: DiaryEntry[] }) {
-  const { dispatch } = useAppState();
+  const { state, dispatch } = useAppState();
+  const getFood = useFoodResolver(state.customFoods);
+  const [collapsed, setCollapsed] = useState(false);
   const isEmpty = entries.length === 0;
+
+  const subtotalText = useMemo(() => {
+    if (entries.length === 0) return null;
+    const t = computeTotals(entries, getFood).totals;
+    const parts: string[] = [];
+    if (t.energy.sum != null) parts.push(`${formatNumber(t.energy.sum, "kcal")} kcal`);
+    if (t.protein.sum != null) parts.push(`${formatAmountWithUnit(t.protein.sum, "g")} Protein`);
+    if (t.carbohydrates.sum != null) parts.push(`${formatAmountWithUnit(t.carbohydrates.sum, "g")} Carbs`);
+    if (t.totalFat.sum != null) parts.push(`${formatAmountWithUnit(t.totalFat.sum, "g")} Fat`);
+    return parts.join(", ");
+  }, [entries, getFood]);
+
   return (
     <section
       aria-label={label}
@@ -119,15 +131,35 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
       data-meal={meal}
     >
       <div className="mike-meal-head">
-        <MealIcon meal={meal} />
-        <div className="mike-meal-name">
-          <h3 className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</h3>
-        </div>
-        <button type="button" className="mike-meal-add" aria-label={`Add food to ${label}`} onClick={() => dispatch({ type: "openSearch", meal })}>
+        <button
+          type="button"
+          className="mike-meal-add"
+          aria-label={`Add food to ${label}`}
+          onClick={() => dispatch({ type: "openSearch", meal })}
+        >
           <FieldIcon name="plus" />
         </button>
+        <div className="mike-meal-name">
+          <h3 className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</h3>
+          {subtotalText ? (
+            <p className="mike-meal-subtotal" data-testid={`meal-subtotal-${meal}`}>
+              {subtotalText}
+            </p>
+          ) : null}
+        </div>
+        {!isEmpty ? (
+          <button
+            type="button"
+            className="mike-meal-toggle"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
+            onClick={() => setCollapsed((v) => !v)}
+          >
+            <span className={`mike-chevron${collapsed ? " is-collapsed" : ""}`} aria-hidden="true">⌃</span>
+          </button>
+        ) : null}
       </div>
-      {entries.length > 0 && (
+      {!isEmpty && !collapsed && (
         <FoodList
           entries={entries}
           onEdit={(entry) =>
@@ -153,13 +185,12 @@ function FoodList({
   const getFood = useFoodResolver(state.customFoods);
   const rowPrefix = useId();
   return (
-    <>
+    <div className="mike-meal-rows">
       {entries.map((e, i) => {
         const food = getFood(e.foodId);
         const kcal = food ? scaleFood(food, e.grams).energy : null;
         const energyLabel = kcal == null ? "— kcal" : `${formatNumber(kcal, "kcal")} kcal`;
         const energyId = `${rowPrefix}-${e.id}-energy`;
-        const sourceId = `${rowPrefix}-${e.id}-source`;
         return (
           <div key={e.id}>
             {i > 0 && <hr className="mike-rule" />}
@@ -167,26 +198,25 @@ function FoodList({
               type="button"
               className="mike-food-row"
               aria-label={`${e.name} ${portionText(e)}`}
-              aria-describedby={food ? `${energyId} ${sourceId}` : energyId}
+              aria-describedby={energyId}
               onClick={() => onEdit(e)}
             >
               <span className="mike-food-identity">
                 <span className="mike-food-name">{e.name}</span>
-                {food ? <span className="mike-food-source" id={sourceId}>{sourceLineFor(food)}</span> : null}
+                <span className="mike-food-portion-sub">{portionText(e)}</span>
               </span>
               <span className="mike-food-measures">
-                <span className="mike-food-portion">{portionText(e)}</span>
-                <span className="mike-food-energy" id={energyId}>{energyLabel}</span>
+                <span className="mike-food-energy-main" id={energyId}>{energyLabel}</span>
               </span>
             </button>
           </div>
         );
       })}
-    </>
+    </div>
   );
 }
 
-/** The right-aligned portion: the gram weight that was actually logged. */
+/** The logged gram weight. */
 function portionText(e: DiaryEntry): string {
   return `${Math.round(e.grams * 10) / 10} g`;
 }

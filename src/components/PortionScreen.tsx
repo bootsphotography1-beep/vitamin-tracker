@@ -3,9 +3,10 @@ import { createPortal } from "react-dom";
 import { useAppState, useFoodLogRecovery, labelMeal } from "../state/AppStateContext";
 import { useRouteFooterTarget } from "./AppShell";
 import { useFoodResolver } from "../lib/foods";
-import { scaleFood, type MealSlot } from "../lib/nutrition";
-import { formatNumber } from "../lib/format";
+import { computeTotals, scaleFood, type DiaryEntryLike, type MealSlot } from "../lib/nutrition";
 import { formatAmountWithUnit } from "./macroTotalsModel";
+import { buildDiaryNutrientPreview } from "./diaryNutrientPreviewModel";
+import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../data/nutrients";
 import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
@@ -24,44 +25,134 @@ const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
   { id: "snacks", label: "Snacks" },
 ];
 
+const GRAMS_UNIT_VALUE = "__grams__";
 const PORTION_SUMMARY = ["energy", "protein", "carbohydrates", "totalFat", "fiber"] as const;
 const PORTION_MICROS = ["iron", "vitaminC", "calcium", "magnesium"] as const;
-const PORTION_MODES = [
-  { value: "grams", label: "Grams" },
-  { value: "servings", label: "Servings" },
-] as const;
 
 /** Beyond 10 kg a diary portion is a data-entry mistake, not a meal. The
  *  limit is inclusive: exactly 10 kg is still accepted. */
 const MAX_PLAUSIBLE_GRAMS = 10_000;
 
-/** The single source of truth for the amount message. It is derived from the
- *  gram value on every render, so an edit can never leave a stale error — and
- *  an implausible stored amount is flagged the moment an entry is opened. */
 function portionError(grams: number): string | null {
   if (!Number.isFinite(grams) || grams <= 0) return "Enter an amount greater than 0.";
   if (grams > MAX_PLAUSIBLE_GRAMS) return "Portions over 10 kg aren't plausible. Enter a smaller amount.";
   return null;
 }
 
-/** The draft destination of the portion editor.
- *
- *  The same portion surface — grams or servings, the same live nutrient
- *  panel — but the confirmed amount goes into the first-meal DRAFT instead
- *  of the diary. */
 export interface PortionDraftProps {
   food: Food;
   meal: MealSlot;
-  /** Preserve the confirmed amount and basis when editing a draft food. */
   portion?: { amount: number; basis: ServingBasis };
   onDone: (row: { amount: number; basis: ServingBasis; food: DraftRowSnapshot }) => void;
 }
 
-/** Portion editor (design: Food / portion editor). Portions scale
- *  nutrient amounts; unknown values stay unknown while scaling. */
+/** Compact SVG Energy Summary donut ring (Cronometer-style energy + macro split,
+ *  drawn in Mike's Emerald / Teal / Coral palette — zero violet). */
+function PortionEnergyRing({
+  energy,
+  protein,
+  carbs,
+  fat,
+}: {
+  energy: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+}) {
+  const pKcal = protein != null && protein > 0 ? protein * 4 : 0;
+  const cKcal = carbs != null && carbs > 0 ? carbs * 4 : 0;
+  const fKcal = fat != null && fat > 0 ? fat * 9 : 0;
+  const totalMacroKcal = pKcal + cKcal + fKcal;
+
+  const pPct = totalMacroKcal > 0 ? Math.round((pKcal / totalMacroKcal) * 100) : 0;
+  const cPct = totalMacroKcal > 0 ? Math.round((cKcal / totalMacroKcal) * 100) : 0;
+  const fPct = totalMacroKcal > 0 ? Math.max(0, 100 - pPct - cPct) : 0;
+
+  const r = 42;
+  const circ = 2 * Math.PI * r;
+  const pLen = totalMacroKcal > 0 ? (pKcal / totalMacroKcal) * circ : 0;
+  const cLen = totalMacroKcal > 0 ? (cKcal / totalMacroKcal) * circ : 0;
+  const fLen = totalMacroKcal > 0 ? (fKcal / totalMacroKcal) * circ : 0;
+  const gap = totalMacroKcal > 0 ? 2 : 0;
+
+  return (
+    <div className="portion-energy-summary" data-testid="portion-energy-summary">
+      <div className="portion-ring-wrap">
+        <svg viewBox="0 0 104 104" className="portion-ring-svg" role="img" aria-label={`Energy ${energy == null ? "unknown" : `${Math.round(energy)} kcal`}`}>
+          <g transform="rotate(-90 52 52)">
+            <circle cx="52" cy="52" r={r} className="portion-ring-track" strokeWidth="10" fill="none" />
+            {pLen > 0 ? (
+              <circle
+                cx="52"
+                cy="52"
+                r={r}
+                className="portion-ring-seg is-protein"
+                strokeWidth="10"
+                fill="none"
+                strokeDasharray={`${Math.max(pLen - gap, 0)} ${circ}`}
+                strokeDashoffset={0}
+              />
+            ) : null}
+            {cLen > 0 ? (
+              <circle
+                cx="52"
+                cy="52"
+                r={r}
+                className="portion-ring-seg is-carbohydrates"
+                strokeWidth="10"
+                fill="none"
+                strokeDasharray={`${Math.max(cLen - gap, 0)} ${circ}`}
+                strokeDashoffset={-pLen}
+              />
+            ) : null}
+            {fLen > 0 ? (
+              <circle
+                cx="52"
+                cy="52"
+                r={r}
+                className="portion-ring-seg is-total-fat"
+                strokeWidth="10"
+                fill="none"
+                strokeDasharray={`${Math.max(fLen - gap, 0)} ${circ}`}
+                strokeDashoffset={-(pLen + cLen)}
+              />
+            ) : null}
+          </g>
+        </svg>
+        <div className="portion-ring-center" aria-hidden="true">
+          <strong>{energy == null ? "—" : Math.round(energy)}</strong>
+          <span>kcal</span>
+        </div>
+      </div>
+
+      <div className="portion-ring-legend">
+        <p className="portion-ring-legend-row">
+          <span className="portion-ring-dot is-protein" aria-hidden="true" />
+          <span className="portion-ring-macro is-protein">Protein{totalMacroKcal > 0 ? ` (${pPct}%)` : ""}</span>
+          <span className="portion-ring-val">{formatAmountWithUnit(protein, "g")}</span>
+        </p>
+        <p className="portion-ring-legend-row">
+          <span className="portion-ring-dot is-carbohydrates" aria-hidden="true" />
+          <span className="portion-ring-macro is-carbohydrates">Carbs{totalMacroKcal > 0 ? ` (${cPct}%)` : ""}</span>
+          <span className="portion-ring-val">{formatAmountWithUnit(carbs, "g")}</span>
+        </p>
+        <p className="portion-ring-legend-row">
+          <span className="portion-ring-dot is-total-fat" aria-hidden="true" />
+          <span className="portion-ring-macro is-total-fat">Fat{totalMacroKcal > 0 ? ` (${fPct}%)` : ""}</span>
+          <span className="portion-ring-val">{formatAmountWithUnit(fat, "g")}</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Portion editor: Cronometer-inspired single unit selector (`g` or food
+ *  servings), live Energy Summary donut ring, running Daily Total projection
+ *  with this food, and collapsible Macronutrients / Vitamins & Minerals. */
 export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   const { state, dispatch } = useAppState();
   const recovery = useFoodLogRecovery();
+  const { profile } = useNutritionProfile();
   const target = draft ? { foodId: draft.food.id, meal: draft.meal } : state.portion;
   const getFood = useFoodResolver(state.customFoods);
   const food = draft ? draft.food : target ? getFood(target.foodId) : undefined;
@@ -85,28 +176,24 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     : draft?.portion
       ? rowGrams(draft.portion.amount, draft.portion.basis)
       : startingGrams;
+
   const [mode, setMode] = useState<"grams" | "servings">(initialMode);
   const [amount, setAmount] = useState(initialAmount);
   const [grams, setGrams] = useState(() => (Number.isFinite(initialGrams) ? initialGrams : NaN));
   const [servingLabel, setServingLabel] = useState(initialServingLabel);
-  // The stored entry is authoritative when editing, so the meal selector can
-  // never drift away from the row being changed.
   const [meal, setMeal] = useState<MealSlot>(existing?.meal ?? target?.meal ?? "breakfast");
   const date = existing?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate);
   const discardDialog = useRef<HTMLDialogElement>(null);
   const discardTitle = useId();
 
-  /* Round 7 · a NEW portion checkpoints its live input; editing an existing
-   * logged row keeps its own "discard changes" dialog and is never saved as
-   * an unfinished log. All hooks stay above the early return below. */
   const [exitOpen, setExitOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
+  const [energyOpen, setEnergyOpen] = useState(true);
+  const [macrosOpen, setMacrosOpen] = useState(true);
+  const [microsOpen, setMicrosOpen] = useState(true);
   const [showAllMicros, setShowAllMicros] = useState(false);
-  // Ordinary phone portions own a real, content-sized footer slot between the
-  // scroller and the dock. Portalling the one commit there keeps every piece of
-  // state and logic in this component while removing the fixed overlay. Desktop
-  // and the walkthrough have no phone footer, so the commit stays inline.
+
   const footerTarget = useRouteFooterTarget();
   const initialPortion = useRef({ amount: initialAmount, mode: initialMode, servingLabel: initialServingLabel, meal });
   const isNewPortion = !draft && !target?.entryId;
@@ -116,14 +203,27 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     servingLabel !== initialPortion.current.servingLabel ||
     meal !== initialPortion.current.meal
   );
-  // A fresh selection from a typed search already checkpointed this session in
-  // SearchScreen. Closing before editing must still ask "Leave this portion?"
-  // so the user never discovers a surprise unfinished-log card on Diary.
-  // An already-saved resumed draft (`restored`) still closes cleanly if untouched.
   const hasUnconfirmedSessionDraft = isNewPortion && !restored &&
     state.activeFoodLogDraftId !== null &&
     state.foodLogDrafts.some((d) => d.id === state.activeFoodLogDraftId);
   const closePortion = () => dispatch({ type: "closePortion" });
+
+  // Running daily totals with this food (for the target day).
+  const dayEntries = useMemo(
+    () => state.diary.filter((e) => e.date === date),
+    [state.diary, date],
+  );
+  const projectedDailyPreview = useMemo(() => {
+    if (!food) return null;
+    const validGrams = Number.isFinite(grams) && grams > 0 && grams <= MAX_PLAUSIBLE_GRAMS;
+    const projected: DiaryEntryLike[] = existing
+      ? dayEntries.map((e) => (e.id === existing.id ? { ...e, grams: validGrams ? grams : e.grams, meal } : e))
+      : validGrams
+        ? [...dayEntries, { foodId: food.id, grams, meal }]
+        : dayEntries;
+    const totals = computeTotals(projected, getFood);
+    return buildDiaryNutrientPreview(totals.totals, profile);
+  }, [food, dayEntries, existing, grams, meal, getFood, profile]);
 
   if (!target || !food) {
     return (
@@ -142,10 +242,6 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   const servings = food.servings;
   const selectedServing = servings.find((serving) => serving.label === servingLabel) ?? servings[0];
 
-  /** Persist the exact live editor state so a cold relaunch reopens THIS step
-   *  with the same amount, unit mode, serving, meal and original destination.
-   *  The raw amount is kept verbatim: blank, zero and implausible input are
-   *  restorable too, while the live error below keeps submission disabled. */
   const checkpointPortion = (next: {
     amount: string;
     mode: "grams" | "servings";
@@ -155,9 +251,6 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   }) => {
     if (!isNewPortion) return { ok: true, error: null };
     const serving = servings.find((s) => s.label === next.servingLabel);
-    // A typed or resumed search session already owns an identity, query,
-    // filter and destination. Portion edits continue THAT session — never
-    // overwrite its captured metadata with editor defaults.
     const source = state.foodLogDrafts.find((d) => d.id === state.activeFoodLogDraftId) ?? null;
     const nextDraft: FoodLogDraft = {
       id: state.activeFoodLogDraftId ?? newFoodLogDraftId(),
@@ -200,46 +293,40 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     checkpointPortion({ amount: raw, mode, servingLabel, grams: nextGrams, meal });
   };
 
-  const onMode = (m: "grams" | "servings") => {
-    if (m === mode) return;
-    let nextAmount = amount;
-    if (Number.isFinite(grams)) {
-      nextAmount = m === "servings" && selectedServing
-        ? String(Number((grams / selectedServing.grams).toPrecision(10)))
-        : String(grams);
+  /** Single Cronometer-style Serving Size unit handler:
+   *  - `"__grams__"` switches cleanly to Grams mode (converting current weight)
+   *  - Any serving label switches cleanly to Servings mode (converting current weight) */
+  const onUnitChange = (value: string) => {
+    if (value === GRAMS_UNIT_VALUE) {
+      const nextAmount = Number.isFinite(grams) ? String(Math.round(grams * 10) / 10) : amount;
+      const nextGrams = recomputeGrams(nextAmount, "grams", selectedServing);
+      setMode("grams");
+      setAmount(nextAmount);
+      setGrams(nextGrams);
+      checkpointPortion({ amount: nextAmount, mode: "grams", servingLabel, grams: nextGrams, meal });
+      return;
     }
-    setMode(m);
-    setAmount(nextAmount);
-    checkpointPortion({ amount: nextAmount, mode: m, servingLabel, grams, meal });
-  };
-
-  const onServing = (label: string) => {
-    const sv = servings.find((s) => s.label === label);
+    const sv = servings.find((s) => s.label === value);
+    if (!sv) return;
     let nextAmount = amount;
     let nextGrams = grams;
-    if (mode === "grams" && sv) {
-      nextAmount = String(sv.grams);
-      nextGrams = sv.grams;
+    if (Number.isFinite(grams) && sv.grams > 0) {
+      nextAmount = String(Number((grams / sv.grams).toPrecision(10)));
+      nextGrams = recomputeGrams(nextAmount, "servings", sv);
     } else {
-      nextGrams = recomputeGrams(amount, mode, sv);
+      nextGrams = recomputeGrams(amount, "servings", sv);
     }
-    setServingLabel(label);
+    setMode("servings");
+    setServingLabel(sv.label);
     setAmount(nextAmount);
     setGrams(nextGrams);
-    checkpointPortion({ amount: nextAmount, mode, servingLabel: label, grams: nextGrams, meal });
+    checkpointPortion({ amount: nextAmount, mode: "servings", servingLabel: sv.label, grams: nextGrams, meal });
   };
 
-  // Derived, never stored: the message and the scaled values always describe
-  // the same grams. An invalid amount is never handed to the nutrition maths
-  // (scaleFood would answer all-unknown, but showing that as a live preview
-  // would look like measured data for a portion we are refusing to save).
   const error = portionError(grams);
-  // Direct call (cheap) — must stay un-memoized because of the early return above.
   const scaled = scaleFood(food, error ? NaN : grams);
+  const listedNutrientCount = NUTRIENTS.filter((n) => food.per100g[n.id] != null).length;
 
-  /** Save portion pins the current VALID amount to Quick Log › Saved — a
-   *  shortcut with no diary date or meal. The editor stays open and the diary
-   *  is untouched; dedupe by food + grams is the saved-portions reducer's job. */
   const savePortion = () => {
     if (error) return;
     const portion: SavedPortion = {
@@ -259,7 +346,6 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   const save = () => {
     if (error) return;
     if (draft) {
-      // The draft destination: the confirmed portion, never a diary entry.
       const basis: ServingBasis = mode === "servings" && selectedServing
         ? { kind: "serving", label: selectedServing.label, grams: selectedServing.grams }
         : { kind: "grams" };
@@ -288,8 +374,6 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
       meal,
       addedAt: existing?.addedAt ?? Date.now(),
     };
-    // Only an ordinary NEW portion completes an unfinished log. Editing a
-    // logged row must leave every draft — including deferred ones — intact.
     dispatch({
       type: "saveEntry",
       entry,
@@ -298,9 +382,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   };
 
   const portionGrams = `${Math.round(grams * 10) / 10} g`;
-  const matchingServing = servings.find((serving) => serving.grams === grams);
-  const selectedServingLabel = mode === "grams" ? matchingServing?.label ?? "" : selectedServing?.label ?? "";
-  const energyBasis = food.per100g.energy;
+  const unitValue = mode === "grams" ? GRAMS_UNIT_VALUE : (selectedServing?.label ?? GRAMS_UNIT_VALUE);
   const nutrientRow = (id: NutrientId) => {
     const nutrient = NUTRIENT_MAP[id];
     const value = scaled[id];
@@ -313,20 +395,18 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     );
   };
 
-  /* The single commit control. On an ordinary phone portion it is portalled
-   * into the allocated footer between the scroller and the dock; the first-meal
-   * walkthrough and the desktop renderer have no footer and keep it inline.
-   * `savePortion`, its note and the nutrient details stay in the scroll region. */
   const commitLane = (
     <div className="portion-commit-lane" data-testid="portion-commit-lane">
-      {/* Disabled for every invalid amount (empty, zero, non-finite or too
-       * large). `save` guards too, so a stale event cannot commit an amount
-       * the inline error still describes. */}
       <Button className="btn-dominant" disabled={!!error} onClick={save}>
         {draft?.portion ? "Update portion" : existing ? "Save changes" : `Add to ${labelMeal(meal).toLowerCase()}`}
       </Button>
     </div>
   );
+
+  const shownMicros = new Set<NutrientId>([...PORTION_SUMMARY, ...PORTION_MICROS]);
+  const extraReported = NUTRIENTS
+    .filter((n) => !shownMicros.has(n.id) && food.per100g[n.id] != null)
+    .map((n) => n.id);
 
   return (
     <>
@@ -334,7 +414,6 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         <h1 className="heading" tabIndex={-1} data-testid="portion">{food.name}</h1>
         {draft ? null : (
           <button type="button" className="text-link" onClick={() => {
-            // Editing a logged row keeps its own discard-changes dialog.
             if (existing && (grams !== existing.grams || meal !== existing.meal)) {
               discardDialog.current?.showModal();
               return;
@@ -345,135 +424,99 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
           </button>
         )}
       </div>
-      <p className="screen-sub">
-        {food.qualifier ? `${food.qualifier} · ` : ""}
-        {sourceLineFor(food)}
-        {food.fdcId ? ` · FDC ${food.fdcId}` : ""}
-        {energyBasis != null && Number.isFinite(energyBasis) ? ` · ${formatNumber(energyBasis, "kcal")} kcal per 100 g` : ""}
-      </p>
-      {/* The day this portion will be persisted to. `date` is the stored
-       *  entry's day when editing and the Quick Log preview day (or the
-       *  selected diary day) when adding, so the label always names the
-       *  real destination — and says which of the two it is. */}
-      {!draft ? (
-        <div className="portion-edit-actions">
-          <p className="mike-note">
-            {existing ? `Editing ${formatShort(date)}` : `Logging to ${formatShort(date)}`}
-          </p>
-          {/* The entry editor owns its own Remove entry action, next to the
-              date of the row it changes. It stays available after the short
-              add confirmation has expired. */}
-          {existing ? (
-            <button
-              type="button"
-              className="portion-remove-entry"
-              data-testid="portion-remove-entry"
-              onClick={() => setRemoveOpen(true)}
-            >
-              Remove entry
-            </button>
-          ) : null}
-        </div>
-      ) : null}
 
-      <p className="heading heading-tight">
-        {/* Round 9 · the ordinary AXL phone editor uses the board's short
-            "Portion" prompt; standard text, desktop and the walkthrough keep
-            the original question. Both words stay in the DOM for assistive
-            technology and for the existing non-AXL wording. */}
-        <span className="portion-heading-long">How much did you have?</span>
-        <span className="portion-heading-short">Portion</span>
-      </p>
+      {/* Compact Cronometer-style stacked form rows (flat hairlines, no card boxes) */}
+      <div className="portion-form-rows" data-mike-amount-editor>
+        <div className="portion-form-row">
+          <InputField
+            label={mode === "grams" ? "Amount (g)" : "Number of servings"}
+            inputMode="decimal"
+            value={amount}
+            error={error}
+            onChange={(e) => onAmount(e.target.value)}
+            autoComplete="off"
+          />
+        </div>
+
+        <div className="portion-form-row">
+          <div className="field">
+            <label className="field-label" htmlFor="portion-serving">
+              Serving Size
+            </label>
+            <select
+              id="portion-serving"
+              className="field-input field-select"
+              data-testid="portion-unit-select"
+              aria-label={`Serving Size: ${mode === "grams" ? "g" : (selectedServing?.label ?? "g")}`}
+              value={unitValue}
+              onChange={(e) => onUnitChange(e.target.value)}
+            >
+              <option value={GRAMS_UNIT_VALUE}>g (grams)</option>
+              {servings.map(({ label }) => (
+                <option key={label} value={label}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {draft ? null : (
+          <div className="portion-form-row">
+            <div className="field">
+              <label className="field-label" htmlFor="portion-meal">
+                Meal
+              </label>
+              <select
+                id="portion-meal"
+                className="field-input field-select"
+                aria-label={`Meal: ${labelMeal(meal)}`}
+                value={meal}
+                onChange={(e) => {
+                  const nextMeal = e.target.value as MealSlot;
+                  setMeal(nextMeal);
+                  checkpointPortion({ amount, mode, servingLabel, grams, meal: nextMeal });
+                }}
+              >
+                {MEAL_OPTIONS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+      </div>
 
       {state.foodLogDraftError ? (
         <p className="foodlog-error" role="alert">{state.foodLogDraftError}</p>
       ) : null}
 
-      <div
-        className="chip-row portion-quantity"
-        role="radiogroup"
-        aria-label="Quantity mode"
-        onKeyDown={(event) => {
-          if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
-          event.preventDefault();
-          const next = mode === "grams" ? "servings" : "grams";
-          event.currentTarget.querySelector<HTMLButtonElement>("[aria-checked='false']")?.focus();
-          onMode(next);
-        }}
-      >
-        {PORTION_MODES.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            className={`chip${mode === value ? " chip-selected" : ""}`}
-            aria-checked={mode === value}
-            tabIndex={mode === value ? 0 : -1}
-            onClick={() => onMode(value)}
-          >
-            {label}
-          </button>
-        ))}
+      {/* Provenance & metadata strip */}
+      <div className="portion-meta-strip">
+        <p className="screen-sub">
+          {listedNutrientCount} listed nutrients · {sourceLineFor(food)}
+          {food.fdcId ? ` · FDC ${food.fdcId}` : ""}
+        </p>
+        {!draft ? (
+          <div className="portion-edit-actions">
+            <p className="mike-note">
+              {existing ? `Editing ${formatShort(date)}` : `Logging to ${formatShort(date)}`}
+            </p>
+            {existing ? (
+              <button
+                type="button"
+                className="portion-remove-entry"
+                data-testid="portion-remove-entry"
+                onClick={() => setRemoveOpen(true)}
+              >
+                Remove entry
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
-
-      {/* Round 8 · the amount editor is the only region the keyboard handler
-       * is allowed to scroll. Its label, input and inline error stay together
-       * above the accessory bar; the quantity modes, serving and other fields
-       * remain reachable by ordinary scrolling. */}
-      <div className="amount-grid" data-mike-amount-editor>
-        <InputField
-          label={mode === "grams" ? "Amount (g)" : "Number of servings"}
-          inputMode="decimal"
-          value={amount}
-          error={error}
-          onChange={(e) => onAmount(e.target.value)}
-          autoComplete="off"
-        />
-        <div className="field">
-          <label className="field-label" htmlFor="portion-serving">
-            Serving
-          </label>
-          <select
-            id="portion-serving"
-            className="field-input field-select"
-            aria-label={`Serving: ${selectedServingLabel || "Custom amount"}`}
-            value={selectedServingLabel}
-            onChange={(e) => onServing(e.target.value)}
-          >
-            {!selectedServingLabel ? <option value="" disabled>Custom amount</option> : null}
-            {servings.map(({ label }) => (
-              <option key={label} value={label}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {draft ? null : (
-        <div className="field">
-          <label className="field-label" htmlFor="portion-meal">
-            Meal
-          </label>
-          <select
-            id="portion-meal"
-            className="field-input field-select"
-            aria-label={`Meal: ${labelMeal(meal)}`}
-            value={meal}
-            onChange={(e) => {
-              const nextMeal = e.target.value as MealSlot;
-              setMeal(nextMeal);
-              checkpointPortion({ amount, mode, servingLabel, grams, meal: nextMeal });
-            }}
-          >
-            {MEAL_OPTIONS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
 
       {isNewPortion ? (
         <div className="portion-save-block">
@@ -486,53 +529,135 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         </div>
       ) : null}
 
-      <div className="card portion-nutrition">
-        <div className="portion-row">
-          <p className="portion-label">FOR YOUR PORTION</p>
-          <p className="portion-value">
-            {error
-              ? "—"
-              : mode === "servings" && Number(amount) !== 1
-                // "1 × 40 g = 40 g" says the same thing three times. Keep the
-                // full arithmetic only when the multiplier adds information.
-                ? `${amount} × ${selectedServing?.grams ?? 0} g = ${portionGrams}`
-                : portionGrams}
-          </p>
-        </div>
-        {PORTION_SUMMARY.map(nutrientRow)}
-      </div>
+      {/* Collapsible Energy Summary donut ring (Cronometer Screenshot 2 style) */}
+      <section className="portion-accordion" aria-label="Energy Summary">
+        <button
+          type="button"
+          className="portion-accordion-head"
+          aria-expanded={energyOpen}
+          onClick={() => setEnergyOpen((v) => !v)}
+        >
+          <span>Energy Summary</span>
+          <span className={`mike-chevron${energyOpen ? "" : " is-collapsed"}`} aria-hidden="true">⌃</span>
+        </button>
+        {energyOpen ? (
+          <div className="portion-accordion-body">
+            <p className="portion-basis-caption">
+              Nutritional information per{" "}
+              {error
+                ? "—"
+                : mode === "servings" && Number(amount) !== 1
+                  ? `${amount} × ${selectedServing?.grams ?? 0} g = ${portionGrams}`
+                  : portionGrams}
+            </p>
+            <PortionEnergyRing
+              energy={scaled.energy}
+              protein={scaled.protein}
+              carbs={scaled.carbohydrates}
+              fat={scaled.totalFat}
+            />
+          </div>
+        ) : null}
+      </section>
 
-      {/* The one commit control lives in the phone footer (or inline outside
-          the phone shell), never as a fixed overlay over scrolled content. */}
+      {/* Running Daily Total with this food (always shows full day total logged!) */}
+      {!draft && projectedDailyPreview ? (
+        <section className="portion-daily-total" aria-label="Daily total with this food" data-testid="portion-daily-total">
+          <div className="portion-daily-total-head">
+            <h2>Daily total with this food</h2>
+            {!error && scaled.energy != null ? (
+              <span className="portion-daily-delta">
+                {existing ? formatShort(date) : `+${Math.round(scaled.energy)} kcal`}
+              </span>
+            ) : null}
+          </div>
+          <div className="mike-target-bars">
+            {projectedDailyPreview.targetBars.map((bar) => (
+              <div key={bar.id} className="mike-target-bar-row">
+                <div className="mike-target-bar-head">
+                  <span className="mike-target-bar-name">
+                    <strong>{bar.label}</strong>
+                    <span className="mike-target-bar-amount"> — {bar.text}</span>
+                  </span>
+                  <span className={`mike-target-bar-pct${bar.overTarget ? " is-over" : ""}`}>
+                    {bar.percent == null ? "—" : `${bar.percent}%`}
+                  </span>
+                </div>
+                <span className="mike-target-bar-track" role="presentation">
+                  <span
+                    className={`mike-target-bar-fill is-${bar.slug}`}
+                    style={{ width: `${bar.fillPercent}%` }}
+                  />
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Collapsible Macronutrients breakdown */}
+      <section className="portion-accordion portion-nutrition" aria-label="Macronutrient targets">
+        <button
+          type="button"
+          className="portion-accordion-head"
+          aria-expanded={macrosOpen}
+          onClick={() => setMacrosOpen((v) => !v)}
+        >
+          <span>Macronutrients</span>
+          <span className={`mike-chevron${macrosOpen ? "" : " is-collapsed"}`} aria-hidden="true">⌃</span>
+        </button>
+        {macrosOpen ? (
+          <div className="portion-accordion-body">
+            <div className="portion-row">
+              <p className="portion-label">FOR YOUR PORTION</p>
+              <p className="portion-value">
+                {error
+                  ? "—"
+                  : mode === "servings" && Number(amount) !== 1
+                    ? `${amount} × ${selectedServing?.grams ?? 0} g = ${portionGrams}`
+                    : portionGrams}
+              </p>
+            </div>
+            {PORTION_SUMMARY.map(nutrientRow)}
+          </div>
+        ) : null}
+      </section>
+
       {footerTarget ? createPortal(commitLane, footerTarget) : commitLane}
 
-      <section className="card portion-nutrition" aria-label="Vitamins and minerals for this portion">
-        <h2 className="portion-label">Vitamins and minerals</h2>
-        {PORTION_MICROS.map(nutrientRow)}
-        {(() => {
-          const shown = new Set<NutrientId>([...PORTION_SUMMARY, ...PORTION_MICROS]);
-          const extraReported = NUTRIENTS
-            .filter((n) => !shown.has(n.id) && food.per100g[n.id] != null)
-            .map((n) => n.id);
-          if (extraReported.length === 0) return null;
-          return (
-            <>
-              {showAllMicros ? extraReported.map(nutrientRow) : null}
-              <button
-                type="button"
-                className="text-link portion-micros-toggle"
-                aria-expanded={showAllMicros}
-                data-testid="portion-micros-toggle"
-                onClick={() => setShowAllMicros((v) => !v)}
-              >
-                {showAllMicros
-                  ? "Show fewer micronutrients"
-                  : `Show all reported micronutrients (${extraReported.length} more)`}
-              </button>
-            </>
-          );
-        })()}
-        <p className="card-body muted-note">Amounts are rounded for display. Values that are not reported stay unknown.</p>
+      {/* Collapsible Vitamins & Minerals breakdown */}
+      <section className="portion-accordion portion-nutrition" aria-label="Vitamins and minerals for this portion">
+        <button
+          type="button"
+          className="portion-accordion-head"
+          aria-expanded={microsOpen}
+          onClick={() => setMicrosOpen((v) => !v)}
+        >
+          <span>Vitamins &amp; minerals</span>
+          <span className={`mike-chevron${microsOpen ? "" : " is-collapsed"}`} aria-hidden="true">⌃</span>
+        </button>
+        {microsOpen ? (
+          <div className="portion-accordion-body">
+            {PORTION_MICROS.map(nutrientRow)}
+            {extraReported.length > 0 ? (
+              <>
+                {showAllMicros ? extraReported.map(nutrientRow) : null}
+                <button
+                  type="button"
+                  className="text-link portion-micros-toggle"
+                  aria-expanded={showAllMicros}
+                  data-testid="portion-micros-toggle"
+                  onClick={() => setShowAllMicros((v) => !v)}
+                >
+                  {showAllMicros
+                    ? "Show fewer micronutrients"
+                    : `Show all reported micronutrients (${extraReported.length} more)`}
+                </button>
+              </>
+            ) : null}
+            <p className="card-body muted-note">Amounts are rounded for display. Values that are not reported stay unknown.</p>
+          </div>
+        ) : null}
       </section>
 
       {existing && !draft ? (
@@ -574,11 +699,9 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         testId="foodlog-portion-exit"
         onKeepEditing={() => {
           setExitOpen(false);
-          requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".amount-grid input")?.focus());
+          requestAnimationFrame(() => document.querySelector<HTMLInputElement>("[data-mike-amount-editor] input")?.focus());
         }}
         onSaveForLater={() => {
-          // Close on THIS write's result, not a stale error flag from the
-          // previous render. A failed write keeps the editor and the dialog.
           const outcome = checkpointPortion({ amount, mode, servingLabel, grams, meal });
           if (!outcome.ok) return;
           recovery.endSession();

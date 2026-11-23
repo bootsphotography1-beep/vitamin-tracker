@@ -2308,3 +2308,375 @@ html[data-mike-large-text] .calai-capture-actions button {
   font-size: 18px;
   line-height: 1;
 }
+
+/* ---------- Cronometer-inspired Diary Target Bars & Swipeable Carousel ---------- */
+.mike-daily-card-targets-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mike-text);
+  font-family: inherit;
+  cursor: pointer;
+}
+.mike-daily-card-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mike-text);
+}
+.mike-daily-card-targets-btn .mike-daily-card-chevron {
+  color: var(--mike-focus);
+  font-size: 16px;
+  font-weight: 700;
+}
+.mike-daily-total-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--mike-text-2);
+}
+
+.mike-target-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mike-target-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mike-target-bar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.mike-target-bar-name {
+  min-width: 0;
+  color: var(--mike-text);
+}
+.mike-target-bar-name strong {
+  font-weight: 700;
+}
+.mike-target-bar-amount {
+  color: var(--mike-text-2);
+  font-weight: 500;
+}
+.mike-target-bar-pct {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.mike-target-bar-pct.is-over {
+  color: var(--mike-coral);
+}
+.mike-target-bar-track {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--mike-unavailable);
+  overflow: hidden;
+}
+.mike-target-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 260ms var(--mike-ease);
+}
+.mike-target-bar-fill.is-energy { background: var(--mike-coral); }
+.mike-target-bar-fill.is-protein { background: var(--mike-success); }
+.mike-target-bar-fill.is-carbohydrates { background: var(--mike-teal); }
+.mike-target-bar-fill.is-total-fat { background: var(--mike-amber); }
+
+.mike-daily-micros-slide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mike-carousel-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 2px;
+}
+.mike-carousel-arrow {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-text-2);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mike-carousel-arrow:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.mike-carousel-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mike-carousel-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mike-rule);
+  cursor: pointer;
+  transition: width 180ms var(--mike-ease), background-color 180ms ease;
+}
+.mike-carousel-dot.is-active {
+  width: 20px;
+  background: var(--mike-text);
+}
+
+/* ---------- Collapsible Diary Meal Sections with Subtotals ---------- */
+.mike-meal-subtotal {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.mike-meal-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-text-2);
+  cursor: pointer;
+}
+.mike-chevron {
+  display: inline-block;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  transition: transform 180ms var(--mike-ease);
+}
+.mike-chevron.is-collapsed {
+  transform: rotate(180deg);
+}
+.mike-meal-rows {
+  padding-top: 4px;
+}
+.mike-food-portion-sub {
+  font-size: 12.5px;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.mike-food-energy-main {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Cronometer-inspired Portion Form, Energy Ring & Running Daily Totals ---------- */
+.portion-form-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.portion-form-row {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--mike-rule);
+}
+.portion-form-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.portion-meta-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.portion-accordion {
+  border-top: 1px solid var(--mike-rule);
+  padding: 4px 0;
+}
+.portion-accordion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--mike-text);
+  font: 700 16px/1.2 var(--mike-display);
+  letter-spacing: -0.015em;
+  text-align: left;
+  cursor: pointer;
+}
+.portion-accordion-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 12px;
+}
+.portion-basis-caption {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.portion-energy-summary {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 6px 0;
+}
+.portion-ring-wrap {
+  position: relative;
+  flex: none;
+  width: 104px;
+  height: 104px;
+}
+.portion-ring-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.portion-ring-track {
+  stroke: var(--mike-unavailable);
+}
+.portion-ring-seg.is-protein { stroke: var(--mike-success); }
+.portion-ring-seg.is-carbohydrates { stroke: var(--mike-teal); }
+.portion-ring-seg.is-total-fat { stroke: var(--mike-amber); }
+.portion-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.portion-ring-center strong {
+  font: 700 22px/1.05 var(--mike-display);
+  letter-spacing: -0.03em;
+  color: var(--mike-text);
+}
+.portion-ring-center span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+}
+.portion-ring-legend {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.portion-ring-legend-row {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.portion-ring-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.portion-ring-dot.is-protein { background: var(--mike-success); }
+.portion-ring-dot.is-carbohydrates { background: var(--mike-teal); }
+.portion-ring-dot.is-total-fat { background: var(--mike-amber); }
+.portion-ring-macro {
+  font-weight: 600;
+  color: var(--mike-text);
+}
+.portion-ring-val {
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--mike-text);
+}
+
+.portion-daily-total {
+  border-top: 1px solid var(--mike-rule);
+  padding: 12px 0 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.portion-daily-total-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.portion-daily-total-head h2 {
+  margin: 0;
+  font: 700 16px/1.2 var(--mike-display);
+  letter-spacing: -0.015em;
+  color: var(--mike-text);
+}
+.portion-daily-delta {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mike-coral);
+  font-variant-numeric: tabular-nums;
+}
+
+.search-dest-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.search-day-total {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mike-focus);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-mike-large-text] .portion-energy-summary {
+  flex-direction: column;
+  align-items: flex-start;
+}
+html[data-mike-large-text] .mike-target-bar-head {
+  flex-wrap: wrap;
+}
+.mike-inline-recovery {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--mike-rule);
+  border-bottom: 1px solid var(--mike-rule);
+  border-radius: 0;
+  padding: 12px 0;
+  box-shadow: none;
+}
