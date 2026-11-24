@@ -12,6 +12,9 @@ import {
   isConfiguredSupabaseEnv,
   readStoredSession,
   readSupabaseConfig,
+  signInWithEmail,
+  signOut,
+  signUpWithEmail,
 } from "../src/lib/supabaseAuth";
 import { AuthProvider, useAuth } from "../src/state/AuthContext";
 import {
@@ -23,8 +26,9 @@ import {
 } from "../src/state/AppStateContext";
 import { NO_SELECTION } from "../src/lib/quickLog";
 
-/* Round 11 — guest mode is the default, custom foods are the sign-up gate,
- * and stepping Quick Log back to Today must restore a usable CTA (R3-F01). */
+/* Round 35 — required account sign-up (no guest bypass), persisted local
+ * salted accounts when cloud Supabase is not configured, and Quick Log
+ * stepping safety (R3-F01). */
 
 function renderInto(node: ReactNode): { host: HTMLElement; root: Root; unmount: () => void } {
   const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -116,50 +120,56 @@ describe("Supabase public configuration", () => {
     expect(url).toBe("http://127.0.0.1:54321");
     expect(key).toBe("your-anon-publishable-key");
     expect(isConfiguredSupabaseEnv(url, key)).toBe(false);
-    // A service-role key is never accepted as a browser key.
     expect(isConfiguredSupabaseEnv("https://abc.supabase.co", "service_role_secret")).toBe(false);
-    // A real-looking public pair is accepted.
     expect(isConfiguredSupabaseEnv("https://abc.supabase.co", "sb_publishable_realkey123")).toBe(true);
     expect(isConfiguredSupabaseEnv("ftp://abc.supabase.co", "sb_publishable_realkey123")).toBe(false);
   });
 
-  it("this build is honestly unconfigured", () => {
+  it("this build is honestly unconfigured for cloud OAuth", () => {
     expect(readSupabaseConfig().configured).toBe(false);
   });
 });
 
-describe("guest mode", () => {
-  it("defaults to guest with no user, no error and no busy state", () => {
-    render(withProviders(createElement(AuthProbe)));
-    expect(JSON.parse(text(mounted!.host, '[data-testid="auth-probe"]'))).toEqual({
-      status: "guest",
-      user: null,
-      configured: false,
-      busy: false,
-      error: null,
-    });
-  });
-
-  it("discards malformed or expired stored sessions instead of pretending to be signed in", () => {
+describe("on-device account sign-up and sign-in", () => {
+  it("starts signed out, discards corrupt sessions, and persists real salted local accounts", async () => {
     window.localStorage.setItem(AUTH_SESSION_KEY, "{not-json");
     expect(readStoredSession()).toBeNull();
-    render(withProviders(createElement(AuthProbe)));
-    expect(JSON.parse(text(mounted!.host, '[data-testid="auth-probe"]')).status).toBe("guest");
+
+    const created = await signUpWithEmail("Maya@Example.com", "strongpass123");
+    expect(created.ok).toBe(true);
+    expect(created.session?.user.email).toBe("maya@example.com");
+    expect(readStoredSession()?.user.email).toBe("maya@example.com");
+
+    // Plaintext password is never persisted.
+    const rawAccounts = window.localStorage.getItem("mike:local-accounts:v1") ?? "";
+    expect(rawAccounts).not.toContain("strongpass123");
+
+    // Duplicate sign-up is rejected cleanly.
+    const dup = await signUpWithEmail("maya@example.com", "anotherpass123");
+    expect(dup.ok).toBe(false);
+    expect(dup.message).toMatch(/already exists/i);
+
+    await signOut();
+    expect(readStoredSession()).toBeNull();
+
+    // Wrong password rejected; matching password restores session.
+    const bad = await signInWithEmail("maya@example.com", "wrongpassword");
+    expect(bad.ok).toBe(false);
+    const good = await signInWithEmail("maya@example.com", "strongpass123");
+    expect(good.ok).toBe(true);
+    expect(good.session?.user.email).toBe("maya@example.com");
   });
 });
 
-describe("Custom Food sign-up gate", () => {
-  it("renders the gate for guests with both honest paths forward", () => {
+describe("Custom Food account gate", () => {
+  it("prompts signed-out users to sign up or sign in without a guest bypass", () => {
     render(withProviders(createElement("div", null, createElement(CustomFoodScreen), createElement(StateProbe))));
     const gate = mounted!.host.querySelector('[data-testid="custom-food-auth-gate"]');
     expect(gate).not.toBeNull();
     const gateText = gate!.textContent ?? "";
     expect(gateText).toContain("Sign up to create custom foods");
-    expect(gateText).toContain("Guest mode lets you log from the full USDA and packaged food catalogue without an account.");
     expect(gateText).toContain("Sign up or sign in");
-    expect(gateText).toContain("Continue as guest");
-    expect(gateText).toContain("Cloud accounts aren’t available yet.");
-    // The label-entry form is not shown before sign-up.
+    expect(gateText).not.toContain("Continue as guest");
     expect(mounted!.host.querySelector("#custom-energy")).toBeNull();
 
     click(mounted!.host, '[data-testid="custom-food-go-signup"]');
@@ -167,17 +177,10 @@ describe("Custom Food sign-up gate", () => {
     expect(captured!.customOpen).toBe(false);
   });
 
-  it("lets a guest close the gate and stay a guest", () => {
-    render(withProviders(createElement("div", null, createElement(CustomFoodScreen), createElement(StateProbe))));
-    click(mounted!.host, '[data-testid="custom-food-continue-guest"]');
-    expect(captured!.customOpen).toBe(false);
-    expect(captured!.view).toBe("diary");
-  });
-
   it("renders the full label-entry form when authenticated", () => {
     window.localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
-      accessToken: "test-access-token",
-      refreshToken: "test-refresh-token",
+      accessToken: "local-user-1",
+      refreshToken: "local-refresh-user-1",
       expiresAt: Date.now() + 3_600_000,
       user: { id: "user-1", email: "mike@example.test" },
     }));
@@ -192,21 +195,15 @@ describe("Custom Food sign-up gate", () => {
   });
 });
 
-describe("Sign-in screen", () => {
-  it("offers Continue as guest and honest unconfigured messaging", () => {
+describe("Sign-in screen (required account, zero dead OAuth)", () => {
+  it("removes Continue as guest, enables email sign-up, and omits unconfigured OAuth buttons", () => {
     render(withProviders(createElement("div", null, createElement(SigninScreen), createElement(StateProbe))));
-    const guest = mounted!.host.querySelector('[data-testid="signin-continue-guest"]');
-    expect(guest).not.toBeNull();
-    expect(guest!.textContent).toContain("Continue as guest");
+    expect(mounted!.host.querySelector('[data-testid="signin-continue-guest"]')).toBeNull();
     const body = mounted!.host.textContent ?? "";
-    expect(body).toContain("You don’t need an account to track meals, scan barcodes, or view nutrients.");
-    expect(body).toContain("Cloud sign-in isn’t available yet. You can continue as a guest right now.");
-    expect(buttonByText(mounted!.host, "Create account").disabled).toBe(true);
-    expect(buttonByText(mounted!.host, "Continue with Apple").disabled).toBe(true);
-    expect(buttonByText(mounted!.host, "Continue with Google").disabled).toBe(true);
-
-    click(mounted!.host, '[data-testid="signin-continue-guest"]');
-    expect(captured!.view).toBe("diary");
+    expect(body).not.toMatch(/continue as guest/i);
+    expect(body).not.toMatch(/Continue with Apple/i);
+    expect(body).not.toMatch(/Continue with Google/i);
+    expect(buttonByText(mounted!.host, "Create account").disabled).toBe(false);
   });
 });
 

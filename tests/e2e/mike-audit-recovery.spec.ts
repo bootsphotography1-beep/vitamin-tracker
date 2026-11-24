@@ -288,7 +288,9 @@ test("R7: a confirmed Diary removal offers Undo that restores receipt and rows",
 test("R7: the saved result's Undo also offers a scoped restore", async ({ page }) => {
   await clearStorage(page);
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
-  await page.getByTestId("fm-log-a-meal").click();
+  await page.getByTestId("fm-get-started").click();
+  await page.getByTestId("ns-skip-for-now").click();
+  await page.getByTestId("ns-exclusions-none").click();
   await page.getByTestId("fm-meal-lunch").click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByTestId("fm-add-another-food").click();
@@ -311,6 +313,59 @@ test("R7: the saved result's Undo also offers a scoped restore", async ({ page }
   expect(saved.diary).toHaveLength(1);
   expect(saved.firstMeal.receipt.undone).toBe(false);
   expect(saved.diary[0].grams).toBe(60);
+});
+
+test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, removes sample diary, and walks through Essential Nutrients", async ({ page }) => {
+  await clearStorage(page);
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await expect(page.getByTestId("fm-do-this-later")).toHaveCount(0);
+
+  await page.getByTestId("fm-get-started").click();
+  await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
+  await page.getByTestId("ns-skip-for-now").click();
+
+  await expect(page.getByRole("heading", { name: "Foods to leave out", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Dairy", exact: true }).click();
+  await page.getByTestId("ns-exclusions-continue").click();
+
+  await expect(page.getByRole("heading", { name: /Let’s log your first meal/i })).toBeVisible();
+  await page.getByTestId("fm-meal-lunch").click();
+  await page.getByTestId("fm-log-a-meal-confirm").click();
+  await page.getByTestId("fm-add-another-food").click();
+  await page.getByLabel("Search foods").fill("banana");
+  await page.getByText("Banana", { exact: true }).first().click();
+  await page.getByLabel("Amount (g)").fill("118");
+  await page.getByRole("button", { name: "Add to lunch" }).click();
+  await page.getByTestId("fm-review-meal").click();
+  await page.getByTestId("fm-save-meal").click();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+
+  await page.getByTestId("fm-create-account").click();
+  await expect(page.getByTestId("signin-continue-guest")).toHaveCount(0);
+  await page.getByLabel("Email address").fill("alex@example.com");
+  await page.getByLabel("Password").fill("mikeapp123");
+  await page.getByRole("button", { name: "Create account" }).click();
+
+  // Diary opens with the onboarding food ALREADY logged and exclusions preserved
+  await expect(page.getByRole("heading", { name: "Diary" })).toBeVisible();
+  await expect(page.getByTestId("diary-count")).toContainText("1 food logged");
+  const saved = await stored(page);
+  expect(saved.diary).toHaveLength(1);
+  expect(saved.diary[0].name).toBe("Banana");
+  expect(saved.preferences.exclusions).toContain("dairy");
+
+  // Nutrients tab auto-launches the 6-step Essential Nutrients tutorial
+  await page.getByRole("button", { name: "Nutrients", exact: true }).click();
+  await expect(page.getByTestId("nutrients-tutorial")).toBeVisible();
+  await expect(page.getByTestId("nutrients-tutorial")).toContainText("1 of 6");
+  await page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }).click();
+  await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
+
+  // You tab has zero Load sample diary, shows signed-in email, and hides redundant Sign in row
+  await page.getByRole("button", { name: "You", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Load sample diary/i })).toHaveCount(0);
+  await expect(page.getByText("alex@example.com")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Sign in,/ })).toHaveCount(0);
 });
 
 /* Corrections: raw invalid input, independent sessions, truthful writes. */

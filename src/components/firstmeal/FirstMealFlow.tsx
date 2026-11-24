@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppState, type View } from "../../state/AppStateContext";
+import { useAuth } from "../../state/AuthContext";
 import { useFirstMeal } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
 import { FirstMealWelcome } from "./FirstMealWelcome";
@@ -8,6 +9,8 @@ import { FirstMealAddFood } from "./FirstMealAddFood";
 import { FirstMealReview } from "./FirstMealReview";
 import { FirstMealResult } from "./FirstMealResult";
 import { FirstMealChangeMeal, FirstMealDiscard, FirstMealStale } from "./FirstMealConfirm";
+import { mealTitle } from "./firstMealFormat";
+import { SigninScreen } from "../SigninScreen";
 import { NutritionSetup } from "../nutrition-setup/NutritionSetup";
 import { LaunchIntro } from "../motion/LaunchIntro";
 import { markLaunchIntroSeen, shouldPlayLaunchIntro } from "../motion/launchIntroModel";
@@ -35,6 +38,7 @@ const STEP_DESCRIPTION: Record<string, string> = {
   "add-food": "Add your foods",
   review: "Review your meal",
   result: "Meal saved",
+  account: "Create your account",
 };
 
 /** The first-run walkthrough (design: the first-meal flow).
@@ -52,10 +56,12 @@ const STEP_DESCRIPTION: Record<string, string> = {
 export function FirstMealFlow() {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
+  const auth = useAuth();
   const reduced = useReducedMotion();
-  const [screen, setScreen] = useState<"none" | "discard" | "change-meal" | "stale" | "nutrition">(
+  const [screen, setScreen] = useState<"none" | "discard" | "change-meal" | "stale" | "nutrition" | "account">(
     () => api.view.kind === "draft-resume" && api.view.stale ? "stale" : "none",
   );
+  const [accountMode, setAccountMode] = useState<"signup" | "signin">("signup");
   const dialog = useRef<HTMLDivElement>(null);
   const personalizeButton = useRef<HTMLButtonElement>(null);
   const [welcomeSettled, setWelcomeSettled] = useState(false);
@@ -76,7 +82,9 @@ export function FirstMealFlow() {
   const exitLabel = deferLabel(!!api.draft);
   const stepDescription = screen === "nutrition"
     ? "Nutrition setup"
-    : `${STEP_DESCRIPTION[step] ?? step}${screen !== "none" ? ` — ${screen} confirmation` : ""}`;
+    : screen === "account"
+      ? "Create your account"
+      : `${STEP_DESCRIPTION[step] ?? step}${screen !== "none" ? ` — ${screen} confirmation` : ""}`;
   const stepKey = screen === "none" ? step : `dialog-${screen}`;
   const rank = STEP_ORDER[step] + (screen === "none" ? 0 : 0.5);
   const previous = useRef({ key: stepKey, rank, direction: "forward" });
@@ -140,8 +148,16 @@ export function FirstMealFlow() {
 
   const discardExit = () => {
     const outcome = api.discard();
-    if (!outcome.ok) setExitError(outcome.error);
-    else setExitError(null);
+    if (!outcome.ok) {
+      setExitError(outcome.error);
+      return;
+    }
+    setExitError(null);
+    if (!fromYou && auth.status !== "authenticated") {
+      // Required sign-up: discarding an onboarding draft returns to the
+      // onboarding account step instead of bypassing into guest mode.
+      openAccount("signup");
+    }
   };
 
   /** Leaving the result ALWAYS lands at the top of the diary (with the saved
@@ -174,6 +190,45 @@ export function FirstMealFlow() {
     }
     return null;
   };
+
+  /** First-run users finish by creating an account. A mid-meal exit keeps
+   *  their draft safe instead of silently dropping them into Diary. */
+  const openAccount = (mode: "signup" | "signin") => {
+    setAccountMode(mode);
+    setExitError(null);
+    transitionOnboarding("forward", () => setScreen("account"));
+  };
+
+  const mealExit = () => {
+    if (!fromYou && auth.status !== "authenticated") {
+      openAccount("signup");
+      return;
+    }
+    deferExit();
+  };
+
+  /** The meal is already durable in `bloom:v1`. Account creation only closes
+   *  the walkthrough and lands on the saved date — nothing is cleared. */
+  const finishAccount = () => {
+    const result = api.result();
+    if (result) {
+      const message = leaveResult("diary");
+      if (message) setExitError(message);
+      return;
+    }
+    const outcome = api.defer();
+    if (!outcome.ok) {
+      setExitError(outcome.error ?? "Couldn’t finish setup. Try again.");
+      return;
+    }
+    setExitError(null);
+    dispatch({ type: "navigate", view: "diary" });
+  };
+
+  const saved = api.result();
+  const accountSummary = saved
+    ? `Your ${mealTitle(saved.meal)} (${saved.savedCount} food${saved.savedCount === 1 ? "" : "s"}) is already logged and waiting in your diary.`
+    : undefined;
 
   return (
     <div
@@ -224,13 +279,35 @@ export function FirstMealFlow() {
         ) : screen === "stale" ? (
           <FirstMealStale api={api} onBack={() => setScreen("none")} />
         ) : screen === "nutrition" ? (
-          <NutritionSetup onFinish={(saved) => transitionOnboarding("back", () => {
-            setProfileSaved(saved);
-            setScreen("none");
-          })} />
+          <NutritionSetup
+            onBack={() => transitionOnboarding("back", () => setScreen("none"))}
+            onFinish={(didSaveProfile) => transitionOnboarding("forward", () => {
+              setProfileSaved(didSaveProfile);
+              setScreen("none");
+              // First run: setup flows straight into the gentle meal lead-in.
+              if (!fromYou) {
+                const outcome = api.chooseMealScreen();
+                if (!outcome.ok) setExitError(outcome.error ?? null);
+              }
+            })}
+          />
+        ) : screen === "account" ? (
+          <SigninScreen
+            initialMode={accountMode}
+            heading={accountMode === "signup" ? "Create your account" : "Sign in"}
+            subtitle={accountMode === "signup" ? "Create an account to finish setup." : "Sign in to finish setup."}
+            summaryNote={accountSummary}
+            onBack={() => transitionOnboarding("back", () => setScreen("none"))}
+            onSuccess={finishAccount}
+          />
         ) : step === "welcome" ? (
           <FirstMealWelcome
             onExit={deferExit}
+            onGetStarted={() => {
+              setWelcomeSettled(true);
+              transitionOnboarding("forward", () => setScreen("nutrition"));
+            }}
+            onSignIn={() => openAccount("signin")}
             onStartMeal={() => transitionOnboarding("forward", () => { api.chooseMealScreen(); })}
             onPersonalize={() => {
               setWelcomeSettled(true);
@@ -245,7 +322,7 @@ export function FirstMealFlow() {
           <FirstMealChooseMeal
             onBack={() => transitionOnboarding("back", () => { api.begin(); })}
             onChoose={(meal) => transitionOnboarding("forward", () => { api.chooseMeal(meal); })}
-            onExit={deferExit}
+            onExit={mealExit}
           />
         ) : api.step === "result" ? (
           <FirstMealResult
@@ -253,11 +330,12 @@ export function FirstMealFlow() {
             onExit={() => leaveResult("diary")}
             onSeeNutrients={() => leaveResult("nutrients")}
             onJumpToMeal={() => leaveResult("diary", true)}
+            onCreateAccount={() => openAccount("signup")}
           />
         ) : api.step === "review" ? (
           <FirstMealReview
             api={api}
-            onExit={deferExit}
+            onExit={mealExit}
             onChangeMeal={() => setScreen("change-meal")}
             onStale={() => setScreen("stale")}
             onEdit={(rowId) => {
@@ -270,7 +348,7 @@ export function FirstMealFlow() {
         ) : (
           <FirstMealAddFood
             api={api}
-            onExit={deferExit}
+            onExit={mealExit}
             onChangeMeal={() => setScreen("change-meal")}
             onDiscard={() => setScreen("discard")}
             onReview={() => transitionOnboarding("forward", () => { api.setStep("review"); })}

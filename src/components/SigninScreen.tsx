@@ -25,18 +25,26 @@ function GoogleBrandMark() {
   );
 }
 
-/** Account access — with a first-class guest path. Cloud actions use real
- *  Supabase Auth only when the public config is present; an unconfigured
- *  build says so plainly and never fakes a sign-in or OAuth success. */
-export function SigninScreen({
-  initialMode = "signup",
-  onBack,
-  onContinueAsGuest,
-}: {
+export interface SigninScreenProps {
   initialMode?: Mode;
   onBack?: () => void;
+  /** Called on a real, successful sign-up/sign-in with a session. */
+  onSuccess?: () => void;
+  heading?: string;
+  subtitle?: string;
+  hideBack?: boolean;
+  /** Quiet context line, e.g. the meal already waiting in the diary. */
+  summaryNote?: string;
+  /** @deprecated Guest access is gone. Retained so older callers still compile. */
   onContinueAsGuest?: () => void;
-} = {}) {
+}
+
+/** Account access. Sign-up/sign-in always work: hosted GoTrue when the public
+ *  config is present, a real persisted on-device account otherwise. There is
+ *  no guest path and no dead OAuth button — social options only appear when
+ *  they can actually complete. */
+export function SigninScreen(props: SigninScreenProps = {}) {
+  const { initialMode = "signup", onBack, onSuccess, heading, subtitle, hideBack, summaryNote } = props;
   const { dispatch } = useAppState();
   const auth = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -50,8 +58,6 @@ export function SigninScreen({
   }, [initialMode]);
 
   const back = () => (onBack ? onBack() : dispatch({ type: "navigate", view: "preferences" }));
-  const continueAsGuest = () =>
-    onContinueAsGuest ? onContinueAsGuest() : dispatch({ type: "navigate", view: "diary" });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -69,7 +75,10 @@ export function SigninScreen({
       setConfirmation(outcome.message);
       return;
     }
-    if (outcome.session) dispatch({ type: "navigate", view: "diary" });
+    if (outcome.session) {
+      if (onSuccess) onSuccess();
+      else dispatch({ type: "navigate", view: "diary" });
+    }
   };
 
   const startOAuth = (provider: "apple" | "google") => {
@@ -82,28 +91,21 @@ export function SigninScreen({
   return (
     <>
       <div className="screen-head">
-        <h1 className="heading" tabIndex={-1}>{mode === "signup" ? "Sign up" : "Sign in"}</h1>
-        <button type="button" className="text-link" onClick={back}>
-          Back
-        </button>
+        <h1 className="heading" tabIndex={-1}>{heading ?? (mode === "signup" ? "Sign up" : "Sign in")}</h1>
+        {!hideBack ? (
+          <button type="button" className="text-link" onClick={back}>
+            Back
+          </button>
+        ) : null}
       </div>
-      <p className="screen-sub">Keep your diary with you — or keep using Mike as a guest.</p>
+      <p className="screen-sub">
+        {subtitle ?? (mode === "signup" ? "Create an account to keep your diary with you." : "Sign in to pick up where you left off.")}
+      </p>
+      {summaryNote ? (
+        <p className="mike-note" role="status">{summaryNote}</p>
+      ) : null}
 
-      <section className="card info-card" data-testid="signin-guest-card">
-        <p className="strong">No account needed</p>
-        <p className="card-body">
-          You don’t need an account to track meals, scan barcodes, or view nutrients.{" "}
-          {mode === "signup"
-            ? "Sign up when you want to create custom foods or sync across devices."
-            : "Sign in when you want to sync across devices or manage custom foods."}
-        </p>
-        <Button data-testid="signin-continue-guest" onClick={continueAsGuest}>
-          Continue as guest
-        </Button>
-      </section>
-
-      <section className="card info-card">
-        <p className="strong">Cloud account</p>
+      <section className="card info-card" data-testid="signin-account-card">
         <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
           <button
             type="button"
@@ -125,20 +127,18 @@ export function SigninScreen({
           </button>
         </div>
 
-        {!auth.configured ? (
-          <p className="card-body" role="status">
-            Cloud sign-in isn’t available yet. You can continue as a guest right now.
-          </p>
-        ) : null}
+        <p className="card-body">
+          {auth.configured ? "Synced to your account." : "Saved on this device."}
+        </p>
 
         <form onSubmit={submit} noValidate>
           <InputField
             label="Email address"
             type="email"
             autoComplete="email"
-            placeholder={auth.configured ? "you@example.com" : "Email address"}
+            placeholder="you@example.com"
             value={email}
-            disabled={!auth.configured || auth.busy}
+            disabled={auth.busy}
             onChange={(event) => setEmail(event.target.value)}
           />
           <InputField
@@ -147,7 +147,7 @@ export function SigninScreen({
             autoComplete={mode === "signup" ? "new-password" : "current-password"}
             placeholder="At least 8 characters"
             value={password}
-            disabled={!auth.configured || auth.busy}
+            disabled={auth.busy}
             onChange={(event) => setPassword(event.target.value)}
           />
           {shownError ? (
@@ -156,27 +156,30 @@ export function SigninScreen({
           {confirmation ? (
             <p className="card-body" role="status">{confirmation}</p>
           ) : null}
-          <Button type="submit" disabled={!auth.configured || auth.busy}>
-            {auth.busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in with email"}
+          <Button type="submit" disabled={auth.busy}>
+            {auth.busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}
           </Button>
         </form>
       </section>
 
-      <section className="card info-card">
-        <p className="strong">Apple</p>
-        <Button variant="secondary" className="oauth-btn" disabled={!auth.configured || auth.busy} onClick={() => startOAuth("apple")}>
-          <AppleBrandMark />
-          Continue with Apple
-        </Button>
-      </section>
-
-      <section className="card info-card">
-        <p className="strong">Google</p>
-        <Button variant="secondary" className="oauth-btn" disabled={!auth.configured || auth.busy} onClick={() => startOAuth("google")}>
-          <GoogleBrandMark />
-          Continue with Google
-        </Button>
-      </section>
+      {auth.configured ? (
+        <>
+          <section className="card info-card">
+            <p className="strong">Apple</p>
+            <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("apple")}>
+              <AppleBrandMark />
+              Continue with Apple
+            </Button>
+          </section>
+          <section className="card info-card">
+            <p className="strong">Google</p>
+            <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("google")}>
+              <GoogleBrandMark />
+              Continue with Google
+            </Button>
+          </section>
+        </>
+      ) : null}
 
       <p className="card-body">
         For adults 18 and over. By continuing you agree to the Terms and Privacy Policy.

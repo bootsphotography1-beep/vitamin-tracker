@@ -1,52 +1,67 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { todayKey } from "../../lib/dates";
-import { NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
+import type { DietPattern, ExclusionTag } from "../../data/foodTypes";
+import { useAppState } from "../../state/AppStateContext";
 import { useNutritionProfile, type NutritionProfileDraft } from "../reference/useNutritionProfile";
+import { MikeWordmark } from "../motion/MikeWordmark";
+import { FieldIcon } from "../ui/FieldIcon";
 import { AppleHealthPanel } from "./AppleHealthPanel";
 import { NutritionProfileForm } from "./NutritionProfileForm";
 import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import "../../styles/mike-nutrition-setup.css";
 
-export type NutritionSetupStep = "profile" | "health";
+export type NutritionSetupStep = "profile" | "exclusions" | "health";
 
 export interface NutritionSetupProps {
-  /** The setup is done: return to the welcome screen. */
+  /** The setup is done: proceed to the next onboarding step (or back to welcome). */
   onFinish: (profileSaved: boolean) => void;
+  /** Back from the very first setup step (returns to Welcome without advancing). */
+  onBack?: () => void;
   /** Open straight on a step (the wearable step can be opened on its own). */
   initialStep?: NutritionSetupStep;
 }
 
+const DIET_OPTIONS: { id: DietPattern; label: string }[] = [
+  { id: "none", label: "No preference" },
+  { id: "vegetarian", label: "Vegetarian" },
+  { id: "vegan", label: "Vegan" },
+];
+
+const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
+  { id: "dairy", label: "Dairy" },
+  { id: "eggs", label: "Eggs" },
+  { id: "fish", label: "Fish" },
+  { id: "peanuts", label: "Peanuts" },
+  { id: "treeNuts", label: "Tree nuts" },
+  { id: "gluten", label: "Gluten" },
+];
+
 /**
- * The nutrition setup (design: Nutrition setup · activity and measures, and
- * Apple Health · optional).
+ * The onboarding setup: Make it yours → Foods to leave out → Apple Health
+ * (only when the device can offer it) → back to the walkthrough.
  *
- * The flow is: the profile → the optional wearable → back to the welcome
- * screen. Nothing is required:
- *
- *   - Continue saves the valid fields that were entered and opens the
- *     wearable step;
- *   - Skip returns directly to Welcome without saving profile changes;
- *   - Back is always available, and "Not now" is always available on the
- *     wearable step.
- *
- * The profile is stored through the shared, local profile hook
- * (`useNutritionProfile`), so the onboarding and the settings screen in You
- * read and write ONE profile.
+ * Every step writes immediately: the profile through `useNutritionProfile`,
+ * the eating pattern and exclusions through `setPreferences`, both into the
+ * same `bloom:v1` payload. Nothing here blocks logging food.
  */
-export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionSetupProps) {
+export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: NutritionSetupProps) {
+  const { state, dispatch } = useAppState();
   const { profile, update } = useNutritionProfile();
   const [step, setStep] = useState<NutritionSetupStep>(initialStep);
   const [error, setError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
   const backButton = useRef<HTMLButtonElement>(null);
   const profileHeading = useRef<HTMLHeadingElement>(null);
+  const exclusionsHeading = useRef<HTMLHeadingElement>(null);
   const finish = () => onFinish(profileSaved);
 
   useLayoutEffect(() => {
     const button = backButton.current;
     const overlay = button?.closest(".fm-overlay");
     if (overlay) overlay.scrollTop = 0;
-    (profileHeading.current ?? button)?.focus({ preventScroll: true });
+    const heading = step === "profile" ? profileHeading.current : step === "exclusions" ? exclusionsHeading.current : null;
+    (heading ?? button)?.focus({ preventScroll: true });
   }, [step]);
 
   const saveProfile = (draft: NutritionProfileDraft) => {
@@ -58,8 +73,34 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
     transitionOnboarding("forward", () => {
       setError(null);
       setProfileSaved(true);
-      setStep("health");
+      setStep("exclusions");
     }, "setup");
+  };
+
+  /** Keep first-run onboarding streamlined: save eating pattern & exclusions
+   *  directly into bloom:v1 and continue straight to logging the first meal.
+   *  Apple Health remains available anytime in You -> Apple Health. */
+  const advanceFromExclusions = (clearExclusions = false) => {
+    if (advancing) return;
+    setAdvancing(true);
+    dispatch({
+      type: "setPreferences",
+      preferences: clearExclusions
+        ? { ...state.preferences, exclusions: [] }
+        : { ...state.preferences },
+    });
+    setAdvancing(false);
+    transitionOnboarding("forward", () => finish(), "setup");
+  };
+
+  const chooseDiet = (diet: DietPattern) => {
+    dispatch({ type: "setPreferences", preferences: { ...state.preferences, diet } });
+  };
+
+  const toggleExclusion = (id: ExclusionTag) => {
+    const current = state.preferences.exclusions;
+    const exclusions = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+    dispatch({ type: "setPreferences", preferences: { ...state.preferences, exclusions } });
   };
 
   return (
@@ -72,41 +113,33 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
           data-testid="ns-back"
           onClick={() => {
             if (step === "profile") {
-              finish();
+              if (onBack) onBack();
+              else finish();
               return;
             }
             transitionOnboarding("back", () => {
               setError(null);
-              setStep("profile");
+              setStep(step === "health" ? "exclusions" : "profile");
             }, "setup");
           }}
         >
           Back
         </button>
-        <p className="ns-wordmark">mike</p>
-        <p className="ns-header-label">Nutrition setup</p>
+        <MikeWordmark className="ns-wordmark" size={26} />
+        <p className="ns-header-label">Setup</p>
       </div>
 
-      <div className="ns-step-content" data-direction={step === "health" ? "forward" : "back"} data-enter key={step}>
+      <div className="ns-step-content" data-direction={step === "profile" ? "back" : "forward"} data-enter key={step}>
         {step === "profile" ? (
           <>
             <h1 ref={profileHeading} className="ns-title" tabIndex={-1}>Make it yours</h1>
-            <p className="ns-body">
-              You can log food and see nutrient references without a profile. Add your details whenever
-              you want suggested calorie and macro targets.
-            </p>
+            <p className="ns-body">Personalize your daily targets.</p>
 
             <NutritionProfileForm
               profile={profile}
               onSubmit={saveProfile}
               submitLabel="Continue"
               error={error}
-              note={
-                <>
-                  <p className="ns-note">Optional · Your profile stays on this device.</p>
-                  <p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>
-                </>
-              }
               secondary={
                 <button
                   type="button"
@@ -114,13 +147,90 @@ export function NutritionSetup({ onFinish, initialStep = "profile" }: NutritionS
                   data-testid="ns-skip-for-now"
                   onClick={() => {
                     setError(null);
-                    finish();
+                    transitionOnboarding("forward", () => setStep("exclusions"), "setup");
                   }}
                 >
-                  Skip and return to welcome
+                  Skip for now
                 </button>
               }
             />
+          </>
+        ) : step === "exclusions" ? (
+          <>
+            <h1 ref={exclusionsHeading} className="ns-title" tabIndex={-1}>Foods to leave out</h1>
+            <p className="ns-body">Filter out anything you avoid.</p>
+
+            <section className="ns-pref-group" aria-labelledby="ns-diet-label">
+              <h2 id="ns-diet-label" className="ns-group-title">Eating pattern</h2>
+              <div role="radiogroup" aria-labelledby="ns-diet-label" className="ns-diet-row">
+                {DIET_OPTIONS.map((option) => {
+                  const selected = state.preferences.diet === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`ns-diet-option${selected ? " is-selected" : ""}`}
+                      onClick={() => chooseDiet(option.id)}
+                    >
+                      {selected ? (
+                        <span className="ns-choice-check" aria-hidden="true">
+                          <FieldIcon name="check" size={14} />
+                        </span>
+                      ) : null}
+                      <span>{option.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="ns-pref-group" aria-labelledby="ns-exclusions-label">
+              <h2 id="ns-exclusions-label" className="ns-group-title">Allergens &amp; exclusions</h2>
+              <div className="chip-row chip-row-wrap ns-exclusions" aria-labelledby="ns-exclusions-label">
+                {EXCLUSION_OPTIONS.map((option) => {
+                  const selected = state.preferences.exclusions.includes(option.id);
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className={`chip${selected ? " chip-selected" : ""}`}
+                      aria-pressed={selected}
+                      onClick={() => toggleExclusion(option.id)}
+                    >
+                      {selected ? (
+                        <span className="ns-choice-check" aria-hidden="true">
+                          <FieldIcon name="check" size={14} />
+                        </span>
+                      ) : null}
+                      <span>{option.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <div className="ns-actions">
+              <button
+                type="button"
+                className="mike-button mike-button-full"
+                data-testid="ns-exclusions-continue"
+                disabled={advancing}
+                onClick={() => void advanceFromExclusions()}
+              >
+                {advancing ? "Checking…" : "Continue"}
+              </button>
+              <button
+                type="button"
+                className="mike-button mike-button-full mike-button-quiet"
+                data-testid="ns-exclusions-none"
+                disabled={advancing}
+                onClick={() => void advanceFromExclusions(true)}
+              >
+                No exclusions
+              </button>
+            </div>
           </>
         ) : (
           <AppleHealthPanel date={todayKey()} onContinue={finish} />

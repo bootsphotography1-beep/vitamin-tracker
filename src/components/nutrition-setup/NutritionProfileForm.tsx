@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import {
   ACTIVITY_OPTIONS,
-  ACTIVITY_MULTIPLIERS,
   AGE_MAX,
   AGE_MIN,
   HEIGHT_MAX_CM,
@@ -42,13 +41,6 @@ type Units = "metric" | "us";
 const METRIC_PER_US_UNIT: Record<Measurement, number> = { heightCm: 2.54, weightKg: 0.45359237 };
 const HEIGHT_IN_RANGE = [HEIGHT_MIN_CM, HEIGHT_MAX_CM].map((cm) => cm / METRIC_PER_US_UNIT.heightCm);
 const WEIGHT_LB_RANGE = [WEIGHT_MIN_KG, WEIGHT_MAX_KG].map((kg) => kg / METRIC_PER_US_UNIT.weightKg);
-const ACTIVITY_GUIDE = {
-  sedentary: "Mostly seated, with little structured exercise",
-  light: "Regular walking or light exercise",
-  moderate: "More movement through the day or several exercise sessions a week",
-  "very-active": "Frequent vigorous exercise or a physically demanding day",
-} as const;
-
 /** The person's own words for one field, kept as text until it is valid. */
 interface Draft {
   age: string;
@@ -333,17 +325,11 @@ export function NutritionProfileForm({
           aria-controls={`${prefix}-estimate-method`}
           onClick={() => setShowMethod((visible) => !visible)}
         >
-          How suggestions are calculated
+          How targets work
         </button>
-        <div id={`${prefix}-estimate-method`} hidden={!showMethod}>
-          <p>Mike uses the Mifflin–St Jeor resting-energy equation and adjusts it for your activity level. The estimate is for weight maintenance.</p>
-          <ul>
-            {ACTIVITY_OPTIONS.map(({ id, label }) => (
-              <li key={id}>{label} ({ACTIVITY_MULTIPLIERS[id]}×) · {ACTIVITY_GUIDE[id]}</li>
-            ))}
-          </ul>
-          <p>The estimate allocates 20% of calories to protein, 50% to carbs, and 30% to fat. All five fields are needed to calculate targets. You can leave them blank and still log food.</p>
-        </div>
+        <p id={`${prefix}-estimate-method`} hidden={!showMethod}>
+          Mifflin–St Jeor × activity, for maintenance. Calories split 20% protein, 50% carbs, 30% fat.
+        </p>
       </div>
     </form>
   );

@@ -107,7 +107,10 @@
 .ns-units .chip { min-height: 44px; }
 .ns-estimate-method { color: var(--mike-text-2); font-size: 13px; line-height: 1.5; }
 .ns-estimate-method > button {
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
+  padding: 6px 0;
   text-align: start;
 }
 
@@ -166,6 +169,17 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.ns-actions .mike-button {
+  min-height: 48px;
+}
+
+.ns-actions .mike-button-quiet {
+  min-height: 46px;
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-surface);
+  color: var(--mike-text);
 }
 
 /* ---------- the Apple Health step ---------- */
@@ -252,4 +266,98 @@
    mid-word truncation in light or dark mode. */
 html[data-mike-large-text] .ns-grid {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- onboarding wordmark + Foods to leave out ---------- */
+
+.ns-wordmark {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  line-height: 1;
+}
+
+.ns-pref-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ns-group-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+
+/* Rounded rectangles, never stadium pills. Every choice meets 44 pt. */
+.ns-diet-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.ns-diet-option,
+.ns-exclusions .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--mike-rule);
+  border-radius: 10px;
+  background: var(--mike-surface);
+  color: var(--mike-text-2);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.ns-diet-option.is-selected,
+.ns-exclusions .chip.chip-selected {
+  background: var(--mike-coral-soft);
+  color: var(--mike-text);
+  border-color: var(--mike-coral);
+}
+
+.ns-choice-check {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mike-coral);
+  flex: none;
+}
+
+.ns-diet-option:focus-visible,
+.ns-exclusions .chip:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 1px;
+}
+
+/* The formula disclosure is one quiet line, collapsed by default. */
+.ns-estimate-method p {
+  margin: 4px 0 0;
+  max-width: 46ch;
+}
+
+html[data-mike-large-text] .ns-diet-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Compact smiling lead-in before the first-meal choices. */
+.fm-lead-stage {
+  height: 116px;
+  min-height: 116px;
+  border-radius: 18px;
+}
+
+.fm-lead-stage .mike-stage {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  --mike-mascot-w: min(58%, 132px);
 }

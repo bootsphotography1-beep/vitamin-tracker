@@ -75,8 +75,8 @@ export function CustomFoodScreen({
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });
   };
 
-  // Creating a custom food needs an account; logging from the full catalogue
-  // does not. Guests get a clear gate with two honest ways forward.
+  // Creating a custom food needs an account. There is one honest way forward:
+  // create one or sign in. On-device accounts work in unconfigured builds too.
   if (auth.status !== "authenticated") {
     return (
       <section className="card info-card" data-testid="custom-food-auth-gate">
@@ -87,58 +87,22 @@ export function CustomFoodScreen({
           </button>
         </div>
         <p className="card-body">
-          Guest mode lets you log from the full USDA and packaged food catalogue without an account. Create a free account to save your own custom nutrition labels.
+          Create an account to save your own custom nutrition labels.
         </p>
-        {!auth.configured ? (
-          <p className="card-body" role="status">Cloud accounts aren’t available yet.</p>
-        ) : null}
-        {!auth.configured ? (
-          <>
-            <Button
-              data-testid="custom-food-continue-guest"
-              onClick={() => dispatch({ type: "closeCustom" })}
-            >
-              Continue as guest
-            </Button>
-            <Button
-              variant="secondary"
-              data-testid="custom-food-go-signup"
-              onClick={() => {
-                if (onSignIn) {
-                  onSignIn();
-                  return;
-                }
-                dispatch({ type: "closeCustom" });
-                dispatch({ type: "navigate", view: "signin" });
-              }}
-            >
-              Sign up or sign in
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              data-testid="custom-food-go-signup"
-              onClick={() => {
-                if (onSignIn) {
-                  onSignIn();
-                  return;
-                }
-                dispatch({ type: "closeCustom" });
-                dispatch({ type: "navigate", view: "signin" });
-              }}
-            >
-              Sign up or sign in
-            </Button>
-            <Button
-              variant="secondary"
-              data-testid="custom-food-continue-guest"
-              onClick={() => dispatch({ type: "closeCustom" })}
-            >
-              Continue as guest
-            </Button>
-          </>
-        )}
+        <p className="card-body">{auth.configured ? "Synced to your account." : "Saved on this device."}</p>
+        <Button
+          data-testid="custom-food-go-signup"
+          onClick={() => {
+            if (onSignIn) {
+              onSignIn();
+              return;
+            }
+            dispatch({ type: "closeCustom" });
+            dispatch({ type: "navigate", view: "signin" });
+          }}
+        >
+          Sign up or sign in
+        </Button>
       </section>
     );
   }

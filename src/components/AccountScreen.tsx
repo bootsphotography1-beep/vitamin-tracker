@@ -2,8 +2,8 @@ import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
 
-/** Account & sync. Guest mode is a real state, not a broken sign-in: it can
- *  open the sign-up screen at any time, and a signed-in account can sign out. */
+/** Account & sync. An account is always available: hosted Supabase when
+ *  configured, a real on-device account otherwise. */
 export function AccountScreen() {
   const { dispatch } = useAppState();
   const auth = useAuth();
@@ -16,32 +16,26 @@ export function AccountScreen() {
   return (
     <>
       <div className="screen-head">
-        <p className="heading">Account & sync</p>
+        <p className="heading">Account &amp; sync</p>
         <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "preferences" })}>
           Back
         </button>
       </div>
-      <p className="screen-sub">Manage sign-in, data export and deletion.</p>
+      <p className="screen-sub">Manage your account on this device.</p>
 
       {auth.status === "authenticated" ? (
         <section className="card info-card" data-testid="account-signed-in">
           <p className="strong">Signed in</p>
           <p className="card-body">{auth.user?.email || "Your account"}</p>
+          <p className="card-body">{auth.configured ? "Synced to your account" : "Saved on this device"}</p>
           <Button variant="secondary" disabled={auth.busy} onClick={signOut}>
             {auth.busy ? "Signing out…" : "Sign out"}
           </Button>
         </section>
       ) : (
         <section className="card info-card" data-testid="account-guest">
-          <p className="strong">Guest</p>
-          <p className="card-body">
-            You’re tracking meals on this device without an account. You can log food, scan barcodes and view nutrients. Create an account when you want custom foods or sync.
-          </p>
-          {!auth.configured ? (
-            <p className="card-body" role="status">
-              Cloud sign-in isn’t available yet. You can continue as a guest right now.
-            </p>
-          ) : null}
+          <p className="strong">Sign up / Sign in</p>
+          <p className="card-body">Create an account or sign in to keep your diary with you.</p>
           <Button onClick={() => dispatch({ type: "navigate", view: "signin" })}>
             Sign up / Sign in
           </Button>
@@ -51,18 +45,6 @@ export function AccountScreen() {
       {auth.error ? (
         <p className="field-error" role="alert">{auth.error}</p>
       ) : null}
-
-      <section className="card info-card">
-        <p className="strong">Data export</p>
-        <p className="card-body">Data export isn’t available yet.</p>
-        <Button disabled variant="secondary">Export my data</Button>
-      </section>
-
-      <section className="card info-card">
-        <p className="strong">Delete account</p>
-        <p className="card-body">Account deletion is unavailable in this preview.</p>
-        <Button disabled variant="secondary">Delete account</Button>
-      </section>
     </>
   );
 }

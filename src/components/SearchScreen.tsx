@@ -413,6 +413,8 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         open={estimatorOpen}
         mealLabel={mealTitle(draft?.meal ?? destinationMeal)}
         foods={all}
+        diet={state.preferences.diet}
+        exclusions={state.preferences.exclusions}
         onClose={() => setEstimatorOpen(false)}
         onDirectLog={(food, estimatedGrams) => {
           setEstimatorOpen(false);

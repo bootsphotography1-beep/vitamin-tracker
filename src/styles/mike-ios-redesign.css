@@ -115,8 +115,12 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  background: var(--mike-canvas);
   border-bottom: 1px solid color-mix(in srgb, var(--mike-rule) calc(var(--mike-scroll-p, 0) * 100%), transparent);
   transition: border-color 140ms ease;
+}
+.ms-header.app-header[data-scrolled="true"] {
+  border-bottom-color: var(--mike-rule);
 }
 
 .mike-brand {
@@ -249,6 +253,8 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overflow-anchor: none;
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: contain;
 }
 .scroll-viewport[data-page-swipe] { touch-action: pan-y pinch-zoom; }
 .page-content { padding-top: 7px; }
@@ -262,6 +268,9 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   gap: 8px;
   padding: 8px 0 calc(8px + var(--safe-bottom));
   background: var(--mike-canvas);
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
 .phone-bottom .bottom-nav.ms-dock,
@@ -741,8 +750,21 @@ html[data-mike-large-text] .mike-food-measures { flex: none; white-space: nowrap
 
 /* First-run journey */
 .fm-overlay {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  padding-top: calc(var(--safe-top) + 8px);
   padding-bottom: calc(var(--safe-bottom) + 14px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: contain;
+  height: var(--vv-visible, 100%);
+}
+
+.mike-refresh-surface,
+.page-content,
+.tab-panel {
+  max-width: 100%;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
 }
 
 .fm-inner { max-width: 410px; gap: 14px; }
@@ -763,7 +785,7 @@ html[data-mike-large-text] .mike-food-measures { flex: none; white-space: nowrap
 
 .fm-inner.fm-welcome {
   gap: 13px;
-  min-height: calc(var(--vv-visible, 100dvh) - env(safe-area-inset-top, 0px) - var(--safe-bottom) - 22px);
+  min-height: calc(var(--vv-visible, 100dvh) - var(--safe-top) - var(--safe-bottom) - 22px);
 }
 
 .fm-welcome .fm-wordmark { align-self: flex-start; font-size: 36px; line-height: 43px; margin: 0 0 4px; }
@@ -970,17 +992,8 @@ html.kb-open .fm-search-view .mike-row-action { align-self: flex-start; }
   button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):active:not(:disabled) { scale: none; }
 }
 
-/* The snapshots keep the chrome and the scroll container in place. */
-html[data-mike-page] .scroll-viewport { view-transition-name: mike-page-content; }
-html[data-mike-page] { --page-travel: 28px; --page-exit: -16px; }
-html[data-mike-page='back'] { --page-travel: -28px; --page-exit: 16px; }
-html[data-mike-page]::view-transition-group(mike-page-content) { overflow: hidden; animation-duration: 270ms; }
-html[data-mike-page]::view-transition-old(root) { display: none; }
-html[data-mike-page]::view-transition-new(root) { animation: none; }
-html[data-mike-page]::view-transition-old(mike-page-content) { animation: mike-page-exit 220ms ease both; mix-blend-mode: normal; }
-html[data-mike-page]::view-transition-new(mike-page-content) { animation: mike-page-enter 270ms var(--mike-ease) both; mix-blend-mode: normal; }
-@keyframes mike-page-exit { to { opacity: 0; transform: translateX(var(--page-exit)); } }
-@keyframes mike-page-enter { from { opacity: 0; transform: translateX(var(--page-travel)); } to { opacity: 1; transform: none; } }
+/* Tab/page transitions are handled by the single page.current.animate() pass
+   in App.tsx — no view-transition snapshot layer. */
 
 /* ------------------------------------------------------------------ */
 /* Round 7 · ordinary food-log recovery + removal restore               */
@@ -1411,7 +1424,8 @@ html[data-mike-large-text] [data-testid="nutrition-profile-editor"] .mike-page-t
 .fm-micro-tag.is-teal { background: rgba(60, 200, 214, 0.22); color: #84e1eb; }
 
 .fm-bento-catalog,
-.fm-bento-guest {
+.fm-bento-guest,
+.fm-bento-nutrients {
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
@@ -1730,8 +1744,8 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 14px 18px 24px;
-  scroll-padding-bottom: 24px;
+  padding: 14px 18px 40px;
+  scroll-padding-bottom: 40px;
 }
 .estimator-sheet::backdrop {
   background: rgba(12, 14, 16, 0.56);
@@ -1821,7 +1835,7 @@ html[data-mike-large-text] .calai-capture-actions button {
   border: 1px solid var(--mike-rule);
   background: var(--mike-quiet);
   color: var(--mike-text);
-  font-size: 15px;
+  font-size: 16px;
 }
 .estimator-results {
   display: flex;
@@ -2232,8 +2246,11 @@ html[data-mike-large-text] .calai-capture-actions button {
 .calai-step-btn {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border: 1px solid var(--mike-rule);
   border-radius: 50%;
   background: var(--mike-surface);
@@ -2335,13 +2352,14 @@ html[data-mike-large-text] .calai-capture-actions button {
   padding-top: 4px;
 }
 .calai-actions {
-  position: static;
+  position: relative;
+  z-index: 4;
   flex: none;
   padding: 12px 18px 10px;
   margin-top: 0;
   gap: 2px;
   border-top: 1px solid var(--mike-rule);
-  background: var(--mike-canvas);
+  background: var(--mike-surface);
 }
 .calai-adjust-link {
   display: inline-flex;
@@ -2812,7 +2830,8 @@ html[data-mike-large-text] .mike-target-bar-head {
   font-size: 20px;
 }
 .fm-bento-catalog .fm-bento-row,
-.fm-bento-guest .fm-bento-row {
+.fm-bento-guest .fm-bento-row,
+.fm-bento-nutrients .fm-bento-row {
   padding: 9px 0;
   border-radius: 0;
   background: transparent;
@@ -2820,7 +2839,8 @@ html[data-mike-large-text] .mike-target-bar-head {
   border-bottom: 1px solid var(--mike-forest-track);
 }
 .fm-bento-catalog .fm-bento-row:last-child,
-.fm-bento-guest .fm-bento-row:last-child {
+.fm-bento-guest .fm-bento-row:last-child,
+.fm-bento-nutrients .fm-bento-row:last-child {
   border-bottom: 0;
 }
 .fm-welcome-skip {
@@ -3011,7 +3031,7 @@ html[data-mike-large-text] .portion-ring-center span {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 38px;
+  min-height: 44px;
   min-width: 72px;
   padding: 6px 14px;
   border: 1px solid transparent;
@@ -3126,7 +3146,14 @@ html[data-mike-large-text] .portion-ring-center span {
   border-radius: 12px;
 }
 .phone-shell[data-route="portion"] .page-content {
-  padding-bottom: 32px;
+  padding-bottom: 64px;
+}
+html[data-mike-large-text] .phone-shell[data-route="portion"] .page-content {
+  padding-bottom: 108px;
+}
+html[data-mike-large-text] .estimator-scroll {
+  padding-bottom: 76px;
+  scroll-padding-bottom: 76px;
 }
 
 /* 5. Sign in: crisp OAuth brand marks + legible disabled placeholders (override WebKit disabled opacity wash) */
@@ -3271,7 +3298,8 @@ html[data-mike-large-text] .fm-welcome .fm-title {
 
 /* Maya P2-6 — Welcome Slide 2 vertical centering */
 .fm-bento-catalog,
-.fm-bento-guest {
+.fm-bento-guest,
+.fm-bento-nutrients {
   height: 100%;
   justify-content: center;
   margin: auto;
@@ -3385,4 +3413,31 @@ html[data-mike-large-text] .calai-viewfinder {
 .calai-alt-chip {
   min-height: 44px;
   padding: 8px 14px;
+}
+
+/* Round 37 Polish — Portion macro-share basis caption, AXL Nutrient references heading, You-tab 44 pt chips */
+.portion-ring-basis {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--mike-text-2);
+}
+.pref-card .chip {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+html[data-mike-large-text] .tab-panel[data-testid="reference-settings"] .mike-page-title {
+  font-size: clamp(22px, 6.4vw, 28px);
+  line-height: 1.12;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+/* Round 38 — Prevent iOS WebKit <16px input focus auto-zoom (382pt -> 402pt viewport widening) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+textarea,
+select {
+  font-size: max(16px, 1em);
 }

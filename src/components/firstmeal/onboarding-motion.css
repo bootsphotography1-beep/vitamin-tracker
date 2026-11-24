@@ -21,16 +21,16 @@
 }
 
 .fm-journey [data-enter="true"][data-direction] {
-  --enter-x: 42px;
-  animation: mike-onboarding-step 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  --enter-x: 24px;
+  animation: mike-onboarding-step 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .fm-journey [data-enter="true"][data-direction="back"] {
-  --enter-x: -42px;
+  --enter-x: -24px;
 }
 
 @keyframes mike-onboarding-step {
-  from { opacity: 0.14; transform: translateX(var(--enter-x)) scale(0.975); }
+  from { opacity: 0; transform: translateX(var(--enter-x)); }
   to { opacity: 1; transform: none; }
 }
 
@@ -60,16 +60,22 @@
 }
 
 .fm-welcome-copy {
-  animation: mike-bento-copy-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mike-bento-copy-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fm-welcome-copy[data-slide-dir="prev"] {
+  --welcome-x: -12px;
+}
+.fm-welcome-copy:not([data-slide-dir="prev"]) {
+  --welcome-x: 12px;
 }
 
 @keyframes mike-bento-slide-in {
-  from { opacity: 0; transform: translateX(18px) scale(0.97); }
+  from { opacity: 0.78; transform: translateX(14px); }
   to { opacity: 1; transform: none; }
 }
 
 @keyframes mike-bento-copy-in {
-  from { opacity: 0.15; transform: translateY(8px); }
+  from { opacity: 0.78; transform: translateX(var(--welcome-x, 12px)); }
   to { opacity: 1; transform: none; }
 }
 
@@ -106,41 +112,29 @@
   transition: width 280ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease;
 }
 
-html[data-mike-journey="journey"] .fm-step-host,
-html[data-mike-journey="setup"] .ns-step-content,
-html[data-mike-journey="food"] .fm-food-view {
-  view-transition-name: mike-onboarding;
+/* Directional Welcome slide frames — high floor opacity prevents blank frames during swipe */
+.fm-welcome-slide-frame {
+  animation: mike-welcome-slide 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fm-welcome-slide-frame[data-slide-dir="prev"] {
+  --welcome-x: -14px;
+}
+.fm-welcome-slide-frame:not([data-slide-dir="prev"]) {
+  --welcome-x: 14px;
+}
+@keyframes mike-welcome-slide {
+  from { opacity: 0.78; transform: translateX(var(--welcome-x)); }
+  to { opacity: 1; transform: none; }
 }
 
-html[data-mike-journey] :is(.fm-step-host, .ns-step-content, .fm-food-view, .fm-welcome *) {
-  animation: none !important;
+.fm-welcome-swipe-zone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  touch-action: pan-y;
 }
-
-html[data-mike-journey] {
-  --enter-x: 42px;
-  --exit-x: -22px;
-}
-
-html[data-mike-direction="back"] {
-  --enter-x: -42px;
-  --exit-x: 22px;
-}
-
-html[data-mike-journey]::view-transition-new(mike-onboarding) {
-  animation: mike-onboarding-step 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  mix-blend-mode: normal;
-}
-
-html[data-mike-journey]::view-transition-old(mike-onboarding) {
-  animation: mike-onboarding-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
-  mix-blend-mode: normal;
-}
-
-html[data-mike-journey]::view-transition-old(root) { display: none; }
-html[data-mike-journey]::view-transition-new(root) { animation: none; }
-
-@keyframes mike-onboarding-out {
-  to { opacity: 0; transform: translateX(var(--exit-x)); }
+.fm-welcome-stage {
+  touch-action: pan-y;
 }
 
 .fm-journey .mike-button:not(.mike-button-quiet, :disabled) {

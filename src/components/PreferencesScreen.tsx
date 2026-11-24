@@ -1,8 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import { useAppState } from "../state/AppStateContext";
-import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
-import type { MealSlot } from "../lib/nutrition";
-import { FOODS } from "../data/foods";
+import { useAuth } from "../state/AuthContext";
+import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { Button } from "./ui/Button";
 import { FieldIcon } from "./ui/FieldIcon";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
@@ -31,10 +30,12 @@ const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
   { id: "gluten", label: "Gluten" },
 ];
 
-/** Preferences (design: 08 · You / preferences), plus the explicit
- *  demo/sample-diary opt-in. Saving is explicit; changes stay local. */
+/** Preferences (design: 08 · You / preferences). Eating preferences stay
+ *  editable here at any time, in addition to being set in onboarding.
+ *  Saving is explicit; changes stay local. */
 export function PreferencesScreen() {
   const { state, dispatch } = useAppState();
+  const auth = useAuth();
   const firstMeal = useFirstMeal();
   const { profile, update } = useNutritionProfile();
   const [showReference, setShowReference] = useState(false);
@@ -59,11 +60,6 @@ export function PreferencesScreen() {
   const save = () => {
     dispatch({ type: "setPreferences", preferences: { diet, exclusions } });
     dispatch({ type: "toast", toast: { kind: "success", message: "Preferences saved" } });
-  };
-
-  const loadDemo = () => {
-    dispatch({ type: "loadDemo", entries: sampleDiary() });
-    dispatch({ type: "toast", toast: { kind: "info", message: "Sample diary loaded" } });
   };
 
   if (showReference) {
@@ -106,8 +102,16 @@ export function PreferencesScreen() {
       <section className="settings-group" aria-labelledby="you-app">
         <h2 id="you-app">Your app</h2>
         <SettingsRow title="Meal reminders" detail="Choose your meal times and quiet hours" icon="sun" actionLabel="Set your rhythm" onClick={() => dispatch({ type: "navigate", view: "rhythm" })} />
-        <SettingsRow title="Account and sync" detail="Manage account access and your data" icon="user" actionLabel="Open account" onClick={() => dispatch({ type: "navigate", view: "account" })} />
-        <SettingsRow title="Sign in" detail="Sync across devices or create custom foods" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
+        <SettingsRow
+          title="Account and sync"
+          detail={auth.status === "authenticated" ? (auth.user?.email || "Signed in on this device") : "Manage account access and your data"}
+          icon="user"
+          actionLabel="Open account"
+          onClick={() => dispatch({ type: "navigate", view: "account" })}
+        />
+        {auth.status !== "authenticated" ? (
+          <SettingsRow title="Sign in" detail="Sync across devices or create custom foods" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
+        ) : null}
         <SettingsRow id="first-meal-walkthrough" title="First-meal walkthrough" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open walkthrough" onClick={() => firstMeal.replay()} />
       </section>
 
@@ -159,22 +163,6 @@ export function PreferencesScreen() {
       </section>
 
       <Button onClick={save}>Save preferences</Button>
-
-      <section className="card info-card" aria-label="Sample diary">
-        <p className="strong">Try it with sample data</p>
-        <p className="card-body">
-          Load a few sample entries to see how the diary, nutrients and suggestions work. Sample entries are
-          clearly marked and can be cleared at any time.
-        </p>
-        <div className="demo-actions">
-          <Button variant="secondary" onClick={loadDemo}>Load sample diary</Button>
-          {state.demo && (
-            <Button variant="secondary" onClick={() => dispatch({ type: "clearDemo" })}>
-              Clear sample diary
-            </Button>
-          )}
-        </div>
-      </section>
     </>
   );
 }
@@ -207,40 +195,4 @@ function profileSummary(profile: import("../lib/nutrientReference").NutritionPro
   const activity = ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label;
   if (activity) parts.push(activity);
   return parts.length ? parts.join(" · ") : "No details yet";
-}
-
-/** Explicitly opted-in sample entries for today, built from the real
- *  catalogue. All ids carry the "demo-" prefix so clearDemo removes them. */
-function sampleDiary(): import("../lib/storage").DiaryEntry[] {
-  const base = Date.now() - 1000 * 60 * 60 * 2; // a couple of hours ago
-  const pick = (id: string, grams: number, meal: MealSlot, i: number): import("../lib/storage").DiaryEntry | null => {
-    const f: Food | undefined = FOODS.find((x) => x.id === id);
-    if (!f) return null;
-    return {
-      id: `demo-${i}-${id}`,
-      date: localToday(),
-      foodId: id,
-      grams,
-      name: f.name,
-      qualifier: f.qualifier,
-      meal,
-      addedAt: base + i * 60_000,
-    };
-  };
-  const entries = [
-    pick("usda-173904", 40, "breakfast", 0), // rolled oats
-    pick("usda-173944", 118, "breakfast", 1), // banana (1 medium)
-    pick("usda-169704", 158, "lunch", 2), // brown rice, cooked (1 cup)
-    pick("usda-171477", 100, "lunch", 3), // chicken breast
-    pick("usda-170886", 170, "snacks", 4), // yogurt
-  ].filter((e): e is import("../lib/storage").DiaryEntry => e !== null);
-  return entries;
-}
-
-function localToday(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
 }

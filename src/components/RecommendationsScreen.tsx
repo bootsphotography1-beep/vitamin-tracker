@@ -77,7 +77,7 @@ export function RecommendationsScreen() {
       <PlanLinkCard />
 
       <div className="rec-pref-bar">
-        <span className="rec-pref-summary">Showing {prefLabel}</span>
+        <span className="rec-pref-summary">{prefLabel}</span>
         <button type="button" className="text-link rec-pref-edit" onClick={() => dispatch({ type: "navigate", view: "preferences" })}>
           Edit preferences
         </button>
@@ -192,6 +192,6 @@ function preferenceSummary(diet: string, exclusions: string[]): string {
   const parts: string[] = [];
   if (diet === "vegetarian") parts.push("Vegetarian");
   if (diet === "vegan") parts.push("Vegan");
-  if (exclusions.length > 0) parts.push(exclusions.map((e) => EXCLUSION_LABELS[e] ?? e).join(", "));
-  return parts.length > 0 ? parts.join(" · ") : "All foods";
+  if (exclusions.length > 0) parts.push(`Excluding ${exclusions.map((e) => EXCLUSION_LABELS[e] ?? e).join(", ")}`);
+  return parts.length > 0 ? parts.join(" · ") : "Showing all foods";
 }

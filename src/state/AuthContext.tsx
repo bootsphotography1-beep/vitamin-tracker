@@ -15,7 +15,8 @@ import {
 export interface AuthState {
   status: "guest" | "authenticated";
   user: { id: string; email: string } | null;
-  /** False in this local build: never fake a cloud sign-in or OAuth success. */
+  /** False until a real hosted Supabase env is present. Local on-device
+   *  accounts work in either case; OAuth only works when this is true. */
   configured: boolean;
   busy: boolean;
   error: string | null;
@@ -40,10 +41,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   // A restored session is rechecked against the live GoTrue user endpoint,
-  // but ONLY in a configured build — an unconfigured build makes no network
-  // call and simply honours the locally stored session.
+  // but ONLY for a real hosted session in a configured build. A local
+  // on-device session (accessToken "local-…") never makes a network call and
+  // is simply honoured from the persisted store.
   useEffect(() => {
-    if (!configured || !session) return;
+    if (!configured || !session || session.accessToken.startsWith("local-")) return;
     let active = true;
     void fetchAuthUser(session.accessToken).then((result) => {
       if (!active) return;

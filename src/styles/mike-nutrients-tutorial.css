@@ -1,0 +1,304 @@
+/* Mike · Essential nutrients guide sheet — Clinical Daylight × Signature Coral.
+   Scoped to .mike-nt-* and imported by EssentialNutrientsTutorial.tsx, so it
+   lands after global.css without editing the shared stylesheets.
+
+   One flat surface, hairline dividers, rounded-rectangle controls and a 6 px
+   progress track. No violet, no gradients, no emoji, no nested cards. The
+   body is the only scroller, so nothing clips at accessibility text sizes. */
+
+.mike-nt-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 14px;
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+}
+.mike-nt-open:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+.mike-nt-open:active {
+  scale: 0.985;
+}
+
+/* ---------- the sheet ---------- */
+
+.mike-nt-layer {
+  position: fixed;
+  inset: var(--vv-pan, 0px) 0 auto;
+  height: var(--vv-visible, 100%);
+  z-index: 80;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  background: var(--mike-canvas);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.mike-nt-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 430px;
+  min-height: 0;
+  outline: none;
+  background: var(--mike-canvas);
+}
+
+.mike-nt-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px) 20px 8px;
+}
+
+.mike-nt-count {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-nt-skip {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 14px;
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.mike-nt-progress {
+  flex: none;
+  height: 6px;
+  margin: 0 20px;
+  border-radius: 3px;
+  background: var(--mike-unavailable);
+  overflow: hidden;
+}
+.mike-nt-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--mike-coral);
+  transition: width 200ms var(--mike-ease);
+}
+
+/* The only scrolling region. min-height:0 lets the flex parent hand it the
+   remaining height instead of letting long AXL copy push the actions away. */
+.mike-nt-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 20px 20px 8px;
+}
+
+.mike-nt-body {
+  transform-origin: center center;
+}
+.mike-nt-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--mike-coral-border);
+  background: var(--mike-coral-soft);
+  color: var(--mike-coral);
+}
+.mike-nt-step-title {
+  margin: 0 0 12px;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--mike-text);
+  text-wrap: balance;
+}
+.mike-nt-copy {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--mike-text-2);
+  text-wrap: pretty;
+}
+.mike-nt-copy:last-child {
+  margin-bottom: 0;
+}
+.mike-nt-reference {
+  padding-top: 12px;
+  border-top: 1px solid var(--mike-rule);
+  color: var(--mike-text);
+  font-weight: 500;
+}
+
+/* Live grounding: real logged amounts, hairline separators, tabular numbers. */
+.mike-nt-today {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--mike-rule);
+}
+.mike-nt-today-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--mike-text);
+}
+.mike-nt-today-list {
+  margin: 6px 0 0;
+}
+.mike-nt-today-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--mike-rule);
+  font-size: 14px;
+  line-height: 20px;
+}
+.mike-nt-today-row:first-child {
+  border-top: 0;
+}
+.mike-nt-today-row dt {
+  color: var(--mike-text-2);
+}
+.mike-nt-today-row dd {
+  margin: 0;
+  color: var(--mike-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mike-nt-today-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+/* ---------- fixed action area inside the sheet ---------- */
+
+.mike-nt-actions {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  padding: 12px 20px calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 16px);
+  border-top: 1px solid var(--mike-rule);
+  background: var(--mike-canvas);
+}
+.mike-nt-btn {
+  flex: 1 1 0;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, scale 160ms var(--mike-ease);
+}
+.mike-nt-btn:active:not(:disabled) {
+  scale: 0.985;
+}
+.mike-nt-btn-quiet {
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+}
+.mike-nt-btn-quiet:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mike-nt-btn-primary {
+  border: 1px solid transparent;
+  background: var(--mike-coral);
+  color: var(--mike-mint-ink);
+}
+
+.mike-nt-skip:focus-visible,
+.mike-nt-btn:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+/* Desktop: a centred card over a scrim, with the rail still visible. */
+@media (min-width: 768px) {
+  .mike-nt-layer {
+    inset: 0;
+    height: 100dvh;
+    align-items: center;
+    background: rgba(18, 23, 22, 0.45);
+    padding: 24px;
+  }
+  .mike-nt-sheet {
+    max-width: 460px;
+    max-height: min(720px, 88dvh);
+    border: 1px solid var(--mike-rule);
+    border-radius: 18px;
+    background: var(--mike-surface);
+    overflow: hidden;
+  }
+  .mike-nt-top,
+  .mike-nt-actions {
+    background: var(--mike-surface);
+  }
+}
+
+/* Accessibility text sizes: copy grows and wraps; the body keeps scrolling. */
+html[data-mike-large-text] .mike-nt-step-title {
+  font-size: 26px;
+  line-height: 1.2;
+}
+html[data-mike-large-text] .mike-nt-copy {
+  font-size: 18px;
+  line-height: 1.4;
+}
+html[data-mike-large-text] .mike-nt-today-row {
+  flex-wrap: wrap;
+}
+html[data-mike-large-text] .mike-nt-btn,
+html[data-mike-large-text] .mike-nt-skip,
+html[data-mike-large-text] .mike-nt-open {
+  min-height: 52px;
+  height: auto;
+  white-space: normal;
+  text-align: center;
+}
+html[data-mike-large-text] .mike-nt-count {
+  font-size: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-nt-body,
+  .mike-nt-progress-fill,
+  .mike-nt-btn {
+    transition: none;
+    animation: none;
+    scale: 1;
+  }
+}

@@ -23,7 +23,6 @@ export function DateNav({ compact = false }: { compact?: boolean }) {
           <FieldIcon name="calendar" size={17} />
           {relativeLabel(date)} · {formatShort(date)}
         </p>
-        {state.demo && <p className="date-sub">Sample diary</p>}
       </div>
       <button
         type="button"

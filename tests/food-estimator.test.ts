@@ -156,12 +156,102 @@ describe("QUICK_ESTIMATE_FOOD_IDS", () => {
 });
 
 describe("Apple Vision on-device portion & label mapping", () => {
-  it("maps foreground frame area ratios across all five portion anchors", () => {
+  it("maps foreground frame area ratios across all five calibrated portion anchors", () => {
     expect(mapSubjectAreaToPortion(0.06).anchorId).toBe("thumb");
     expect(mapSubjectAreaToPortion(0.16).anchorId).toBe("palm");
     expect(mapSubjectAreaToPortion(0.30).anchorId).toBe("cupped-hand");
-    expect(mapSubjectAreaToPortion(0.48).anchorId).toBe("fist");
-    expect(mapSubjectAreaToPortion(0.72).anchorId).toBe("plate");
+    // Real smartphone framing (36–45% coverage) stays cupped-hand (~1x) instead of inflating to fist (1.45x)
+    expect(mapSubjectAreaToPortion(0.42).anchorId).toBe("cupped-hand");
+    expect(mapSubjectAreaToPortion(0.58).anchorId).toBe("fist");
+    expect(mapSubjectAreaToPortion(0.74).anchorId).toBe("plate");
+  });
+
+  it("matches sourdough explicitly and via pale-crumb/crust visual cues instead of misclassifying as whole wheat", () => {
+    const explicit = matchAppleVisionLabelsToFoods(
+      [
+        { identifier: "bread", confidence: 0.91 },
+        { identifier: "sourdough", confidence: 0.28 },
+      ],
+      CATALOG_FOODS,
+      4,
+    );
+    expect(explicit[0].food.id).toBe("usda-172675");
+    expect(explicit[0].food.name.toLowerCase()).toContain("sourdough");
+
+    // Generic "bread" label with pale open crumb + golden crust cues -> sourdough first, alternatives offered
+    const byVisualCues = matchAppleVisionLabelsToFoods(
+      [{ identifier: "bread", confidence: 0.88 }],
+      CATALOG_FOODS,
+      4,
+      {
+        meanLuminance: 0.64,
+        centerLuminance: 0.72,
+        edgeLuminance: 0.44,
+        warmBrownRatio: 0.18,
+        paleCrumbRatio: 0.56,
+        greenRatio: 0.01,
+        crustContrast: 0.28,
+      },
+    );
+    expect(byVisualCues[0].food.id).toBe("usda-172675");
+    expect(byVisualCues.length).toBeGreaterThanOrEqual(3);
+
+    // Dark brown uniform crumb -> whole-wheat bread wins
+    const wholeWheatCues = matchAppleVisionLabelsToFoods(
+      [{ identifier: "bread", confidence: 0.88 }],
+      CATALOG_FOODS,
+      4,
+      {
+        meanLuminance: 0.41,
+        centerLuminance: 0.44,
+        edgeLuminance: 0.36,
+        warmBrownRatio: 0.62,
+        paleCrumbRatio: 0.05,
+        greenRatio: 0.0,
+        crustContrast: 0.08,
+      },
+    );
+    expect(wholeWheatCues[0].food.id).toBe("usda-172688");
+  });
+
+  it("uses realistic 50 g slice baseline for sourdough photo estimates and real USDA IDs for salmon/pasta/tomato", () => {
+    const sourdough = CATALOG_MAP["usda-172675"];
+    expect(sourdough).toBeDefined();
+    const est = estimateFoodGrams({
+      food: sourdough,
+      anchorId: "cupped-hand",
+      prepId: "fresh",
+      visionContext: {
+        model: "Apple Vision (on-device)",
+        subjectAreaRatio: 0.36,
+        segmentationMethod: "foreground_mask",
+        matchedLabel: "sourdough",
+        confidence: 0.85,
+      },
+    });
+    expect(est.grams).toBe(50);
+
+    // Manual Cal AI sourdough pick (without Apple Vision context) also starts at 50 g medium slice
+    const manualEst = estimateFoodGrams({
+      food: sourdough,
+      anchorId: "cupped-hand",
+      prepId: "fresh",
+    });
+    expect(manualEst.grams).toBe(50);
+    expect(manualEst.minGrams).toBe(43);
+    expect(manualEst.maxGrams).toBe(58);
+
+    const salmon = matchAppleVisionLabelsToFoods([{ identifier: "salmon", confidence: 0.9 }], CATALOG_FOODS, 2);
+    expect(salmon[0].food.id).toBe("usda-175168");
+    expect(salmon[0].food.name.toLowerCase()).toContain("salmon");
+
+    const tomato = matchAppleVisionLabelsToFoods([{ identifier: "tomato", confidence: 0.9 }], CATALOG_FOODS, 2);
+    expect(tomato[0].food.id).toBe("usda-170457");
+    expect(tomato[0].food.name.toLowerCase()).toContain("tomato");
+
+    const pasta = matchAppleVisionLabelsToFoods([{ identifier: "pasta", confidence: 0.9 }], CATALOG_FOODS, 2);
+    expect(pasta[0].food.id).toBe("usda-169737");
+    expect(pasta[0].food.name.toLowerCase()).toContain("pasta");
   });
 
   it("matches Apple Vision food labels to verified USDA foods while skipping generic tags", () => {

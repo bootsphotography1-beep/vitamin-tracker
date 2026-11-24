@@ -87,12 +87,6 @@ export function DiaryScreen() {
 
       <TrackingStreaks />
       {entries.length === 0 ? <EmptyState /> : null}
-
-      {state.demo && (
-        <button type="button" className="micro-link micro-link-left" onClick={() => dispatch({ type: "clearDemo" })}>
-          Clear sample diary
-        </button>
-      )}
     </>
   );
 }

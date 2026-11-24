@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "../../state/AuthContext";
 import { rewardMatches, useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatNumber } from "../../lib/format";
@@ -17,6 +18,8 @@ export interface FirstMealResultProps {
    *  TOP so Daily Nutrients is the first thing seen; this is the deliberate,
    *  separate choice to scroll down to the saved food. */
   onJumpToMeal: () => string | null;
+  /** First-run onboarding: finish by creating an account, keeping the meal. */
+  onCreateAccount?: () => void;
 }
 
 /** The saved result (design: Lunch logged).
@@ -27,28 +30,47 @@ export interface FirstMealResultProps {
  *
  *  The celebration belongs to the save that just happened: Mike bounces
  *  once and the paper flecks burst. */
-export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal }: FirstMealResultProps) {
+export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onCreateAccount }: FirstMealResultProps) {
   const { state, dispatch } = useAppState();
+  const auth = useAuth();
   const result = api.result();
   const [error, setError] = useState<string | null>(null);
   const receipt = api.firstMeal?.receipt ?? null;
-  const celebrates =
-    state.logReward?.kind === "first-meal" &&
-    rewardMatches(state.logReward, receipt?.entryIds ?? []);
+  const requiresAccount = auth.status !== "authenticated";
+  const celebrates = !!result || (
+    state.logReward?.kind === "first-meal" && rewardMatches(state.logReward, receipt?.entryIds ?? [])
+  );
+
+  // The onboarding meal is already durable; an account finishes the journey.
+  const createAccount = () => {
+    if (onCreateAccount) onCreateAccount();
+    else setError(onExit());
+  };
 
   if (!result) {
     return (
       <div className="fm-inner" data-testid="fm-result">
         <MikeWordmark className="fm-wordmark" size={28} pose={celebrates ? "thumbs-up" : "smile"} />
         <div className="fm-result-stage">
-          <MikeStage size="success" pose="rest" />
+          <MikeStage size="success" pose={celebrates ? "celebrate" : "rest"} />
         </div>
         <h1 className="fm-title">Meal logged.</h1>
         <p className="fm-body">Your foods are in your diary.</p>
         {error ? <p className="fm-error" role="alert">{error}</p> : null}
-        <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
-          Open diary
-        </button>
+        {requiresAccount ? (
+          <button
+            type="button"
+            className="mike-button mike-button-full"
+            data-testid="fm-create-account"
+            onClick={createAccount}
+          >
+            Create your account
+          </button>
+        ) : (
+          <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
+            Open diary
+          </button>
+        )}
       </div>
     );
   }
@@ -137,23 +159,38 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal }: F
       ) : null}
 
       <div className="fm-actions">
-        <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
-          Open diary
-        </button>
+        {requiresAccount ? (
+          <button
+            type="button"
+            className="mike-button mike-button-full"
+            data-testid="fm-create-account"
+            onClick={createAccount}
+          >
+            Create your account
+          </button>
+        ) : (
+          <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
+            Open diary
+          </button>
+        )}
       </div>
 
       <div className="fm-resume-actions fm-result-links">
-        <button
-          type="button"
-          className="fm-resume-action"
-          data-testid="fm-jump-to-meal"
-          onClick={() => setError(onJumpToMeal())}
-        >
-          Jump to logged meal
-        </button>
-        <button type="button" className="fm-resume-action" onClick={() => setError(onSeeNutrients())}>
-          See all nutrients
-        </button>
+        {!requiresAccount ? (
+          <>
+            <button
+              type="button"
+              className="fm-resume-action"
+              data-testid="fm-jump-to-meal"
+              onClick={() => setError(onJumpToMeal())}
+            >
+              Jump to logged meal
+            </button>
+            <button type="button" className="fm-resume-action" onClick={() => setError(onSeeNutrients())}>
+              See all nutrients
+            </button>
+          </>
+        ) : null}
         {result.rows.length > 0 ? (
           <UndoSavedMeal
             className="fm-resume-action fm-resume-action-danger"

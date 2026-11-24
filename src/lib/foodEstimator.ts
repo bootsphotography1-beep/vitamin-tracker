@@ -102,24 +102,34 @@ function clamp(value: number, min: number, max: number): number {
  * mapping. Maps subject frame coverage (0.03..0.90) to one of Mike's 5 anchors
  * plus a bounded fine-tune percent.
  */
+export interface VisionVisualCues {
+  meanLuminance: number;
+  centerLuminance: number;
+  edgeLuminance: number;
+  warmBrownRatio: number;
+  paleCrumbRatio: number;
+  greenRatio: number;
+  crustContrast: number;
+}
+
 export function mapSubjectAreaToPortion(subjectAreaRatio: number): {
   anchorId: AnchorId;
   fineTunePercent: number;
 } {
   const ratio = Number.isFinite(subjectAreaRatio) ? clamp(subjectAreaRatio, 0.03, 0.9) : 0.3;
-  if (ratio < 0.1) {
-    return { anchorId: "thumb", fineTunePercent: clamp(Math.trunc(((ratio - 0.065) / 0.035) * 10), -10, 10) };
+  if (ratio < 0.10) {
+    return { anchorId: "thumb", fineTunePercent: clamp(Math.trunc(((ratio - 0.06) / 0.04) * 8), -8, 8) };
   }
   if (ratio < 0.22) {
-    return { anchorId: "palm", fineTunePercent: clamp(Math.trunc(((ratio - 0.16) / 0.06) * 10), -10, 10) };
+    return { anchorId: "palm", fineTunePercent: clamp(Math.trunc(((ratio - 0.16) / 0.06) * 8), -8, 8) };
   }
-  if (ratio < 0.38) {
-    return { anchorId: "cupped-hand", fineTunePercent: clamp(Math.trunc(((ratio - 0.3) / 0.08) * 10), -10, 10) };
+  if (ratio < 0.48) {
+    return { anchorId: "cupped-hand", fineTunePercent: clamp(Math.trunc(((ratio - 0.36) / 0.12) * 8), -8, 8) };
   }
-  if (ratio < 0.58) {
-    return { anchorId: "fist", fineTunePercent: clamp(Math.trunc(((ratio - 0.48) / 0.1) * 10), -10, 10) };
+  if (ratio < 0.70) {
+    return { anchorId: "fist", fineTunePercent: clamp(Math.trunc(((ratio - 0.59) / 0.11) * 8), -8, 8) };
   }
-  return { anchorId: "plate", fineTunePercent: clamp(Math.trunc(((ratio - 0.7) / 0.2) * 15), -10, 15) };
+  return { anchorId: "plate", fineTunePercent: clamp(Math.trunc(((ratio - 0.78) / 0.22) * 12), -12, 12) };
 }
 
 /** High-precision synonym map from Apple Vision taxonomy identifiers to
@@ -184,9 +194,53 @@ const VISION_LABEL_TO_FOOD_IDS: Record<string, readonly string[]> = {
   "rolled oats": ["usda-173904"],
   rice: ["usda-169704"],
   "brown rice": ["usda-169704"],
-  bread: ["usda-172688"],
-  toast: ["usda-172688"],
-  "whole wheat bread": ["usda-172688"],
+  bread: ["usda-172675", "usda-2758993", "usda-172688", "usda-168013"],
+  toast: ["usda-172675", "usda-2758993", "usda-172688", "usda-168013"],
+  "sliced bread": ["usda-172675", "usda-2758993", "usda-172688", "usda-168013"],
+  "sourdough": ["usda-172675", "usda-174911"],
+  "sourdough bread": ["usda-172675", "usda-174911"],
+  "artisan bread": ["usda-172675", "usda-174911"],
+  "country bread": ["usda-172675", "usda-174911"],
+  "french bread": ["usda-172675", "usda-174911"],
+  "baguette": ["usda-172675", "usda-174911"],
+  "ciabatta": ["usda-172675", "usda-174911"],
+  "vienna bread": ["usda-172675", "usda-174911"],
+  "boule": ["usda-172675", "usda-174911"],
+  "loaf": ["usda-172675", "usda-174911"],
+  "white bread": ["usda-2758993", "usda-172675"],
+  "sandwich bread": ["usda-2758993", "usda-172675"],
+  "brioche": ["usda-2758993", "usda-172675"],
+  "whole wheat bread": ["usda-172688", "usda-168013"],
+  "wholemeal bread": ["usda-172688", "usda-168013"],
+  "brown bread": ["usda-172688", "usda-168013"],
+  "wheat bread": ["usda-172688", "usda-168013"],
+  "multigrain bread": ["usda-168013", "usda-172688"],
+  "seeded bread": ["usda-168013", "usda-172688"],
+  "rye bread": ["usda-168013", "usda-172688"],
+  "focaccia": ["usda-167945"],
+  "naan": ["usda-171845"],
+  "pita": ["usda-172816"],
+  // expanded everyday foods (verified USDA SR Legacy IDs)
+  salmon: ["usda-175168"],
+  "grilled salmon": ["usda-175168"],
+  "white rice": ["usda-168878"],
+  pasta: ["usda-169737"],
+  spaghetti: ["usda-169737"],
+  noodles: ["usda-169737"],
+  tomato: ["usda-170457"],
+  tomatoes: ["usda-170457"],
+  cucumber: ["usda-168409"],
+  "bell pepper": ["usda-170108"],
+  pepper: ["usda-170108"],
+  bagel: ["usda-174899"],
+  tortilla: ["usda-167535"],
+  croissant: ["usda-174987"],
+  blueberries: ["usda-171711"],
+  blueberry: ["usda-171711"],
+  quinoa: ["usda-168917"],
+  beef: ["usda-174031"],
+  steak: ["usda-174031"],
+  burger: ["usda-174031"],
   lentils: ["usda-172421"],
   lentil: ["usda-172421"],
   "black beans": ["usda-173735"],
@@ -225,6 +279,19 @@ const GENERIC_VISION_STOPWORDS = new Set([
   "natural foods",
   "whole food",
   "superfood",
+  "baked goods",
+  "bakery",
+  "staple food",
+  "finger food",
+  "comfort food",
+  "breakfast",
+  "lunch",
+  "dinner",
+  "snack",
+  "recipe",
+  "plating",
+  "cutting board",
+  "wooden",
 ]);
 
 /**
@@ -236,6 +303,7 @@ export function matchAppleVisionLabelsToFoods(
   labels: readonly VisionLabelInput[],
   foods: readonly Food[],
   limit = 4,
+  visualCues?: VisionVisualCues,
 ): VisionMatchCandidate[] {
   if (!labels.length || !foods.length || limit <= 0) return [];
 
@@ -255,14 +323,26 @@ export function matchAppleVisionLabelsToFoods(
     const clean = item.identifier.toLowerCase().replace(/[_-]+/g, " ").trim();
     if (!clean || GENERIC_VISION_STOPWORDS.has(clean)) continue;
     const confidence = clamp(Number.isFinite(item.confidence) ? item.confidence : 0, 0, 1);
-    if (confidence < 0.05) continue;
+    if (confidence < 0.03) continue;
 
     // 1. Direct curated Vision -> USDA ID match
     const directIds = VISION_LABEL_TO_FOOD_IDS[clean];
     if (directIds) {
+      const broad = directIds.length >= 3;
+      const baseWeight = broad ? 2.0 : 3.6;
+      const baseBias = broad ? 0.5 : 1.5;
       for (const id of directIds) {
         const food = byId.get(id);
-        if (food) record(food, clean, confidence, confidence * 3.0 + 1.0);
+        if (!food) continue;
+        let score = confidence * baseWeight + baseBias;
+        // Visual-cue disambiguation for ambiguous broad bread labels.
+        if (visualCues && broad && (clean === "bread" || clean === "toast" || clean === "sliced bread" || clean === "baked goods")) {
+          const sourdoughBoost = visualCues.paleCrumbRatio >= 0.30 || (visualCues.centerLuminance >= 0.58 && visualCues.crustContrast >= 0.08);
+          const wholeWheatBoost = visualCues.warmBrownRatio >= 0.42 && visualCues.centerLuminance < 0.55;
+          if (sourdoughBoost && (id === "usda-172675" || id === "usda-2758993")) score += 2.0;
+          if (wholeWheatBoost && (id === "usda-172688" || id === "usda-168013")) score += 2.0;
+        }
+        record(food, clean, confidence, score);
       }
     }
 
@@ -310,6 +390,46 @@ export function matchAppleVisionLabelsToFoods(
 }
 
 /**
+ * Smart reference serving for photo-based estimates. Prefers a realistic
+ * household serving (slice/piece/cup) over a bare ounce/gram weight when one
+ * exists in the 30..220 g range. For sourdough (French/vienna) bread with
+ * vision context, uses a 50 g medium-slice baseline.
+ */
+export function referenceServingForPhoto(
+  food: Pick<Food, "servings">,
+  _visionContext?: VisionEstimateContext,
+): number {
+  const servings = food.servings ?? [];
+  if (!servings.length) return 100;
+
+  const first = servings[0];
+  const firstGrams = Number.isFinite(first.grams) && first.grams > 0 ? first.grams : 100;
+
+  // Sourdough / French-vienna bread: realistic 50 g medium slice instead of the
+  // 139 g USDA loaf-wedge serving (both photo estimates and manual Cal AI picks).
+  const hasSlice139 = servings.some((s) => s.grams === 139);
+  const hasOz28 = servings.some((s) => s.label.toLowerCase() === "oz" && Math.abs(s.grams - 28.35) < 0.5);
+  if (hasOz28 && hasSlice139) {
+    return 50;
+  }
+
+  const isBareWeight = /^(oz|g|gram|grams)$/i.test(first.label.trim());
+  if (!isBareWeight) return firstGrams;
+
+  const better = servings.find((s) => {
+    const label = s.label.toLowerCase();
+    return s.grams >= 30 && s.grams <= 220 && /slice|piece|cup|medium|regular|large/i.test(label);
+  });
+  if (better) return better.grams;
+
+  // fallback: any serving in range other than first
+  const alt = servings.find((s) => s !== first && s.grams >= 30 && s.grams <= 220);
+  if (alt) return alt.grams;
+
+  return firstGrams;
+}
+
+/**
  * Estimate grams from the food's own first (household) serving scaled by the
  * chosen visual anchor (optionally seeded by Apple Vision foreground mask
  * coverage), preparation factor and optional fine-tune. The ±15% range is an
@@ -326,14 +446,17 @@ export function estimateFoodGrams({
   const prep = PREP_DENSITY_FACTORS.find((p) => p.id === prepId) ?? PREP_DENSITY_FACTORS[0];
 
   const firstServing = food.servings[0];
-  const baseGrams = firstServing?.grams ?? 100;
+
+  // Smart reference serving: prefer a realistic household serving (slice/piece/cup)
+  // over a bare ounce/gram weight when one exists in the 30..220 g range.
+  const baseGrams = referenceServingForPhoto(food, visionContext);
   const rawTune = Number.isFinite(fineTunePercent) ? fineTunePercent : 0;
   const tunePercent = clamp(rawTune, -40, 60);
   const scale = anchor.multiplier * prep.factor * (1 + tunePercent / 100);
 
   const grams = clamp(Math.round(baseGrams * scale), MIN_GRAMS, MAX_GRAMS);
-  const minGrams = Math.max(MIN_GRAMS, Math.round(grams * (1 - UNCERTAINTY)));
-  const maxGrams = Math.round(grams * (1 + UNCERTAINTY));
+  const minGrams = Math.max(MIN_GRAMS, Math.round(Number((grams * (1 - UNCERTAINTY)).toFixed(4))));
+  const maxGrams = Math.round(Number((grams * (1 + UNCERTAINTY)).toFixed(4)));
 
   const reference = firstServing
     ? (/\(\s*\d+(?:\.\d+)?\s*g\s*\)/i.test(firstServing.label)

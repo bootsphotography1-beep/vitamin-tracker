@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
 import {
@@ -145,26 +144,12 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   useLayoutEffect(() => () => { cancelTabTransition(); }, [cancelTabTransition, suspended]);
 
   const navigateTab = useCallback((view: View, animate = true) => {
-    const interrupted = cancelTabTransition();
-    const update = () => dispatch({ type: "navigate", view });
-    const root = document.documentElement;
-    if (interrupted || !animate || reduced || view === state.view || !document.startViewTransition || root.dataset.mikeJourney) {
-      update();
-      return;
-    }
-    root.dataset.mikePage = PRIMARY_TABS.indexOf(view) < tabIndex ? "back" : "forward";
-    const transition = document.startViewTransition(() => {
-      // The browser still invokes the callback after skipTransition().
-      if (tabTransition.current === transition) flushSync(update);
-    });
-    tabTransition.current = transition;
-    const clear = () => {
-      if (tabTransition.current !== transition) return;
-      tabTransition.current = null;
-      delete root.dataset.mikePage;
-    };
-    void transition.finished.then(clear, clear);
-  }, [cancelTabTransition, dispatch, reduced, state.view, tabIndex]);
+    cancelTabTransition();
+    dispatch({ type: "navigate", view });
+    void animate;
+    void reduced;
+    void view;
+  }, [cancelTabTransition, dispatch]);
 
   const openDockSearch = () => {
     cancelTabTransition();
@@ -254,10 +239,10 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     const keyframes: Keyframe[] = route === "portion"
       ? [{ opacity: 0.42 }, { opacity: 1 }]
       : [
-          { opacity: 0.42, transform: `translateX(${backwards ? -25 : 25}px)` },
+          { opacity: 0.42, transform: `translateX(${backwards ? -18 : 18}px)` },
           { opacity: 1, transform: "translateX(0)" },
         ];
-    const animation = page.current?.animate?.(keyframes, { duration: 270, easing: "cubic-bezier(.2,.75,.25,1)" });
+    const animation = page.current?.animate?.(keyframes, { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" });
     return () => animation?.cancel();
   }, [reduced, route, state.view, suspended, tabIndex]);
 
@@ -350,6 +335,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         root.style.removeProperty(VV_PAN);
         root.style.removeProperty(VV_VISIBLE);
         root.classList.remove("kb-open");
+        if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
         if (wasOpen && preKeyboardScroll) {
           const saved = preKeyboardScroll;
           preKeyboardScroll = null;

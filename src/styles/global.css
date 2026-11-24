@@ -3,9 +3,10 @@
 @import "./mike-m1.css";
 
 :root {
-  /* The real bottom safe-area inset. It collapses to 0 while the on-screen
-     keyboard is open, because the home indicator area is covered then. */
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* The real safe-area insets, combining the CSS env() value with the UIKit-
+     pushed value so the top clears the status bar / Dynamic Island from frame 0. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--mike-safe-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--mike-safe-bottom, 0px));
   --color-canvas: var(--mike-canvas);
   --color-surface: var(--mike-surface);
   --color-soft: var(--mike-quiet);
@@ -134,7 +135,11 @@ body,
 #root {
   margin: 0;
   padding: 0;
-  min-height: 100%;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
@@ -286,12 +291,15 @@ html.kb-open {
   top: var(--vv-pan, 0px);
   left: 0;
   right: 0;
-  height: var(--vv-visible, 100dvh);
+  height: var(--vv-visible, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   /* F3: the wordmark sits below the iOS status area/Dynamic Island. The inset
      is honoured once, in CSS. Capacitor's WebView does not add a second inset
      (ios.contentInset is set to "never"), and a browser with a zero inset
      inherits no strip at all. */
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--safe-top);
   /* M1: the canvas behind the wordmark and the major sections is the
      primary's Mike canvas (docs/design/mike-m1/README.md §Materials). */
   background: var(--mike-canvas);
@@ -327,7 +335,10 @@ html.kb-open {
 
 .scroll-viewport {
   flex: 1;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: contain;
   /* Keep a focused field clear of the floating dock and the safe-area
      bottom. The keyboard inset shrinks the shell itself, so it needs no
      extra scroll padding here. */
@@ -1363,6 +1374,12 @@ a:focus-visible {
   font-size: 12px;
   line-height: 18px;
   color: var(--color-text);
+}
+
+.phone-bottom {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
 /* ---------- bottom navigation (v4 floating glass dock) ---------- */

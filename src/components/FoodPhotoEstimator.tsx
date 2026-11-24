@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import type { Food } from "../data/foodTypes";
+import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { FieldIcon } from "./ui/FieldIcon";
+import { matchesPreferences } from "../lib/recommendations";
 import {
   estimateFoodGrams,
   estimateNutrientsForFood,
@@ -24,6 +25,8 @@ export interface FoodPhotoEstimatorProps {
   open: boolean;
   mealLabel: string;
   foods: readonly Food[];
+  diet?: DietPattern;
+  exclusions?: ExclusionTag[];
   onClose: () => void;
   /** Open the detailed Portion screen pre-filled with the estimated grams. */
   onApplyEstimate: (food: Food, estimatedGrams: number) => void;
@@ -60,6 +63,8 @@ export function FoodPhotoEstimator({
   open,
   mealLabel,
   foods,
+  diet = "none",
+  exclusions = [],
   onClose,
   onApplyEstimate,
   onDirectLog,
@@ -69,6 +74,7 @@ export function FoodPhotoEstimator({
   const [anchorId, setAnchorId] = useState<AnchorId>("cupped-hand");
   const [prepId, setPrepId] = useState<PrepId>("fresh");
   const [fineTunePercent, setFineTunePercent] = useState(0);
+  const [manualGrams, setManualGrams] = useState<number | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
@@ -110,6 +116,7 @@ export function FoodPhotoEstimator({
     setAnchorId("cupped-hand");
     setPrepId("fresh");
     setFineTunePercent(0);
+    setManualGrams(null);
     setPhotoUrl(null);
     setAnalyzing(false);
     setPermissionDenied(false);
@@ -143,8 +150,8 @@ export function FoodPhotoEstimator({
   const quickFoods = useMemo(
     () => QUICK_ESTIMATE_FOOD_IDS
       .map((id) => foods.find((food) => food.id === id))
-      .filter((food): food is Food => Boolean(food)),
-    [foods],
+      .filter((food): food is Food => food !== undefined && matchesPreferences(food, diet, exclusions)),
+    [foods, diet, exclusions],
   );
 
   const results = useMemo(
@@ -175,15 +182,18 @@ export function FoodPhotoEstimator({
     [selectedFood, anchorId, prepId, fineTunePercent, visionContext],
   );
 
+  const effectiveGrams = manualGrams ?? estimate?.grams ?? 0;
+
   const nutrients = useMemo(
-    () => (selectedFood && estimate ? estimateNutrientsForFood(selectedFood, estimate.grams) : null),
-    [selectedFood, estimate],
+    () => (selectedFood && estimate ? estimateNutrientsForFood(selectedFood, effectiveGrams) : null),
+    [selectedFood, estimate, effectiveGrams],
   );
 
   if (!open) return null;
 
   const chooseFood = (food: Food) => {
     setSelectedFood(food);
+    setManualGrams(null);
     setPickerOpen(false);
     setQuery("");
     requestAnimationFrame(() => {
@@ -191,8 +201,11 @@ export function FoodPhotoEstimator({
     });
   };
 
-  const nudgePortion = (deltaPercent: number) => {
-    setFineTunePercent((current) => Math.max(-40, Math.min(60, current + deltaPercent)));
+  const nudgeGrams = (delta: number) => {
+    setManualGrams((current) => {
+      const base = current ?? estimate?.grams ?? 0;
+      return Math.max(5, Math.min(2500, base + delta));
+    });
   };
 
   const applyVisionOutcome = (analyzed: NativeFoodVisionAnalyzedResult) => {
@@ -205,7 +218,7 @@ export function FoodPhotoEstimator({
     setAnchorId(analyzed.suggestedAnchorId);
     setFineTunePercent(analyzed.suggestedFineTunePercent);
 
-    const matched = matchAppleVisionLabelsToFoods(analyzed.labels, foods, 4);
+    const matched = matchAppleVisionLabelsToFoods(analyzed.labels, foods, 4, analyzed.visualCues);
     setVisionMatches(matched);
     if (matched.length > 0) {
       setSelectedFood(matched[0].food);
@@ -293,15 +306,15 @@ export function FoodPhotoEstimator({
   const logDirectly = () => {
     if (!selectedFood || !estimate) return;
     if (onDirectLog) {
-      onDirectLog(selectedFood, estimate.grams);
+      onDirectLog(selectedFood, effectiveGrams);
     } else {
-      onApplyEstimate(selectedFood, estimate.grams);
+      onApplyEstimate(selectedFood, effectiveGrams);
     }
   };
 
   const adjustInPortion = () => {
     if (!selectedFood || !estimate) return;
-    onApplyEstimate(selectedFood, estimate.grams);
+    onApplyEstimate(selectedFood, effectiveGrams);
   };
 
   const showResultView = Boolean(selectedFood && estimate && nutrients);
@@ -492,20 +505,24 @@ export function FoodPhotoEstimator({
                 <button
                   type="button"
                   className="calai-step-btn"
-                  aria-label="Decrease portion"
-                  onClick={() => nudgePortion(-10)}
+                  aria-label="Decrease portion by 5 grams"
+                  onClick={() => nudgeGrams(-5)}
                 >
                   −
                 </button>
                 <div className="calai-gram-readout">
-                  <strong data-testid="estimator-grams">~{estimate.grams} g</strong>
-                  <span data-testid="estimator-range">{estimate.minGrams}–{estimate.maxGrams} g</span>
+                  <strong data-testid="estimator-grams">~{effectiveGrams} g</strong>
+                  <span data-testid="estimator-range">
+                    {manualGrams != null
+                      ? `${Math.max(5, Math.round(Number((effectiveGrams * 0.85).toFixed(4))))}–${Math.round(Number((effectiveGrams * 1.15).toFixed(4)))} g`
+                      : `${estimate.minGrams}–${estimate.maxGrams} g`}
+                  </span>
                 </div>
                 <button
                   type="button"
                   className="calai-step-btn"
-                  aria-label="Increase portion"
-                  onClick={() => nudgePortion(10)}
+                  aria-label="Increase portion by 5 grams"
+                  onClick={() => nudgeGrams(5)}
                 >
                   +
                 </button>
@@ -563,7 +580,7 @@ export function FoodPhotoEstimator({
                       className={`chip estimator-anchor${anchorId === anchor.id ? " chip-selected" : ""}`}
                       style={{ minHeight: 44 }}
                       data-testid={`estimator-anchor-${anchor.id}`}
-                      onClick={() => setAnchorId(anchor.id)}
+                      onClick={() => { setAnchorId(anchor.id); setManualGrams(null); }}
                     >
                       {anchor.label}
                     </button>
@@ -579,7 +596,7 @@ export function FoodPhotoEstimator({
                       className={`chip estimator-prep${prepId === prep.id ? " chip-selected" : ""}`}
                       style={{ minHeight: 44 }}
                       data-testid={`estimator-prep-${prep.id}`}
-                      onClick={() => setPrepId(prep.id)}
+                      onClick={() => { setPrepId(prep.id); setManualGrams(null); }}
                     >
                       {prep.label}
                     </button>
@@ -595,7 +612,7 @@ export function FoodPhotoEstimator({
                     step={1}
                     value={fineTunePercent}
                     data-testid="estimator-finetune"
-                    onChange={(event) => setFineTunePercent(Number(event.target.value))}
+                    onChange={(event) => { setFineTunePercent(Number(event.target.value)); setManualGrams(null); }}
                   />
                 </div>
                 <p className="estimator-basis">{estimate.basisSummary}</p>
@@ -621,6 +638,16 @@ export function FoodPhotoEstimator({
               value={query}
               placeholder="Search foods (e.g. banana, chicken, oats)"
               data-testid="estimator-food-search"
+              onFocus={(event) => {
+                const input = event.currentTarget;
+                window.setTimeout(() => {
+                  const scroller = scrollArea.current;
+                  if (scroller) {
+                    const top = Math.max(0, input.offsetTop - 28);
+                    scroller.scrollTo({ top, behavior: "smooth" });
+                  }
+                }, 120);
+              }}
               onChange={(event) => setQuery(event.target.value)}
             />
             {query.trim().length > 0 ? (
@@ -684,7 +711,7 @@ export function FoodPhotoEstimator({
               data-testid="estimator-direct-log"
               onClick={logDirectly}
             >
-              Log to {mealLabel} (~{estimate.grams} g)
+              Log to {mealLabel} (~{effectiveGrams} g)
             </button>
             <button
               type="button"

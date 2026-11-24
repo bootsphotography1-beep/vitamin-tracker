@@ -1,10 +1,12 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MEALS, type MealSlot } from "../../lib/nutrition";
+import { MikeStage } from "../motion/MikeStage";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { useMealContext } from "../../lib/useMealContext";
 import { mealTitle, mealTitleLower } from "./firstMealFormat";
 import { FieldIcon } from "../ui/FieldIcon";
 import { MealIcon } from "../ui/MealIcon";
+import "../../styles/mike-nutrition-setup.css";
 
 export interface FirstMealChooseMealProps {
   onBack: () => void;
@@ -47,8 +49,11 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
         <MikeWordmark className="fm-wordmark" size={28} />
       </div>
 
-      <h1 className="fm-title">What did you eat <em>today?</em></h1>
-      <p className="fm-body">Choose a meal you already had. Start with whatever fits best.</p>
+      <div className="fm-lead-stage" aria-hidden="true">
+        <MikeStage size="welcome" pose="smile" />
+      </div>
+      <h1 className="fm-title">Let’s log your first meal</h1>
+      <p className="fm-body">Pick one meal you had today — you can search, scan, or snap a photo next.</p>
 
       <div role="radiogroup" aria-label="Choose a meal">
         {MEALS.map((m, index) => {
@@ -101,7 +106,7 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
           data-testid="fm-not-eaten-yet"
           onClick={onExit}
         >
-          Log a meal later
+          Skip meal for now
         </button>
       </div>
 

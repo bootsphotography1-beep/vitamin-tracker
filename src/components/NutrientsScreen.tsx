@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
 import { computeTotals } from "../lib/nutrition";
@@ -14,6 +14,10 @@ import { AppleHealthEnergy } from "./nutrition-setup/AppleHealthEnergy";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { activeTableLabel } from "./reference/referenceState";
+import {
+  EssentialNutrientsTutorial,
+  hasSeenNutrientsTutorial,
+} from "./EssentialNutrientsTutorial";
 
 /** Daily nutrients (design: Daily nutrients / Daily nutrients · pie,
  *  Daily nutrients · bars, Micronutrient progress).
@@ -34,9 +38,18 @@ export function NutrientsScreen() {
   const getFood = useFoodResolver(state.customFoods);
   const { profile, targets, update } = useNutritionProfile();
   const [showReference, setShowReference] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const date = state.selectedDate;
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
+
+  // First visit to this tab opens the guide once. Closing it (Skip, Escape,
+  // Explore my nutrients) is what marks it seen, so it can always be replayed.
+  useEffect(() => {
+    if (hasSeenNutrientsTutorial()) return;
+    setTutorialOpen(true);
+  }, []);
 
   /** The share of macro calories each macro carries, or null when the day
    *  does not report a complete split. */
@@ -93,8 +106,17 @@ export function NutrientsScreen() {
 
   return (
     <>
-      <h1 className="mike-page-title mike-nutrients-title" tabIndex={-1}>Daily nutrients</h1>
+      <h1 ref={headingRef} className="mike-page-title mike-nutrients-title" tabIndex={-1}>Daily nutrients</h1>
       <DateNav />
+
+      <button
+        type="button"
+        className="mike-nt-open"
+        data-testid="open-nutrients-tutorial"
+        onClick={() => setTutorialOpen(true)}
+      >
+        Essential nutrients guide
+      </button>
 
       <MacroTotals totals={totals.totals} variant="headline" suggested={targets} />
 
@@ -124,6 +146,14 @@ export function NutrientsScreen() {
       {!hasEntries ? <p className="mike-note">Log food to see the nutrients it reports.</p> : null}
 
       <NutrientTable totals={totals.totals} profile={profile} onOpen={openNutrient} />
+
+      <EssentialNutrientsTutorial
+        open={tutorialOpen}
+        onClose={() => setTutorialOpen(false)}
+        totals={totals.totals}
+        profile={profile}
+        returnFocusRef={headingRef}
+      />
     </>
   );
 }

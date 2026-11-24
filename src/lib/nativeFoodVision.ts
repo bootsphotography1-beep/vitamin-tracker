@@ -10,6 +10,16 @@ import type { AnchorId } from "./foodEstimator";
 
 export type CameraPermissionState = "prompt" | "granted" | "denied" | "restricted" | "unavailable";
 
+export interface VisionVisualCues {
+  meanLuminance: number;
+  centerLuminance: number;
+  edgeLuminance: number;
+  warmBrownRatio: number;
+  paleCrumbRatio: number;
+  greenRatio: number;
+  crustContrast: number;
+}
+
 export interface VisionClassificationLabel {
   identifier: string;
   confidence: number;
@@ -36,6 +46,7 @@ export interface NativeFoodVisionAnalyzedResult {
   suggestedAnchorId: AnchorId;
   suggestedFineTunePercent: number;
   segmentationMethod: VisionSegmentationMethod;
+  visualCues?: VisionVisualCues;
 }
 
 export type NativeFoodVisionCaptureResult =

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   DRI_SOURCE,
   cleanProfile,
@@ -75,6 +75,16 @@ function energySummary(profile: NutritionProfile): string {
 export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSettingsProps) {
   const [draft, setDraft] = useState<ReferenceDraft>(() => draftFrom(profile));
   const [error, setError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // Always open at the top of the screen so the heading and Back control are
+  // immediately visible even when opened from deep in You at large text sizes.
+  useLayoutEffect(() => {
+    for (const scroller of document.querySelectorAll<HTMLElement>(".scroll-viewport, .desktop-main-inner")) {
+      scroller.scrollTop = 0;
+    }
+    headingRef.current?.focus({ preventScroll: true });
+  }, []);
 
   // A stored profile always wins over the draft, so the screen opens on
   // what is actually saved.
@@ -125,8 +135,8 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
   return (
     <div className="tab-panel" data-testid="reference-settings">
       <div className="screen-head">
-        <p className="mike-page-title">Nutrient references</p>
-        <button type="button" className="mike-row-action" onClick={onClose}>
+        <h1 ref={headingRef} tabIndex={-1} className="mike-page-title">Nutrient references</h1>
+        <button type="button" className="mike-row-action" style={{ minHeight: 44 }} onClick={onClose}>
           Back
         </button>
       </div>
@@ -216,6 +226,9 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
         </button>
         <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={useGeneralDailyValues}>
           Use general Daily Values
+        </button>
+        <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={onClose}>
+          Back
         </button>
       </div>
 

@@ -126,6 +126,9 @@ function PortionEnergyRing({
       </div>
 
       <div className="portion-ring-legend">
+        {totalMacroKcal > 0 ? (
+          <p className="portion-ring-basis">% of calories (4/4/9 kcal/g)</p>
+        ) : null}
         <p className="portion-ring-legend-row">
           <span className="portion-ring-dot is-protein" aria-hidden="true" />
           <span className="portion-ring-macro is-protein">Protein{totalMacroKcal > 0 ? ` (${pPct}%)` : ""}</span>

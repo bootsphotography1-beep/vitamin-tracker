@@ -35,7 +35,32 @@ private final class MikeAccessibilitySettings: NSObject, WKScriptMessageHandlerW
 /// refers to it as `customModule="App"`, which resolves the Objective-C
 /// runtime name "App.MikeBridgeViewController" — the name Swift gives this
 /// class in the app module.
+private final class MikeSafeArea: NSObject, WKScriptMessageHandlerWithReply {
+    weak var controller: MikeBridgeViewController?
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping (Any?, String?) -> Void
+    ) {
+        guard message.frameInfo.isMainFrame else {
+            replyHandler(nil, "Safe area is available to the app frame only.")
+            return
+        }
+        let insets = controller?.currentSafeAreaInsets() ?? .zero
+        replyHandler([
+            "top": Double(insets.top),
+            "bottom": Double(insets.bottom),
+        ], nil)
+    }
+}
+
 final class MikeBridgeViewController: CAPBridgeViewController {
+    private let safeAreaHandler = MikeSafeArea()
+    private var safeAreaDebounce: DispatchWorkItem?
+    private var scrollOffsetObservation: NSKeyValueObservation?
+    private var lastSafeTop: CGFloat = -1
+    private var lastSafeBottom: CGFloat = -1
+
     /// Called by Capacitor once the bridge exists and before the web view
     /// loads, which is exactly the moment a plugin has to be registered.
     override func capacitorDidLoad() {
@@ -48,10 +73,136 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             }
             installAccessibilitySettings(in: webView)
             installKeyboardVisibility(in: webView)
+            installSafeArea(in: webView)
+            configureScrollView(in: webView)
         }
         bridge?.registerPluginInstance(MikeHealthPlugin())
         bridge?.registerPluginInstance(MikeBarcodePlugin())
         bridge?.registerPluginInstance(MikeFoodVisionPlugin())
+    }
+
+    func currentSafeAreaInsets() -> UIEdgeInsets {
+        if view.safeAreaInsets.top > 0 || view.safeAreaInsets.bottom > 0 {
+            return view.safeAreaInsets
+        }
+        if let windowInsets = view.window?.safeAreaInsets,
+           windowInsets.top > 0 || windowInsets.bottom > 0 {
+            return windowInsets
+        }
+        if let sceneWindow = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first?.windows.first(where: { $0.isKeyWindow }),
+           sceneWindow.safeAreaInsets.top > 0 || sceneWindow.safeAreaInsets.bottom > 0 {
+            return sceneWindow.safeAreaInsets
+        }
+        return view.safeAreaInsets
+    }
+
+    private func installSafeArea(in webView: WKWebView) {
+        safeAreaHandler.controller = self
+        let content = webView.configuration.userContentController
+        content.addScriptMessageHandler(safeAreaHandler, contentWorld: .page, name: "mikeSafeArea")
+        content.addUserScript(WKUserScript(source: """
+            (() => {
+                function set(top, bottom) {
+                    const root = document.documentElement;
+                    if (!root) return;
+                    root.style.setProperty("--mike-safe-top", top + "px");
+                    root.style.setProperty("--mike-safe-bottom", bottom + "px");
+                }
+                function pull() {
+                    try {
+                        window.webkit.messageHandlers.mikeSafeArea.postMessage(null).then((r) => {
+                            if (r) set(r.top, r.bottom);
+                        }).catch(() => {});
+                    } catch (e) {}
+                }
+                window.addEventListener("mike:safe-area", (e) => {
+                    if (e && e.detail) set(e.detail.top, e.detail.bottom);
+                });
+                if (document.documentElement) pull();
+                else window.addEventListener("DOMContentLoaded", pull, { once: true });
+            })();
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    private func configureScrollView(in webView: WKWebView) {
+        webView.allowsBackForwardNavigationGestures = false
+        let sv = webView.scrollView
+        sv.bounces = false
+        sv.alwaysBounceVertical = false
+        sv.alwaysBounceHorizontal = false
+        sv.showsHorizontalScrollIndicator = false
+        sv.showsVerticalScrollIndicator = false
+        sv.contentInsetAdjustmentBehavior = .never
+        // All scrolling happens inside inner DOM scroll containers (.scroll-viewport,
+        // .estimator-scroll, .fm-overlay, .mike-nt-scroll). Locking the outer WKWebView
+        // scrollView prevents iOS from panning contentOffset.y when a keyboard opens inside
+        // a modal and leaving the top bar stuck underneath the status bar after dismissal.
+        sv.isScrollEnabled = false
+        sv.minimumZoomScale = 1.0
+        sv.maximumZoomScale = 1.0
+        if sv.zoomScale != 1.0 {
+            sv.setZoomScale(1.0, animated: false)
+        }
+        if sv.contentOffset != .zero {
+            sv.setContentOffset(.zero, animated: false)
+        }
+        // Block-based KVO auto-invalidates on deinit and never double-registers
+        // across repeated viewDidAppear calls (e.g. after camera/library dismissal).
+        if scrollOffsetObservation == nil {
+            scrollOffsetObservation = sv.observe(\.contentOffset, options: [.new]) { scrollView, _ in
+                if scrollView.zoomScale <= 1.01 && (scrollView.contentOffset.x != 0 || scrollView.contentOffset.y != 0) {
+                    scrollView.contentOffset = .zero
+                }
+            }
+        }
+    }
+
+    private func pushSafeAreaInsets(immediate: Bool = false) {
+        safeAreaDebounce?.cancel()
+        let apply = { [weak self] in
+            guard let self = self, let webView = self.webView else { return }
+            let insets = self.currentSafeAreaInsets()
+            if insets.top == self.lastSafeTop && insets.bottom == self.lastSafeBottom { return }
+            self.lastSafeTop = insets.top
+            self.lastSafeBottom = insets.bottom
+            let script = """
+            (() => {
+              const root = document.documentElement;
+              if (!root) return;
+              root.style.setProperty("--mike-safe-top", "\(insets.top)px");
+              root.style.setProperty("--mike-safe-bottom", "\(insets.bottom)px");
+              window.dispatchEvent(new CustomEvent("mike:safe-area", { detail: { top: \(insets.top), bottom: \(insets.bottom) } }));
+            })();
+            """
+            webView.evaluateJavaScript(script, completionHandler: nil)
+        }
+        if immediate {
+            apply()
+            return
+        }
+        let work = DispatchWorkItem(block: apply)
+        safeAreaDebounce = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04, execute: work)
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        pushSafeAreaInsets(immediate: lastSafeTop < 0)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        pushSafeAreaInsets(immediate: lastSafeTop < 0)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if let webView {
+            configureScrollView(in: webView)
+        }
+        pushSafeAreaInsets(immediate: true)
     }
 
     private func installAccessibilitySettings(in webView: WKWebView) {
@@ -108,6 +259,23 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         let endInWindow = window?.convert(frame, from: nil) ?? frame
         let webViewInWindow = window.flatMap { webView.convert(webView.bounds, to: $0) } ?? webView.bounds
         let visible = isLocal && frame.height > 0 && endInWindow.minY < webViewInWindow.maxY - 8
+        if !visible {
+            if webView.scrollView.zoomScale != 1.0 {
+                webView.scrollView.setZoomScale(1.0, animated: false)
+            }
+            if webView.scrollView.contentOffset != .zero {
+                webView.scrollView.setContentOffset(.zero, animated: false)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak webView] in
+                guard let sv = webView?.scrollView else { return }
+                if sv.zoomScale != 1.0 {
+                    sv.setZoomScale(1.0, animated: false)
+                }
+                if sv.contentOffset != .zero {
+                    sv.setContentOffset(.zero, animated: false)
+                }
+            }
+        }
         let flag = visible ? "true" : "false"
         let script = """
         (() => {
@@ -120,6 +288,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
 
     deinit {
         NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        scrollOffsetObservation?.invalidate()
     }
 }
 

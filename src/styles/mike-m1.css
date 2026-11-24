@@ -597,7 +597,7 @@
   background: var(--mike-canvas);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: calc(env(safe-area-inset-top, 0px) + var(--space-5)) var(--space-5)
+  padding: calc(var(--safe-top) + var(--space-5)) var(--space-5)
     calc(env(safe-area-inset-bottom, 0px) + var(--space-8));
 }
 
@@ -797,7 +797,7 @@
 }
 
 .fm-welcome {
-  min-height: calc(var(--vv-visible, 100dvh) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--space-5) - var(--space-8));
+  min-height: calc(var(--vv-visible, 100dvh) - var(--safe-top) - env(safe-area-inset-bottom, 0px) - var(--space-5) - var(--space-8));
 }
 
 .fm-welcome .fm-wordmark {

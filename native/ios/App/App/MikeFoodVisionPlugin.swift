@@ -355,8 +355,17 @@ private final class MikeFoodVisionPickerCoordinator: NSObject,
 // MARK: - On-Device Apple Vision Analyzer
 
 private enum MikeAppleVisionAnalyzer {
-    /// Runs Apple's onboard Vision classification + foreground portion mask
-    /// models strictly on-device and returns a JSON-serializable dictionary.
+    private struct ForegroundSegmentation {
+        let areaRatio: Double
+        let method: String
+        let maskBuffer: CVPixelBuffer?
+        /// Tight subject bounding box in CGImage pixel coordinates (origin top-left).
+        let boundingBoxPixels: CGRect?
+    }
+
+    /// Runs Apple's onboard Vision classification (full frame + tight foreground
+    /// crop) + foreground portion mask + crumb/crust visual cues strictly
+    /// on-device and returns a JSON-serializable dictionary.
     static func analyze(image: UIImage, source: String) -> [String: Any] {
         let normalized = normalizeImage(image, maxDimension: 1024)
         guard let cgImage = normalized.cgImage else {
@@ -368,16 +377,19 @@ private enum MikeAppleVisionAnalyzer {
 
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
 
-        // 1. On-device image classification (VNClassifyImageRequest)
-        let labels = classifyFoodLabels(with: handler)
+        // 1. On-device foreground portion segmentation (area ratio + mask + tight bbox)
+        let seg = segmentForeground(cgImage: cgImage, with: handler)
 
-        // 2. On-device foreground portion segmentation (subject area ratio)
-        let (areaRatio, method) = measureForegroundAreaRatio(with: handler)
+        // 2. Multi-view image classification (full frame + tight foreground subject crop)
+        let labels = classifyFoodLabelsMultiView(cgImage: cgImage, fullHandler: handler, cropRectPixels: seg.boundingBoxPixels)
 
-        // 3. Deterministic area ratio -> visual portion anchor + fine-tune
-        let (anchorId, fineTunePercent) = mapSubjectAreaToPortion(areaRatio)
+        // 3. On-device foreground visual cues (crumb lightness, crust contrast, brownness, greens)
+        let visualCues = extractVisualCues(cgImage: cgImage, maskBuffer: seg.maskBuffer, bboxPixels: seg.boundingBoxPixels)
 
-        // 4. Compact in-memory preview for the estimator sheet (never stored to disk)
+        // 4. Deterministic area ratio -> calibrated visual portion anchor + fine-tune
+        let (anchorId, fineTunePercent) = mapSubjectAreaToPortion(seg.areaRatio)
+
+        // 5. Compact in-memory preview for the estimator sheet (never stored to disk)
         let preview = makePreviewDataURL(from: normalized, maxDimension: 640)
 
         var payload: [String: Any] = [
@@ -385,37 +397,80 @@ private enum MikeAppleVisionAnalyzer {
             "source": source,
             "model": "Apple Vision (on-device)",
             "labels": labels,
-            "subjectAreaRatio": (areaRatio * 1000).rounded() / 1000,
+            "subjectAreaRatio": (seg.areaRatio * 1000).rounded() / 1000,
             "suggestedAnchorId": anchorId,
             "suggestedFineTunePercent": fineTunePercent,
-            "segmentationMethod": method
+            "segmentationMethod": seg.method
         ]
+        if let visualCues {
+            payload["visualCues"] = visualCues
+        }
         if let preview {
             payload["previewDataUrl"] = preview
         }
         return payload
     }
 
-    private static func classifyFoodLabels(with handler: VNImageRequestHandler) -> [[String: Any]] {
+    private static func runClassifyRequest(with handler: VNImageRequestHandler) -> [(String, Double)] {
         let request = VNClassifyImageRequest()
+        if #available(iOS 17.0, *) {
+            if VNClassifyImageRequest.supportedRevisions.contains(VNClassifyImageRequestRevision2) {
+                request.revision = VNClassifyImageRequestRevision2
+            }
+        }
         do {
             try handler.perform([request])
             guard let observations = request.results else { return [] }
             return observations
-                .filter { $0.confidence >= 0.06 }
-                .prefix(15)
-                .map { obs in
-                    [
-                        "identifier": obs.identifier.replacingOccurrences(of: "_", with: " "),
-                        "confidence": Double((obs.confidence * 1000).rounded() / 1000)
-                    ]
-                }
+                .filter { $0.confidence >= 0.03 }
+                .prefix(25)
+                .map { ($0.identifier.replacingOccurrences(of: "_", with: " ").lowercased(), Double($0.confidence)) }
         } catch {
             return []
         }
     }
 
-    private static func measureForegroundAreaRatio(with handler: VNImageRequestHandler) -> (Double, String) {
+    private static func classifyFoodLabelsMultiView(
+        cgImage: CGImage,
+        fullHandler: VNImageRequestHandler,
+        cropRectPixels: CGRect?
+    ) -> [[String: Any]] {
+        var merged: [String: Double] = [:]
+        for (id, conf) in runClassifyRequest(with: fullHandler) {
+            merged[id] = max(merged[id] ?? 0, conf)
+        }
+
+        // Second pass on the tight foreground food crop boosts specific food
+        // textures (e.g. sourdough crumb, artisan crust) over table/plate noise.
+        if let rect = cropRectPixels {
+            let fullArea = Double(cgImage.width * cgImage.height)
+            let cropArea = Double(rect.width * rect.height)
+            let coverage = fullArea > 0 ? cropArea / fullArea : 1.0
+            if coverage >= 0.08 && coverage <= 0.85,
+               let cropped = cgImage.cropping(to: rect.integral) {
+                let cropHandler = VNImageRequestHandler(cgImage: cropped, orientation: .up, options: [:])
+                for (id, conf) in runClassifyRequest(with: cropHandler) {
+                    let boosted = min(1.0, conf * 1.15)
+                    merged[id] = max(merged[id] ?? 0, boosted)
+                }
+            }
+        }
+
+        return merged
+            .sorted { $0.value > $1.value }
+            .prefix(25)
+            .map { (id, conf) in
+                [
+                    "identifier": id,
+                    "confidence": (conf * 1000).rounded() / 1000
+                ]
+            }
+    }
+
+    private static func segmentForeground(cgImage: CGImage, with handler: VNImageRequestHandler) -> ForegroundSegmentation {
+        let imgW = CGFloat(cgImage.width)
+        let imgH = CGFloat(cgImage.height)
+
         // Primary: iOS 17+ onboard neural foreground instance mask
         if #available(iOS 17.0, *) {
             let maskRequest = VNGenerateForegroundInstanceMaskRequest()
@@ -427,8 +482,14 @@ private enum MikeAppleVisionAnalyzer {
                         forInstances: observation.allInstances,
                         from: handler
                     )
-                    if let ratio = computePixelMaskCoverage(maskBuffer), ratio >= 0.015 {
-                        return (min(max(ratio, 0.03), 0.90), "foreground_mask")
+                    if let (ratio, bboxNorm) = computePixelMaskStats(maskBuffer), ratio >= 0.015 {
+                        let padded = paddedPixelRect(fromNormalizedTopLeft: bboxNorm, width: imgW, height: imgH)
+                        return ForegroundSegmentation(
+                            areaRatio: min(max(ratio, 0.03), 0.90),
+                            method: "foreground_mask",
+                            maskBuffer: maskBuffer,
+                            boundingBoxPixels: padded
+                        )
                     }
                 }
             } catch {
@@ -443,21 +504,47 @@ private enum MikeAppleVisionAnalyzer {
             if let observation = saliencyRequest.results?.first,
                let objects = observation.salientObjects,
                !objects.isEmpty {
-                let area = objects.reduce(0.0) { partial, obj in
-                    partial + Double(obj.boundingBox.width * obj.boundingBox.height)
+                var unionRect = CGRect.null
+                var area = 0.0
+                for obj in objects {
+                    area += Double(obj.boundingBox.width * obj.boundingBox.height)
+                    // Vision bounding boxes use bottom-left origin; flip Y to top-left.
+                    let topLeft = CGRect(
+                        x: obj.boundingBox.minX,
+                        y: 1.0 - obj.boundingBox.maxY,
+                        width: obj.boundingBox.width,
+                        height: obj.boundingBox.height
+                    )
+                    unionRect = unionRect.isNull ? topLeft : unionRect.union(topLeft)
                 }
                 if area >= 0.015 {
-                    return (min(max(area, 0.03), 0.90), "attention_saliency")
+                    let padded = unionRect.isNull ? nil : paddedPixelRect(fromNormalizedTopLeft: unionRect, width: imgW, height: imgH)
+                    return ForegroundSegmentation(
+                        areaRatio: min(max(area, 0.03), 0.90),
+                        method: "attention_saliency",
+                        maskBuffer: nil,
+                        boundingBoxPixels: padded
+                    )
                 }
             }
         } catch {
             // Fall through to safe default
         }
 
-        return (0.30, "default_frame")
+        return ForegroundSegmentation(areaRatio: 0.36, method: "default_frame", maskBuffer: nil, boundingBoxPixels: nil)
     }
 
-    private static func computePixelMaskCoverage(_ pixelBuffer: CVPixelBuffer) -> Double? {
+    private static func paddedPixelRect(fromNormalizedTopLeft rect: CGRect, width: CGFloat, height: CGFloat) -> CGRect {
+        let padX = rect.width * 0.06
+        let padY = rect.height * 0.06
+        let minX = max(0, rect.minX - padX) * width
+        let minY = max(0, rect.minY - padY) * height
+        let maxX = min(1, rect.maxX + padX) * width
+        let maxY = min(1, rect.maxY + padY) * height
+        return CGRect(x: minX, y: minY, width: max(1, maxX - minX), height: max(1, maxY - minY))
+    }
+
+    private static func computePixelMaskStats(_ pixelBuffer: CVPixelBuffer) -> (Double, CGRect)? {
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
 
@@ -472,13 +559,23 @@ private enum MikeAppleVisionAnalyzer {
         let stride = max(1, min(width, height) / 160) // fast uniform subsampling
         var sampled = 0
         var foreground = 0
+        var minX = width
+        var minY = height
+        var maxX = 0
+        var maxY = 0
 
         if pixelFormat == kCVPixelFormatType_OneComponent32Float {
             for y in Swift.stride(from: 0, to: height, by: stride) {
                 let row = baseAddress.advanced(by: y * bytesPerRow).assumingMemoryBound(to: Float32.self)
                 for x in Swift.stride(from: 0, to: width, by: stride) {
                     sampled += 1
-                    if row[x] >= 0.5 { foreground += 1 }
+                    if row[x] >= 0.5 {
+                        foreground += 1
+                        if x < minX { minX = x }
+                        if y < minY { minY = y }
+                        if x > maxX { maxX = x }
+                        if y > maxY { maxY = y }
+                    }
                 }
             }
         } else {
@@ -486,13 +583,168 @@ private enum MikeAppleVisionAnalyzer {
                 let row = baseAddress.advanced(by: y * bytesPerRow).assumingMemoryBound(to: UInt8.self)
                 for x in Swift.stride(from: 0, to: width, by: stride) {
                     sampled += 1
-                    if row[x] >= 128 { foreground += 1 }
+                    if row[x] >= 128 {
+                        foreground += 1
+                        if x < minX { minX = x }
+                        if y < minY { minY = y }
+                        if x > maxX { maxX = x }
+                        if y > maxY { maxY = y }
+                    }
                 }
             }
         }
 
-        guard sampled > 0 else { return nil }
-        return Double(foreground) / Double(sampled)
+        guard sampled > 0, foreground > 0, maxX >= minX, maxY >= minY else { return nil }
+        let ratio = Double(foreground) / Double(sampled)
+        let bbox = CGRect(
+            x: CGFloat(minX) / CGFloat(width),
+            y: CGFloat(minY) / CGFloat(height),
+            width: CGFloat(max(1, maxX - minX + stride)) / CGFloat(width),
+            height: CGFloat(max(1, maxY - minY + stride)) / CGFloat(height)
+        )
+        return (ratio, bbox)
+    }
+
+    /// Computes fast subsampled crumb/crust color & luminance statistics over
+    /// the segmented foreground so ambiguous labels (e.g. generic "bread")
+    /// distinguish pale-crumb artisan sourdough/white bread from whole wheat.
+    private static func extractVisualCues(
+        cgImage: CGImage,
+        maskBuffer: CVPixelBuffer?,
+        bboxPixels: CGRect?
+    ) -> [String: Double]? {
+        let sampleSize = 96
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        var rgba = [UInt8](repeating: 0, count: sampleSize * sampleSize * 4)
+        guard let ctx = CGContext(
+            data: &rgba,
+            width: sampleSize,
+            height: sampleSize,
+            bitsPerComponent: 8,
+            bytesPerRow: sampleSize * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+        ctx.interpolationQuality = .low
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleSize, height: sampleSize))
+
+        let normBox: CGRect
+        if let bbox = bboxPixels, cgImage.width > 0, cgImage.height > 0 {
+            normBox = CGRect(
+                x: bbox.minX / CGFloat(cgImage.width),
+                y: bbox.minY / CGFloat(cgImage.height),
+                width: bbox.width / CGFloat(cgImage.width),
+                height: bbox.height / CGFloat(cgImage.height)
+            )
+        } else {
+            normBox = CGRect(x: 0.15, y: 0.15, width: 0.70, height: 0.70)
+        }
+
+        var maskLocked = false
+        var maskW = 0
+        var maskH = 0
+        var maskRowBytes = 0
+        var maskBase: UnsafeMutableRawPointer?
+        var maskIsFloat = false
+        if let maskBuffer {
+            CVPixelBufferLockBaseAddress(maskBuffer, .readOnly)
+            maskLocked = true
+            maskW = CVPixelBufferGetWidth(maskBuffer)
+            maskH = CVPixelBufferGetHeight(maskBuffer)
+            maskRowBytes = CVPixelBufferGetBytesPerRow(maskBuffer)
+            maskBase = CVPixelBufferGetBaseAddress(maskBuffer)
+            maskIsFloat = CVPixelBufferGetPixelFormatType(maskBuffer) == kCVPixelFormatType_OneComponent32Float
+        }
+        defer {
+            if maskLocked, let maskBuffer {
+                CVPixelBufferUnlockBaseAddress(maskBuffer, .readOnly)
+            }
+        }
+
+        var totalCount = 0
+        var sumLum = 0.0
+        var centerCount = 0
+        var sumCenterLum = 0.0
+        var edgeCount = 0
+        var sumEdgeLum = 0.0
+        var warmBrownCount = 0
+        var paleCrumbCount = 0
+        var greenCount = 0
+
+        for py in 0..<sampleSize {
+            let ny = (Double(py) + 0.5) / Double(sampleSize)
+            if ny < Double(normBox.minY) || ny > Double(normBox.maxY) { continue }
+            for px in 0..<sampleSize {
+                let nx = (Double(px) + 0.5) / Double(sampleSize)
+                if nx < Double(normBox.minX) || nx > Double(normBox.maxX) { continue }
+
+                if let base = maskBase, maskW > 0, maskH > 0 {
+                    let mx = min(maskW - 1, max(0, Int(nx * Double(maskW))))
+                    let my = min(maskH - 1, max(0, Int(ny * Double(maskH))))
+                    let isFg: Bool
+                    if maskIsFloat {
+                        let row = base.advanced(by: my * maskRowBytes).assumingMemoryBound(to: Float32.self)
+                        isFg = row[mx] >= 0.5
+                    } else {
+                        let row = base.advanced(by: my * maskRowBytes).assumingMemoryBound(to: UInt8.self)
+                        isFg = row[mx] >= 128
+                    }
+                    if !isFg { continue }
+                }
+
+                let idx = (py * sampleSize + px) * 4
+                let r = Double(rgba[idx]) / 255.0
+                let g = Double(rgba[idx + 1]) / 255.0
+                let b = Double(rgba[idx + 2]) / 255.0
+                let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                let maxC = max(r, max(g, b))
+                let minC = min(r, min(g, b))
+                let sat = maxC > 0.001 ? (maxC - minC) / maxC : 0.0
+
+                totalCount += 1
+                sumLum += lum
+
+                if r > g && g > b && lum >= 0.20 && lum <= 0.58 && sat >= 0.14 && sat <= 0.65 {
+                    warmBrownCount += 1
+                }
+                if g > r * 1.08 && g > b * 1.12 && sat >= 0.18 {
+                    greenCount += 1
+                }
+
+                let relX = (nx - Double(normBox.minX)) / max(0.001, Double(normBox.width))
+                let relY = (ny - Double(normBox.minY)) / max(0.001, Double(normBox.height))
+                let isInner = relX >= 0.20 && relX <= 0.80 && relY >= 0.20 && relY <= 0.80
+                if isInner {
+                    centerCount += 1
+                    sumCenterLum += lum
+                    if lum >= 0.62 && sat <= 0.26 && r >= b - 0.04 {
+                        paleCrumbCount += 1
+                    }
+                } else {
+                    edgeCount += 1
+                    sumEdgeLum += lum
+                }
+            }
+        }
+
+        guard totalCount >= 24 else { return nil }
+        let round3 = { (v: Double) in (v * 1000).rounded() / 1000 }
+        let meanLum = sumLum / Double(totalCount)
+        let centerLum = centerCount > 0 ? sumCenterLum / Double(centerCount) : meanLum
+        let edgeLum = edgeCount > 0 ? sumEdgeLum / Double(edgeCount) : meanLum
+        let crustContrast = max(0.0, centerLum - edgeLum)
+
+        return [
+            "meanLuminance": round3(meanLum),
+            "centerLuminance": round3(centerLum),
+            "edgeLuminance": round3(edgeLum),
+            "warmBrownRatio": round3(Double(warmBrownCount) / Double(totalCount)),
+            "paleCrumbRatio": round3(centerCount > 0 ? Double(paleCrumbCount) / Double(centerCount) : 0.0),
+            "greenRatio": round3(Double(greenCount) / Double(totalCount)),
+            "crustContrast": round3(crustContrast)
+        ]
     }
 
     /// Maps foreground subject area fraction (0.03..0.90) to one of Mike's 5
@@ -500,23 +752,23 @@ private enum MikeAppleVisionAnalyzer {
     private static func mapSubjectAreaToPortion(_ ratio: Double) -> (String, Int) {
         let clamped = min(max(ratio, 0.03), 0.90)
         if clamped < 0.10 {
-            let offset = Int(((clamped - 0.065) / 0.035) * 10.0)
-            return ("thumb", min(max(offset, -10), 10))
+            let offset = Int(((clamped - 0.06) / 0.04) * 8.0)
+            return ("thumb", min(max(offset, -8), 8))
         }
         if clamped < 0.22 {
-            let offset = Int(((clamped - 0.16) / 0.06) * 10.0)
-            return ("palm", min(max(offset, -10), 10))
+            let offset = Int(((clamped - 0.16) / 0.06) * 8.0)
+            return ("palm", min(max(offset, -8), 8))
         }
-        if clamped < 0.38 {
-            let offset = Int(((clamped - 0.30) / 0.08) * 10.0)
-            return ("cupped-hand", min(max(offset, -10), 10))
+        if clamped < 0.48 {
+            let offset = Int(((clamped - 0.36) / 0.12) * 8.0)
+            return ("cupped-hand", min(max(offset, -8), 8))
         }
-        if clamped < 0.58 {
-            let offset = Int(((clamped - 0.48) / 0.10) * 10.0)
-            return ("fist", min(max(offset, -10), 10))
+        if clamped < 0.70 {
+            let offset = Int(((clamped - 0.59) / 0.11) * 8.0)
+            return ("fist", min(max(offset, -8), 8))
         }
-        let offset = Int(((clamped - 0.70) / 0.20) * 15.0)
-        return ("plate", min(max(offset, -10), 15))
+        let offset = Int(((clamped - 0.78) / 0.22) * 12.0)
+        return ("plate", min(max(offset, -12), 12))
     }
 
     private static func normalizeImage(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
