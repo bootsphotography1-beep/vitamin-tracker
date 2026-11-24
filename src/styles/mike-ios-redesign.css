@@ -7,17 +7,18 @@
   --mike-glass: var(--mike-surface);
   --mike-text: #121716;
   --mike-text-2: #444d49;
-  --mike-mint: #d94632;
+  --mike-mint: #c43424;
   --mike-mint-ink: #ffffff;
-  --mike-coral: #d94632;
+  --mike-coral: #c43424;
   --mike-coral-soft: #fff1ee;
   --mike-coral-border: #f8cfc8;
   --mike-selection: var(--mike-coral-soft);
   --mike-selection-ink: var(--mike-text);
-  --mike-focus: #c83e2b;
+  --mike-focus: #b82f20;
   --mike-success: #14805a;
   --mike-teal: #0e7c86;
   --mike-amber: #c97a16;
+  --mike-micro-bar: #52646c;
   --mike-accent: #b91c1c;
   --mike-validation: #b91c1c;
   --mike-validation-bg: #fef2f2;
@@ -27,12 +28,12 @@
   --mike-glass-fill: #fffffff2;
   --mike-quiet-fill: #efefe9f5;
   --mike-mint-fill: var(--mike-mint);
-  /* Studio dark hero surface seamlessly matching mike-mascot-hero.jpg (#14181C) */
-  --mike-forest: #14181c;
-  --mike-forest-detail: #1d2329;
-  --mike-forest-track: #3b444e;
-  --mike-forest-ink: #f5f7f8;
-  --mike-forest-muted: #b8c2c9;
+  /* Soft botanical sage surface behind the flat Welcome / Celebration art. */
+  --mike-forest: #ecf2e6;
+  --mike-forest-detail: #e2eadb;
+  --mike-forest-track: #d4dfcc;
+  --mike-forest-ink: #121716;
+  --mike-forest-muted: #444d49;
   --mike-peach: #f9e8d2;
   --mike-green: #ddf3ea;
   --mike-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
@@ -56,6 +57,7 @@
     --mike-success: #38d194;
     --mike-teal: #3cc8d6;
     --mike-amber: #f5ae45;
+    --mike-micro-bar: #8b9ea8;
     --mike-accent: #f87171;
     --mike-validation: #f87171;
     --mike-validation-bg: #2c1718;
@@ -63,10 +65,11 @@
     --mike-unavailable: #2b313a;
     --mike-glass-fill: #16191df2;
     --mike-quiet-fill: #20242af5;
-    --mike-forest: #14181c;
-    --mike-forest-detail: #1e242a;
-    --mike-forest-track: #424c57;
-    --mike-forest-muted: #c2ccd4;
+    --mike-forest: #1a2a21;
+    --mike-forest-detail: #23372b;
+    --mike-forest-track: #344f3e;
+    --mike-forest-ink: #f3f5f4;
+    --mike-forest-muted: #b2bcb8;
     --mike-peach: #352718;
     --mike-green: #163026;
     --mike-shadow: 0 8px 24px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.28);
@@ -104,24 +107,119 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   to { opacity: 1; }
 }
 
+/* Unified "[M]ike" character wordmark + dynamic scroll-reactive header.
+ * The 58 -> 46 px compaction happens over the first 24 px of scroll; the
+ * underlying scroll layout and the 44 x 44 profile target never move. */
 .ms-header.app-header {
-  height: 60px;
+  height: calc(58px - var(--mike-scroll-p, 0) * 12px);
   justify-content: space-between;
+  align-items: center;
   gap: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--mike-rule) calc(var(--mike-scroll-p, 0) * 100%), transparent);
+  transition: border-color 140ms ease;
 }
 
 .mike-brand {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+  overflow: visible;
+}
+
+.mike-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  margin: 0;
+  font-family: var(--mike-display);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  color: var(--mike-text);
+  white-space: nowrap;
+}
+
+/* The character IS the capital M, sharing the "ike" baseline. */
+.mike-wordmark-m {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: flex-end;
+  flex: none;
+  height: 1.04em;
+  margin-right: -0.04em;
+  transform: translateY(0.1em);
+  transform-origin: center bottom;
+}
+
+.mike-wordmark-art {
+  display: block;
+  width: auto;
+  height: 100%;
+  overflow: visible;
+}
+
+.mike-wordmark-tail {
+  display: inline-block;
+  font-weight: 700;
+  letter-spacing: -0.045em;
 }
 
 .ms-header .app-title {
   position: static;
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -.065em;
+  font-size: 32px;
+  transform-origin: left center;
+  transform: scale(calc(1 - var(--mike-scroll-p, 0) * 0.15));
+}
+
+/* A scroll-direction lean of at most 3° lives on the whole lockup only.
+ * The sprout and expression groups keep their own animation pivots in
+ * motion.css — nothing here overrides them. */
+.ms-header .mike-wordmark-m {
+  transform: translateY(0.1em) rotate(calc(var(--mike-scroll-p, 0) * var(--mike-scroll-dir, 0) * 3deg));
+  transition: transform 180ms cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Current screen title glides in next to the compacted "[M]ike" wordmark. */
+.mike-header-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--mike-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--mike-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: var(--mike-scroll-p, 0);
+  transform: translateX(calc((1 - var(--mike-scroll-p, 0)) * 12px));
+  pointer-events: none;
+}
+.mike-header-sep {
+  opacity: 0.55;
+}
+.mike-header-section {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-header.app-header,
+  .ms-header .app-title,
+  .ms-header .mike-wordmark-m,
+  .mike-header-context {
+    transition: none;
+  }
+  /* Snap between the two endpoints — no interpolated lean or scale. */
+  .ms-header.app-header { height: 58px; }
+  .ms-header.app-header[data-scrolled="true"] { height: 46px; }
+  .ms-header .app-title { transform: none; }
+  .ms-header .mike-wordmark-m { transform: translateY(0.1em); }
+  .mike-header-context { opacity: 0; transform: none; }
+  .ms-header.app-header[data-scrolled="true"] .mike-header-context { opacity: 1; }
 }
 
 .mike-brand-caption {
@@ -132,21 +230,12 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   text-transform: uppercase;
 }
 
-.ms-header .ms-header-mascot {
-  left: auto;
-  right: 70px;
-  top: 11px;
-  bottom: auto;
-  width: 36px;
-  height: 36px;
-  transform: none;
-}
-
 .mike-profile-link {
   display: grid;
   place-items: center;
   min-width: 44px;
   min-height: 44px;
+  flex: none;
   border: 0;
   border-radius: 50%;
   background: var(--mike-quiet);
@@ -247,7 +336,8 @@ html[data-mike-voice-over] .mike-page-swipe-hint { display: none; }
   box-shadow: none;
 }
 
-html[data-mike-large-text] .phone-shell .app-header { min-height: 56px; height: auto; }
+html[data-mike-large-text] .phone-shell .app-header { min-height: 54px; height: auto; }
+html[data-mike-large-text] .mike-header-context { display: none; }
 html[data-mike-large-text] .mike-brand-caption { display: none; }
 html[data-mike-large-text] .ms-dock { -webkit-text-size-adjust: 132%; height: auto; min-height: 64px; padding: 6px 4px; }
 html[data-mike-large-text] .ms-dock .nav-item { height: auto; min-height: 52px; padding-inline: 2px; }
@@ -424,9 +514,9 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   border-radius: 999px;
   transition: width 260ms var(--mike-ease);
 }
-.mike-macro-bar-seg.is-protein { background: var(--mike-teal); }
-.mike-macro-bar-seg.is-carbohydrates { background: var(--mike-amber); }
-.mike-macro-bar-seg.is-total-fat { background: var(--mike-coral); }
+.mike-macro-bar-seg.is-protein { background: var(--mike-success); }
+.mike-macro-bar-seg.is-carbohydrates { background: var(--mike-teal); }
+.mike-macro-bar-seg.is-total-fat { background: var(--mike-amber); }
 .mike-macro-bar-empty { width: 100%; height: 100%; background: transparent; }
 
 .mike-macro-cols {
@@ -457,9 +547,9 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   border-radius: 999px;
   flex: none;
 }
-.mike-macro-dot.is-protein { background: var(--mike-teal); }
-.mike-macro-dot.is-carbohydrates { background: var(--mike-amber); }
-.mike-macro-dot.is-total-fat { background: var(--mike-coral); }
+.mike-macro-dot.is-protein { background: var(--mike-success); }
+.mike-macro-dot.is-carbohydrates { background: var(--mike-teal); }
+.mike-macro-dot.is-total-fat { background: var(--mike-amber); }
 
 .mike-macro-col-value {
   font-size: 15px;
@@ -696,31 +786,18 @@ html[data-mike-large-text] .mike-food-measures { flex: none; white-space: nowrap
 .fm-result-stage { height: clamp(140px, 26dvh, 238px); }
 
 :is(.fm-welcome-stage, .fm-result-stage)::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  height: 74%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--mike-forest-detail);
+  display: none;
 }
 
 .fm-welcome-stage::after {
-  content: '';
-  position: absolute;
-  z-index: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  right: 18px;
-  top: 14px;
-  background: var(--mike-peach);
-  opacity: 0.7;
-  pointer-events: none;
+  display: none;
 }
 
-.fm-welcome-stage .mike-stage { height: 100%; max-width: none; --mike-mascot-w: min(62%, 220px); }
-.fm-result-stage .mike-stage { height: 100%; max-width: none; --mike-mascot-w: min(52%, 170px); }
+/* The flat SVG art has its own silent margins inside the viewBox; override
+ * the standalone stage aspect-ratio so WebKit never expands width past the
+ * card, keeping Mike symmetrically centered with room for thumbs-up. */
+.fm-welcome-stage .mike-stage { width: 100%; height: 100%; aspect-ratio: auto; max-width: none; overflow: visible; --mike-mascot-w: min(68%, 224px); }
+.fm-result-stage .mike-stage { width: 100%; height: 100%; aspect-ratio: auto; max-width: none; overflow: visible; --mike-mascot-w: min(64%, 202px); }
 .onboarding-spark { position: absolute; z-index: 0; color: var(--mike-mint); opacity: 0.55; pointer-events: none; }
 .onboarding-spark-top { left: 12px; top: 12px; }
 .onboarding-spark-bottom { right: 12px; bottom: 10px; }
@@ -766,7 +843,7 @@ html[data-mike-large-text] .mike-food-measures { flex: none; white-space: nowrap
 .ns-panel { background: var(--mike-surface); }
 
 @media (max-height: 745px) {
-  .fm-welcome-stage .mike-stage { --mike-mascot-w: min(57%, 29dvh, 205px); }
+  .fm-welcome-stage .mike-stage { --mike-mascot-w: min(58%, 30dvh, 208px); }
   .fm-welcome .fm-title { margin-top: 4px; }
   .fm-journey .fm-welcome .mike-button { min-height: 46px; }
 }
@@ -873,13 +950,15 @@ html.kb-open .fm-search-view .mike-row-action { align-self: flex-start; }
 .mike-plan-feature .btn-secondary:focus-visible { outline-color: var(--mike-mint); }
 
 .nutrient-detail-totals {
-  padding: 17px 18px;
-  background: var(--mike-forest);
-  color: var(--mike-forest-ink);
-  border-radius: 24px;
+  padding: 14px 0;
+  background: transparent;
+  color: var(--mike-text);
+  border-top: 1px solid var(--mike-rule);
+  border-bottom: 1px solid var(--mike-rule);
+  border-radius: 0;
 }
-.nutrient-detail .nutrient-detail-totals dt { color: var(--mike-forest-muted); }
-.nutrient-detail .nutrient-detail-totals dd { font: 400 31px/1.08 var(--mike-display); color: var(--mike-forest-ink); }
+.nutrient-detail .nutrient-detail-totals dt { color: var(--mike-text-2); }
+.nutrient-detail .nutrient-detail-totals dd { font: 700 28px/1.1 var(--mike-display); color: var(--mike-text); }
 
 .desktop-shell .mike-brand-caption { display: none; }
 .desktop-shell .ms-header .ms-header-mascot { left: auto; right: 64px; }
@@ -1046,10 +1125,10 @@ html[data-mike-large-text] .portion-value { white-space: normal; overflow-wrap: 
 .portion-remove-entry {
   flex: none;
   min-height: 44px;
-  padding: 8px 12px;
+  padding: 6px 2px;
   border: 0;
-  border-radius: 14px;
-  background: var(--mike-surface);
+  border-radius: 0;
+  background: transparent;
   color: var(--mike-accent);
   font-family: inherit;
   font-size: 14px;
@@ -1057,7 +1136,7 @@ html[data-mike-large-text] .portion-value { white-space: normal; overflow-wrap: 
   font-weight: 600;
   cursor: pointer;
 }
-.portion-remove-entry:hover { background: var(--mike-quiet); }
+.portion-remove-entry:hover { background: transparent; text-decoration: underline; }
 .portion-remove-entry:focus-visible { outline: 2px solid var(--mike-focus); outline-offset: 2px; }
 html[data-mike-large-text] .portion-edit-actions { align-items: flex-start; flex-direction: column; }
 html[data-mike-large-text] .portion-remove-entry { width: 100%; }
@@ -1239,6 +1318,10 @@ html[data-mike-large-text] [data-testid="nutrition-profile-editor"] .mike-page-t
   justify-content: center;
   gap: 12px;
 }
+.fm-bento-hero {
+  width: 100%;
+  height: 100%;
+}
 .fm-bento-balance {
   display: grid;
   grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
@@ -1248,10 +1331,14 @@ html[data-mike-large-text] [data-testid="nutrition-profile-editor"] .mike-page-t
 .fm-bento-mascot {
   display: grid;
   place-items: center;
+  width: 100%;
   height: 100%;
 }
 .fm-bento-mascot .mike-stage {
-  --mike-mascot-w: min(100%, 152px);
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  --mike-mascot-w: min(70%, 220px);
 }
 .fm-bento-cards {
   display: grid;
@@ -1301,9 +1388,9 @@ html[data-mike-large-text] [data-testid="nutrition-profile-editor"] .mike-page-t
   background: var(--mike-forest-track);
 }
 .fm-bento-seg { height: 100%; border-radius: 999px; }
-.fm-bento-seg.is-protein { background: #3cc8d6; }
-.fm-bento-seg.is-carbs { background: #f5ae45; }
-.fm-bento-seg.is-fat { background: #ff6f59; }
+.fm-bento-seg.is-protein { background: var(--mike-success); }
+.fm-bento-seg.is-carbs { background: var(--mike-teal); }
+.fm-bento-seg.is-fat { background: var(--mike-amber); }
 .fm-bento-micro-pills {
   display: flex;
   flex-wrap: wrap;
@@ -1414,8 +1501,8 @@ html[data-mike-large-text] [data-testid="nutrition-profile-editor"] .mike-page-t
   inset: -14px -8px;
 }
 .fm-welcome-dot.is-active {
-  width: 26px;
-  background: var(--mike-focus);
+  width: 20px;
+  background: var(--mike-text);
 }
 .fm-welcome-dot:focus-visible {
   outline: 2px solid var(--mike-focus);
@@ -1567,7 +1654,7 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
 }
 .fm-title em {
   font-style: normal;
-  color: var(--mike-coral);
+  color: inherit;
 }
 /* Open-canvas de-carding: use whitespace and 1px hairlines instead of boxing every section */
 .card:not(.mike-plan-feature),
@@ -1643,12 +1730,15 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 14px 18px 14px;
+  padding: 14px 18px 24px;
+  scroll-padding-bottom: 24px;
 }
 .estimator-sheet::backdrop {
   background: rgba(12, 14, 16, 0.56);
 }
 .estimator-header {
+  position: relative;
+  z-index: 4;
   flex: none;
   display: flex;
   align-items: flex-start;
@@ -2198,9 +2288,9 @@ html[data-mike-large-text] .calai-capture-actions button {
   border-radius: 50%;
   flex: none;
 }
-.calai-dot.is-protein { background: var(--mike-teal); }
-.calai-dot.is-carbs { background: var(--mike-amber); }
-.calai-dot.is-fat { background: var(--mike-coral); }
+.calai-dot.is-protein { background: var(--mike-success); }
+.calai-dot.is-carbs { background: var(--mike-teal); }
+.calai-dot.is-fat { background: var(--mike-amber); }
 .calai-macro-value {
   font-size: 16px;
   font-weight: 700;
@@ -2247,10 +2337,21 @@ html[data-mike-large-text] .calai-capture-actions button {
 .calai-actions {
   position: static;
   flex: none;
-  padding: 12px 18px 18px;
+  padding: 12px 18px 10px;
   margin-top: 0;
+  gap: 2px;
   border-top: 1px solid var(--mike-rule);
   background: var(--mike-canvas);
+}
+.calai-adjust-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  text-align: center;
+  color: var(--mike-text-2);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .portion-save-block {
@@ -2679,4 +2780,609 @@ html[data-mike-large-text] .mike-target-bar-head {
   border-radius: 0;
   padding: 12px 0;
   box-shadow: none;
+}
+
+/* ---------- Round 27 Deslopify Polish ---------- */
+
+/* Welcome hero: flat single-surface stage (zero nested cards or rainbow pills) */
+.fm-bento-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  min-width: 0;
+}
+.fm-bento-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.fm-bento-stat-divider {
+  padding-top: 10px;
+  border-top: 1px solid var(--mike-forest-track);
+}
+.fm-bento-line {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--mike-forest-ink);
+}
+.fm-bento-balance .fm-bento-metric {
+  text-align: left;
+  font-size: 20px;
+}
+.fm-bento-catalog .fm-bento-row,
+.fm-bento-guest .fm-bento-row {
+  padding: 9px 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--mike-forest-track);
+}
+.fm-bento-catalog .fm-bento-row:last-child,
+.fm-bento-guest .fm-bento-row:last-child {
+  border-bottom: 0;
+}
+.fm-welcome-skip {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  text-align: center;
+  color: var(--mike-text);
+  font-weight: 600;
+}
+.fm-result-links {
+  margin-top: 4px;
+  justify-content: center;
+}
+html[data-mike-large-text] .fm-bento-summary {
+  display: none;
+}
+
+/* Diary header: sentence case, crisp AXL alignment, distinct link vs destructive colors */
+.mike-daily-card-kicker {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--mike-text);
+}
+.mike-daily-total-badge {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--mike-text-2);
+}
+html[data-mike-large-text] .mike-daily-card-head {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.diary-meal-jump,
+.mike-streaks-help-link {
+  color: var(--mike-text);
+}
+
+/* Search & Quick Log: sentence-case section labels (never red all-caps kickers) */
+.search-section-label {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+.ql-list-label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Eat better: flat open-canvas plan row, plain preference/focus lines, no pill farm */
+.mike-plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--mike-rule);
+  border-bottom: 1px solid var(--mike-rule);
+}
+.mike-plan-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mike-plan-row-copy h2 {
+  margin: 0;
+  font: 700 18px/1.2 var(--mike-display);
+  letter-spacing: -0.02em;
+  color: var(--mike-text);
+}
+.mike-plan-row-copy .small-text {
+  margin: 0;
+  color: var(--mike-text-2);
+}
+.mike-plan-row-link {
+  flex: none;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.rec-pref-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 0;
+}
+.rec-pref-summary {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+.rec-pref-edit {
+  min-height: 44px;
+}
+.rec-focus-line {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--mike-text-2);
+}
+.rec-focus-line strong {
+  color: var(--mike-text);
+  font-weight: 600;
+}
+.rec-eyebrow {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+.rec-gain {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--mike-micro-bar);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Destructive dialog actions: plain text button (distinguished from safe filled pill) */
+.mike-confirm-dialog .mike-button.mike-button-danger {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--mike-accent);
+  box-shadow: none;
+}
+
+/* Section heading restraint so 2-word headings stay clean on 1 line */
+.mike-progress-title {
+  font-size: clamp(21px, 6vw, 26px);
+  line-height: 1.15;
+}
+
+/* Cal AI photo overlay right-aligned without Vision badge */
+.calai-photo-overlay-end {
+  justify-content: flex-end;
+}
+
+/* AXL Portion Energy Summary donut: scale ring + cap inner text so it never crosses the stroke */
+html[data-mike-large-text] .portion-ring-wrap {
+  width: 124px;
+  height: 124px;
+}
+html[data-mike-large-text] .portion-ring-center strong {
+  font-size: 20px;
+  line-height: 1.05;
+}
+html[data-mike-large-text] .portion-ring-center span {
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+/* ---------- Round 28 Polish: Non-Pill Selectors, AXL Fixes, Unified Links, Semantic Colors ---------- */
+
+/* 1. Anti-pill / anti-gradient selectors: crisp native rounded-rect & segmented controls */
+.chip {
+  border-radius: 10px;
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-surface);
+  color: var(--mike-text-2);
+  padding: 7px 12px;
+}
+.chip-selected {
+  border-color: var(--mike-text);
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+}
+.mike-segmented {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--mike-quiet);
+  border: 1px solid var(--mike-rule);
+}
+.mike-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  min-width: 72px;
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mike-text-2);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mike-segmented-btn.is-selected {
+  background: var(--mike-surface);
+  border-color: var(--mike-rule);
+  color: var(--mike-text);
+}
+.mike-chart-views.mike-segmented {
+  width: auto;
+  margin-inline: auto;
+}
+.mike-chart-views.mike-segmented .mike-chart-choice {
+  min-height: 40px;
+}
+.ql-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--mike-quiet);
+  border: 1px solid var(--mike-rule);
+}
+.ql-tabs .chip {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mike-text-2);
+  min-height: 38px;
+  padding: 6px 8px;
+}
+.ql-tabs .chip.chip-selected {
+  background: var(--mike-surface);
+  border-color: var(--mike-rule);
+  color: var(--mike-text);
+}
+
+/* Bottom dock: subtle inset rounded-rect highlight instead of bloated coral pill halo */
+.ms-dock .ms-dock-pill {
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--mike-text) 7%, transparent);
+}
+.ms-dock .nav-item-active .field-nav-icon {
+  color: var(--mike-coral);
+}
+
+/* 2. Diary console header: Targets › reads clearly as link; live kcal & macros visible (zero sr-only divergence) */
+.mike-daily-card-targets-btn {
+  color: var(--mike-focus);
+}
+.mike-daily-card-targets-btn .mike-daily-card-kicker {
+  color: var(--mike-focus);
+}
+.mike-daily-card-targets-btn .mike-daily-card-chevron {
+  color: var(--mike-focus);
+}
+.mike-daily-card-kcal.mike-daily-card-kcal--inline {
+  font: 700 15px/1.2 var(--mike-display);
+  letter-spacing: -0.015em;
+  gap: 4px;
+  color: var(--mike-text);
+  white-space: nowrap;
+}
+.mike-daily-card-kcal.mike-daily-card-kcal--inline span {
+  font: 500 13px/1.2 var(--mike-display);
+  color: var(--mike-text-2);
+}
+.mike-daily-card-macros.mike-daily-card-macros--inline {
+  margin: -4px 0 2px;
+  font-size: 12.5px;
+  line-height: 17px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+}
+
+/* Slide 2 micronutrient bars: use dedicated slate bar color so Teal = Carbs exclusively */
+.mike-daily-reading .mike-daily-reading-fill.is-below {
+  background: var(--mike-micro-bar);
+}
+
+/* 3. Unified native iOS secondary link language (zero stray web underlines anywhere) */
+:is(.text-link, .micro-link, .mike-row-action, .fm-res-link, .fm-resume-action, .portion-remove-entry, .ql-row-actions .text-link, .mike-inline-recovery button, .mike-streaks-help-link) {
+  text-decoration: none;
+}
+.ql-row-actions .ql-action-safe {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-surface);
+  color: var(--mike-text);
+}
+
+/* 4. Portion screen: calm neutral Save portion + bottom breathing room above allocated footer */
+.portion-save-block .btn-secondary {
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+  border: 1px solid var(--mike-rule);
+  border-radius: 12px;
+}
+.phone-shell[data-route="portion"] .page-content {
+  padding-bottom: 32px;
+}
+
+/* 5. Sign in: crisp OAuth brand marks + legible disabled placeholders (override WebKit disabled opacity wash) */
+.oauth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.oauth-brand-mark {
+  flex: none;
+}
+.field-input:disabled {
+  opacity: 1;
+  background: var(--mike-quiet);
+  border: 1px solid var(--mike-rule);
+  color: var(--mike-text-2);
+  -webkit-text-fill-color: var(--mike-text-2);
+}
+.field-input:disabled::placeholder {
+  color: #636b67;
+  -webkit-text-fill-color: #636b67;
+  opacity: 1;
+}
+@media (prefers-color-scheme: dark) {
+  .field-input:disabled::placeholder {
+    color: #9ba5a1;
+    -webkit-text-fill-color: #9ba5a1;
+    opacity: 1;
+  }
+}
+
+/* 6. Tracking streaks: single-line "How streaks work ›" with clear interactive affordance */
+.mike-streaks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mike-streaks-help-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  min-height: 44px;
+  color: var(--mike-focus);
+  font-weight: 600;
+}
+.mike-streaks-help-link::after {
+  content: "›" / "";
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* 7. Cal AI footer & AXL layout fixes */
+.calai-actions .btn {
+  height: auto;
+  min-height: 48px;
+  white-space: normal;
+  padding-block: 10px;
+  line-height: 1.25;
+}
+html[data-mike-large-text] .screen-head {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+html[data-mike-large-text] .mike-plan-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+html[data-mike-large-text] .mike-ring-center-value {
+  font-size: 20px;
+  line-height: 1.05;
+}
+html[data-mike-large-text] .mike-ring-center-label {
+  font-size: 12px;
+  line-height: 1.15;
+}
+html[data-mike-large-text] .calai-hero-stats {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+html[data-mike-large-text] .calai-macro-grid,
+html[data-mike-large-text] .calai-micro-grid {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+html[data-mike-large-text] .calai-actions .btn,
+html[data-mike-large-text] .calai-actions button {
+  height: auto;
+  min-height: 48px;
+  white-space: normal;
+  padding-block: 10px;
+  line-height: 1.2;
+}
+html[data-mike-large-text] .mike-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+}
+html[data-mike-large-text] .mike-segmented-btn {
+  flex: 1 1 110px;
+}
+
+/* ---------- Round 32 Polish ---------- */
+
+/* Devon P1 — Welcome headline NEVER breaks mid-word or clips trailing period at AXL */
+html[data-mike-large-text] .fm-welcome .fm-title {
+  font-size: clamp(19px, 5.4vw, 22px);
+  line-height: 1.12;
+  text-wrap: pretty;
+  padding-right: 8px;
+  hyphens: none;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* Maya P2-1 — Eliminate transient iOS WebKit cyan tap highlight on header/mascot tap */
+.app-header,
+.mike-brand,
+.mike-wordmark,
+.mike-wordmark-m,
+.mike-stage {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Maya P2-5 — Food `Total logged` inline token wrapping (zero stray leading middot) */
+.search-day-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.search-day-total-label {
+  font-weight: 600;
+}
+.search-day-total-token {
+  white-space: nowrap;
+}
+
+/* Maya P2-6 — Welcome Slide 2 vertical centering */
+.fm-bento-catalog,
+.fm-bento-guest {
+  height: 100%;
+  justify-content: center;
+  margin: auto;
+}
+
+/* Dr. Priya P1-3 — 44 × 44 pt iOS touch targets + crisp visual affordance on DateNav & Diary carousel controls */
+.date-row .date-arrow {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+.mike-carousel-arrow {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: var(--mike-text);
+}
+.mike-carousel-arrow svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+/* Dr. Priya P2-1 — #14805A stays 100% reserved for Protein (also applied to the source .rec-gain rule above) */
+.rec-gain {
+  color: var(--mike-micro-bar);
+}
+
+/* Devon P2-6 — Clean AXL wrapping for Continue with Apple / Continue with Google */
+.oauth-btn {
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  padding: 10px 14px;
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
+}
+html[data-mike-large-text] .oauth-btn {
+  text-align: left;
+}
+
+/* Devon P2-7 — Generous Cal AI viewfinder padding at AXL so copy never crowds corner brackets */
+html[data-mike-large-text] .calai-viewfinder {
+  height: auto;
+  min-height: 200px;
+  padding: 28px 24px 32px;
+}
+
+/* Devon P2-8 — Diary macro line non-breaking tokens & clean right edge on `105 kcal logged` */
+.mike-daily-card-head {
+  padding-right: 2px;
+}
+.mike-daily-card-macros.mike-daily-card-macros--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.mike-macro-token {
+  white-space: nowrap;
+}
+
+/* Round 33 — Full 44 pt touch targets on Eat better links, Ring/Bars, meal collapse & 46 pt Change portion */
+.rec-guide-link,
+.mike-plan-row-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.mike-chart-views.mike-segmented .mike-chart-choice {
+  min-height: 44px;
+}
+.mike-meal-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-grid;
+  place-items: center;
+}
+.ql-row-actions .ql-action-safe {
+  min-height: 46px;
+}
+.mike-daily-card-kcal.is-empty span::after {
+  content: none;
+}
+
+/* Sam P2 — Full 44 pt touch targets on Quick Log saved-portion actions and Cal AI chips */
+.ql-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.ql-row-actions .text-link,
+.ql-row-actions .ql-action-safe {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+}
+.estimator-quick-chip,
+.calai-alt-chip {
+  min-height: 44px;
+  padding: 8px 14px;
 }

@@ -1,6 +1,14 @@
 /* First-meal celebration · Figma 113:3333. */
 
-export type MikePose = "rest" | "walk" | "celebrate";
+export type MikeMood = "smile" | "walk" | "thumbs-up" | "chill";
+export type MikePose = "rest" | "smile" | "walk" | "thumbs-up" | "celebrate" | "chill";
+
+export function normalizeMikePose(pose: MikePose = "rest"): MikeMood {
+  if (pose === "celebrate" || pose === "thumbs-up") return "thumbs-up";
+  if (pose === "walk") return "walk";
+  if (pose === "chill") return "chill";
+  return "smile";
+}
 
 export const MIKE_FLECK_LIFE_MS = 360;
 

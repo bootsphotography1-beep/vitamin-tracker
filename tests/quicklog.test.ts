@@ -146,6 +146,25 @@ describe("saved portions", () => {
     expect(second.savedPortions[0].id).toBe("saved-2");
   });
 
+  it("saving the same food at a new gram amount replaces the previous saved portion and updates active Quick Log selection", () => {
+    const state = initialAppState();
+    const first = reducer(state, {
+      type: "saveSavedPortion",
+      portion: { id: "saved-1", foodId: OATS, grams: 40, name: "Rolled oats, dry", savedAt: 5 },
+    });
+    const selected = reducer(first, {
+      type: "selectQuickLog",
+      selection: { kind: "saved", savedId: "saved-1" },
+    });
+    const second = reducer(selected, {
+      type: "saveSavedPortion",
+      portion: { id: "saved-2", foodId: OATS, grams: 60, name: "Rolled oats, dry", savedAt: 6 },
+    });
+    expect(second.savedPortions).toHaveLength(1);
+    expect(second.savedPortions[0].grams).toBe(60);
+    expect(second.quickLog.selection).toEqual({ kind: "saved", savedId: "saved-2" });
+  });
+
   it("savedShortcuts resolves the live food and flags removed ones", () => {
     const portions: SavedPortion[] = [
       { id: "p1", foodId: OATS, grams: 40, name: "Rolled oats, dry", savedAt: 1 },

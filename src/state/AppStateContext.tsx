@@ -146,6 +146,8 @@ export interface AppState {
   dailyPlanOrigin: "recommendations" | "rhythm" | "reminders";
   /** The stable occurrence key of the meal idea being opened. */
   mealIdeaKey: string | null;
+  /** Initial tab when opening the account Sign-in / Sign-up screen. */
+  signinMode: "signup" | "signin";
 }
 
 export interface ToastState {
@@ -195,6 +197,7 @@ export const initialAppState = (): AppState => {
     nutrientDetail: null,
     dailyPlanOrigin: "recommendations",
     mealIdeaKey: null,
+    signinMode: "signup",
   };
 };
 
@@ -207,7 +210,7 @@ function localToday(): string {
 }
 
 export type Action =
-  | { type: "navigate"; view: View }
+  | { type: "navigate"; view: View; signinMode?: "signup" | "signin" }
   | { type: "setDate"; date: string }
   | { type: "openPortion"; target: PortionTarget; /** SearchScreen continuing the same checkpointed session. */ continueDraft?: boolean }
   | { type: "closePortion" }
@@ -409,6 +412,7 @@ export function reducer(state: AppState, action: Action): AppState {
         // "back" action can return to the same idea.
         mealIdeaKey:
           action.view === "mealIdea" || action.view === "timing" ? state.mealIdeaKey : null,
+        signinMode: action.view === "signin" ? (action.signinMode ?? "signup") : state.signinMode,
       };
     }
     case "setDate": {
@@ -782,14 +786,22 @@ export function reducer(state: AppState, action: Action): AppState {
     case "reviewQuickLogMeal":
       return { ...state, quickLog: { ...state.quickLog, reviewingMeal: action.reviewing && state.quickLog.selection.kind === "meal" } };
     case "saveSavedPortion": {
+      const replacedIds = new Set(
+        state.savedPortions
+          .filter((p) => p.id === action.portion.id || p.foodId === action.portion.foodId)
+          .map((p) => p.id),
+      );
       const savedPortions = [
-        ...state.savedPortions.filter(
-          (p) => p.id !== action.portion.id && !(p.foodId === action.portion.foodId && p.grams === action.portion.grams),
-        ),
+        ...state.savedPortions.filter((p) => !replacedIds.has(p.id)),
         action.portion,
       ];
+      const quickLog =
+        state.quickLog.selection.kind === "saved" && replacedIds.has(state.quickLog.selection.savedId)
+          ? { ...state.quickLog, selection: { kind: "saved" as const, savedId: action.portion.id } }
+          : state.quickLog;
       const next = withSave(state, {
         savedPortions,
+        quickLog,
         toast: { kind: "success", message: "Saved this portion" },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;

@@ -212,7 +212,6 @@ export function TrackingStreaks() {
         className="mike-streaks-help-link"
         ref={triggerRef}
         onClick={openHelp}
-        aria-haspopup="dialog"
         data-testid="streaks-help-open"
       >
         How streaks work

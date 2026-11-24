@@ -3,6 +3,7 @@ import { rewardMatches, useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatNumber } from "../../lib/format";
 import { MikeStage } from "../motion/MikeStage";
+import { MikeWordmark } from "../motion/MikeWordmark";
 import { UndoSavedMeal } from "../UndoSavedMeal";
 import { fromThisMealLabel, mealTitle, savedCountLabel, undoRemovalAnnouncement } from "./firstMealFormat";
 
@@ -38,7 +39,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal }: F
   if (!result) {
     return (
       <div className="fm-inner" data-testid="fm-result">
-        <p className="fm-wordmark">mike</p>
+        <MikeWordmark className="fm-wordmark" size={28} pose={celebrates ? "thumbs-up" : "smile"} />
         <div className="fm-result-stage">
           <MikeStage size="success" pose="rest" />
         </div>
@@ -86,7 +87,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal }: F
 
   return (
     <div className="fm-inner" data-testid="fm-result">
-      <p className="fm-wordmark">mike</p>
+      <MikeWordmark className="fm-wordmark" size={28} pose={celebrates ? "thumbs-up" : "smile"} />
       <div className="fm-result-stage">
         <MikeStage size="success" pose={celebrates ? "celebrate" : "rest"} />
       </div>
@@ -139,20 +140,23 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal }: F
         <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
           Open diary
         </button>
+      </div>
+
+      <div className="fm-resume-actions fm-result-links">
         <button
           type="button"
-          className="mike-button mike-button-full mike-button-quiet"
+          className="fm-resume-action"
           data-testid="fm-jump-to-meal"
           onClick={() => setError(onJumpToMeal())}
         >
           Jump to logged meal
         </button>
-        <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => setError(onSeeNutrients())}>
+        <button type="button" className="fm-resume-action" onClick={() => setError(onSeeNutrients())}>
           See all nutrients
         </button>
         {result.rows.length > 0 ? (
           <UndoSavedMeal
-            className="mike-button mike-button-full mike-button-quiet"
+            className="fm-resume-action fm-resume-action-danger"
             testId="fm-undo"
             label="Undo meal"
             meal={mealTitle(result.meal)}

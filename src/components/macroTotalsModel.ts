@@ -14,7 +14,10 @@ export function formatAmount(value: number | null, unit: Unit | string): string 
   if (value == null || !Number.isFinite(value)) return EM_DASH;
   const rounded = round(value);
   if (unit === "kcal") return String(Math.round(rounded));
-  if (value > 0 && value < 0.1) return formatGroupedNumber(value);
+  const fineUnit = unit !== "g" && unit !== "kcal";
+  if (value > 0 && (value < 0.1 || (fineUnit && value < 2))) {
+    return formatGroupedNumber(value, 2);
+  }
   if (rounded >= 100) return String(Math.round(rounded));
   return String(Math.round(rounded * 10) / 10);
 }
@@ -29,10 +32,11 @@ export function formatAmountWithUnit(value: number | null, unit: Unit | string):
  *
  *  The micronutrient progress rows read "1,670 of 2,300 mg", so the logged
  *  amount is grouped exactly like the reference it is measured against. */
-export function formatGroupedNumber(value: number | null): string {
+export function formatGroupedNumber(value: number | null, maxDecimals?: number): string {
   if (value == null || !Number.isFinite(value)) return EM_DASH;
   if (value > 0 && value < 0.005) return "<0.01";
-  return round(value).toLocaleString("en-US", { maximumFractionDigits: value > 0 && value < 0.1 ? 2 : 1 });
+  const decimals = maxDecimals ?? (value > 0 && value < 0.1 ? 2 : 1);
+  return round(value).toLocaleString("en-US", { maximumFractionDigits: decimals });
 }
 
 /** A grouped whole number, e.g. "1,482" — the energy headline. */

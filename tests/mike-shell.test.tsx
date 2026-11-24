@@ -517,23 +517,43 @@ describe("the top-of-page pull", () => {
 /* ------------------------------------------------------------------ */
 
 describe("the header", () => {
-  it("shows one standing figure and keeps the wordmark for assistive technology", () => {
+  it("spells Mike with the character integrated into the wordmark and preserves accessible text", () => {
     const { host, unmount } = renderInto(
       createElement(AppStateProvider, null, createElement(AppHeader)),
     );
     expect(host.querySelectorAll("[data-testid='ms-header-mascot']")).toHaveLength(1);
-    expect(host.querySelector(".app-title")!.textContent).toBe("Mike");
+    const title = host.querySelector(".app-title") as HTMLElement;
+    expect(title.textContent).toBe("Mike");
+    expect(title.querySelector("[data-testid='ms-header-mascot'] svg")).not.toBeNull();
     expect(host.querySelector(".ms-header-rail")).toBeNull();
     unmount();
   });
 
-  it("plays the completed refresh hop on the whole figure", () => {
+  it("renders dynamic scroll context beside the Mike wordmark when provided", () => {
     const { host, unmount } = renderInto(
-      createElement(AppStateProvider, null, createElement(AppHeader, { hopId: 2 })),
+      createElement(AppStateProvider, null, createElement(AppHeader, { scrollTitle: "Diary" })),
     );
-    const figure = host.querySelector("[data-testid='ms-header-mascot']") as HTMLElement;
-    expect(figure.getAttribute("data-ms-hop")).toBe("2");
-    expect(figure.querySelector(".ms-header-hop > svg")).not.toBeNull();
+    expect(host.querySelector(".mike-header-section")?.textContent).toBe("Diary");
+    expect(host.querySelector(".ms-header")?.getAttribute("data-scrolled")).toBe("false");
+    unmount();
+  });
+
+  it("propagates a live mascot pose onto the header and the mascot SVG", () => {
+    const { host, root, unmount } = renderInto(
+      createElement(AppStateProvider, null, createElement(AppHeader, { mascotPose: "smile" })),
+    );
+    const header = host.querySelector(".ms-header") as HTMLElement;
+    const svg = () => host.querySelector('[data-testid="ms-header-mascot"] svg');
+    expect(header.getAttribute("data-mascot-pose")).toBe("smile");
+    expect(svg()?.getAttribute("data-mike-mood")).toBe("smile");
+
+    act(() => root.render(createElement(AppStateProvider, null, createElement(AppHeader, { mascotPose: "thumbs-up" }))));
+    expect(header.getAttribute("data-mascot-pose")).toBe("thumbs-up");
+    expect(svg()?.getAttribute("data-mike-mood")).toBe("thumbs-up");
+
+    act(() => root.render(createElement(AppStateProvider, null, createElement(AppHeader, { mascotPose: "chill" }))));
+    expect(header.getAttribute("data-mascot-pose")).toBe("chill");
+    expect(svg()?.getAttribute("data-mike-mood")).toBe("chill");
     unmount();
   });
 });

@@ -1,6 +1,7 @@
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { MEALS, type MealSlot } from "../../lib/nutrition";
 import { formatShort } from "../../lib/dates";
+import { MikeWordmark } from "../motion/MikeWordmark";
 import { mealTitle } from "./firstMealFormat";
 
 export interface FirstMealConfirmProps {
@@ -20,7 +21,7 @@ export function FirstMealDiscard({ onBack, onExit }: { onBack: () => void; onExi
         <button type="button" className="fm-back" onClick={onBack}>
           Back
         </button>
-        <p className="fm-wordmark">mike</p>
+        <MikeWordmark className="fm-wordmark" size={28} />
       </div>
       <h1 className="fm-title">Discard this meal draft?</h1>
       <p className="fm-body">Your draft foods will be removed.</p>
@@ -57,7 +58,7 @@ export function FirstMealChangeMeal({ api, onBack }: FirstMealConfirmProps) {
         <button type="button" className="fm-back" onClick={onBack}>
           Back
         </button>
-        <p className="fm-wordmark">mike</p>
+        <MikeWordmark className="fm-wordmark" size={28} />
       </div>
       <h1 className="fm-title">Change this meal</h1>
       <p className="fm-body">This moves all of the foods you chose to a different meal.</p>
@@ -105,7 +106,7 @@ export function FirstMealStale({ api, onBack }: FirstMealConfirmProps) {
         <button type="button" className="fm-back" onClick={onBack}>
           Back
         </button>
-        <p className="fm-wordmark">mike</p>
+        <MikeWordmark className="fm-wordmark" size={28} />
       </div>
       <h1 className="fm-title">Choose a date for this {draft ? mealTitle(draft.meal).toLowerCase() : "meal"}</h1>
       <p className="fm-body">

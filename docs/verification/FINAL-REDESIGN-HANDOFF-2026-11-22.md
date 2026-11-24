@@ -1,71 +1,78 @@
-# Mike iOS Redesign & Cal AI Photo-to-Log — Final Verification Handoff (2026-11-22 / 2026-11-23)
+# Mike iOS Redesign, Flat Mascot Motion & Cal AI Photo-to-Log — Final Verification Handoff (2026-11-24)
 
 ## Executive Summary
 
-Mike (`vitamin-tracker`) has completed its Impeccable + `design-taste-frontend` iOS redesign, de-carded open-canvas polish, opaque 1024×1024 App Store/TestFlight studio icon update, native Swift Capacitor **Apple Vision Photo-to-Log** integration (`MikeFoodVisionPlugin.swift`), repository cleanup (`docs/` reduced from **168 MB → < 1 MB**), and multi-round independent 4-tester critical-human black-box iOS audits on **iPhone 18 Pro (`iOS 27.0`)**.
+Mike (`vitamin-tracker`) has completed its Impeccable + `design-taste-frontend` iOS redesign, **flat Duolingo-style SVG Complete-M mascot** (replacing the 3D AI hero artwork), **approved Option B · Daylight Cream (`#F6F6F4`) opaque 1024×1024 App Store/TestFlight App Icon**, **4 fluid GPU-composited character animations** (`walk`, `smile`, `thumbs-up`, `chill`), **unified 24 px scroll-compacting `[M]ike` header**, native Swift Capacitor **Apple Vision Photo-to-Log** (`MikeFoodVisionPlugin.swift`), repository cleanup (`docs/` reduced from **168 MB → < 1 MB**), and full 4-persona critical-human black-box iOS sign-off audits on **iPhone 18 Pro (`iOS 27.0`)** across Rounds 31–34.
 
-- **Working Tree State:** Uncommitted on `main` (no commits, pushes, PRs, or TestFlight uploads performed).
-- **Simulator Hygiene:** All prior Mike/Bloom builds uninstalled before every install; only **`com.bootsphotography.Mike.audit10r25`** is installed on `iPhone 18 Pro` (`359EC926-1A26-4A7E-9BE7-A7796A54FA36`).
-- **Frozen Build Fingerprint (`audit10r25`):** `c828f0ea19334726ea03d7f46472ada132548bd063e7496aa1b3297e605303d9`
+- **Figma Design Board (Editable R31 Master):** [Mike R31 Flat Mascot, Icons & Motion Board](https://www.figma.com/design/EZYeeAQZ3xFsG8owT7WDih?node-id=176-446) (page `175-446`, approved cream icon `176-530`, 4 poses `176-572`, wordmark `176-740`, timelines `178-798` / `178-838` / `178-886` / `178-937`, header compaction `179-798`, 8 Light/Dark screens `176-746`).
+- **Simulator Hygiene:** All prior Mike/Bloom builds uninstalled before every install; only **`com.bootsphotography.Mike.audit10r34`** is installed on `iPhone 18 Pro` (`359EC926-1A26-4A7E-9BE7-A7796A54FA36`).
+- **Final Frozen Build Fingerprints:**
+  - `com.bootsphotography.Mike.audit10r33`: `f905978a7ee6d7613e898a828672f4b5cb78206204e408405f2109d5be1c4105` (signed off by Maya, Dr. Priya, Sam)
+  - `com.bootsphotography.Mike.audit10r34`: `a2466796c9944abd06eb599746a0e4044c3bf6c4f2862566acad919ae2d07497` (final Welcome AXL headline polish signed off by Devon)
 
 ---
 
-## Visual Identity & Key Changes
+## Visual Identity, Mascot & Key Changes
 
-1. **Crisp Clinical Daylight × Signature Coral (Zero Violet, De-Carded Open Canvas)**
-   - Palette: `#F6F6F4` light / `#0C0E10` dark canvas, Signature Coral (`#D94632` / `#FF6F59`), Botanical Emerald (`#14805A`), Calm Teal (`#0E7C86` / `#3CC8D6`), Warm Amber (`#C97A16`), zero violet/lavender anywhere (`--color-field-caret` cleaned, WCAG AAA secondary ink `#444D49` / `#B2BCB8`).
-   - De-carded Diary, Meals, Search results/empty state, First-Meal Steps 1–3 (`.fm-option`, `.fm-card`), Nutrients, You/Settings, Unfinished Drafts, and Cal AI Meal-estimate sheet into clean whitespace + 1px hairlines.
-   - Calm Teal fills for below-DV micronutrients (eliminated alarm red); centered dominant-macro readout inside `MacroRing`; generous bottom-dock scroll clearance (`padding-bottom: calc(96px + var(--safe-bottom))`, `112px` at AXL).
+1. **Crisp Clinical Daylight × Signature Coral (Zero Violet, De-Carded Open Canvas, Anti-Pill Discipline)**
+   - Palette: `#F6F6F4` light / `#0C0E10` dark canvas, Signature Coral (`#C43424` AA light / `#FF6F59` dark), Botanical Emerald (`#14805A`), Calm Teal (`#0E7C86` / `#3CC8D6`), Warm Amber (`#C97A16`), Neutral Micronutrient Slate (`#52646C`), WCAG AAA secondary ink (`#444D49` / `#B2BCB8`), zero violet/lavender, zero gradients, zero underlined secondary links, rounded-rectangle chips & segmented controls (zero stadium pills).
+   - De-carded Diary, Meals, Search results/empty state, First-Meal onboarding, Nutrients, Eat better, You/Settings, Unfinished Drafts, and Cal AI Meal-estimate sheet into clean whitespace + 1 px hairlines.
+   - Generous bottom-dock scroll clearance (`padding-bottom: calc(96px + var(--safe-bottom))`, `112px` at AXL).
 
-2. **Studio Complete-M Mascot & TestFlight/App Store App Icon**
-   - Updated opaque 1024×1024 8-bit RGB PNG (`hasAlpha: no`, non-interlaced) across:
+2. **Flat Duolingo-Style SVG Complete-M Mascot & 4 Fluid GPU-Composited Animations**
+   - Deleted the 3D AI raster hero (`src/assets/mike-mascot-hero.jpg`). Implemented pure flat 500×500 SVG (`src/components/motion/MikeMascot.tsx`) with continuous connected mint (`#31DEB6`) + lime (`#AFF36A`) M body, aligned legs under center stem at hips `(237, 376)` & `(301, 376)`, round glasses, rosy cheeks, two-leaf sprout, rounded sneakers, and crisp Dark Mode limbs (`--mike-mascot-limb: #D8FCE4`, `--mike-mascot-sole: #5FA88B`).
+   - All 4 GPU-composited (`transform`/`opacity` only, zero permanent `will-change`, pauses cleanly when `document.hidden`) poses implemented across `motionModel.ts`, `MikeStage.tsx`, `useMascotMood.ts`, `LaunchIntro.tsx`, and `motion.css`:
+     - **`walk`**: 720 ms stride, inward 3° hip cap keeping sneakers separate, ±13° arms, body rise, 45 ms delayed sprout follow-through.
+     - **`smile`**: 220 ms settle, 120 ms expression crossfade.
+     - **`thumbs-up`**: 260 ms spring raise on every food log for 1,800 ms + held on First-Meal Celebration.
+     - **`chill`**: 12 s idle in main app (28 s on Welcome), 3,200 ms breathing, 6,400 ms blink loop, instant capture-phase `document` + `window` tap/scroll wake (~470 ms verified).
+   - **Unified `[M]ike` Scroll-Compacting Header (`MikeWordmark.tsx`, `AppShell.tsx`):** `role="img" aria-label="Mike"` (unified VoiceOver node, raw `textContent === "Mike"`), 24 px `rAF` compaction (`58 → 46 px`, `0.85×` lockup scale, ≤ 3° scroll lean), stable 44×44 profile target, zero jumping pull-to-reload, and `-webkit-tap-highlight-color: transparent`.
+
+3. **Approved Option B · Daylight Cream (`#F6F6F4`) Opaque 1024×1024 App Icon**
+   - Identical SHA-256 (`a41a68e78e593c8438aebe72c2bc1e8106de46da4f755514d5d3c25ccfb261ee`, 1024×1024 8-bit RGB, `hasAlpha: no`) across:
      - `native/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png`
      - `assets/mike-icon.png`
      - `native/assets/icon-1024.png`
      - `public/mike-icon.png` (192×192, `hasAlpha: no`)
    - Visually verified on the iPhone 18 Pro Home Screen as the sole Mike app.
 
-3. **Cal AI–Style On-Device Apple Vision Photo-to-Log + Native Camera Permission**
+4. **Cal AI–Style On-Device Apple Vision Photo-to-Log + Native Camera Permission**
    - Native Swift plugin `native/ios/App/App/MikeFoodVisionPlugin.swift` registered in `SceneDelegate.swift` and added to `App.xcodeproj/project.pbxproj`, with `NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` in `Info.plist`.
-   - Requests iOS Camera permission on demand (`AVCaptureDevice.requestAccess(for: .video)`), supports live camera capture (`UIImagePickerController`) and privacy-preserving photo selection (`PHPickerViewController`), and runs `VNClassifyImageRequest` + `VNGenerateForegroundInstanceMaskRequest` (iOS 17+, saliency fallback) strictly on-device.
-   - 2-step Cal AI sheet (`FoodPhotoEstimator.tsx`) with pinned header (`Close` always accessible), clean reset on reopen, AXL-safe wrapping, `±15%` visual range honesty, inline `− / +` gram stepper, collapsible refinement drawer with zero footer overlap, and 1-tap `Log to <meal>`.
-   - **Physical iPhone verification note:** iOS Simulator does not ship the Neural Engine classification model for `VNClassifyImageRequest`; the app falls back honestly without fabricating matches. Verify live camera + Vision recognition on a physical iPhone via TestFlight before App Store submission.
+   - 2-step Cal AI sheet (`FoodPhotoEstimator.tsx`) with opaque elevated `.estimator-header` (`z-index: 4`, `Close` always readable over scrolled content), 44 pt chips & retake button, generous AXL viewfinder padding, `±15%` visual range honesty, inline `− / +` gram stepper, collapsible refinement drawer, and 1-tap `Log to <meal>` triggering live header `thumbs-up`.
 
-4. **Nutrition Accuracy, Recovery & Accessibility Hardening**
-   - `PortionScreen.tsx`: Added `FDC <id>` provenance, above-the-fold `Save portion` + Quick Log reuse caption, unified `formatAmountWithUnit` precision (so sub-`0.1 mg` micronutrients match `NutrientsScreen` e.g. `0.04 mg` instead of rounding to `0 mg`), and expandable `Show all reported micronutrients (N more)` revealing every USDA-reported vitamin/mineral.
-   - `NutrientDetail.tsx` & `NutrientsScreen.tsx`: Made `Foods that contribute` rows tappable straight into the logged food's portion editor.
-   - `foodLogDraft.ts`: Fixed query-agnostic semantic draft deduplication even when a second session's `id` was created during Search before transitioning to Portion (`tests/food-log-dedupe.test.ts`).
-   - `SigninScreen.tsx`, `AccountScreen.tsx`, `CustomFoodScreen.tsx`, `supabaseAuth.ts`: Guest-primary CTA hierarchy when cloud auth is unavailable and clean consumer copy (zero `"local build"` / `"in this build"` / `"preview"` jargon).
-   - `mike-ios-redesign.css`: Sticky AXL `Close` header when numeric keyboard + `0 g` validation error are active, single-surface AXL `Scan barcode` button, and AXL-safe Cal AI modal header/button wrapping.
+5. **Clinical Nutrition, Quick Log State, AXL & iOS Accessibility Hardening (Rounds 31–34)**
+   - **Atomic Quick Log Deduplication (`AppStateContext.tsx`, `tests/quicklog.test.ts`):** Per-food saved-portion deduplication atomically re-points `quickLog.selection` to the replacement `savedId` (eliminating stale `"That shortcut is no longer in your diary."` errors).
+   - **Clinical Accuracy & Honesty (`DiaryNutrientPreview.tsx`, `DiaryScreen.tsx`, `RecommendationsScreen.tsx`, `PortionScreen.tsx`):** DRI AMDR disclosure (`130 g RDA` Carbs min, `50 g` 10% AMDR Protein lower bound, `78 g` 35% AMDR Fat upper limit), visible + VoiceOver `"No calories logged"` on empty days, single-dash empty macro rows (`Energy · — / 2,000 kcal`), non-breaking `\u00A0g` / `\u00A0kcal` tokens, dynamic `activeTableLabel(profile)` reference footer in Eat better, varied non-templated nutrient rationales, `#52646C` neutral slate gains, unified `formatAmountWithUnit` precision, NASEM 1,000 mg vs FDA 1,300 mg Calcium parity.
+   - **iOS Accessibility & AXL (`FirstMealWelcome.tsx`, `TrackingStreaks.tsx`, `MacroChart.tsx`, `SigninScreen.tsx`, `InputField.tsx`, `DateNav.tsx`, `SearchScreen.tsx`, `mike-ios-redesign.css`):** Welcome AXL headline (`clamp(19px, 5.4vw, 22px)`, `"micronutrient."` cleanly fitted with period & ~90 pt margin), Welcome Slide 2 vertical centering, native `[button]` for `How streaks work`, non-switch segmented/picker semantics (`aria-current` / `role="tab"`), disabled Email input accessible name `"Email address"`, clean 2-line AXL OAuth wrapping, structured `dayTotalParts` without stray leading `"·"`, and ≥ 44 pt touch targets across DateNav (22 px chevrons), carousel (20 px chevrons), `Ring/Bars`, meal collapse, `Change portion`, `Vitamin guide`, and `See today's plan ›`.
 
 ---
 
-## Verification Matrix (Final `audit10r25` Build)
+## Verification Matrix (Final `audit10r34` / Shipped `main`)
 
 | Check | Result |
 |---|---|
-| `npm run typecheck` | PASS |
-| `npm test` (Vitest) | **39 / 39 files, 861 / 861 tests PASS** |
+| `npm run typecheck` | **PASS** (0 errors) |
+| `npm test` (Vitest) | **39 / 39 files, 869 / 869 tests PASS** |
 | `npx playwright test tests/e2e/mike-audit-recovery.spec.ts` | **27 / 27 PASS** |
-| `node native/ios/App/ci_scripts/verify-embedded-assets.mjs` | **100 / 100 files match** |
-| `diff -qr native/ios/App/App/public App.app/public` | **0 diffs** |
-| `impeccable detect --viewport 390x844 --json` | **`[]` (0 findings)** |
+| `cd native && npm run bundle:build && npm run bundle:verify` | **PASS** (`98 files`, `treeSha256=dee807bc183b8d6fa2d6c8238370bd3f956d7e4b0b6fd84f879b8dceb6c93e9f`) |
+| `node native/ios/App/ci_scripts/verify-embedded-assets.mjs` | **PASS** (99 / 99 checks — all 98 manifest hashes + non-placeholder `index.html`) |
+| `sips` App Icon opacity check (all 4 repo icon PNGs) | **PASS** (`hasAlpha: no`, 1024×1024 SHA `a41a68e7…61ee` × 3 + 192×192 `public/mike-icon.png`) |
 
 ---
 
-## Independent 4-Tester Critical-Human iOS Audit Results (Round 24 Frozen Build `com.bootsphotography.Mike.audit10r24`)
+## Independent 4-Persona Critical-Human iOS Sign-Off Audit (Rounds 33–34 · Avg **9.40 / 10** · **0 P0 · 0 P1 · 54 / 54 Gates PASS**)
 
-All 4 testers verified identical pre- and post-close Manifest SHA-256 (`8b4f6c0aa719d440c9b89fe6a0dab1babbfdf783be297f0eafcdffb1a5b5953a`) with zero source reads and zero bundle modifications.
+All 4 black-box reviewers verified identical pre- and post-audit installed app SHA-256 fingerprints with zero app source/CSS/test reads and zero build modifications.
 
-| Reviewer | Model | Focus | Score | Key Verified Wins | Remaining Defect Fixed in `audit10r25` |
-|---|---|---|---|---|---|
-| 1 of 4 | `minimax/MiniMax-M3.1-Flash` | First-time user, Icon, Onboarding, Cal AI, Guest gate | **8/10** (dim sum **9/10**: D1=2, D2=2, D3=2, D4=1*, D5=2) | Single Complete-M icon, flat hairline onboarding/review/diary, calm Teal bars, 250px bottom clearance, 3×-verified zero footer overlap, Guest-primary gate, zero dev jargon | Pinned Cal AI modal header (`Close` stays reachable when Refine expanded) + clean camera-stage reset on reopen (`F2`, `F4`). *(`D4=1` was Simulator Apple Vision unavailability; honest fallback verified.)* |
-| 2 of 4 | `opencode-go/hy4-flash-free` | Dark Mode, AXL Dynamic Type, Keyboard `0 g` & Clearance | **9/10** (D1=2, D2=2, D3=1, D4=2, D5=2) | Crisp Dark Mode parity, generous Large & AXL bottom clearance across Diary/Nutrients/You, single-surface AXL `Scan barcode`, sticky AXL `Close` reachable with keyboard + `0 g` error | Fixed Cal AI modal header `Close` vertical wrap and AXL button wrapping (`D3`). |
-| 3 of 4 | `minimax/MiniMax-M3.1-Flash` | USDA Accuracy, Missing-data Honesty, Past-day, DRI & Micros | **9.5/10** (D1=2, D2=1.5, D3=2, D4=2, D5=2) | 100% match vs live USDA FDC API (`173944`, `173904`, `2517161`), airtight `Sat Nov 21` isolation, exact NASEM DRI Female 19–30 (`Mg 310 mg`), tappable Folate contributor drill-down + 20-micro expansion | Unified `PortionScreen` with `formatAmountWithUnit` so sub-`0.1 mg` micros match `NutrientsScreen` (`0.04 mg` vs `0 mg`, `DEF-1`). |
-| 4 of 4 | `opencode-go/hy4-flash-free` | Safe-Exit Guards, `Save portion`, Draft Dedup, Cold Relaunch & Undo | **8/10** (D1=2, D2=2, D3=1, D4=2, D5=1) | Both safe-exit guards exact, `Save portion` above fold with zero Diary/dock collision, cold-relaunch persistence verified, Cal AI 1-tap log + `Entry removed` / `Restore entry` snackbar rock solid | Fixed `upsertFoodLogDraft` to deduplicate peer drafts even when `byId` matches after a Search→Portion transition (`D3`), locked with `tests/food-log-dedupe.test.ts`. |
+| Reviewer | Model | Frozen Build & SHA-256 | Score | Deslopify (21-pt) | Gates | Key Verified Wins |
+|---|---|---|---|---|---|---|
+| **1 · Maya** (Visual, Motion & Deslopify) | `minimax/MiniMax-M3.1-Flash` | `audit10r33` (`f905978a…4105`) | **9.4 / 10** | **21 / 21 clean** | **14 / 14 PASS** | Direct mascot tap wakes `chill → smile` in ~470 ms; Daylight Cream icon; flat SVG & all 4 fluid poses; zero gradients (`0/0/0`); zero underlines (`7/7`); anti-pill selectors; zero pull-to-reload jump; `#52646C` Eat better gains |
+| **2 · Devon** (Dark Mode, AXL & iOS A11y) | `opencode-go/hy4-flash-free` | `audit10r34` (`a2466796…7497`) | **9.2 / 10** | **20 / 21 clean** | **11 / 11 PASS** | Welcome AXL `"micronutrient."` with visible period & ~90 pt right margin; Email/Password AX labels; unified `[image] "Mike"`; `How streaks work` native `[button]`; non-switch pickers; bright Dark Mode SVG limbs; opaque Cal AI header on scroll; unbroken `1.3 g`/`27 g`/`0.4 g`; 45 pt Eat better links; `0 g` keyboard error |
+| **3 · Dr. Priya** (Clinical Nutrition & Mobile UX) | `minimax/MiniMax-M3.1-Flash` | `audit10r33` (`f905978a…4105`) | **9.6 / 10** | **21 / 21 clean** | **21 / 21 PASS** | Visible + VO `"No calories logged"`; single-dash empty macro rows; dynamic Eat better reference footer; 44 pt `Vitamin guide`/`See today's plan ›`/`Ring–Bars`/meal collapse/chevrons; DRI AMDR disclosure; NASEM 1,000 mg vs FDA 1,300 mg Calcium; exact round-trip & unrounded running totals (`257 kcal / 54 g Carbs`); sub-2 mg 2-dp precision; contributor drill-down |
+| **4 · Sam** (Power-User State, Safety & Motion) | `opencode-go/hy4-flash-free` | `audit10r33` (`f905978a…4105`) | **9.4 / 10** | **20 / 21 clean** | **8 / 8 PASS** | Atomic Quick Log selection after dedup (`150 g → 160 g`) with zero stale error; 44 pt Cal AI chips & `Change portion`; 8 px non-pill Quick Log bar; cold-relaunch persistence; dirty Search/Portion guards; 1-tap Cal AI log + live header `thumbs-up` + flat `Last addition`; Delete confirm + `Restore entry` Undo; 12 s idle `chill` + direct tap wake |
 
 ---
 
 ## Remaining Post-Handoff Verification Item (Hardware Only)
 
-- **Physical iPhone / TestFlight Check:** Test `Snap meal photo → Take photo` on a real iPhone to confirm live `UIImagePickerController` capture and on-device Neural Engine `VNClassifyImageRequest` food classification end-to-end.
+- **Physical iPhone / TestFlight Check (after Xcode Cloud build):** Test `Snap meal photo → Take photo` on a real iPhone to confirm live `UIImagePickerController` capture and on-device Neural Engine `VNClassifyImageRequest` food classification end-to-end.

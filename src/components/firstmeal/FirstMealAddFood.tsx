@@ -4,6 +4,7 @@ import { SearchScreen } from "../SearchScreen";
 import { CustomFoodScreen } from "../CustomFoodScreen";
 import { PortionScreen } from "../PortionScreen";
 import { SigninScreen } from "../SigninScreen";
+import { MikeWordmark } from "../motion/MikeWordmark";
 import { useAppState } from "../../state/AppStateContext";
 import { useFoodResolver } from "../../lib/foods";
 import { formatShort } from "../../lib/dates";
@@ -162,7 +163,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           <button type="button" className="fm-back" onClick={() => openMode("list")}>
             Back
           </button>
-          <p className="fm-wordmark">mike</p>
+          <MikeWordmark className="fm-wordmark" size={28} />
         </div>
         <span className="fm-chip">{chip}</span>
         <h1 className="fm-title" tabIndex={-1}>{`What was in your ${mealTitle(meal).toLowerCase()}?`}</h1>
@@ -211,7 +212,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           <button type="button" className="fm-back" onClick={() => openMode("list")}>
             Back
           </button>
-          <p className="fm-wordmark">mike</p>
+          <MikeWordmark className="fm-wordmark" size={28} />
         </div>
         <span className="fm-chip">{chip}</span>
         {error ? <p className="fm-error" role="alert">{error}</p> : null}
@@ -258,7 +259,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         >
           {deferLabel(!!draft)}
         </button>
-        <p className="fm-wordmark">mike</p>
+        <MikeWordmark className="fm-wordmark" size={28} />
       </div>
       <span className="fm-chip">{chip}</span>
       <h1 className="fm-title" tabIndex={-1}>

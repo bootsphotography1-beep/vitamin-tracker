@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
+import { MikeWordmark } from "../motion/MikeWordmark";
 import { computeDraftNutrientTotals } from "../../lib/firstMeal";
 import { formatNumber } from "../../lib/format";
 import type { NutrientId } from "../../data/nutrients";
@@ -92,7 +93,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
         <button type="button" className="fm-back" onClick={() => onEdit()}>
           Back
         </button>
-        <p className="fm-wordmark">mike</p>
+        <MikeWordmark className="fm-wordmark" size={28} />
       </div>
       <span className="fm-chip">{chip}</span>
       <h1 className="fm-title">{`Review your ${mealTitle(meal).toLowerCase()}`}</h1>

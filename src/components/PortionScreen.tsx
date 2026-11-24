@@ -609,7 +609,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         {macrosOpen ? (
           <div className="portion-accordion-body">
             <div className="portion-row">
-              <p className="portion-label">FOR YOUR PORTION</p>
+              <p className="portion-label">For your portion</p>
               <p className="portion-value">
                 {error
                   ? "—"

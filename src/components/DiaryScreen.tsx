@@ -8,7 +8,8 @@ import type { DiaryEntry } from "../lib/storage";
 import { DiaryNutrientPreview } from "./DiaryNutrientPreview";
 import { buildDiaryNutrientPreview } from "./diaryNutrientPreviewModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
-import { activeTableLabel } from "./reference/referenceState";
+import { activeTableLabel, usesDriTable } from "./reference/referenceState";
+import { clearTabScroll } from "./AppShell";
 import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { TrackingStreaks } from "./TrackingStreaks";
@@ -50,7 +51,11 @@ export function DiaryScreen() {
         model={preview}
         hasEntries={entries.length > 0}
         referenceLabel={activeTableLabel(profile)}
-        onSeeAll={() => dispatch({ type: "navigate", view: "nutrients" })}
+        usesDri={usesDriTable(profile)}
+        onSeeAll={() => {
+          clearTabScroll("nutrients");
+          dispatch({ type: "navigate", view: "nutrients" });
+        }}
       />
 
       {savedMeal ? (
@@ -117,10 +122,10 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
     if (entries.length === 0) return null;
     const t = computeTotals(entries, getFood).totals;
     const parts: string[] = [];
-    if (t.energy.sum != null) parts.push(`${formatNumber(t.energy.sum, "kcal")} kcal`);
-    if (t.protein.sum != null) parts.push(`${formatAmountWithUnit(t.protein.sum, "g")} Protein`);
-    if (t.carbohydrates.sum != null) parts.push(`${formatAmountWithUnit(t.carbohydrates.sum, "g")} Carbs`);
-    if (t.totalFat.sum != null) parts.push(`${formatAmountWithUnit(t.totalFat.sum, "g")} Fat`);
+    if (t.energy.sum != null) parts.push(`${formatNumber(t.energy.sum, "kcal")}\u00A0kcal`);
+    if (t.protein.sum != null) parts.push(`${formatAmountWithUnit(t.protein.sum, "g").replace(/ g$/, "\u00A0g")} Protein`);
+    if (t.carbohydrates.sum != null) parts.push(`${formatAmountWithUnit(t.carbohydrates.sum, "g").replace(/ g$/, "\u00A0g")} Carbs`);
+    if (t.totalFat.sum != null) parts.push(`${formatAmountWithUnit(t.totalFat.sum, "g").replace(/ g$/, "\u00A0g")} Fat`);
     return parts.join(", ");
   }, [entries, getFood]);
 

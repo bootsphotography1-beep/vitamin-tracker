@@ -2,7 +2,6 @@ import { useRef, useState, type TouchEvent } from "react";
 import "../styles/mike-nutrition-charts.css";
 import "../styles/mike-daily-flow.css";
 import { useReducedMotion } from "./motion/useReducedMotion";
-import { FieldIcon } from "./ui/FieldIcon";
 import { macroSlug, normalizedShares, type MacroSplitModel } from "./macroTotalsModel";
 import {
   RING_BAND,
@@ -145,26 +144,24 @@ export function MacroChart({ model }: MacroChartProps) {
             </div>
           </div>
 
-          <div className="mike-chart-views" role="group" aria-label="Macro chart view">
+          <div className="mike-chart-views mike-segmented" role="group" aria-label="Macro chart view">
             <button
               type="button"
-              className={`chip mike-chart-choice${view === "ring" ? " chip-selected" : ""}`}
+              className={`mike-segmented-btn mike-chart-choice${view === "ring" ? " is-selected" : ""}`}
               aria-label="Ring view"
-              aria-pressed={view === "ring"}
+              aria-current={view === "ring" ? "true" : undefined}
               onClick={() => showView("ring")}
             >
               Ring
-              {view === "ring" ? <FieldIcon name="check" size={14} /> : null}
             </button>
             <button
               type="button"
-              className={`chip mike-chart-choice${view === "bars" ? " chip-selected" : ""}`}
+              className={`mike-segmented-btn mike-chart-choice${view === "bars" ? " is-selected" : ""}`}
               aria-label="Bars view"
-              aria-pressed={view === "bars"}
+              aria-current={view === "bars" ? "true" : undefined}
               onClick={() => showView("bars")}
             >
               Bars
-              {view === "bars" ? <FieldIcon name="check" size={14} /> : null}
             </button>
           </div>
           <p className="mike-note mike-macro-basis" id="macro-share-basis">

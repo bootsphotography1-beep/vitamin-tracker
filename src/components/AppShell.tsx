@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
+  CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   ReactNode,
@@ -7,7 +8,8 @@ import type {
 import { useAppState, type View } from "../state/AppStateContext";
 import { NAV_ACTION_ID, NAV_ITEMS, isNavAction, type NavItem, type NavItemId } from "./navItems";
 import { DiaryActions, QuickLogActions } from "./StickyActions";
-import { HeaderMascot } from "./motion/HeaderMascot";
+import { MikeWordmark } from "./motion/MikeWordmark";
+import type { MikePose } from "./motion/motionModel";
 import { FieldIcon } from "./ui/FieldIcon";
 import {
   DOCK_TAP_SLOP_PX,
@@ -42,6 +44,11 @@ export function rememberTabScroll(key: string): void {
   if (scroller) scrollMemory.set(key, scroller.scrollTop);
 }
 
+/** Forget a saved tab scroll position so the next navigation starts at the top. */
+export function clearTabScroll(key: string): void {
+  scrollMemory.delete(key);
+}
+
 /** Put a view back where the person left it. Unknown views start at the
  *  top. */
 export function restoreTabScroll(key: string): void {
@@ -70,14 +77,45 @@ export function useRouteFooterTarget(): HTMLElement | null {
   return useContext(RouteFooterContext);
 }
 
-export function AppHeader({ hopId = 0, onNavigate }: { hopId?: number; onNavigate?: (view: View) => void }) {
+export function AppHeader({
+  headerRef,
+  scrollTitle,
+  onNavigate,
+  mascotPose,
+  mascotReactionKey,
+  scrollDir,
+}: {
+  headerRef?: (node: HTMLElement | null) => void;
+  scrollTitle?: string;
+  onNavigate?: (view: View) => void;
+  mascotPose?: MikePose;
+  mascotReactionKey?: number;
+  scrollDir?: -1 | 0 | 1;
+}) {
   const { state, dispatch } = useAppState();
   return (
-    <header className="app-header ms-header">
+    <header
+      ref={headerRef}
+      className="app-header ms-header"
+      data-scrolled="false"
+      data-mascot-pose={mascotPose ?? "smile"}
+      style={{ "--mike-scroll-dir": scrollDir ?? 0 } as CSSProperties}
+    >
       <div className="mike-brand">
-        <p className="app-title">Mike</p>
+        <MikeWordmark
+          className="app-title"
+          size={32}
+          testId="ms-header-mascot"
+          pose={mascotPose ?? "smile"}
+          reactionKey={mascotReactionKey}
+        />
+        {scrollTitle ? (
+          <span className="mike-header-context" aria-hidden="true">
+            <span className="mike-header-sep">·</span>
+            <span className="mike-header-section">{scrollTitle}</span>
+          </span>
+        ) : null}
       </div>
-      <HeaderMascot hopId={hopId} />
       <button type="button" className="mike-profile-link" aria-label="Your profile" onClick={() => {
         rememberTabScroll(state.view);
         if (onNavigate) onNavigate("preferences");

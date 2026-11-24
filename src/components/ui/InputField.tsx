@@ -20,6 +20,7 @@ export function InputField({ label, error, hint, className = "", ...rest }: Inpu
       <input
         id={id}
         className={`field-input${error ? " field-input-error" : ""}`}
+        aria-label={label}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errId : undefined}
         {...rest}

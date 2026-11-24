@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { MikeMascot } from "./MikeMascot";
-import { MIKE_FLECKS, MIKE_FLECK_LIFE_MS, type MikePose } from "./motionModel";
+import { MIKE_FLECKS, MIKE_FLECK_LIFE_MS, normalizeMikePose, type MikePose } from "./motionModel";
 import "./motion.css";
 
 export interface MikeStageProps {
@@ -47,10 +47,11 @@ export function MikeStage({ pose = "rest", size = "welcome", className }: MikeSt
       data-testid="mike-stage"
       data-mike-stage={size}
       data-mike-pose={pose}
+      data-mike-mood={normalizeMikePose(pose)}
     >
       <div className="mike-stage-figure" data-mike-part="figure">
         <div className="mike-stage-pose">
-          <MikeMascot pose={pose} className="mike-stage-art" />
+          <MikeMascot variant="stage" pose={pose} className="mike-stage-art" />
         </div>
       </div>
       {pose === "celebrate" ? <FleckBurst /> : null}

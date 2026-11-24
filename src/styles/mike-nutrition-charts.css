@@ -30,17 +30,22 @@
 
 :root {
   --mike-reached: #14805a;
-  --mike-macro-protein: #0e7c86;
-  --mike-macro-carbohydrates: #c97a16;
-  --mike-macro-totalfat: #d94632;
+  /* Dedicated neutral slate for micronutrient progress fills so Teal belongs exclusively to Carbs. */
+  --mike-micro-bar: #52646c;
+  /* Unified macro palette across Diary, Portion, Nutrients, and Cal AI:
+     Energy = Coral, Protein = Emerald Green, Carbs = Teal, Fat = Warm Amber. */
+  --mike-macro-protein: #14805a;
+  --mike-macro-carbohydrates: #0e7c86;
+  --mike-macro-totalfat: #c97a16;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --mike-reached: #38d194;
-    --mike-macro-protein: #3cc8d6;
-    --mike-macro-carbohydrates: #f5ae45;
-    --mike-macro-totalfat: #ff6f59;
+    --mike-micro-bar: #8b9ea8;
+    --mike-macro-protein: #38d194;
+    --mike-macro-carbohydrates: #3cc8d6;
+    --mike-macro-totalfat: #f5ae45;
   }
 }
 
@@ -446,7 +451,7 @@
 }
 
 .mike-progress-fill.is-below {
-  background: var(--mike-teal);
+  background: var(--mike-micro-bar);
 }
 
 .mike-progress-fill.is-reached {

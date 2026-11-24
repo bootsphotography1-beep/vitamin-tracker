@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MEALS, type MealSlot } from "../../lib/nutrition";
+import { MikeWordmark } from "../motion/MikeWordmark";
 import { useMealContext } from "../../lib/useMealContext";
 import { mealTitle, mealTitleLower } from "./firstMealFormat";
 import { FieldIcon } from "../ui/FieldIcon";
@@ -43,7 +44,7 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
         <button type="button" className="fm-back" onClick={onBack}>
           Back
         </button>
-        <p className="fm-wordmark">mike</p>
+        <MikeWordmark className="fm-wordmark" size={28} />
       </div>
 
       <h1 className="fm-title">What did you eat <em>today?</em></h1>

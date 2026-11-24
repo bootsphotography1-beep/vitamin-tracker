@@ -19,7 +19,7 @@ export function LaunchIntro({ onDone }: LaunchIntroProps) {
       <div className="ms-launch-stage" data-testid="ms-launch-stage" aria-hidden="true">
         <div className="ms-launch-ground" data-testid="ms-launch-ground" />
         <div className="ms-launch-body" data-testid="ms-launch-body">
-          <MikeMascot className="ms-launch-art" size={210} shadow={false} />
+          <MikeMascot className="ms-launch-art" variant="stage" pose="walk" size={210} shadow={false} />
         </div>
       </div>
       <button type="button" className="ms-launch-skip" onClick={onDone}>

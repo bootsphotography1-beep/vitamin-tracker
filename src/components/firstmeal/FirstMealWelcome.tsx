@@ -1,5 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 import { MikeStage } from "../motion/MikeStage";
+import { MikeWordmark } from "../motion/MikeWordmark";
+import { useMascotMood } from "../motion/useMascotMood";
 
 export interface FirstMealWelcomeProps {
   /** Leave the walkthrough and open the diary. */
@@ -17,8 +19,7 @@ export interface FirstMealWelcomeProps {
 interface WelcomeSlide {
   id: string;
   label: string;
-  titleLead: string;
-  titleEmphasis: string;
+  title: string;
   body: string;
 }
 
@@ -26,58 +27,34 @@ const SLIDES: readonly WelcomeSlide[] = [
   {
     id: "balance",
     label: "Macros and micronutrients",
-    titleLead: "Every macro and ",
-    titleEmphasis: "micronutrient.",
+    title: "Every macro and micronutrient.",
     body: "Log a meal in seconds and see real calories, macros, and vitamin coverage with zero guesswork.",
   },
   {
     id: "catalog",
     label: "USDA catalog and photo estimator",
-    titleLead: "Search, scan, or ",
-    titleEmphasis: "estimate a plate.",
+    title: "Search, scan, or estimate a plate.",
     body: "Match USDA whole foods and packaged brands, scan barcodes, or estimate portions visually in grams.",
   },
   {
     id: "guest",
     label: "Private guest logging",
-    titleLead: "Start as a guest, ",
-    titleEmphasis: "sign up anytime.",
+    title: "Start as a guest, sign up anytime.",
     body: "Track meals privately on this device with no account required. Create an account later for custom foods.",
   },
 ];
 
 const SWIPE_THRESHOLD_PX = 36;
 
-/** Clinical-daylight & dark-studio hero showcase featuring Mike's Complete-M
- *  studio mascot with illuminated legs and Cronometer-grade micronutrient cues. */
-function WelcomeBentoSlide({ slideIndex }: { slideIndex: number }) {
+/** Flat, single-panel hero showcase — zero nested cards, zero rainbow pill
+ *  clusters, zero all-caps eyebrows. Slide 0 gives Mike the full botanical
+ *  stage matching the approved R31 Welcome frame. */
+function WelcomeBentoSlide({ slideIndex, mood }: { slideIndex: number; mood: string }) {
   if (slideIndex === 0) {
     return (
-      <div className="fm-bento fm-bento-balance" data-testid="fm-welcome-slide-0">
+      <div className="fm-bento fm-bento-hero" data-testid="fm-welcome-slide-0">
         <div className="fm-bento-mascot" aria-hidden="true">
-          <MikeStage size="welcome" pose="rest" />
-        </div>
-        <div className="fm-bento-cards" aria-hidden="true">
-          <div className="fm-bento-card fm-bento-arc">
-            <span className="fm-bento-kicker">Macros</span>
-            <div className="fm-bento-macro-bar">
-              <span className="fm-bento-seg is-protein" style={{ width: "32%" }} />
-              <span className="fm-bento-seg is-carbs" style={{ width: "44%" }} />
-              <span className="fm-bento-seg is-fat" style={{ width: "24%" }} />
-            </div>
-            <span className="fm-bento-metric">1,420</span>
-            <span className="fm-bento-sub">kcal preview</span>
-          </div>
-          <div className="fm-bento-card fm-bento-micros">
-            <span className="fm-bento-kicker">Micronutrients</span>
-            <div className="fm-bento-micro-pills">
-              <span className="fm-micro-tag is-emerald">Fiber</span>
-              <span className="fm-micro-tag is-coral">Iron</span>
-              <span className="fm-micro-tag is-amber">Vit C</span>
-              <span className="fm-micro-tag is-teal">Mg</span>
-            </div>
-            <span className="fm-bento-sub">FDA &amp; DRI targets</span>
-          </div>
+          <MikeStage size="welcome" pose={mood === "chill" ? "chill" : "rest"} />
         </div>
       </div>
     );
@@ -86,25 +63,22 @@ function WelcomeBentoSlide({ slideIndex }: { slideIndex: number }) {
   if (slideIndex === 1) {
     return (
       <div className="fm-bento fm-bento-catalog" data-testid="fm-welcome-slide-1" aria-hidden="true">
-        <div className="fm-bento-row fm-bento-row-1">
-          <span className="fm-bento-badge fm-bento-badge-emerald">USDA</span>
+        <div className="fm-bento-row">
           <span className="fm-bento-row-copy">
             <strong>Whole &amp; fresh foods</strong>
-            <span>SR Legacy · exact per-100 g math</span>
+            <span>USDA SR Legacy · exact per-100 g math</span>
           </span>
         </div>
-        <div className="fm-bento-row fm-bento-row-2">
-          <span className="fm-bento-badge fm-bento-badge-amber">PKG</span>
+        <div className="fm-bento-row">
           <span className="fm-bento-row-copy">
-            <strong>Packaged groceries &amp; UPC</strong>
-            <span>Branded labels &amp; barcode scan</span>
+            <strong>Packaged groceries &amp; barcodes</strong>
+            <span>Branded labels &amp; instant UPC scan</span>
           </span>
         </div>
-        <div className="fm-bento-row fm-bento-row-3">
-          <span className="fm-bento-badge fm-bento-badge-coral">SCAN</span>
+        <div className="fm-bento-row">
           <span className="fm-bento-row-copy">
             <strong>Photo gram estimator</strong>
-            <span>Visual anchors &amp; prep density</span>
+            <span>Visual portion anchors &amp; prep density</span>
           </span>
         </div>
       </div>
@@ -113,15 +87,17 @@ function WelcomeBentoSlide({ slideIndex }: { slideIndex: number }) {
 
   return (
     <div className="fm-bento fm-bento-guest" data-testid="fm-welcome-slide-2" aria-hidden="true">
-      <div className="fm-bento-pill-card fm-bento-row-1">
-        <span className="fm-bento-kicker">Guest mode</span>
-        <strong>Log meals right away</strong>
-        <span className="fm-bento-sub">Saved on this device · zero sign-up wall</span>
+      <div className="fm-bento-row">
+        <span className="fm-bento-row-copy">
+          <strong>Log meals right away</strong>
+          <span>Saved on this device · no sign-up wall</span>
+        </span>
       </div>
-      <div className="fm-bento-pill-card fm-bento-row-2">
-        <span className="fm-bento-kicker">Free account</span>
-        <strong>Unlock custom foods</strong>
-        <span className="fm-bento-sub">Sign up whenever you add your own labels</span>
+      <div className="fm-bento-row">
+        <span className="fm-bento-row-copy">
+          <strong>Unlock custom foods later</strong>
+          <span>Optional free account whenever you add your own labels</span>
+        </span>
       </div>
     </div>
   );
@@ -140,6 +116,7 @@ export function FirstMealWelcome({
 }: FirstMealWelcomeProps) {
   const [slide, setSlide] = useState(0);
   const swipeStart = useRef<{ id: number; x: number } | null>(null);
+  const { mood } = useMascotMood({ idleMs: 28000, active: true });
   const active = SLIDES[slide];
 
   const onStagePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -164,10 +141,10 @@ export function FirstMealWelcome({
           <button type="button" className="fm-back" data-testid="fm-welcome-close" onClick={onExit}>
             Close
           </button>
-          <p className="fm-wordmark">mike</p>
+          <MikeWordmark className="fm-wordmark" size={30} pose={mood} />
         </div>
       ) : null}
-      {!fromYou ? <p className="fm-wordmark">mike</p> : null}
+      {!fromYou ? <MikeWordmark className="fm-wordmark" size={34} pose={mood} /> : null}
 
       <div
         className="fm-welcome-stage"
@@ -176,7 +153,7 @@ export function FirstMealWelcome({
         onPointerCancel={() => { swipeStart.current = null; }}
       >
         <div className="fm-welcome-slide-frame" key={active.id}>
-          <WelcomeBentoSlide slideIndex={slide} />
+          <WelcomeBentoSlide slideIndex={slide} mood={mood} />
         </div>
       </div>
 
@@ -195,10 +172,7 @@ export function FirstMealWelcome({
       </div>
 
       <div className="fm-welcome-copy" key={`copy-${active.id}`}>
-        <h1 className="fm-title">
-          {active.titleLead}
-          <em>{active.titleEmphasis}</em>
-        </h1>
+        <h1 className="fm-title">{active.title}</h1>
         <p className="fm-body">{active.body}</p>
       </div>
 
@@ -225,7 +199,7 @@ export function FirstMealWelcome({
         {!fromYou ? (
           <button
             type="button"
-            className="mike-button mike-button-full mike-button-quiet"
+            className="text-link fm-welcome-skip"
             data-testid="fm-do-this-later"
             onClick={onExit}
           >

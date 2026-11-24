@@ -367,7 +367,7 @@ function SavedRow({ item }: { item: SavedShortcut }) {
         <div className="ql-row-actions">
           <button
             type="button"
-            className="text-link"
+            className="text-link ql-action-safe"
             onClick={() =>
               dispatch({
                 type: "openPortion",
@@ -383,7 +383,7 @@ function SavedRow({ item }: { item: SavedShortcut }) {
           </button>
           <button
             type="button"
-            className="text-link"
+            className="text-link text-link-danger"
             onClick={() => dispatch({ type: "removeSavedPortion", id: item.portion.id })}
           >
             Remove saved

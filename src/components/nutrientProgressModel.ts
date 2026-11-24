@@ -94,7 +94,10 @@ export function buildProgressAmountText(
     const amountText = amount == null ? EM_DASH : formatAmountWithUnit(amount, def.unit);
     return `${amountText} · reference ${formatReference(referenceValue, referenceUnit)}`;
   }
-  const amountText = amount == null ? EM_DASH : formatGroupedNumber(amount);
+  const fineUnit = def.unit !== "g" && def.unit !== "kcal";
+  const amountText = amount == null
+    ? EM_DASH
+    : formatGroupedNumber(amount, fineUnit && amount > 0 && amount < 2 ? 2 : undefined);
   return `${amountText} of ${formatReference(referenceValue, referenceUnit)}`;
 }
 

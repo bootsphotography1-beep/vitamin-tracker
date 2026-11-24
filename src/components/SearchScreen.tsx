@@ -135,17 +135,17 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     [state.customFoods],
   );
   const getFood = useFoodResolver(state.customFoods);
-  const dayTotalSummary = useMemo(() => {
+  const dayTotalParts = useMemo(() => {
     if (draft) return null;
     const dayEntries = state.diary.filter((e) => e.date === targetDate);
     if (dayEntries.length === 0) return null;
     const t = computeTotals(dayEntries, getFood).totals;
     const parts: string[] = [];
-    if (t.energy.sum != null) parts.push(`${formatNumber(t.energy.sum, "kcal")} kcal`);
-    if (t.protein.sum != null) parts.push(`${formatAmountWithUnit(t.protein.sum, "g")} P`);
-    if (t.carbohydrates.sum != null) parts.push(`${formatAmountWithUnit(t.carbohydrates.sum, "g")} C`);
-    if (t.totalFat.sum != null) parts.push(`${formatAmountWithUnit(t.totalFat.sum, "g")} F`);
-    return parts.join(" · ");
+    if (t.energy.sum != null) parts.push(`${formatNumber(t.energy.sum, "kcal")}\u00A0kcal`);
+    if (t.protein.sum != null) parts.push(`${formatAmountWithUnit(t.protein.sum, "g").replace(" ", "\u00A0")}\u00A0Protein`);
+    if (t.carbohydrates.sum != null) parts.push(`${formatAmountWithUnit(t.carbohydrates.sum, "g").replace(" ", "\u00A0")}\u00A0Carbs`);
+    if (t.totalFat.sum != null) parts.push(`${formatAmountWithUnit(t.totalFat.sum, "g").replace(" ", "\u00A0")}\u00A0Fat`);
+    return parts.length > 0 ? parts : null;
   }, [draft, state.diary, targetDate, getFood]);
   /** Everything the search can reach: the user's own foods, the curated
    *  picks and the expanded USDA coverage. */
@@ -329,9 +329,12 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
                 Log preview, or a resumed past-day draft. */}
             {`Log to ${mealTitle(destinationMeal)} · ${formatShort(targetDate)}`}
           </p>
-          {dayTotalSummary ? (
+          {dayTotalParts ? (
             <p className="search-day-total search-secondary" data-testid="search-day-total">
-              Total logged: {dayTotalSummary}
+              <span className="search-day-total-label">Total logged:</span>
+               {dayTotalParts.map((part) => (
+                 <span key={part} className="search-day-total-token">{part}</span>
+               ))}
             </p>
           ) : null}
         </div>
@@ -495,7 +498,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </div>
       ) : null}
 
-      <p className="kicker search-secondary">FOOD RESULTS</p>
+      <p className="search-section-label search-secondary">Food results</p>
       <div className="food-search-results">
         {shown.map((f, index) => {
           const energy = f.per100g.energy;

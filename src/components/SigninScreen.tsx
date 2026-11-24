@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
@@ -6,23 +6,48 @@ import { InputField } from "./ui/InputField";
 
 type Mode = "signup" | "signin";
 
+function AppleBrandMark() {
+  return (
+    <svg className="oauth-brand-mark" width="16" height="16" viewBox="0 0 17 20" fill="currentColor" aria-hidden="true">
+      <path d="M13.68 10.6c-.02-2.06 1.68-3.05 1.76-3.1-.96-1.4-2.46-1.59-2.99-1.61-1.26-.13-2.48.75-3.12.75-.65 0-1.64-.73-2.7-.71-1.39.02-2.67.81-3.38 2.05-1.45 2.5-.37 6.2 1.03 8.23.69 1 1.51 2.11 2.59 2.07 1.04-.04 1.43-.67 2.69-.67 1.25 0 1.61.67 2.71.65 1.12-.02 1.83-1.02 2.51-2.02.8-1.16 1.12-2.29 1.14-2.35-.03-.01-2.22-.85-2.24-3.29ZM11.62 4.35c.57-.7.96-1.66.85-2.63-.82.03-1.83.55-2.42 1.24-.52.61-.98 1.59-.86 2.53.92.07 1.86-.47 2.43-1.14Z" />
+    </svg>
+  );
+}
+
+function GoogleBrandMark() {
+  return (
+    <svg className="oauth-brand-mark" width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z" />
+      <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18Z" />
+      <path fill="#FBBC05" d="M3.97 10.71A5.4 5.4 0 0 1 3.69 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.04l3.01-2.33Z" />
+      <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58Z" />
+    </svg>
+  );
+}
+
 /** Account access — with a first-class guest path. Cloud actions use real
  *  Supabase Auth only when the public config is present; an unconfigured
  *  build says so plainly and never fakes a sign-in or OAuth success. */
 export function SigninScreen({
+  initialMode = "signup",
   onBack,
   onContinueAsGuest,
 }: {
+  initialMode?: Mode;
   onBack?: () => void;
   onContinueAsGuest?: () => void;
 } = {}) {
   const { dispatch } = useAppState();
   const auth = useAuth();
-  const [mode, setMode] = useState<Mode>("signup");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
 
   const back = () => (onBack ? onBack() : dispatch({ type: "navigate", view: "preferences" }));
   const continueAsGuest = () =>
@@ -67,7 +92,10 @@ export function SigninScreen({
       <section className="card info-card" data-testid="signin-guest-card">
         <p className="strong">No account needed</p>
         <p className="card-body">
-          You don’t need an account to track meals, scan barcodes, or view nutrients. Sign up when you want to create custom foods or sync across devices.
+          You don’t need an account to track meals, scan barcodes, or view nutrients.{" "}
+          {mode === "signup"
+            ? "Sign up when you want to create custom foods or sync across devices."
+            : "Sign in when you want to sync across devices or manage custom foods."}
         </p>
         <Button data-testid="signin-continue-guest" onClick={continueAsGuest}>
           Continue as guest
@@ -76,19 +104,21 @@ export function SigninScreen({
 
       <section className="card info-card">
         <p className="strong">Cloud account</p>
-        <div className="chip-row" role="group" aria-label="Choose sign-up or sign-in">
+        <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
           <button
             type="button"
-            aria-pressed={mode === "signup" ? "true" : "false"}
-            className={`chip${mode === "signup" ? " chip-selected" : ""}`}
+            role="tab"
+            aria-selected={mode === "signup"}
+            className={`mike-segmented-btn${mode === "signup" ? " is-selected" : ""}`}
             onClick={() => { setMode("signup"); setLocalError(null); setConfirmation(null); auth.clearError(); }}
           >
             Sign up
           </button>
           <button
             type="button"
-            aria-pressed={mode === "signin" ? "true" : "false"}
-            className={`chip${mode === "signin" ? " chip-selected" : ""}`}
+            role="tab"
+            aria-selected={mode === "signin"}
+            className={`mike-segmented-btn${mode === "signin" ? " is-selected" : ""}`}
             onClick={() => { setMode("signin"); setLocalError(null); setConfirmation(null); auth.clearError(); }}
           >
             Sign in
@@ -106,7 +136,7 @@ export function SigninScreen({
             label="Email address"
             type="email"
             autoComplete="email"
-            placeholder="you@example.com"
+            placeholder={auth.configured ? "you@example.com" : "Email address"}
             value={email}
             disabled={!auth.configured || auth.busy}
             onChange={(event) => setEmail(event.target.value)}
@@ -134,20 +164,16 @@ export function SigninScreen({
 
       <section className="card info-card">
         <p className="strong">Apple</p>
-        {!auth.configured ? (
-          <p className="card-body">Cloud sign-in isn’t available yet.</p>
-        ) : null}
-        <Button disabled={!auth.configured || auth.busy} onClick={() => startOAuth("apple")}>
+        <Button variant="secondary" className="oauth-btn" disabled={!auth.configured || auth.busy} onClick={() => startOAuth("apple")}>
+          <AppleBrandMark />
           Continue with Apple
         </Button>
       </section>
 
       <section className="card info-card">
         <p className="strong">Google</p>
-        {!auth.configured ? (
-          <p className="card-body">Cloud sign-in isn’t available yet.</p>
-        ) : null}
-        <Button disabled={!auth.configured || auth.busy} onClick={() => startOAuth("google")}>
+        <Button variant="secondary" className="oauth-btn" disabled={!auth.configured || auth.busy} onClick={() => startOAuth("google")}>
+          <GoogleBrandMark />
           Continue with Google
         </Button>
       </section>

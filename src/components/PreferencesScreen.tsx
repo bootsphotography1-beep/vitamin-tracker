@@ -107,8 +107,8 @@ export function PreferencesScreen() {
         <h2 id="you-app">Your app</h2>
         <SettingsRow title="Meal reminders" detail="Choose your meal times and quiet hours" icon="sun" actionLabel="Set your rhythm" onClick={() => dispatch({ type: "navigate", view: "rhythm" })} />
         <SettingsRow title="Account and sync" detail="Manage account access and your data" icon="user" actionLabel="Open account" onClick={() => dispatch({ type: "navigate", view: "account" })} />
+        <SettingsRow title="Sign in" detail="Sync across devices or create custom foods" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
         <SettingsRow id="first-meal-walkthrough" title="First-meal walkthrough" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open walkthrough" onClick={() => firstMeal.replay()} />
-        <button type="button" className="text-link settings-signin" onClick={() => dispatch({ type: "navigate", view: "signin" })}>Sign in</button>
       </section>
 
       <h2 className="settings-heading">Eating preferences</h2>
@@ -167,7 +167,7 @@ export function PreferencesScreen() {
           clearly marked and can be cleared at any time.
         </p>
         <div className="demo-actions">
-          <Button onClick={loadDemo}>Load sample diary</Button>
+          <Button variant="secondary" onClick={loadDemo}>Load sample diary</Button>
           {state.demo && (
             <Button variant="secondary" onClick={() => dispatch({ type: "clearDemo" })}>
               Clear sample diary

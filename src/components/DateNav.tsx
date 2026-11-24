@@ -13,8 +13,8 @@ export function DateNav({ compact = false }: { compact?: boolean }) {
         <ThemedIcon
           light="/design-assets/v4/e509f.svg"
           dark="/design-assets/v4/d7c92.svg"
-          width={20}
-          height={20}
+          width={22}
+          height={22}
           style={{ transform: "rotate(180deg)" }}
         />
       </button>
@@ -35,8 +35,8 @@ export function DateNav({ compact = false }: { compact?: boolean }) {
         <ThemedIcon
           light="/design-assets/v4/eff3b.svg"
           dark="/design-assets/v4/1b921.svg"
-          width={20}
-          height={20}
+          width={22}
+          height={22}
         />
       </button>
     </div>

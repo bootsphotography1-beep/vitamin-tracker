@@ -80,6 +80,7 @@ export function FoodPhotoEstimator({
 
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const scrollArea = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const libraryFileInput = useRef<HTMLInputElement>(null);
   const refinePanel = useRef<HTMLDivElement>(null);
@@ -88,7 +89,14 @@ export function FoodPhotoEstimator({
 
   useEffect(() => {
     if (refineOpen) {
-      refinePanel.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      requestAnimationFrame(() => {
+        const scroller = scrollArea.current;
+        if (scroller) {
+          scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+        } else {
+          refinePanel.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+        }
+      });
     }
   }, [refineOpen]);
 
@@ -178,6 +186,9 @@ export function FoodPhotoEstimator({
     setSelectedFood(food);
     setPickerOpen(false);
     setQuery("");
+    requestAnimationFrame(() => {
+      if (scrollArea.current) scrollArea.current.scrollTop = 0;
+    });
   };
 
   const nudgePortion = (deltaPercent: number) => {
@@ -312,7 +323,7 @@ export function FoodPhotoEstimator({
             <h2 id="estimator-title" className="estimator-title" ref={title} tabIndex={-1}>
               {showResultView ? "Meal estimate" : "Snap your meal"}
             </h2>
-            <p className="estimator-meal">Logging to {mealLabel} · On-device Apple Vision</p>
+            <p className="estimator-meal">Logging to {mealLabel}</p>
           </div>
           <button
             type="button"
@@ -323,7 +334,7 @@ export function FoodPhotoEstimator({
             Close
           </button>
         </header>
-        <div className="estimator-scroll">
+        <div ref={scrollArea} className="estimator-scroll">
 
         <input
           ref={fileInput}
@@ -394,16 +405,11 @@ export function FoodPhotoEstimator({
         {photoUrl ? (
           <section className="calai-photo-hero" aria-label="Captured meal photo">
             <img src={photoUrl} alt="Captured meal photo" />
-            <div className="calai-photo-overlay">
-              <span className="calai-vision-pill" data-testid="estimator-vision-result">
-                {visionResult
-                  ? "Apple Vision · On-device"
-                  : "On-device photo"}
-              </span>
+            <div className="calai-photo-overlay calai-photo-overlay-end">
               <button
                 type="button"
                 className="calai-retake-pill"
-                style={{ minHeight: 36 }}
+                style={{ minHeight: 44 }}
                 data-testid="estimator-photo-trigger"
                 disabled={analyzing}
                 onClick={() => void captureWithNativeVision("camera")}
@@ -465,9 +471,9 @@ export function FoodPhotoEstimator({
                     type="button"
                     key={match.food.id}
                     className={`chip calai-alt-chip${selectedFood.id === match.food.id ? " chip-selected" : ""}`}
-                    style={{ minHeight: 40 }}
+                    style={{ minHeight: 44 }}
                     data-testid={`estimator-vision-match-${match.food.id}`}
-                    aria-pressed={selectedFood.id === match.food.id}
+                    aria-current={selectedFood.id === match.food.id ? "true" : undefined}
                     onClick={() => chooseFood(match.food)}
                   >
                     {match.food.name}
@@ -646,7 +652,7 @@ export function FoodPhotoEstimator({
                     className={`chip estimator-quick-chip${selectedFood?.id === food.id ? " chip-selected" : ""}`}
                     style={{ minHeight: 44 }}
                     data-testid={`estimator-quick-${food.id}`}
-                    aria-pressed={selectedFood?.id === food.id}
+                    aria-current={selectedFood?.id === food.id ? "true" : undefined}
                     onClick={() => chooseFood(food)}
                   >
                     {food.name}
@@ -682,7 +688,7 @@ export function FoodPhotoEstimator({
             </button>
             <button
               type="button"
-              className="btn btn-secondary btn-full"
+              className="text-link calai-adjust-link"
               style={{ minHeight: 44 }}
               data-testid="estimator-apply"
               onClick={adjustInPortion}

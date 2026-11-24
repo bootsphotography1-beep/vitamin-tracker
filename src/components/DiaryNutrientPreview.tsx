@@ -9,6 +9,7 @@ export interface DiaryNutrientPreviewProps {
   model: DiaryNutrientPreviewModel;
   hasEntries: boolean;
   referenceLabel: string;
+  usesDri?: boolean;
   /** Open the full nutrient list for the selected day. */
   onSeeAll: () => void;
 }
@@ -22,7 +23,7 @@ function TargetBarRow({ bar }: { bar: DiaryTargetBar }) {
       <div className="mike-target-bar-head">
         <span className="mike-target-bar-name">
           <strong>{bar.label}</strong>
-          <span className="mike-target-bar-amount"> — {bar.text}</span>
+          <span className="mike-target-bar-amount">{bar.text.startsWith("—") ? ` · ${bar.text}` : ` — ${bar.text}`}</span>
         </span>
         <span className={`mike-target-bar-pct${bar.overTarget ? " is-over" : ""}`}>
           {bar.percent == null ? "—" : `${bar.percent}%`}
@@ -61,10 +62,12 @@ function ReadingCell({ reading }: { reading: DiaryPreviewReading }) {
   );
 }
 
-export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, onSeeAll }: DiaryNutrientPreviewProps) {
+export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, usesDri = false, onSeeAll }: DiaryNutrientPreviewProps) {
   const [slide, setSlide] = useState(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const allReadings = [...model.readings, ...model.extendedReadings];
+  const isEmptyEnergy = !hasEntries || model.energyText.startsWith("—");
+  const energyAriaLabel = isEmptyEnergy ? "No calories logged" : `${model.energyText} logged`;
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     if (event.touches.length !== 1) return;
@@ -97,28 +100,41 @@ export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, onSeeA
         <button
           type="button"
           className="mike-daily-card-targets-btn"
-          aria-label="See all daily nutrients"
           onClick={onSeeAll}
         >
-          <span className="mike-daily-card-kicker">TARGETS</span>
+          <span className="mike-daily-card-kicker">Targets</span>
           <span className="mike-daily-card-chevron" aria-hidden="true">›</span>
         </button>
-        <span className="mike-daily-total-badge" data-testid="diary-total-logged-badge">
-          TOTAL LOGGED
-        </span>
+        <p
+          className={`mike-daily-card-kcal mike-daily-card-kcal--inline${isEmptyEnergy ? " is-empty" : ""}`}
+          data-testid="diary-total-logged-badge"
+          aria-label={energyAriaLabel}
+        >
+          {isEmptyEnergy ? (
+            <span>No calories logged</span>
+          ) : (
+            <>
+              {model.energyText.replace(/ kcal$/, "")} <span>kcal</span>
+            </>
+          )}
+        </p>
       </div>
-
-      {/* Preserve canonical accessible energy & macro summary for screen readers */}
-      <p className="mike-daily-card-kcal sr-only">
-        {model.energyText.replace(/ kcal$/, "")} <span>kcal</span>
+      <p className="mike-daily-card-macros mike-daily-card-macros--inline">
+        {model.macroLine.split(" · ").map((seg, idx) => (
+          <span key={idx} className="mike-macro-token">{seg.replace(/ g$/, "\u00A0g")}</span>
+        ))}
       </p>
-      <p className="mike-daily-card-macros sr-only">{model.macroLine}</p>
 
       {slide === 0 ? (
         <div className="mike-target-bars" data-testid="diary-slide-macros">
           {model.targetBars.map((bar) => (
             <TargetBarRow key={bar.id} bar={bar} />
           ))}
+          {usesDri && !model.usesPersonalizedTargets ? (
+            <p className="mike-daily-reference">
+              DRI Carbs (130 g RDA) is an adult minimum; Protein (50 g) is the 10% AMDR lower bound and Fat (78 g) is the 35% AMDR upper limit of a 2,000 kcal reference.
+            </p>
+          ) : null}
         </div>
       ) : (
         <div className="mike-daily-micros-slide" data-testid="diary-slide-micros">
@@ -146,21 +162,23 @@ export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, onSeeA
           disabled={slide === 0}
           onClick={() => setSlide((prev) => Math.max(0, prev - 1))}
         >
-          ‹
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
         </button>
         <div className="mike-carousel-dots">
           <button
             type="button"
             className={`mike-carousel-dot${slide === 0 ? " is-active" : ""}`}
             aria-label="Energy and macronutrients"
-            aria-pressed={slide === 0}
+            aria-current={slide === 0 ? "true" : undefined}
             onClick={() => setSlide(0)}
           />
           <button
             type="button"
             className={`mike-carousel-dot${slide === 1 ? " is-active" : ""}`}
             aria-label="Highlighted vitamins and minerals"
-            aria-pressed={slide === 1}
+            aria-current={slide === 1 ? "true" : undefined}
             onClick={() => setSlide(1)}
           />
         </div>
@@ -171,7 +189,9 @@ export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, onSeeA
           disabled={slide === SLIDE_COUNT - 1}
           onClick={() => setSlide((prev) => Math.min(SLIDE_COUNT - 1, prev + 1))}
         >
-          ›
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 18l6-6-6-6" />
+          </svg>
         </button>
       </div>
     </section>

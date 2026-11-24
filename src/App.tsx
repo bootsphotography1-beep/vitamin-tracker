@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
@@ -11,10 +11,9 @@ import {
   rememberTabScroll,
   restoreTabScroll,
 } from "./components/AppShell";
-import { usePullToHop } from "./components/motion/usePullToHop";
 import { usePageSwipe } from "./components/motion/usePageSwipe";
-import { refreshCue, type PullPhase } from "./components/motion/headerMascotModel";
 import { useReducedMotion } from "./components/motion/useReducedMotion";
+import { useMascotMood } from "./components/motion/useMascotMood";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
@@ -34,7 +33,6 @@ import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/Sti
 import { TimingEducationScreen } from "./components/TimingEducationScreen";
 import { StorageBanner, Toast } from "./components/Toast";
 import { useFoodResolver } from "./lib/foods";
-import { loadState, readRawState } from "./lib/storage";
 import {
   computeKeyboardGeometry,
   focusedResultsFit,
@@ -107,20 +105,18 @@ function FirstMealHost({ desktop }: { desktop: boolean }) {
 
 function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removalInFooter: boolean }) {
   const { state, dispatch } = useAppState();
-  // The main scroller: the top-of-page pull is read from it.
+  // The main scroller: drives the dynamic scroll-reactive Mike wordmark.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [headerEl, setHeaderEl] = useState<HTMLElement | null>(null);
   // The allocated route footer (Add / Save changes) is a real flex child of
   // the phone shell, between the scroller and the dock — not a fixed overlay.
   // Its DOM node is published through context so PortionScreen can portal its
   // one commit control here without lifting any of its state.
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
-  // The surface: the header and the page move together during a pull.
-  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
-  const [pull, setPull] = useState(0);
-  const [phase, setPhase] = useState<PullPhase>("rest");
-  const [hopId, setHopId] = useState(0);
-  const [status, setStatus] = useState("");
   const reduced = useReducedMotion();
+  // One mood source for the whole shell: a confirmed save wins for 1.8 s,
+  // the mini mascot strides with the scroller, and stillness settles to chill.
+  const mascot = useMascotMood({ logRewardId: state.logReward?.id ?? null, scroller, active: !suspended });
   const [showSwipeHint, setShowSwipeHint] = useState(() => {
     try {
       return sessionStorage.getItem("mike:page-swipe-used") !== "1";
@@ -191,52 +187,46 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     navigateTab(target);
   });
 
-  /* The announcement is polite: it never interrupts. It is cleared first, so
-   * the same words are announced again after a second refresh. */
-  const announce = useCallback((message: string) => {
-    setStatus("");
-    window.setTimeout(() => setStatus(message), 40);
-  }, []);
+  // Drive the dynamic scroll-reactive "[M]ike" header continuously via CSS
+  // custom properties on rAF with zero per-frame React re-renders. The Figma
+  // compaction happens across the first 24 px; the raw scroll delta angles the
+  // miniature character by at most 3°. Resets cleanly on route/tab switches.
+  useEffect(() => {
+    if (!scroller || !headerEl) return;
+    let raf = 0;
+    let lastY = scroller.scrollTop;
+    const sync = () => {
+      raf = 0;
+      const y = scroller.scrollTop;
+      const p = Math.min(1, Math.max(0, y / 24));
+      headerEl.style.setProperty("--mike-scroll-p", p.toFixed(3));
+      headerEl.dataset.scrolled = p > 0.14 ? "true" : "false";
+      const dy = y - lastY;
+      lastY = y;
+      let dir: -1 | 0 | 1 = 0;
+      if (y > 1) {
+        if (dy > 0.5) dir = 1;
+        else if (dy < -0.5) dir = -1;
+      }
+      headerEl.style.setProperty("--mike-scroll-dir", String(dir));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(sync);
+    };
+    sync();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [scroller, headerEl, route, state.view]);
 
-  /* The refresh RE-READS the diary that is on disk. It never writes, and it
-   * never moves the person: the selected day, the tab, the focus and the
-   * transient state are all left exactly as they were. */
-  const runRefresh = useCallback(async (): Promise<boolean> => {
-    const loaded = loadState();
-    if (loaded.error) {
-      // Unreadable data is never replaced by a guess: nothing changes.
-      announce("Your saved diary could not be read, so nothing changed.");
-      return false;
-    }
-    if (!readRawState()) {
-      // Nothing is stored: the diary on screen is already the whole story.
-      announce("Your diary is up to date.");
-      return true;
-    }
-    dispatch({ type: "reloadDiary", diary: loaded.state.diary });
-    announce("Your diary is up to date.");
-    return true;
-  }, [announce, dispatch]);
-
-  // The hop belongs to the settle: the header hops once, after a successful
-  // refresh has come back, and never under Reduce Motion.
-  const onSettled = useCallback(
-    (ok: boolean) => {
-      if (ok && !reduced) setHopId((id) => id + 1);
-    },
-    [reduced],
-  );
-
-  const pullHandlers = usePullToHop({
-    surface,
-    scroller,
-    onPull: setPull,
-    onPhase: setPhase,
-    onRefresh: runRefresh,
-    onSettled,
-    reducedMotion: reduced,
-  });
-  const cue = refreshCue(phase, pull);
+  // The mood hook debounces the direction back to 0 when scrolling settles;
+  // let that win so the ≤3° lean glides back to upright after the last frame.
+  useEffect(() => {
+    if (!headerEl || mascot.scrollDir !== 0) return;
+    headerEl.style.setProperty("--mike-scroll-dir", "0");
+  }, [headerEl, mascot.scrollDir]);
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -600,21 +590,16 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
 
   return (
     <RouteFooterContext.Provider value={footerEl}>
-    <div className="phone-shell" data-pull-offset={Math.round(pull)} data-route={route}>
-      {/* The cue sits in the room the pull opens, above the header. */}
-      <p className="mike-refresh-cue" data-testid="mike-refresh-cue">
-        {cue ?? ""}
-      </p>
-      {/* The header and the active page move together; the dock and the
-          sticky actions are siblings, and they never move. */}
-      <div
-        className="mike-refresh-surface"
-        ref={setSurface}
-        data-pull-phase={phase}
-        style={{ "--mike-pull-offset": `${pull}px` } as CSSProperties}
-        {...pullHandlers}
-      >
-        <AppHeader hopId={hopId} onNavigate={navigateTab} />
+    <div className="phone-shell" data-route={route}>
+      <div className="mike-refresh-surface">
+        <AppHeader
+          headerRef={setHeaderEl}
+          scrollTitle={headerScrollTitle(route, state.view)}
+          onNavigate={navigateTab}
+          mascotPose={mascot.mood}
+          mascotReactionKey={mascot.reactionKey}
+          scrollDir={mascot.scrollDir}
+        />
         <div className="scroll-viewport" ref={setScroller} data-page-swipe={swipeEnabled || undefined} {...swipe}>
           <StorageBanner />
           <div ref={page} className="page-content">
@@ -636,21 +621,40 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         {removalInFooter && route === "diary" ? <Toast /> : null}
         <BottomNav onNavigate={navigateTab} onSearch={openDockSearch} />
       </footer>
-      {/* The completion is announced politely: it never interrupts. */}
-      <p
-        className="ms-sr-only"
-        role="status"
-        aria-live="polite"
-        data-testid="mike-refresh-status"
-      >
-        {status}
-      </p>
     </div>
     </RouteFooterContext.Provider>
   );
 }
 
 const PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations", "preferences"];
+
+/** Short section name that fades in next to the dynamic "[M]ike" wordmark on scroll. */
+function headerScrollTitle(route: string, view: View): string {
+  if (route === "search") return "Add food";
+  if (route === "portion") return "Portion";
+  if (route === "custom") return "Create food";
+  if (route === "quick-log" || route === "repeat-meal") return "Quick log";
+  switch (view) {
+    case "nutrients":
+      return "Nutrients";
+    case "recommendations":
+      return "Eat better";
+    case "preferences":
+      return "You";
+    case "signin":
+      return "Sign in";
+    case "account":
+      return "Account";
+    case "rhythm":
+      return "Reminders";
+    case "reminders":
+      return "Reminders";
+    case "dailyPlan":
+      return "Today’s plan";
+    default:
+      return "Diary";
+  }
+}
 
 /** The accessible name of the visible panel. */
 function viewLabel(view: View): string {
@@ -701,7 +705,7 @@ function PageContent() {
     case "account":
       return <AccountScreen />;
     case "signin":
-      return <SigninScreen />;
+      return <SigninScreen initialMode={state.signinMode} />;
     case "rhythm":
       return <RhythmScreen />;
     case "reminders":
