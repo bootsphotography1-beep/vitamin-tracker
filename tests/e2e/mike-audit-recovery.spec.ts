@@ -627,7 +627,7 @@ test("R8 addendum: an edited blank preview checkpoints zero and blank verbatim a
   expect(raw.foodLogDrafts.every((d: { query: string }) => d.query === "")).toBe(true);
 
   await page.reload();
-  expect(await page.getByTestId("foodlog-resume").count()).toBe(2);
+  await expect(page.getByTestId("foodlog-resume")).toHaveCount(2);
   const restored: string[] = [];
   for (let i = 0; i < 2; i += 1) {
     await page.getByTestId("foodlog-resume").nth(i).getByTestId("foodlog-resume-continue").click();

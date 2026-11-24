@@ -27,6 +27,7 @@ function GoogleBrandMark() {
 
 export interface SigninScreenProps {
   initialMode?: Mode;
+  onModeChange?: (mode: Mode) => void;
   onBack?: () => void;
   /** Called on a real, successful sign-up/sign-in with a session. */
   onSuccess?: () => void;
@@ -44,7 +45,7 @@ export interface SigninScreenProps {
  *  no guest path and no dead OAuth button — social options only appear when
  *  they can actually complete. */
 export function SigninScreen(props: SigninScreenProps = {}) {
-  const { initialMode = "signup", onBack, onSuccess, heading, subtitle, hideBack, summaryNote } = props;
+  const { initialMode = "signup", onModeChange, onBack, onSuccess, heading, subtitle, hideBack, summaryNote } = props;
   const { dispatch } = useAppState();
   const auth = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -112,7 +113,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             role="tab"
             aria-selected={mode === "signup"}
             className={`mike-segmented-btn${mode === "signup" ? " is-selected" : ""}`}
-            onClick={() => { setMode("signup"); setLocalError(null); setConfirmation(null); auth.clearError(); }}
+            onClick={() => { setMode("signup"); onModeChange?.("signup"); setLocalError(null); setConfirmation(null); auth.clearError(); }}
           >
             Sign up
           </button>
@@ -121,7 +122,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             role="tab"
             aria-selected={mode === "signin"}
             className={`mike-segmented-btn${mode === "signin" ? " is-selected" : ""}`}
-            onClick={() => { setMode("signin"); setLocalError(null); setConfirmation(null); auth.clearError(); }}
+            onClick={() => { setMode("signin"); onModeChange?.("signin"); setLocalError(null); setConfirmation(null); auth.clearError(); }}
           >
             Sign in
           </button>

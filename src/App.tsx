@@ -52,16 +52,49 @@ import { NutrientCard } from "./components/ui/NutrientCard";
 import { Button } from "./components/ui/Button";
 import { ThemedIcon } from "./components/ui/ThemedIcon";
 import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
+import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { useFirstMeal } from "./state/useFirstMeal";
+
+export type WelcomeAction = "get-started" | "sign-in";
+
+export interface AppProps {
+  initialWelcomeAction?: WelcomeAction | null;
+  welcomeHandoff?: WelcomeHandoffState;
+}
 
 /** Root: responsive shell. <1024px shows the phone layout; ≥1024px shows
  *  the desktop layout (design: 09 · Desktop layout). Both share state. */
-export function App() {
+export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
   const desktop = useMediaQuery("(min-width: 1024px)");
+
+  useEffect(() => {
+    // Signal the native iOS launch veil once the first React frame has painted.
+    const notify = () => {
+      try {
+        const webkit = (window as unknown as {
+          webkit?: { messageHandlers?: { mikeFirstPaint?: { postMessage: (v: unknown) => void } } };
+        }).webkit;
+        webkit?.messageHandlers?.mikeFirstPaint?.postMessage(null);
+      } catch {
+        // Non-iOS web runtime
+      }
+    };
+    if (typeof requestAnimationFrame === "function") {
+      const raf = requestAnimationFrame(notify);
+      return () => cancelAnimationFrame(raf);
+    }
+    notify();
+    return undefined;
+  }, []);
+
   return (
     <AppStateProvider>
       <ReminderProvider>
-        <FirstMealHost desktop={desktop} />
+        <FirstMealHost
+          desktop={desktop}
+          initialWelcomeAction={initialWelcomeAction}
+          welcomeHandoff={welcomeHandoff}
+        />
       </ReminderProvider>
     </AppStateProvider>
   );
@@ -71,7 +104,15 @@ export function App() {
  *
  *  Launch restores unfinished steps. The confirmation belongs to the save
  *  event in this session, while the durable receipt keeps Undo in Diary. */
-function FirstMealHost({ desktop }: { desktop: boolean }) {
+function FirstMealHost({
+  desktop,
+  initialWelcomeAction,
+  welcomeHandoff,
+}: {
+  desktop: boolean;
+  initialWelcomeAction?: WelcomeAction | null;
+  welcomeHandoff?: WelcomeHandoffState;
+}) {
   const api = useFirstMeal();
   const { state } = useAppState();
   const firstLaunch = useRef(api.shouldShow);
@@ -96,7 +137,12 @@ function FirstMealHost({ desktop }: { desktop: boolean }) {
   return (
     <>
       {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} removalInFooter={removalInFooter} />}
-      {showsFlow ? <FirstMealFlow /> : null}
+      {showsFlow ? (
+        <FirstMealFlow
+          initialWelcomeAction={initialWelcomeAction}
+          welcomeHandoff={welcomeHandoff}
+        />
+      ) : null}
       {removalInFooter ? null : <Toast />}
     </>
   );

@@ -136,6 +136,11 @@
   appearance: textfield;
 }
 
+.ns-input::placeholder {
+  color: var(--mike-text-2);
+  opacity: 0.94;
+}
+
 .ns-input::-webkit-outer-spin-button,
 .ns-input::-webkit-inner-spin-button {
   -webkit-appearance: none;

@@ -183,6 +183,7 @@ export function NutritionProfileForm({
             className={`ns-input${issueFor("age") ? " ns-input-invalid" : ""}`}
             type="number"
             inputMode="numeric"
+            placeholder="e.g. 32"
             step={1}
             min={AGE_MIN}
             max={AGE_MAX}
@@ -233,6 +234,7 @@ export function NutritionProfileForm({
             className={`ns-input${issueFor("heightCm") ? " ns-input-invalid" : ""}`}
             type="number"
             inputMode="decimal"
+            placeholder={isUS ? "e.g. 68" : "e.g. 172"}
             step={0.5}
             min={isUS ? HEIGHT_IN_RANGE[0] : HEIGHT_MIN_CM}
             max={isUS ? HEIGHT_IN_RANGE[1] : HEIGHT_MAX_CM}
@@ -258,6 +260,7 @@ export function NutritionProfileForm({
             className={`ns-input${issueFor("weightKg") ? " ns-input-invalid" : ""}`}
             type="number"
             inputMode="decimal"
+            placeholder={isUS ? "e.g. 155" : "e.g. 70"}
             step={0.1}
             min={isUS ? WEIGHT_LB_RANGE[0] : WEIGHT_MIN_KG}
             max={isUS ? WEIGHT_LB_RANGE[1] : WEIGHT_MAX_KG}

@@ -83,3 +83,29 @@ All 4 black-box reviewers verified identical PRE / MID / POST installed `.app` S
 
 - **Physical iPhone / TestFlight Check (after Xcode Cloud build):** Test `Snap meal photo → Take photo` on a real iPhone with sourdough bread vs whole-wheat bread to verify live Neural Engine `VNClassifyImageRequestRevision2` + foreground-mask `visualCues` + calibrated gram framing on real camera captures.
 - **Minor documented P2 polish (non-blocking):** In Cal AI manual search, typing a query on compact screens leaves the first result row partially behind the iOS keyboard accessory bar until scrolled ~120 pt (`R37-P2-01`, reachable and functional).
+
+---
+
+## R39–R42 Addendum — "Levitating Feast" First-Launch Welcome Redesign (`audit10r42` · **SHIP · 21/21 Deslopify Clean**)
+
+Replaced the stiff 3.6-second blocking mascot splash + boxed first-launch screen with a full-bleed, interactive **"Levitating Feast"** editorial welcome inspired by the reference motion study and built on Mike's authentic USDA SR Legacy data (`Avocado sourdough · 346 kcal = Sourdough 136 + Avocado 120 + Soft-boiled egg 78 + Tomatoes 12`, Carbs `35 g` · Fat `18 g` · Protein `14 g`):
+
+- **Editorial Food Photography Collage & Interactive Hero Card (`FirstMealWelcome.tsx`, `levitating-feast.css`, `src/assets/welcome/*`):**
+  - 9 curated/bespoke studio overhead photographs (5 pastel-matched collage tiles + 4 Apple Vision alpha-cutout transparent PNG layers).
+  - Full-bleed `-25deg` tilted collage with subtle GPU sinusoidal float (paused when expanded, hidden, or under `prefers-reduced-motion: reduce`), seamless bottom dissolve into `--mike-canvas`, editorial headline `"Better eating, beautifully simple."`, Signature Coral `"Get started"` pill (`#C43424` / `#FFFFFF` 5.44:1 light; `#FF6F59` / `#140705` 7.22:1 dark), `"Already have an account? Sign in"`, and **zero guest bypass**.
+  - One-shot choreographed arrival lifts and un-tilts the centerpiece card, physically separates the 4 food layers, counts up once to `346 kcal` with an energy-proportional 3-segment macro bar and 4 hairline callouts with contrast-ringed anchor dots, then rests calmly (no unattended attract loop). Tap toggles cleanly between tilted collage and exploded `346 kcal` breakdown; replay mode (`fromYou`) preserves `Close`, `Log a meal`, and `Personalize nutrition`.
+- **Native Zero-Black Cold Launch & 17× Smaller First-Paint Entry (`Info.plist`, `SceneDelegate.swift`, `LaunchCanvas.colorset`, `LaunchMark.imageset`, `src/main.tsx`, `src/AppBootstrap.tsx`, `src/data/catalog.ts`):**
+  - Switched from failing `UILaunchStoryboardName` to Apple's native `UILaunchScreen` dictionary (`#FAF6EF` warm ivory `LaunchCanvas` + `112×115 pt` `LaunchMark`), paired with a pixel-identical native UIKit `launchVeilView` in `MikeBridgeViewController` that cross-dissolves seamlessly on `mikeFirstPaint` (zero pure-black launch frames).
+  - Split `src/main.tsx` into a **155 KB** first-paint entry chunk (`index.js` + `FirstMealWelcome`, `domContentLoaded = 0.240 s`) while hydrating the 2.09 MB `AppBootstrap` + lazily-parsed USDA SR Legacy catalog (`src/data/catalog.ts`) asynchronously in the background with shared state.
+- **Additional Accessibility & Contrast Hardening (`FirstMealFlow.tsx`, `SigninScreen.tsx`, `NutritionProfileForm.tsx`, `mike-ios-redesign.css`, `mike-nutrition-setup.css`, `global.css`):**
+  - Raised form placeholder contrast to **6.47:1** (`#4E5753` on `#EFEFE9`), added clean example placeholders (`e.g. 32`, `e.g. 172`, `e.g. 70`), matched Sign-in dialog AX container label (`Log your first meal — Sign in`), included macros in the hero card AX label, removed the redundant zero-area `"Welcome."` AX node, widened `[M]ike` wordmark kerning, and kept AXL Dynamic Type scaling crisp with a 36 px (12 pt) leader-line clearance before `"Soft-boiled egg"`.
+
+### Final R42 Verification Matrix & Black-Box Sign-Off (`com.bootsphotography.Mike.audit10r42`)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | **PASS** (0 errors) |
+| `npm test` (Vitest) | **40 / 40 files, 875 / 875 tests PASS** (incl. R41 P0-1 tap-pin regression) |
+| `npx playwright test tests/e2e/mike-audit-recovery.spec.ts` | **28 / 28 PASS** |
+| `cd native && npm run bundle:build && npm run bundle:verify` | **PASS** (`111 files`, `treeSha256=fc3f06db6f12e7bfb2affa672841e428552a5c441461c416253f513eb83e6c7a`) |
+| **Maya (Black-Box iOS Sign-Off, `minimax/MiniMax-M3.1-Flash` API)** | **SHIP · 6 / 6 Gates PASS · 21 / 21 Deslopify Clean (0 patterns found) · Craft 9.0 / 10 · 0 P0 · 0 P1 · 0 P2** · Frozen SHA-256 PRE/MID/POST match `fe414cd1325830974a0950a0493b9aa5fec362a663ee445b9149bc28007bc87f` |

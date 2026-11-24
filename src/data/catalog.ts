@@ -105,32 +105,91 @@ const CURATED_IDS = new Set(
   FOODS.map((f) => f.fdcId).filter((id): id is number => typeof id === "number"),
 );
 
-const SR_LEGACY_FOODS: Food[] = parseBlob(SR_LEGACY_BLOB)
-  .filter((record) => !CURATED_IDS.has(record.fdcId))
-  .map((record) => toFood(record, "sr-legacy"));
+const CURATED_MAP: Record<string, Food> = Object.fromEntries(
+  FOODS.map((food) => [food.id, food]),
+);
 
-const FOUNDATION_FOODS_EXPANDED: Food[] = parseBlob(FOUNDATION_BLOB)
-  .filter((record) => !CURATED_IDS.has(record.fdcId))
-  .map((record) => toFood(record, "foundation"));
+let expandedCache: Food[] | null = null;
+let catalogCache: Food[] | null = null;
+let mapCache: Record<string, Food> | null = null;
+
+/** Lazily parse the 1.5 MB SR Legacy & Foundation blobs on first search or
+ *  expanded lookup instead of blocking cold-launch first paint. */
+function ensureExpanded(): Food[] {
+  if (expandedCache) return expandedCache;
+  const srLegacy: Food[] = parseBlob(SR_LEGACY_BLOB)
+    .filter((record) => !CURATED_IDS.has(record.fdcId))
+    .map((record) => toFood(record, "sr-legacy"));
+  const foundation: Food[] = parseBlob(FOUNDATION_BLOB)
+    .filter((record) => !CURATED_IDS.has(record.fdcId))
+    .map((record) => toFood(record, "foundation"));
+  expandedCache = [...BRANDED_FOODS, ...srLegacy, ...foundation];
+  return expandedCache;
+}
+
+function ensureCatalog(): Food[] {
+  if (!catalogCache) catalogCache = [...FOODS, ...ensureExpanded()];
+  return catalogCache;
+}
+
+function ensureMap(): Record<string, Food> {
+  if (!mapCache) {
+    mapCache = Object.fromEntries(ensureCatalog().map((food) => [food.id, food]));
+  }
+  return mapCache;
+}
+
+function lazyArray<T>(resolve: () => T[]): T[] {
+  return new Proxy([] as T[], {
+    get(_target, prop) {
+      const arr = resolve();
+      const value = Reflect.get(arr, prop, arr);
+      return typeof value === "function" ? value.bind(arr) : value;
+    },
+    has(_target, prop) {
+      return prop in resolve();
+    },
+    ownKeys() {
+      return Reflect.ownKeys(resolve());
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      return Object.getOwnPropertyDescriptor(resolve(), prop);
+    },
+  });
+}
 
 /** The expanded records, kept apart from the curated `FOODS` list. */
-export const EXPANDED_FOODS: Food[] = [
-  ...BRANDED_FOODS,
-  ...SR_LEGACY_FOODS,
-  ...FOUNDATION_FOODS_EXPANDED,
-];
+export const EXPANDED_FOODS: Food[] = lazyArray(ensureExpanded);
 
 /**
  * Every record the search can offer: the curated picks first, then the
  * verified branded labels, then the expanded SR Legacy and Foundation
  * records. The order is the tie-break order for equal search scores.
  */
-export const CATALOG_FOODS: Food[] = [...FOODS, ...EXPANDED_FOODS];
+export const CATALOG_FOODS: Food[] = lazyArray(ensureCatalog);
 
-/** Every record by its stable id. */
-export const CATALOG_MAP: Record<string, Food> = Object.fromEntries(
-  CATALOG_FOODS.map((food) => [food.id, food]),
-);
+/** Every record by its stable id. Curated foods resolve in O(1) without
+ *  parsing the expanded SR Legacy catalog. */
+export const CATALOG_MAP: Record<string, Food> = new Proxy({} as Record<string, Food>, {
+  get(_target, prop) {
+    if (typeof prop === "string" && Object.prototype.hasOwnProperty.call(CURATED_MAP, prop)) {
+      return CURATED_MAP[prop];
+    }
+    return Reflect.get(ensureMap(), prop);
+  },
+  has(_target, prop) {
+    if (typeof prop === "string" && Object.prototype.hasOwnProperty.call(CURATED_MAP, prop)) {
+      return true;
+    }
+    return prop in ensureMap();
+  },
+  ownKeys() {
+    return Reflect.ownKeys(ensureMap());
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    return Object.getOwnPropertyDescriptor(ensureMap(), prop);
+  },
+});
 
 /** Which official USDA release a record came from. */
 export function datasetOf(food: Food): FoodDataset {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AuthProvider } from "../src/state/AuthContext";
@@ -127,10 +127,63 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       }),
     );
     const text = mounted.host.textContent ?? "";
+    expect(text).toContain("Better eating");
     expect(text).toContain("Get started");
     expect(text).toContain("Already have an account? Sign in");
     expect(text).not.toMatch(/continue as guest/i);
     expect(text).not.toMatch(/go to diary/i);
+
+    const heroCard = mounted.host.querySelector<HTMLButtonElement>('[data-testid="lf-hero-card"]');
+    expect(heroCard).not.toBeNull();
+    expect(heroCard!.getAttribute("aria-pressed")).toBe("false");
+    act(() => heroCard!.click());
+    expect(heroCard!.getAttribute("aria-pressed")).toBe("true");
+    expect(mounted.host.textContent).toContain("Avocado sourdough");
+    expect(mounted.host.textContent).toContain("Sourdough");
+    expect(mounted.host.textContent).toContain("136 kcal");
+    expect(heroCard!.getAttribute("aria-label")).toContain("Carbs 35 grams, Fat 18 grams, Protein 14 grams");
+  });
+
+  it("R41 P0-1 regression: tapping the collapsed hero card always counts to 346 kcal and never loops unattended", () => {
+    vi.useFakeTimers();
+    try {
+      mounted = mount(
+        createElement(FirstMealWelcome, {
+          onExit: () => {},
+          onGetStarted: () => {},
+          onSignIn: () => {},
+          onStartMeal: () => {},
+          onPersonalize: () => {},
+          personalizeRef: { current: null },
+          settled: true,
+          fromYou: false,
+          profileSaved: false,
+        }),
+      );
+      const heroCard = mounted.host.querySelector<HTMLButtonElement>('[data-testid="lf-hero-card"]')!;
+      // Tap immediately while still in collage state
+      act(() => heroCard.click());
+      expect(heroCard.getAttribute("aria-pressed")).toBe("true");
+
+      // Advance past the 520 ms calorie roll-up
+      act(() => { vi.advanceTimersByTime(800); });
+      const kcalEl = mounted.host.querySelector(".lf-hero-kcal strong");
+      expect(kcalEl?.textContent).toBe("346");
+
+      // Wait 15 seconds: must NOT auto-collapse unattended (P1-3)
+      act(() => { vi.advanceTimersByTime(15_000); });
+      expect(heroCard.getAttribute("aria-pressed")).toBe("true");
+      expect(kcalEl?.textContent).toBe("346");
+
+      // User tap collapses and re-expanding immediately shows 346 (no 0 kcal glitch)
+      act(() => heroCard.click());
+      expect(heroCard.getAttribute("aria-pressed")).toBe("false");
+      act(() => heroCard.click());
+      expect(heroCard.getAttribute("aria-pressed")).toBe("true");
+      expect(mounted.host.querySelector(".lf-hero-kcal strong")?.textContent).toBe("346");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

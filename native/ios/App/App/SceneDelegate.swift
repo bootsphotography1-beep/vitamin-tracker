@@ -54,23 +54,90 @@ private final class MikeSafeArea: NSObject, WKScriptMessageHandlerWithReply {
     }
 }
 
+private final class MikeFirstPaint: NSObject, WKScriptMessageHandler {
+    weak var controller: MikeBridgeViewController?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.controller?.dismissLaunchVeil()
+        }
+    }
+}
+
 final class MikeBridgeViewController: CAPBridgeViewController {
+    private static var launchCanvasColor: UIColor {
+        UIColor(named: "LaunchCanvas") ?? UIColor(red: 0.980, green: 0.965, blue: 0.937, alpha: 1.0)
+    }
+
     private let safeAreaHandler = MikeSafeArea()
+    private let firstPaintHandler = MikeFirstPaint()
+    private var launchVeilView: UIView?
+    private var launchVeilFallback: DispatchWorkItem?
+    private var launchVeilDismissed = false
     private var safeAreaDebounce: DispatchWorkItem?
     private var scrollOffsetObservation: NSKeyValueObservation?
     private var lastSafeTop: CGFloat = -1
     private var lastSafeBottom: CGFloat = -1
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Self.launchCanvasColor
+        installLaunchVeilIfNeeded()
+    }
+
+    private func installLaunchVeilIfNeeded() {
+        guard !launchVeilDismissed, launchVeilView == nil else { return }
+        let veil = UIView()
+        veil.backgroundColor = Self.launchCanvasColor
+        veil.isUserInteractionEnabled = false
+        veil.translatesAutoresizingMaskIntoConstraints = false
+
+        let mark = UIImageView(image: UIImage(named: "LaunchMark"))
+        mark.contentMode = .scaleAspectFit
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        veil.addSubview(mark)
+
+        view.addSubview(veil)
+        NSLayoutConstraint.activate([
+            veil.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            veil.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            veil.topAnchor.constraint(equalTo: view.topAnchor),
+            veil.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            mark.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
+            mark.centerYAnchor.constraint(equalTo: veil.centerYAnchor),
+            mark.widthAnchor.constraint(equalToConstant: 112),
+            mark.heightAnchor.constraint(equalToConstant: 115),
+        ])
+        launchVeilView = veil
+    }
+
+    func dismissLaunchVeil() {
+        guard !launchVeilDismissed else { return }
+        launchVeilDismissed = true
+        launchVeilFallback?.cancel()
+        launchVeilFallback = nil
+        guard let veil = launchVeilView else { return }
+        launchVeilView = nil
+        UIView.animate(withDuration: 0.28, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            veil.alpha = 0
+            veil.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+        } completion: { _ in
+            veil.removeFromSuperview()
+        }
+    }
 
     /// Called by Capacitor once the bridge exists and before the web view
     /// loads, which is exactly the moment a plugin has to be registered.
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         if let webView {
-            if let canvas = UIColor(named: "LaunchCanvas") {
-                webView.backgroundColor = canvas
-                webView.scrollView.backgroundColor = canvas
-                webView.underPageBackgroundColor = canvas
-            }
+            let canvas = Self.launchCanvasColor
+            webView.isOpaque = false
+            webView.backgroundColor = canvas
+            webView.scrollView.backgroundColor = canvas
+            webView.underPageBackgroundColor = canvas
+            firstPaintHandler.controller = self
+            webView.configuration.userContentController.add(firstPaintHandler, name: "mikeFirstPaint")
             installAccessibilitySettings(in: webView)
             installKeyboardVisibility(in: webView)
             installSafeArea(in: webView)
@@ -194,6 +261,9 @@ final class MikeBridgeViewController: CAPBridgeViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if let veil = launchVeilView {
+            view.bringSubviewToFront(veil)
+        }
         pushSafeAreaInsets(immediate: lastSafeTop < 0)
     }
 
@@ -201,6 +271,13 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         super.viewDidAppear(animated)
         if let webView {
             configureScrollView(in: webView)
+        }
+        if !launchVeilDismissed && launchVeilFallback == nil {
+            let work = DispatchWorkItem { [weak self] in
+                self?.dismissLaunchVeil()
+            }
+            launchVeilFallback = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6.0, execute: work)
         }
         pushSafeAreaInsets(immediate: true)
     }
@@ -298,7 +375,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
+        let launchCanvas = UIColor(named: "LaunchCanvas") ?? UIColor(red: 0.980, green: 0.965, blue: 0.937, alpha: 1.0)
         window = UIWindow(windowScene: windowScene)
+        window?.backgroundColor = launchCanvas
         window?.rootViewController = MikeBridgeViewController()
         window?.makeKeyAndVisible()
 

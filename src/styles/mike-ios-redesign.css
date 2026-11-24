@@ -151,7 +151,7 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   align-items: flex-end;
   flex: none;
   height: 1.04em;
-  margin-right: -0.04em;
+  margin-right: 0.06em;
   transform: translateY(0.1em);
   transform-origin: center bottom;
 }

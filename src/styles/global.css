@@ -920,7 +920,8 @@ a.text-link:focus-visible {
 }
 
 .field-input::placeholder {
-  color: var(--color-muted);
+  color: var(--mike-text-2, var(--color-muted));
+  opacity: 0.94;
 }
 
 .field-input:focus-visible {
