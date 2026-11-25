@@ -132,6 +132,8 @@ html.mike-search-focused .food-search-empty .strong { font-size: 22px; }
 html.mike-search-focused .food-search-results .food-row.search-result:first-child {
   min-height: 60px;
   padding: 10px 12px;
+  background: var(--mike-surface);
+  border-radius: 12px;
 }
 html.mike-search-focused .food-search-results .food-row.search-result:first-child .food-name {
   overflow-wrap: anywhere;
@@ -141,3 +143,62 @@ html.mike-search-focused .food-search-results .food-row.search-result:first-chil
  * no clipped answer. A tap on any row keeps the identity it was given at
  * pointerdown (see the shared row-tap latch in keyboardViewport.ts). */
 html.mike-search-focused .food-search-results { gap: 5px; }
+
+/* Allergen disclosure + pills (Round 43) */
+.search-allergen-disclosure {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--mike-text-2);
+}
+
+.food-allergen-pill {
+  display: inline-block;
+  margin: 2px 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #7a4a00;
+  background: #fff3d6;
+  border: 1px solid #f0c36a;
+}
+
+@media (prefers-color-scheme: dark) {
+  .food-allergen-pill {
+    color: #ffd9a0;
+    background: #3a2a0a;
+    border-color: #8a6210;
+  }
+}
+
+.estimator-allergen-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7a4a00;
+}
+
+@media (prefers-color-scheme: dark) {
+  .estimator-allergen-tag {
+    color: #ffd9a0;
+  }
+}
+
+.portion-allergen-pill {
+  margin: 0 0 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7a4a00;
+  background: #fff3d6;
+  border: 1px solid #f0c36a;
+  display: inline-block;
+}
+
+@media (prefers-color-scheme: dark) {
+  .portion-allergen-pill {
+    color: #ffd9a0;
+    background: #3a2a0a;
+    border-color: #8a6210;
+  }
+}

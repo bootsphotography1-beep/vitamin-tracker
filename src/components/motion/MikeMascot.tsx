@@ -32,6 +32,7 @@ export interface MikeMascotProps {
   pose?: MikePose;
   variant?: "stage" | "wordmark";
   reactionKey?: number;
+  attentive?: boolean;
 }
 
 export const MIKE_LEFT_HIP = { x: 237, y: 376 };
@@ -49,6 +50,7 @@ export function MikeMascot({
   pose = "rest",
   variant,
   reactionKey,
+  attentive,
 }: MikeMascotProps) {
   const svgId = useId();
   const resolvedVariant = variant ?? (size < 120 ? "wordmark" : "stage");
@@ -70,6 +72,7 @@ export function MikeMascot({
     "aria-hidden": resolvedVariant === "wordmark" ? true : undefined,
     "data-mike-pose": pose,
     "data-mike-mood": mood,
+    "data-mike-attentive": attentive || undefined,
     "data-mike-variant": resolvedVariant,
     preserveAspectRatio: "xMidYMid meet",
   };

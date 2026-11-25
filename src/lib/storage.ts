@@ -2,6 +2,7 @@ import type { ExclusionTag } from "../data/foodTypes";
 import type { MealSlot } from "./nutrition";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
 import { sanitizeFoodLogDraft, upsertFoodLogDraft, type FoodLogDraft } from "./foodLogDraft";
+import { isValidKey } from "./dates";
 
 export interface DiaryEntry {
   /** Unique entry id (uuid-ish). */
@@ -65,6 +66,8 @@ export interface PersistedState {
   customFoods: CustomFood[];
   preferences: Preferences;
   demo: boolean;
+  /** Local dates explicitly marked complete, while they still have a dinner log. */
+  completedDays?: string[];
   /** v6 addition. Optional on the way in so every earlier bloom:v1 payload
    *  (old diaries, custom foods, preferences) still loads unchanged. */
   savedPortions: SavedPortion[];
@@ -144,6 +147,7 @@ function sanitize(s: PersistedState): PersistedState {
   // user's real data — is never put at risk by it.
   const firstMeal = sanitizeFirstMeal(s.firstMeal);
   const foodLogDrafts = readFoodLogDrafts(s);
+  const completedDays = readCompletedDays(s.completedDays, diary);
   return {
     version: 1,
     diary,
@@ -151,9 +155,22 @@ function sanitize(s: PersistedState): PersistedState {
     preferences,
     demo: Boolean(s.demo),
     savedPortions,
+    ...(completedDays.length ? { completedDays } : {}),
     ...(firstMeal ? { firstMeal } : {}),
     ...(foodLogDrafts.length ? { foodLogDrafts, foodLogDraft: foodLogDrafts[0] } : {}),
   };
+}
+
+export function hasDinnerLog(diary: DiaryEntry[], date: string): boolean {
+  return diary.some((entry) => entry.date === date && entry.meal === "dinner");
+}
+
+export function readCompletedDays(value: unknown, diary: DiaryEntry[]): string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const dinnerDates = new Set(diary.filter((entry) => entry?.meal === "dinner").map((entry) => entry.date));
+  return [...new Set(value.filter((date): date is string =>
+    typeof date === "string" && isValidKey(date) && dinnerDates.has(date),
+  ))].sort();
 }
 
 /** Every unfinished log on disk, newest list first. The canonical `foodLogDrafts`
@@ -203,7 +220,9 @@ export function readRawState(): PersistedState | null {
 /** Returns null on success, or an error message. */
 export function saveState(state: PersistedState): string | null {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const { completedDays: candidates, ...base } = state;
+    const completedDays = readCompletedDays(candidates, state.diary);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(completedDays.length ? { ...base, completedDays } : base));
     return null;
   } catch {
     return "Your entry couldn't be saved. Your draft is still here.";

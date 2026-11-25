@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatNumber } from "../lib/format";
+import { sourceLineFor } from "../data/catalogAccess";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { DateNav } from "./DateNav";
 import type { DiaryEntry } from "../lib/storage";
@@ -13,6 +14,7 @@ import { clearTabScroll } from "./AppShell";
 import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { TrackingStreaks } from "./TrackingStreaks";
+import { DayCompletion } from "./DayCompletion";
 import { FieldIcon } from "./ui/FieldIcon";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { DiaryLogButton, LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
@@ -85,6 +87,7 @@ export function DiaryScreen() {
           collapsible meal groups without a "Last addition" banner cluttering the top. */}
       <LastAdditionRecovery />
 
+      <DayCompletion entries={entries} energy={totals.totals.energy} />
       <TrackingStreaks />
       {entries.length === 0 ? <EmptyState /> : null}
     </>
@@ -205,7 +208,10 @@ function FoodList({
                 <span className="mike-food-portion-sub">{portionText(e)}</span>
               </span>
               <span className="mike-food-measures">
-                <span className="mike-food-energy-main" id={energyId}>{energyLabel}</span>
+                <span className="mike-food-energy-main" id={energyId}>
+                  {energyLabel}
+                  {food ? <span className="ms-sr-only"> {sourceLineFor(food)}</span> : null}
+                </span>
               </span>
             </button>
           </div>

@@ -304,6 +304,13 @@ describe("search normalization", () => {
     expect(filterFoods(catalogue, "rice", "my")).toEqual([]);
   });
 
+  it("ranks salmon fish ahead of fish oil for 'salmon'", () => {
+    const salmon = { id: "salmon", name: "Salmon", source: "usda" as const, per100g: {}, servings: [], custom: false };
+    const oil = { id: "fish-oil-salmon", name: "Fish oil, salmon", source: "usda" as const, per100g: {}, servings: [], custom: false };
+    const hits = filterFoods([oil, salmon], "salmon", "all");
+    expect(hits[0]?.name).toBe("Salmon");
+  });
+
   it("caps the output the screen renders", () => {
     expect(MAX_SEARCH_RESULTS).toBeGreaterThan(0);
     expect(MAX_SEARCH_RESULTS).toBeLessThan(CATALOG_FOODS.length);

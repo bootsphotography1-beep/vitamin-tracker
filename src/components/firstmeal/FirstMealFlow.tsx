@@ -1,21 +1,25 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppState, type View } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
 import { useFirstMeal } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./FirstMealWelcome";
-import { FirstMealChooseMeal } from "./FirstMealChooseMeal";
-import { FirstMealAddFood } from "./FirstMealAddFood";
-import { FirstMealReview } from "./FirstMealReview";
-import { FirstMealResult } from "./FirstMealResult";
 import { FirstMealChangeMeal, FirstMealDiscard, FirstMealStale } from "./FirstMealConfirm";
 import { mealTitle } from "./firstMealFormat";
-import { SigninScreen } from "../SigninScreen";
-import { NutritionSetup } from "../nutrition-setup/NutritionSetup";
+import { DeferredScreen, deferredScreen } from "../DeferredScreen";
+import { Toast } from "../Toast";
+import type { SigninScreenProps } from "../SigninScreen";
 import { transitionOnboarding } from "./transitionOnboarding";
 import { deferLabel, deferMessage } from "./firstMealFormat";
 import "../motion/shell-motion.css";
 import "./onboarding-motion.css";
+
+const NutritionSetup = deferredScreen(async () => (await import("../nutrition-setup/NutritionSetup")).NutritionSetup);
+const SigninScreen = deferredScreen<SigninScreenProps>(async () => (await import("../SigninScreen")).SigninScreen);
+const FirstMealChooseMeal = deferredScreen(async () => (await import("./FirstMealChooseMeal")).FirstMealChooseMeal);
+const FirstMealAddFood = deferredScreen(async () => (await import("./FirstMealAddFood")).FirstMealAddFood);
+const FirstMealReview = deferredScreen(async () => (await import("./FirstMealReview")).FirstMealReview);
+const FirstMealResult = deferredScreen(async () => (await import("./FirstMealResult")).FirstMealResult);
 
 const STEP_ORDER = { welcome: 0, "choose-meal": 1, "add-food": 2, review: 3, result: 4 };
 
@@ -85,7 +89,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       ? (accountMode === "signin" ? "Sign in" : "Create your account")
       : `${STEP_DESCRIPTION[step] ?? step}${screen !== "none" ? ` — ${screen} confirmation` : ""}`;
   const stepKey = screen === "none" ? step : `dialog-${screen}`;
-  const rank = STEP_ORDER[step] + (screen === "none" ? 0 : 0.5);
+  const rank = screen === "account" ? 5 : STEP_ORDER[step] + (screen === "none" ? 0 : 0.5);
   const previous = useRef({ key: stepKey, rank, direction: "forward" });
   const direction = stepKey === previous.current.key
     ? previous.current.direction
@@ -94,6 +98,20 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const returningToWelcome = step === "welcome" && screen === "none" && welcomeSettled;
   const isWelcomeBleed = step === "welcome" && screen === "none";
   const progress = screen === "none" && rank >= 1 && rank <= 3 ? rank : 0;
+
+  useEffect(() => {
+    if (isWelcomeBleed) {
+      NutritionSetup.preload();
+      SigninScreen.preload();
+      FirstMealChooseMeal.preload();
+    } else if (step === "choose-meal") {
+      FirstMealAddFood.preload();
+    } else if (step === "add-food") {
+      FirstMealReview.preload();
+    } else if (step === "review") {
+      FirstMealResult.preload();
+    }
+  }, [isWelcomeBleed, step]);
 
   useLayoutEffect(() => {
     previous.current = { key: stepKey, rank, direction };
@@ -214,7 +232,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
 
   const saved = api.result();
   const accountSummary = saved
-    ? `Your ${mealTitle(saved.meal)} (${saved.savedCount} food${saved.savedCount === 1 ? "" : "s"}) is already logged and waiting in your diary.`
+    ? `${mealTitle(saved.meal)} · ${saved.savedCount} food${saved.savedCount === 1 ? "" : "s"} saved in your diary.`
     : undefined;
 
   return (
@@ -230,6 +248,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       aria-describedby={api.draft ? "fm-step-description" : undefined}
       tabIndex={-1}
     >
+      <DeferredScreen>
       {api.draft ? (
         <p id="fm-step-description" className="ms-sr-only">
           {stepDescription}. {api.draft.rows.length} food{api.draft.rows.length === 1 ? "" : "s"} in your draft for {formatShort(api.draft.date)}.
@@ -247,16 +266,17 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             aria-valuenow={progress}
             aria-valuetext={`Step ${progress} of 3: ${STEP_PROGRESS_LABEL[step]}`}
           >
-            <span style={{ width: `${(progress / 3) * 100}%` }} />
+            <span style={{ transform: `scaleX(${progress / 3})` }} />
           </div>
         </div>
       ) : null}
       <div ref={content} className="fm-journey-viewport">
+      <Toast inline />
       {exitError ? <p className="fm-error" role="alert">{exitError}</p> : null}
       <div
         className="fm-step-host"
         data-direction={direction}
-        data-enter={(screen !== "none" || (step !== "welcome" && step !== "result")) || undefined}
+        data-enter={((screen !== "none" && screen !== "nutrition") || (screen === "none" && step !== "welcome" && step !== "result")) || undefined}
         key={stepKey}
       >
         {screen === "discard" ? (
@@ -283,8 +303,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             initialMode={accountMode}
             onModeChange={setAccountMode}
             heading={accountMode === "signup" ? "Create your account" : "Sign in"}
-            subtitle={accountMode === "signup" ? "Create an account to finish setup." : "Sign in to finish setup."}
+            subtitle={accountMode === "signup" ? "Finish setup to open your diary." : "Sign in to open your diary."}
             summaryNote={accountSummary}
+            onboarding
             onBack={() => transitionOnboarding("back", () => setScreen("none"))}
             onSuccess={finishAccount}
           />
@@ -316,7 +337,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         ) : api.step === "result" ? (
           <FirstMealResult
             api={api}
-            onExit={() => leaveResult("diary")}
+            onExit={() => {
+              if (auth.status === "authenticated" || fromYou) return leaveResult("diary");
+              openAccount("signup");
+              return null;
+            }}
             onSeeNutrients={() => leaveResult("nutrients")}
             onJumpToMeal={() => leaveResult("diary", true)}
             onCreateAccount={() => openAccount("signup")}
@@ -346,6 +371,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         )}
       </div>
       </div>
+      </DeferredScreen>
     </div>
   );
 }

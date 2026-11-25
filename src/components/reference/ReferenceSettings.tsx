@@ -133,7 +133,7 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
   };
 
   return (
-    <div className="tab-panel" data-testid="reference-settings">
+    <div className="tab-panel mike-enter" data-testid="reference-settings">
       <div className="screen-head">
         <h1 ref={headingRef} tabIndex={-1} className="mike-page-title">Nutrient references</h1>
         <button type="button" className="mike-row-action" style={{ minHeight: 44 }} onClick={onClose}>

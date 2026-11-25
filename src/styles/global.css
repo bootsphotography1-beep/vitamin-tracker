@@ -28,8 +28,8 @@
   --color-amberSoft: #fff2d6;
   --color-teal: #1f746c;
   --color-tealSoft: #e5f4ef;
-  --color-plum: #7b4f91;
-  --color-plumSoft: #f1eaf8;
+  --color-plum: var(--mike-success);
+  --color-plumSoft: var(--mike-green);
   --color-gold: #8a6415;
   --color-goldSoft: #faf1d7;
   --color-olive: #537337;
@@ -108,8 +108,6 @@
     --color-amberSoft: #3b301c;
     --color-teal: #8dd5c6;
     --color-tealSoft: #173b34;
-    --color-plum: #d8b6ed;
-    --color-plumSoft: #33263f;
     --color-gold: #e5cb86;
     --color-goldSoft: #39311f;
     --color-olive: #c3db9b;
@@ -1854,8 +1852,9 @@ a:focus-visible {
 }
 
 .rhythm-time {
-  flex: 0 0 auto;
-  width: 92px;
+  flex: none;
+  width: auto;
+  min-width: max-content;
   border: 0;
   background: var(--color-search);
   color: var(--color-primary);
@@ -1872,6 +1871,10 @@ a:focus-visible {
 .rhythm-time:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+html[data-mike-large-text] .rhythm-row {
+  flex-wrap: wrap;
 }
 
 .rhythm-remove {

@@ -44,7 +44,7 @@ function TargetBarRow({ bar }: { bar: DiaryTargetBar }) {
       <span className="mike-target-bar-track" role="presentation">
         <span
           className={`mike-target-bar-fill is-${bar.slug}`}
-          style={{ width: `${bar.fillPercent}%` }}
+          style={{ transform: `scaleX(${bar.fillPercent / 100})` }}
         />
       </span>
     </div>
@@ -67,7 +67,7 @@ function ReadingCell({ reading }: { reading: DiaryPreviewReading }) {
       <span className="mike-daily-reading-track" role="presentation">
         <span
           className={`mike-daily-reading-fill is-${reading.status}`}
-          style={{ width: `${Math.max(reading.fill * 100, reading.fill > 0 ? 4 : 0)}%` }}
+          style={{ transform: `scaleX(${Math.max(reading.fill, reading.fill > 0 ? .04 : 0)})` }}
         />
       </span>
     </div>
@@ -127,7 +127,7 @@ export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, usesDr
     : {
         transition: "transform 200ms var(--mike-ease), opacity 200ms ease",
         transform: enterDir === "next" ? "translateX(16px)" : enterDir === "prev" ? "translateX(-16px)" : "translateX(0)",
-        opacity: enterDir ? 0 : 1,
+        opacity: enterDir ? .82 : 1,
       };
 
   return (

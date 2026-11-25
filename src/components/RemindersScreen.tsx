@@ -85,7 +85,7 @@ export function RemindersScreen() {
   return (
     <>
       <div className="screen-head">
-        <p className="heading">Meal reminders</p>
+        <h1 className="heading" tabIndex={-1}>Meal reminders</h1>
       </div>
       <p className="screen-sub">A timely food idea, with your privacy built in.</p>
 
@@ -167,7 +167,7 @@ export function RemindersScreen() {
       </section>
 
       <section className="card card-v5 card-soft" aria-label="Lock-screen preview">
-        <p className="rhythm-label">LOCK-SCREEN PREVIEW</p>
+        <p className="rhythm-label">Lock-screen preview</p>
         <div className="payload-preview">
           <p className="payload-title">{payload.title}</p>
           <p className="payload-body">{payload.body}</p>

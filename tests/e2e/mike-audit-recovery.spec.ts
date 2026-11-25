@@ -309,6 +309,7 @@ test("R7: the saved result's Undo also offers a scoped restore", async ({ page }
   await expect(toast).toBeVisible();
   await toast.getByTestId("toast-restore").click();
   await expect(toast).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toHaveCount(0);
   const saved = await stored(page);
   expect(saved.diary).toHaveLength(1);
   expect(saved.firstMeal.receipt.undone).toBe(false);
@@ -340,6 +341,10 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   await page.getByTestId("fm-save-meal").click();
   await expect(page.getByTestId("fm-result")).toBeVisible();
 
+  await page.reload();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("fm-result").locator(".mike-fleck")).toHaveCount(0);
   await page.getByTestId("fm-create-account").click();
   await expect(page.getByTestId("signin-continue-guest")).toHaveCount(0);
   await page.getByLabel("Email address").fill("alex@example.com");

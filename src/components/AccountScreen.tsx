@@ -16,7 +16,7 @@ export function AccountScreen() {
   return (
     <>
       <div className="screen-head">
-        <p className="heading">Account &amp; sync</p>
+        <h1 className="heading" tabIndex={-1}>Account &amp; sync</h1>
         <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "preferences" })}>
           Back
         </button>
@@ -27,7 +27,7 @@ export function AccountScreen() {
         <section className="card info-card" data-testid="account-signed-in">
           <p className="strong">Signed in</p>
           <p className="card-body">{auth.user?.email || "Your account"}</p>
-          <p className="card-body">{auth.configured ? "Synced to your account" : "Saved on this device"}</p>
+          <p className="card-body">{auth.configured ? "Your diary is stored on this device." : "Your account and diary are stored on this device."}</p>
           <Button variant="secondary" disabled={auth.busy} onClick={signOut}>
             {auth.busy ? "Signing out…" : "Sign out"}
           </Button>
@@ -35,7 +35,7 @@ export function AccountScreen() {
       ) : (
         <section className="card info-card" data-testid="account-guest">
           <p className="strong">Sign up / Sign in</p>
-          <p className="card-body">Create an account or sign in to keep your diary with you.</p>
+          <p className="card-body">Create an account or sign in to use Mike on this device.</p>
           <Button onClick={() => dispatch({ type: "navigate", view: "signin" })}>
             Sign up / Sign in
           </Button>

@@ -289,9 +289,18 @@
 }
 
 .mike-macro-table :is(th, td) {
-  padding: 3px 0 3px 5px;
+  padding: 3px 6px 3px 5px;
   text-align: right;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+/* Unit/value pairs must never split across a line. */
+.mike-macro-logged,
+.mike-macro-share,
+.mike-macro-suggested {
+  white-space: nowrap;
 }
 
 .mike-macro-table :is(th, td):first-child {
@@ -498,6 +507,73 @@
 .mike-nutrients-title {
   font-size: 32px;
   line-height: 38px;
+}
+
+/* ---------- AXL (large text): stacked macro cards ---------- */
+
+html[data-mike-large-text] .mike-macro-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+html[data-mike-large-text] .mike-macro-table,
+html[data-mike-large-text] .mike-macro-table tbody,
+html[data-mike-large-text] .mike-macro-table th {
+  display: block;
+  width: 100%;
+}
+
+html[data-mike-large-text] .mike-macro-table tr.mike-macro-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--mike-unavailable);
+}
+
+html[data-mike-large-text] .mike-macro-table tr.mike-macro-row th[scope="row"] {
+  padding: 0 0 2px;
+  text-align: left;
+}
+
+html[data-mike-large-text] .mike-macro-table tr.mike-macro-row td {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  text-align: right;
+}
+
+html[data-mike-large-text] .mike-macro-table tr.mike-macro-row td.mike-macro-logged::before {
+  content: "Logged";
+  font-size: 0.85em;
+  font-weight: 500;
+  color: var(--mike-text-2);
+  text-align: left;
+}
+html[data-mike-large-text] .mike-macro-table tr.mike-macro-row td.mike-macro-share::before {
+  content: "Share";
+  font-size: 0.85em;
+  font-weight: 500;
+  color: var(--mike-text-2);
+  text-align: left;
+}
+html[data-mike-large-text] .mike-macro-table tr.mike-macro-row td.mike-macro-suggested::before {
+  content: "Suggested";
+  font-size: 0.85em;
+  font-weight: 500;
+  color: var(--mike-text-2);
+  text-align: left;
 }
 
 /* ---------- reduced motion ---------- */

@@ -42,7 +42,7 @@ export function RecommendationsScreen() {
     return (
       <>
         <div className="screen-head">
-          <p className="heading">A little more balance</p>
+          <h1 className="heading" tabIndex={-1}>A little more balance</h1>
         </div>
         <p className="screen-sub">Simple additions to what you already eat.</p>
       <button type="button" className="text-link rec-guide-link" onClick={() => dispatch({ type: "navigate", view: "education" })}>
@@ -64,7 +64,7 @@ export function RecommendationsScreen() {
   return (
     <>
       <div className="screen-head">
-        <p className="heading">A little more balance</p>
+        <h1 className="heading" tabIndex={-1}>A little more balance</h1>
         <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "diary" })}>
           Today
         </button>
@@ -175,7 +175,7 @@ function rationale(id: NutrientId): string {
     return `${label} tends to come from richer foods; a serving helps round out the day.`;
   }
   if (minerals.includes(id)) {
-    return `Adding a ${label}-containing food nudges this mineral closer to your target.`;
+    return `Adding ${/^[aeiou]/i.test(label) ? "an" : "a"} ${label}-containing food nudges this mineral closer to your target.`;
   }
   if (id === "fiber" || lower.includes("fiber")) {
     return `A little more ${label} from whole foods supports a balanced plate.`;

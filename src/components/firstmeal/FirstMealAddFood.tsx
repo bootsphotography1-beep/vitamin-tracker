@@ -5,6 +5,7 @@ import { CustomFoodScreen } from "../CustomFoodScreen";
 import { PortionScreen } from "../PortionScreen";
 import { SigninScreen } from "../SigninScreen";
 import { MikeWordmark } from "../motion/MikeWordmark";
+import { MealIcon } from "../ui/MealIcon";
 import { useAppState } from "../../state/AppStateContext";
 import { useFoodResolver } from "../../lib/foods";
 import { formatShort } from "../../lib/dates";
@@ -261,15 +262,19 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         </button>
         <MikeWordmark className="fm-wordmark" size={28} />
       </div>
-      <span className="fm-chip">{chip}</span>
-      <h1 className="fm-title" tabIndex={-1}>
-        {rows.length === 0 ? `What's in your ${mealTitle(meal).toLowerCase()}?` : `Your ${mealTitle(meal).toLowerCase()}`}
-      </h1>
-
-      {rows.length === 0 ? (
-        <p className="fm-body">Start with one food you remember. You can add more before you save.</p>
-      ) : (
+      <div className="fm-step-intro fm-step-intro-meal">
         <div>
+          <span className="fm-chip">{chip}</span>
+          <h1 className="fm-title" tabIndex={-1}>
+            {rows.length === 0 ? `What's in your ${mealTitle(meal).toLowerCase()}?` : `Your ${mealTitle(meal).toLowerCase()}`}
+          </h1>
+          {rows.length === 0 ? <p className="fm-body">Start with one food. You can add more before you save.</p> : null}
+        </div>
+        <MealIcon meal={meal} />
+      </div>
+
+      {rows.length > 0 ? (
+        <div className="fm-food-list fm-reveal">
           {rows.map((row) => (
             <div key={row.rowId}>
               <div className="fm-row" data-testid="fm-draft-row">
@@ -304,7 +309,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             </div>
           ))}
         </div>
-      )}
+      ) : null}
 
       <div className="fm-actions">
         <button

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { createPortal } from "react-dom";
+import { useReducedMotion } from "./motion/useReducedMotion";
 import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { FieldIcon } from "./ui/FieldIcon";
@@ -89,22 +91,24 @@ export function FoodPhotoEstimator({
   const scrollArea = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const libraryFileInput = useRef<HTMLInputElement>(null);
-  const refinePanel = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    if (refineOpen) {
-      requestAnimationFrame(() => {
-        const scroller = scrollArea.current;
-        if (scroller) {
-          scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
-        } else {
-          refinePanel.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-        }
-      });
+    if (!refineOpen) return;
+    const frame = requestAnimationFrame(() => {
+      const scroller = scrollArea.current;
+      scroller?.scrollTo({ top: scroller.scrollHeight, behavior: reducedMotion ? "instant" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [refineOpen, reducedMotion]);
+
+  useLayoutEffect(() => {
+    if (document.activeElement?.id === "estimator-food-search") {
+      document.dispatchEvent(new Event("mike:reveal-focused"));
     }
-  }, [refineOpen]);
+  }, [query]);
 
   const nativePlugin = nativeFoodVisionPlugin();
 
@@ -318,9 +322,10 @@ export function FoodPhotoEstimator({
   };
 
   const showResultView = Boolean(selectedFood && estimate && nutrients);
+  const searchingManual = pickerOpen && query.trim().length > 0;
   const kcalDisplay = nutrients?.energy != null ? `${Math.round(nutrients.energy)}` : "—";
 
-  return (
+  return createPortal(
     <dialog
       ref={dialog}
       className="estimator-sheet calai-sheet"
@@ -328,6 +333,7 @@ export function FoodPhotoEstimator({
       aria-modal="true"
       aria-labelledby="estimator-title"
       data-testid="food-photo-estimator"
+      data-searching={searchingManual ? "true" : undefined}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
     >
       <div className="estimator-content">
@@ -457,13 +463,13 @@ export function FoodPhotoEstimator({
 
         {/* STAGE 2: Instant Cal AI Result Card */}
         {showResultView && estimate && nutrients && selectedFood ? (
-          <section className="calai-result-card" data-testid="estimator-summary" aria-live="polite">
+          <section className="calai-result-card mike-enter" data-testid="estimator-summary" aria-live="polite">
             <div className="calai-food-head">
               <div className="calai-food-title-group">
                 <h3 className="calai-food-name">{selectedFood.name}</h3>
                 {activeVisionMatch ? (
                   <span className="calai-confidence-pill">
-                    {Math.round(activeVisionMatch.confidence * 100)}% match
+                    Possible match
                   </span>
                 ) : null}
               </div>
@@ -569,7 +575,7 @@ export function FoodPhotoEstimator({
             </button>
 
             {refineOpen ? (
-              <div ref={refinePanel} className="calai-refine-panel">
+              <div className="calai-refine-panel">
                 <div className="estimator-anchors" role="radiogroup" aria-label="Visual portion size">
                   {VISUAL_PORTION_ANCHORS.map((anchor) => (
                     <button
@@ -638,21 +644,11 @@ export function FoodPhotoEstimator({
               value={query}
               placeholder="Search foods (e.g. banana, chicken, oats)"
               data-testid="estimator-food-search"
-              onFocus={(event) => {
-                const input = event.currentTarget;
-                window.setTimeout(() => {
-                  const scroller = scrollArea.current;
-                  if (scroller) {
-                    const top = Math.max(0, input.offsetTop - 28);
-                    scroller.scrollTo({ top, behavior: "smooth" });
-                  }
-                }, 120);
-              }}
               onChange={(event) => setQuery(event.target.value)}
             />
             {query.trim().length > 0 ? (
               <div className="estimator-results" role="listbox" aria-label="Search results">
-                {results.map((food) => (
+                {results.map((food, index) => (
                   <button
                     type="button"
                     key={food.id}
@@ -661,9 +657,16 @@ export function FoodPhotoEstimator({
                     className={`chip estimator-result${selectedFood?.id === food.id ? " chip-selected" : ""}`}
                     style={{ minHeight: 44 }}
                     data-testid={`estimator-result-${food.id}`}
+                    {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
                     onClick={() => chooseFood(food)}
                   >
-                    {food.name}
+                    <span className="estimator-result-name">{food.name}</span>
+                    {(() => {
+                      const matches = (food.tags ?? []).filter((t) => exclusions.includes(t));
+                      if (matches.length === 0) return null;
+                      const labels = matches.map((t) => ({ dairy: "Dairy", eggs: "Eggs", fish: "Fish", peanuts: "Peanuts", treeNuts: "Tree nuts", gluten: "Gluten", meat: "Meat" }[t] ?? t)).join(", ");
+                      return <span className="estimator-allergen-tag">Contains {labels}</span>;
+                    })()}
                   </button>
                 ))}
                 {results.length === 0 ? (
@@ -725,6 +728,7 @@ export function FoodPhotoEstimator({
           </footer>
         ) : null}
       </div>
-    </dialog>
+    </dialog>,
+    document.body
   );
 }

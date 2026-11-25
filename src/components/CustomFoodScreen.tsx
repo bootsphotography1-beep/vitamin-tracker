@@ -89,7 +89,7 @@ export function CustomFoodScreen({
         <p className="card-body">
           Create an account to save your own custom nutrition labels.
         </p>
-        <p className="card-body">{auth.configured ? "Synced to your account." : "Saved on this device."}</p>
+        <p className="card-body">Your food labels are stored on this device.</p>
         <Button
           data-testid="custom-food-go-signup"
           onClick={() => {

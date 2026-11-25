@@ -110,7 +110,7 @@ export function PreferencesScreen() {
           onClick={() => dispatch({ type: "navigate", view: "account" })}
         />
         {auth.status !== "authenticated" ? (
-          <SettingsRow title="Sign in" detail="Sync across devices or create custom foods" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
+          <SettingsRow title="Sign in" detail="Access your account and create custom foods" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
         ) : null}
         <SettingsRow id="first-meal-walkthrough" title="First-meal walkthrough" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open walkthrough" onClick={() => firstMeal.replay()} />
       </section>

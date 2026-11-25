@@ -16,7 +16,7 @@ export function EducationScreen() {
   return (
     <>
       <div className="screen-head">
-        <p className="heading">Vitamin guide</p>
+        <h1 className="heading" tabIndex={-1}>Vitamin guide</h1>
         <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "recommendations" })}>
           Back
         </button>

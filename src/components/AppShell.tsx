@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
@@ -160,8 +160,8 @@ export function BottomNav({ onNavigate, onSearch }: {
   const pillRef = useRef<HTMLSpanElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [cells, setCells] = useState<DockCell<NavItemId>[]>([]);
-  const [dragX, setDragX] = useState<number | null>(null);
-  const drag = useRef<{ pointerId: number; startX: number; grab: number; moved: boolean } | null>(null);
+  const drag = useRef<{ pointerId: number; startX: number; navLeft: number; grab: number; moved: boolean } | null>(null);
+  const settlingTo = useRef<NavItemId | null>(null);
   /** When the click that follows a drag may no longer open anything. */
   const suppressClick = useRef(0);
   const selected = useRef<NavItemId>(activeNavId(state.view));
@@ -189,8 +189,13 @@ export function BottomNav({ onNavigate, onSearch }: {
   }, []);
 
   const activeId = activeNavId(state.view);
-  useEffect(() => {
-    selected.current = activeId;
+  useLayoutEffect(() => {
+    if (drag.current) return;
+    if (!settlingTo.current || settlingTo.current === activeId) {
+      settlingTo.current = null;
+      selected.current = activeId;
+      pillRef.current?.style.removeProperty("transform");
+    }
   }, [activeId]);
 
   const activeCell = cells.find((cell) => cell.id === activeId) ?? null;
@@ -228,6 +233,7 @@ export function BottomNav({ onNavigate, onSearch }: {
     drag.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
+      navLeft: rect.left,
       grab: Math.abs(grab) <= pillWidth / 2 ? grab : 0,
       moved: false,
     };
@@ -241,6 +247,7 @@ export function BottomNav({ onNavigate, onSearch }: {
       // Below the slop this is still a tap, not a drag.
       if (isTap(Math.abs(event.clientX - d.startX), DOCK_TAP_SLOP_PX)) return;
       d.moved = true;
+      pillRef.current?.classList.add("ms-dock-pill--dragging");
       // The dock owns the gesture from here: the pointer is captured, so the
       // release is handled cleanly even if the finger leaves the dock.
       try {
@@ -249,10 +256,10 @@ export function BottomNav({ onNavigate, onSearch }: {
         // A browser without pointer capture still tracks the drag.
       }
     }
-    const rect = nav.getBoundingClientRect();
-    const x = event.clientX - rect.left;
+    const x = event.clientX - d.navLeft;
     const centre = x - d.grab;
-    setDragX(clampPillX(centre - pillWidth / 2, minX, maxX));
+    const xOffset = clampPillX(centre - pillWidth / 2, minX, maxX);
+    pillRef.current?.style.setProperty("transform", `translateX(${xOffset}px)`);
     // The closest destination updates as the drag crosses it. The centre
     // action is not a destination: crossing it keeps the last real tab.
     const destination = scrubDestination(cells, x, selected.current, NAV_ACTION_ID);
@@ -271,7 +278,16 @@ export function BottomNav({ onNavigate, onSearch }: {
     // window is short, and a KEYBOARD activation (detail 0) is never that
     // click — so a following Enter is never swallowed.
     suppressClick.current = Date.now() + 400;
-    setDragX(null);
+    const pill = pillRef.current;
+    const target = cells.find((cell) => cell.id === selected.current);
+    pill?.classList.remove("ms-dock-pill--dragging");
+    if (target && selected.current !== activeId) {
+      settlingTo.current = selected.current;
+      pill?.style.setProperty("transform", `translateX(${restingPillX(target, pillWidth)}px)`);
+    } else {
+      settlingTo.current = null;
+      pill?.style.removeProperty("transform");
+    }
   };
 
   const onActivate = (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => {
@@ -284,6 +300,10 @@ export function BottomNav({ onNavigate, onSearch }: {
       return;
     }
     suppressClick.current = 0;
+    if (settlingTo.current) {
+      settlingTo.current = null;
+      pillRef.current?.style.removeProperty("transform");
+    }
     if (isNavAction(item)) {
       // A deliberate tap opens search. A scrub never reaches here.
       if (onSearch) onSearch();
@@ -324,10 +344,10 @@ export function BottomNav({ onNavigate, onSearch }: {
       {pillWidth > 0 ? (
         <span
           ref={pillRef}
-          className={`ms-dock-pill${dragX !== null ? " ms-dock-pill--dragging" : ""}`}
+          className="ms-dock-pill"
           data-testid="ms-dock-pill"
           aria-hidden="true"
-          style={{ width: `${pillWidth}px`, transform: `translateX(${dragX ?? restX}px)` }}
+          style={{ width: `${pillWidth}px`, "--mike-rest-x": `${restX}px` } as CSSProperties}
         />
       ) : null}
       {NAV_ITEMS.map((item, index) =>

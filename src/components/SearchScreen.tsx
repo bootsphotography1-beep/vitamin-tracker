@@ -1,6 +1,6 @@
 import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppState, useFoodLogRecovery } from "../state/AppStateContext";
-import { CATALOG_FOODS, sourceLineFor } from "../data/catalog";
+import { loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
@@ -9,8 +9,7 @@ import { formatNumber } from "../lib/format";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { filterFoods, MAX_SEARCH_RESULTS } from "../lib/search";
 import { ThemedIcon } from "./ui/ThemedIcon";
-import { BarcodeScan } from "./BarcodeScan";
-import { FoodPhotoEstimator } from "./FoodPhotoEstimator";
+import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { mealTitle } from "./firstmeal/firstMealFormat";
 import { FieldIcon } from "./ui/FieldIcon";
 import { formatShort } from "../lib/dates";
@@ -27,6 +26,9 @@ import {
   type RowTapState,
 } from "../lib/keyboardViewport";
 import "../styles/mike-food-search.css";
+
+const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).BarcodeScan);
+const FoodPhotoEstimator = deferredScreen(async () => (await import("./FoodPhotoEstimator")).FoodPhotoEstimator);
 
 /** The draft destination of the search surface.
  *
@@ -77,6 +79,20 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   const [estimatorOpen, setEstimatorOpen] = useState(false);
   const query = draft ? draft.query : state.search.query;
   const tab = draft ? "all" : state.search.tab;
+  const hasQuery = query.trim().length > 0;
+  const needsCatalog = (hasQuery && tab === "all") || estimatorOpen;
+  const [catalogFoods, setCatalogFoods] = useState(loadedCatalogFoods);
+  const [catalogError, setCatalogError] = useState(false);
+  const [catalogRetry, setCatalogRetry] = useState(0);
+  useEffect(() => {
+    if (!needsCatalog || catalogFoods) return;
+    let active = true;
+    loadCatalog().then(
+      (foods) => { if (active) setCatalogFoods(foods); },
+      () => { if (active) setCatalogError(true); },
+    );
+    return () => { active = false; };
+  }, [catalogFoods, catalogRetry, needsCatalog]);
   /* The day the chosen food will actually be logged to. A Quick Log preview
    * can sit on another day, so the selected diary date is only the target
    * when no Quick Log is open. The first-meal draft keeps its own flow. */
@@ -149,11 +165,11 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   }, [draft, state.diary, targetDate, getFood]);
   /** Everything the search can reach: the user's own foods, the curated
    *  picks and the expanded USDA coverage. */
-  const all = useMemo<Food[]>(() => [...custom, ...CATALOG_FOODS], [custom]);
+  const all = useMemo<Food[]>(() => needsCatalog && catalogFoods ? [...custom, ...catalogFoods] : custom,
+    [custom, catalogFoods, needsCatalog]);
   /** A blank query keeps showing the curated picks, as before. */
   const curated = useMemo<Food[]>(() => [...custom, ...FOODS], [custom]);
 
-  const hasQuery = query.trim().length > 0;
   /* The keyboard is up AND there is text to search: compact the chrome to the
    * design's focused results state. An empty query and a dismissed keyboard
    * both restore the full scan / filter / custom-food controls. */
@@ -165,7 +181,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     // Measure after the compact layout is active.
     document.dispatchEvent(new Event(REVEAL_EVENT));
     return () => { root.classList.remove(SEARCH_FOCUSED_CLASS); };
-  }, [focused]);
+  }, [focused, catalogFoods]);
 
   const results = useMemo(
     () => filterFoods(hasQuery ? all : curated, query, tab),
@@ -173,6 +189,12 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   );
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   const hidden = results.length - shown.length;
+  const exclusionLabels: Record<string, string> = {
+    dairy: "Dairy", eggs: "Eggs", fish: "Fish", peanuts: "Peanuts",
+    treeNuts: "Tree nuts", gluten: "Gluten", meat: "Meat",
+  };
+  const matchingExclusions = (food: Food): string[] =>
+    (food.tags ?? []).filter((t) => state.preferences.exclusions.includes(t)).map((t) => exclusionLabels[t] ?? t);
   const selectFood = (food: Food) => {
     if (draft) {
       draft.onSelect(food);
@@ -386,7 +408,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
             </button>
           )}
         </div>
-        <button type="button" className="barcode-open search-secondary" aria-label="Scan barcode" onClick={() => setScannerOpen(true)}>
+        <button type="button" className="barcode-open search-secondary" aria-label="Scan barcode" onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
             <path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3M8 8v8m4-8v8m4-8v8" />
           </svg>
@@ -400,6 +422,8 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         type="button"
         className="photo-estimate-trigger search-secondary"
         data-testid="search-photo-estimate"
+        onPointerDown={FoodPhotoEstimator.preload}
+        onFocus={FoodPhotoEstimator.preload}
         onClick={() => setEstimatorOpen(true)}
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -409,7 +433,8 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         <span>Snap meal photo · AI estimate</span>
       </button>
 
-      <FoodPhotoEstimator
+      <DeferredScreen>
+      {estimatorOpen && catalogFoods ? <FoodPhotoEstimator
         open={estimatorOpen}
         mealLabel={mealTitle(draft?.meal ?? destinationMeal)}
         foods={all}
@@ -453,7 +478,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
             continueDraft: false,
           });
         }}
-      />
+      /> : null}
 
       {scannerOpen ? (
         <BarcodeScan
@@ -466,6 +491,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
           }}
         />
       ) : null}
+      </DeferredScreen>
 
       {draft ? <button type="button" className="mike-row-action search-secondary" onClick={draft.onCreateCustom}>Create a private food</button> : null}
 
@@ -500,6 +526,11 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </div>
       ) : null}
 
+      {state.preferences.exclusions.length > 0 ? (
+        <p className="search-allergen-disclosure search-secondary" role="status">
+          Full catalog · Foods matching your exclusions are marked.
+        </p>
+      ) : null}
       <p className="search-section-label search-secondary">Food results</p>
       <div className="food-search-results">
         {shown.map((f, index) => {
@@ -516,6 +547,9 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
               <span className="search-result-icon"><FieldIcon name="leaf" size={17} /></span>
               <span className="food-content">
                 <span className="food-name">{f.name}</span>
+                {matchingExclusions(f).length > 0 ? (
+                  <span className="food-allergen-pill">Contains {matchingExclusions(f).join(", ")}</span>
+                ) : null}
                 <span className="food-sub">{sourceLineFor(f)}</span>
               </span>
               <span className="food-kcal">
@@ -535,7 +569,17 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </p>
       ) : null}
 
-      {results.length === 0 ? (
+      {needsCatalog && !catalogFoods ? (
+        <div className="food-search-empty" role="status">
+          <p>{catalogError ? "The offline catalogue couldn’t open." : "Loading offline foods…"}</p>
+          {catalogError ? (
+            <button type="button" className="mike-button mike-button-quiet" onClick={() => {
+              setCatalogError(false);
+              setCatalogRetry((attempt) => attempt + 1);
+            }}>Try again</button>
+          ) : null}
+        </div>
+      ) : results.length === 0 ? (
         <section className="food-search-empty">
           <p className="strong">No foods match this search.</p>
           <p className="card-body">

@@ -13,7 +13,7 @@ import { InputField } from "./ui/InputField";
 import type { DiaryEntry, SavedPortion } from "../lib/storage";
 import { rowGrams, type DraftRowSnapshot, type ServingBasis } from "../lib/firstMeal";
 import type { Food } from "../data/foodTypes";
-import { sourceLineFor } from "../data/catalog";
+import { sourceLineFor } from "../data/catalogAccess";
 import { formatShort } from "../lib/dates";
 import { newFoodLogDraftId, type FoodLogDraft } from "../lib/foodLogDraft";
 import { ConfirmRemoveDialog, DirtyExitDialog } from "./FoodLogDraft";
@@ -498,6 +498,12 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
 
       {/* Provenance & metadata strip */}
       <div className="portion-meta-strip">
+        {(() => {
+          const matches = (food.tags ?? []).filter((t) => state.preferences.exclusions.includes(t));
+          if (matches.length === 0) return null;
+          const labels = matches.map((t) => ({ dairy: "Dairy", eggs: "Eggs", fish: "Fish", peanuts: "Peanuts", treeNuts: "Tree nuts", gluten: "Gluten", meat: "Meat" }[t] ?? t)).join(", ");
+          return <p className="portion-allergen-pill">Matches your exclusion: {labels}</p>;
+        })()}
         <p className="screen-sub">
           {listedNutrientCount} listed nutrients · {sourceLineFor(food)}
           {food.fdcId ? ` · FDC ${food.fdcId}` : ""}
@@ -520,6 +526,8 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
           </div>
         ) : null}
       </div>
+
+      {draft ? commitLane : null}
 
       {isNewPortion ? (
         <div className="portion-save-block">
@@ -589,7 +597,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
                 <span className="mike-target-bar-track" role="presentation">
                   <span
                     className={`mike-target-bar-fill is-${bar.slug}`}
-                    style={{ width: `${bar.fillPercent}%` }}
+                    style={{ transform: `scaleX(${bar.fillPercent / 100})` }}
                   />
                 </span>
               </div>
@@ -626,7 +634,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         ) : null}
       </section>
 
-      {footerTarget ? createPortal(commitLane, footerTarget) : commitLane}
+      {draft ? null : footerTarget ? createPortal(commitLane, footerTarget) : commitLane}
 
       {/* Collapsible Vitamins & Minerals breakdown */}
       <section className="portion-accordion portion-nutrition" aria-label="Vitamins and minerals for this portion">

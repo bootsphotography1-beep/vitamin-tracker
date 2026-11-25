@@ -3,6 +3,7 @@ import type { MikeMood } from "./motionModel";
 
 export interface UseMascotMoodOptions {
   logRewardId?: string | null;
+  dayRewardDismissals?: number;
   scroller?: HTMLElement | null;
   idleMs?: number;
   thumbsUpMs?: number;
@@ -22,6 +23,7 @@ export function useMascotMood(options?: UseMascotMoodOptions): MascotMoodState {
   const initialPose = options?.initialPose ?? "smile";
   const active = options?.active ?? true;
   const logRewardId = options?.logRewardId ?? null;
+  const dayRewardDismissals = options?.dayRewardDismissals ?? 0;
   const scroller = options?.scroller ?? null;
 
   const [thumbsUp, setThumbsUp] = useState(false);
@@ -31,17 +33,20 @@ export function useMascotMood(options?: UseMascotMoodOptions): MascotMoodState {
   const [reactionKey, setReactionKey] = useState(0);
 
   const prevRewardRef = useRef<string | null>(logRewardId);
+  const prevDismissals = useRef(dayRewardDismissals);
   const lastYRef = useRef<number>(scroller ? scroller.scrollTop : (typeof window !== "undefined" ? window.scrollY : 0));
   const idleTimerRef = useRef<number | null>(null);
   const thumbsTimerRef = useRef<number | null>(null);
   const walkTimerRef = useRef<number | null>(null);
 
-  // Food-log thumbs-up
+  // Thumbs-up after a food save or on return from the day reward.
   useEffect(() => {
     if (!active) return;
-    const prev = prevRewardRef.current;
-    if (logRewardId && logRewardId !== prev) {
-      prevRewardRef.current = logRewardId;
+    const savedFood = logRewardId && logRewardId !== prevRewardRef.current;
+    const wrappedDay = dayRewardDismissals !== prevDismissals.current;
+    prevRewardRef.current = logRewardId;
+    prevDismissals.current = dayRewardDismissals;
+    if (savedFood || wrappedDay) {
       setReactionKey((k) => k + 1);
       setThumbsUp(true);
       setIsIdle(false);
@@ -50,10 +55,8 @@ export function useMascotMood(options?: UseMascotMoodOptions): MascotMoodState {
         setThumbsUp(false);
         thumbsTimerRef.current = null;
       }, thumbsUpMs);
-    } else if (logRewardId !== prev) {
-      prevRewardRef.current = logRewardId;
     }
-  }, [logRewardId, active, thumbsUpMs]);
+  }, [logRewardId, dayRewardDismissals, active, thumbsUpMs]);
 
   // idle timer helpers
   const clearIdle = () => {
@@ -135,7 +138,6 @@ export function useMascotMood(options?: UseMascotMoodOptions): MascotMoodState {
   useEffect(() => {
     const onVis = () => {
       if (typeof document === "undefined") return;
-      document.documentElement.dataset.appHidden = document.hidden ? "true" : "false";
       if (document.hidden) {
         clearIdle();
       } else {
@@ -143,8 +145,6 @@ export function useMascotMood(options?: UseMascotMoodOptions): MascotMoodState {
       }
     };
     document.addEventListener("visibilitychange", onVis);
-    // set initial
-    document.documentElement.dataset.appHidden = document.hidden ? "true" : "false";
     return () => {
       document.removeEventListener("visibilitychange", onVis);
     };

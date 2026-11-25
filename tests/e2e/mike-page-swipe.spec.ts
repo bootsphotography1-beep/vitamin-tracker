@@ -18,81 +18,93 @@ async function gesture(page: Page, from: Locator, dx: number, dy: number) {
   }
 }
 
-test("page swipe advances one tab and leaves vertical, control and chart gestures alone", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("bloom:launch-intro:v1", "1"));
+async function openDiary(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      firstMeal: {
+        onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
+        draft: null,
+        receipt: null,
+      },
+    }));
+    localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
+  });
   await page.goto("/");
-  await page.getByTestId("fm-do-this-later").click();
-  const diary = page.getByRole("heading", { name: "Diary", exact: true });
-  const nutrients = page.getByRole("heading", { name: "Daily nutrients", exact: true });
+  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
+}
+
+test("full-zone swipes navigate all four tabs while chart and vertical gestures stay local", async ({ page }) => {
+  await openDiary(page);
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(page.getByText("Swipe left or right to switch tabs")).toBeVisible();
+  const current = (name: string) => expect(nav.getByRole("button", { name, exact: true })).toHaveAttribute("aria-current", "page");
+  const swipeSurface = page.locator(".page-content h1").first();
+  const diary = page.getByRole("heading", { name: "Diary", exact: true });
 
   await gesture(page, diary, 100, 0);
-  await expect(nav.getByRole("button", { name: "Diary", exact: true })).toHaveAttribute("aria-current", "page");
+  await current("Diary");
   await gesture(page, diary, -18, 94);
-  await expect(nav.getByRole("button", { name: "Diary", exact: true })).toHaveAttribute("aria-current", "page");
-  await gesture(page, page.getByRole("button", { name: "Next day" }), -105, 0);
-  await expect(diary).toBeVisible();
-  await gesture(page, diary, -105, 0);
-  await expect(nav.getByRole("button", { name: "Nutrients", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(nutrients).toBeVisible();
-  await expect(page.getByText("Swipe left or right to switch tabs")).toHaveCount(0);
-  await expect(page.locator("html")).not.toHaveAttribute("data-mike-page");
-  await gesture(page, page.getByRole("heading", { name: "Macro split" }), -105, 0);
-  await expect(nutrients).toBeVisible();
-  await gesture(page, nutrients, 105, 0);
-  await expect(diary).toBeVisible();
+  await current("Diary");
+  await gesture(page, page.getByTestId("diary-nutrient-preview"), -105, 0);
+  await current("Diary");
+  await expect(page.getByTestId("diary-slide-micros")).toBeVisible();
+
+  // Begin on an actionable meal row to cover the full-zone path and ensure
+  // the release does not also activate the add button.
+  await gesture(page, page.getByRole("button", { name: "Add food to Lunch" }), -105, 0);
+  await current("Nutrients");
+  await expect(page.getByRole("heading", { name: "Daily nutrients", exact: true })).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+
+  await gesture(page, swipeSurface, -105, 0);
+  await current("Eat better");
+  await gesture(page, swipeSurface, -105, 0);
+  await current("You");
+  await gesture(page, swipeSurface, 105, 0);
+  await current("Eat better");
+  await gesture(page, swipeSurface, 105, 0);
+  await current("Nutrients");
+  await gesture(page, swipeSurface, 105, 0);
+  await current("Diary");
 });
 
 test("native VoiceOver status disables app swipes and leaves dock buttons usable", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("bloom:launch-intro:v1", "1"));
-  await page.goto("/");
-  await page.getByTestId("fm-do-this-later").click();
+  await openDiary(page);
   await page.evaluate(() => document.documentElement.setAttribute("data-mike-voice-over", ""));
 
   const diary = page.getByRole("heading", { name: "Diary", exact: true });
-  await expect(page.getByText("Swipe left or right to switch tabs")).toBeHidden();
   await gesture(page, diary, -105, 0);
   await expect(diary).toBeVisible();
   await page.getByRole("button", { name: "Nutrients", exact: true }).tap();
   await expect(page.getByRole("heading", { name: "Daily nutrients", exact: true })).toBeVisible();
 });
 
-for (const { button, heading } of [
-  { button: "Eat better", heading: "A little more balance" },
-  { button: "Diary", heading: "Diary" },
-  { button: "Add food", heading: "Add food" },
-  { button: "Your profile", heading: "You" },
-]) {
-  test(`${button} supersedes a pending tab transition`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.addInitScript(() => localStorage.setItem("bloom:launch-intro:v1", "1"));
-    await page.goto("/");
-    await page.getByTestId("fm-do-this-later").click();
-
-    // Hold the first snapshot callback until after the next tap. A skipped
-    // view transition can still call its update callback.
-    await page.evaluate(() => {
-      Object.defineProperty(document, "startViewTransition", {
-        value: (update: () => void) => ({
-          finished: new Promise<void>((resolve) => {
-            window.addEventListener("test:finish-tab-transition", () => {
-              update();
-              resolve();
-            }, { once: true });
-          }),
-          skipTransition() {},
-        }),
-      });
-    });
-
-    await page.getByRole("button", { name: "Nutrients", exact: true }).tap();
-    await expect(page.locator("html")).toHaveAttribute("data-mike-page", "forward");
-    await page.getByRole("button", { name: button, exact: true }).tap();
-    await page.evaluate(() => window.dispatchEvent(new Event("test:finish-tab-transition")));
-
-    await expect(page.locator("html")).not.toHaveAttribute("data-mike-page");
-    await expect(page.getByRole("button", { name: "Nutrients", exact: true })).not.toHaveAttribute("aria-current", "page");
-    await expect(page.locator(".tab-panel").getByText(heading, { exact: true })).toBeVisible();
+test("a tab keeps its scroll position and enters once, using a readable directional fade", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openDiary(page);
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    const frames: unknown[] = [];
+    Object.assign(window, { mikePageFrames: frames });
+    Element.prototype.animate = function (keyframes, options) {
+      if (this.classList.contains("page-content") && Array.isArray(keyframes)) frames.push(keyframes[0]);
+      return animate.call(this, keyframes, options);
+    };
+    document.querySelector(".scroll-viewport")!.scrollTop = 180;
   });
-}
+  const viewport = page.locator(".scroll-viewport");
+  const saved = await viewport.evaluate((el) => el.scrollTop);
+  expect(saved).toBeGreaterThan(0);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("button", { name: "Nutrients" }).tap();
+  await expect(page.getByRole("heading", { name: "Daily nutrients", exact: true })).toBeVisible();
+  await nav.getByRole("button", { name: "Diary", exact: true }).tap();
+  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
+  expect(await viewport.evaluate((el) => el.scrollTop)).toBe(saved);
+  const frames = await page.evaluate(() => (window as Window & { mikePageFrames?: Keyframe[] }).mikePageFrames);
+  expect(frames).toEqual([
+    { opacity: 0.82, transform: "translateX(12px)" },
+    { opacity: 0.82, transform: "translateX(-12px)" },
+  ]);
+});

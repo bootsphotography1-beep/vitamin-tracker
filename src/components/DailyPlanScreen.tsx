@@ -145,7 +145,7 @@ export function DailyPlanScreen() {
 
           {suppressed.length > 0 ? (
             <section className="card card-v5" aria-label="Not planned today">
-              <p className="rhythm-label">NOT PLANNED TODAY</p>
+              <p className="rhythm-label">Not planned today</p>
               <ul className="plan-suppressed">
                 {suppressed.map((occurrence) => (
                   <li key={occurrence.occurrenceKey} className="plan-suppressed-item">

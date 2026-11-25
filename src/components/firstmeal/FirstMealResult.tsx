@@ -37,7 +37,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
   const [error, setError] = useState<string | null>(null);
   const receipt = api.firstMeal?.receipt ?? null;
   const requiresAccount = auth.status !== "authenticated";
-  const celebrates = !!result || (
+  const celebrates = (
     state.logReward?.kind === "first-meal" && rewardMatches(state.logReward, receipt?.entryIds ?? [])
   );
 
@@ -54,8 +54,8 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
         <div className="fm-result-stage">
           <MikeStage size="success" pose={celebrates ? "celebrate" : "rest"} />
         </div>
-        <h1 className="fm-title">Meal logged.</h1>
-        <p className="fm-body">Your foods are in your diary.</p>
+        <h1 className="fm-title">{receipt?.undone ? "Meal removed" : "Finish setup"}</h1>
+        <p className="fm-body">{requiresAccount ? "Create an account to open your diary." : "You can log another meal in your diary."}</p>
         {error ? <p className="fm-error" role="alert">{error}</p> : null}
         {requiresAccount ? (
           <button
@@ -116,7 +116,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
       <h1 className="fm-title">{mealTitle(result.meal)} logged.</h1>
       <p className="fm-body">{savedCountLabel(result.savedCount)}</p>
 
-      <div className="fm-card">
+      <div className="fm-card fm-meal-receipt fm-reveal">
         <p className="strong">{fromThisMealLabel(result.meal)}</p>
         <div className="mike-macros">
           <div className="mike-macro">

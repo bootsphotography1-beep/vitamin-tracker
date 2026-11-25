@@ -4,6 +4,7 @@ import type { DietPattern, ExclusionTag } from "../../data/foodTypes";
 import { useAppState } from "../../state/AppStateContext";
 import { useNutritionProfile, type NutritionProfileDraft } from "../reference/useNutritionProfile";
 import { MikeWordmark } from "../motion/MikeWordmark";
+import { MikeMascot } from "../motion/MikeMascot";
 import { FieldIcon } from "../ui/FieldIcon";
 import { AppleHealthPanel } from "./AppleHealthPanel";
 import { NutritionProfileForm } from "./NutritionProfileForm";
@@ -54,6 +55,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   const backButton = useRef<HTMLButtonElement>(null);
   const profileHeading = useRef<HTMLHeadingElement>(null);
   const exclusionsHeading = useRef<HTMLHeadingElement>(null);
+  const dietButtons = useRef<Array<HTMLButtonElement | null>>([]);
   const finish = () => onFinish(profileSaved);
 
   useLayoutEffect(() => {
@@ -132,8 +134,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       <div className="ns-step-content" data-direction={step === "profile" ? "back" : "forward"} data-enter key={step}>
         {step === "profile" ? (
           <>
-            <h1 ref={profileHeading} className="ns-title" tabIndex={-1}>Make it yours</h1>
-            <p className="ns-body">Personalize your daily targets.</p>
+            <div className="fm-step-intro">
+              <div>
+                <h1 ref={profileHeading} className="ns-title" tabIndex={-1}>Make it yours</h1>
+                <p className="ns-body">Get daily targets based on your profile.</p>
+              </div>
+              <div className="fm-step-mascot" aria-hidden="true">
+                <MikeMascot size={66} variant="stage" pose="smile" attentive />
+              </div>
+            </div>
 
             <NutritionProfileForm
               profile={profile}
@@ -157,28 +166,39 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
           </>
         ) : step === "exclusions" ? (
           <>
-            <h1 ref={exclusionsHeading} className="ns-title" tabIndex={-1}>Foods to leave out</h1>
-            <p className="ns-body">Filter out anything you avoid.</p>
+            <div className="fm-step-intro">
+              <div>
+                <h1 ref={exclusionsHeading} className="ns-title" tabIndex={-1}>Foods to leave out</h1>
+                <p className="ns-body">Tailor food suggestions to what you eat.</p>
+              </div>
+            </div>
 
-            <section className="ns-pref-group" aria-labelledby="ns-diet-label">
+            <section className="ns-pref-group fm-reveal" aria-labelledby="ns-diet-label">
               <h2 id="ns-diet-label" className="ns-group-title">Eating pattern</h2>
               <div role="radiogroup" aria-labelledby="ns-diet-label" className="ns-diet-row">
-                {DIET_OPTIONS.map((option) => {
+                {DIET_OPTIONS.map((option, index) => {
                   const selected = state.preferences.diet === option.id;
                   return (
                     <button
                       key={option.id}
+                      ref={(element) => { dietButtons.current[index] = element; }}
                       type="button"
                       role="radio"
                       aria-checked={selected}
+                      tabIndex={selected ? 0 : -1}
                       className={`ns-diet-option${selected ? " is-selected" : ""}`}
                       onClick={() => chooseDiet(option.id)}
+                      onKeyDown={(event) => {
+                        const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+                        const back = event.key === "ArrowLeft" || event.key === "ArrowUp";
+                        if (!forward && !back) return;
+                        event.preventDefault();
+                        const next = (index + (forward ? 1 : -1) + DIET_OPTIONS.length) % DIET_OPTIONS.length;
+                        chooseDiet(DIET_OPTIONS[next].id);
+                        dietButtons.current[next]?.focus();
+                      }}
                     >
-                      {selected ? (
-                        <span className="ns-choice-check" aria-hidden="true">
-                          <FieldIcon name="check" size={14} />
-                        </span>
-                      ) : null}
+                      {selected ? <span className="ns-choice-check" aria-hidden="true"><FieldIcon name="check" size={14} /></span> : null}
                       <span>{option.label}</span>
                     </button>
                   );
@@ -186,7 +206,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </div>
             </section>
 
-            <section className="ns-pref-group" aria-labelledby="ns-exclusions-label">
+            <section className="ns-pref-group fm-reveal fm-reveal-next" aria-labelledby="ns-exclusions-label">
               <h2 id="ns-exclusions-label" className="ns-group-title">Allergens &amp; exclusions</h2>
               <div className="chip-row chip-row-wrap ns-exclusions" aria-labelledby="ns-exclusions-label">
                 {EXCLUSION_OPTIONS.map((option) => {
@@ -199,11 +219,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                       aria-pressed={selected}
                       onClick={() => toggleExclusion(option.id)}
                     >
-                      {selected ? (
-                        <span className="ns-choice-check" aria-hidden="true">
-                          <FieldIcon name="check" size={14} />
-                        </span>
-                      ) : null}
+                      {selected ? <span className="ns-choice-check" aria-hidden="true"><FieldIcon name="check" size={14} /></span> : null}
                       <span>{option.label}</span>
                     </button>
                   );

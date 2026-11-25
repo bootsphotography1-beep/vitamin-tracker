@@ -139,6 +139,7 @@ export function EssentialNutrientsTutorial({
   const [enterDir, setEnterDir] = useState<Direction | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => {
     markNutrientsTutorialSeen();
@@ -167,6 +168,11 @@ export function EssentialNutrientsTutorial({
     const frame = requestAnimationFrame(() => setEnterDir(null));
     return () => cancelAnimationFrame(frame);
   }, [open, step, enterDir]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [open, step]);
 
   const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
@@ -218,7 +224,7 @@ export function EssentialNutrientsTutorial({
     : {
         transition: "transform 200ms var(--mike-ease), opacity 200ms ease",
         transform: enterDir === "next" ? "translateX(14px)" : enterDir === "prev" ? "translateX(-14px)" : "translateX(0)",
-        opacity: enterDir ? 0 : 1,
+        opacity: enterDir ? .82 : 1,
       };
 
   return createPortal(
@@ -243,11 +249,11 @@ export function EssentialNutrientsTutorial({
         <div className="mike-nt-progress" role="presentation">
           <span
             className="mike-nt-progress-fill"
-            style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
+            style={{ transform: `scaleX(${(step + 1) / STEPS.length})` }}
           />
         </div>
 
-        <div className="mike-nt-scroll">
+        <div className="mike-nt-scroll" ref={scrollRef}>
           <div className="mike-nt-body" key={step} data-dir={dir} data-step={step + 1} style={bodyStyle}>
             <div className="mike-nt-emblem" aria-hidden="true">
               <FieldIcon name={current.icon} size={24} />

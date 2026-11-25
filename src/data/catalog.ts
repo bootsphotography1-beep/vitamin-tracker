@@ -22,6 +22,9 @@ import { FOODS } from "./foods";
 import type { ExclusionTag, Food, FoodDataset, Serving } from "./foodTypes";
 import { NUTRIENTS, type NutrientId } from "./nutrients";
 import { SR_LEGACY_BLOB } from "./srLegacyCatalog";
+import { registerCatalog } from "./catalogAccess";
+
+export { datasetOf, sourceLineFor } from "./catalogAccess";
 
 /** Column order of the generated value rows: the 34-nutrient registry. */
 const NUTRIENT_ORDER: NutrientId[] = NUTRIENTS.map((n) => n.id);
@@ -29,9 +32,6 @@ const NUTRIENT_ORDER: NutrientId[] = NUTRIENTS.map((n) => n.id);
 const EXCLUSION_TAGS: ExclusionTag[] = [
   "dairy", "eggs", "fish", "peanuts", "treeNuts", "gluten", "meat",
 ];
-
-/** The two curated Foundation Foods records (src/data/foundationFoods.ts). */
-const CURATED_FOUNDATION_IDS = new Set([1999630, 2346384]);
 
 interface CatalogRecord {
   fdcId: number;
@@ -191,18 +191,4 @@ export const CATALOG_MAP: Record<string, Food> = new Proxy({} as Record<string, 
   },
 });
 
-/** Which official USDA release a record came from. */
-export function datasetOf(food: Food): FoodDataset {
-  if (food.dataset) return food.dataset;
-  if (food.fdcId && CURATED_FOUNDATION_IDS.has(food.fdcId)) return "foundation";
-  return "sr-legacy";
-}
-
-/** The source line a search result shows under its name. */
-export function sourceLineFor(food: Food): string {
-  if (food.source === "label") return "Your label \u00b7 per serving";
-  const dataset = datasetOf(food);
-  if (dataset === "branded") return `${food.brand ?? "Brand"} \u00b7 USDA branded label`;
-  if (dataset === "foundation") return "USDA \u00b7 Foundation Foods";
-  return "USDA \u00b7 SR Legacy";
-}
+registerCatalog(CATALOG_FOODS, CATALOG_MAP);

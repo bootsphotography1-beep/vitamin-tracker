@@ -1,8 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
+import { FieldIcon } from "./ui/FieldIcon";
+import { MikeWordmark } from "./motion/MikeWordmark";
+import "./signin.css";
 
 type Mode = "signup" | "signin";
 
@@ -36,6 +39,7 @@ export interface SigninScreenProps {
   hideBack?: boolean;
   /** Quiet context line, e.g. the meal already waiting in the diary. */
   summaryNote?: string;
+  onboarding?: boolean;
   /** @deprecated Guest access is gone. Retained so older callers still compile. */
   onContinueAsGuest?: () => void;
 }
@@ -45,7 +49,7 @@ export interface SigninScreenProps {
  *  no guest path and no dead OAuth button — social options only appear when
  *  they can actually complete. */
 export function SigninScreen(props: SigninScreenProps = {}) {
-  const { initialMode = "signup", onModeChange, onBack, onSuccess, heading, subtitle, hideBack, summaryNote } = props;
+  const { initialMode = "signup", onModeChange, onBack, onSuccess, heading, subtitle, hideBack, summaryNote, onboarding } = props;
   const { dispatch } = useAppState();
   const auth = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -53,6 +57,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
+  const modes = useRef<Record<Mode, HTMLButtonElement | null>>({ signup: null, signin: null });
+  const id = useId();
 
   useEffect(() => {
     setMode(initialMode);
@@ -89,50 +95,64 @@ export function SigninScreen(props: SigninScreenProps = {}) {
 
   const shownError = localError ?? auth.error;
 
+  const chooseMode = (next: Mode) => {
+    setMode(next);
+    onModeChange?.(next);
+    setLocalError(null);
+    setConfirmation(null);
+    auth.clearError();
+  };
+
   return (
-    <>
+    <div className={onboarding ? "signin fm-inner signin-onboarding" : "signin"}>
+      {onboarding ? (
+        <div className="fm-top">
+          <button type="button" className="fm-back" onClick={back}>Back</button>
+          <MikeWordmark size={28} />
+        </div>
+      ) : null}
       <div className="screen-head">
-        <h1 className="heading" tabIndex={-1}>{heading ?? (mode === "signup" ? "Sign up" : "Sign in")}</h1>
-        {!hideBack ? (
-          <button type="button" className="text-link" onClick={back}>
-            Back
-          </button>
-        ) : null}
+        <h1 className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{heading ?? (mode === "signup" ? "Sign up" : "Sign in")}</h1>
+        {!onboarding && !hideBack ? <button type="button" className="text-link" onClick={back}>Back</button> : null}
       </div>
       <p className="screen-sub">
-        {subtitle ?? (mode === "signup" ? "Create an account to keep your diary with you." : "Sign in to pick up where you left off.")}
+        {subtitle ?? (mode === "signup" ? "Create an account for Mike." : "Sign in to pick up where you left off.")}
       </p>
       {summaryNote ? (
-        <p className="mike-note" role="status">{summaryNote}</p>
+        <p className="signin-receipt">
+          <FieldIcon name="check" size={19} />
+          <span>{summaryNote}</span>
+        </p>
       ) : null}
 
-      <section className="card info-card" data-testid="signin-account-card">
+      <section className="signin-account" data-testid="signin-account-card">
         <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "signup"}
-            className={`mike-segmented-btn${mode === "signup" ? " is-selected" : ""}`}
-            onClick={() => { setMode("signup"); onModeChange?.("signup"); setLocalError(null); setConfirmation(null); auth.clearError(); }}
-          >
-            Sign up
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "signin"}
-            className={`mike-segmented-btn${mode === "signin" ? " is-selected" : ""}`}
-            onClick={() => { setMode("signin"); onModeChange?.("signin"); setLocalError(null); setConfirmation(null); auth.clearError(); }}
-          >
-            Sign in
-          </button>
+          {(["signup", "signin"] as const).map((option) => (
+            <button
+              key={option}
+              ref={(element) => { modes.current[option] = element; }}
+              id={`${id}-${option}`}
+              type="button"
+              role="tab"
+              aria-selected={mode === option}
+              aria-controls={`${id}-panel`}
+              tabIndex={mode === option ? 0 : -1}
+              className={`mike-segmented-btn${mode === option ? " is-selected" : ""}`}
+              onClick={() => chooseMode(option)}
+              onKeyDown={(event) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                event.preventDefault();
+                const next = event.key === "Home" ? "signup" : event.key === "End" ? "signin" : option === "signup" ? "signin" : "signup";
+                chooseMode(next);
+                modes.current[next]?.focus();
+              }}
+            >
+              {option === "signup" ? "Sign up" : "Sign in"}
+            </button>
+          ))}
         </div>
 
-        <p className="card-body">
-          {auth.configured ? "Synced to your account." : "Saved on this device."}
-        </p>
-
-        <form onSubmit={submit} noValidate>
+        <form id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${mode}`} onSubmit={submit} noValidate>
           <InputField
             label="Email address"
             type="email"
@@ -146,7 +166,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             label="Password"
             type="password"
             autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            placeholder="At least 8 characters"
+            placeholder={mode === "signup" ? "At least 8 characters" : undefined}
             value={password}
             disabled={auth.busy}
             onChange={(event) => setPassword(event.target.value)}
@@ -164,27 +184,22 @@ export function SigninScreen(props: SigninScreenProps = {}) {
       </section>
 
       {auth.configured ? (
-        <>
-          <section className="card info-card">
-            <p className="strong">Apple</p>
+        <div className="signin-providers">
             <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("apple")}>
               <AppleBrandMark />
               Continue with Apple
             </Button>
-          </section>
-          <section className="card info-card">
-            <p className="strong">Google</p>
             <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("google")}>
               <GoogleBrandMark />
               Continue with Google
             </Button>
-          </section>
-        </>
+        </div>
       ) : null}
 
       <p className="card-body">
-        For adults 18 and over. By continuing you agree to the Terms and Privacy Policy.
+        {auth.configured ? "Your diary is stored on this device." : "Your account and diary are stored on this device."}
       </p>
-    </>
+      <p className="mike-note">For adults 18 and over.</p>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
-import { CATALOG_MAP } from "../data/catalog";
+import { getCatalogFood } from "../data/catalogAccess";
 import type { Food } from "../data/foodTypes";
 import { getRememberedFood } from "./barcodeLookup";
 
@@ -36,7 +36,7 @@ export function getFoodResolver(customFoods: CustomFood[]) {
   // A food the user entered always wins. Barcode-scanned foods remembered on
   // this device are resolved from their own durable cache (survives reload),
   // ahead of the bundled catalogue for ids the catalogue does not own.
-  return (id: string): Food | undefined => custom.get(id) ?? CATALOG_MAP[id] ?? getRememberedFood(id);
+  return (id: string): Food | undefined => custom.get(id) ?? getCatalogFood(id) ?? getRememberedFood(id);
 }
 
 export function useFoodResolver(customFoods: CustomFood[]) {

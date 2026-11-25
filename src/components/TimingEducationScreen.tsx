@@ -24,7 +24,7 @@ export function TimingEducationScreen() {
   return (
     <>
       <div className="screen-head">
-        <p className="heading">Food, supplements &amp; rest</p>
+        <h1 className="heading" tabIndex={-1}>Food, supplements &amp; rest</h1>
       </div>
       <p className="screen-sub">Useful timing guidance, without guesswork.</p>
 
@@ -46,7 +46,7 @@ export function TimingEducationScreen() {
         supplements, doses or brands.
       </p>
 
-      <Button onClick={back}>Back to your meal idea</Button>
+      <Button onClick={back}>{state.mealIdeaKey ? "Back to your meal idea" : "Back to your day"}</Button>
     </>
   );
 }

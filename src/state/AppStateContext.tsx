@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useReducer, type ReactNode } from "react";
+import { createContext, startTransition, useCallback, useContext, useMemo, useReducer, type ReactNode } from "react";
 import type { CustomFood, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
-import { STORAGE_KEY, defaultState, loadState, readFoodLogDrafts, readRawState, saveState, withFoodLogDrafts } from "../lib/storage";
+import { STORAGE_KEY, defaultState, hasDinnerLog, loadState, readCompletedDays, readFoodLogDrafts, readRawState, saveState, withFoodLogDrafts } from "../lib/storage";
+import { isValidKey } from "../lib/dates";
 import type { MealSlot } from "../lib/nutrition";
 import type { NutrientId } from "../data/nutrients";
 import { sanitizeFirstMeal, type FirstMealState } from "../lib/firstMeal";
@@ -105,6 +106,10 @@ export function rewardMatches(reward: LogReward | null, entryIds: string[]): boo
 
 export interface AppState {
   diary: DiaryEntry[];
+  completedDays: string[];
+  dayRewardDate: string | null;
+  dayRewardDismissals: number;
+  dayCompletionError: { date: string; message: string } | null;
   customFoods: CustomFood[];
   savedPortions: SavedPortion[];
   preferences: Preferences;
@@ -177,6 +182,10 @@ export const initialAppState = (): AppState => {
   return {
     ...defaultState(),
     ...loaded.state,
+    completedDays: loaded.state.completedDays ?? [],
+    dayRewardDate: null,
+    dayRewardDismissals: 0,
+    dayCompletionError: null,
     storageError: loaded.error,
     view: "diary",
     selectedDate: today,
@@ -223,6 +232,9 @@ export type Action =
   | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }
   | { type: "saveEntries"; entries: DiaryEntry[] }
   | { type: "removeEntry"; entryId: string }
+  | { type: "dayCompletionSync"; date: string; completedDays: string[]; celebrate: boolean }
+  | { type: "dayCompletionFailed"; date: string; message: string }
+  | { type: "dismissDayReward"; date: string }
   /** Pure mirror of a durable single-row restore the hook already wrote. */
   | { type: "restoredEntry"; entry: DiaryEntry }
   | { type: "undoToast" }
@@ -289,6 +301,7 @@ function persisted(state: AppState): PersistedState {
     preferences: state.preferences,
     demo: state.demo,
     savedPortions: state.savedPortions,
+    ...(state.completedDays.length ? { completedDays: state.completedDays } : {}),
     // undefined (not null) when onboarding never started, so an untouched
     // install keeps writing the exact pre-M1 payload shape.
     ...(state.firstMeal ? { firstMeal: state.firstMeal } : {}),
@@ -313,8 +326,11 @@ export function toPersisted(state: AppState): PersistedState {
 
 function withSave(state: AppState, next: Partial<AppState>): AppState {
   const merged = { ...state, ...next };
-  const error = saveState(mergeWithDisk(persisted(merged), state));
-  return { ...merged, storageError: error };
+  const payload = mergeWithDisk(persisted(merged), state);
+  const completedDays = readCompletedDays(payload.completedDays, payload.diary);
+  const error = saveState(payload);
+  const dayRewardDate = merged.dayRewardDate && completedDays.includes(merged.dayRewardDate) ? merged.dayRewardDate : null;
+  return { ...merged, completedDays, dayRewardDate, storageError: error };
 }
 
 /** Two writers share one bloom:v1 payload: the reducer (withSave, from its
@@ -337,9 +353,11 @@ function withSave(state: AppState, next: Partial<AppState>): AppState {
  *    post-merge) stay removed. */
 function mergeWithDisk(snapshot: PersistedState, state: AppState): PersistedState {
   const disk = readRawState();
+  if (!disk) return snapshot;
+  const out: PersistedState = { ...snapshot, completedDays: disk.completedDays };
   const diskFirstMeal = sanitizeFirstMeal(disk?.firstMeal);
-  if (!disk || !diskFirstMeal) return snapshot; // nothing hook-owned on disk
-  const out: PersistedState = { ...snapshot, firstMeal: diskFirstMeal };
+  if (!diskFirstMeal) return out;
+  out.firstMeal = diskFirstMeal;
   const receipt = diskFirstMeal.receipt;
   if (receipt?.undone) {
     out.diary = removeIds(snapshot.diary, receipt.entryIds);
@@ -416,7 +434,7 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     }
     case "setDate": {
-      return withSave(state, { selectedDate: action.date, nutrientDetail: null, quickLog: { ...state.quickLog, reviewingMeal: false } });
+      return withSave(state, { selectedDate: action.date, dayRewardDate: null, nutrientDetail: null, quickLog: { ...state.quickLog, reviewingMeal: false } });
     }
     case "openPortion": {
       return {
@@ -599,6 +617,21 @@ export function reducer(state: AppState, action: Action): AppState {
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
+    case "dayCompletionSync":
+      return {
+        ...state,
+        completedDays: action.completedDays,
+        dayRewardDate: action.celebrate && action.date === state.selectedDate ? action.date : null,
+        dayCompletionError: null,
+      };
+    case "dayCompletionFailed":
+      return { ...state, dayCompletionError: { date: action.date, message: action.message } };
+    case "dismissDayReward":
+      return state.dayRewardDate !== action.date ? state : {
+        ...state,
+        dayRewardDate: null,
+        dayRewardDismissals: state.dayRewardDismissals + 1,
+      };
     case "removeEntry": {
       const removed = state.diary.find((e) => e.id === action.entryId);
       if (!removed) return state;
@@ -815,7 +848,7 @@ export function reducer(state: AppState, action: Action): AppState {
       // A refresh RE-READS what is on disk, and it never writes: the diary
       // is the only thing that changes. The selected day, the tab, the
       // drafts, the search and the transient signals are all untouched.
-      return { ...state, diary: sortedDiary(action.diary) };
+      return { ...state, diary: sortedDiary(action.diary), completedDays: readCompletedDays(state.completedDays, action.diary) };
     }
     case "firstMealSync": {
       // PURE mirror of a durable write that already happened on disk.
@@ -842,7 +875,7 @@ export function reducer(state: AppState, action: Action): AppState {
           : action.removeEntryIds
             ? withoutReward(state, action.removeEntryIds)
             : state.logReward;
-      return { ...state, diary, firstMeal: action.firstMeal, logReward };
+      return { ...state, diary, completedDays: readCompletedDays(state.completedDays, diary), firstMeal: action.firstMeal, logReward };
     }
     default:
       return state;
@@ -861,9 +894,18 @@ interface Ctx {
 const AppStateContext = createContext<Ctx | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, undefined, initialAppState);
+  const [state, reduce] = useReducer(reducer, undefined, initialAppState);
+  const dispatch = useCallback((action: Action) => {
+    if (action.type === "navigate" || action.type === "openQuickLog" ||
+        action.type === "openCustom" || action.type === "openMealIdea") {
+      // Keep the previous screen and its controls visible while a route loads.
+      startTransition(() => reduce(action));
+      return;
+    }
+    reduce(action);
+  }, []);
 
-  const ctx = useMemo(() => ({ state, dispatch }), [state]);
+  const ctx = useMemo(() => ({ state, dispatch }), [state, dispatch]);
   return <AppStateContext.Provider value={ctx}>{children}</AppStateContext.Provider>;
 }
 
@@ -961,6 +1003,25 @@ export function useDiaryRecovery() {
   }, [dispatch]);
 
   return { restoreEntry };
+}
+
+/** Day completion is written once in the event handler. The reducer only
+ *  mirrors confirmed data so StrictMode or a double tap cannot replay it. */
+export function useDayCompletion() {
+  const { state, dispatch } = useAppState();
+  return (date: string, complete: boolean) => {
+    if (date !== state.selectedDate || !isValidKey(date)) return;
+    const disk = readRawState() ?? persisted(state);
+    const current = readCompletedDays(disk.completedDays, disk.diary);
+    if (!hasDinnerLog(disk.diary, date) || current.includes(date) === complete) return;
+    const completedDays = complete ? [...current, date].sort() : current.filter((day) => day !== date);
+    if (saveState({ ...disk, completedDays })) {
+      const message = complete ? "Couldn’t mark this day complete. Try again." : "Couldn’t reopen this day. Try again.";
+      dispatch({ type: "dayCompletionFailed", date, message });
+      return;
+    }
+    dispatch({ type: "dayCompletionSync", date, completedDays, celebrate: complete });
+  };
 }
 
 export { STORAGE_KEY };

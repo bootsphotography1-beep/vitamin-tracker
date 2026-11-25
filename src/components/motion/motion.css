@@ -337,8 +337,38 @@
 
 /* Nothing animates while the host app is backgrounded. */
 html[data-app-hidden="true"] .mike-mascot,
-html[data-app-hidden="true"] .mike-mascot * {
+html[data-app-hidden="true"] .mike-mascot *,
+html[data-app-hidden="true"] .mike-stage--celebrate .mike-stage-pose,
+html[data-app-hidden="true"] .mike-fleck {
   animation-play-state: paused !important;
+}
+
+.mike-mascot[data-mike-attentive="true"] .mike-figure {
+  animation: mike-attentive-tilt 320ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.mike-mascot[data-mike-attentive="true"] .mike-eyes--open {
+  animation: mike-attentive-gaze 320ms ease-out both;
+}
+
+.mike-mascot[data-mike-attentive="true"] .mike-eyelids--blink {
+  animation: mike-attentive-blink 320ms ease-out both;
+}
+
+@keyframes mike-attentive-tilt {
+  from { transform: rotate(-4deg); }
+  to { transform: none; }
+}
+
+@keyframes mike-attentive-gaze {
+  from { transform: translate(-5px, 3px); }
+  51%, 73%, to { opacity: 1; }
+  56%, 67% { opacity: 0; }
+}
+
+@keyframes mike-attentive-blink {
+  from, 51%, 73%, to { opacity: 0; }
+  56%, 67% { opacity: 1; }
 }
 
 /* The stage inside the onboarding flow keeps the same rhythm as the rest of

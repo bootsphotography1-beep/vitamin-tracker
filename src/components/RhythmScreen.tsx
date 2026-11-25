@@ -101,12 +101,15 @@ export function RhythmScreen() {
   return (
     <>
       <div className="screen-head">
-        <p className="heading">Your meal rhythm</p>
+        <h1 className="heading" tabIndex={-1}>Your meal rhythm</h1>
+        <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "preferences" })} style={{ minHeight: 44 }}>
+          Back
+        </button>
       </div>
       <p className="screen-sub">Set your times. Change them whenever life changes.</p>
 
       <section className="card card-v5" aria-label="Your meals">
-        <p className="rhythm-label">MEAL TIMES</p>
+        <p className="rhythm-label">Meal times</p>
         {draft.meals.map((meal, index) => (
           <div key={meal.id} className="rhythm-row">
             <input
@@ -173,7 +176,7 @@ export function RhythmScreen() {
       </section>
 
       <section className="card card-v5 card-plum" aria-label="Space for rest">
-        <p className="rhythm-label tone-plum">SPACE FOR REST</p>
+        <p className="rhythm-label tone-plum">Space for rest</p>
         <div className="rhythm-row">
           <span className="switch-label">Bedtime</span>
           <TimeField

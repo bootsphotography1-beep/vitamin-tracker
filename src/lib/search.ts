@@ -440,6 +440,12 @@ export function scoreFood(food: Food, query: ParsedQuery): number | null {
 
   if (food.custom) score += SCORE_OWN_FOOD;
 
+  // A mild penalty so whole-food matches (e.g. "Salmon") lead over derived
+  // products (e.g. "Fish oil, salmon") when the query does not ask for oil.
+  if (!query.normalized.includes("oil") && index.tokens.has("oil")) {
+    score -= 60;
+  }
+
   return score;
 }
 

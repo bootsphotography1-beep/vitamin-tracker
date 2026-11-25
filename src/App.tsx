@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
+import { useAuth } from "./state/AuthContext";
 import {
   AppHeader,
   BottomActionLayer,
@@ -16,20 +17,9 @@ import { useMascotMood } from "./components/motion/useMascotMood";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
-import { CustomFoodScreen } from "./components/CustomFoodScreen";
-import { NutrientsScreen } from "./components/NutrientsScreen";
-import { RecommendationsScreen } from "./components/RecommendationsScreen";
-import { PreferencesScreen } from "./components/PreferencesScreen";
-import { EducationScreen } from "./components/EducationScreen";
-import { AccountScreen } from "./components/AccountScreen";
-import { SigninScreen } from "./components/SigninScreen";
-import { RhythmScreen } from "./components/RhythmScreen";
-import { RemindersScreen } from "./components/RemindersScreen";
-import { DailyPlanScreen } from "./components/DailyPlanScreen";
-import { MealIdeaScreen } from "./components/MealIdeaScreen";
-import { QuickLogScreen } from "./components/QuickLogScreen";
+import { DeferredScreen, deferredScreen } from "./components/DeferredScreen";
+import type { SigninScreenProps } from "./components/SigninScreen";
 import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/StickyActions";
-import { TimingEducationScreen } from "./components/TimingEducationScreen";
 import { StorageBanner, Toast } from "./components/Toast";
 import { useFoodResolver } from "./lib/foods";
 import {
@@ -55,6 +45,20 @@ import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { useFirstMeal } from "./state/useFirstMeal";
 
+const CustomFoodScreen = deferredScreen(async () => (await import("./components/CustomFoodScreen")).CustomFoodScreen);
+const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
+const RecommendationsScreen = deferredScreen(async () => (await import("./components/RecommendationsScreen")).RecommendationsScreen);
+const PreferencesScreen = deferredScreen(async () => (await import("./components/PreferencesScreen")).PreferencesScreen);
+const EducationScreen = deferredScreen(async () => (await import("./components/EducationScreen")).EducationScreen);
+const AccountScreen = deferredScreen(async () => (await import("./components/AccountScreen")).AccountScreen);
+const SigninScreen = deferredScreen<SigninScreenProps>(async () => (await import("./components/SigninScreen")).SigninScreen);
+const RhythmScreen = deferredScreen(async () => (await import("./components/RhythmScreen")).RhythmScreen);
+const RemindersScreen = deferredScreen(async () => (await import("./components/RemindersScreen")).RemindersScreen);
+const DailyPlanScreen = deferredScreen(async () => (await import("./components/DailyPlanScreen")).DailyPlanScreen);
+const MealIdeaScreen = deferredScreen(async () => (await import("./components/MealIdeaScreen")).MealIdeaScreen);
+const QuickLogScreen = deferredScreen(async () => (await import("./components/QuickLogScreen")).QuickLogScreen);
+const TimingEducationScreen = deferredScreen(async () => (await import("./components/TimingEducationScreen")).TimingEducationScreen);
+
 export type WelcomeAction = "get-started" | "sign-in";
 
 export interface AppProps {
@@ -66,6 +70,13 @@ export interface AppProps {
  *  the desktop layout (design: 09 · Desktop layout). Both share state. */
 export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
   const desktop = useMediaQuery("(min-width: 1024px)");
+
+  useEffect(() => {
+    const sync = () => { document.documentElement.dataset.appHidden = String(document.hidden); };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
 
   useEffect(() => {
     // Signal the native iOS launch veil once the first React frame has painted.
@@ -115,13 +126,16 @@ function FirstMealHost({
 }) {
   const api = useFirstMeal();
   const { state } = useAppState();
+  const { status } = useAuth();
   const firstLaunch = useRef(api.shouldShow);
   const kind = api.view.kind;
   const showsSavedResult = api.step === "result" && api.firstMeal?.onboarding.deferred === false &&
     state.logReward?.kind === "first-meal" &&
     rewardMatches(state.logReward, api.firstMeal.receipt?.entryIds ?? []);
+  const needsAccount = status === "guest" && api.step === "result" &&
+    api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
   const showsFlow = (kind === "first-run" && firstLaunch.current) ||
-    kind === "walkthrough" || kind === "draft-resume" || showsSavedResult;
+    kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || needsAccount;
   const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
   const wasShowingFlow = useRef(showsFlow);
 
@@ -143,7 +157,7 @@ function FirstMealHost({
           welcomeHandoff={welcomeHandoff}
         />
       ) : null}
-      {removalInFooter ? null : <Toast />}
+      {showsFlow || removalInFooter ? null : <Toast />}
     </>
   );
 }
@@ -161,7 +175,12 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   const reduced = useReducedMotion();
   // One mood source for the whole shell: a confirmed save wins for 1.8 s,
   // the mini mascot strides with the scroller, and stillness settles to chill.
-  const mascot = useMascotMood({ logRewardId: state.logReward?.id ?? null, scroller, active: !suspended });
+  const mascot = useMascotMood({
+    logRewardId: state.logReward?.id ?? null,
+    dayRewardDismissals: state.dayRewardDismissals,
+    scroller,
+    active: !suspended,
+  });
   const [showSwipeHint, setShowSwipeHint] = useState(() => {
     try {
       return sessionStorage.getItem("mike:page-swipe-used") !== "1";
@@ -176,31 +195,25 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     : state.quickLog.open ? state.quickLog.reviewingMeal ? "repeat-meal" : "quick-log"
     : state.nutrientDetail ?? state.view;
   const page = useRef<HTMLDivElement>(null);
-  const previous = useRef({ route, tabIndex });
-  const tabTransition = useRef<ViewTransition | null>(null);
-  const cancelTabTransition = useCallback(() => {
-    const transition = tabTransition.current;
-    if (!transition) return false;
-    tabTransition.current = null;
-    delete document.documentElement.dataset.mikePage;
-    transition.skipTransition();
-    return true;
-  }, []);
-
-  useLayoutEffect(() => () => { cancelTabTransition(); }, [cancelTabTransition, suspended]);
+  const previous = useRef({ route, tabIndex, view: state.view });
+  const dockScrubTarget = useRef<View | null>(null);
 
   const navigateTab = useCallback((view: View, animate = true) => {
-    cancelTabTransition();
+    dockScrubTarget.current = animate ? null : view;
     dispatch({ type: "navigate", view });
-    void animate;
-    void reduced;
-    void view;
-  }, [cancelTabTransition, dispatch]);
+  }, [dispatch]);
 
-  const openDockSearch = () => {
-    cancelTabTransition();
-    dispatch({ type: "openSearch" });
-  };
+  const openDockSearch = () => dispatch({ type: "openSearch" });
+
+  useEffect(() => {
+    if (suspended) return;
+    const timer = window.setTimeout(() => {
+      NutrientsScreen.preload();
+      RecommendationsScreen.preload();
+      PreferencesScreen.preload();
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [suspended]);
 
   const swipeEnabled = !suspended && route === state.view && tabIndex >= 0;
   const swipe = usePageSwipe(swipeEnabled, (direction) => {
@@ -265,27 +278,24 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     if (vp) (vp as HTMLElement).scrollTop = 0;
   }, [state.search.open, state.portion, state.customOpen, state.quickLog.open]);
 
-  // Each tab keeps its own scroll position across a tab switch.
-  useLayoutEffect(() => {
-    restoreTabScroll(state.view);
-  }, [state.view]);
-
-  useLayoutEffect(() => {
+  const presentRoute = useCallback(() => {
     const from = previous.current;
-    previous.current = { route, tabIndex };
-    if (suspended || reduced || from.route === route || document.documentElement.dataset.mikePage) return;
+    previous.current = { route, tabIndex, view: state.view };
+    if (from.view !== state.view) restoreTabScroll(state.view);
+    if (dockScrubTarget.current === state.view) {
+      dockScrubTarget.current = null;
+      return;
+    }
+    if (suspended || reduced || from.route === route) return;
     const backwards = from.tabIndex !== tabIndex && from.tabIndex >= 0 && tabIndex >= 0
       ? tabIndex < from.tabIndex
       : route === state.view || (route === "search" && from.route === "portion");
-    /* The ordinary portion commit is a viewport-fixed lane above the dock.
-     * A transform on .page-content would make it a containing block for that
-     * fixed child, parking the action inside the tall scroll content for the
-     * length of the transition. Fade the portion route instead so the action
-     * is in its lane on the very first frame. */
+    /* Keep the portion footer and its fixed fallback in the viewport’s
+     * coordinate space, including while the footer portal mounts. */
     const keyframes: Keyframe[] = route === "portion"
-      ? [{ opacity: 0.42 }, { opacity: 1 }]
+      ? [{ opacity: 0.82 }, { opacity: 1 }]
       : [
-          { opacity: 0.42, transform: `translateX(${backwards ? -18 : 18}px)` },
+          { opacity: 0.82, transform: `translateX(${backwards ? -12 : 12}px)` },
           { opacity: 1, transform: "translateX(0)" },
         ];
     const animation = page.current?.animate?.(keyframes, { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" });
@@ -461,12 +471,13 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
      *  field and its first complete result in one group. The result is only
      *  added when both fit above the keyboard — at Accessibility Extra Large
      *  the query and caret always win over a result row. */
-    const revealGroup = (active: HTMLElement, bandTop: number, bandBottom: number): HTMLElement[] => {
+    const revealGroup = (active: HTMLElement, scroller: HTMLElement, bandTop: number, bandBottom: number): HTMLElement[] => {
       const core = focusGroup(active);
-      if (active.id !== "food-search" || !(active instanceof HTMLInputElement) || !active.value.trim()) {
+      if (!["food-search", "estimator-food-search"].includes(active.id) ||
+          !(active instanceof HTMLInputElement) || !active.value.trim()) {
         return core;
       }
-      const firstResult = document.querySelector<HTMLElement>("[data-mike-focus-result]");
+      const firstResult = scroller.querySelector<HTMLElement>("[data-mike-focus-result]");
       if (!firstResult) return core;
       const withResult = [...core, firstResult];
       const rects = withResult.map((node) => node.getBoundingClientRect());
@@ -506,7 +517,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       // relative to the layout or the visual viewport. The header keeps the
       // top clear of the status area / Dynamic Island.
       const vpRect = vp.getBoundingClientRect();
-      const header = document.querySelector(".app-header");
+      const header = active.closest("dialog")?.querySelector("header") ?? document.querySelector(".app-header");
       const headerBottom = header ? header.getBoundingClientRect().bottom : vpRect.top;
       const bandTop = Math.max(vpRect.top, headerBottom) + 12;
       // The measured keyboard ceiling is kept as a second bound: it never
@@ -514,7 +525,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       // Reading it from the pan + current visible height is invariant to the
       // order in which WebKit delivers the pan and the resize events.
       const bandBottom = Math.min(vpRect.bottom, visibleBandEdge(g)) - 12;
-      const rects = revealGroup(active, bandTop, bandBottom).map((node) => node.getBoundingClientRect());
+      const rects = revealGroup(active, vp, bandTop, bandBottom).map((node) => node.getBoundingClientRect());
       const top = Math.min(...rects.map((rect) => rect.top));
       const bottom = Math.max(...rects.map((rect) => rect.bottom));
       const delta = revealScrollDelta({ groupTop: top, groupBottom: bottom, bandTop, bandBottom });
@@ -634,10 +645,15 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         />
         <div className="scroll-viewport" ref={setScroller} data-page-swipe={swipeEnabled || undefined} {...swipe}>
           <StorageBanner />
-          <div ref={page} className="page-content">
-            <TabPanel key={state.view} label={viewLabel(state.view)} animate={false}>
-              <PageContent />
-            </TabPanel>
+          <div className="page-motion-clip">
+            <div ref={page} className="page-content">
+              <DeferredScreen>
+                <TabPanel key={state.view} label={route === state.view ? viewLabel(state.view) : headerScrollTitle(route, state.view)} animate={false}>
+                  <PageContent />
+                  <RoutePresentation onPresent={presentRoute} />
+                </TabPanel>
+              </DeferredScreen>
+            </div>
           </div>
         </div>
       </div>
@@ -660,12 +676,18 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
 
 const PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations", "preferences"];
 
+function RoutePresentation({ onPresent }: { onPresent: () => void | (() => void) }) {
+  useLayoutEffect(onPresent, [onPresent]);
+  return null;
+}
+
 /** Short section name that fades in next to the dynamic "[M]ike" wordmark on scroll. */
 function headerScrollTitle(route: string, view: View): string {
   if (route === "search") return "Add food";
   if (route === "portion") return "Portion";
   if (route === "custom") return "Create food";
   if (route === "quick-log" || route === "repeat-meal") return "Quick log";
+  if (view === "nutrients" && route !== view) return NUTRIENTS.find((nutrient) => nutrient.id === route)?.label ?? "Nutrients";
   switch (view) {
     case "nutrients":
       return "Nutrients";
@@ -677,12 +699,18 @@ function headerScrollTitle(route: string, view: View): string {
       return "Sign in";
     case "account":
       return "Account";
+    case "education":
+      return "Nutrient guide";
     case "rhythm":
-      return "Reminders";
+      return "Meal rhythm";
     case "reminders":
       return "Reminders";
     case "dailyPlan":
       return "Today’s plan";
+    case "mealIdea":
+      return "Meal idea";
+    case "timing":
+      return "Meal timing";
     default:
       return "Diary";
   }
@@ -770,7 +798,9 @@ function DesktopApp() {
       <main className="desktop-main">
         <StorageBanner />
         <div className="desktop-main-inner">
-          {overlay || state.view !== "diary" || state.quickLog.open ? <PageContent /> : <DesktopDiary />}
+          <DeferredScreen>
+            {overlay || state.view !== "diary" || state.quickLog.open ? <PageContent /> : <DesktopDiary />}
+          </DeferredScreen>
           {showQuickLogBar ? <DesktopQuickLogActions /> : null}
         </div>
       </main>

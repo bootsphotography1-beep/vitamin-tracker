@@ -33,7 +33,7 @@ export function MealIdeaScreen() {
     return (
       <>
         <div className="screen-head">
-          <p className="heading">For your next meal</p>
+          <h1 className="heading" tabIndex={-1}>For your next meal</h1>
           <button type="button" className="text-link" onClick={() => dispatch({ type: "closeMealIdea" })}>
             Close
           </button>
@@ -92,7 +92,7 @@ export function MealIdeaScreen() {
   return (
     <>
       <div className="screen-head">
-        <p className="heading">For your next meal</p>
+        <h1 className="heading" tabIndex={-1}>For your next meal</h1>
         <button type="button" className="text-link" onClick={() => dispatch({ type: "closeMealIdea" })}>
           Close
         </button>

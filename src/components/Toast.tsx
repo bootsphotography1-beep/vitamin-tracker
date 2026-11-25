@@ -4,7 +4,7 @@ import { useFirstMeal } from "../state/useFirstMeal";
 
 /** Feedback toast (design: feedback states). Success/info auto-dismiss;
  *  storage-failure toasts stay sticky with a Try again action. */
-export function Toast() {
+export function Toast({ inline = false }: { inline?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const diaryRecovery = useDiaryRecovery();
   const firstMeal = useFirstMeal();
@@ -61,7 +61,7 @@ export function Toast() {
   const isRemoval = !!(toast.restoreRemoved || toast.undoEntry || toast.removal);
   return (
     <div
-      className={`toast toast-${toast.kind}${isRemoval ? " toast-removal" : ""}${hasActions ? " toast-above-actions" : ""}`}
+      className={`toast toast-${toast.kind}${isRemoval ? " toast-removal" : ""}${inline ? " toast-inline" : hasActions ? " toast-above-actions" : ""}`}
       role="status"
       aria-live="polite"
       data-testid={toast.restoreRemoved ? "toast-meal-removal" : isRemoval ? "toast-entry-removal" : undefined}

@@ -111,11 +111,15 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
  * The 58 -> 46 px compaction happens over the first 24 px of scroll; the
  * underlying scroll layout and the 44 x 44 profile target never move. */
 .ms-header.app-header {
+  position: relative;
+  z-index: 12;
+  flex: none;
   height: calc(58px - var(--mike-scroll-p, 0) * 12px);
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   background: var(--mike-canvas);
+  overflow: clip;
   border-bottom: 1px solid color-mix(in srgb, var(--mike-rule) calc(var(--mike-scroll-p, 0) * 100%), transparent);
   transition: border-color 140ms ease;
 }
@@ -128,7 +132,8 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   align-items: center;
   gap: 8px;
   min-width: 0;
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .mike-wordmark {
@@ -171,6 +176,7 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
 
 .ms-header .app-title {
   position: static;
+  flex: none;
   font-size: 32px;
   transform-origin: left center;
   transform: scale(calc(1 - var(--mike-scroll-p, 0) * 0.15));
@@ -285,7 +291,14 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
 
 .mike-refresh-surface .scroll-viewport { scroll-padding-block: 8px; }
 .mike-refresh-surface .page-content { padding-bottom: calc(96px + var(--safe-bottom)); }
-html[data-mike-large-text] .mike-refresh-surface .page-content { padding-bottom: calc(112px + var(--safe-bottom)); }
+html[data-mike-large-text] .mike-refresh-surface .page-content { padding-bottom: calc(152px + var(--safe-bottom)); }
+
+.photo-estimate-trigger {
+  height: auto;
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
+}
 
 .mike-page-swipe-hint {
   margin: -2px var(--space-5) 0;
@@ -345,7 +358,8 @@ html[data-mike-voice-over] .mike-page-swipe-hint { display: none; }
   box-shadow: none;
 }
 
-html[data-mike-large-text] .phone-shell .app-header { min-height: 54px; height: auto; }
+html[data-mike-large-text] .phone-shell .app-header { min-height: 62px; height: auto; padding-block: 8px; }
+html[data-mike-large-text] .ms-header .app-title { font-size: 28px; transform: none; }
 html[data-mike-large-text] .mike-header-context { display: none; }
 html[data-mike-large-text] .mike-brand-caption { display: none; }
 html[data-mike-large-text] .ms-dock { -webkit-text-size-adjust: 132%; height: auto; min-height: 64px; padding: 6px 4px; }
@@ -372,8 +386,15 @@ html[data-mike-large-text] .date-title svg { display: none; }
 html[data-mike-large-text] :is(.btn, .mike-button, .mike-meal-name, .settings-row-copy, .mike-page-title, .fm-title, .ns-title) {
   overflow-wrap: anywhere;
 }
+html[data-mike-large-text] :is(.btn, .mike-button) {
+  height: auto;
+  min-height: 48px;
+  padding-block: 10px;
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
+}
 html[data-mike-large-text] .btn.btn-dominant { min-height: 64px; height: auto; padding-block: 8px; }
-html[data-mike-large-text] .fm-welcome-stage { height: 160px; }
 html[data-mike-large-text] .fm-card .mike-macros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html[data-mike-large-text] .fm-card .mike-macro-value { white-space: normal; overflow-wrap: anywhere; }
 
@@ -521,7 +542,6 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   height: 100%;
   min-width: 4px;
   border-radius: 999px;
-  transition: width 260ms var(--mike-ease);
 }
 .mike-macro-bar-seg.is-protein { background: var(--mike-success); }
 .mike-macro-bar-seg.is-carbohydrates { background: var(--mike-teal); }
@@ -598,7 +618,7 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
 .mike-daily-card-foot { display: flex; flex-direction: column; gap: 2px; }
 .mike-daily-reference { margin: 0; color: var(--mike-text-2); font-size: 12px; font-weight: 500; line-height: 1.35; }
 .mike-daily-reading-track { background: var(--mike-unavailable); height: 5px; border-radius: 999px; }
-.mike-daily-reading .mike-daily-reading-fill { height: 5px; border-radius: 999px; transition: width 260ms var(--mike-ease); }
+.mike-daily-reading .mike-daily-reading-fill { height: 5px; border-radius: 999px; transform-origin: left center; transition: transform 260ms var(--mike-ease); }
 .mike-daily-reading .mike-daily-reading-fill.is-below { background: var(--mike-teal); }
 .mike-daily-reading .mike-daily-reading-fill.is-reached { background: var(--mike-success); }
 .mike-daily-reading .mike-daily-reading-fill:not(.is-below, .is-reached) { background: transparent; }
@@ -759,6 +779,10 @@ html[data-mike-large-text] .mike-food-measures { flex: none; white-space: nowrap
   height: var(--vv-visible, 100%);
 }
 
+html.kb-open .fm-overlay {
+  padding-top: calc(var(--safe-top) + 2px);
+}
+
 .mike-refresh-surface,
 .page-content,
 .tab-panel {
@@ -793,7 +817,7 @@ html[data-mike-large-text] .mike-food-measures { flex: none; white-space: nowrap
 .fm-welcome .fm-body { max-width: 34ch; }
 .fm-welcome .fm-actions { margin-top: auto; }
 
-.fm-welcome-stage, .fm-result-stage {
+.fm-result-stage {
   position: relative;
   display: grid;
   place-items: center;
@@ -804,25 +828,12 @@ html[data-mike-large-text] .mike-food-measures { flex: none; white-space: nowrap
   overflow: hidden;
 }
 
-.fm-welcome-stage { height: clamp(158px, 36dvh, 302px); }
 .fm-result-stage { height: clamp(140px, 26dvh, 238px); }
-
-:is(.fm-welcome-stage, .fm-result-stage)::before {
-  display: none;
-}
-
-.fm-welcome-stage::after {
-  display: none;
-}
 
 /* The flat SVG art has its own silent margins inside the viewBox; override
  * the standalone stage aspect-ratio so WebKit never expands width past the
  * card, keeping Mike symmetrically centered with room for thumbs-up. */
-.fm-welcome-stage .mike-stage { width: 100%; height: 100%; aspect-ratio: auto; max-width: none; overflow: visible; --mike-mascot-w: min(68%, 224px); }
 .fm-result-stage .mike-stage { width: 100%; height: 100%; aspect-ratio: auto; max-width: none; overflow: visible; --mike-mascot-w: min(64%, 202px); }
-.onboarding-spark { position: absolute; z-index: 0; color: var(--mike-mint); opacity: 0.55; pointer-events: none; }
-.onboarding-spark-top { left: 12px; top: 12px; }
-.onboarding-spark-bottom { right: 12px; bottom: 10px; }
 
 .fm-actions { gap: 6px; }
 .fm-actions .mike-button { min-height: 48px; }
@@ -865,7 +876,6 @@ html[data-mike-large-text] .mike-food-measures { flex: none; white-space: nowrap
 .ns-panel { background: var(--mike-surface); }
 
 @media (max-height: 745px) {
-  .fm-welcome-stage .mike-stage { --mike-mascot-w: min(58%, 30dvh, 208px); }
   .fm-welcome .fm-title { margin-top: 4px; }
   .fm-journey .fm-welcome .mike-button { min-height: 46px; }
 }
@@ -880,9 +890,7 @@ html.kb-open .phone-shell:is([data-route="search"], [data-route="portion"], [dat
 html.kb-open .page-content,
 html.kb-open .fm-inner { padding-bottom: 200px; }
 html.kb-open .fm-search-view { gap: 8px; }
-html.kb-open .fm-search-view .fm-chip { display: none; }
 html.kb-open .fm-search-view .fm-title { font-size: 26px; }
-html.kb-open .fm-search-view .mike-row-action { align-self: flex-start; }
 
 .search-row { display: flex; align-items: stretch; gap: 8px; }
 .search-row .search-field { flex: 1; min-width: 0; min-height: 52px; border-radius: 17px; background: var(--mike-surface); }
@@ -928,7 +936,8 @@ html.kb-open .fm-search-view .mike-row-action { align-self: flex-start; }
   animation: mike-loading 850ms linear infinite;
 }
 @keyframes mike-loading { to { transform: rotate(1turn); } }
-@keyframes mike-sheet-in { from { opacity: .35; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes mike-sheet-in { from { opacity: .82; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+html[data-app-hidden="true"] .mike-loading-indicator { animation-play-state: paused; }
 
 .settings-group { display: grid; gap: 0; }
 .settings-group h2, .settings-heading { font-size: 25px; margin: 14px 0 6px; }
@@ -1084,7 +1093,7 @@ html[data-mike-large-text] .toast-actions { flex-wrap: wrap; width: 100%; }
 
 html[data-mike-large-text] .search-row { flex-direction: column; }
 html[data-mike-large-text] .search-row .search-field { width: 100%; }
-html[data-mike-large-text] .search-row .barcode-open {
+html[data-mike-large-text]:not(.mike-search-focused) .search-row .barcode-open {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
@@ -1316,236 +1325,6 @@ html[data-mike-large-text] [data-testid="nutrition-profile-editor"] .mike-page-t
   border-radius: 4px;
 }
 
-/* SmartEat-inspired onboarding bento stage inside Mike's forest hero card */
-.fm-welcome-stage {
-  padding: 14px;
-  touch-action: pan-y;
-}
-.fm-bento {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-.fm-bento-hero {
-  width: 100%;
-  height: 100%;
-}
-.fm-bento-balance {
-  display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-  align-items: center;
-  gap: 10px;
-}
-.fm-bento-mascot {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-}
-.fm-bento-mascot .mike-stage {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  --mike-mascot-w: min(70%, 220px);
-}
-.fm-bento-cards {
-  display: grid;
-  gap: 8px;
-}
-.fm-bento-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 9px 10px;
-  border-radius: 16px;
-  background: var(--mike-forest-detail);
-  border: 1px solid color-mix(in srgb, var(--mike-forest-track) 55%, transparent);
-  color: var(--mike-forest-ink);
-  text-align: center;
-}
-.fm-bento-kicker {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--mike-forest-muted);
-}
-.fm-bento-metric {
-  width: 100%;
-  text-align: center;
-  font: 700 22px/1 var(--mike-display);
-  letter-spacing: -.025em;
-  font-variant-numeric: tabular-nums;
-  color: var(--mike-forest-ink);
-  margin-top: 2px;
-}
-.fm-bento-sub {
-  font-size: 11px;
-  line-height: 14px;
-  color: var(--mike-forest-muted);
-}
-.fm-bento-macro-bar {
-  display: flex;
-  gap: 2px;
-  width: 100%;
-  height: 7px;
-  margin: 4px 0 4px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--mike-forest-track);
-}
-.fm-bento-seg { height: 100%; border-radius: 999px; }
-.fm-bento-seg.is-protein { background: var(--mike-success); }
-.fm-bento-seg.is-carbs { background: var(--mike-teal); }
-.fm-bento-seg.is-fat { background: var(--mike-amber); }
-.fm-bento-micro-pills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-  margin: 4px 0 2px;
-}
-.fm-micro-tag {
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-.fm-micro-tag.is-emerald { background: rgba(56, 209, 148, 0.2); color: #7aeac0; }
-.fm-micro-tag.is-coral { background: rgba(255, 111, 89, 0.22); color: #ff9c8e; }
-.fm-micro-tag.is-amber { background: rgba(245, 174, 69, 0.22); color: #fbd084; }
-.fm-micro-tag.is-teal { background: rgba(60, 200, 214, 0.22); color: #84e1eb; }
-
-.fm-bento-catalog,
-.fm-bento-guest,
-.fm-bento-nutrients {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 8px;
-  max-width: 310px;
-}
-.fm-bento-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 15px;
-  background: var(--mike-forest-detail);
-  border: 1px solid color-mix(in srgb, var(--mike-forest-track) 55%, transparent);
-  color: var(--mike-forest-ink);
-}
-.fm-bento-badge {
-  flex: none;
-  display: grid;
-  place-items: center;
-  min-width: 44px;
-  height: 26px;
-  padding: 0 7px;
-  border-radius: 8px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
-.fm-bento-badge-emerald { background: #22b886; color: #071f17; }
-.fm-bento-badge-amber { background: #f5ae45; color: #241604; }
-.fm-bento-badge-coral { background: #ff6f59; color: #1a0906; }
-.fm-bento-row-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.fm-bento-row-copy strong {
-  font-size: 13px;
-  line-height: 17px;
-  font-weight: 600;
-  color: var(--mike-forest-ink);
-}
-.fm-bento-row-copy span {
-  font-size: 11px;
-  line-height: 15px;
-  color: var(--mike-forest-muted);
-}
-.fm-bento-pill-card {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--mike-forest-detail);
-  border: 1px solid color-mix(in srgb, var(--mike-forest-track) 55%, transparent);
-  color: var(--mike-forest-ink);
-}
-.fm-bento-pill-card strong {
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 600;
-}
-
-/* Expanding capsule page indicators (SmartEat-inspired) */
-.fm-welcome-dots {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin: 2px 0;
-}
-.fm-welcome-dot {
-  position: relative;
-  width: 8px;
-  height: 8px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--mike-rule);
-  cursor: pointer;
-}
-/* 44px accessible hit slop without bloating visual layout */
-.fm-welcome-dot::after {
-  content: "";
-  position: absolute;
-  inset: -14px -8px;
-}
-.fm-welcome-dot.is-active {
-  width: 20px;
-  background: var(--mike-text);
-}
-.fm-welcome-dot:focus-visible {
-  outline: 2px solid var(--mike-focus);
-  outline-offset: 3px;
-}
-.fm-welcome-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.fm-welcome .fm-title { margin-top: 2px; }
-.fm-guest-hint {
-  margin: 2px 0 0;
-  text-align: center;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--mike-text-2);
-}
-
-html[data-mike-large-text] .fm-welcome-stage {
-  height: auto;
-  min-height: 150px;
-}
-html[data-mike-large-text] .fm-bento-balance {
-  grid-template-columns: minmax(0, 1fr);
-}
-html[data-mike-large-text] .fm-bento-cards {
-  display: none;
-}
 
 /* Round 11, 13 & 15 (Tester 2): compact AXL portion vertical rhythm so Close,
    food heading, Remove entry, Amount (g), and the full inline validation error
@@ -1610,6 +1389,18 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
   padding-block: 4px;
 }
 
+/* "Create a private food" secondary control — unmistakably tappable. */
+.search-secondary,
+.mike-row-action.search-secondary {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1.5px solid var(--mike-rule);
+  border-radius: 999px;
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  font-weight: 600;
+}
+
 /* Visually distinguish disabled primary buttons from live lime primaries while
    keeping >= 4.5:1 readable label contrast. */
 .btn-primary:disabled,
@@ -1618,6 +1409,16 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
   color: var(--mike-text-2);
   border: 1px solid var(--mike-rule);
   box-shadow: none;
+  opacity: 1;
+}
+
+.mike-button:disabled,
+.mike-button[disabled],
+.btn:disabled,
+.btn[disabled] {
+  color: var(--mike-text-2);
+  background: var(--mike-quiet);
+  border: 1px solid var(--mike-rule);
   opacity: 1;
 }
 
@@ -1724,8 +1525,11 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
 
 .estimator-sheet {
   box-sizing: border-box;
-  width: min(440px, calc(100% - 20px));
-  max-height: min(88dvh, 760px);
+  position: fixed;
+  inset: var(--safe-top) 0 var(--safe-bottom);
+  margin: auto;
+  width: min(calc(100% - 32px), 420px);
+  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 32px);
   padding: 0;
   border: 1px solid var(--mike-rule);
   border-radius: 22px;
@@ -1734,10 +1538,36 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
   overflow: hidden;
   box-shadow: var(--mike-shadow);
 }
+.estimator-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
 .estimator-content {
   display: flex;
   flex-direction: column;
-  max-height: min(88dvh, 760px);
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+}
+.kb-open .estimator-sheet[open]:has(.estimator-search:focus),
+.kb-open .estimator-sheet[open][data-searching="true"] {
+  --estimator-visible: max(160px, calc(var(--vv-visible, 100dvh) - var(--safe-top) - 12px));
+  position: fixed;
+  inset: calc(var(--vv-pan, 0px) + var(--safe-top) + 6px) 0 auto;
+  margin: 0 auto;
+  max-height: var(--estimator-visible);
+}
+.kb-open .estimator-sheet[open]:has(.estimator-search:focus) .estimator-content,
+.kb-open .estimator-sheet[open][data-searching="true"] .estimator-content {
+  max-height: var(--estimator-visible);
+}
+.estimator-sheet[open][data-searching="true"] :is(.calai-stage, .calai-photo-hero) {
+  display: none;
+}
+.estimator-sheet[open][data-searching="true"] .estimator-matcher {
+  border-top: 0;
+  padding-top: 2px;
 }
 .estimator-scroll {
   flex: 1 1 auto;
@@ -1748,7 +1578,16 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
   scroll-padding-bottom: 40px;
 }
 .estimator-sheet::backdrop {
-  background: rgba(12, 14, 16, 0.56);
+  background: rgb(8 10 12 / 86%);
+}
+.estimator-sheet,
+.estimator-content,
+.estimator-scroll {
+  background: var(--mike-canvas);
+}
+.estimator-content,
+.estimator-scroll {
+  flex: 1 1 auto;
 }
 .estimator-header {
   position: relative;
@@ -1843,6 +1682,30 @@ html[data-mike-large-text] .calai-capture-actions button {
   gap: 8px;
   padding-top: 6px;
   border-top: 1px solid var(--mike-rule);
+}
+.estimator-result {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  text-align: left;
+  height: auto;
+  padding-block: 8px;
+}
+.estimator-result-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.estimator-allergen-tag {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--mike-text-2);
+}
+html[data-mike-large-text] .estimator-result {
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
 }
 .estimator-photo-note,
 .estimator-selected,
@@ -2513,7 +2376,8 @@ html[data-mike-large-text] .calai-capture-actions button {
   display: block;
   height: 100%;
   border-radius: 999px;
-  transition: width 260ms var(--mike-ease);
+  transform-origin: left center;
+  transition: transform 260ms var(--mike-ease);
 }
 .mike-target-bar-fill.is-energy { background: var(--mike-coral); }
 .mike-target-bar-fill.is-protein { background: var(--mike-success); }
@@ -2562,7 +2426,6 @@ html[data-mike-large-text] .calai-capture-actions button {
   border-radius: 999px;
   background: var(--mike-rule);
   cursor: pointer;
-  transition: width 180ms var(--mike-ease), background-color 180ms ease;
 }
 .mike-carousel-dot.is-active {
   width: 20px;
@@ -2802,61 +2665,9 @@ html[data-mike-large-text] .mike-target-bar-head {
 
 /* ---------- Round 27 Deslopify Polish ---------- */
 
-/* Welcome hero: flat single-surface stage (zero nested cards or rainbow pills) */
-.fm-bento-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  text-align: left;
-  min-width: 0;
-}
-.fm-bento-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.fm-bento-stat-divider {
-  padding-top: 10px;
-  border-top: 1px solid var(--mike-forest-track);
-}
-.fm-bento-line {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 18px;
-  color: var(--mike-forest-ink);
-}
-.fm-bento-balance .fm-bento-metric {
-  text-align: left;
-  font-size: 20px;
-}
-.fm-bento-catalog .fm-bento-row,
-.fm-bento-guest .fm-bento-row,
-.fm-bento-nutrients .fm-bento-row {
-  padding: 9px 0;
-  border-radius: 0;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--mike-forest-track);
-}
-.fm-bento-catalog .fm-bento-row:last-child,
-.fm-bento-guest .fm-bento-row:last-child,
-.fm-bento-nutrients .fm-bento-row:last-child {
-  border-bottom: 0;
-}
-.fm-welcome-skip {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  text-align: center;
-  color: var(--mike-text);
-  font-weight: 600;
-}
 .fm-result-links {
   margin-top: 4px;
   justify-content: center;
-}
-html[data-mike-large-text] .fm-bento-summary {
-  display: none;
 }
 
 /* Diary header: sentence case, crisp AXL alignment, distinct link vs destructive colors */
@@ -3146,14 +2957,14 @@ html[data-mike-large-text] .portion-ring-center span {
   border-radius: 12px;
 }
 .phone-shell[data-route="portion"] .page-content {
-  padding-bottom: 64px;
+  padding-bottom: calc(132px + var(--safe-bottom));
 }
 html[data-mike-large-text] .phone-shell[data-route="portion"] .page-content {
-  padding-bottom: 108px;
+  padding-bottom: calc(168px + var(--safe-bottom));
 }
 html[data-mike-large-text] .estimator-scroll {
-  padding-bottom: 76px;
-  scroll-padding-bottom: 76px;
+  padding-bottom: 48px;
+  scroll-padding-bottom: 48px;
 }
 
 /* 5. Sign in: crisp OAuth brand marks + legible disabled placeholders (override WebKit disabled opacity wash) */
@@ -3262,17 +3073,6 @@ html[data-mike-large-text] .mike-segmented-btn {
 
 /* ---------- Round 32 Polish ---------- */
 
-/* Devon P1 — Welcome headline NEVER breaks mid-word or clips trailing period at AXL */
-html[data-mike-large-text] .fm-welcome .fm-title {
-  font-size: clamp(19px, 5.4vw, 22px);
-  line-height: 1.12;
-  text-wrap: pretty;
-  padding-right: 8px;
-  hyphens: none;
-  overflow-wrap: normal;
-  word-break: normal;
-}
-
 /* Maya P2-1 — Eliminate transient iOS WebKit cyan tap highlight on header/mascot tap */
 .app-header,
 .mike-brand,
@@ -3294,15 +3094,6 @@ html[data-mike-large-text] .fm-welcome .fm-title {
 }
 .search-day-total-token {
   white-space: nowrap;
-}
-
-/* Maya P2-6 — Welcome Slide 2 vertical centering */
-.fm-bento-catalog,
-.fm-bento-guest,
-.fm-bento-nutrients {
-  height: 100%;
-  justify-content: center;
-  margin: auto;
 }
 
 /* Dr. Priya P1-3 — 44 × 44 pt iOS touch targets + crisp visual affordance on DateNav & Diary carousel controls */
@@ -3353,8 +3144,9 @@ html[data-mike-large-text] .oauth-btn {
 /* Devon P2-7 — Generous Cal AI viewfinder padding at AXL so copy never crowds corner brackets */
 html[data-mike-large-text] .calai-viewfinder {
   height: auto;
-  min-height: 200px;
-  padding: 28px 24px 32px;
+  min-height: 0;
+  gap: 6px;
+  padding: 18px 20px 20px;
 }
 
 /* Devon P2-8 — Diary macro line non-breaking tokens & clean right edge on `105 kcal logged` */
@@ -3440,4 +3232,32 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 textarea,
 select {
   font-size: max(16px, 1em);
+}
+
+/* Round 44 — Allergen pills available globally on Portion & Photo Estimator */
+.portion-allergen-pill {
+  display: inline-block;
+  margin: 0 0 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7a4a00;
+  background: #fff3d6;
+  border: 1px solid #f0c36a;
+}
+.estimator-allergen-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7a4a00;
+}
+@media (prefers-color-scheme: dark) {
+  .portion-allergen-pill {
+    color: #ffd9a0;
+    background: #3a2a0a;
+    border-color: #8a6210;
+  }
+  .estimator-allergen-tag {
+    color: #ffd9a0;
+  }
 }

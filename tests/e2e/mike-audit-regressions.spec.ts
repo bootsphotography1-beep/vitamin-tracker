@@ -376,7 +376,7 @@ test("one 60 g banana reads the same macro text in Portion and Diary", async ({ 
   await page.getByRole("button", { name: "Save changes" }).tap();
   const card = page.getByTestId("diary-nutrient-preview");
   await expect(card.locator(".mike-daily-card-kcal")).toHaveText(/53\s*kcal/);
-  await expect(card.locator(".mike-daily-card-macros")).toHaveText("Protein 0.7 g · Carbs 13.7 g · Fat 0.2 g");
+  await expect(card.locator(".mike-macro-token")).toHaveText(["Protein 0.7 g", "Carbs 13.7 g", "Fat 0.2 g"]);
 });
 
 test("the Diary log action is inline directly after the date at default text size", async ({ page }) => {
@@ -461,7 +461,9 @@ async function openWalkthroughSearch(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => localStorage.setItem("bloom:launch-intro:v1", "1"));
   await page.goto("/");
-  await page.getByTestId("fm-log-a-meal").click();
+  await page.getByTestId("fm-get-started").click();
+  await page.getByTestId("ns-skip-for-now").click();
+  await page.getByTestId("ns-exclusions-none").click();
   await page.getByRole("radio", { name: "Snacks" }).click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByRole("button", { name: "Add a food", exact: true }).click();
@@ -587,7 +589,7 @@ test("R8 long title: AXL puts Close in a 44pt row above a full-width wrapping ti
   expect(await title.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(Math.ceil(titleBox.width) + 1);
 
   // Source, energy and the logging day survived the heading restructure.
-  await expect(page.locator(".screen-sub")).toContainText("cooked");
+  await expect(page.locator(".screen-sub")).toContainText("USDA · SR Legacy");
   await expect(page.getByText(/Logging to Fri, Nov 20/)).toBeVisible();
 
   // The real Close rectangle is hittable at its own coordinate.
@@ -669,15 +671,11 @@ test("R9: AXL short portion title fits the first label and amount above the foot
   await openDiaryWithLunch(page);
   await openBananaPortion(page);
 
-  // The board's short prompt replaces the long question only here.
-  await expect(page.locator(".portion-heading-short")).toBeVisible();
-  await expect(page.locator(".portion-heading-short")).toHaveText("Portion");
-  await expect(page.locator(".portion-heading-long")).toBeHidden();
-  await expect(page.getByTestId("portion")).toHaveText("Banana");
+  await expect(page.getByRole("heading", { name: "Banana", exact: true })).toBeVisible();
 
   const footerTop = (await page.getByTestId("phone-route-footer").boundingBox())!.y;
-  const label = (await page.locator(".amount-grid label.field-label").first().boundingBox())!;
-  const input = (await page.locator(".amount-grid input").boundingBox())!;
+  const label = (await page.locator("[data-mike-amount-editor] label.field-label").first().boundingBox())!;
+  const input = (await page.getByLabel("Amount (g)", { exact: true }).boundingBox())!;
   expect(label.y).toBeGreaterThanOrEqual(0);
   expect(label.y + label.height).toBeLessThanOrEqual(input.y + 1);
   expect(input.y + input.height).toBeLessThanOrEqual(footerTop);
@@ -709,7 +707,7 @@ test("R9: a long stored title still wraps and scrolls above the footer", async (
   await expect(page.getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
   await page.waitForTimeout(350);
 
-  await expect(page.locator(".portion-heading-short")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Oatmeal, cooked with water", exact: true })).toBeVisible();
   await expect(page.getByTestId("portion-remove-entry")).toBeVisible();
   await expect(page.locator(".portion-edit-actions .mike-note")).toContainText("Editing");
   const scroller = (await page.locator(".scroll-viewport").boundingBox())!;
@@ -719,8 +717,9 @@ test("R9: a long stored title still wraps and scrolls above the footer", async (
   // real scroll (no manual second pan is baked into the layout).
   const title = page.getByTestId("portion");
   expect((await title.boundingBox())!.height).toBeGreaterThan(40);
-  await page.locator(".amount-grid input").scrollIntoViewIfNeeded();
-  await expect(page.locator(".amount-grid input")).toBeInViewport({ ratio: 1 });
+  const amount = page.getByLabel("Amount (g)", { exact: true });
+  await amount.scrollIntoViewIfNeeded();
+  await expect(amount).toBeInViewport({ ratio: 1 });
   await assertLaneAboveDock(page, /^Save changes$/);
 });
 
@@ -797,8 +796,7 @@ test("R9: AXL dark add confirmation wraps in full above the dock", async ({ page
 /* ------------------------------------------------------------------ */
 
 async function openNutritionProfileEditor(page: Page) {
-  await page.goto("/");
-  await page.getByTestId("fm-do-this-later").click();
+  await openDiaryWithLunch(page);
   await page.getByRole("button", { name: "You", exact: true }).click();
   await page.getByTestId("open-nutrition-profile").click();
   const editor = page.getByTestId("nutrition-profile-editor");

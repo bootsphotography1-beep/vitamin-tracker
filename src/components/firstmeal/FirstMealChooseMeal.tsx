@@ -1,9 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MEALS, type MealSlot } from "../../lib/nutrition";
-import { MikeStage } from "../motion/MikeStage";
+import { MikeMascot } from "../motion/MikeMascot";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { useMealContext } from "../../lib/useMealContext";
-import { mealTitle, mealTitleLower } from "./firstMealFormat";
 import { FieldIcon } from "../ui/FieldIcon";
 import { MealIcon } from "../ui/MealIcon";
 import "../../styles/mike-nutrition-setup.css";
@@ -49,13 +48,17 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
         <MikeWordmark className="fm-wordmark" size={28} />
       </div>
 
-      <div className="fm-lead-stage" aria-hidden="true">
-        <MikeStage size="welcome" pose="smile" />
+      <div className="fm-step-intro">
+        <div>
+          <h1 className="fm-title" tabIndex={-1}>Let’s log your first meal</h1>
+          <p className="fm-body">Choose a meal you had today. You’ll add the foods next.</p>
+        </div>
+        <div className="fm-step-mascot" aria-hidden="true">
+          <MikeMascot size={72} pose="smile" variant="stage" attentive />
+        </div>
       </div>
-      <h1 className="fm-title">Let’s log your first meal</h1>
-      <p className="fm-body">Pick one meal you had today — you can search, scan, or snap a photo next.</p>
 
-      <div role="radiogroup" aria-label="Choose a meal">
+      <div className="fm-meal-options fm-reveal" role="radiogroup" aria-label="Choose a meal">
         {MEALS.map((m, index) => {
           const selected = meal === m.id;
           const suggested = ctx.meal === m.id;
@@ -78,9 +81,9 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
               <MealIcon meal={m.id} />
               <span className="fm-option-text">
                 <span className="fm-option-title">{m.label}</span>
-                <span className="fm-option-sub">
-                  {selected ? `Selected` : suggested ? "Suggested from local time" : `Choose ${mealTitleLower(m.id)}`}
-                </span>
+                {selected || suggested ? (
+                  <span className="fm-option-sub">{selected ? "Selected" : "Suggested from local time"}</span>
+                ) : null}
               </span>
               <FieldIcon name={selected ? "check" : "arrow"} />
             </button>
@@ -110,11 +113,6 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
         </button>
       </div>
 
-      {meal ? (
-        <p className="mike-note">
-          Your {mealTitle(meal).toLowerCase()} will be saved to today.
-        </p>
-      ) : null}
     </div>
   );
 }
