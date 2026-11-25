@@ -10,8 +10,8 @@ export interface Serving {
 
 export type DietPattern = "none" | "vegetarian" | "vegan";
 
-/** Which official USDA release a record came from. */
-export type FoodDataset = "sr-legacy" | "foundation" | "branded";
+/** Which official nutrition dataset a record came from. */
+export type FoodDataset = "sr-legacy" | "foundation" | "fndds" | "branded" | "openfoodfacts";
 
 /** Foods a preference filter can exclude. Only these explicit tags exist.
  *  "meat" is an internal tag (never shown in the UI exclusion chips) used by

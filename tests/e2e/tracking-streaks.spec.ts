@@ -231,6 +231,7 @@ test("the counter pulse is a transform animation", async ({ page }) => {
   await seed(page, [entry("t-b", localKey(0), "breakfast")]);
   await page.goto("/");
 
+  await expect(page.getByTestId("streak-days")).toBeVisible();
   expect(await pulseAnimationName(page)).toBe("mike-streak-pulse");
 });
 

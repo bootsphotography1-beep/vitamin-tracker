@@ -31,6 +31,54 @@
   outline-offset: 2px;
 }
 
+.search-results-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.search-results-head .search-section-label {
+  margin: 0;
+}
+
+.search-live-status,
+.search-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--mike-text-2);
+}
+
+.search-live-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--mike-coral-soft);
+  border: 1px solid var(--mike-coral-border);
+  color: var(--mike-focus);
+}
+
+.search-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--mike-coral);
+  animation: mike-live-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes mike-live-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-live-dot { animation: none; opacity: 1; }
+}
+
 /* A result row: the food and its source on the left, the energy on the
  * right, with a hairline rule between rows (never above the first row or
  * below the last). */
@@ -144,17 +192,38 @@ html.mike-search-focused .food-search-results .food-row.search-result:first-chil
  * pointerdown (see the shared row-tap latch in keyboardViewport.ts). */
 html.mike-search-focused .food-search-results { gap: 5px; }
 
-/* Allergen disclosure + pills (Round 43) */
+/* Allergen disclosure + filter bar + unified pills (Round 43 / 49) */
+.search-allergen-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
 .search-allergen-disclosure {
-  margin: 0 0 8px;
-  font-size: 12px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
   color: var(--mike-text-2);
+  flex: 1 1 180px;
+}
+
+.search-hide-excluded {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .food-allergen-pill {
   display: inline-block;
-  margin: 2px 0;
-  padding: 2px 8px;
+  align-self: flex-start;
+  width: fit-content;
+  margin: 3px 0;
+  padding: 2px 9px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;

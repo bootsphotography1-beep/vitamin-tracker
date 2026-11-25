@@ -101,11 +101,11 @@ export function RhythmScreen() {
   return (
     <>
       <div className="screen-head">
-        <h1 className="heading" tabIndex={-1}>Your meal rhythm</h1>
-        <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "preferences" })} style={{ minHeight: 44 }}>
-          Back
+        <button type="button" className="mike-row-action" onClick={() => dispatch({ type: "navigate", view: "preferences" })} style={{ minHeight: 44 }}>
+          ‹ Back
         </button>
       </div>
+      <h1 className="heading" tabIndex={-1}>Your meal rhythm</h1>
       <p className="screen-sub">Set your times. Change them whenever life changes.</p>
 
       <section className="card card-v5" aria-label="Your meals">

@@ -1,123 +1,168 @@
 /* ==================================================================
-   Mike · Tracking streaks (docs/design/mike-motion/README.md)
-   The two live counters on the Diary home (Figma 87:1680, 87:1830,
-   87:2085), the zero states (89:2522, 87:1912) and the "How streaks
-   work" sheet (89:2542, 89:2552).
-
-   Scoped to the .mike-streaks* classes and imported by
-   src/components/TrackingStreaks.tsx, so it lands after global.css
-   without editing the shared stylesheet.
-
-   Materials (sampled from the board export):
-     card fill  --mike-quiet   #E3EFEE / #173B68
-     value      --mike-text    #01214E / #F2F8FE
-     label      --mike-text-2  #40566B / #BAD1EA
-     help link  --mike-focus   #155CA9 / #80F9D6
+   Mike · Tracking streaks — Centered Duolingo-inspired top Diary strip.
+   Warm golden flame when active, calm slate at rest, centered counters,
+   spring pop on increment, and crisp tactile border in Light & Dark.
    ================================================================== */
 
 .mike-streaks {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  align-items: center;
+  gap: 0;
+  margin-block: 0;
 }
 
-/* ---------- the two-column card ---------- */
+.mike-streaks-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 410px;
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: var(--mike-surface);
+  border: 1.5px solid var(--mike-rule);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--mike-rule) 85%, transparent);
+  transition: border-color 220ms ease, background-color 220ms ease;
+}
+
+.mike-streaks.is-active .mike-streaks-hero {
+  border-color: color-mix(in srgb, var(--mike-amber) 45%, var(--mike-rule));
+  background: color-mix(in srgb, var(--mike-amber-soft, var(--mike-peach)) 42%, var(--mike-surface));
+}
+
+.mike-streak-flame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mike-text-2);
+  transition: transform 260ms cubic-bezier(0.22, 1.2, 0.36, 1), color 220ms ease;
+}
+
+.mike-streak-flame.is-lit {
+  background: transparent;
+  color: var(--mike-amber);
+}
+
+.mike-streaks-caption {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+  text-align: center;
+}
+
+/* ---------- the centered two-column counter group ---------- */
 
 .mike-streaks-card {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 16px;
   margin: 0;
-  padding: var(--space-4) var(--space-5);
-  background: var(--mike-quiet);
-  border-radius: var(--radius-16);
+  padding: 0;
+  background: transparent;
 }
 
 .mike-streak {
   position: relative;
   display: flex;
   flex-direction: column-reverse;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  text-align: center;
+  gap: 1px;
   min-width: 0;
 }
 
 .mike-streak-label {
   margin: 0;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
   color: var(--mike-text-2);
 }
 
 .mike-streak-value {
   margin: 0;
-  font-size: 28px;
-  line-height: 34px;
-  font-weight: 600;
+  font-size: 24px;
+  line-height: 28px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
   color: var(--mike-text);
   font-variant-numeric: tabular-nums;
-  transform-origin: left center;
+  transform-origin: center center;
 }
 
-/* The rule between the two columns. It is drawn, not typed: a pseudo
-   element keeps the definition list's content model intact. */
+.mike-streaks.is-active .mike-streak-value {
+  color: var(--mike-text);
+}
+
 .mike-streak + .mike-streak::before {
   content: "";
   position: absolute;
-  left: calc(var(--space-4) / -2);
-  top: 3px;
-  bottom: 3px;
+  left: -8px;
+  top: 4px;
+  bottom: 4px;
   width: 1px;
-  background: var(--mike-text-2);
-  opacity: 0.45;
+  background: var(--mike-rule);
 }
 
-/* ---------- the changed-counter pulse ---------- */
+/* ---------- the changed-counter spring pulse ---------- */
 
-/* A short lift on the counter whose saved value increased. */
 @keyframes mike-streak-pulse {
   0% {
-    transform: translateY(0);
-    animation-timing-function: ease-out;
+    transform: translateY(0) scale(1);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
-  34.6154% {
-    transform: translateY(-2px);
-    animation-timing-function: ease-in-out;
+  42% {
+    transform: translateY(-4px) scale(1.16);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
   100% {
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 .mike-streak-pulse {
-  animation: mike-streak-pulse 260ms;
+  animation: mike-streak-pulse 320ms;
 }
 
-/* Reduced motion: the counter still updates instantly, it simply does not
-   move. */
 @media (prefers-reduced-motion: reduce) {
   .mike-streak-pulse {
     animation: none;
+  }
+  .mike-streaks-hero,
+  .mike-streak-flame {
+    transition: none;
   }
 }
 
 /* ---------- "How streaks work" ---------- */
 
 .mike-streaks-help-link {
-  align-self: flex-start;
+  align-self: center;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-height: 44px;
-  padding: 0;
+  padding: 0 12px;
   border: 0;
   background: none;
   color: var(--mike-focus);
   font-family: inherit;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
-  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -129,8 +174,6 @@
 
 /* ---------- the help sheet ---------- */
 
-/* A full-screen sheet on the phone, exactly like the Figma frames: the
-   canvas, the title, the two rules and one "Got it" action at the bottom. */
 .mike-streaks-help-layer {
   position: fixed;
   inset: var(--vv-pan, 0px) 0 auto;
@@ -141,13 +184,25 @@
   -webkit-overflow-scrolling: touch;
   padding: calc(env(safe-area-inset-top, 0px) + var(--space-6)) var(--space-5)
     calc(env(safe-area-inset-bottom, 0px) + var(--space-8));
+  animation: mike-sheet-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mike-sheet-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .mike-streaks-help {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-width: 350px;
+  max-width: 360px;
   min-height: 100%;
   margin: 0 auto;
   outline: none;
@@ -157,7 +212,7 @@
   margin: 0 0 var(--space-4);
   font-size: 24px;
   line-height: 30px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--mike-text);
 }
 
@@ -178,38 +233,40 @@
 
 .mike-streaks-help-note {
   margin: var(--space-4) 0 0;
-  font-size: 14px;
-  line-height: 21px;
-  font-weight: 500;
-  color: var(--mike-text);
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--mike-text-2);
 }
 
 .mike-streaks-help-done {
   margin-top: auto;
 }
 
-/* Desktop: the sheet becomes a centred card over a scrim, so the rail and
-   the rest of the page stay visible. */
-@media (min-width: 1024px) {
+/* ---------- AXL Dynamic Type ---------- */
+
+html[data-mike-large-text] .mike-streaks-hero {
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+html[data-mike-large-text] .mike-streaks-card {
+  width: 100%;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+html[data-mike-large-text] .mike-streak + .mike-streak::before {
+  left: 16%;
+  right: 16%;
+  top: -5px;
+  bottom: auto;
+  width: auto;
+  height: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
   .mike-streaks-help-layer {
-    inset: 0;
-    height: 100dvh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(1, 33, 78, 0.45);
-    padding: var(--space-6);
-  }
-
-  .mike-streaks-help {
-    min-height: 0;
-    max-width: 420px;
-    padding: var(--space-6);
-    border-radius: var(--radius-16);
-    background: var(--mike-canvas);
-  }
-
-  .mike-streaks-help-done {
-    margin-top: var(--space-4);
+    animation: none;
   }
 }

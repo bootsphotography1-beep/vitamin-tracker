@@ -43,7 +43,11 @@ export function NutrientDetail({ date, total, entries, getFood, profile, onBack,
     : reported.length === 0
       ? "None of the logged foods report a value for this nutrient."
       : `${reported.length} of ${entries.length} logged ${entries.length === 1 ? "food reports" : "foods report"} a value.`;
-  const referenceLabel = reference.kind === "DV" ? "FDA Daily Value" : reference.kind ? `Adult reference · ${reference.kind}` : "Reference";
+  const referenceLabel = reference.kind === "DV"
+    ? "Daily Value (DV)"
+    : reference.kind
+      ? `Daily target (${reference.kind})`
+      : "Daily target";
 
   return (
     <article className="nutrient-detail" data-testid="nutrient-detail" data-nutrient={id}>
@@ -116,12 +120,14 @@ export function NutrientDetail({ date, total, entries, getFood, profile, onBack,
       </section>
       {education ? (
         <section>
-          <h2>Sources</h2>
-          <ul className="nutrient-detail-sources">
-            {education.sources.map(({ url, label: sourceLabel }) => (
-              <li key={url}><a href={url} target="_blank" rel="noreferrer">{sourceLabel}</a></li>
-            ))}
-          </ul>
+          <details className="nutrient-sources-details">
+            <summary>Where these numbers come from ({education.sources.length} sources)</summary>
+            <ul className="nutrient-detail-sources">
+              {education.sources.map(({ url, label: sourceLabel }) => (
+                <li key={url}><a href={url} target="_blank" rel="noreferrer">{sourceLabel}</a></li>
+              ))}
+            </ul>
+          </details>
         </section>
       ) : null}
     </article>

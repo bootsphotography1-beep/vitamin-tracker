@@ -303,7 +303,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             initialMode={accountMode}
             onModeChange={setAccountMode}
             heading={accountMode === "signup" ? "Create your account" : "Sign in"}
-            subtitle={accountMode === "signup" ? "Finish setup to open your diary." : "Sign in to open your diary."}
+            subtitle={accountMode === "signup" ? "Saved privately on this device — takes 10 seconds, no email verification." : "Sign in to open your diary."}
             summaryNote={accountSummary}
             onboarding
             onBack={() => transitionOnboarding("back", () => setScreen("none"))}

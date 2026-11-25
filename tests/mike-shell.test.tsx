@@ -224,11 +224,17 @@ describe("the header figure", () => {
 /* ------------------------------------------------------------------ */
 
 describe("the dock's selection pill", () => {
-  it("is 66 px wide at the 390 px reference", () => {
+  it("falls back to 66 px when content width is unmeasured and fits dynamically when measured", () => {
     expect(DOCK_PILL_WIDTH_PX).toBe(66);
     expect(pillWidthFor(CELL_WIDTH)).toBe(66);
     // It never grows wider than the cell it sits in.
     expect(pillWidthFor(40)).toBe(38);
+    // Dynamic per-tab sizing: compact around "You" / "Diary", expands around "Nutrients" / "Eat better".
+    expect(pillWidthFor(72, 24)).toBe(50);
+    expect(pillWidthFor(72, 28)).toBe(52);
+    expect(pillWidthFor(72, 46)).toBe(70);
+    expect(pillWidthFor(72, 54)).toBe(70);
+    expect(pillWidthFor(82, 54)).toBe(78);
   });
 
   it("rests centred in its cell", () => {

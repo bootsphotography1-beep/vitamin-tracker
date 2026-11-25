@@ -1,6 +1,7 @@
 import { FOODS } from "../data/foods";
 import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
 import { NUTRIENT_MAP, REFERENCE_NUTRIENTS, type NutrientId } from "../data/nutrients";
+import { effectiveExclusionTags } from "./allergens";
 import type { DiaryEntryLike } from "./nutrition";
 import { computeTotals, percentOfDailyValue, scaleFood } from "./nutrition";
 
@@ -50,7 +51,7 @@ export function matchesPreferences(
   exclusions: ExclusionTag[],
 ): boolean {
   const banned = TAGS_BY_DIET[diet];
-  const tags = food.tags ?? [];
+  const tags = effectiveExclusionTags(food);
   if (banned && tags.some((t) => banned.includes(t))) return false;
   if (exclusions.some((t) => tags.includes(t))) return false;
   return true;
@@ -93,6 +94,7 @@ export function computeRecommendations(
   );
 
   const additions: FoodAddition[] = [];
+  const usedAdditionIds = new Set<string>();
   for (const { id } of focus) {
     const servingGrams = (f: Food) => {
       const s = f.servings[0];
@@ -100,6 +102,7 @@ export function computeRecommendations(
     };
     let best: FoodAddition | null = null;
     for (const food of pool) {
+      if (usedAdditionIds.has(food.id)) continue;
       const grams = servingGrams(food);
       if (grams == null) continue;
       const scaled = scaleFood(food, grams);
@@ -122,7 +125,10 @@ export function computeRecommendations(
         };
       }
     }
-    if (best) additions.push(best);
+    if (best) {
+      additions.push(best);
+      usedAdditionIds.add(best.food.id);
+    }
   }
 
   const swaps = computeSwaps(entries, getFood, diet, exclusions, focus.map((f) => f.id), pool);
@@ -194,6 +200,9 @@ function computeSwaps(
     if (usedFrom.has(c.from.id)) continue;
     usedFrom.add(c.from.id);
     const labels = c.nutrients.map((id) => NUTRIENT_MAP[id].label).join(" and ");
+    const baseName = c.to.name.split(",")[0].trim();
+    const isPlural = /\b(seeds|kernels|beans|lentils|oats|almonds|walnuts|peanuts|berries|peas|greens|flakes|chips|crackers|noodles|eggs|nuts)\b/i.test(baseName);
+    const verb = isPlural ? "have" : "has";
     swaps.push({
       kind: "swap",
       focusNutrients: c.nutrients,
@@ -202,8 +211,8 @@ function computeSwaps(
       grams: 100,
       title: `Try ${c.to.name} instead of ${c.from.name}`,
       rationale:
-        `Compared per 100 g and normalized to general references, ${c.to.name} contributes more ${labels} than ${c.from.name}. ` +
-        "Compare equal portions and overall nutrition before swapping; this is a suggestion, not a prescription.",
+        `For the same 100 g portion, ${c.to.name} ${verb} more ${labels} than ${c.from.name}. ` +
+        "Compare serving sizes and overall nutrition before swapping — this is an idea, not a rule.",
     });
     if (swaps.length >= 2) break;
   }

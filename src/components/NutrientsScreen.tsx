@@ -139,9 +139,18 @@ export function NutrientsScreen() {
         </button>
       </div>
 
-      <p className="mike-progress-hint">Progress uses amounts reported by your logged foods.</p>
+      <p className="mike-progress-hint">Progress uses amounts reported by your logged foods. A dash means no foods reported an amount.</p>
 
-      <p className="mike-note">A dash means no foods reported an amount.</p>
+      <details className="mike-jargon-help">
+        <summary>What do mcg, RDA, and AI mean?</summary>
+        <p>
+          <strong>mg</strong> is milligrams and <strong>mcg</strong> is micrograms (1/1,000 of a mg).{" "}
+          <strong>RDA</strong> is the official recommended daily target for most adults, <strong>AI</strong> is an
+          estimated daily target when an exact RDA isn’t set, and <strong>DV</strong> is the standard food-label Daily
+          Value. <strong>RAE</strong>, <strong>DFE</strong>, and <strong>NE</strong> simply adjust for how well your
+          body absorbs different food forms.
+        </p>
+      </details>
 
       {!hasEntries ? <p className="mike-note">Log food to see the nutrients it reports.</p> : null}
 

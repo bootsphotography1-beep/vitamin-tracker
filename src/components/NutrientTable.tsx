@@ -38,19 +38,26 @@ export function NutrientTable({ totals, profile, onOpen }: NutrientTableProps) {
 function ProgressRow({ row, onOpen }: { row: NutrientProgressRow; onOpen: (id: NutrientId) => void }) {
   const kind = row.kind && row.kind !== "DV" ? row.kind : null;
   const status = row.kind === "DV" && row.percent !== null ? `${row.statusText} DV` : row.statusText;
+  const displayAmount = row.status === "no-data"
+    ? row.amountText.startsWith("— of ")
+      ? `Target ${row.amountText.slice(5)}`
+      : row.amountText.startsWith("— · reference ")
+        ? `Target ${row.amountText.slice("— · reference ".length)}`
+        : row.amountText
+    : row.amountText;
   return (
     <button
       type="button"
       className={`mike-progress-row is-${row.status}`}
       data-nutrient={row.id}
       data-status={row.status}
-      aria-label={`${row.label}: ${row.amountText}${kind ? ` ${kind}` : ""}. ${status}. Open details`}
+      aria-label={`${row.label}: ${displayAmount}${kind ? ` ${kind}` : ""}. ${status}. Open details`}
       onClick={() => onOpen(row.id)}
     >
       <span className="mike-progress-head">
         <span className="mike-progress-name">{row.label}</span>
         <span className="mike-progress-amount">
-          {row.amountText}
+          {displayAmount}
           {kind ? <span className="mike-progress-kind">{` · ${kind}`}</span> : null}
         </span>
       </span>

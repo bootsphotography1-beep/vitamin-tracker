@@ -1,9 +1,12 @@
 import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppState, useFoodLogRecovery } from "../state/AppStateContext";
-import { loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
+import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
+import { rememberBarcodeFood } from "../lib/barcodeLookup";
+import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
+import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import { computeTotals, type MealSlot } from "../lib/nutrition";
 import { formatNumber } from "../lib/format";
 import { formatAmountWithUnit } from "./macroTotalsModel";
@@ -84,6 +87,10 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   const [catalogFoods, setCatalogFoods] = useState(loadedCatalogFoods);
   const [catalogError, setCatalogError] = useState(false);
   const [catalogRetry, setCatalogRetry] = useState(0);
+  const [onlineFoods, setOnlineFoods] = useState<Food[]>([]);
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineSources, setOnlineSources] = useState<Array<"usda" | "openfoodfacts">>([]);
+  const [hideExcluded, setHideExcluded] = useState(false);
   useEffect(() => {
     if (!needsCatalog || catalogFoods) return;
     let active = true;
@@ -93,6 +100,40 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     );
     return () => { active = false; };
   }, [catalogFoods, catalogRetry, needsCatalog]);
+
+  // Live internet search across USDA FoodData Central (Foundation, FNDDS,
+  // SR Legacy & Branded) and Open Food Facts whenever the user types 2+ chars.
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (tab !== "all" || trimmed.length < 2) {
+      setOnlineFoods([]);
+      setOnlineSources([]);
+      setOnlineLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setOnlineLoading(true);
+    const timer = window.setTimeout(() => {
+      searchOnlineFoods(trimmed, { signal: controller.signal }).then(
+        (outcome) => {
+          if (!active) return;
+          setOnlineFoods(outcome.foods);
+          setOnlineSources(outcome.sources);
+          setOnlineLoading(false);
+        },
+        () => {
+          if (!active) return;
+          setOnlineLoading(false);
+        },
+      );
+    }, 320);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, tab]);
   /* The day the chosen food will actually be logged to. A Quick Log preview
    * can sit on another day, so the selected diary date is only the target
    * when no Quick Log is open. The first-meal draft keeps its own flow. */
@@ -163,10 +204,12 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     if (t.totalFat.sum != null) parts.push(`${formatAmountWithUnit(t.totalFat.sum, "g").replace(" ", "\u00A0")}\u00A0Fat`);
     return parts.length > 0 ? parts : null;
   }, [draft, state.diary, targetDate, getFood]);
-  /** Everything the search can reach: the user's own foods, the curated
-   *  picks and the expanded USDA coverage. */
-  const all = useMemo<Food[]>(() => needsCatalog && catalogFoods ? [...custom, ...catalogFoods] : custom,
-    [custom, catalogFoods, needsCatalog]);
+  /** Everything the search can reach: the user's own foods, the local USDA
+   *  catalog, and live online USDA FDC + Open Food Facts matches. */
+  const all = useMemo<Food[]>(() => {
+    const local = needsCatalog && catalogFoods ? [...custom, ...catalogFoods] : custom;
+    return mergeSearchFoods(local, onlineFoods);
+  }, [custom, catalogFoods, needsCatalog, onlineFoods]);
   /** A blank query keeps showing the curated picks, as before. */
   const curated = useMemo<Food[]>(() => [...custom, ...FOODS], [custom]);
 
@@ -181,21 +224,23 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     // Measure after the compact layout is active.
     document.dispatchEvent(new Event(REVEAL_EVENT));
     return () => { root.classList.remove(SEARCH_FOCUSED_CLASS); };
-  }, [focused, catalogFoods]);
+  }, [focused, catalogFoods, onlineFoods]);
 
-  const results = useMemo(
-    () => filterFoods(hasQuery ? all : curated, query, tab),
-    [all, curated, hasQuery, query, tab],
-  );
+  const matchingExclusions = (food: Food): string[] =>
+    matchingExclusionLabels(food, state.preferences.exclusions);
+  const results = useMemo(() => {
+    const base = filterFoods(hasQuery ? all : curated, query, tab);
+    if (!hideExcluded || state.preferences.exclusions.length === 0) return base;
+    return base.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
+  }, [all, curated, hasQuery, query, tab, hideExcluded, state.preferences.exclusions]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   const hidden = results.length - shown.length;
-  const exclusionLabels: Record<string, string> = {
-    dairy: "Dairy", eggs: "Eggs", fish: "Fish", peanuts: "Peanuts",
-    treeNuts: "Tree nuts", gluten: "Gluten", meat: "Meat",
-  };
-  const matchingExclusions = (food: Food): string[] =>
-    (food.tags ?? []).filter((t) => state.preferences.exclusions.includes(t)).map((t) => exclusionLabels[t] ?? t);
   const selectFood = (food: Food) => {
+    // Persist any live online food durably on-device so Portion, Diary,
+    // Nutrients and cold relaunches always resolve its exact nutrition profile.
+    if (!food.custom && !getCatalogFood(food.id)) {
+      rememberBarcodeFood(food);
+    }
     if (draft) {
       draft.onSelect(food);
       return;
@@ -354,9 +399,12 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
           {dayTotalParts ? (
             <p className="search-day-total search-secondary" data-testid="search-day-total">
               <span className="search-day-total-label">Total logged:</span>
-               {dayTotalParts.map((part) => (
-                 <span key={part} className="search-day-total-token">{part}</span>
-               ))}
+              {dayTotalParts.map((part, idx) => (
+                <span key={part} className="search-day-total-token">
+                  {idx > 0 ? <span className="search-token-sep" aria-hidden="true">· </span> : null}
+                  {part}
+                </span>
+              ))}
             </p>
           ) : null}
         </div>
@@ -527,11 +575,40 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
       ) : null}
 
       {state.preferences.exclusions.length > 0 ? (
-        <p className="search-allergen-disclosure search-secondary" role="status">
-          Full catalog · Foods matching your exclusions are marked.
-        </p>
+        <div className="search-allergen-bar search-secondary">
+          <p className="search-allergen-disclosure" role="status">
+            {hideExcluded
+              ? `Hiding foods with ${state.preferences.exclusions.map((t) => EXCLUSION_LABELS[t] ?? t).join(", ")}.`
+              : "Full catalog · Foods matching your exclusions are marked."}
+          </p>
+          <button
+            type="button"
+            className={`chip search-hide-excluded${hideExcluded ? " chip-selected" : ""}`}
+            aria-pressed={hideExcluded}
+            data-testid="search-hide-excluded"
+            onClick={() => setHideExcluded((v) => !v)}
+          >
+            {hideExcluded ? "Show all" : `Hide ${state.preferences.exclusions.map((t) => EXCLUSION_LABELS[t] ?? t).join(", ")}`}
+          </button>
+        </div>
       ) : null}
-      <p className="search-section-label search-secondary">Food results</p>
+      <div className="search-results-head">
+        <p className="search-section-label search-secondary">Food results</p>
+        {onlineLoading ? (
+          <span className="search-live-status" role="status" aria-live="polite">
+            <span className="search-live-dot" aria-hidden="true" />
+            Searching live food databases…
+          </span>
+        ) : hasQuery && tab === "all" && onlineSources.length > 0 ? (
+          <span className="search-live-badge" data-testid="search-online-badge">
+            Live {onlineSources.includes("usda") && onlineSources.includes("openfoodfacts")
+              ? "USDA + Open Food Facts"
+              : onlineSources.includes("openfoodfacts")
+                ? "Open Food Facts"
+                : "USDA"}
+          </span>
+        ) : null}
+      </div>
       <div className="food-search-results">
         {shown.map((f, index) => {
           const energy = f.per100g.energy;
@@ -571,13 +648,18 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
 
       {needsCatalog && !catalogFoods ? (
         <div className="food-search-empty" role="status">
-          <p>{catalogError ? "The offline catalogue couldn’t open." : "Loading offline foods…"}</p>
+          <p>{catalogError ? "The food catalogue couldn’t open." : "Loading foods…"}</p>
           {catalogError ? (
             <button type="button" className="mike-button mike-button-quiet" onClick={() => {
               setCatalogError(false);
               setCatalogRetry((attempt) => attempt + 1);
             }}>Try again</button>
           ) : null}
+        </div>
+      ) : results.length === 0 && onlineLoading ? (
+        <div className="food-search-empty" role="status" aria-live="polite">
+          <p className="strong">Searching online food databases…</p>
+          <p className="card-body">Checking USDA FoodData Central and Open Food Facts.</p>
         </div>
       ) : results.length === 0 ? (
         <section className="food-search-empty">

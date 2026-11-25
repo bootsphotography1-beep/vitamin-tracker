@@ -270,7 +270,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           </h1>
           {rows.length === 0 ? <p className="fm-body">Start with one food. You can add more before you save.</p> : null}
         </div>
-        <MealIcon meal={meal} />
+        <MealIcon meal={meal} size={32} />
       </div>
 
       {rows.length > 0 ? (

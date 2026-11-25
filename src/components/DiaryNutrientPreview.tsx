@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import type { DiaryNutrientPreviewModel, DiaryPreviewReading, DiaryTargetBar } from "./diaryNutrientPreviewModel";
 import "../styles/mike-daily-flow.css";
 
@@ -29,13 +29,54 @@ function prefersReducedMotion(): boolean {
   }
 }
 
+function useAnimatedKcal(energyText: string, hasEntries: boolean): string {
+  const numericTarget = useMemo(() => {
+    if (!hasEntries || energyText.startsWith("—")) return null;
+    const match = /^([\d,]+)\s*kcal$/i.exec(energyText.trim());
+    if (!match) return null;
+    const parsed = Number(match[1].replace(/,/g, ""));
+    return Number.isFinite(parsed) ? parsed : null;
+  }, [energyText, hasEntries]);
+
+  const [shown, setShown] = useState<number | null>(numericTarget);
+  const currentRef = useRef<number | null>(numericTarget);
+
+  useEffect(() => {
+    if (numericTarget === null || currentRef.current === null || prefersReducedMotion()) {
+      currentRef.current = numericTarget;
+      setShown(numericTarget);
+      return;
+    }
+    const startVal = currentRef.current;
+    if (startVal === numericTarget) return;
+    const startTime = performance.now();
+    const duration = 260;
+    let raf = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      // Cubic ease-out matching Duolingo's crisp counter settle.
+      const eased = 1 - Math.pow(1 - t, 3);
+      const val = Math.round(startVal + (numericTarget - startVal) * eased);
+      currentRef.current = val;
+      setShown(val);
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [numericTarget]);
+
+  if (shown === null || numericTarget === null) return energyText;
+  return `${shown.toLocaleString("en-US")} kcal`;
+}
+
 function TargetBarRow({ bar }: { bar: DiaryTargetBar }) {
+  const nbspText = bar.text.replace(/ (kcal|g)\b/g, "\u00A0$1");
   return (
     <div className="mike-target-bar-row" data-macro={bar.id}>
       <div className="mike-target-bar-head">
         <span className="mike-target-bar-name">
           <strong>{bar.label}</strong>
-          <span className="mike-target-bar-amount">{bar.text.startsWith("—") ? ` · ${bar.text}` : ` — ${bar.text}`}</span>
+          <span className="mike-target-bar-amount">{bar.text.startsWith("—") ? ` · ${nbspText}` : ` — ${nbspText}`}</span>
         </span>
         <span className={`mike-target-bar-pct${bar.overTarget ? " is-over" : ""}`}>
           {bar.percent == null ? "—" : `${bar.percent}%`}
@@ -81,6 +122,7 @@ export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, usesDr
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const allReadings = [...model.readings, ...model.extendedReadings];
   const isEmptyEnergy = !hasEntries || model.energyText.startsWith("—");
+  const animatedEnergyText = useAnimatedKcal(model.energyText, hasEntries);
   const energyAriaLabel = isEmptyEnergy ? "No calories logged" : `${model.energyText} logged`;
 
   // The new slide renders at a small offset in the travel direction, then
@@ -125,9 +167,9 @@ export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, usesDr
   const slideStyle: CSSProperties = still
     ? { transition: "none", transform: "none", opacity: 1 }
     : {
-        transition: "transform 200ms var(--mike-ease), opacity 200ms ease",
-        transform: enterDir === "next" ? "translateX(16px)" : enterDir === "prev" ? "translateX(-16px)" : "translateX(0)",
-        opacity: enterDir ? .82 : 1,
+        transition: "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease",
+        transform: enterDir === "next" ? "translateX(22px)" : enterDir === "prev" ? "translateX(-22px)" : "translateX(0)",
+        opacity: enterDir ? 0.3 : 1,
       };
 
   return (
@@ -158,14 +200,17 @@ export function DiaryNutrientPreview({ model, hasEntries, referenceLabel, usesDr
             <span>No calories logged</span>
           ) : (
             <>
-              {model.energyText.replace(/ kcal$/, "")} <span>kcal</span>
+              {animatedEnergyText.replace(/ kcal$/, "")} <span>kcal</span>
             </>
           )}
         </p>
       </div>
       <p className="mike-daily-card-macros mike-daily-card-macros--inline">
         {model.macroLine.split(" · ").map((seg, idx) => (
-          <span key={idx} className="mike-macro-token">{seg.replace(/ g$/, "\u00A0g")}</span>
+          <span key={idx} className="mike-macro-token">
+            {idx > 0 ? <span className="mike-macro-sep" aria-hidden="true">· </span> : null}
+            {seg.replace(/ g$/, "\u00A0g")}
+          </span>
         ))}
       </p>
 

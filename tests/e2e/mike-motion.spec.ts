@@ -255,11 +255,13 @@ test("the dock has one selection pill, and a scrub across Add never opens search
   await clearStorage(page);
   await leaveWalkthrough(page);
 
-  // ONE pill, 66 px wide at the 390 px reference.
+  // ONE full-tab pill that fits dynamically around each destination tab (both icon + label).
   const pill = page.getByTestId("ms-dock-pill");
   await expect(pill).toHaveCount(1);
   const pillBox = (await pill.boundingBox())!;
-  expect(Math.round(pillBox.width)).toBe(66);
+  expect(pillBox.width).toBeGreaterThanOrEqual(48);
+  expect(pillBox.width).toBeLessThanOrEqual(72);
+  expect(pillBox.height).toBeGreaterThanOrEqual(52);
 
   // It rests on the selected destination.
   const diary = await dockPoint(page, "Diary");

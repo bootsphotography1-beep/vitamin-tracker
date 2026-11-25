@@ -14,6 +14,7 @@ import type { DiaryEntry, SavedPortion } from "../lib/storage";
 import { rowGrams, type DraftRowSnapshot, type ServingBasis } from "../lib/firstMeal";
 import type { Food } from "../data/foodTypes";
 import { sourceLineFor } from "../data/catalogAccess";
+import { matchingExclusionLabels } from "../lib/allergens";
 import { formatShort } from "../lib/dates";
 import { newFoodLogDraftId, type FoodLogDraft } from "../lib/foodLogDraft";
 import { ConfirmRemoveDialog, DirtyExitDialog } from "./FoodLogDraft";
@@ -499,14 +500,12 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
       {/* Provenance & metadata strip */}
       <div className="portion-meta-strip">
         {(() => {
-          const matches = (food.tags ?? []).filter((t) => state.preferences.exclusions.includes(t));
-          if (matches.length === 0) return null;
-          const labels = matches.map((t) => ({ dairy: "Dairy", eggs: "Eggs", fish: "Fish", peanuts: "Peanuts", treeNuts: "Tree nuts", gluten: "Gluten", meat: "Meat" }[t] ?? t)).join(", ");
-          return <p className="portion-allergen-pill">Matches your exclusion: {labels}</p>;
+          const labels = matchingExclusionLabels(food, state.preferences.exclusions);
+          if (labels.length === 0) return null;
+          return <p className="portion-allergen-pill">Contains {labels.join(", ")}</p>;
         })()}
         <p className="screen-sub">
-          {listedNutrientCount} listed nutrients · {sourceLineFor(food)}
-          {food.fdcId ? ` · FDC ${food.fdcId}` : ""}
+          {listedNutrientCount} nutrients · {food.brand ? food.brand : food.source === "usda" ? "USDA food database" : sourceLineFor(food)}
         </p>
         {!draft ? (
           <div className="portion-edit-actions">

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatNumber } from "../lib/format";
@@ -16,6 +16,7 @@ import { FoodLogResumeCard } from "./FoodLogDraft";
 import { TrackingStreaks } from "./TrackingStreaks";
 import { DayCompletion } from "./DayCompletion";
 import { FieldIcon } from "./ui/FieldIcon";
+import { MealIcon } from "./ui/MealIcon";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { DiaryLogButton, LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
 
@@ -44,6 +45,7 @@ export function DiaryScreen() {
     <>
       <h1 className="mike-page-title" tabIndex={-1}>Diary</h1>
       <DateNav />
+      <TrackingStreaks />
       <DiaryLogButton />
       <FoodLogResumeCard />
       <ResumeCard />
@@ -88,7 +90,6 @@ export function DiaryScreen() {
       <LastAdditionRecovery />
 
       <DayCompletion entries={entries} energy={totals.totals.energy} />
-      <TrackingStreaks />
       {entries.length === 0 ? <EmptyState /> : null}
     </>
   );
@@ -112,8 +113,16 @@ export function EmptyState() {
 export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: string; entries: DiaryEntry[] }) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
-  const [collapsed, setCollapsed] = useState(false);
   const isEmpty = entries.length === 0;
+  const [collapsed, setCollapsed] = useState(isEmpty);
+  const prevEmpty = useRef(isEmpty);
+  useEffect(() => {
+    // Auto-expand smoothly when the first food is logged into an empty meal;
+    // collapse cleanly when the last food is removed.
+    if (prevEmpty.current && !isEmpty) setCollapsed(false);
+    else if (!prevEmpty.current && isEmpty) setCollapsed(true);
+    prevEmpty.current = isEmpty;
+  }, [isEmpty]);
 
   const subtotalText = useMemo(() => {
     if (entries.length === 0) return null;
@@ -126,61 +135,106 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
     return parts.join(", ");
   }, [entries, getFood]);
 
+  const listId = useId();
+
   return (
     <section
       aria-label={label}
-      className={`mike-meal${isEmpty ? " mike-meal--empty" : ""}`}
+      className={`mike-meal${isEmpty ? " mike-meal--empty" : ""}${collapsed ? " is-collapsed" : ""}`}
       data-meal={meal}
     >
       <div className="mike-meal-head">
-        <button
-          type="button"
-          className="mike-meal-add"
-          aria-label={`Add food to ${label}`}
-          onClick={() => dispatch({ type: "openSearch", meal })}
+        <div
+          className="mike-meal-lead"
+          onClick={() => setCollapsed((v) => !v)}
         >
-          <FieldIcon name="plus" />
-        </button>
-        <div className="mike-meal-name">
-          <h3 className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</h3>
-          {subtotalText ? (
-            <p className="mike-meal-subtotal" data-testid={`meal-subtotal-${meal}`}>
-              {subtotalText}
-            </p>
-          ) : null}
+          <MealIcon meal={meal} size={26} />
+          <div className="mike-meal-name">
+            <h3 className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</h3>
+            {subtotalText ? (
+              <p className="mike-meal-subtotal" data-testid={`meal-subtotal-${meal}`}>
+                {subtotalText}
+              </p>
+            ) : null}
+          </div>
         </div>
-        {!isEmpty ? (
+        <div className="mike-meal-controls">
           <button
             type="button"
-            className="mike-meal-toggle"
+            className="mike-meal-add"
+            aria-label={`Add food to ${label}`}
+            onClick={() => dispatch({ type: "openSearch", meal })}
+          >
+            <FieldIcon name="plus" />
+          </button>
+          <button
+            type="button"
+            className={`mike-meal-toggle${collapsed ? " is-collapsed" : ""}`}
             aria-expanded={!collapsed}
+            aria-controls={listId}
             aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
             onClick={() => setCollapsed((v) => !v)}
           >
-            <span className={`mike-chevron${collapsed ? " is-collapsed" : ""}`} aria-hidden="true">⌃</span>
+            <svg
+              className={`mike-chevron${collapsed ? " is-collapsed" : ""}`}
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 15l6-6 6 6" />
+            </svg>
           </button>
-        ) : null}
+        </div>
       </div>
-      {!isEmpty && !collapsed && (
-        <FoodList
-          entries={entries}
-          onEdit={(entry) =>
-            dispatch({
-              type: "openPortion",
-              target: { foodId: entry.foodId, meal: entry.meal, entryId: entry.id, presetGrams: entry.grams },
-            })
-          }
-        />
-      )}
+      <div
+        id={listId}
+        className="mike-meal-collapse"
+        data-collapsed={collapsed ? "true" : "false"}
+        aria-hidden={collapsed}
+      >
+        <div className="mike-meal-collapse-inner">
+          {!isEmpty ? (
+            <FoodList
+              entries={entries}
+              tabHidden={collapsed}
+              onEdit={(entry) =>
+                dispatch({
+                  type: "openPortion",
+                  target: { foodId: entry.foodId, meal: entry.meal, entryId: entry.id, presetGrams: entry.grams },
+                })
+              }
+            />
+          ) : (
+            <div className="mike-meal-empty-row">
+              <button
+                type="button"
+                className="mike-meal-empty-cta"
+                tabIndex={collapsed ? -1 : undefined}
+                onClick={() => dispatch({ type: "openSearch", meal })}
+              >
+                + Log food to {label}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
     </section>
   );
 }
 
 function FoodList({
   entries,
+  tabHidden,
   onEdit,
 }: {
   entries: DiaryEntry[];
+  tabHidden?: boolean;
   onEdit: (entry: DiaryEntry) => void;
 }) {
   const { state } = useAppState();
@@ -191,7 +245,7 @@ function FoodList({
       {entries.map((e, i) => {
         const food = getFood(e.foodId);
         const kcal = food ? scaleFood(food, e.grams).energy : null;
-        const energyLabel = kcal == null ? "— kcal" : `${formatNumber(kcal, "kcal")} kcal`;
+        const energyLabel = kcal == null ? "—\u00A0kcal" : `${formatNumber(kcal, "kcal")}\u00A0kcal`;
         const energyId = `${rowPrefix}-${e.id}-energy`;
         return (
           <div key={e.id}>
@@ -199,6 +253,7 @@ function FoodList({
             <button
               type="button"
               className="mike-food-row"
+              tabIndex={tabHidden ? -1 : undefined}
               aria-label={`${e.name} ${portionText(e)}`}
               aria-describedby={energyId}
               onClick={() => onEdit(e)}

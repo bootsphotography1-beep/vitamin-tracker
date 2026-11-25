@@ -7,14 +7,16 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
+  type TouchEvent as ReactTouchEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
-import type { NutritionProfile } from "../lib/nutrientReference";
+import { getNutrientReference, type NutritionProfile } from "../lib/nutrientReference";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { activeTableLabel } from "./reference/referenceState";
 import { FieldIcon } from "./ui/FieldIcon";
+import { MealIcon } from "./ui/MealIcon";
 import "../styles/mike-nutrients-tutorial.css";
 
 /** One small durable flag: the guide auto-opens once, then stays available
@@ -37,71 +39,79 @@ export function markNutrientsTutorialSeen(): void {
   }
 }
 
+type StepTheme = "sky" | "gold" | "rose" | "emerald" | "teal" | "mint";
+
 interface TutorialStep {
   icon: ComponentProps<typeof FieldIcon>["name"];
+  theme: StepTheme;
+  roleLabel: string;
   title: string;
-  body: string[];
+  summary: string;
+  tip?: string;
+  /** Scannable real-food source pills instead of dense blocks of gray prose. */
+  foodChips?: string[];
   /** Nutrients whose logged amount today is shown from real totals only. */
   featured?: NutrientId[];
 }
 
-/** Copy checked against MICRONUTRIENT_EDUCATION and NUTRIENTS. No supplement
- *  dosing, no treatment promise, no diagnosis — just what each pair does and
- *  where it is found in real food. */
+/** Copy checked against MICRONUTRIENT_EDUCATION and NUTRIENTS. Honest
+ *  nutrition guide with distinct color themes per nutrient family — zero
+ *  dosing promises, zero diagnosis, real logged values only. */
 const STEPS: TutorialStep[] = [
   {
     icon: "chart",
+    theme: "sky",
+    roleLabel: "Overview",
     title: "How Mike tracks nutrients",
-    body: [
-      "Macros — protein, carbs, fat and fiber — fuel energy and build structure.",
-      "Essential micronutrients — vitamins and minerals — support bones, blood, immunity and nerves.",
-      "A dash (—) means no logged food reported an amount; a 0 means the food source explicitly reported zero. General nutrition info, not medical advice.",
-    ],
+    summary: "Macros (protein, carbs, fat, fiber) fuel energy and structure. Essential vitamins and minerals support bones, blood, immunity and nerves.",
+    tip: "A dash (—) means no logged food reported an amount; a 0 means the source explicitly reported zero. General nutrition info, not medical advice.",
+    foodChips: ["4 core macros", "30 vitamins & minerals", "— = unreported", "0 = reported zero"],
   },
   {
     icon: "sun",
+    theme: "gold",
+    roleLabel: "Bones & immunity",
     title: "Bone & immune pair: Vitamin D & Calcium",
-    body: [
-      "Vitamin D helps your gut absorb calcium. Together they support bones and muscles.",
-      "Real food sources: fatty fish, egg yolks, fortified milk or plant drinks, dairy, and calcium-set tofu.",
-    ],
+    summary: "Vitamin D helps your gut absorb calcium. Together they keep bones strong and muscles firing smoothly.",
+    foodChips: ["Fatty fish", "Egg yolks", "Fortified milk", "Plant drinks", "Calcium-set tofu"],
     featured: ["vitaminD", "calcium"],
   },
   {
     icon: "heart",
+    theme: "rose",
+    roleLabel: "Oxygen & energy",
     title: "Oxygen & energy: Iron & Vitamin B12",
-    body: [
-      "Iron carries oxygen in red blood cells. Vitamin B12 supports red blood cells and nerves.",
-      "Tip: vitamin C from plant foods improves iron absorption.",
-      "Real food sources: meat, seafood, beans, lentils, eggs, dairy and fortified foods.",
-    ],
+    summary: "Iron carries oxygen in red blood cells while Vitamin B12 keeps red blood cells and nerves running.",
+    tip: "Pairing plant iron with vitamin C (like citrus or peppers) boosts absorption.",
+    foodChips: ["Lean meat", "Seafood", "Beans & lentils", "Eggs", "Dairy", "Fortified foods"],
     featured: ["iron", "vitaminB12"],
   },
   {
     icon: "leaf",
+    theme: "emerald",
+    roleLabel: "Repair & defense",
     title: "Cell repair & defense: Vitamin C & Folate (B9)",
-    body: [
-      "Vitamin C builds collagen and supports immunity. Folate helps make DNA and supports cell division.",
-      "Real food sources: citrus, peppers, strawberries, broccoli, leafy greens, beans and lentils.",
-    ],
+    summary: "Vitamin C builds collagen and backs up immune defense. Folate helps build DNA and renew cells.",
+    foodChips: ["Citrus", "Bell peppers", "Strawberries", "Broccoli", "Leafy greens", "Lentils"],
     featured: ["vitaminC", "folateDfe"],
   },
   {
     icon: "spark",
+    theme: "teal",
+    roleLabel: "Nerves & rhythm",
     title: "Nerves, muscles & fluids: Magnesium & Potassium",
-    body: [
-      "Magnesium powers energy enzymes and supports normal muscle and nerve function. Potassium balances fluids and heart rhythm.",
-      "Real food sources: nuts, seeds, potatoes, bananas, beans, yogurt and leafy greens.",
-    ],
+    summary: "Magnesium powers hundreds of energy enzymes for muscles and nerves. Potassium balances fluids and heart rhythm.",
+    foodChips: ["Nuts & seeds", "Potatoes", "Bananas", "Beans", "Yogurt", "Leafy greens"],
     featured: ["magnesium", "potassium"],
   },
   {
     icon: "book",
+    theme: "mint",
+    roleLabel: "Your dashboard",
     title: "Tap any nutrient to drill in",
-    body: [
-      "Every row shows your daily coverage against your active reference table — FDA Daily Value or NASEM DRI.",
-      "Tap a nutrient to see which foods contributed today and read the NIH and NASEM sources behind it.",
-    ],
+    summary: "Every row compares what you logged today against the daily target for someone your age.",
+    tip: "Tap any row to see which foods gave it to you today and where the daily target comes from.",
+    foodChips: ["Food breakdown", "Daily targets", "Trusted sources"],
   },
 ];
 
@@ -125,8 +135,19 @@ function prefersReducedMotion(): boolean {
   }
 }
 
-/** A six-step modal sheet explaining the essential nutrients. It owns its own
- *  step and direction, and reports only close back to the screen. */
+function coveragePercent(id: NutrientId, total: NutrientTotal | undefined, profile: NutritionProfile): number | null {
+  if (!total || total.sum == null) return null;
+  const ref = getNutrientReference(id, profile);
+  const target = profile.referenceMode !== "general" && ref.dri && ref.driComparable && ref.dri.value > 0
+    ? ref.dri.value
+    : ref.fdaDailyValue && ref.dvComparable && ref.fdaDailyValue > 0
+      ? ref.fdaDailyValue
+      : null;
+  if (!target) return null;
+  return Math.round((total.sum / target) * 100);
+}
+
+/** A vibrant, tactile six-card stacked deck explaining essential nutrients. */
 export function EssentialNutrientsTutorial({
   open,
   onClose,
@@ -140,6 +161,7 @@ export function EssentialNutrientsTutorial({
   const dialogRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const close = useCallback(() => {
     markNutrientsTutorialSeen();
@@ -160,9 +182,6 @@ export function EssentialNutrientsTutorial({
     };
   }, [open, returnFocusRef]);
 
-  // The new step renders at a small offset, then settles to zero on the next
-  // frame. No startViewTransition, no snap-back, and the direction follows
-  // the person's Back/Next or swipe intent.
   useEffect(() => {
     if (!open || enterDir === null) return;
     const frame = requestAnimationFrame(() => setEnterDir(null));
@@ -174,10 +193,37 @@ export function EssentialNutrientsTutorial({
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [open, step]);
 
+  const goNext = useCallback(() => {
+    if (step === STEPS.length - 1) {
+      close();
+      return;
+    }
+    setDir("next");
+    setEnterDir("next");
+    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+  }, [step, close]);
+
+  const goBack = useCallback(() => {
+    if (step === 0) return;
+    setDir("prev");
+    setEnterDir("prev");
+    setStep((s) => Math.max(0, s - 1));
+  }, [step]);
+
   const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
       close();
+      return;
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      if (step < STEPS.length - 1) goNext();
+      return;
+    }
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      goBack();
       return;
     }
     if (event.key !== "Tab") return;
@@ -197,21 +243,22 @@ export function EssentialNutrientsTutorial({
     }
   };
 
-  const goNext = () => {
-    if (step === STEPS.length - 1) {
-      close();
-      return;
-    }
-    setDir("next");
-    setEnterDir("next");
-    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+  const onTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
+    if (event.touches.length !== 1) return;
+    const t = event.touches[0];
+    touchStart.current = { x: t.clientX, y: t.clientY };
   };
 
-  const goBack = () => {
-    if (step === 0) return;
-    setDir("prev");
-    setEnterDir("prev");
-    setStep((s) => Math.max(0, s - 1));
+  const onTouchEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || event.changedTouches.length === 0) return;
+    const t = event.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+    if (dx < 0 && step < STEPS.length - 1) goNext();
+    else if (dx > 0 && step > 0) goBack();
   };
 
   if (!open) return null;
@@ -222,78 +269,132 @@ export function EssentialNutrientsTutorial({
   const bodyStyle: CSSProperties = still
     ? { transition: "none", transform: "none", opacity: 1 }
     : {
-        transition: "transform 200ms var(--mike-ease), opacity 200ms ease",
-        transform: enterDir === "next" ? "translateX(14px)" : enterDir === "prev" ? "translateX(-14px)" : "translateX(0)",
-        opacity: enterDir ? .82 : 1,
+        transition: "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease",
+        transform: enterDir === "next"
+          ? "translateX(28px) scale(0.97)"
+          : enterDir === "prev"
+            ? "translateX(-28px) scale(0.97)"
+            : "translateX(0) scale(1)",
+        opacity: enterDir ? 0.25 : 1,
       };
 
   return createPortal(
-    <div className="mike-nt-layer" data-testid="nutrients-tutorial-layer">
+    <div className="mike-nt-layer" data-testid="nutrients-tutorial-layer" data-theme={current.theme}>
       <div
         className="mike-nt-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="mike-nt-title"
         data-testid="nutrients-tutorial"
+        data-theme={current.theme}
         tabIndex={-1}
         ref={dialogRef}
         onKeyDown={onDialogKeyDown}
       >
         <header className="mike-nt-top">
-          <p className="mike-nt-count" aria-live="polite">{step + 1} of {STEPS.length}</p>
           <button type="button" className="mike-nt-skip" onClick={close}>
             {isLast ? "Close" : "Skip"}
           </button>
+          <div className="mike-nt-progress" role="presentation">
+            <span
+              className="mike-nt-progress-fill"
+              style={{ transform: `scaleX(${(step + 1) / STEPS.length})` }}
+            />
+          </div>
+          <p className="mike-nt-count" aria-live="polite">{step + 1} of {STEPS.length}</p>
         </header>
 
-        <div className="mike-nt-progress" role="presentation">
-          <span
-            className="mike-nt-progress-fill"
-            style={{ transform: `scaleX(${(step + 1) / STEPS.length})` }}
-          />
-        </div>
-
-        <div className="mike-nt-scroll" ref={scrollRef}>
-          <div className="mike-nt-body" key={step} data-dir={dir} data-step={step + 1} style={bodyStyle}>
-            <div className="mike-nt-emblem" aria-hidden="true">
-              <FieldIcon name={current.icon} size={24} />
-            </div>
-            <h2 id="mike-nt-title" className="mike-nt-step-title">{current.title}</h2>
-            {current.body.map((text) => (
-              <p key={text} className="mike-nt-copy">{text}</p>
-            ))}
-
-            {current.featured ? (
-              <div className="mike-nt-today" aria-label="Your logged amounts today">
-                <p className="mike-nt-today-title">In your diary today</p>
-                <dl className="mike-nt-today-list">
-                  {current.featured.map((id) => {
-                    const total = totals[id];
-                    const amount = formatAmountWithUnit(
-                      total?.sum ?? null,
-                      total?.unit ?? NUTRIENT_MAP[id].unit,
-                    );
-                    const label = total?.label ?? NUTRIENT_MAP[id].label;
-                    return (
-                      <div className="mike-nt-today-row" key={id}>
-                        <dt>{label}</dt>
-                        <dd>{amount}</dd>
-                      </div>
-                    );
-                  })}
-                </dl>
-                <p className="mike-nt-today-note">
-                  0 = reported zero in logged foods · — = not reported (never guessed). General nutrition info, not medical advice.
-                </p>
+        <div
+          className="mike-nt-scroll"
+          ref={scrollRef}
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
+        >
+          {/* Physical stacked-card deck (Duolingo-inspired layered depth) */}
+          <div className="mike-nt-deck" data-remaining={STEPS.length - 1 - step}>
+            <div className="mike-nt-body mike-nt-card" key={step} data-dir={dir} data-step={step + 1} data-theme={current.theme} style={bodyStyle}>
+              <div className="mike-nt-hero-band">
+                <div className="mike-nt-emblem" aria-hidden="true">
+                  {current.icon === "sun" ? (
+                    <MealIcon meal="lunch" size={34} />
+                  ) : current.icon === "spark" ? (
+                    <MealIcon meal="snacks" size={34} />
+                  ) : (
+                    <FieldIcon name={current.icon} size={30} />
+                  )}
+                </div>
+                <span className="mike-nt-role-pill">{current.roleLabel}</span>
               </div>
-            ) : null}
 
-            {isLast ? (
-              <>
-                <p className="mike-nt-copy mike-nt-reference">Your active reference: {activeTableLabel(profile)}.</p>
-                <p className="mike-nt-today-note">General nutrition reference, not medical advice.</p>
-              </>
-            ) : null}
+              <h2 id="mike-nt-title" className="mike-nt-step-title">{current.title}</h2>
+              <p className="mike-nt-copy">{current.summary}</p>
+
+              {current.tip ? (
+                <p className="mike-nt-tip">{current.tip}</p>
+              ) : null}
+
+              {current.foodChips && current.foodChips.length > 0 ? (
+                <div className="mike-nt-chips-block">
+                  <p className="mike-nt-chips-label">
+                    {current.featured ? "Rich whole-food sources" : "What you’ll see"}
+                  </p>
+                  <div className="mike-nt-chips">
+                    {current.foodChips.map((chip) => (
+                      <span key={chip} className="mike-nt-chip">{chip}</span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {current.featured ? (
+                <div className="mike-nt-today" aria-label="Your logged amounts today">
+                  <p className="mike-nt-today-title">In your diary today</p>
+                  <dl className="mike-nt-today-list">
+                    {current.featured.map((id) => {
+                      const total = totals[id];
+                      const amount = formatAmountWithUnit(
+                        total?.sum ?? null,
+                        total?.unit ?? NUTRIENT_MAP[id].unit,
+                      );
+                      const label = total?.label ?? NUTRIENT_MAP[id].label;
+                      const pct = coveragePercent(id, total, profile);
+                      const fill = pct == null ? 0 : Math.min(1, Math.max(pct > 0 ? 0.06 : 0, pct / 100));
+                      return (
+                        <div className="mike-nt-today-item" key={id}>
+                          <div className="mike-nt-today-row">
+                            <dt>{label}</dt>
+                            <dd>
+                              {amount}
+                              {pct != null ? <span className="mike-nt-today-pct"> · {pct}%</span> : null}
+                            </dd>
+                          </div>
+                          <span className="mike-nt-today-track" role="presentation">
+                            <span className="mike-nt-today-fill" style={{ transform: `scaleX(${fill})` }} />
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                  <p className="mike-nt-today-note">
+                    0 = reported zero in logged foods · — = not reported (never guessed). General nutrition info, not medical advice.
+                  </p>
+                </div>
+              ) : null}
+
+              {isLast ? (
+                <div className="mike-nt-ref-box">
+                  <p className="mike-nt-copy mike-nt-reference">Your active reference: {activeTableLabel(profile)}.</p>
+                  <p className="mike-nt-today-note">General nutrition reference, not medical advice.</p>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Step dot indicators */}
+          <div className="mike-nt-dots" aria-hidden="true">
+            {STEPS.map((s, idx) => (
+              <span key={s.title} className={`mike-nt-dot${idx === step ? " is-active" : idx < step ? " is-done" : ""}`} />
+            ))}
           </div>
         </div>
 

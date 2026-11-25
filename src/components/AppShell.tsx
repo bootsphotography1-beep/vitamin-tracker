@@ -121,7 +121,9 @@ export function AppHeader({
         if (onNavigate) onNavigate("preferences");
         else dispatch({ type: "navigate", view: "preferences" });
       }}>
-        <FieldIcon name="user" />
+        <span className="mike-profile-bubble" aria-hidden="true">
+          <FieldIcon name="user" size={18} />
+        </span>
       </button>
     </header>
   );
@@ -166,8 +168,8 @@ export function BottomNav({ onNavigate, onSearch }: {
   const suppressClick = useRef(0);
   const selected = useRef<NavItemId>(activeNavId(state.view));
 
-  // The cells are measured once the dock has been laid out, and again when
-  // the window changes size.
+  // The cells and their label/icon content widths are measured once the dock
+  // lays out, and again on resize, font load, or Dynamic Type changes.
   useLayoutEffect(() => {
     const measure = () => {
       const nav = navRef.current;
@@ -179,13 +181,32 @@ export function BottomNav({ onNavigate, onSearch }: {
         if (!el) return;
         const rect = el.getBoundingClientRect();
         if (rect.width <= 0) return;
-        next.push({ id: item.id, left: rect.left - navRect.left, width: rect.width });
+        const labelWidth = el.querySelector<HTMLElement>(".nav-label")?.getBoundingClientRect().width ?? 0;
+        const iconWidth = el.querySelector<HTMLElement>(".nav-icon")?.getBoundingClientRect().width ?? 0;
+        const contentWidth = Math.max(labelWidth, iconWidth);
+        next.push({
+          id: item.id,
+          left: rect.left - navRect.left,
+          width: rect.width,
+          ...(contentWidth > 0 ? { contentWidth } : {}),
+        });
       });
       setCells(next);
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    const nav = navRef.current;
+    const ro = typeof ResizeObserver !== "undefined" && nav ? new ResizeObserver(measure) : null;
+    if (ro && nav) ro.observe(nav);
+    let cancelled = false;
+    document.fonts?.ready?.then(() => {
+      if (!cancelled) measure();
+    });
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", measure);
+      ro?.disconnect();
+    };
   }, []);
 
   const activeId = activeNavId(state.view);
@@ -198,8 +219,11 @@ export function BottomNav({ onNavigate, onSearch }: {
     }
   }, [activeId]);
 
+  const widthForCell = (cell: DockCell<NavItemId> | null): number =>
+    cell ? pillWidthFor(cell.width, cell.contentWidth) : 0;
+
   const activeCell = cells.find((cell) => cell.id === activeId) ?? null;
-  const pillWidth = activeCell ? pillWidthFor(activeCell.width) : 0;
+  const pillWidth = widthForCell(activeCell);
   const restX = activeCell ? restingPillX(activeCell, pillWidth) : 0;
   const firstCell = cells[0] ?? null;
   const lastCell = cells[cells.length - 1] ?? null;
@@ -283,7 +307,8 @@ export function BottomNav({ onNavigate, onSearch }: {
     pill?.classList.remove("ms-dock-pill--dragging");
     if (target && selected.current !== activeId) {
       settlingTo.current = selected.current;
-      pill?.style.setProperty("transform", `translateX(${restingPillX(target, pillWidth)}px)`);
+      const targetWidth = widthForCell(target);
+      pill?.style.setProperty("transform", `translateX(${restingPillX(target, targetWidth)}px)`);
     } else {
       settlingTo.current = null;
       pill?.style.removeProperty("transform");
@@ -433,7 +458,7 @@ function NavAdd({
     <button
       ref={register}
       type="button"
-      className="nav-item"
+      className="nav-item nav-item-add"
       aria-label={item.label}
       onClick={(event) => onActivate(event, item)}
     >

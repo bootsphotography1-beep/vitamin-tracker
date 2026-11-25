@@ -4,6 +4,7 @@ import { useReducedMotion } from "./motion/useReducedMotion";
 import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { FieldIcon } from "./ui/FieldIcon";
+import { matchingExclusionLabels } from "../lib/allergens";
 import { matchesPreferences } from "../lib/recommendations";
 import {
   estimateFoodGrams,
@@ -22,6 +23,9 @@ import {
   type NativeFoodVisionAnalyzedResult,
 } from "../lib/nativeFoodVision";
 import { filterFoods } from "../lib/search";
+import { getCatalogFood } from "../data/catalogAccess";
+import { rememberBarcodeFood } from "../lib/barcodeLookup";
+import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 
 export interface FoodPhotoEstimatorProps {
   open: boolean;
@@ -85,6 +89,28 @@ export function FoodPhotoEstimator({
   const [visionMatches, setVisionMatches] = useState<VisionMatchCandidate[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [refineOpen, setRefineOpen] = useState(false);
+  const [onlineFoods, setOnlineFoods] = useState<Food[]>([]);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!open || !pickerOpen || trimmed.length < 2) {
+      setOnlineFoods([]);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    const timer = window.setTimeout(() => {
+      searchOnlineFoods(trimmed, { signal: controller.signal }).then(
+        (outcome) => { if (active) setOnlineFoods(outcome.foods); },
+        () => {},
+      );
+    }, 320);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, pickerOpen, query]);
 
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -158,9 +184,11 @@ export function FoodPhotoEstimator({
     [foods, diet, exclusions],
   );
 
+  const mergedFoods = useMemo(() => mergeSearchFoods(foods, onlineFoods), [foods, onlineFoods]);
+
   const results = useMemo(
-    () => filterFoods([...foods], query, "all").slice(0, RESULT_LIMIT),
-    [foods, query],
+    () => filterFoods(mergedFoods, query, "all").slice(0, RESULT_LIMIT),
+    [mergedFoods, query],
   );
 
   const activeVisionMatch = useMemo(
@@ -195,7 +223,18 @@ export function FoodPhotoEstimator({
 
   if (!open) return null;
 
+  useLayoutEffect(() => {
+    if (!open || !pickerOpen) return;
+    if (scrollArea.current) scrollArea.current.scrollTop = 0;
+    requestAnimationFrame(() => {
+      if (scrollArea.current) scrollArea.current.scrollTop = 0;
+    });
+  }, [open, pickerOpen]);
+
   const chooseFood = (food: Food) => {
+    if (!food.custom && !getCatalogFood(food.id)) {
+      rememberBarcodeFood(food);
+    }
     setSelectedFood(food);
     setManualGrams(null);
     setPickerOpen(false);
@@ -375,8 +414,8 @@ export function FoodPhotoEstimator({
           style={{ display: "none" }}
         />
 
-        {/* STAGE 1: Clean Cal AI camera-first capture stage (when no photo or food yet) */}
-        {!photoUrl && !showResultView ? (
+        {/* STAGE 1: Clean Cal AI camera-first capture stage (collapses while manual picker is open so results have generous room at AXL) */}
+        {!photoUrl && !showResultView && !pickerOpen ? (
           <section className="calai-stage" aria-label="Meal camera">
             <div className="calai-viewfinder" aria-hidden="true">
               <span className="calai-corner calai-corner-tl" />
@@ -634,15 +673,26 @@ export function FoodPhotoEstimator({
         {/* MANUAL PICKER (only shown when user asks to change food, picks without photo, or photo wasn't recognized) */}
         {pickerOpen ? (
           <section className="estimator-matcher" aria-label="Select food">
-            <label className="estimator-search-label" htmlFor="estimator-food-search">
-              Identify food
-            </label>
+            <div className="estimator-matcher-head">
+              <label className="estimator-search-label" htmlFor="estimator-food-search">
+                Identify food
+              </label>
+              {!photoUrl && !showResultView ? (
+                <button
+                  type="button"
+                  className="text-link estimator-camera-back"
+                  onClick={() => setPickerOpen(false)}
+                >
+                  Use camera
+                </button>
+              ) : null}
+            </div>
             <input
               id="estimator-food-search"
               className="field-input estimator-search"
               type="search"
               value={query}
-              placeholder="Search foods (e.g. banana, chicken, oats)"
+              placeholder="Search foods"
               data-testid="estimator-food-search"
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -662,10 +712,9 @@ export function FoodPhotoEstimator({
                   >
                     <span className="estimator-result-name">{food.name}</span>
                     {(() => {
-                      const matches = (food.tags ?? []).filter((t) => exclusions.includes(t));
-                      if (matches.length === 0) return null;
-                      const labels = matches.map((t) => ({ dairy: "Dairy", eggs: "Eggs", fish: "Fish", peanuts: "Peanuts", treeNuts: "Tree nuts", gluten: "Gluten", meat: "Meat" }[t] ?? t)).join(", ");
-                      return <span className="estimator-allergen-tag">Contains {labels}</span>;
+                      const labels = matchingExclusionLabels(food, exclusions);
+                      if (labels.length === 0) return null;
+                      return <span className="food-allergen-pill">Contains {labels.join(", ")}</span>;
                     })()}
                   </button>
                 ))}

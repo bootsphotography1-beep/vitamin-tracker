@@ -11,9 +11,13 @@
  *  keeps the last real tab selected and never opens search. Only a
  *  deliberate tap opens search. */
 
-/** The pill's width at the 390 px reference. */
+/** Minimum bubble width so short tabs ("You", "Diary") keep a balanced concentric pill. */
+export const DOCK_PILL_MIN_WIDTH_PX = 50;
+/** Horizontal padding added around a tab's measured content (12 px each side). */
+export const DOCK_PILL_PAD_X_PX = 24;
+/** Fallback width when cell content width has not been measured yet. */
 export const DOCK_PILL_WIDTH_PX = 66;
-/** The widest the pill may ever be (the design allows 66–67 px). */
+/** The widest the fallback pill may be when content width is unmeasured. */
 export const DOCK_PILL_MAX_WIDTH_PX = 67;
 /** How long the pill takes to settle into the selected cell. */
 export const DOCK_SETTLE_MS = 240;
@@ -29,13 +33,20 @@ export interface DockCell<T extends string = string> {
   left: number;
   /** The cell's width. */
   width: number;
+  /** Measured width of the tab's widest visible child (icon or label). */
+  contentWidth?: number;
 }
 
-/** The pill's width for a cell: 66 px at the reference, never wider than
- *  the cell itself. */
-export function pillWidthFor(cellWidth: number): number {
+/** Dynamically size the selection pill around a specific tab's content while
+ *  staying bounded inside its cell (or falling back cleanly when unmeasured). */
+export function pillWidthFor(cellWidth: number, contentWidth?: number): number {
   if (!Number.isFinite(cellWidth) || cellWidth <= 0) return 0;
-  return Math.max(24, Math.min(DOCK_PILL_WIDTH_PX, cellWidth - DOCK_PILL_INSET_PX));
+  const maxWidth = Math.max(24, cellWidth - DOCK_PILL_INSET_PX);
+  if (typeof contentWidth === "number" && Number.isFinite(contentWidth) && contentWidth > 0) {
+    const fitted = Math.ceil(contentWidth + DOCK_PILL_PAD_X_PX);
+    return Math.min(maxWidth, Math.max(Math.min(DOCK_PILL_MIN_WIDTH_PX, maxWidth), fitted));
+  }
+  return Math.min(DOCK_PILL_WIDTH_PX, maxWidth);
 }
 
 /** Where the pill rests inside a cell: centred on it. */

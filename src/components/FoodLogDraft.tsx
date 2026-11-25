@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { labelMeal, useAppState, useFoodLogRecovery } from "../state/AppStateContext";
 import { draftGrams } from "../lib/foodLogDraft";
 import { gramsLabel } from "./firstmeal/firstMealFormat";
-import { formatShort } from "../lib/dates";
+import { formatShort, todayKey } from "../lib/dates";
 
 /* Round 7 · ordinary food-log recovery surfaces.
  *
@@ -170,7 +170,10 @@ export function FoodLogResumeCard() {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const drafts = state.foodLogDrafts;
+  const today = todayKey();
+  const drafts = state.selectedDate === today
+    ? state.foodLogDrafts
+    : state.foodLogDrafts.filter((draft) => draft.date === state.selectedDate);
 
   useEffect(() => {
     const el = dialog.current;

@@ -287,18 +287,28 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       return;
     }
     if (suspended || reduced || from.route === route) return;
-    const backwards = from.tabIndex !== tabIndex && from.tabIndex >= 0 && tabIndex >= 0
+    const isTabSwitch = from.tabIndex !== tabIndex && from.tabIndex >= 0 && tabIndex >= 0;
+    const isOverlayPush = route === "search" || route === "custom" || route === "quick-log" || route === "repeat-meal";
+    const backwards = isTabSwitch
       ? tabIndex < from.tabIndex
       : route === state.view || (route === "search" && from.route === "portion");
     /* Keep the portion footer and its fixed fallback in the viewport’s
      * coordinate space, including while the footer portal mounts. */
     const keyframes: Keyframe[] = route === "portion"
-      ? [{ opacity: 0.82 }, { opacity: 1 }]
-      : [
-          { opacity: 0.82, transform: `translateX(${backwards ? -12 : 12}px)` },
-          { opacity: 1, transform: "translateX(0)" },
-        ];
-    const animation = page.current?.animate?.(keyframes, { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" });
+      ? [{ opacity: 0.72 }, { opacity: 1 }]
+      : isOverlayPush
+        ? [
+            { opacity: 0.25, transform: "translateY(16px) scale(0.99)" },
+            { opacity: 1, transform: "translateY(0) scale(1)" },
+          ]
+        : [
+            { opacity: 0.25, transform: `translateX(${backwards ? -26 : 26}px) scale(0.992)` },
+            { opacity: 1, transform: "translateX(0) scale(1)" },
+          ];
+    const animation = page.current?.animate?.(keyframes, {
+      duration: isOverlayPush ? 270 : 300,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+    });
     return () => animation?.cancel();
   }, [reduced, route, state.view, suspended, tabIndex]);
 

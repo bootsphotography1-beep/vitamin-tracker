@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
 async function gesture(page: Page, from: Locator, dx: number, dy: number) {
+  await from.scrollIntoViewIfNeeded();
   const bounds = await from.boundingBox();
   if (!bounds) throw new Error("The gesture target is not visible");
   const x = bounds.x + bounds.width / 2;
@@ -104,7 +105,7 @@ test("a tab keeps its scroll position and enters once, using a readable directio
   expect(await viewport.evaluate((el) => el.scrollTop)).toBe(saved);
   const frames = await page.evaluate(() => (window as Window & { mikePageFrames?: Keyframe[] }).mikePageFrames);
   expect(frames).toEqual([
-    { opacity: 0.82, transform: "translateX(12px)" },
-    { opacity: 0.82, transform: "translateX(-12px)" },
+    { opacity: 0.25, transform: "translateX(26px) scale(0.992)" },
+    { opacity: 0.25, transform: "translateX(-26px) scale(0.992)" },
   ]);
 });

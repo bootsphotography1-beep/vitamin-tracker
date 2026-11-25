@@ -68,7 +68,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained deficiency can cause night blindness and, in severe cases, damage the eyes.",
     foodSources: "Liver, eggs, dairy, carrots, sweet potatoes, and dark leafy greens.",
     sources: [
-      { label: "NIH ODS · Vitamin A (health professional)", url: `${ODS}/VitaminA-HealthProfessional/` },
+      { label: "NIH ODS · Vitamin A (NIH Fact Sheet)", url: `${ODS}/VitaminA-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins A and K and trace elements (2001)", url: NASEM_ELEMENTS },
       { label: "USDA FoodData Central", url: USDA_FDC },
     ],
@@ -79,7 +79,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Severe deficiency can cause scurvy, with fatigue, bleeding gums, and slow wound healing.",
     foodSources: "Citrus fruit, peppers, strawberries, broccoli, and potatoes.",
     sources: [
-      { label: "NIH ODS · Vitamin C (health professional)", url: `${ODS}/VitaminC-HealthProfessional/` },
+      { label: "NIH ODS · Vitamin C (NIH Fact Sheet)", url: `${ODS}/VitaminC-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins C, E and selenium (2000)", url: NASEM_ANTIOXIDANTS },
       { label: "USDA FoodData Central", url: USDA_FDC },
     ],
@@ -90,7 +90,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained deficiency can weaken bones. It can cause rickets in children and osteomalacia, or soft bones, in adults.",
     foodSources: "Fatty fish, egg yolks, and milk or plant drinks fortified with vitamin D.",
     sources: [
-      { label: "NIH ODS · Vitamin D (health professional)", url: `${ODS}/VitaminD-HealthProfessional/` },
+      { label: "NIH ODS · Vitamin D (NIH Fact Sheet)", url: `${ODS}/VitaminD-HealthProfessional/` },
       { label: "NASEM DRI · Calcium and vitamin D (2011)", url: NASEM_CALCIUM_D },
       { label: "MedlinePlus · Vitamin D", url: "https://medlineplus.gov/ency/article/000418.htm" },
     ],
@@ -101,7 +101,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Severe deficiency can cause nerve and muscle problems. It is rare in healthy people and more likely with conditions that impair fat absorption.",
     foodSources: "Sunflower seeds, almonds, hazelnuts, and vegetable oils.",
     sources: [
-      { label: "NIH ODS · Vitamin E (health professional)", url: `${ODS}/VitaminE-HealthProfessional/` },
+      { label: "NIH ODS · Vitamin E (NIH Fact Sheet)", url: `${ODS}/VitaminE-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins C, E and selenium (2000)", url: NASEM_ANTIOXIDANTS },
       { label: "USDA FoodData Central", url: USDA_FDC },
     ],
@@ -112,7 +112,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Severe deficiency can cause easy bruising and bleeding. In adults it is uncommon and can occur when fat absorption is impaired.",
     foodSources: "Leafy greens, broccoli, and some vegetable oils.",
     sources: [
-      { label: "NIH ODS · Vitamin K (health professional)", url: `${ODS}/VitaminK-HealthProfessional/` },
+      { label: "NIH ODS · Vitamin K (NIH Fact Sheet)", url: `${ODS}/VitaminK-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins A and K and trace elements (2001)", url: NASEM_ELEMENTS },
       { label: "MedlinePlus · Vitamin K", url: "https://medlineplus.gov/ency/article/002238.htm" },
     ],
@@ -123,7 +123,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained deficiency can damage nerves and impair heart function. Severe deficiency can cause beriberi or serious neurological problems.",
     foodSources: "Pork, beans, whole grains, and enriched or fortified grain products.",
     sources: [
-      { label: "NIH ODS · Thiamin (health professional)", url: `${ODS}/Thiamin-HealthProfessional/` },
+      { label: "NIH ODS · Thiamin (NIH Fact Sheet)", url: `${ODS}/Thiamin-HealthProfessional/` },
       { label: "NASEM DRI · B vitamins and choline (1998)", url: NASEM_BVITAMINS },
       { label: "USDA FoodData Central", url: USDA_FDC },
     ],
@@ -134,7 +134,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Deficiency can cause a sore throat, cracks at the corners of the mouth, and an inflamed tongue. It often occurs alongside other nutrient deficiencies.",
     foodSources: "Milk, yogurt, eggs, lean meat, mushrooms, and enriched grains.",
     sources: [
-      { label: "NIH ODS · Riboflavin (health professional)", url: `${ODS}/Riboflavin-HealthProfessional/` },
+      { label: "NIH ODS · Riboflavin (NIH Fact Sheet)", url: `${ODS}/Riboflavin-HealthProfessional/` },
       { label: "NASEM DRI · B vitamins and choline (1998)", url: NASEM_BVITAMINS },
       { label: "MedlinePlus · Riboflavin", url: "https://medlineplus.gov/ency/article/002608.htm" },
     ],
@@ -145,7 +145,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Severe deficiency causes pellagra, which can affect the skin, digestion, and nervous system.",
     foodSources: "Meat, poultry, fish, peanuts, and enriched or fortified grains.",
     sources: [
-      { label: "NIH ODS · Niacin (health professional)", url: `${ODS}/Niacin-HealthProfessional/` },
+      { label: "NIH ODS · Niacin (NIH Fact Sheet)", url: `${ODS}/Niacin-HealthProfessional/` },
       { label: "NASEM DRI · B vitamins and choline (1998)", url: NASEM_BVITAMINS },
       { label: "MedlinePlus · Niacin", url: "https://medlineplus.gov/ency/article/002409.htm" },
     ],
@@ -156,7 +156,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained deficiency can cause anemia, irritated skin, and a sore tongue. Severe deficiency can affect the nervous system.",
     foodSources: "Chickpeas, fish, poultry, potatoes, and bananas.",
     sources: [
-      { label: "NIH ODS · Vitamin B6 (health professional)", url: `${ODS}/VitaminB6-HealthProfessional/` },
+      { label: "NIH ODS · Vitamin B6 (NIH Fact Sheet)", url: `${ODS}/VitaminB6-HealthProfessional/` },
       { label: "NASEM DRI · B vitamins and choline (1998)", url: NASEM_BVITAMINS },
       { label: "MedlinePlus · Vitamin B6", url: "https://medlineplus.gov/ency/article/002402.htm" },
     ],
@@ -167,7 +167,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained low intake can contribute to megaloblastic anemia. Inadequate folate around conception raises the risk of neural tube defects.",
     foodSources: "Leafy greens, beans, lentils, asparagus, and grains fortified with folic acid.",
     sources: [
-      { label: "NIH ODS · Folate (health professional)", url: `${ODS}/Folate-HealthProfessional/` },
+      { label: "NIH ODS · Folate (NIH Fact Sheet)", url: `${ODS}/Folate-HealthProfessional/` },
       { label: "NASEM DRI · B vitamins and choline (1998)", url: NASEM_BVITAMINS },
       { label: "MedlinePlus · Folic acid", url: "https://medlineplus.gov/ency/article/000608.htm" },
     ],
@@ -178,7 +178,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Deficiency can cause anemia, fatigue, tingling, and nerve damage. Trouble absorbing vitamin B12 can contribute even when food intake is adequate.",
     foodSources: "Fish, meat, dairy, eggs, and foods fortified with vitamin B12.",
     sources: [
-      { label: "NIH ODS · Vitamin B12 (health professional)", url: `${ODS}/VitaminB12-HealthProfessional/` },
+      { label: "NIH ODS · Vitamin B12 (NIH Fact Sheet)", url: `${ODS}/VitaminB12-HealthProfessional/` },
       { label: "NASEM DRI · B vitamins and choline (1998)", url: NASEM_BVITAMINS },
       { label: "MedlinePlus · Vitamin B12", url: "https://medlineplus.gov/ency/article/000408.htm" },
     ],
@@ -189,7 +189,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Deficiency is rare because many foods contain it. Severe deficiency can cause fatigue, numbness, and burning sensations in the hands or feet.",
     foodSources: "Chicken, eggs, mushrooms, avocados, potatoes, and whole grains.",
     sources: [
-      { label: "NIH ODS · Pantothenic acid (health professional)", url: `${ODS}/PantothenicAcid-HealthProfessional/` },
+      { label: "NIH ODS · Pantothenic acid (NIH Fact Sheet)", url: `${ODS}/PantothenicAcid-HealthProfessional/` },
       { label: "NASEM DRI · B vitamins and choline (1998)", url: NASEM_BVITAMINS },
       { label: "Health Canada · DRI reference tables (vitamins)", url: HC_VITAMINS },
     ],
@@ -200,7 +200,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Deficiency is rare. Severe deficiency can cause hair thinning, a rash, and neurological symptoms.",
     foodSources: "Cooked eggs, fish, meat, nuts, seeds, and sweet potatoes.",
     sources: [
-      { label: "NIH ODS · Biotin (health professional)", url: `${ODS}/Biotin-HealthProfessional/` },
+      { label: "NIH ODS · Biotin (NIH Fact Sheet)", url: `${ODS}/Biotin-HealthProfessional/` },
       { label: "NASEM DRI · B vitamins and choline (1998)", url: NASEM_BVITAMINS },
       { label: "Health Canada · DRI reference tables (vitamins)", url: HC_VITAMINS },
     ],
@@ -212,7 +212,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Over time, low calcium intake can contribute to bone loss and a higher fracture risk. Blood calcium is regulated separately from daily intake.",
     foodSources: "Dairy, fortified plant drinks, calcium-set tofu, and canned fish eaten with the bones.",
     sources: [
-      { label: "NIH ODS · Calcium (health professional)", url: `${ODS}/Calcium-HealthProfessional/` },
+      { label: "NIH ODS · Calcium (NIH Fact Sheet)", url: `${ODS}/Calcium-HealthProfessional/` },
       { label: "NASEM DRI · Calcium and vitamin D (2011)", url: NASEM_CALCIUM_D },
       { label: "MedlinePlus · Calcium", url: "https://medlineplus.gov/ency/article/002441.htm" },
     ],
@@ -223,7 +223,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Low intake from food alone is uncommon in healthy adults. Severe depletion can cause muscle weakness and bone pain.",
     foodSources: "Dairy, meat, fish, eggs, legumes, nuts, and whole grains.",
     sources: [
-      { label: "NIH ODS · Phosphorus (health professional)", url: `${ODS}/Phosphorus-HealthProfessional/` },
+      { label: "NIH ODS · Phosphorus (NIH Fact Sheet)", url: `${ODS}/Phosphorus-HealthProfessional/` },
       { label: "NASEM DRI · Calcium, phosphorus, magnesium, vitamin D and fluoride (1997)", url: NASEM_CA_P_MG_VD_F },
       { label: "Health Canada · DRI reference tables (elements)", url: HC_ELEMENTS },
     ],
@@ -234,7 +234,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained inadequate intake can contribute to deficiency. More severe deficiency can cause numbness, cramps, and changes in heart rhythm.",
     foodSources: "Nuts, seeds, beans, whole grains, and leafy greens.",
     sources: [
-      { label: "NIH ODS · Magnesium (health professional)", url: `${ODS}/Magnesium-HealthProfessional/` },
+      { label: "NIH ODS · Magnesium (NIH Fact Sheet)", url: `${ODS}/Magnesium-HealthProfessional/` },
       { label: "NASEM DRI · Calcium, phosphorus, magnesium, vitamin D and fluoride (1997)", url: NASEM_CA_P_MG_VD_F },
       { label: "MedlinePlus · Magnesium", url: "https://medlineplus.gov/ency/article/002447.htm" },
     ],
@@ -245,7 +245,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained low intake can deplete iron stores. Iron-deficiency anemia can cause tiredness, weakness, and difficulty concentrating.",
     foodSources: "Meat, seafood, beans, lentils, tofu, and iron-fortified cereals.",
     sources: [
-      { label: "NIH ODS · Iron (health professional)", url: `${ODS}/Iron-HealthProfessional/` },
+      { label: "NIH ODS · Iron (NIH Fact Sheet)", url: `${ODS}/Iron-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins A and K and trace elements (2001)", url: NASEM_ELEMENTS },
       { label: "MedlinePlus · Iron", url: "https://medlineplus.gov/ency/article/000448.htm" },
     ],
@@ -256,7 +256,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained deficiency can impair appetite, taste, wound healing, and immune function. In children it can slow growth.",
     foodSources: "Oysters, meat, poultry, dairy, beans, nuts, and fortified cereals.",
     sources: [
-      { label: "NIH ODS · Zinc (health professional)", url: `${ODS}/Zinc-HealthProfessional/` },
+      { label: "NIH ODS · Zinc (NIH Fact Sheet)", url: `${ODS}/Zinc-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins A and K and trace elements (2001)", url: NASEM_ELEMENTS },
       { label: "MedlinePlus · Zinc", url: "https://medlineplus.gov/ency/article/002435.htm" },
     ],
@@ -267,7 +267,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Low blood potassium can cause weakness and abnormal heart rhythms. Illness, vomiting, diarrhea, and some medicines can contribute. Food intake is one factor.",
     foodSources: "Potatoes, beans, dried fruit, bananas, yogurt, and leafy greens.",
     sources: [
-      { label: "NIH ODS · Potassium (health professional)", url: `${ODS}/Potassium-HealthProfessional/` },
+      { label: "NIH ODS · Potassium (NIH Fact Sheet)", url: `${ODS}/Potassium-HealthProfessional/` },
       { label: "NASEM DRI · Water, potassium, sodium and chloride (2005)", url: NASEM_ELECTROLYTES },
       { label: "Health Canada · DRI reference tables (elements)", url: HC_ELEMENTS },
     ],
@@ -278,7 +278,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Low sodium from food alone is uncommon in healthy adults. Low blood sodium usually involves fluid balance, illness, or medication and can cause confusion or weakness.",
     foodSources: "Table salt, bread, cheese, soups, sauces, and many prepared foods.",
     sources: [
-      { label: "NIH ODS · Sodium (health professional)", url: `${ODS}/Sodium-HealthProfessional/` },
+      { label: "NIH ODS · Sodium (NIH Fact Sheet)", url: `${ODS}/Sodium-HealthProfessional/` },
       { label: "NASEM DRI · Water, potassium, sodium and chloride (2005)", url: NASEM_ELECTROLYTES },
       { label: "MedlinePlus · Sodium", url: "https://medlineplus.gov/ency/article/002443.htm" },
     ],
@@ -289,7 +289,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Copper deficiency is uncommon. It can cause anemia, changes in immune function, and problems with movement or sensation.",
     foodSources: "Shellfish, organ meats, nuts, seeds, whole grains, and cocoa.",
     sources: [
-      { label: "NIH ODS · Copper (health professional)", url: `${ODS}/Copper-HealthProfessional/` },
+      { label: "NIH ODS · Copper (NIH Fact Sheet)", url: `${ODS}/Copper-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins A and K and trace elements (2001)", url: NASEM_ELEMENTS },
       { label: "Health Canada · DRI reference tables (elements)", url: HC_ELEMENTS },
     ],
@@ -300,7 +300,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Deficiency is very rare. Evidence on the effects of low intake in humans is limited.",
     foodSources: "Whole grains, nuts, legumes, leafy vegetables, and tea.",
     sources: [
-      { label: "NIH ODS · Manganese (health professional)", url: `${ODS}/Manganese-HealthProfessional/` },
+      { label: "NIH ODS · Manganese (NIH Fact Sheet)", url: `${ODS}/Manganese-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins A and K and trace elements (2001)", url: NASEM_ELEMENTS },
       { label: "Health Canada · DRI reference tables (elements)", url: HC_ELEMENTS },
     ],
@@ -311,7 +311,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Severe deficiency can contribute to heart muscle problems in regions where food selenium is very low. Deficiency is uncommon in places with adequate food supplies.",
     foodSources: "Seafood, meat, poultry, eggs, and grains. Amounts vary with growing conditions.",
     sources: [
-      { label: "NIH ODS · Selenium (health professional)", url: `${ODS}/Selenium-HealthProfessional/` },
+      { label: "NIH ODS · Selenium (NIH Fact Sheet)", url: `${ODS}/Selenium-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins C, E and selenium (2000)", url: NASEM_ANTIOXIDANTS },
       { label: "MedlinePlus · Selenium", url: "https://medlineplus.gov/ency/article/002438.htm" },
     ],
@@ -322,7 +322,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained deficiency can enlarge the thyroid and limit hormone production. Inadequate iodine during pregnancy can affect the developing brain.",
     foodSources: "Seafood, dairy, eggs, and iodized salt. Amounts vary by food and preparation.",
     sources: [
-      { label: "NIH ODS · Iodine (health professional)", url: `${ODS}/Iodine-HealthProfessional/` },
+      { label: "NIH ODS · Iodine (NIH Fact Sheet)", url: `${ODS}/Iodine-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins A and K and trace elements (2001)", url: NASEM_ELEMENTS },
       { label: "WHO · Iodine deficiency indicator", url: "https://www.who.int/data/nutrition/nlis/info/iodine-deficiency" },
       { label: "WHO · Salt iodisation (eLENA intervention)", url: "https://www.who.int/tools/elena/interventions/salt-iodization" },
@@ -334,7 +334,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Lower fluoride exposure can increase the risk of tooth decay. Fluoride's established benefit is dental health.",
     foodSources: "Fluoridated drinking water, tea, and foods prepared with fluoridated water.",
     sources: [
-      { label: "NIH ODS · Fluoride (health professional)", url: `${ODS}/Fluoride-HealthProfessional/` },
+      { label: "NIH ODS · Fluoride (NIH Fact Sheet)", url: `${ODS}/Fluoride-HealthProfessional/` },
       { label: "NASEM DRI · Calcium, phosphorus, magnesium, vitamin D and fluoride (1997)", url: NASEM_CA_P_MG_VD_F },
       { label: "CDC · About community water fluoridation", url: "https://www.cdc.gov/fluoridation/about/index.html" },
     ],
@@ -356,7 +356,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Dietary deficiency is extremely rare. A case was documented during long-term intravenous nutrition that lacked molybdenum.",
     foodSources: "Beans, lentils, whole grains, nuts, and organ meats. Amounts vary with soil.",
     sources: [
-      { label: "NIH ODS · Molybdenum (health professional)", url: `${ODS}/Molybdenum-HealthProfessional/` },
+      { label: "NIH ODS · Molybdenum (NIH Fact Sheet)", url: `${ODS}/Molybdenum-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins A and K and trace elements (2001)", url: NASEM_ELEMENTS },
       { label: "Health Canada · DRI reference tables (elements)", url: HC_ELEMENTS },
     ],
@@ -367,7 +367,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Research has established no chromium deficiency syndrome in healthy people. The older adequate-intake values reflect limited evidence.",
     foodSources: "Small amounts occur in meat, whole grains, and some fruits and vegetables. Levels vary widely.",
     sources: [
-      { label: "NIH ODS · Chromium (health professional)", url: `${ODS}/Chromium-HealthProfessional/` },
+      { label: "NIH ODS · Chromium (NIH Fact Sheet)", url: `${ODS}/Chromium-HealthProfessional/` },
       { label: "NASEM DRI · Vitamins A and K and trace elements (2001)", url: NASEM_ELEMENTS },
       { label: "Health Canada · DRI reference tables (elements)", url: HC_ELEMENTS },
     ],
@@ -379,7 +379,7 @@ export const MICRONUTRIENT_EDUCATION: Partial<Record<NutrientId, NutrientEducati
     lowIntake: "Sustained very low intake can contribute to liver or muscle damage. Choline also supports brain development before birth.",
     foodSources: "Eggs, meat, fish, dairy, soybeans, and some cruciferous vegetables.",
     sources: [
-      { label: "NIH ODS · Choline (health professional)", url: `${ODS}/Choline-HealthProfessional/` },
+      { label: "NIH ODS · Choline (NIH Fact Sheet)", url: `${ODS}/Choline-HealthProfessional/` },
       { label: "NASEM DRI · B vitamins and choline (1998)", url: NASEM_BVITAMINS },
       { label: "MedlinePlus · Choline", url: "https://medlineplus.gov/ency/article/007273.htm" },
     ],

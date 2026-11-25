@@ -1,32 +1,134 @@
-/* Mike · Essential nutrients guide sheet — Clinical Daylight × Signature Coral.
-   Scoped to .mike-nt-* and imported by EssentialNutrientsTutorial.tsx, so it
-   lands after global.css without editing the shared stylesheets.
-
-   One flat surface, hairline dividers, rounded-rectangle controls and a 6 px
-   progress track. No violet, no gradients, no emoji, no nested cards. The
-   body is the only scroller, so nothing clips at accessibility text sizes. */
+/* Mike · Essential nutrients guide sheet — Vibrant Duolingo Stacked-Card Deck.
+   6 distinct high-contrast nutrient color themes (sky, gold, rose, emerald,
+   teal, mint) working in BOTH Light and Dark mode with >=4.5:1 AA contrast,
+   physical stacked-card depth, specular progress bar, and tactile 3D actions. */
 
 .mike-nt-open {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid var(--mike-rule);
+  border: 1.5px solid var(--mike-rule);
   border-radius: 14px;
   background: var(--mike-surface);
   color: var(--mike-text);
+  box-shadow: 0 2px 0 var(--mike-rule);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
   cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 120ms ease;
 }
 .mike-nt-open:focus-visible {
   outline: 2px solid var(--mike-focus);
   outline-offset: 2px;
 }
 .mike-nt-open:active {
-  scale: 0.985;
+  transform: translateY(1.5px);
+  box-shadow: 0 0.5px 0 var(--mike-rule);
+}
+
+/* ---------- 6 semantic step themes (Light Mode — all >= 4.5:1 AA) ---------- */
+
+.mike-nt-layer[data-theme="sky"] {
+  --nt-accent: #0369a1;
+  --nt-lip: #075985;
+  --nt-ink: #ffffff;
+  --nt-soft: #e0f2fe;
+  --nt-border: #bae6fd;
+  --nt-chip-text: #075985;
+}
+.mike-nt-layer[data-theme="gold"] {
+  --nt-accent: #b45309;
+  --nt-lip: #92400e;
+  --nt-ink: #ffffff;
+  --nt-soft: #fef3c7;
+  --nt-border: #fcd34d;
+  --nt-chip-text: #78350f;
+}
+.mike-nt-layer[data-theme="rose"] {
+  --nt-accent: #be123c;
+  --nt-lip: #9f1239;
+  --nt-ink: #ffffff;
+  --nt-soft: #ffe4e6;
+  --nt-border: #fda4af;
+  --nt-chip-text: #881337;
+}
+.mike-nt-layer[data-theme="emerald"] {
+  --nt-accent: #047857;
+  --nt-lip: #065f46;
+  --nt-ink: #ffffff;
+  --nt-soft: #d1fae5;
+  --nt-border: #6ee7b7;
+  --nt-chip-text: #064e3b;
+}
+.mike-nt-layer[data-theme="teal"] {
+  --nt-accent: #0e7490;
+  --nt-lip: #155e75;
+  --nt-ink: #ffffff;
+  --nt-soft: #cffafe;
+  --nt-border: #67e8f9;
+  --nt-chip-text: #164e63;
+}
+.mike-nt-layer[data-theme="mint"] {
+  --nt-accent: #15803d;
+  --nt-lip: #166534;
+  --nt-ink: #ffffff;
+  --nt-soft: #dcfce7;
+  --nt-border: #86efac;
+  --nt-chip-text: #14532d;
+}
+
+@media (prefers-color-scheme: dark) {
+  .mike-nt-layer[data-theme="sky"] {
+    --nt-accent: #38bdf8;
+    --nt-lip: #0284c7;
+    --nt-ink: #071923;
+    --nt-soft: #133246;
+    --nt-border: #225475;
+    --nt-chip-text: #bae6fd;
+  }
+  .mike-nt-layer[data-theme="gold"] {
+    --nt-accent: #ffb020;
+    --nt-lip: #c77d00;
+    --nt-ink: #1e1200;
+    --nt-soft: #36280f;
+    --nt-border: #634618;
+    --nt-chip-text: #fde68a;
+  }
+  .mike-nt-layer[data-theme="rose"] {
+    --nt-accent: #fb7185;
+    --nt-lip: #be123c;
+    --nt-ink: #24070d;
+    --nt-soft: #3a1922;
+    --nt-border: #6d283b;
+    --nt-chip-text: #fecdd3;
+  }
+  .mike-nt-layer[data-theme="emerald"] {
+    --nt-accent: #34d399;
+    --nt-lip: #059669;
+    --nt-ink: #041d14;
+    --nt-soft: #113529;
+    --nt-border: #1e624b;
+    --nt-chip-text: #a7f3d0;
+  }
+  .mike-nt-layer[data-theme="teal"] {
+    --nt-accent: #22d3ee;
+    --nt-lip: #0891b2;
+    --nt-ink: #051c22;
+    --nt-soft: #10333c;
+    --nt-border: #1e5f70;
+    --nt-chip-text: #a5f3fc;
+  }
+  .mike-nt-layer[data-theme="mint"] {
+    --nt-accent: #34d399;
+    --nt-lip: #059669;
+    --nt-ink: #041d14;
+    --nt-soft: #113529;
+    --nt-border: #1e624b;
+    --nt-chip-text: #a7f3d0;
+  }
 }
 
 /* ---------- the sheet ---------- */
@@ -42,13 +144,25 @@
   background: var(--mike-canvas);
   overflow: hidden;
   overscroll-behavior: none;
+  animation: mike-nt-layer-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mike-nt-layer-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .mike-nt-sheet {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 430px;
+  max-width: 440px;
   min-height: 0;
   outline: none;
   background: var(--mike-canvas);
@@ -58,27 +172,17 @@
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  min-height: 52px;
-  padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px) 20px 8px;
-}
-
-.mike-nt-count {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 18px;
-  color: var(--mike-text-2);
-  font-variant-numeric: tabular-nums;
+  min-height: 56px;
+  padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px) 18px 8px;
 }
 
 .mike-nt-skip {
   flex: none;
   min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--mike-rule);
-  border-radius: 14px;
+  padding: 0 12px;
+  border: 1.5px solid var(--mike-rule);
+  border-radius: 12px;
   background: var(--mike-surface);
   color: var(--mike-text);
   font-family: inherit;
@@ -89,156 +193,377 @@
 }
 
 .mike-nt-progress {
-  flex: none;
-  height: 6px;
-  margin: 0 20px;
-  border-radius: 3px;
+  flex: 1 1 auto;
+  height: 12px;
+  border-radius: 999px;
   background: var(--mike-unavailable);
   overflow: hidden;
 }
+
 .mike-nt-progress-fill {
+  position: relative;
   display: block;
+  width: 100%;
   height: 100%;
-  border-radius: 3px;
-  background: var(--mike-coral);
+  border-radius: 999px;
+  background: var(--nt-accent);
   transform-origin: left center;
-  transition: transform 200ms var(--mike-ease);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 260ms ease;
 }
 
-/* The only scrolling region. min-height:0 lets the flex parent hand it the
-   remaining height instead of letting long AXL copy push the actions away. */
+.mike-nt-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 2px 6px auto;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.mike-nt-count {
+  flex: none;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- scrolling body & Duolingo-inspired stacked deck ---------- */
+
 .mike-nt-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 20px 20px 8px;
+  padding: 8px 18px 10px;
+  touch-action: pan-y;
 }
 
-.mike-nt-body {
+.mike-nt-deck {
+  position: relative;
+  padding-top: 10px;
+}
+
+/* Receding deck cards peeking cleanly behind the active card */
+.mike-nt-deck::before,
+.mike-nt-deck::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 4px;
+  height: 28px;
+  border-radius: 18px 18px 0 0;
+  border: 1.5px solid var(--mike-rule);
+  background: var(--mike-quiet);
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mike-nt-deck::before {
+  left: 26px;
+  right: 26px;
+  top: 0;
+  opacity: 0.55;
+}
+
+.mike-nt-deck::after {
+  opacity: 0.85;
+}
+
+.mike-nt-deck[data-remaining="0"]::before,
+.mike-nt-deck[data-remaining="0"]::after {
+  opacity: 0;
+}
+
+.mike-nt-deck[data-remaining="1"]::before {
+  opacity: 0;
+}
+
+.mike-nt-card {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: 22px;
+  border: 2px solid var(--nt-border);
+  background: var(--mike-surface);
+  box-shadow: 0 4px 0 var(--nt-border);
   transform-origin: center center;
 }
+
+.mike-nt-hero-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--nt-soft);
+  border: 1.5px solid var(--nt-border);
+}
+
 .mike-nt-emblem {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 14px;
-  border-radius: 14px;
-  border: 1px solid var(--mike-coral-border);
-  background: var(--mike-coral-soft);
-  color: var(--mike-coral);
+  width: 40px;
+  height: 40px;
+  flex: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--nt-accent);
+  box-shadow: none;
 }
+
+.mike-nt-role-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--mike-surface);
+  border: 1.5px solid var(--nt-border);
+  color: var(--nt-chip-text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 .mike-nt-step-title {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 22px;
-  line-height: 28px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  line-height: 1.22;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--mike-text);
   text-wrap: balance;
 }
+
 .mike-nt-copy {
-  margin: 0 0 10px;
+  margin: 0;
   font-size: 15px;
-  line-height: 22px;
+  line-height: 1.48;
   color: var(--mike-text-2);
   text-wrap: pretty;
 }
-.mike-nt-copy:last-child {
-  margin-bottom: 0;
-}
-.mike-nt-reference {
-  padding-top: 12px;
-  border-top: 1px solid var(--mike-rule);
-  color: var(--mike-text);
-  font-weight: 500;
+
+.mike-nt-tip {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--nt-soft);
+  color: var(--nt-chip-text);
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-weight: 600;
 }
 
-/* Live grounding: real logged amounts, hairline separators, tabular numbers. */
-.mike-nt-today {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--mike-rule);
+.mike-nt-chips-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
+
+.mike-nt-chips-label {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mike-text-2);
+}
+
+.mike-nt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.mike-nt-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--nt-soft);
+  border: 1px solid var(--nt-border);
+  color: var(--nt-chip-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* ---------- Live grounding: real logged amounts + animated mini bars ---------- */
+
+.mike-nt-today {
+  padding-top: 12px;
+  border-top: 1.5px solid var(--mike-rule);
+}
+
 .mike-nt-today-title {
   margin: 0;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 18px;
   color: var(--mike-text);
 }
+
 .mike-nt-today-list {
-  margin: 6px 0 0;
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
 }
+
+.mike-nt-today-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .mike-nt-today-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid var(--mike-rule);
   font-size: 14px;
   line-height: 20px;
 }
-.mike-nt-today-row:first-child {
-  border-top: 0;
-}
+
 .mike-nt-today-row dt {
   color: var(--mike-text-2);
+  font-weight: 600;
 }
+
 .mike-nt-today-row dd {
   margin: 0;
   color: var(--mike-text);
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+.mike-nt-today-pct {
+  color: var(--nt-chip-text);
+  font-weight: 700;
+}
+
+.mike-nt-today-track {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--mike-unavailable);
+  overflow: hidden;
+}
+
+.mike-nt-today-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--nt-accent);
+  transform-origin: left center;
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .mike-nt-today-note {
   margin: 10px 0 0;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 12.5px;
+  line-height: 1.4;
   color: var(--mike-text-2);
 }
 
-/* ---------- fixed action area inside the sheet ---------- */
+.mike-nt-ref-box {
+  padding-top: 12px;
+  border-top: 1.5px solid var(--mike-rule);
+}
+
+.mike-nt-reference {
+  color: var(--mike-text);
+  font-weight: 700;
+}
+
+/* ---------- Step dot indicators ---------- */
+
+.mike-nt-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.mike-nt-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--mike-unavailable);
+  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease;
+}
+
+.mike-nt-dot.is-done {
+  background: var(--nt-border);
+}
+
+.mike-nt-dot.is-active {
+  width: 22px;
+  background: var(--nt-accent);
+}
+
+/* ---------- tactile 3D action footer ---------- */
 
 .mike-nt-actions {
   display: flex;
   flex: none;
   gap: 12px;
-  padding: 12px 20px calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 16px);
-  border-top: 1px solid var(--mike-rule);
+  padding: 12px 18px calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 16px);
+  border-top: 1.5px solid var(--mike-rule);
   background: var(--mike-canvas);
 }
+
 .mike-nt-btn {
   flex: 1 1 0;
   min-height: 48px;
-  padding: 8px 14px;
-  border-radius: 14px;
+  padding: 10px 14px;
+  border-radius: 15px;
   font-family: inherit;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.25;
   cursor: pointer;
-  transition: background-color 160ms ease, color 160ms ease, scale 160ms var(--mike-ease);
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 120ms ease, background-color 200ms ease;
 }
-.mike-nt-btn:active:not(:disabled) {
-  scale: 0.985;
-}
+
 .mike-nt-btn-quiet {
-  border: 1px solid var(--mike-rule);
-  background: var(--mike-quiet);
+  flex: 0.72 1 0;
+  border: 1.5px solid var(--mike-rule);
+  background: var(--mike-surface);
   color: var(--mike-text);
+  box-shadow: 0 3px 0 var(--mike-rule);
 }
+
+.mike-nt-btn-quiet:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--mike-rule);
+}
+
 .mike-nt-btn-quiet:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
+  box-shadow: none;
   cursor: default;
 }
+
 .mike-nt-btn-primary {
-  border: 1px solid transparent;
-  background: var(--mike-coral);
-  color: var(--mike-mint-ink);
+  flex: 1.28 1 0;
+  white-space: nowrap;
+  border: 0;
+  background: var(--nt-accent);
+  color: var(--nt-ink);
+  box-shadow: 0 3px 0 var(--nt-lip);
+}
+
+.mike-nt-btn-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--nt-lip);
 }
 
 .mike-nt-skip:focus-visible,
@@ -247,59 +572,76 @@
   outline-offset: 2px;
 }
 
-/* Desktop: a centred card over a scrim, with the rail still visible. */
+/* Desktop centered modal */
 @media (min-width: 768px) {
   .mike-nt-layer {
     inset: 0;
     height: 100dvh;
     align-items: center;
-    background: rgba(18, 23, 22, 0.45);
+    background: rgba(12, 19, 24, 0.62);
     padding: 24px;
   }
   .mike-nt-sheet {
-    max-width: 460px;
-    max-height: min(720px, 88dvh);
-    border: 1px solid var(--mike-rule);
-    border-radius: 18px;
-    background: var(--mike-surface);
+    max-width: 470px;
+    max-height: min(740px, 88dvh);
+    border: 1.5px solid var(--mike-rule);
+    border-radius: 22px;
+    background: var(--mike-canvas);
     overflow: hidden;
-  }
-  .mike-nt-top,
-  .mike-nt-actions {
-    background: var(--mike-surface);
   }
 }
 
-/* Accessibility text sizes: copy grows and wraps; the body keeps scrolling. */
+/* Accessibility text sizes */
 html[data-mike-large-text] .mike-nt-step-title {
-  font-size: 26px;
+  font-size: 25px;
   line-height: 1.2;
 }
-html[data-mike-large-text] .mike-nt-copy {
-  font-size: 18px;
+html[data-mike-large-text] .mike-nt-copy,
+html[data-mike-large-text] .mike-nt-tip {
+  font-size: 17px;
   line-height: 1.4;
 }
-html[data-mike-large-text] .mike-nt-today-row {
+html[data-mike-large-text] .mike-nt-today-row,
+html[data-mike-large-text] .mike-nt-hero-band {
   flex-wrap: wrap;
 }
-html[data-mike-large-text] .mike-nt-btn,
-html[data-mike-large-text] .mike-nt-skip,
-html[data-mike-large-text] .mike-nt-open {
+html[data-mike-large-text] .mike-nt-btn {
+  flex: 1 1 0;
   min-height: 52px;
   height: auto;
   white-space: normal;
   text-align: center;
 }
+html[data-mike-large-text] .mike-nt-skip,
+html[data-mike-large-text] .mike-nt-open {
+  flex: none;
+  min-height: 52px;
+  height: auto;
+  padding: 10px 16px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.28;
+}
+html[data-mike-large-text] .mike-nt-emblem {
+  width: 44px;
+  height: 44px;
+}
+html[data-mike-large-text] .mike-nt-emblem svg {
+  width: 36px;
+  height: 36px;
+}
 html[data-mike-large-text] .mike-nt-count {
-  font-size: 15px;
+  font-size: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mike-nt-layer,
   .mike-nt-body,
   .mike-nt-progress-fill,
+  .mike-nt-today-fill,
+  .mike-nt-dot,
   .mike-nt-btn {
-    transition: none;
-    animation: none;
-    scale: 1;
+    animation: none !important;
+    transition: none !important;
   }
 }

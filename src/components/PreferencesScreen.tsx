@@ -4,6 +4,7 @@ import { useAuth } from "../state/AuthContext";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { Button } from "./ui/Button";
 import { FieldIcon } from "./ui/FieldIcon";
+import { MealIcon } from "./ui/MealIcon";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { activeTableLabel } from "./reference/referenceState";
@@ -101,7 +102,7 @@ export function PreferencesScreen() {
 
       <section className="settings-group" aria-labelledby="you-app">
         <h2 id="you-app">Your app</h2>
-        <SettingsRow title="Meal reminders" detail="Choose your meal times and quiet hours" icon="sun" actionLabel="Set your rhythm" onClick={() => dispatch({ type: "navigate", view: "rhythm" })} />
+        <SettingsRow title="Meal reminders" detail="Choose your meal times and quiet hours" icon="sunrise" actionLabel="Set your rhythm" onClick={() => dispatch({ type: "navigate", view: "rhythm" })} />
         <SettingsRow
           title="Account and sync"
           detail={auth.status === "authenticated" ? (auth.user?.email || "Signed in on this device") : "Manage account access and your data"}
@@ -179,7 +180,11 @@ function SettingsRow({ id, title, detail, icon, actionLabel, testId, onClick }: 
   const detailId = `setting-${icon}`;
   return (
     <button id={id} type="button" className="settings-row" data-testid={testId} aria-label={`${title}, ${actionLabel}`} aria-describedby={detailId} onClick={onClick}>
-      <span className="settings-row-icon" data-icon={icon}><FieldIcon name={icon} /></span>
+      {icon === "sunrise" ? (
+        <MealIcon meal="breakfast" size={24} />
+      ) : (
+        <span className="settings-row-icon" data-icon={icon}><FieldIcon name={icon} size={22} /></span>
+      )}
       <span className="settings-row-copy"><strong>{title}</strong><span id={detailId}>{detail}</span></span>
       <FieldIcon name="arrow" />
     </button>
