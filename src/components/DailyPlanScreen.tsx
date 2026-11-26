@@ -11,6 +11,7 @@ import {
 } from "../lib/planCopy";
 import type { MealOpportunity, ToneStage } from "../lib/mealPlan";
 import { Button } from "./ui/Button";
+import { formatTime12h } from "../lib/localTime";
 import { PlanStateCard, type StateTone } from "./PlanStateCard";
 
 /** Your day, gently planned (v5 context: light/dark dailyPlan).
@@ -41,7 +42,7 @@ export function DailyPlanScreen() {
           Back
         </button>
       </div>
-      <p className="screen-sub">Today · Preview · Nothing will be sent</p>
+      <p className="screen-sub">Today</p>
 
       <section className="card card-v5 card-soft" aria-label="Private on your lock screen">
         <p className="switch-label">Private on your lock screen</p>
@@ -62,7 +63,7 @@ export function DailyPlanScreen() {
       {plan.state === "consent_off" ? (
         <PlanStateCard tone="blue" title="Reminders are off">
           <p className="state-card-body">
-            Turn reminder planning on in Meal reminders to see today's ideas. Nothing is sent either way.
+            Turn reminder planning on in Meal reminders to see today's ideas.
           </p>
           <Button variant="secondary" onClick={() => dispatch({ type: "navigate", view: "reminders" })}>
             Open meal reminders
@@ -102,7 +103,7 @@ export function DailyPlanScreen() {
       {plan.state === "no_data" ? (
         <PlanStateCard tone="blue" title="No foods logged yet">
           <p className="state-card-body">
-            Log a food to personalize ideas. An empty diary does not mean you have eaten nothing.
+            Log a food to personalize meal ideas.
           </p>
           <Button variant="secondary" onClick={() => dispatch({ type: "openSearch" })}>
             Log a food
@@ -150,7 +151,7 @@ export function DailyPlanScreen() {
                 {suppressed.map((occurrence) => (
                   <li key={occurrence.occurrenceKey} className="plan-suppressed-item">
                     <p className="plan-suppressed-when">
-                      {occurrence.mealName} at {occurrence.localTime}
+                      {occurrence.mealName} at {formatTime12h(occurrence.localTime)}
                     </p>
                     <p className="plan-suppressed-reason">{reasonLabel(occurrence.reason!)}</p>
                     <p className="plan-suppressed-detail">{reasonDetail(occurrence.reason!)}</p>
@@ -202,7 +203,7 @@ function OpportunityCard({
   return (
     <section className={`opportunity-card card-${tone}`} aria-label={`Food idea for ${occurrence.mealName}`}>
       <p className={`opportunity-when tone-${tone}`}>
-        {`${occurrence.reminderLocalTime ?? occurrence.localTime}  →  ${occurrence.mealName} at ${occurrence.localTime}`}
+        {`${formatTime12h(occurrence.reminderLocalTime ?? occurrence.localTime)}  →  ${occurrence.mealName} at ${formatTime12h(occurrence.localTime)}`}
       </p>
       <p className="opportunity-title">{opportunityHeading(opportunity)}</p>
       <p className="opportunity-body">

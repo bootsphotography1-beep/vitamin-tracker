@@ -21,7 +21,7 @@ import type { NutritionProfile } from "./nutrientReference";
 export type ActivityLevel = "sedentary" | "light" | "moderate" | "very-active";
 
 export const ACTIVITY_OPTIONS: { id: ActivityLevel; label: string }[] = [
-  { id: "sedentary", label: "Mostly sedentary" },
+  { id: "sedentary", label: "Mostly sitting" },
   { id: "light", label: "Lightly active" },
   { id: "moderate", label: "Moderately active" },
   { id: "very-active", label: "Very active" },

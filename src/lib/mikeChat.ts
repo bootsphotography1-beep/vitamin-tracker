@@ -1,0 +1,262 @@
+import type { DietPattern, ExclusionTag } from "../data/foodTypes";
+import { FOODS } from "../data/foods";
+import { MICRONUTRIENT_EDUCATION } from "../data/micronutrientEducation";
+import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import {
+  checkAppleIntelligenceAvailability,
+  generateAppleIntelligenceRecipeReply,
+  type AppleIntelligenceHistoryTurn,
+} from "./appleIntelligence";
+import { formatNumber } from "./format";
+import {
+  askMikeForRecipes,
+  textViolatesPreferences,
+  type AskMikeRecipesParams,
+  type AskMikeRecipesReply,
+} from "./mikeRecipeAssistant";
+import type { DayTotals } from "./nutrition";
+import type { NutritionTargets } from "./nutritionTargets";
+import { matchesPreferences } from "./recommendations";
+
+export interface MikeChatContext {
+  foodNames: readonly string[];
+  totals: DayTotals["totals"];
+  targets: NutritionTargets | null;
+  lowNutrients: readonly NutrientId[];
+}
+
+type ChatParams = AskMikeRecipesParams & { context: MikeChatContext; previousRecipeIds?: readonly string[] };
+
+const MACROS = ["energy", "protein", "carbohydrates", "totalFat"] as const;
+const NUTRIENT_ALIASES: Partial<Record<NutrientId, string[]>> = {
+  energy: ["calorie", "calories", "kcal"],
+  carbohydrates: ["carbs", "carb", "carbohydrate"],
+  totalFat: ["fat", "fats"],
+  fiber: ["fibre", "dietary fiber"],
+  folateDfe: ["folate", "folic acid"],
+};
+const MACRO_ROLES: Partial<Record<NutrientId, string>> = {
+  protein: "Protein supplies amino acids your body uses to build and repair tissue.",
+  carbohydrates: "Carbohydrates supply energy. Fiber-rich carbohydrate foods can also support digestion.",
+  totalFat: "Fat supplies energy, provides essential fatty acids, and helps you absorb fat-soluble vitamins.",
+  fiber: "Fiber helps keep digestion regular. Some types of fiber also help feed the bacteria in your gut.",
+};
+const ONLY_GREETING = /^(?:hi|hello|hey|yo|good morning|good afternoon|good evening)(?:[ ,]+mike)?(?:[ ,]+(?:what['’]?s up|how are you))?[?!. ]*$/i;
+const ONLY_THANKS = /^(?:thanks|thank you|thx)(?:[ ,]+mike)?[!. ]*$/i;
+const RECIPE_REQUEST =
+  /\brecipes?\b|\b(?:what|something|anything)\s+(?:(?:should|could|can) (?:i|we) )?(?:to )?(?:eat|cook|make|with)\b|\b(?:ideas?|suggestions?)\s+(?:for|with)\s+\w|\b(?:breakfast|lunch|dinner|snack|meal|dish|pasta|bowl)\s+(?:ideas?|suggestions?)\b|\b(?:quick|easy|protein|vegan|vegetarian|healthy|simple|light|cozy|warm|cold|min)\b.{0,60}\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b|\b(?:suggest|recommend|give me|plan)\b.{0,40}\b(?:breakfast|lunch|dinner|snacks?|meal|dish)\b/i;
+const REFINE_RECIPE = /^(?:another|what else|something else|make (?:it|that)|how about|instead|quicker|faster|dairy[- ]free|gluten[- ]free|vegan|vegetarian)\b/i;
+const EDUCATION_REQUEST = /\b(?:what (?:is|does|are)|role|benefits?|good sources?|rich in|foods (?:with|high in)|why (?:do|is)|how does)\b/i;
+const DIARY_REQUEST =
+  /\b(?:how (?:am|did) i (?:doing|do)|my (?:diary|progress|log|intake|nutrition|macros)|today'?s (?:diary|progress|log|intake|nutrition|macros)|how much|how many|did i (?:eat|log|have|get)|what (?:have|did) i (?:eat|log|have|get)|what (?:have i|did i) logged?|calories? (?:today|eaten)|progress|logged)\b/i;
+const GAP_REQUEST = /\b(?:what am i (?:low on|low in|missing)|(?:nutrient|vitamin|mineral) gaps?|low (?:nutrients?|vitamins?|minerals?))\b/i;
+const SWAP_REQUEST = /\b(?:swap|substitute|replacement|replace|alternatives?|instead of)\b/i;
+const EXCLUSION_ITEM =
+  "(?:dairy|milk|lactose|cheese|butter|cream|eggs?|fish|seafood|meat|peanuts?|(?:tree[- ]?)?nuts?|gluten|wheat)";
+const EXCLUSION_LIST = new RegExp(
+  `\\b(?:without|no|avoid(?:ing)?|skip(?:ping)?|free\\s+(?:of|from)|allergic\\s+to|allergy\\s+to|intolerant\\s+to|(?:can['’]?t|cannot|don['’]?t|do\\s+not)\\s+(?:eat|have|tolerate))\\s+(${EXCLUSION_ITEM}(?:\\s*(?:,|\\/|\\band\\b|\\bor\\b|\\bnor\\b)\\s*${EXCLUSION_ITEM})*)\\b`,
+  "gi",
+);
+const PERSISTENT_ALLERGY = /\b(?:allergic|allergy|intolerant|celiac|(?:can['’]?t|cannot|don['’]?t|do\s+not)\s+(?:eat|have|tolerate))\b/i;
+
+const FOOD_EXCLUSIONS: ReadonlyArray<[RegExp, ExclusionTag]> = [
+  [/\b(?:dairy[- ]free|no dairy|without dairy|without milk|without lactose|without cheese|without butter|without cream|lactose intolerant|dairy allergy|milk allergy)\b/i, "dairy"],
+  [/\b(?:egg[- ]free|no eggs?|without eggs?|egg allergy)\b/i, "eggs"],
+  [/\b(?:fish[- ]free|no fish|without fish|without seafood|fish allergy|seafood allergy)\b/i, "fish"],
+  [/\b(?:meat[- ]free|no meat|without meat)\b/i, "meat"],
+  [/\b(?:peanut[- ]free|no peanuts?|without peanuts?|peanut allergy)\b/i, "peanuts"],
+  [/\b(?:(?:tree[- ]?)?nut[- ]free|no (?:tree )?nuts?|without (?:tree )?nuts?|tree[- ]?nut allergy|nut allergy)\b/i, "treeNuts"],
+  [/\b(?:nut[- ]free|no nuts?|without nuts?|nut allergy)\b/i, "peanuts"],
+  [/\b(?:gluten[- ]free|no gluten|without gluten|without wheat|gluten allergy|celiac)\b/i, "gluten"],
+];
+
+function textReply(reply: string, usedAppleIntelligence = false): AskMikeRecipesReply {
+  return { reply, suggestions: [], searchedOnline: false, usedAppleIntelligence };
+}
+
+function nutrientFromPrompt(prompt: string): NutrientId | undefined {
+  const words = ` ${prompt.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  return NUTRIENTS.find(({ id, label }) =>
+    [label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), ...(NUTRIENT_ALIASES[id] ?? [])]
+      .some((term) => words.includes(` ${term} `)),
+  )?.id;
+}
+
+function applyRequestPreferences(params: ChatParams, text: string) {
+  const exclusions = new Set(params.exclusions);
+  const priorAllergies = previousUserTurns(params.history).filter((turn) => PERSISTENT_ALLERGY.test(turn));
+  const fullText = [text, ...priorAllergies].join(" ");
+  const namedExclusions = [...fullText.matchAll(EXCLUSION_LIST)].flatMap(([, list]) =>
+    list.split(/\s*(?:,|\/|\band\b|\bor\b|\bnor\b)\s*/i).map((name) => `without ${name}`),
+  );
+  const constraintText = [fullText, ...namedExclusions].join(" ");
+  for (const [pattern, tag] of FOOD_EXCLUSIONS) {
+    if (pattern.test(constraintText)) exclusions.add(tag);
+  }
+  let diet = params.diet;
+  if (/\bvegan\b/i.test(text)) diet = "vegan";
+  else if (diet === "none" && /\bvegetarian\b/i.test(text)) diet = "vegetarian";
+  return { diet, exclusions: [...exclusions] };
+}
+
+function diaryAmount(ctx: MikeChatContext, id: NutrientId): string {
+  const { label, unit, sum, complete } = ctx.totals[id];
+  const name = id === "energy" ? "Calories" : label;
+  if (sum == null) return `${name}: no data`;
+  const target = MACROS.find((macro) => macro === id);
+  const targetAmount = target && ctx.targets?.[target];
+  const targetText = complete && targetAmount != null ? ` of ${formatNumber(targetAmount, unit)} ${unit}` : "";
+  return `${name}: ${formatNumber(sum, unit)} ${unit}${complete ? targetText : " (partial)"}`;
+}
+
+function remaining(ctx: MikeChatContext, id: NutrientId | undefined): string {
+  if (!ctx.foodNames.length) return "Your diary is empty today. Log a meal to check what’s left.";
+  const metric = id == null ? "energy" : MACROS.find((macro) => macro === id);
+  const target = metric && ctx.targets?.[metric];
+  if (!metric || target == null) return "There’s no target set for that in your nutrition profile.";
+  const { label, sum, complete, unit } = ctx.totals[metric];
+  const name = metric === "energy" ? "calories" : label.toLowerCase();
+  if (!complete || sum == null) {
+    return `Some logged foods are missing ${name} data, so I can’t tell how much is left.`;
+  }
+  const difference = target - sum;
+  return difference < 0
+    ? `Your log is ${formatNumber(-difference, unit)} ${unit} above your ${name} target today.`
+    : `About ${formatNumber(difference, unit)} ${unit} left toward your ${name} target today.`;
+}
+
+function diarySummary(ctx: MikeChatContext): string {
+  if (!ctx.foodNames.length) return "No foods logged yet today. Log a meal to see your progress.";
+  const foods = [...new Set(ctx.foodNames)];
+  const listed = foods.slice(0, 6).join(", ");
+  const more = foods.length > 6 ? ` and ${foods.length - 6} more` : "";
+  return `Today you logged ${listed}${more}.\n${MACROS.map((id) => diaryAmount(ctx, id)).join("\n")}`;
+}
+
+function foodSources(id: NutrientId, diet: DietPattern, exclusions: ExclusionTag[]): string[] {
+  const candidates = FOODS.filter((food) =>
+    (food.per100g[id] ?? 0) > 0 && matchesPreferences(food, diet, exclusions),
+  ).sort((a, b) => (b.per100g[id] ?? 0) - (a.per100g[id] ?? 0));
+  return [...new Set(candidates.map((food) => food.name))].slice(0, 4);
+}
+
+function education(id: NutrientId, diet: DietPattern, exclusions: ExclusionTag[], includeRole: boolean): string {
+  const role = MICRONUTRIENT_EDUCATION[id]?.role ?? MACRO_ROLES[id];
+  const sources = foodSources(id, diet, exclusions);
+  const sourceLine = sources.length > 0
+    ? `Sources that fit your preferences include ${sources.join(", ")}.`
+    : `I couldn’t find a verified source of ${NUTRIENT_MAP[id].label.toLowerCase()} that fits your preferences.`;
+  return includeRole && role ? `${role} ${sourceLine}` : sourceLine;
+}
+
+function cookingTip(prompt: string): string | undefined {
+  if (/\btofu\b/i.test(prompt)) return "Pat firm tofu dry, cut it into even pieces, and give it room in the pan so the edges can brown.";
+  if (/\b(?:vegetables?|broccoli|cauliflower|carrots?|roast(?:ing)?)\b/i.test(prompt)) {
+    return "For better browning, cut the vegetables evenly, dry the surface, and spread them in a single layer with room between the pieces.";
+  }
+  if (/\b(?:rice|quinoa|grains?)\b/i.test(prompt)) return "Rinse the grains, follow the package’s water ratio, then let them rest covered before fluffing.";
+  if (/\b(?:beans?|lentils?)\b/i.test(prompt)) return "Simmer until tender before adding acidic ingredients. If you’re using canned beans, drain and rinse them first.";
+  if (/\b(?:meal prep|faster|quicker|prep ahead|busy week)\b/i.test(prompt)) {
+    return "Prep one base and a few toppings ahead. Use leftovers for the next meal and add herbs or a squeeze of lemon when you serve it.";
+  }
+  return undefined;
+}
+
+function swapIdea(prompt: string, diet: DietPattern, exclusions: ExclusionTag[]): string {
+  const choices = /\b(?:milk|cream|butter|dairy|cheese|yogurt)\b/i.test(prompt)
+    ? [["tofu", "blend silken tofu into the sauce"], ["avocado", "mash avocado for a creamy topping"]]
+    : /\b(?:chicken|meat|fish|tuna|beef)\b/i.test(prompt)
+      ? [["tofu", "try firm tofu for a browned, bite-sized swap"], ["chickpeas", "try chickpeas for a hearty filling"]]
+      : /\b(?:bread|pasta|wheat|gluten)\b/i.test(prompt)
+        ? [["brown rice", "try cooked brown rice as the base"], ["quinoa", "try quinoa as the base"]]
+        : [];
+  const swap = choices.find(([name]) =>
+    FOODS.some((food) => food.name.toLowerCase().includes(name) && matchesPreferences(food, diet, exclusions)),
+  );
+  return swap
+    ? `For that swap, ${swap[1]}. Tell me what you’re making and I can help with the texture or seasoning.`
+    : "What ingredient are you replacing, and what are you making?";
+}
+
+function previousUserTurns(history: readonly AppleIntelligenceHistoryTurn[] = []): string[] {
+  return history.filter((turn) => turn.role === "user").map((turn) => turn.text).reverse();
+}
+
+export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> {
+  const { context, history, signal } = params;
+  signal?.throwIfAborted();
+  const prompt = params.prompt.trim();
+  if (ONLY_GREETING.test(prompt)) return textReply("Hi! Want to check your diary, talk nutrition, or find something to cook?");
+  if (ONLY_THANKS.test(prompt)) return textReply("You’re welcome!");
+  if (/\b(?:what can you (?:do|help)|how can you help|what do you do)\b/i.test(prompt)) {
+    return textReply("Ask me about today’s log, what a nutrient does, ingredient swaps, or what to make for your next meal.");
+  }
+
+  const previous = previousUserTurns(history);
+  const lastPrompt = previous[0] ?? "";
+  const isFollowUp = /^(?:and\b|what about\b|what else\b|why\b|how much\??$)/i.test(prompt);
+  const id = nutrientFromPrompt(prompt) ?? (isFollowUp ? nutrientFromPrompt(lastPrompt) : undefined);
+  const preferences = applyRequestPreferences(params, isFollowUp ? `${lastPrompt} ${prompt}` : prompt);
+  const { diet, exclusions } = preferences;
+
+  if (GAP_REQUEST.test(prompt)) {
+    return textReply(context.lowNutrients.length
+      ? `Today’s logged amounts are low for ${context.lowNutrients.map((item) => NUTRIENT_MAP[item].label).join(" and ")} so far.`
+      : context.foodNames.length ? "Your log hasn’t flagged a nutrient to focus on today." : "No foods logged yet today.");
+  }
+  if (/\b(?:left|remaining|to go)\b/i.test(prompt) && (id || !RECIPE_REQUEST.test(prompt))) {
+    return textReply(remaining(context, id));
+  }
+  if (DIARY_REQUEST.test(prompt) || (isFollowUp && DIARY_REQUEST.test(lastPrompt))) {
+    if (!context.foodNames.length) return textReply(diarySummary(context));
+    return textReply(id ? `${diaryAmount(context, id)} today.` : diarySummary(context));
+  }
+  if (id && (EDUCATION_REQUEST.test(prompt) || (isFollowUp && EDUCATION_REQUEST.test(lastPrompt)))) {
+    const includeRole = !/\b(?:sources?|rich in|foods with|foods high in)\b/i.test(prompt);
+    return textReply(education(id, diet, exclusions, includeRole));
+  }
+
+  const recipeFollowUp = REFINE_RECIPE.test(prompt) &&
+    (RECIPE_REQUEST.test(lastPrompt) || (REFINE_RECIPE.test(lastPrompt) && previous.some((turn) => RECIPE_REQUEST.test(turn))));
+  if (RECIPE_REQUEST.test(prompt) || recipeFollowUp) {
+    const original = recipeFollowUp ? previous.find((turn) => RECIPE_REQUEST.test(turn)) : undefined;
+    const refinements = original ? previous.slice(0, previous.indexOf(original)).filter((turn) => REFINE_RECIPE.test(turn)).reverse() : [];
+    const recipePrompt = original ? [original, ...refinements, prompt].join(". ") : prompt;
+    const wantsFresh = /^(?:what else|another|something else|make (?:it|that) (?:faster|quicker)|faster|quicker)\b/i.test(prompt);
+    const excludeRecipeIds = wantsFresh ? params.previousRecipeIds : undefined;
+    const displayPrompt = original ?? prompt;
+    return askMikeForRecipes({
+      ...params,
+      prompt: recipePrompt,
+      displayPrompt,
+      excludeRecipeIds,
+      ...applyRequestPreferences(params, recipePrompt),
+    });
+  }
+  if (SWAP_REQUEST.test(prompt)) return textReply(swapIdea(prompt, diet, exclusions));
+
+  if (/^why\b/i.test(prompt) && (RECIPE_REQUEST.test(lastPrompt) || (REFINE_RECIPE.test(lastPrompt) && previous.some((turn) => RECIPE_REQUEST.test(turn))))) {
+    return textReply("I looked for meals that matched your request and food preferences. Open a suggestion to see its ingredients and steps.");
+  }
+  if (/\b(?:how (?:do|can|should|to)|tips?|meal prep|faster|quicker|make it)\b/i.test(prompt)) {
+    const tip = cookingTip(`${prompt} ${isFollowUp ? lastPrompt : ""}`);
+    if (tip) return textReply(tip);
+  }
+
+  const available = await checkAppleIntelligenceAvailability({ signal });
+  if (available.available) {
+    const native = await generateAppleIntelligenceRecipeReply({
+      prompt, history, signal, diet, exclusions, focusNutrients: context.lowNutrients, context,
+    });
+    if (native?.reply && !native.wantsRecipes &&
+        !textViolatesPreferences(native.reply, diet, exclusions) &&
+        !/\d|apple intelligence|on[- ]device/i.test(native.reply)) {
+      return textReply(native.reply, true);
+    }
+  }
+  if (id) return textReply(education(id, diet, exclusions, true));
+  if (/\b(?:cook|bake|roast|prepare|season|prep|food)\b/i.test(prompt)) {
+    return textReply("Tell me what ingredient you’re working with and I can help with preparation, timing, or a swap.");
+  }
+  return textReply("What would you like to explore? I can help with your diary, a nutrient, or food you have on hand.");
+}

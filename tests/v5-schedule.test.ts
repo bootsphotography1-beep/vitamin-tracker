@@ -56,6 +56,20 @@ describe("schedule validation", () => {
     expect(issues.some((i) => i.field === "meals")).toBe(true);
   });
 
+  it("uses AM and PM in user-facing validation for meals, bedtime and quiet hours", () => {
+    const issues = validateSchedule({
+      ...VALID,
+      meals: [{ ...VALID.meals[0], time: "25:00" }],
+      bedtime: "23:92",
+      quietFrom: "24:30",
+    });
+    expect(issues.map((issue) => issue.message)).toEqual([
+      "Use a time like 8:00 AM.",
+      "Use a time like 10:30 PM for bedtime.",
+      "Use times like 9:30 PM and 7:00 AM for quiet hours.",
+    ]);
+  });
+
   it("keeps the user's own order and never reorders it by clock", () => {
     const schedule: ReminderSchedule = {
       ...VALID,

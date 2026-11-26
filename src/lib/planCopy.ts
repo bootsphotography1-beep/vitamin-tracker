@@ -174,7 +174,7 @@ export function supportSentence(opportunity: MealOpportunity): string {
     case "last_meal":
     case "final_meal":
     default:
-      return "A concrete idea for the meal, not a deadline to reach a daily number.";
+      return "A simple idea for this meal.";
   }
 }
 

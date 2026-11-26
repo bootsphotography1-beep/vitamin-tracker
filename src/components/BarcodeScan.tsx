@@ -43,6 +43,13 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
     return () => lookup.current?.abort();
   }, []);
 
+  const close = useCallback((afterClose = onClose) => {
+    camera.current?.abort();
+    lookup.current?.abort();
+    dialog.current?.close();
+    afterClose();
+  }, [onClose]);
+
   useEffect(() => {
     if (page === "manual") input.current?.focus();
     else title.current?.focus({ preventScroll: true });
@@ -79,7 +86,8 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
       ? scanWithNativeCamera(native, capture.signal).then((result) => {
           if (capture.signal.aborted) return;
           if (result.status === "matched") search(result);
-          else setPage(result.status === "cancelled" ? "manual" : "no-camera");
+          else if (result.status === "cancelled") close();
+          else setPage("no-camera");
         })
       : startBarcodeCapture(video.current, search, capture.signal);
     void started.catch(() => { if (!capture.signal.aborted) setPage("no-camera"); });
@@ -87,20 +95,13 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
       capture.abort();
       if (camera.current === capture) camera.current = null;
     };
-  }, [page, search]);
+  }, [page, search, close]);
 
   const show = (next: ScanPage) => {
     camera.current?.abort();
     lookup.current?.abort();
     setError("");
     setPage(next);
-  };
-
-  const close = (afterClose = onClose) => {
-    camera.current?.abort();
-    lookup.current?.abort();
-    dialog.current?.close();
-    afterClose();
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {

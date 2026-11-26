@@ -3,6 +3,7 @@ import { useAppState } from "../state/AppStateContext";
 import { useReminders } from "../state/ReminderContext";
 import { CONSENT_VERSION, MAX_LEAD_MINUTES, MIN_LEAD_MINUTES } from "../data/planVersions";
 import { buildPrivatePayload } from "../lib/notificationPayload";
+import { formatTime12h } from "../lib/localTime";
 import { capabilityLabel, detectPreviewTransport } from "../lib/notificationTransport";
 import { Button } from "./ui/Button";
 import { PlanStateCard } from "./PlanStateCard";
@@ -155,8 +156,7 @@ export function RemindersScreen() {
           </p>
         ) : (
           <p className="small-text">
-            At most one reminder per meal and {plan.caps.perDay} per day. These are product habits, not clinical
-            guidance.
+            At most one reminder per meal and {plan.caps.perDay} per day.
           </p>
         )}
         {notice ? (
@@ -180,7 +180,7 @@ export function RemindersScreen() {
         <p className="switch-label tone-plum">Quiet hours come first</p>
         <p className="small-text">
           {scheduleSaved
-            ? `No reminders from ${quietFrom} to ${quietUntil}. Pause or skip a meal at any time.`
+            ? `No reminders from ${formatTime12h(quietFrom)} to ${formatTime12h(quietUntil)}. Pause or skip a meal at any time.`
             : "Set your quiet hours in Your meal rhythm. Pause or skip a meal at any time."}
         </p>
       </section>

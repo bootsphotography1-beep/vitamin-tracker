@@ -1,3 +1,8 @@
+@keyframes barcode-dialog-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
 .barcode-dialog {
   position: fixed;
   inset: 0;
@@ -12,9 +17,20 @@
   overflow-y: auto;
   background: var(--mike-canvas);
   color: var(--mike-text);
+  animation: barcode-dialog-enter 360ms cubic-bezier(.22, 1, .36, 1) both;
 }
-
+@media (prefers-reduced-motion: reduce) {
+  .barcode-dialog { animation: none; }
+}
 .barcode-dialog::backdrop { background: var(--mike-canvas); }
+
+.barcode-dialog .mike-close-btn {
+  position: relative;
+  z-index: 10;
+  pointer-events: auto;
+  min-width: 44px;
+  min-height: 44px;
+}
 
 .barcode-flow,
 .barcode-form {

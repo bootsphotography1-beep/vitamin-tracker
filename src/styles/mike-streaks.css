@@ -42,7 +42,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--mike-text-2);
-  transition: transform 260ms cubic-bezier(0.22, 1.2, 0.36, 1), color 220ms ease;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), color 260ms ease;
 }
 
 .mike-streak-flame.is-lit {

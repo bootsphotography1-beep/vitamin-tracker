@@ -98,16 +98,10 @@ export function DiaryScreen() {
 
 export function EmptyState() {
   return (
-    <>
-      <section className="card empty-card">
-        <span className="leaf-icon" aria-hidden="true" />
-        <p className="heading">Start with your next meal</p>
-        <p className="card-body">A few foods are all it takes to begin seeing your nutrition more clearly.</p>
-      </section>
-      <p className="card-body muted-note">
-        Food ideas appear after you add to your diary. Nothing logged does not mean nothing eaten.
-      </p>
-    </>
+    <section className="card empty-card">
+      <span className="leaf-icon" aria-hidden="true" />
+      <p className="heading">Log your first meal to get started.</p>
+    </section>
   );
 }
 

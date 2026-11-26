@@ -135,8 +135,8 @@ export function FirstMealWelcome({
     }
     if (userInteracted.current || handoff?.phase === "exploded") return;
 
-    const expandDelay = handoff?.phase === "expanding" ? 0 : 950;
-    const explodeDelay = handoff?.phase === "expanding" ? 320 : 1290;
+    const expandDelay = handoff?.phase === "expanding" ? 0 : 1250;
+    const explodeDelay = handoff?.phase === "expanding" ? 320 : 1800;
 
     const t1 = window.setTimeout(() => {
       if (userInteracted.current) return;
@@ -167,7 +167,7 @@ export function FirstMealWelcome({
 
     let rafId: number | null = null;
     let active = true;
-    const durationMs = 520;
+    const durationMs = 680;
     let startTs: number | null = null;
 
     const finish = () => {

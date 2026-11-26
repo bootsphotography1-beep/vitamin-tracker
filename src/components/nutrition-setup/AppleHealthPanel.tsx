@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { todayKey } from "../../lib/dates";
 import {
+  APPLE_HEALTH_ACTIVITY_OVERRIDE_EVENT,
+  APPLE_HEALTH_ACTIVITY_OVERRIDE_KEY,
+  APPLE_HEALTH_WORKOUT_DAYS,
+  APPLE_HEALTH_WORKOUT_SUMMARY_EVENT,
+  APPLE_HEALTH_WORKOUT_SUMMARY_KEY,
+  deriveActivityFromWorkouts,
+  isAppleHealthActivityOverrideEnabled,
   isAppleHealthAvailable,
   isAppleHealthEnabled,
   readAppleHealthActiveEnergy,
+  readStoredAppleHealthWorkoutSummary,
   requestAppleHealthAccess,
+  setAppleHealthActivityOverrideEnabled,
   setAppleHealthEnabled,
+  syncAppleHealthWorkoutActivity,
+  type AppleHealthWorkoutSummary,
 } from "../../lib/appleHealth";
-import { NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
+import { ACTIVITY_OPTIONS, NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
 import { healthDateLabel } from "./healthFormat";
 import "../../styles/mike-nutrition-setup.css";
 
@@ -318,10 +329,170 @@ export function AppleHealthPanel({
               </button>
             ) : null}
           </div>
+
+          <AppleHealthActivitySection heading="Apple Health activity" />
         </>
       ) : (
         <p className="ns-body">Checking Apple Health…</p>
       )}
     </div>
+  );
+}
+
+/* ── The activity level from Apple Health workouts ───────────────────────── */
+
+export interface AppleHealthActivitySectionProps {
+  /** The heading above the section. */
+  heading?: string;
+}
+
+const ACTIVITY_ACCESS_ERROR =
+  "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.";
+const ACTIVITY_READ_ERROR = "Mike couldn’t read your Apple Health workouts. Try again.";
+const ACTIVITY_NO_DATA = `No Apple Health workouts in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. Record a workout, or set your activity yourself.`;
+const ACTIVITY_UNAVAILABLE = "Apple Health workouts aren’t available on this device.";
+const ACTIVITY_DENIED = "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.";
+
+function activityLabel(level: string | null): string {
+  if (!level) return "";
+  return ACTIVITY_OPTIONS.find((option) => option.id === level)?.label ?? "";
+}
+
+/**
+ * The activity level that comes from Apple Health workouts (design: Apple
+ * Health · connected / no readable data / platform unavailable).
+ *
+ * The status is always visible, the sync only happens on an explicit tap,
+ * and the manual activity is never thrown away: turning the override off
+ * puts the person's own choice back in charge, it does not forget it.
+ *
+ * Nothing is invented. A refused read, an empty window and a device that
+ * cannot serve the data each say what they are, and the summary that is
+ * stored is the one the bridge returned.
+ */
+export function AppleHealthActivitySection({ heading = "Apple Health activity" }: AppleHealthActivitySectionProps) {
+  const [summary, setSummary] = useState<AppleHealthWorkoutSummary | null>(() => readStoredAppleHealthWorkoutSummary());
+  const [override, setOverride] = useState<boolean>(() => isAppleHealthActivityOverrideEnabled());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  const level = deriveActivityFromWorkouts(summary);
+  const overrideOn = override && level != null;
+
+  // The summary and the override can change in this tab or in another one.
+  useEffect(() => {
+    const refresh = () => {
+      setSummary(readStoredAppleHealthWorkoutSummary());
+      setOverride(isAppleHealthActivityOverrideEnabled());
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (
+        event.key !== null &&
+        event.key !== APPLE_HEALTH_WORKOUT_SUMMARY_KEY &&
+        event.key !== APPLE_HEALTH_ACTIVITY_OVERRIDE_KEY
+      ) {
+        return;
+      }
+      refresh();
+    };
+    window.addEventListener(APPLE_HEALTH_WORKOUT_SUMMARY_EVENT, refresh);
+    window.addEventListener(APPLE_HEALTH_ACTIVITY_OVERRIDE_EVENT, refresh);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(APPLE_HEALTH_WORKOUT_SUMMARY_EVENT, refresh);
+      window.removeEventListener(APPLE_HEALTH_ACTIVITY_OVERRIDE_EVENT, refresh);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const sync = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    // A refresh reads the numbers again without touching the opt-in; a
+    // first sync is the person asking for their workouts to set the level.
+    const result = await syncAppleHealthWorkoutActivity(APPLE_HEALTH_WORKOUT_DAYS, { optIn: !override });
+    setBusy(false);
+    setSummary(readStoredAppleHealthWorkoutSummary());
+    setOverride(isAppleHealthActivityOverrideEnabled());
+    if (result.outcome === "synced") {
+      if (!result.persisted) setError("Mike couldn’t save your workouts. Try again.");
+      return;
+    }
+    if (result.outcome === "no_data") setNote(ACTIVITY_NO_DATA);
+    else if (result.outcome === "unavailable") setNote(ACTIVITY_UNAVAILABLE);
+    else if (result.outcome === "denied") setNote(ACTIVITY_DENIED);
+    else if (result.outcome === "access_error") setError(ACTIVITY_ACCESS_ERROR);
+    else setError(ACTIVITY_READ_ERROR);
+  };
+
+  const turnOff = () => {
+    setError(null);
+    setNote(null);
+    if (!setAppleHealthActivityOverrideEnabled(false)) {
+      setError("Mike couldn’t turn off the Apple Health activity on this device. Nothing was changed.");
+      return;
+    }
+    setOverride(false);
+  };
+
+  return (
+    <section className="ns-activity" data-testid="apple-health-activity" data-state={overrideOn ? "on" : level ? "ready" : "off"}>
+      <p className="ns-group-title">{heading}</p>
+
+      {overrideOn ? (
+        <p className="ns-body" data-testid="apple-health-activity-level">
+          Apple Health sets your activity level: {activityLabel(level)}.
+        </p>
+      ) : level ? (
+        <p className="ns-body" data-testid="apple-health-activity-level">
+          Apple Health suggests: {activityLabel(level)}.
+        </p>
+      ) : override ? (
+        <p className="ns-body">Using your manual activity until workouts are available.</p>
+      ) : (
+        <p className="ns-body">Apple Health workouts aren’t connected yet.</p>
+      )}
+
+      {overrideOn ? (
+        <p className="ns-note">Your own activity choice is kept for when you turn this off.</p>
+      ) : null}
+
+      {error ? (
+        <p className="ns-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {note ? (
+        <p className="ns-note" role="status">
+          {note}
+        </p>
+      ) : null}
+
+      <div className="ns-actions">
+        <button
+          type="button"
+          className="mike-button mike-button-full"
+          data-testid="apple-health-activity-sync"
+          disabled={busy}
+          onClick={() => void sync()}
+        >
+          {busy ? "Syncing…" : summary ? "Refresh workouts" : "Sync Apple Health workouts"}
+        </button>
+        {override ? (
+          <button
+            type="button"
+            className="mike-button mike-button-full mike-button-quiet"
+            data-testid="apple-health-activity-stop"
+            disabled={busy}
+            onClick={turnOff}
+          >
+            Use my manual activity
+          </button>
+        ) : null}
+      </div>
+    </section>
   );
 }

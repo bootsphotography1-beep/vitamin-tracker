@@ -33,6 +33,7 @@ import {
 } from "../src/lib/appleIntelligence";
 import { matchesPreferences } from "../src/lib/recommendations";
 import { STORAGE_KEY } from "../src/lib/storage";
+import { todayKey } from "../src/lib/dates";
 import type { ExclusionTag, Food } from "../src/data/foodTypes";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -270,7 +271,10 @@ describe("R56 · Age 18 is selectable in the onboarding age picker", () => {
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-skip"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-weight-skip"]')!.click());
+      act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-activity-skip"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-none"]')!.click());
+      act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-no"]')!.click());
+      act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-continue"]')!.click());
 
       expect(finished).toBe(true);
       expect(loadProfile().profile.age).toBe(18);
@@ -416,11 +420,42 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
       mounted.unmount();
     }
   });
+
+  it("answers a free-text diary question without showing recipe cards or sending a search", async () => {
+    const food = FOOD_MAP["usda-173904"]!;
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      version: 1,
+      diary: [{ id: "today-oats", date: todayKey(), foodId: food.id, grams: 100, name: food.name, meal: "breakfast", addedAt: 1 }],
+    }));
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    try {
+      const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
+      const thread = panel.querySelector('[role="log"]')!;
+      expect(thread.textContent).toContain("Hi, I’m Mike");
+      const input = panel.querySelector<HTMLTextAreaElement>('[aria-label="Talk to Mike"]')!;
+      expect(input.placeholder).toBe("Talk to Mike about meals, nutrition, or recipes…");
+      const setValue = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+      act(() => {
+        setValue.call(input, "How much protein did I eat today?");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(panel.querySelector('button[type="submit"]')?.textContent).toBe("Send");
+      await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+      expect(thread.textContent).toMatch(/Protein: \d+(?:\.\d+)? g today\./);
+      expect(panel.querySelector(".mike-ask-suggestions")).toBeNull();
+      expect(panel.querySelector(".mike-ask-chips")).toBeNull();
+      expect(panel.textContent).not.toMatch(/Apple Intelligence|on-device/i);
+      expect(fetchSpy.mock.calls.some(([url]) => /themealdb/.test(String(url)))).toBe(false);
+    } finally {
+      mounted.unmount();
+    }
+  });
 });
 
 describe("R57 · Apple Intelligence on-device recipe bridge", () => {
   const AI_REPLY =
-    "On-device idea: a bright lemon tofu bowl with spinach and rice — quick, plant-based and full of flavor.";
+    "Try a bright lemon tofu bowl with spinach and rice — quick, plant-based and full of flavor.";
 
   function aiPayload(overrides: Record<string, unknown> = {}) {
     return {
@@ -570,7 +605,7 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
 
     expect(plugin.generateRecipeReply).toHaveBeenCalled();
     expect(reply.usedAppleIntelligence).toBe(true);
-    expect(reply.reply).toContain("On-device idea");
+    expect(reply.reply).toContain("bright lemon tofu bowl");
     expect(fetchSpy.mock.calls.some(([input]) => String(input).includes("themealdb.com"))).toBe(true);
     // Apple's term leads TheMealDB lookup, not only our local NLU term.
     expect(fetchSpy.mock.calls.some(([input]) => String(input).includes("search.php?s=lemon"))).toBe(true);
@@ -607,7 +642,7 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
     });
 
     expect(reply.usedAppleIntelligence).toBe(true);
-    expect(reply.reply).toContain("On-device idea");
+    expect(reply.reply).toContain("bright lemon tofu bowl");
     expect(reply.suggestions.some((s) => s.kind === "ai")).toBe(false);
     expect(reply.suggestions.some((s) => s.kind === "online")).toBe(true);
     expect(reply.suggestions.some((s) => s.kind === "curated")).toBe(true);
@@ -638,17 +673,15 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
     ).resolves.toBeDefined();
   });
 
-  it("shows the badge, renders AI cards cleanly and passes recent history on follow-ups", async () => {
+  it("renders Mike’s recipe drafts without model branding and carries recent conversation", async () => {
     const plugin = installAppleIntelligence();
     mockThemealDb();
     const mounted = mount(withProviders(createElement(RecommendationsScreen)));
     try {
       await settle(4);
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
-      expect(panel.querySelector('[data-testid="mike-apple-intelligence-badge"]')?.textContent).toContain(
-        "Apple Intelligence · On-device",
-      );
-      expect(panel.textContent).toContain("on-device Apple Intelligence");
+      expect(panel.querySelector('[data-testid="mike-apple-intelligence-badge"]')).toBeNull();
+      expect(panel.textContent).not.toMatch(/Apple Intelligence|on-device/i);
 
       const chip = panel.querySelector<HTMLButtonElement>('[data-testid="ask-mike-chip-High-protein dinner"]')!;
       await act(async () => {
@@ -659,17 +692,18 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
       const card = panel.querySelector<HTMLElement>('[data-testid^="ai-recipe-"]')!;
       expect(card).not.toBeNull();
       expect(card.querySelector("img")).toBeNull();
-      expect(card.textContent).toContain("Apple Intelligence");
+      expect(card.textContent).toContain("Mike's idea");
       expect(card.textContent).toContain("Lemon Tofu Rice Bowl");
       expect(card.textContent).toContain("15 min");
 
       act(() => card.querySelector<HTMLButtonElement>("button.mike-suggestion-trigger")!.click());
       expect(card.textContent).toContain("Ingredients");
       expect(card.textContent).toContain("Cooking steps");
-      expect(card.textContent).toContain("Drafted on-device by Apple Intelligence");
+      expect(card.textContent).toContain("Search ingredients in Diary");
+      expect(panel.textContent).not.toMatch(/Apple Intelligence|on-device/i);
 
-      const input = panel.querySelector<HTMLInputElement>(".mike-ask-input")!;
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+      const input = panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
       act(() => {
         setter.call(input, "Another tofu idea");
         input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -964,7 +998,7 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
     }
   });
 
-  it("Ask Mike · the Cancel button aborts a pending query without an error message", async () => {
+  it("Ask Mike · Stop aborts a pending query without an error message", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(
       (_input, init) =>
         new Promise<Response>((_resolve, reject) => {
@@ -987,7 +1021,7 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
       });
       const cancel = panel.querySelector<HTMLButtonElement>('[data-testid="ask-mike-cancel"]')!;
       expect(cancel).not.toBeNull();
-      expect(cancel.textContent).toContain("Cancel");
+      expect(cancel.textContent).toContain("Stop");
 
       await act(async () => {
         cancel.click();
@@ -995,21 +1029,22 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
         await Promise.resolve();
       });
       expect(panel.querySelector('[data-testid="ask-mike-cancel"]')).toBeNull();
-      expect(panel.querySelector<HTMLInputElement>(".mike-ask-input")!.disabled).toBe(false);
-      expect(panel.textContent).not.toContain("Sorry — I couldn't reach recipe search");
+      expect(panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!.disabled).toBe(false);
+      expect(panel.textContent).not.toContain("I couldn't finish that reply");
     } finally {
       mounted.unmount();
     }
   });
 
-  it("Ask Mike · a modelNotReady device shows the getting-ready note, not the AI badge", async () => {
+  it("Ask Mike · keeps model availability out of the chat interface", async () => {
     installAi({ availability: { available: false, reason: "modelNotReady" } });
     const mounted = mount(withProviders(createElement(RecommendationsScreen)));
     try {
       await settle(4);
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
       expect(panel.querySelector('[data-testid="mike-apple-intelligence-badge"]')).toBeNull();
-      expect(panel.textContent).toContain("Apple Intelligence is getting ready on this device");
+      expect(panel.textContent).not.toMatch(/Apple Intelligence|on-device/i);
+      expect(panel.textContent).toContain("Talk to Mike");
     } finally {
       mounted.unmount();
     }

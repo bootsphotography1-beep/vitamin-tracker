@@ -406,32 +406,31 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         releasedOffset != null && Math.abs(releasedOffset) > 1
           ? (goingRight ? width + releasedOffset : -width + releasedOffset)
           : goingRight
-            ? width * 0.92
-            : -width * 0.92;
+            ? width * 0.28
+            : -width * 0.28;
       const clampedStart = goingRight ? Math.max(24, startX) : Math.min(-24, startX);
-      const overshoot = goingRight ? -5 : 5;
       keyframes = [
         { opacity: 0.92, transform: `translate3d(${Math.round(clampedStart)}px, 0, 0)` },
-        { opacity: 1, transform: `translate3d(${overshoot}px, 0, 0)`, offset: 0.76 },
+        { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.76 },
         { opacity: 1, transform: "translate3d(0, 0, 0)" },
       ];
-      duration = releasedOffset != null ? 290 : 340;
+      duration = 440;
     } else if (nowPushed && !from.isPushed) {
       // Push forward (e.g. Nutrients -> Vitamin D, Diary -> Edit entry, You -> Meal rhythm): right-to-left
       keyframes = [
         { opacity: 0.9, transform: "translate3d(96%, 0, 0)" },
-        { opacity: 1, transform: "translate3d(-5px, 0, 0)", offset: 0.76 },
+        { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.76 },
         { opacity: 1, transform: "translate3d(0, 0, 0)" },
       ];
-      duration = 340;
+      duration = 440;
     } else if (!nowPushed && from.isPushed) {
       // Pop back (e.g. Vitamin D -> Nutrients, Edit entry -> Diary, Meal rhythm -> You): left-to-right
       keyframes = [
         { opacity: 0.88, transform: "translate3d(-44%, 0, 0)" },
-        { opacity: 1, transform: "translate3d(4px, 0, 0)", offset: 0.78 },
+        { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.78 },
         { opacity: 1, transform: "translate3d(0, 0, 0)" },
       ];
-      duration = 320;
+      duration = 440;
       playDockSpringRebound(dockWrapRef.current, 12, reduced);
     } else {
       // Sub-page to sub-page push/pop (e.g. DailyPlan <-> MealIdea, Rhythm <-> Reminders)
@@ -439,15 +438,15 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       keyframes = pop
         ? [
             { opacity: 0.88, transform: "translate3d(-44%, 0, 0)" },
-            { opacity: 1, transform: "translate3d(4px, 0, 0)", offset: 0.78 },
+            { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.78 },
             { opacity: 1, transform: "translate3d(0, 0, 0)" },
           ]
         : [
             { opacity: 0.9, transform: "translate3d(96%, 0, 0)" },
-            { opacity: 1, transform: "translate3d(-5px, 0, 0)", offset: 0.76 },
+            { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.76 },
             { opacity: 1, transform: "translate3d(0, 0, 0)" },
           ];
-      duration = pop ? 310 : 330;
+      duration = 440;
     }
 
     const animation = page.current?.animate?.(keyframes, {
@@ -895,9 +894,9 @@ function headerScrollTitle(route: string, view: View): string {
     case "nutrients":
       return "Nutrients";
     case "recommendations":
-      return "Eat better";
+      return "";
     case "preferences":
-      return "You";
+      return "";
     case "signin":
       return "Sign in";
     case "account":

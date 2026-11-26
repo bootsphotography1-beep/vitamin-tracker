@@ -50,7 +50,7 @@ function useAnimatedKcal(energyText: string, hasEntries: boolean): string {
     const startVal = currentRef.current;
     if (startVal === numericTarget) return;
     const startTime = performance.now();
-    const duration = 260;
+    const duration = 380;
     let raf = 0;
     const step = (now: number) => {
       const t = Math.min(1, (now - startTime) / duration);

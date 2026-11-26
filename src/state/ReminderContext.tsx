@@ -360,3 +360,15 @@ export function useReminders(): ReminderContextValue {
   if (!ctx) throw new Error("useReminders outside provider");
   return ctx;
 }
+
+/** The reminder state, or null when there is no provider.
+ *
+ *  The app always has one (`ReminderProvider` wraps the whole shell), so
+ *  `useReminders` is the normal door. This one is for a surface that can
+ *  be rendered on its own — a component under test, for instance — and
+ *  that must not explode when the provider is missing. It never throws:
+ *  it reports "there is no reminder state here" and the caller decides
+ *  what to do about it. */
+export function useRemindersOptional(): ReminderContextValue | null {
+  return useContext(ReminderContext);
+}

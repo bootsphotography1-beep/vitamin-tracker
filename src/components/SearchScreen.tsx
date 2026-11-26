@@ -1,4 +1,4 @@
-import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppState, useFoodLogRecovery } from "../state/AppStateContext";
 import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
@@ -79,6 +79,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   const { state, dispatch } = useAppState();
   const filterName = useId();
   const [scannerOpen, setScannerOpen] = useState(false);
+  const closeScanner = useCallback(() => setScannerOpen(false), []);
   const [estimatorOpen, setEstimatorOpen] = useState(false);
   const query = draft ? draft.query : state.search.query;
   const tab = draft ? "all" : state.search.tab;
@@ -535,7 +536,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
 
       {scannerOpen ? (
         <BarcodeScan
-          onClose={() => setScannerOpen(false)}
+          onClose={closeScanner}
           onSelect={(food) => { setScannerOpen(false); selectFood(food); }}
           onCreate={() => {
             setScannerOpen(false);
@@ -669,7 +670,6 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </section>
       ) : (
         <>
-          {!draft ? <p className="card-body muted-note search-secondary">Choose a food to set its portion and meal.</p> : null}
           {!draft ? (
             <button
               type="button"

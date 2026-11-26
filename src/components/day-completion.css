@@ -111,7 +111,7 @@
 }
 
 .day-reward-stage.mike-stage--celebrate .mike-stage-pose {
-  animation: mike-reward-hop 340ms cubic-bezier(.22, 1.18, .36, 1) both;
+  animation: mike-reward-hop 420ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
 .day-reward-stage .mike-eyes--open {

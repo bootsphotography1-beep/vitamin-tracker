@@ -10,6 +10,7 @@ import {
 } from "../lib/reminderSchedule";
 import { Button } from "./ui/Button";
 import { MikeSelect } from "./ui/MikeSelect";
+import { Time12hField } from "./Time12hField";
 
 /** The zones offered as suggestions. Any valid IANA zone can be typed in. */
 const ZONE_SUGGESTIONS = [
@@ -120,9 +121,9 @@ export function RhythmScreen() {
               onChange={(e) => updateMeal(index, { name: e.target.value })}
             />
             {meal.dayOffset === 1 ? <span className="rhythm-badge">Next day</span> : null}
-            <TimeField
-              value={meal.time}
+            <Time12hField
               label={`Time for meal ${index + 1}`}
+              value={meal.time}
               onChange={(value) => updateMeal(index, { time: value })}
             />
             <button
@@ -144,7 +145,7 @@ export function RhythmScreen() {
         {overnightOpen ? (
           <div className="rhythm-row">
             <span className="switch-description">
-              Keep your own meal order. Mark a meal as next day when it falls after midnight. Example: dinner 02:00 ·
+              Keep your own meal order. Mark a meal as next day when it falls after midnight. Example: dinner 2:00 AM ·
               next day.
             </span>
           </div>
@@ -182,25 +183,25 @@ export function RhythmScreen() {
         <p className="rhythm-label tone-plum">Space for rest</p>
         <div className="rhythm-row">
           <span className="switch-label">Bedtime</span>
-          <TimeField
-            value={draft.bedtime}
+          <Time12hField
             label="Bedtime"
+            value={draft.bedtime}
             onChange={(value) => setDraft((d) => ({ ...d, bedtime: value }))}
           />
         </div>
         <div className="rhythm-row">
           <span className="switch-label">Quiet from</span>
-          <TimeField
-            value={draft.quietFrom}
+          <Time12hField
             label="Quiet from"
+            value={draft.quietFrom}
             onChange={(value) => setDraft((d) => ({ ...d, quietFrom: value }))}
           />
         </div>
         <div className="rhythm-row">
           <span className="switch-label">Quiet until</span>
-          <TimeField
-            value={draft.quietUntil}
+          <Time12hField
             label="Quiet until"
+            value={draft.quietUntil}
             onChange={(value) => setDraft((d) => ({ ...d, quietUntil: value }))}
           />
         </div>
@@ -267,50 +268,6 @@ export function RhythmScreen() {
       </div>
     </>
   );
-}
-
-/** A 24-hour clock field.
- *
- *  The design shows a plain "08:00" chip, so the value is always the
- *  24-hour "HH:mm" the schedule stores. A typed value is normalised on
- *  blur ("830" → "08:30"); anything else is caught by the schedule
- *  validation with an inline message. */
-function TimeField({
-  value,
-  label,
-  onChange,
-}: {
-  value: string;
-  label: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <input
-      className="rhythm-time"
-      type="text"
-      inputMode="numeric"
-      autoComplete="off"
-      placeholder="08:00"
-      maxLength={5}
-      value={value}
-      aria-label={label}
-      onChange={(e) => onChange(e.target.value)}
-      onBlur={(e) => onChange(normaliseClock(e.target.value))}
-    />
-  );
-}
-
-/** "830" → "08:30", "8:30" → "08:30", "08:30" → "08:30". */
-function normaliseClock(raw: string): string {
-  const digits = raw.replace(/[^\d:]/g, "");
-  const bare = digits.replace(/:/g, "");
-  if (bare.length === 3 || bare.length === 4) {
-    const hours = bare.slice(0, bare.length - 2).padStart(2, "0");
-    const minutes = bare.slice(-2);
-    return `${hours}:${minutes}`;
-  }
-  if (digits.length === 4 && digits.includes(":")) return digits;
-  return raw;
 }
 
 /** Compare the fields the user can edit. */

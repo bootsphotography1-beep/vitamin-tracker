@@ -19,6 +19,7 @@
 
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import type { NutrientId } from "../data/nutrients";
+import type { MikeChatContext } from "./mikeChat";
 import type { MealSlot } from "./nutrition";
 
 export const APPLE_INTELLIGENCE_PLUGIN_NAME = "MikeFoundationModels";
@@ -51,9 +52,19 @@ export interface AppleIntelligenceCustomRecipe {
   mealSlot?: MealSlot;
 }
 
+export interface AppleIntelligenceSuggestedRecipe {
+  title: string;
+  prepMinutes?: number;
+  ingredients?: string[];
+  steps?: string[];
+  mealSlot?: MealSlot;
+}
+
 export interface AppleIntelligenceRecipeResult {
   reply: string;
+  wantsRecipes?: boolean;
   searchTerms: string[];
+  suggestedRecipes?: AppleIntelligenceSuggestedRecipe[];
   mealSlot?: MealSlot;
   customRecipe?: AppleIntelligenceCustomRecipe;
 }
@@ -64,6 +75,7 @@ export interface GenerateAppleIntelligenceRecipeReplyParams {
   exclusions: readonly ExclusionTag[];
   focusNutrients: readonly NutrientId[];
   history?: readonly AppleIntelligenceHistoryTurn[];
+  context?: MikeChatContext;
   signal?: AbortSignal;
 }
 
@@ -374,16 +386,51 @@ function cleanCustomRecipe(value: unknown): AppleIntelligenceCustomRecipe | unde
   };
 }
 
+function cleanSuggestedRecipes(value: unknown): AppleIntelligenceSuggestedRecipe[] {
+  if (!Array.isArray(value)) return [];
+  const out: AppleIntelligenceSuggestedRecipe[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const r = raw as UnknownRecord;
+    const title = cleanText(r.title ?? r.name, 120);
+    if (!title) continue;
+    const prep = cleanNumber(r.prepMinutes ?? r.prep_minutes);
+    const ingredients = Array.isArray(r.ingredients)
+      ? r.ingredients.map((i) => cleanText(i, 120)).filter((i): i is string => Boolean(i)).slice(0, 30)
+      : undefined;
+    const steps = Array.isArray(r.steps)
+      ? r.steps.map((s) => cleanText(s, 400)).filter((s): s is string => Boolean(s)).slice(0, 20)
+      : undefined;
+    const mealSlot = cleanMealSlot(r.mealSlot ?? r.meal_slot);
+    out.push({
+      title,
+      ...(Number.isFinite(prep) && prep >= 1 ? { prepMinutes: Math.round(prep) } : {}),
+      ...(ingredients && ingredients.length ? { ingredients } : {}),
+      ...(steps && steps.length ? { steps } : {}),
+      ...(mealSlot ? { mealSlot } : {}),
+    });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
 function sanitizeResult(raw: unknown): AppleIntelligenceRecipeResult | null {
   if (!raw || typeof raw !== "object") return null;
   const result = raw as UnknownRecord;
   const reply = cleanText(result.reply ?? result.text ?? result.answer, 1400);
-  const customRecipe = cleanCustomRecipe(result.customRecipe);
-  if (!reply && !customRecipe) return null;
+  const suggestedRecipes = cleanSuggestedRecipes(result.suggestedRecipes ?? result.suggested_recipes ?? result.recipes);
+  const customRecipe = cleanCustomRecipe(result.customRecipe ?? result.custom_recipe ?? suggestedRecipes[0]);
+  if (!reply && !customRecipe && suggestedRecipes.length === 0) return null;
   const mealSlot = cleanMealSlot(result.mealSlot ?? result.meal_slot);
+  const wantsRecipesRaw = result.wantsRecipes ?? result.wants_recipes;
+  const wantsRecipes = typeof wantsRecipesRaw === "boolean"
+    ? wantsRecipesRaw
+    : suggestedRecipes.length > 0 || cleanSearchTerms(result.searchTerms ?? result.search_terms).length > 0;
   return {
-    reply: reply ?? `Here is a ${customRecipe!.title} idea drafted on-device for your preferences.`,
+    reply: reply ?? `Here is a ${customRecipe?.title ?? "recipe"} idea drafted for your preferences.`,
+    wantsRecipes,
     searchTerms: cleanSearchTerms(result.searchTerms ?? result.search_terms),
+    ...(suggestedRecipes.length ? { suggestedRecipes } : {}),
     ...(mealSlot ? { mealSlot } : {}),
     ...(customRecipe ? { customRecipe } : {}),
   };
@@ -405,7 +452,7 @@ function requestNativeCancellation(bridge: PluginBridge): void {
 export async function generateAppleIntelligenceRecipeReply(
   params: GenerateAppleIntelligenceRecipeReplyParams,
 ): Promise<AppleIntelligenceRecipeResult | null> {
-  const { prompt, diet, exclusions, focusNutrients, history, signal } = params;
+  const { prompt, diet, exclusions, focusNutrients, history, context, signal } = params;
   if (signal?.aborted) throw abortError();
   const cap = capacitorGlobal();
   if (!cap || !isNativeIos(cap)) return null;
@@ -423,6 +470,18 @@ export async function generateAppleIntelligenceRecipeReply(
       .filter((turn) => turn.text.length > 0)
       .slice(-HISTORY_MAX_TURNS),
   };
+  if (context) {
+    const macroIds = ["energy", "protein", "carbohydrates", "totalFat"] as const;
+    options.context = {
+      foodNames: [...new Set(context.foodNames)].slice(0, 12).map((name) => cleanText(name, 80)).filter(Boolean),
+      totals: Object.fromEntries(macroIds.map((id) => {
+        const { sum, complete, unit } = context.totals[id];
+        return [id, { sum, complete, unit }];
+      })),
+      targets: context.targets,
+      lowNutrients: [...context.lowNutrients],
+    };
+  }
 
   try {
     const raw = await raceWithAbortAndTimeout(

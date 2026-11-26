@@ -48,17 +48,17 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
     const keyframes: Keyframe[] = pushing
       ? [
           { opacity: 0.9, transform: "translate3d(92%, 0, 0)" },
-          { opacity: 1, transform: "translate3d(-5px, 0, 0)", offset: 0.76 },
+          { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.76 },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ]
       : [
           { opacity: 0.88, transform: "translate3d(-36%, 0, 0)" },
-          { opacity: 1, transform: "translate3d(4px, 0, 0)", offset: 0.78 },
+          { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.78 },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ];
 
     const anim = el.animate?.(keyframes, {
-      duration: pushing ? 330 : 300,
+      duration: 440,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     });
     return () => anim?.cancel();

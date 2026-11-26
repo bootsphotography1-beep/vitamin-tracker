@@ -242,7 +242,6 @@ function RecentList({ getFood }: { getFood: (id: string) => Food | undefined }) 
       <EmptyShortcuts
         title="Your shortcuts start here"
         body="Once you log a food, its portion appears here. Save your usuals or repeat a meal next time."
-        note="Nothing has been logged automatically."
       />
     );
   }
@@ -336,7 +335,6 @@ function SavedList({ getFood }: { getFood: (id: string) => Food | undefined }) {
       <EmptyShortcuts
         title="No saved portions yet"
         body="Save a portion to pin that food and amount, ready for next time."
-        note="Saving a portion never changes your diary."
       />
     );
   }
@@ -495,12 +493,12 @@ function MealCard({
   );
 }
 
-function EmptyShortcuts({ title, body, note }: { title: string; body: string; note: string }) {
+function EmptyShortcuts({ title, body, note }: { title: string; body: string; note?: string }) {
   return (
     <section className="state-card state-card-blue ql-empty" aria-live="polite">
       <p className="entry-card-title">{title}</p>
       <p className="entry-card-body">{body}</p>
-      <p className="state-card-body">{note}</p>
+      {note ? <p className="state-card-body">{note}</p> : null}
     </section>
   );
 }

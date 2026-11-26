@@ -142,7 +142,6 @@ export function NutrientsScreen() {
             </button>
           </div>
 
-          <p className="mike-progress-hint">Progress uses amounts reported by your logged foods. A dash means no foods reported an amount.</p>
 
           <details className="mike-jargon-help">
             <summary>What do mcg, RDA, and AI mean?</summary>

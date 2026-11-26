@@ -193,12 +193,12 @@ final class MikeBridgeViewController: CAPBridgeViewController {
 
         if let a = walkA, let b = walkB {
             mike.animationImages = [a, b]
-            mike.animationDuration = 0.24
+            mike.animationDuration = 0.34
             mike.startAnimating()
         }
 
-        // Phase 1: Bouncy walk-in across 3 lively footsteps (0.0s -> 0.56s)
-        UIView.animateKeyframes(withDuration: 0.56, delay: 0.02, options: [.calculationModeCubic]) {
+        // Phase 1: Walk in across three footsteps.
+        UIView.animateKeyframes(withDuration: 0.85, delay: 0.02, options: [.calculationModeCubic]) {
             UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.16) {
                 mike.alpha = 1
                 shadow.alpha = 1
@@ -231,11 +231,11 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             mike.animationImages = nil
             mike.image = thumbsUp
 
-            // Phase 2: Spring-overshoot hop into cheerful thumbs-up + bottom wordmark rise
+            // Phase 2: Settle into the thumbs-up and bring in the wordmark.
             UIView.animate(
-                withDuration: 0.42,
+                withDuration: 0.56,
                 delay: 0,
-                usingSpringWithDamping: 0.56,
+                usingSpringWithDamping: 1,
                 initialSpringVelocity: 0.8,
                 options: []
             ) {
@@ -246,7 +246,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             } completion: { [weak self] _ in
                 guard let self else { return }
                 // Brief joyful beat so the thumbs-up reads cleanly before revealing the app
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
                     guard let self else { return }
                     self.launchSequenceDone = true
                     self.completeLaunchRevealIfReady()
@@ -274,7 +274,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         launchWordmarkLabel = nil
         // Release touch blocking as soon as the app becomes visible during fade-out.
         veil.isUserInteractionEnabled = false
-        UIView.animate(withDuration: 0.26, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+        UIView.animate(withDuration: 0.38, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
             veil.alpha = 0
             if !UIAccessibility.isReduceMotionEnabled {
                 mike?.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)

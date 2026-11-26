@@ -327,7 +327,7 @@
   position: relative;
   margin: 0 var(--space-4) 10px;
   z-index: 30;
-  animation: mike-help-coach-pop 380ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+  animation: mike-help-coach-pop 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes mike-help-coach-pop {

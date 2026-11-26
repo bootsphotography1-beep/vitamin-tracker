@@ -11,6 +11,7 @@ import {
   stageLabel,
 } from "../lib/planCopy";
 import { NUTRIENT_MAP } from "../data/nutrients";
+import { formatTime12h } from "../lib/localTime";
 import { Button } from "./ui/Button";
 import { FieldIcon } from "./ui/FieldIcon";
 import { PlanStateCard } from "./PlanStateCard";
@@ -109,7 +110,7 @@ export function MealIdeaScreen() {
         </button>
       </div>
       <p className="screen-sub">
-        {`${occurrence.mealName} · ${occurrence.localTime} · Food idea preview`}
+        {`${occurrence.mealName} · ${formatTime12h(occurrence.localTime)}`}
       </p>
 
       <section className="card card-v5 card-amber" aria-label="Food idea">
@@ -133,10 +134,6 @@ export function MealIdeaScreen() {
         </p>
       </section>
 
-      <p className="micro-note">
-        A food log estimates intake. It does not show a vitamin deficiency or mean you need a supplement.
-      </p>
-
       <Button variant="secondary" onClick={onSkip}>
         Skip this meal reminder
       </Button>
@@ -144,7 +141,7 @@ export function MealIdeaScreen() {
         Snooze 15 minutes
       </Button>
       {snoozed ? (
-        <p className="micro-note">This idea is snoozed until {occurrence.snoozeUntilLocalTime}.</p>
+        <p className="micro-note">This idea is snoozed until {occurrence.snoozeUntilLocalTime ? formatTime12h(occurrence.snoozeUntilLocalTime) : ""}.</p>
       ) : null}
 
       <p className="micro-note">

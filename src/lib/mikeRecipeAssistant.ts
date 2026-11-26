@@ -85,12 +85,15 @@ export interface AskMikeRecipesReply {
 
 export interface AskMikeRecipesParams {
   prompt: string;
+  /** Short user-facing prompt label when `prompt` carries merged follow-up context. */
+  displayPrompt?: string;
   diet: DietPattern;
   exclusions: readonly ExclusionTag[];
   profile?: NutritionProfile;
   focusNutrients?: readonly NutrientId[];
   /** Last few conversation turns, so follow-up questions carry context. */
   history?: readonly AppleIntelligenceHistoryTurn[];
+  excludeRecipeIds?: readonly string[];
   signal?: AbortSignal;
 }
 
@@ -232,16 +235,22 @@ interface ParsedIntent {
 }
 
 const STOP_WORDS = new Set([
-  "a", "an", "and", "any", "are", "ask", "be", "can", "could", "craving", "dish", "dishes",
-  "do", "eat", "easy", "find", "food", "for", "from", "get", "give", "good", "have", "healthy",
-  "help", "hi", "hey", "how", "i", "idea", "ideas", "im", "in", "is", "it", "like", "looking",
-  "make", "me", "meal", "meals", "mike", "more", "my", "need", "new", "nice", "of", "on", "one",
-  "or", "please", "quick", "recipe", "recipes", "recommend", "search", "show", "simple", "some",
-  "something", "suggest", "that", "the", "to", "today", "tonight", "try", "want", "what", "with",
-  "without", "would", "you", "yummy", "delicious", "tasty", "fast", "high", "rich", "low",
+  "a", "an", "and", "another", "any", "are", "ask", "avoid", "avoiding", "be", "can", "cannot",
+  "cant", "could", "craving", "dish", "dishes", "do", "dont", "eat", "easy", "else", "fast",
+  "faster", "find", "food", "for", "free", "from", "get", "give", "good", "have", "healthy",
+  "help", "hi", "hey", "how", "i", "idea", "ideas", "im", "in", "instead", "intolerant", "is",
+  "it", "late", "like", "looking", "make", "me", "meal", "meals", "mike", "more", "my", "need",
+  "new", "nice", "night", "of", "on", "one", "or", "please", "quick", "quicker", "recipe",
+  "recipes", "recommend", "search", "show", "simple", "skip", "some", "something", "suggest",
+  "that", "the", "to", "today", "tonight", "try", "want", "what", "with", "without", "would",
+  "you", "yummy", "delicious", "tasty", "high", "rich", "low", "allergic", "allergy",
   "breakfast", "lunch", "dinner", "snack", "snacks", "protein", "fiber", "iron", "calcium",
   "vitamin", "vitamins", "potassium", "magnesium", "folate", "zinc", "vegan", "vegetarian",
 ]);
+
+/** Strip exclusion/allergy clauses before extracting positive search keywords. */
+const PROMPT_EXCLUSION_CLAUSE_RE =
+  /\b(?:without|no|avoid(?:ing)?|skip(?:ping)?|free\s+(?:of|from)|allergic\s+to|allergy\s+to|intolerant\s+to|(?:can['’]?t|cannot|don['’]?t|do\s+not)\s+(?:eat|have|tolerate))\s+(?:dairy|milk|lactose|cheese|butter|cream|eggs?|fish|seafood|meat|peanuts?|(?:tree[- ]?)?nuts?|gluten|wheat)(?:\s*(?:,|\/|\band\b|\bor\b|\bnor\b)\s*(?:dairy|milk|lactose|cheese|butter|cream|eggs?|fish|seafood|meat|peanuts?|(?:tree[- ]?)?nuts?|gluten|wheat))*\b/gi;
 
 /** Style/goal phrases. They describe HOW the person wants the food, never an
  *  ingredient worth searching a recipe database for. */
@@ -287,7 +296,8 @@ const MEALDB_CATEGORY_BY_CUE: ReadonlyArray<[RegExp, string]> = [
  * part never hides a real ingredient part.
  */
 function tokenizePrompt(lower: string): string[] {
-  const rawTokens = lower.replace(/[^a-z0-9\s-]/g, " ").split(/\s+/).filter(Boolean);
+  const positiveOnly = lower.replace(PROMPT_EXCLUSION_CLAUSE_RE, " ");
+  const rawTokens = positiveOnly.replace(/[^a-z0-9\s-]/g, " ").split(/\s+/).filter(Boolean);
   const out: string[] = [];
   for (const raw of rawTokens) {
     if (raw.length < 3) continue;
@@ -320,7 +330,7 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
   else if (/\b(dinner|supper|tonight|evening)\b/.test(lower)) mealSlot = "dinner";
   else if (/\b(snack|snacks|bite|afternoon)\b/.test(lower)) mealSlot = "snacks";
 
-  const quickOnly = /\b(quick|fast|easy|5\s*min|10\s*min|15\s*min|under\s*15|busy|no[\s-]?cook)\b/.test(lower);
+  const quickOnly = /\b(quick|quicker|fast|faster|easy|5\s*min|10\s*min|15\s*min|under\s*15|busy|no[\s-]?cook)\b/.test(lower);
   const highProtein = /\b(high[\s-]?protein|protein|filling|post[\s-]?workout|muscle)\b/.test(lower);
   const highFiber = /\b(fiber|fibre|gut|digestion)\b/.test(lower);
 
@@ -774,11 +784,18 @@ async function searchTheMealDb(
     }
   }
 
-  // 3) ALWAYS fall through to a smart diet-safe category lookup, so quick
-  //    prompts such as "High-protein dinner" or "Quick 10-min breakfast"
-  //    still return real, live, safe recipes.
-  if (safe.length < 3) {
-    const lookups = smartCategories(intent, diet, exclusions);
+  // 3) Fall through to a smart diet-safe category lookup for broad prompts
+  //    ("High-protein dinner", "Quick 10-min breakfast") or direct category
+  //    cues ("pasta", "chicken", "salmon"). Never swap in unrelated generic
+  //    category hits (like Miscellaneous oils/sauces) when the user asked for
+  //    a specific ingredient ("apple snack") whose matches were filtered out.
+  const hasExplicitIngredient = terms.length > 0;
+  const termMatchesCategoryCue =
+    hasExplicitIngredient && MEALDB_CATEGORY_BY_CUE.some(([re]) => re.test(terms.join(" ")));
+  if (safe.length < 3 && (!hasExplicitIngredient || (termMatchesCategoryCue && collected.size === 0))) {
+    const lookups = smartCategories(intent, diet, exclusions).filter(
+      (category) => !hasExplicitIngredient || category !== "Miscellaneous",
+    );
     for (const category of lookups) {
       attempted += 1;
       try {
@@ -853,11 +870,22 @@ function scoreCuratedForPrompt(item: EvaluatedMealRecipe, intent: ParsedIntent):
 function rankCuratedSuggestions(
   pool: EvaluatedMealRecipe[],
   intent: ParsedIntent,
+  excludeIds?: ReadonlySet<string>,
 ): CuratedRecipeSuggestion[] {
   return pool
+    .filter((item) => !excludeIds?.has(item.recipe.id))
     .map((item) => ({ item, score: scoreCuratedForPrompt(item, intent) }))
     .filter((x) => x.score > 0 || intent.keywords.length === 0)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => {
+      if (intent.quickOnly) {
+        const aQuick = a.item.recipe.prepMinutes <= 12 ? 1 : 0;
+        const bQuick = b.item.recipe.prepMinutes <= 12 ? 1 : 0;
+        if (bQuick !== aQuick) return bQuick - aQuick;
+        if (b.score !== a.score) return b.score - a.score;
+        return a.item.recipe.prepMinutes - b.item.recipe.prepMinutes;
+      }
+      return b.score - a.score;
+    })
     .slice(0, 2)
     .map((x): CuratedRecipeSuggestion => ({ kind: "curated", evaluated: x.item }));
 }
@@ -978,6 +1006,8 @@ function buildSafeSummary(
  *     the filters (with the preference disclosure),
  *   - safe prose    -> kept, with the preference note appended when missing.
  */
+const UNVERIFIED_NUTRITION = /\b(?:\d[\d.,]*\s*(?:kcals?|calories?|(?:g|mg|mcg|grams?)\s+(?:of\s+)?(?:protein|carbs?|fat|fiber|vitamin|iron|calcium))|(?:calories|protein|carbs|fat|fiber|iron|calcium)\s*[:=]\s*\d)/i;
+
 function finalizeAiReply(
   rawReply: string,
   suggestions: MikeRecipeSuggestion[],
@@ -985,11 +1015,12 @@ function finalizeAiReply(
   exclusions: readonly ExclusionTag[],
 ): string {
   const prefNote = buildPrefNote(diet, exclusions);
-  const reply = rawReply?.trim() ?? "";
+  const reply = rawReply?.trim().replace(/^(?:on[- ]device|apple intelligence)\s*(?:recipe |meal )?idea\s*:\s*/i, "") ?? "";
   if (reply.length === 0) {
     return `Here are fresh recipe ideas tailored to your request and preferences.${prefNote}`;
   }
-  if (textViolatesPreferences(reply, diet, exclusions)) {
+  if (/apple intelligence|on[- ]device/i.test(reply) || UNVERIFIED_NUTRITION.test(reply) ||
+      textViolatesPreferences(reply, diet, exclusions)) {
     return buildSafeSummary(suggestions, diet, exclusions);
   }
   if (prefNote && !mentionsPreferences(reply)) {
@@ -1050,7 +1081,9 @@ function applyFollowUpContext(
  * (`VITE_RECIPE_AI_URL`) when configured.
  */
 export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<AskMikeRecipesReply> {
-  const { prompt, diet, exclusions, profile = {}, focusNutrients = [], signal, history } = params;
+  const { prompt, diet, exclusions, profile = {}, focusNutrients = [], signal, history, excludeRecipeIds = [] } = params;
+  const seen = new Set(excludeRecipeIds);
+  const isNew = (recipe: MikeRecipeSuggestion) => !seen.has(recipe.kind === "curated" ? recipe.evaluated.recipe.id : recipe.id);
   const trimmed = prompt.trim();
   const intent = applyFollowUpContext(parseRecipeIntent(trimmed), trimmed, history);
 
@@ -1065,7 +1098,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     focusNutrients: combinedFocus,
   });
 
-  const rankedCurated = rankCuratedSuggestions(curatedPool, intent);
+  const rankedCurated = rankCuratedSuggestions(curatedPool, intent, seen);
 
   let onlineRecipes: DiscoveredOnlineRecipe[] = [];
   let onlineError = false;
@@ -1147,11 +1180,12 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
             focusNutrients: combinedFocus,
           })
         : curatedPool;
-    const aiRankedCurated = rankCuratedSuggestions(aiCuratedPool, aiIntent);
+    const aiRankedCurated = rankCuratedSuggestions(aiCuratedPool, aiIntent, seen);
 
     const draft = ai.customRecipe;
     const safeDraft =
       draft &&
+      ![draft.title, ...draft.steps].some((part) => UNVERIFIED_NUTRITION.test(part)) &&
       onlineRecipeMatchesPreferences(
         draft.title,
         draft.mealSlot ?? ai.mealSlot ?? "Recipe",
@@ -1187,11 +1221,14 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     // The on-device prose is checked with the SAME fail-closed detector: if it
     // mentions something the person must not eat, it is replaced by a clean
     // summary of the cards that actually cleared the filters.
-    const reply = finalizeAiReply(ai.reply, suggestions, diet, exclusions);
+    const newSuggestions = suggestions.filter(isNew);
+    const reply = seen.size > 0 && newSuggestions.length === 0
+      ? "I’m out of new matches for that request. Try another ingredient or meal."
+      : finalizeAiReply(ai.reply, newSuggestions, diet, exclusions);
 
     return {
       reply,
-      suggestions,
+      suggestions: newSuggestions,
       searchedOnline: true,
       onlineError,
       usedAppleIntelligence: true,
@@ -1218,6 +1255,8 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       const safeOnline = rawRecipes
         .map((raw, index) => sanitizeCloudRecipe(raw, index))
         .filter((r): r is DiscoveredOnlineRecipe => r !== null)
+        .filter(isNew)
+        .filter((r) => ![r.title, ...r.steps].some((part) => UNVERIFIED_NUTRITION.test(part)))
         .filter((r) =>
           onlineRecipeMatchesPreferences(r.title, r.category, r.ingredients, diet, exclusions, r.steps),
         );
@@ -1250,18 +1289,22 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       onlineError = true;
     }
   }
+  onlineRecipes = onlineRecipes.filter(isNew);
 
   // Prefer fresh online results alongside USDA-verified matches (up to 4 cards total)
-  const suggestions: MikeRecipeSuggestion[] = [];
-  if (intent.keywords.length > 0 && onlineRecipes.length > 0) {
-    suggestions.push(...onlineRecipes.slice(0, 2));
-    suggestions.push(...rankedCurated.slice(0, 2));
-  } else {
-    suggestions.push(...rankedCurated.slice(0, 2));
-    suggestions.push(...onlineRecipes.slice(0, 2));
-  }
+  const shownOnline = onlineRecipes.slice(0, 2);
+  const shownCurated = rankedCurated.slice(0, 2);
+  const suggestions: MikeRecipeSuggestion[] =
+    intent.keywords.length > 0 && shownOnline.length > 0
+      ? [...shownOnline, ...shownCurated]
+      : [...shownCurated, ...shownOnline];
 
+  const displayLabel = (params.displayPrompt ?? trimmed).trim() || trimmed;
   const prefNote = buildPrefNote(diet, exclusions);
+  const quickNote =
+    intent.quickOnly && /\b(faster|quicker)\b/i.test(trimmed)
+      ? " Showing quicker options."
+      : "";
 
   const nutrientNote =
     intent.requestedNutrients.length > 0
@@ -1270,17 +1313,19 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
 
   let reply: string;
   if (suggestions.length === 0) {
-    reply = onlineError
-      ? `I couldn't reach online recipes right now and didn't find a match for "${trimmed}" under your current preferences. Try asking for an ingredient like "tofu", "oats", or "sweet potato".`
-      : `I searched online and my USDA library for "${trimmed}", but nothing cleared all your current dietary filters.${prefNote} Try another ingredient or cuisine!`;
-  } else if (onlineRecipes.length > 0 && rankedCurated.length > 0) {
-    reply = `I went out and found ${onlineRecipes.length} fresh online recipe${onlineRecipes.length === 1 ? "" : "s"} plus ${rankedCurated.length} USDA-verified meal${rankedCurated.length === 1 ? "" : "s"} you can log in one tap.${nutrientNote}${prefNote}`;
-  } else if (onlineRecipes.length > 0) {
-    reply = `I found ${onlineRecipes.length} fresh online recipe${onlineRecipes.length === 1 ? "" : "s"} for "${trimmed}".${prefNote}`;
+    reply = seen.size > 0
+      ? "I’m out of new matches for that request. Try another ingredient or meal."
+      : onlineError
+      ? `I couldn't reach online recipes right now and didn't find a match for "${displayLabel}" under your current preferences. Try asking for an ingredient like "tofu", "oats", or "sweet potato".`
+      : `I searched online and my USDA library for "${displayLabel}", but nothing cleared all your current dietary filters.${prefNote} Try another ingredient or cuisine!`;
+  } else if (shownOnline.length > 0 && shownCurated.length > 0) {
+    reply = `I went out and found ${shownOnline.length} fresh online recipe${shownOnline.length === 1 ? "" : "s"} plus ${shownCurated.length} USDA-verified meal${shownCurated.length === 1 ? "" : "s"} you can log in one tap.${quickNote}${nutrientNote}${prefNote}`;
+  } else if (shownOnline.length > 0) {
+    reply = `I found ${shownOnline.length} fresh online recipe${shownOnline.length === 1 ? "" : "s"} for "${displayLabel}".${quickNote}${prefNote}`;
   } else if (onlineError) {
-    reply = `Online search is offline right now, so I pulled ${rankedCurated.length} verified USDA meal${rankedCurated.length === 1 ? "" : "s"} from my kitchen for you.${nutrientNote}${prefNote}`;
+    reply = `Online search is offline right now, so I pulled ${shownCurated.length} verified USDA meal${shownCurated.length === 1 ? "" : "s"} from my kitchen for you.${quickNote}${nutrientNote}${prefNote}`;
   } else {
-    reply = `Here ${rankedCurated.length === 1 ? "is a verified USDA meal" : `are ${rankedCurated.length} verified USDA meals`} that match what you're craving.${nutrientNote}${prefNote}`;
+    reply = `Here ${shownCurated.length === 1 ? "is a verified USDA meal" : `are ${shownCurated.length} verified USDA meals`} that match what you're craving.${quickNote}${nutrientNote}${prefNote}`;
   }
 
   return {

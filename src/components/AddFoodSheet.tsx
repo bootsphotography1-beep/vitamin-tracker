@@ -82,7 +82,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       wasOpen.current = true;
       setRendered(true);
       setPhase("entering");
-      const timer = window.setTimeout(() => setPhase("open"), reduced ? 16 : 420);
+      const timer = window.setTimeout(() => setPhase("open"), reduced ? 16 : 490);
       return () => window.clearTimeout(timer);
     }
     if (!open && wasOpen.current) {
@@ -94,7 +94,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
         return;
       }
       setPhase("exiting");
-      const timer = window.setTimeout(() => setRendered(false), 250);
+      const timer = window.setTimeout(() => setRendered(false), 350);
       return () => window.clearTimeout(timer);
     }
     return undefined;

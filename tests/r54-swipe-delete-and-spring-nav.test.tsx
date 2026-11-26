@@ -175,7 +175,7 @@ describe("R54 · Swipe-left to delete logged foods with immediate Undo toast", (
   });
 });
 
-describe("R54 · Full-screen slide-up AddFoodSheet & dock spring overshoot animations", () => {
+describe("R54 · Full-screen Add Food and dock motion", () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -230,26 +230,58 @@ describe("R54 · Full-screen slide-up AddFoodSheet & dock spring overshoot anima
     }
   });
 
-  it("plays spring overshoot keyframes on the bottom dock bar when swiping or tapping tabs", () => {
+  it("settles the dock from its swipe position and keeps taps free of overshoot", () => {
     const el = document.createElement("div");
-    const calls: Keyframe[][] = [];
-    el.animate = vi.fn((keyframes: Keyframe[] | PropertyIndexedKeyframes | null) => {
-      if (Array.isArray(keyframes)) calls.push(keyframes);
-      return { cancel: vi.fn(), onfinish: null } as unknown as Animation;
-    });
+    const animate = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) =>
+      ({ cancel: vi.fn(), onfinish: null }) as unknown as Animation,
+    );
+    el.animate = animate as HTMLElement["animate"];
+    const swipePosition = "translate3d(0, 4px, 0) scale(0.99)";
+    const rest = "translate3d(0, 0, 0) scale(1)";
+    el.style.transform = swipePosition;
 
     playDockSpringRebound(el, 20, false);
     playDockTapSpring(el, false);
 
-    expect(calls).toHaveLength(2);
-    // Rebound starts dipped (+20px), overshoots slightly upward (-6px), and settles at 0
-    expect(String(calls[0][0].transform)).toContain("20px");
-    expect(String(calls[0][1].transform)).toContain("-6px");
-    expect(String(calls[0][calls[0].length - 1].transform)).toContain("translate3d(0, 0, 0)");
+    expect(animate.mock.calls).toHaveLength(2);
+    expect(animate.mock.calls[0][0].map(({ transform }) => transform)).toEqual([swipePosition, rest]);
+    expect(animate.mock.calls[1][0].map(({ transform }) => transform)).toEqual([
+      rest, "translate3d(0, 6px, 0) scale(0.985)", rest,
+    ]);
+    for (const [, options] of animate.mock.calls) {
+      expect(options).toMatchObject({ duration: 500, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    }
+    playDockSpringRebound(el, 20, true);
+    playDockTapSpring(el, true);
+    expect(animate).toHaveBeenCalledTimes(2);
+  });
 
-    // Tap spring dips (+12px), overshoots slightly upward (-5px), and settles at 0
-    expect(String(calls[1][1].transform)).toContain("12px");
-    expect(String(calls[1][2].transform)).toContain("-5px");
-    expect(String(calls[1][calls[1].length - 1].transform)).toContain("translate3d(0, 0, 0)");
+  it("keeps Eat better and You in the dock without repeating them in the top header", async () => {
+    seedDiary([]);
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: false, media: query, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    const mounted = mount(createElement(AuthProvider, null, createElement(App)));
+    try {
+      for (const [label, route] of [["Eat better", "recommendations"], ["You", "preferences"]]) {
+        const tab = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>(".ms-dock button"))
+          .find((button) => button.querySelector(".nav-label")?.textContent === label);
+        expect(tab).toBeDefined();
+        await act(async () => {
+          tab!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        });
+        await act(async () => {
+          await vi.dynamicImportSettled();
+        });
+        expect(mounted.host.querySelector(".phone-shell")?.getAttribute("data-route")).toBe(route);
+        expect(mounted.host.querySelector(".ms-header .mike-header-section")).toBeNull();
+        expect(mounted.host.querySelector("h1")?.textContent?.trim()).not.toBe(label);
+      }
+    } finally {
+      mounted.unmount();
+      matchMedia.mockRestore();
+    }
   });
 });

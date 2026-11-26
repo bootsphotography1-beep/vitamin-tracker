@@ -230,6 +230,9 @@ describe("R53 · PostHog onboarding funnel analytics", () => {
       // Continue to Step 3 ("weight")
       click(mounted.host.querySelector('[data-testid="ns-height-continue"]')!);
       expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "weight")).toBe(true);
+      click(mounted.host.querySelector('[data-testid="ns-weight-continue"]')!);
+      expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "activity")).toBe(true);
+      click(mounted.host.querySelector('[data-testid="ns-activity-manual"]')!);
 
       // Tap "Lightly active" -> tracks onboarding_activity_inspected
       const lightBtn = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>('button[role="radio"]')).find(
@@ -245,14 +248,16 @@ describe("R53 · PostHog onboarding funnel analytics", () => {
         ),
       ).toBe(true);
 
-      // Continue to Step 4 ("exclusions") and finish
-      click(mounted.host.querySelector('[data-testid="ns-weight-continue"]')!);
+      click(mounted.host.querySelector('[data-testid="ns-activity-continue"]')!);
       expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "exclusions")).toBe(true);
 
       click(mounted.host.querySelector('[data-testid="ns-exclusions-continue"]')!);
       expect(
         events.some((e) => e.event === "onboarding_step_completed" && e.properties.step === "exclusions"),
       ).toBe(true);
+      expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "reminders")).toBe(true);
+      click(mounted.host.querySelector('[data-testid="ns-reminders-no"]')!);
+      click(mounted.host.querySelector('[data-testid="ns-reminders-continue"]')!);
       expect(onFinish).toHaveBeenCalledTimes(1);
 
       // Confirm zero raw emails or sensitive PII leaked in any tracked payload

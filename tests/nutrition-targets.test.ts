@@ -56,7 +56,7 @@ describe("activity options and the estimate notice", () => {
   it("offers the four published activity levels in the design's order", () => {
     expect(ACTIVITY_OPTIONS.map((o) => o.id)).toEqual(["sedentary", "light", "moderate", "very-active"]);
     expect(ACTIVITY_OPTIONS.map((o) => o.label)).toEqual([
-      "Mostly sedentary",
+      "Mostly sitting",
       "Lightly active",
       "Moderately active",
       "Very active",

@@ -17,13 +17,22 @@ import {
 } from "../../lib/nutritionTargets";
 import { formatNumber, groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
+import { deviceTimeZone } from "../../lib/localTime";
+import { defaultSchedule, validateSchedule } from "../../lib/reminderSchedule";
+import {
+  APPLE_HEALTH_WORKOUT_DAYS,
+  setAppleHealthActivityOverrideEnabled,
+  syncAppleHealthWorkoutActivity,
+} from "../../lib/appleHealth";
 import { useAppState } from "../../state/AppStateContext";
+import { useRemindersOptional } from "../../state/ReminderContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { MikeMascot } from "../motion/MikeMascot";
 import { FieldIcon } from "../ui/FieldIcon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeMultiSelect } from "../ui/MikeMultiSelect";
+import { Time12hField } from "../Time12hField";
 import { AppleHealthPanel } from "./AppleHealthPanel";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
 import {
@@ -39,7 +48,14 @@ import {
 import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import "../../styles/mike-nutrition-setup.css";
 
-export type NutritionSetupStep = "profile" | "height" | "weight" | "exclusions" | "health";
+export type NutritionSetupStep =
+  | "profile"
+  | "height"
+  | "weight"
+  | "activity"
+  | "exclusions"
+  | "reminders"
+  | "health";
 
 export interface NutritionSetupProps {
   /** The setup is done: proceed to the next onboarding step (or back to welcome). */
@@ -86,15 +102,36 @@ const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
   { id: "gluten", label: "Gluten" },
 ];
 
+/** The setup runs in six steps. The wearable step is not one of them: it can
+ *  be opened on its own, from You. */
+const TOTAL_STEPS = 6;
+
 const STEP_INDEX: Record<NutritionSetupStep, number> = {
   profile: 1,
   height: 2,
   weight: 3,
-  exclusions: 4,
-  health: 4,
+  activity: 4,
+  exclusions: 5,
+  reminders: 6,
+  health: 0,
 };
 
 const WEIGHT_LB_BOUNDS = [round(WEIGHT_MIN_KG / KG_PER_LB, 0), round(WEIGHT_MAX_KG / KG_PER_LB, 0)];
+
+/** The three meals the reminder step offers. */
+const REMINDER_MEALS: ReadonlyArray<{ id: "breakfast" | "lunch" | "dinner"; name: string; time: string }> = [
+  { id: "breakfast", name: "Breakfast", time: "08:00" },
+  { id: "lunch", name: "Lunch", time: "12:30" },
+  { id: "dinner", name: "Dinner", time: "18:30" },
+];
+
+const NO_WORKOUTS_NOTE = `No Apple Health workouts in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. Record a workout, or pick a level below.`;
+const HEALTH_UNAVAILABLE_NOTE = "Apple Health workouts aren’t available on this device, so pick a level below.";
+const HEALTH_DENIED_NOTE =
+  "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.";
+const HEALTH_ACCESS_ERROR =
+  "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.";
+const HEALTH_READ_ERROR = "Mike couldn’t read your Apple Health workouts. Try again.";
 
 function parseOptionalNumber(raw: string): number | undefined {
   const trimmed = raw.trim();
@@ -103,24 +140,42 @@ function parseOptionalNumber(raw: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function activityLabel(level: ActivityLevel | null): string {
+  if (!level) return "";
+  return ACTIVITY_OPTIONS.find((option) => option.id === level)?.label ?? "";
+}
+
 /**
  * Calm, single-category onboarding setup:
  *   1. About you (Age & Gender)
  *   2. Height (with Imperial ft/in or Metric cm switcher)
- *   3. Weight & Activity (synced to chosen Imperial lb or Metric kg)
- *   4. Foods to leave out
+ *   3. Weight
+ *   4. Activity — from Apple Health workouts, or chosen by hand
+ *   5. Foods to leave out
+ *   6. Meal reminders — the times, and whether reminders are on at all
  *
  * Every field and step is optional and skippable. Values persist smoothly into
  * `bloom:v1` through `useNutritionProfile` and `setPreferences`.
+ *
+ * The activity level has two sources and they stay apart: the person's own
+ * choice is always stored, and the level Apple Health derives is only used
+ * while its override is on. The reminders step saves a validated schedule
+ * before it asks for consent, and it never turns reminders on by itself.
  */
 export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: NutritionSetupProps) {
   const { state, dispatch } = useAppState();
-  const { profile, update } = useNutritionProfile();
+  const {
+    profile,
+    update,
+    appleHealthActivity,
+    activityOverrideEnabled,
+  } = useNutritionProfile();
+  const reminders = useRemindersOptional();
   const [step, setStep] = useState<NutritionSetupStep>(initialStep);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [units, setUnits] = useState<UnitSystem>(() => loadUnitSystem());
 
-  // Local draft across the 3 calm profile micro-steps
+  // Local draft across the calm profile micro-steps
   const [age, setAge] = useState<string>(() => (profile.age == null ? "" : String(profile.age)));
   const [sex, setSex] = useState<"" | "female" | "male">(() => profile.sex ?? "");
   const initialFtIn = profile.heightCm != null ? cmToFeetInches(profile.heightCm) : null;
@@ -134,6 +189,36 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   const [speechKey, setSpeechKey] = useState(0);
   const [showMethod, setShowMethod] = useState(false);
 
+  // The activity step: where the level comes from.
+  const [activitySource, setActivitySource] = useState<"sync" | "manual" | null>(null);
+  const [activityBackStep, setActivityBackStep] = useState<"profile" | "weight">("weight");
+  const [activitySyncing, setActivitySyncing] = useState(false);
+  const [activityNote, setActivityNote] = useState<string | null>(null);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [activityManual, setActivityManual] = useState(false);
+
+  // The reminders step: the meal times, and whether reminders are wanted.
+  const [reminderChoice, setReminderChoice] = useState<"yes" | "no" | null>(null);
+  const [reminderTimes, setReminderTimes] = useState<Record<"breakfast" | "lunch" | "dinner", string>>(() => {
+    const saved = reminders?.schedule?.meals ?? [];
+    const initial: Record<"breakfast" | "lunch" | "dinner", string> = {
+      breakfast: "08:00",
+      lunch: "12:30",
+      dinner: "18:30",
+    };
+    for (const meal of REMINDER_MEALS) {
+      const match = saved.find((m) => m.name.toLowerCase() === meal.name.toLowerCase());
+      if (match?.time) initial[meal.id] = match.time;
+    }
+    return initial;
+  });
+  const [reminderError, setReminderError] = useState<string | null>(null);
+  const [reminderDayOffsets, setReminderDayOffsets] = useState(() =>
+    Object.fromEntries(REMINDER_MEALS.map((meal) => [meal.id,
+      reminders?.schedule?.meals.find((saved) => saved.name.toLowerCase() === meal.name.toLowerCase())?.dayOffset ?? 0,
+    ])),
+  );
+
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -141,8 +226,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
 
   const backButton = useRef<HTMLButtonElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
-  const progressFillRef = useRef<HTMLSpanElement>(null);
-  const prevStepNumRef = useRef<number>(0);
   const finish = () => onFinish(profileSaved);
 
   const stepNum = STEP_INDEX[step];
@@ -154,38 +237,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     (stepHeading.current ?? button)?.focus({ preventScroll: true });
   }, [step]);
 
-  // Spring-overshoot progress bar animation across steps 1 -> 2 -> 3 -> 4
-  useLayoutEffect(() => {
-    const fill = progressFillRef.current;
-    const fromRatio = prevStepNumRef.current / 4;
-    const toRatio = stepNum / 4;
-    prevStepNumRef.current = stepNum;
-    if (!fill || step === "health") return;
-    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      return;
-    }
-    if (typeof fill.animate !== "function" || fromRatio === toRatio) return;
-    const advancingStep = toRatio > fromRatio;
-    const overshoot = advancingStep ? Math.min(1.03, toRatio + 0.045) : Math.max(0.05, toRatio - 0.03);
-    const settle = advancingStep ? Math.max(0.05, toRatio - 0.012) : Math.min(1, toRatio + 0.01);
-    const anim = fill.animate(
-      [
-        { transform: `scaleX(${fromRatio})` },
-        { transform: `scaleX(${overshoot})`, offset: 0.64 },
-        { transform: `scaleX(${settle})`, offset: 0.85 },
-        { transform: `scaleX(${toRatio})` },
-      ],
-      {
-        duration: 500,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-      },
-    );
-    return () => anim.cancel();
-  }, [step, stepNum]);
-
   useEffect(() => {
     const mapped: OnboardingStepName = step === "profile" ? "about" : step;
-    trackOnboardingStep(mapped, { step_index: STEP_INDEX[step], unit_system: units });
+    trackOnboardingStep(mapped, { step_index: stepNum || undefined, unit_system: units });
     // Track once per step entry, not on unit toggle inside the step
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
@@ -233,6 +287,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     return parseOptionalNumber(weightKgText);
   };
 
+  /** The profile as it stands in this session.
+   *
+   *  The activity is NOT part of it: the manual choice is stored on its own
+   *  and only written when the person settles it on the activity step.
+   *
+   *  `includeWeight: false` is the "Skip" on the weight step: the weight
+   *  stays out of the saved profile. */
   const buildDraftProfile = (includeWeight = true): NutritionProfile => {
     const h = resolvedHeightCm();
     const w = includeWeight ? resolvedWeightKg() : undefined;
@@ -244,11 +305,22 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       sex: sex === "female" || sex === "male" ? sex : undefined,
       heightCm: validHeight,
       weightKg: validWeight,
-      activity: includeWeight ? ACTIVITY_OPTIONS.find((o) => o.id === activity)?.id : profile.activity,
+      activity: profile.activity,
     };
   };
 
-  const persistAndGoExclusions = (includeWeight = true) => {
+  /** The manual activity level chosen in this session, or null. */
+  const manualActivity = (): ActivityLevel | undefined =>
+    ACTIVITY_OPTIONS.find((option) => option.id === activity)?.id;
+
+  /** The level in charge right now: the Apple Health one while its override
+   *  is on, the manual one otherwise. */
+  const effectiveActivity = (): ActivityLevel | undefined => {
+    if (activityOverrideEnabled && appleHealthActivity) return appleHealthActivity;
+    return manualActivity() ?? profile.activity;
+  };
+
+  const persistAndGoActivity = (includeWeight = true) => {
     const nextDraft = buildDraftProfile(includeWeight);
     const hasAnyValue =
       nextDraft.age != null ||
@@ -269,7 +341,37 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       skipped: !includeWeight,
       unit_system: units,
       has_weight: nextDraft.weightKg != null,
-      activity_level: nextDraft.activity ?? null,
+      did_save_profile: hasAnyValue,
+    });
+    setActivityBackStep("weight");
+    goTo("activity", "forward");
+  };
+
+  const persistAndGoExclusions = (includeActivity = true) => {
+    const nextDraft = buildDraftProfile();
+    const chosen = manualActivity();
+    const withActivity: NutritionProfile = includeActivity
+      ? { ...nextDraft, activity: chosen ?? nextDraft.activity }
+      : nextDraft;
+    const hasAnyValue =
+      withActivity.age != null ||
+      withActivity.sex != null ||
+      withActivity.heightCm != null ||
+      withActivity.weightKg != null ||
+      withActivity.activity != null;
+    if (hasAnyValue) {
+      const message = update(withActivity);
+      if (message) {
+        setStorageError(message);
+        return;
+      }
+      setProfileSaved(true);
+    }
+    trackEvent("onboarding_step_completed", {
+      step: "activity",
+      skipped: !includeActivity,
+      activity_source: activitySource,
+      activity_level: chosen ?? null,
       did_save_profile: hasAnyValue,
     });
     goTo("exclusions", "forward");
@@ -348,7 +450,61 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
         return;
       }
     }
-    persistAndGoExclusions(true);
+    persistAndGoActivity(true);
+  };
+
+  /** Read the Apple Health workouts and let them set the activity level.
+   *
+   *  The access request and the read happen here, on the tap — never on
+   *  load. Nothing is stored unless the summary supports a level, and a
+   *  window with no workouts (or a device that cannot serve them) falls
+   *  back to the person's own choice instead of pretending. */
+  const syncWorkouts = async () => {
+    setActivitySource("sync");
+    setActivityNote(null);
+    setActivityError(null);
+    setActivitySyncing(true);
+    const result = await syncAppleHealthWorkoutActivity();
+    setActivitySyncing(false);
+    if (result.outcome === "synced" && result.activity) {
+      setActivityManual(false);
+      setActivityNote(
+        result.persisted
+          ? `Apple Health sets your activity level: ${activityLabel(result.activity)}.`
+          : "Mike couldn’t save that on this device, so nothing was changed.",
+      );
+      return;
+    }
+    setActivityManual(true);
+    if (result.outcome === "no_data") setActivityNote(NO_WORKOUTS_NOTE);
+    else if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
+    else if (result.outcome === "denied") setActivityNote(HEALTH_DENIED_NOTE);
+    else if (result.outcome === "access_error") setActivityError(HEALTH_ACCESS_ERROR);
+    else setActivityError(HEALTH_READ_ERROR);
+  };
+
+  /** The person keeps their own choice: the override goes off and the manual
+   *  level is theirs again. The stored manual level is never forgotten. */
+  const chooseManualActivity = () => {
+    setActivitySource("manual");
+    setActivityManual(true);
+    setActivityNote(null);
+    setActivityError(null);
+    if (!setAppleHealthActivityOverrideEnabled(false)) {
+      setActivityError("Mike couldn’t turn off the Apple Health activity on this device. Nothing was changed.");
+    }
+  };
+
+  const pickManualActivity = (option: ActivityLevel) => {
+    const next = activity === option ? "" : option;
+    setActivity(next);
+    setSpokenActivity(next ? option : null);
+    if (next) setSpeechKey((k) => k + 1);
+    trackEvent("onboarding_activity_inspected", {
+      activity_level: option,
+      selected: Boolean(next),
+      surface: "onboarding",
+    });
   };
 
   const advanceFromExclusions = (clearExclusions = false) => {
@@ -368,7 +524,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       exclusion_count: nextExclusions.length,
     });
     setAdvancing(false);
-    transitionOnboarding("forward", () => finish(), "setup");
+    goTo("reminders", "forward");
   };
 
   const chooseDiet = (diet: DietPattern) => {
@@ -379,6 +535,70 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     dispatch({ type: "setPreferences", preferences: { ...state.preferences, exclusions } });
   };
 
+  const saveAndTurnOnReminders = () => {
+    if (!reminders) {
+      // No reminder state here (a surface rendered on its own): the step
+      // ends without pretending anything was saved.
+      setReminderError("Reminders can’t be set up here. You can turn them on any time from You.");
+      return;
+    }
+    const base = reminders.schedule ?? defaultSchedule(reminders.timeZone ?? deviceTimeZone() ?? "UTC");
+    const meals = REMINDER_MEALS.map((meal) => ({
+      id: base.meals.find((saved) => saved.name.toLowerCase() === meal.name.toLowerCase())?.id ?? `meal-${meal.id}`,
+      name: meal.name,
+      time: reminderTimes[meal.id],
+      dayOffset: reminderDayOffsets[meal.id],
+      enabled: true,
+    }));
+    const issue = validateSchedule({ ...base, meals })[0];
+    if (issue) {
+      setReminderError(issue.message);
+      return;
+    }
+    const additionalMeals = base.meals.filter((saved) => !meals.some((meal) => meal.id === saved.id));
+    const allMeals = [...meals, ...additionalMeals].sort((a, b) => a.dayOffset - b.dayOffset || a.time.localeCompare(b.time));
+    const result = reminders.saveSchedule({ ...base, meals: allMeals });
+    if (!result.ok) {
+      setReminderError(result.issues[0]?.message ?? "Those meal times don’t fit together. Try again.");
+      return;
+    }
+    reminders.grantConsent();
+    setReminderError(null);
+    trackEvent("onboarding_step_completed", {
+      step: "reminders",
+      skipped: false,
+      reminders_enabled: true,
+    });
+    transitionOnboarding("forward", () => finish(), "setup");
+  };
+
+  /** "No thanks" turns the reminders off — an explicit answer, so an
+   *  existing consent is taken back and the reminders stay off.
+   *
+   *  The schedule is left alone: the person's own rhythm is theirs, and
+   *  only the planning they asked for is switched off. */
+  const declineReminders = () => {
+    setReminderError(null);
+    reminders?.revokeConsent();
+    trackEvent("onboarding_step_completed", {
+      step: "reminders",
+      skipped: true,
+      reminders_enabled: false,
+    });
+    transitionOnboarding("forward", () => finish(), "setup");
+  };
+
+  /** Skipping the step says nothing about the reminders: whatever the
+   *  person had already chosen for themselves is left exactly as it is. */
+  const skipReminders = () => {
+    setReminderError(null);
+    trackEvent("onboarding_step_completed", {
+      step: "reminders",
+      skipped: true,
+    });
+    transitionOnboarding("forward", () => finish(), "setup");
+  };
+
   const handleBack = () => {
     if (step === "profile") {
       if (onBack) onBack();
@@ -387,12 +607,18 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     }
     if (step === "height") goTo("profile", "back");
     else if (step === "weight") goTo("height", "back");
-    else if (step === "exclusions") goTo("weight", "back");
+    else if (step === "activity") goTo(activityBackStep, "back");
+    else if (step === "exclusions") goTo("activity", "back");
+    else if (step === "reminders") goTo("exclusions", "back");
     else goTo("exclusions", "back");
   };
 
-  const previewProfile: NutritionProfile = buildDraftProfile(true);
-  const preview = step === "weight" ? estimateNutritionTargets(previewProfile) : null;
+  const previewProfile: NutritionProfile = {
+    ...buildDraftProfile(),
+    activity: effectiveActivity(),
+  };
+  const preview =
+    step === "weight" || step === "activity" ? estimateNutritionTargets(previewProfile) : null;
 
   return (
     <div className="ns-flow" data-testid="nutrition-setup" data-step={step}>
@@ -402,12 +628,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
           type="button"
           className="fm-back"
           data-testid="ns-back"
+          disabled={activitySyncing}
           onClick={handleBack}
         >
           Back
         </button>
         <MikeWordmark className="ns-wordmark" size={26} />
-        <p className="ns-header-label">{step === "health" ? "Setup" : `${stepNum} of 4`}</p>
+        <p className="ns-header-label">{step === "health" ? "Setup" : `${stepNum} of ${TOTAL_STEPS}`}</p>
       </div>
 
       {step !== "health" ? (
@@ -416,13 +643,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
           role="progressbar"
           aria-label="Setup progress"
           aria-valuemin={1}
-          aria-valuemax={4}
+          aria-valuemax={TOTAL_STEPS}
           aria-valuenow={stepNum}
         >
           <span
-            ref={progressFillRef}
             className="ns-progress-fill"
-            style={{ transform: `scaleX(${stepNum / 4})` }}
+            style={{ transform: `scaleX(${stepNum / TOTAL_STEPS})` }}
           />
         </div>
       ) : null}
@@ -506,10 +732,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                     has_age: false,
                     has_gender: false,
                   });
-                  goTo("exclusions", "forward");
+                  setActivityBackStep("profile");
+                  goTo("activity", "forward");
                 }}
               >
-                Skip for now
+                Skip profile details
               </button>
             </div>
           </form>
@@ -714,43 +941,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               ) : null}
             </div>
 
-            <div className="ns-field">
-              <span className="ns-label" id="ns-activity-label">
-                Typical activity (optional)
-              </span>
-              <div className="ns-choice-grid" role="radiogroup" aria-labelledby="ns-activity-label">
-                {ACTIVITY_OPTIONS.map((option) => {
-                  const selected = activity === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className={`ns-choice-card ns-choice-card--compact${selected ? " is-selected" : ""}`}
-                      onClick={() => {
-                        const next = activity === option.id ? "" : option.id;
-                        setActivity(next);
-                        setSpokenActivity(next ? option.id : null);
-                        if (next) setSpeechKey((k) => k + 1);
-                        trackEvent("onboarding_activity_inspected", {
-                          activity_level: option.id,
-                          selected: Boolean(next),
-                          surface: "onboarding",
-                        });
-                      }}
-                    >
-                      <span>{option.label}</span>
-                      <span className="ns-choice-check" aria-hidden="true">
-                        <FieldIcon name="check" size={14} />
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <MikeActivitySpeech activity={spokenActivity} reactionKey={speechKey} />
-            </div>
-
             {preview ? (
               <section className="ns-suggestion" aria-label="Estimated maintenance" data-testid="nutrition-profile-preview">
                 <p className="ns-suggestion-label">Estimated maintenance</p>
@@ -775,7 +965,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet"
                 data-testid="ns-weight-skip"
-                onClick={() => persistAndGoExclusions(false)}
+                onClick={() => persistAndGoActivity(false)}
               >
                 Skip
               </button>
@@ -796,6 +986,142 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </p>
             </div>
           </form>
+        ) : step === "activity" ? (
+          <div className="ns-form">
+            <div className="fm-step-intro">
+              <div>
+                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>How active are you?</h1>
+                <p className="ns-body">
+                  Wear an Apple Watch or fitness tracker? Sync your workouts from Apple Health.
+                </p>
+              </div>
+              <div className="fm-step-mascot" aria-hidden="true">
+                <MikeMascot size={62} variant="stage" pose="smile" attentive />
+              </div>
+            </div>
+
+            <div className="ns-field">
+              <div className="ns-choice-stack" role="radiogroup" aria-label="Activity source">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={activitySource === "sync"}
+                  className={`ns-choice-card${activitySource === "sync" ? " is-selected" : ""}`}
+                  data-testid="ns-activity-sync"
+                  disabled={activitySyncing}
+                  onClick={() => void syncWorkouts()}
+                >
+                  <span>Yes, sync Apple Health workouts</span>
+                  <span className="ns-choice-check" aria-hidden="true">
+                    <FieldIcon name="check" size={16} />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={activitySource === "manual"}
+                  className={`ns-choice-card${activitySource === "manual" ? " is-selected" : ""}`}
+                  data-testid="ns-activity-manual"
+                  disabled={activitySyncing}
+                  onClick={chooseManualActivity}
+                >
+                  <span>No, set activity manually</span>
+                  <span className="ns-choice-check" aria-hidden="true">
+                    <FieldIcon name="check" size={16} />
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {activitySource === "sync" && !activityManual ? (
+              <div className="ns-field">
+                <p className="ns-body" data-testid="ns-activity-sync-status">
+                  {activitySyncing
+                    ? "Reading your Apple Health workouts…"
+                    : activityNote ?? "Apple Health set your activity level."}
+                </p>
+              </div>
+            ) : null}
+
+            {activityManual ? (
+              <div className="ns-field">
+                <span className="ns-label" id="ns-activity-level-label">
+                  Your activity level
+                </span>
+                <div className="ns-choice-grid" role="radiogroup" aria-labelledby="ns-activity-level-label">
+                  {ACTIVITY_OPTIONS.map((option) => {
+                    const selected = activity === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        className={`ns-choice-card ns-choice-card--compact${selected ? " is-selected" : ""}`}
+                        data-testid={`ns-activity-option-${option.id}`}
+                        onClick={() => pickManualActivity(option.id)}
+                      >
+                        <span>{option.label}</span>
+                        <span className="ns-choice-check" aria-hidden="true">
+                          <FieldIcon name="check" size={14} />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <MikeActivitySpeech activity={spokenActivity} reactionKey={speechKey} />
+              </div>
+            ) : null}
+
+            {activityManual && activityNote ? (
+              <p className="ns-note" role="status">
+                {activityNote}
+              </p>
+            ) : null}
+
+            {activityError ? (
+              <p className="ns-error" role="alert">
+                {activityError}
+              </p>
+            ) : null}
+
+            {preview ? (
+              <section className="ns-suggestion" aria-label="Estimated maintenance" data-testid="nutrition-profile-preview">
+                <p className="ns-suggestion-label">Estimated maintenance</p>
+                <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
+                <p className="ns-suggestion-macros">
+                  Protein {formatNumber(preview.protein, "g")} g · Carbs {formatNumber(preview.carbohydrates, "g")} g · Fat {formatNumber(preview.totalFat, "g")} g
+                </p>
+              </section>
+            ) : null}
+
+            {storageError ? (
+              <p className="fm-error ns-error-block" role="alert">
+                {storageError}
+              </p>
+            ) : null}
+
+            <div className="ns-actions">
+              <button
+                type="button"
+                className="mike-button mike-button-full"
+                data-testid="ns-activity-continue"
+                disabled={activitySyncing}
+                onClick={() => persistAndGoExclusions(true)}
+              >
+                Continue
+              </button>
+              <button
+                type="button"
+                className="mike-button mike-button-full mike-button-quiet"
+                data-testid="ns-activity-skip"
+                disabled={activitySyncing}
+                onClick={() => persistAndGoExclusions(false)}
+              >
+                Skip
+              </button>
+            </div>
+          </div>
         ) : step === "exclusions" ? (
           <>
             <div className="fm-step-intro">
@@ -855,6 +1181,117 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </button>
             </div>
           </>
+        ) : step === "reminders" ? (
+          <div className="ns-form">
+            <div className="fm-step-intro">
+              <div>
+                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Would you like meal reminders?</h1>
+              </div>
+            </div>
+
+            <div className="ns-field">
+              <div className="ns-choice-stack" role="radiogroup" aria-label="Meal reminders">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={reminderChoice === "yes"}
+                  className={`ns-choice-card${reminderChoice === "yes" ? " is-selected" : ""}`}
+                  data-testid="ns-reminders-yes"
+                  onClick={() => {
+                    setReminderChoice("yes");
+                    setReminderError(null);
+                  }}
+                >
+                  <span>Yes, remind me</span>
+                  <span className="ns-choice-check" aria-hidden="true">
+                    <FieldIcon name="check" size={16} />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={reminderChoice === "no"}
+                  className={`ns-choice-card${reminderChoice === "no" ? " is-selected" : ""}`}
+                  data-testid="ns-reminders-no"
+                  onClick={() => {
+                    setReminderChoice("no");
+                    setReminderError(null);
+                  }}
+                >
+                  <span>No thanks</span>
+                  <span className="ns-choice-check" aria-hidden="true">
+                    <FieldIcon name="check" size={16} />
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {reminderChoice === "yes" ? (
+              <div className="ns-field">
+                <span className="ns-label" id="ns-reminder-times-label">
+                  Your meal times
+                </span>
+                <div className="ns-reminder-times" role="group" aria-labelledby="ns-reminder-times-label">
+                  {REMINDER_MEALS.map((meal) => (
+                    <div className="ns-reminder-row" key={meal.id}>
+                      <span className="ns-reminder-name">{meal.name}</span>
+                      <Time12hField
+                        label={meal.name}
+                        value={reminderTimes[meal.id]}
+                        onChange={(next) =>
+                          setReminderTimes((times) => ({ ...times, [meal.id]: next }))
+                        }
+                      />
+                      {meal.id !== "breakfast" || reminderDayOffsets.breakfast === 1 ? (
+                        <label className="ns-reminder-next-day">
+                          <input
+                            type="checkbox"
+                            aria-label={`${meal.name} next day`}
+                            checked={reminderDayOffsets[meal.id] === 1}
+                            onChange={(event) => {
+                              const dayOffset = event.target.checked ? 1 : 0;
+                              setReminderDayOffsets((offsets) => ({ ...offsets, [meal.id]: dayOffset }));
+                            }}
+                          />
+                          Next day
+                        </label>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {reminderChoice === "no" ? (
+              <p className="ns-note">Reminders stay off. You can turn them on any time from You.</p>
+            ) : null}
+
+            {reminderError ? (
+              <p className="ns-error" role="alert">
+                {reminderError}
+              </p>
+            ) : null}
+
+            <div className="ns-actions">
+              <button
+                type="button"
+                className="mike-button mike-button-full"
+                data-testid="ns-reminders-continue"
+                disabled={reminderChoice === null}
+                onClick={reminderChoice === "yes" ? saveAndTurnOnReminders : declineReminders}
+              >
+                {reminderChoice === "yes" ? "Turn on reminders" : "Continue"}
+              </button>
+              <button
+                type="button"
+                className="mike-button mike-button-full mike-button-quiet"
+                data-testid="ns-reminders-skip"
+                onClick={skipReminders}
+              >
+                Skip
+              </button>
+            </div>
+          </div>
         ) : (
           <AppleHealthPanel date={todayKey()} onContinue={finish} />
         )}

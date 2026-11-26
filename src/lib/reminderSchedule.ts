@@ -149,7 +149,7 @@ export function validateSchedule(schedule: ReminderSchedule): ScheduleIssue[] {
       issues.push({ field: "meals", mealIndex: index, message: "Keep the meal name under 60 characters." });
     }
     if (!isValidClockTime(meal.time)) {
-      issues.push({ field: "time", mealIndex: index, message: "Use a 24-hour time like 08:00." });
+      issues.push({ field: "time", mealIndex: index, message: "Use a time like 8:00 AM." });
     }
     if (meal.dayOffset !== 0 && meal.dayOffset !== 1) {
       issues.push({ field: "meals", mealIndex: index, message: "A meal is either on this day or the next day." });
@@ -157,10 +157,10 @@ export function validateSchedule(schedule: ReminderSchedule): ScheduleIssue[] {
   });
 
   if (!isValidClockTime(schedule.bedtime)) {
-    issues.push({ field: "bedtime", message: "Use a 24-hour time like 22:30 for bedtime." });
+    issues.push({ field: "bedtime", message: "Use a time like 10:30 PM for bedtime." });
   }
   if (!isValidClockTime(schedule.quietFrom) || !isValidClockTime(schedule.quietUntil)) {
-    issues.push({ field: "quiet", message: "Use 24-hour times like 21:30 and 07:00 for quiet hours." });
+    issues.push({ field: "quiet", message: "Use times like 9:30 PM and 7:00 AM for quiet hours." });
   }
   if (!isValidTimeZone(schedule.timeZone)) {
     issues.push({ field: "timeZone", message: "We don't recognise that time zone." });

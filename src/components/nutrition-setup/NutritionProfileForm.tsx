@@ -35,6 +35,7 @@ import "../../styles/mike-nutrition-setup.css";
 export interface NutritionProfileFormProps {
   /** The stored profile the fields start from. */
   profile: NutritionProfile;
+  syncedActivity?: ActivityLevel;
   /** Called with the validated profile when the person continues. */
   onSubmit: (draft: NutritionProfileDraft) => void;
   /** The label on the primary action. */
@@ -110,6 +111,7 @@ function profileFromDraft(draft: Draft, profile: NutritionProfile): NutritionPro
  */
 export function NutritionProfileForm({
   profile,
+  syncedActivity,
   onSubmit,
   submitLabel = "Continue",
   secondary,
@@ -147,7 +149,7 @@ export function NutritionProfileForm({
     issues.find((i) => i.field === field)?.message;
   const isImperial = units === "imperial";
   const nextProfile = profileFromDraft(draft, profile);
-  const preview = estimateNutritionTargets(nextProfile);
+  const preview = estimateNutritionTargets({ ...nextProfile, activity: syncedActivity ?? nextProfile.activity });
 
   const update = (key: keyof Draft, value: string) => {
     setDirty(true);

@@ -2,18 +2,15 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { FOOD_MAP } from "../data/foods";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
-import {
-  checkAppleIntelligenceAvailability,
-  type AppleIntelligenceAvailability,
-  type AppleIntelligenceHistoryTurn,
-} from "../lib/appleIntelligence";
+import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
 import { suggestMealRecipes, type EvaluatedMealRecipe, type MealRecipeFilter } from "../lib/mealRecipes";
 import {
   MIKE_RECIPE_QUICK_PROMPTS,
-  askMikeForRecipes,
   type MikeRecipeSuggestion,
 } from "../lib/mikeRecipeAssistant";
+import { askMike, type MikeChatContext } from "../lib/mikeChat";
 import type { NutritionProfile } from "../lib/nutrientReference";
+
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { trackEvent } from "../lib/analytics";
@@ -149,7 +146,7 @@ function RecipeSuggestionCard({
       >
         {ai ? (
           <span className="mike-ai-recipe-banner">
-            <span className="mike-ai-recipe-label">Apple Intelligence</span>
+            <span className="mike-ai-recipe-label">Mike's idea</span>
             <span className="mike-ai-recipe-time">{suggestion.prepMinutes} min</span>
           </span>
         ) : (
@@ -243,7 +240,7 @@ function RecipeSuggestionCard({
               ) : null}
               {ai ? (
                 <p className="mike-ai-recipe-footnote">
-                  Drafted on-device by Apple Intelligence for your preferences — search individual ingredients in Diary to log exact USDA nutrition.
+                  Search ingredients in Diary to log exact USDA nutrition.
                 </p>
               ) : null}
             </div>
@@ -254,43 +251,29 @@ function RecipeSuggestionCard({
   );
 }
 
-/** Calm conversational recipe finder: quick prompts, a single-row composer,
- *  and a live log of Mike's replies with tappable recipe suggestions. */
 function AskMikeRecipesPanel({
   diet,
   exclusions,
   profile,
-  focusNutrients,
+  getChatContext,
   onLogRecipe,
 }: {
   diet: DietPattern;
   exclusions: readonly ExclusionTag[];
   profile: NutritionProfile;
-  focusNutrients: readonly NutrientId[];
+  getChatContext: () => MikeChatContext;
   onLogRecipe: (item: EvaluatedMealRecipe) => void;
 }) {
   const { dispatch } = useAppState();
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
-  const [aiAvailability, setAiAvailability] = useState<AppleIntelligenceAvailability>({
-    available: false,
-    reason: "web",
-  });
   const [expandedId, setExpandedId] = useState<string | null>(null);
   // One set per chat turn: a "Logged" state must never leak into another turn.
   const [loggedIds, setLoggedIds] = useState<Set<string>>(() => new Set());
   const abortRef = useRef<AbortController | null>(null);
   const aliveRef = useRef(true);
-  const aiAvailable = aiAvailability.available;
-
-  // Only the newest Mike reply is announced, never the whole chat history.
-  const latestMikeText = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      if (messages[i].role === "mike") return messages[i].text;
-    }
-    return "";
-  }, [messages]);
+  const threadRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -301,32 +284,17 @@ function AskMikeRecipesPanel({
     };
   }, []);
 
-  // Quietly learn whether this device can run Apple Intelligence on-device.
-  // Re-check when the app returns from iOS Settings, where the person may have
-  // just turned Apple Intelligence on. When it cannot, stay exactly as calm.
   useEffect(() => {
-    let active = true;
-    const refresh = () => {
-      void checkAppleIntelligenceAvailability().then((availability) => {
-        if (active) setAiAvailability(availability);
-      });
-    };
-    refresh();
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      active = false;
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, []);
+    const thread = threadRef.current;
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }, [messages, busy]);
 
   const nextId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
   const runQuery = (raw: string) => {
     const prompt = raw.trim();
-    if (!prompt || busy) return;
+    if (!prompt || abortRef.current) return;
 
-    // A new query supersedes any in-flight search.
-    abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -334,19 +302,25 @@ function AskMikeRecipesPanel({
     setInput("");
     setMessages((prev) => [...prev, { id: nextId("u"), role: "user", text: prompt }]);
 
-    // Follow-up questions carry the last four turns of context on-device.
+    // Recent turns supply context for follow-up questions.
     const history: AppleIntelligenceHistoryTurn[] = messages
-      .slice(-4)
+      .slice(-12)
       .map((message) => ({ role: message.role, text: message.text }));
 
-    askMikeForRecipes({
+    const context = getChatContext();
+    const previousRecipeIds = messages.flatMap(({ suggestions }) => (suggestions ?? []).map((suggestion) =>
+      suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id,
+    ));
+    askMike({
       prompt,
       diet,
       exclusions,
       profile,
-      focusNutrients,
+      focusNutrients: context.lowNutrients,
       history,
+      previousRecipeIds,
       signal: controller.signal,
+      context,
     })
       .then((reply) => {
         if (!aliveRef.current || controller.signal.aborted) return;
@@ -369,7 +343,7 @@ function AskMikeRecipesPanel({
           {
             id: nextId("e"),
             role: "mike",
-            text: "Sorry — I couldn't reach recipe search just now. Please try again.",
+            text: "I couldn't finish that reply. Try again.",
           },
         ]);
       })
@@ -409,123 +383,103 @@ function AskMikeRecipesPanel({
         <span className="mike-ask-mascot" aria-hidden="true">
           <MikeMascot size={38} variant="stage" pose="smile" />
         </span>
-        <div className="mike-ask-heading-group">
-          <h3 id="mike-ask-heading" className="mike-ask-title">
-            Ask Mike for recipes
-          </h3>
-          <p className="mike-ask-sub">
-            {aiAvailable
-              ? "Ask for any ingredient, craving, or nutrient — Mike uses on-device Apple Intelligence and searches USDA meals & live online recipes."
-              : "Ask for any ingredient, craving, or nutrient — Mike searches USDA meals & live online recipes."}
-          </p>
-          {aiAvailable ? (
-            <span className="mike-ai-badge" data-testid="mike-apple-intelligence-badge">
-              Apple Intelligence · On-device
-            </span>
-          ) : null}
-          {!aiAvailable && aiAvailability.reason === "modelNotReady" ? (
-            <p className="mike-ai-hint">
-              Apple Intelligence is getting ready on this device — using instant search in the meantime.
-            </p>
-          ) : null}
-          {!aiAvailable && aiAvailability.reason === "appleIntelligenceNotEnabled" ? (
-            <p className="mike-ai-hint">
-              Turn on Apple Intelligence in iOS Settings for on-device recipe ideas.
-            </p>
-          ) : null}
-        </div>
+        <h3 id="mike-ask-heading" className="mike-ask-title">Talk to Mike</h3>
+        {messages.length > 0 ? (
+          <button type="button" className="mike-ask-clear" onClick={clearConversation}>Clear chat</button>
+        ) : null}
       </div>
 
-      <div className="mike-ask-chips" role="group" aria-label="Quick recipe prompts">
-        {MIKE_RECIPE_QUICK_PROMPTS.map((prompt) => (
-          <button
-            key={prompt}
-            type="button"
-            className="mike-ask-chip"
-            data-testid={`ask-mike-chip-${prompt}`}
-            disabled={busy}
-            onClick={() => runQuery(prompt)}
-          >
-            {prompt}
-          </button>
+      <div ref={threadRef} className="mike-ask-thread" role="log" aria-label="Conversation with Mike">
+        <div className="mike-ask-msg mike-ask-msg--mike">
+          <div className="mike-ask-bubble">Hi, I’m Mike. Want to check your diary or find something to cook?</div>
+        </div>
+        {messages.map((message) => (
+          <div key={message.id} className={`mike-ask-msg mike-ask-msg--${message.role}`}>
+            <div className="mike-ask-bubble">
+              <span className="sr-only">{message.role === "mike" ? "Mike: " : "You: "}</span>
+              {message.text}
+            </div>
+            {message.suggestions?.length ? (
+              <div className="mike-ask-suggestions">
+                {message.suggestions.map((suggestion) => {
+                  const suggestionId = suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id;
+                  const expandKey = `${message.id}:${suggestionId}`;
+                  return (
+                    <RecipeSuggestionCard
+                      key={expandKey}
+                      suggestion={suggestion}
+                      expanded={expandedId === expandKey}
+                      justLogged={loggedIds.has(expandKey)}
+                      onToggle={() => setExpandedId(expandedId === expandKey ? null : expandKey)}
+                      onLog={(item) => {
+                        onLogRecipe(item);
+                        setLoggedIds((prev) => new Set(prev).add(expandKey));
+                      }}
+                      onFindInDiary={(query) => {
+                        dispatch({ type: "openSearch" });
+                        dispatch({ type: "setSearchQuery", query });
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
         ))}
       </div>
 
-      <form className="mike-ask-form" onSubmit={handleSubmit}>
-        <input
-          type="text"
-          aria-label="Ask Mike for a recipe"
-          className="mike-ask-input"
-          placeholder="e.g. Quick salmon dinner or vegan bowl"
-          value={input}
-          disabled={busy}
-          onChange={(event) => setInput(event.target.value)}
-        />
-        <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()}>
-          Ask
-        </button>
-      </form>
-
-      {messages.length > 0 || busy ? (
-        <div className="mike-ask-thread" role="log" aria-label="Recipe conversation with Mike">
-          <div className="sr-only" aria-live="polite" aria-atomic="true">{latestMikeText}</div>
-          {messages.length > 0 ? (
-            <div className="mike-ask-thread-top">
-              <span className="mike-ask-thread-label">Conversation</span>
-              <button type="button" className="mike-ask-clear" onClick={clearConversation}>
-                Clear
-              </button>
-            </div>
-          ) : null}
-
-          {messages.map((message) => (
-            <div key={message.id} className={`mike-ask-msg mike-ask-msg--${message.role}`}>
-              <div className="mike-ask-bubble">{message.text}</div>
-              {message.suggestions?.length ? (
-                <div className="mike-ask-suggestions">
-                  {message.suggestions.map((suggestion) => {
-                    const suggestionId = suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id;
-                    const expandKey = `${message.id}:${suggestionId}`;
-                    return (
-                      <RecipeSuggestionCard
-                        key={expandKey}
-                        suggestion={suggestion}
-                        expanded={expandedId === expandKey}
-                        justLogged={loggedIds.has(expandKey)}
-                        onToggle={() => setExpandedId(expandedId === expandKey ? null : expandKey)}
-                        onLog={(item) => {
-                          onLogRecipe(item);
-                          setLoggedIds((prev) => new Set(prev).add(expandKey));
-                        }}
-                        onFindInDiary={(query) => {
-                          // openSearch clears any previous query, so prefill after it.
-                          dispatch({ type: "openSearch" });
-                          dispatch({ type: "setSearchQuery", query });
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
+      {messages.length === 0 ? (
+        <div className="mike-ask-chips" role="group" aria-label="Quick recipe prompts">
+          {MIKE_RECIPE_QUICK_PROMPTS.map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              className="mike-ask-chip"
+              data-testid={`ask-mike-chip-${prompt}`}
+              disabled={busy}
+              onClick={() => runQuery(prompt)}
+            >
+              {prompt}
+            </button>
           ))}
-
-          {busy ? (
-            <div className="mike-ask-loading" role="status">
-              <span className="mike-loading-indicator" aria-hidden="true" />
-              <span>Mike is finding recipes…</span>
-              <button
-                type="button"
-                className="mike-ask-cancel"
-                data-testid="ask-mike-cancel"
-                onClick={cancelQuery}
-              >
-                Cancel
-              </button>
-            </div>
-          ) : null}
         </div>
       ) : null}
+
+      {busy ? (
+        <div className="mike-ask-loading" role="status">
+          <span className="mike-loading-indicator" aria-hidden="true" />
+          <span>Mike is thinking…</span>
+          <button
+            type="button"
+            className="mike-ask-cancel"
+            data-testid="ask-mike-cancel"
+            onClick={cancelQuery}
+          >
+            Stop
+          </button>
+        </div>
+      ) : null}
+
+      <form className="mike-ask-form" onSubmit={handleSubmit}>
+        <textarea
+          aria-label="Talk to Mike"
+          className="mike-ask-input"
+          placeholder="Talk to Mike about meals, nutrition, or recipes…"
+          value={input}
+          rows={2}
+          enterKeyHint="send"
+          maxLength={600}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            runQuery(input);
+          }}
+        />
+        <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()}>
+          Send
+        </button>
+      </form>
     </section>
   );
 }
@@ -539,9 +493,11 @@ function AskMikeRecipesPanel({
 export function MealIdeasSection({
   profile,
   focusNutrients,
+  getChatContext,
 }: {
   profile: NutritionProfile;
   focusNutrients: readonly NutrientId[];
+  getChatContext: () => MikeChatContext;
 }) {
   const { state, dispatch } = useAppState();
   const [mealFilter, setMealFilter] = useState<MealRecipeFilter>("all");
@@ -624,7 +580,7 @@ export function MealIdeasSection({
         diet={state.preferences.diet}
         exclusions={state.preferences.exclusions}
         profile={profile}
-        focusNutrients={focusNutrients}
+        getChatContext={getChatContext}
         onLogRecipe={logRecipe}
       />
 

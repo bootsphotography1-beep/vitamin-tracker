@@ -743,9 +743,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
       ) : null}
       {draft ? (
         <p className="micro-note">This food joins the meal you are building. Nothing is logged until you save it.</p>
-      ) : (
-        <p className="micro-note">Editing an entry? Save changes updates this day only.</p>
-      )}
+      ) : null}
 
       <DirtyExitDialog
         open={exitOpen}

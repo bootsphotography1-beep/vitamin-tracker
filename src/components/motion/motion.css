@@ -240,7 +240,7 @@
 .mike-mascot[data-mike-mood="thumbs-up"] .mike-arm-thumbs-up {
   opacity: 1;
   transform: rotate(0deg) scale(1);
-  animation: mike-thumbs-up-raise 260ms cubic-bezier(.22, 1.24, .36, 1) both;
+  animation: mike-thumbs-up-raise 340ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
 .mike-mascot[data-mike-mood="thumbs-up"] .mike-eyes--happy,

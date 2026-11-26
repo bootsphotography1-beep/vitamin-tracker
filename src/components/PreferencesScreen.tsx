@@ -42,7 +42,7 @@ export function PreferencesScreen() {
   const { state, dispatch } = useAppState();
   const auth = useAuth();
   const firstMeal = useFirstMeal();
-  const { profile, update } = useNutritionProfile();
+  const { profile, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
   const [showReference, setShowReference] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showHealth, setShowHealth] = useState(false);
@@ -89,13 +89,19 @@ export function PreferencesScreen() {
         <AppleHealthPanel variant="settings" onBack={() => setShowHealth(false)} onEnabledChange={setHealthEnabled} />
       ) : (
         <>
-          <h1 className="mike-page-title">You</h1>
-          <p className="screen-sub">Make Mike work for you.</p>
+          <h1 className="sr-only">Settings</h1>
 
           <section className="settings-group" aria-labelledby="you-nutrition">
             <h2 id="you-nutrition">Nutrition</h2>
             <SettingsRow title="Nutrition profile" detail={profileSummary(profile)} icon="target" testId="open-nutrition-profile" actionLabel="Edit nutrition profile" onClick={() => setShowProfile(true)} />
-            <SettingsRow title="Apple Health" detail={healthEnabled ? "Connected · active calories only" : "Read activity and energy"} icon="heart" testId="open-apple-health" actionLabel="Open Apple Health" onClick={() => setShowHealth(true)} />
+            <SettingsRow
+              title="Apple Health"
+              detail={activityOverrideEnabled && appleHealthActivity ? "Activity synced from workouts" : healthEnabled ? "Active calories connected" : "Connect workouts or active calories"}
+              icon="heart"
+              testId="open-apple-health"
+              actionLabel="Open Apple Health"
+              onClick={() => setShowHealth(true)}
+            />
             <SettingsRow title="Nutrient references" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit references" onClick={() => setShowReference(true)} />
           </section>
 
@@ -128,7 +134,6 @@ export function PreferencesScreen() {
             <label htmlFor="pref-diet-select" id="pref-diet-label" className="pref-title">
               Eating pattern
             </label>
-            <p className="pref-sub">Optional. Change it any time.</p>
             <MikeSelect
               id="pref-diet-select"
               testId="pref-diet-select"

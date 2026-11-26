@@ -1,7 +1,10 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useReminders } from "../state/ReminderContext";
 import { useFoodResolver, customToFood } from "../lib/foods";
+import { todayKey } from "../lib/dates";
+import { computeTotals } from "../lib/nutrition";
+import type { MikeChatContext } from "../lib/mikeChat";
 import { computeRecommendations } from "../lib/recommendations";
 import { computeWeeklySupplementCheckIn, type WeeklySupplementCheckIn } from "../lib/supplementSuggestions";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
@@ -25,7 +28,7 @@ const EXCLUSION_LABELS: Record<string, string> = {
  *  saved preferences; an empty diary shows no suggestions and no gap claims. */
 export function RecommendationsScreen() {
   const { state, dispatch } = useAppState();
-  const { profile } = useNutritionProfile();
+  const { profile, targets } = useNutritionProfile();
   const getFood = useFoodResolver(state.customFoods);
   const date = state.selectedDate;
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
@@ -62,23 +65,34 @@ export function RecommendationsScreen() {
     [recs.additions],
   );
 
+  const getChatContext = useCallback((): MikeChatContext => {
+    const today = todayKey();
+    const todayEntries = date === today ? entries : state.diary.filter((entry) => entry.date === today);
+    const todayRecs = date === today ? recs : computeRecommendations(
+      todayEntries, getFood, state.customFoods.map(customToFood), state.preferences.diet, state.preferences.exclusions,
+    );
+    return {
+      foodNames: todayEntries.map((entry) => getFood(entry.foodId)?.name ?? entry.name),
+      totals: computeTotals(todayEntries, getFood).totals,
+      targets,
+      lowNutrients: todayRecs.additions.map((addition) => addition.focusNutrient),
+    };
+  }, [date, entries, getFood, recs, state.customFoods, state.diary, state.preferences, targets]);
+
   if (entries.length === 0) {
     return (
       <>
-        <div className="screen-head">
-          <h1 className="heading" tabIndex={-1}>A little more balance</h1>
-        </div>
-        <p className="screen-sub">Simple additions to what you already eat.</p>
+        <h1 className="sr-only" tabIndex={-1}>Recommendations</h1>
         <button type="button" className="mike-nt-open rec-guide-btn" onClick={() => dispatch({ type: "navigate", view: "education" })}>
           Vitamin guide
         </button>
         <PlanLinkCard />
-        <MealIdeasSection profile={profile} focusNutrients={focusNutrients} />
+        <MealIdeasSection profile={profile} focusNutrients={focusNutrients} getChatContext={getChatContext} />
         <WeeklySupplementSection checkIn={weeklyCheckIn} onOpenGuide={() => dispatch({ type: "navigate", view: "education" })} />
         <section className="card empty-card">
           <p className="heading">Start with what you eat</p>
           <p className="card-body">
-            Log a food to get suggestions that build on your day. An empty diary does not tell you your intake.
+            Log a food to get suggestions that build on your day.
           </p>
           <Button onClick={() => dispatch({ type: "openSearch" })}>Log a food</Button>
         </section>
@@ -90,12 +104,11 @@ export function RecommendationsScreen() {
   return (
     <>
       <div className="screen-head">
-        <h1 className="heading" tabIndex={-1}>A little more balance</h1>
+        <h1 className="sr-only" tabIndex={-1}>Recommendations</h1>
         <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "diary" })}>
-          Today
+          Open diary
         </button>
       </div>
-      <p className="screen-sub">Simple additions to what you already eat.</p>
       <button type="button" className="mike-nt-open rec-guide-btn" onClick={() => dispatch({ type: "navigate", view: "education" })}>
         Vitamin guide
       </button>
@@ -116,16 +129,11 @@ export function RecommendationsScreen() {
 
       {recs.additions.length === 0 && recs.swaps.length === 0 ? (
         <section className="card info-card">
-          <p className="strong">Nothing to add right now</p>
-          <p className="card-body">
-            Either your logged foods cover the nutrients we can compare against, or there is not enough complete data yet to make a fair suggestion. Missing data is not treated as adequate intake.
-          </p>
+          <p className="strong">No food suggestions for this log yet</p>
         </section>
       ) : (
         <>
-          <p className="card-body muted-note">
-            Based on comparatively low nutrients in your logged foods. Your full intake may be different.
-          </p>
+
           {recs.additions.length > 0 && (
             <p className="rec-focus-line" aria-label="Nutrient focus">
               Focusing today on{" "}
@@ -137,7 +145,6 @@ export function RecommendationsScreen() {
 
       {recs.additions.map((a) => (
         <section key={`${a.focusNutrient}-${a.food.id}`} className="card rec-card" aria-label={`Food idea · ${NUTRIENT_MAP[a.focusNutrient].label}`}>
-          <p className="rec-eyebrow">A simple addition</p>
           <div className="rec-title-row">
             <p className="rec-title">{a.food.name}</p>
             <span className="leaf-icon leaf-icon-sm" aria-hidden="true" />
@@ -159,7 +166,6 @@ export function RecommendationsScreen() {
 
       {recs.swaps.map((s) => (
         <section key={s.title} className="card rec-card rec-card-swap" aria-label="Simple food swap">
-          <p className="rec-eyebrow">A simple swap</p>
           <p className="rec-title">{s.title}</p>
           <p className="card-body">{s.rationale}</p>
           <Button variant="secondary" onClick={() => dispatch({ type: "openPortion", target: { foodId: s.to.id, meal: "snacks", presetGrams: s.grams } })}>
@@ -171,6 +177,7 @@ export function RecommendationsScreen() {
       <MealIdeasSection
         profile={profile}
         focusNutrients={focusNutrients}
+        getChatContext={getChatContext}
       />
 
       <p className="micro-note">

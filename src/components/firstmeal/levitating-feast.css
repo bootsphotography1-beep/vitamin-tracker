@@ -87,9 +87,9 @@
   transform: translate3d(-50%, 0, 0) rotate(-25deg);
   transform-origin: 50% 48%;
   transition:
-    filter 620ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 620ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+    filter 900ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 900ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 960ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 
@@ -197,9 +197,9 @@ html[data-app-hidden="true"] .lf-tile {
   /* Collapsed inside the center slot of the diagonal collage */
   transform: translate3d(-50%, 14%, 0) rotate(-25deg) scale(0.57);
   transition:
-    transform 720ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 720ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 720ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 900ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 900ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 900ms cubic-bezier(0.22, 1, 0.36, 1);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -374,7 +374,7 @@ html[data-app-hidden="true"] .lf-tile {
   user-select: none;
   -webkit-user-drag: none;
   filter: drop-shadow(6px 12px 14px rgba(56, 24, 18, 0.25));
-  transition: transform 780ms cubic-bezier(0.22, 1, 0.36, 1), filter 780ms ease;
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1), filter 900ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Layer 1: Artisan Sourdough base — centered with generous pastel margin */

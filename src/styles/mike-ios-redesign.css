@@ -49,7 +49,7 @@
   --mike-green: #dcf4ea;
   --mike-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
   --mike-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --mike-spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --mike-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --mike-shadow: 0 4px 16px rgba(18, 23, 22, 0.07), 0 1px 2px rgba(18, 23, 22, 0.04);
 }
 
@@ -120,7 +120,7 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
 
 .phone-shell {
   max-width: 560px;
-  animation: mike-shell-in 260ms var(--mike-ease);
+  animation: mike-shell-in 320ms var(--mike-ease);
 }
 
 @keyframes mike-shell-in {
@@ -509,7 +509,7 @@ html[data-mike-large-text] .fm-card .mike-macro-value { white-space: normal; ove
   background: var(--mike-mint);
   box-shadow: none;
   font-size: 15px;
-  transition: scale 160ms var(--mike-ease), filter 160ms ease;
+  transition: scale 200ms var(--mike-ease), filter 200ms ease;
 }
 
 /* Type, controls, and shared forms */
@@ -556,7 +556,7 @@ html[data-mike-large-text] .mike-progress-title { font-size: clamp(19px, 5.7vw, 
 :is(.btn, .mike-button, .fm-option, .settings-row) {
   min-height: 44px;
   border-radius: 17px;
-  transition: background-color 160ms ease, color 160ms ease, scale 160ms var(--mike-ease);
+  transition: background-color 200ms ease, color 200ms ease, scale 200ms var(--mike-ease);
 }
 
 button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):active:not(:disabled) {
@@ -720,7 +720,7 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
 .mike-daily-card-foot { display: flex; flex-direction: column; gap: 2px; }
 .mike-daily-reference { margin: 0; color: var(--mike-text-2); font-size: 12px; font-weight: 500; line-height: 1.35; }
 .mike-daily-reading-track { background: var(--mike-unavailable); height: 5px; border-radius: 999px; }
-.mike-daily-reading .mike-daily-reading-fill { height: 5px; border-radius: 999px; transform-origin: left center; transition: transform 260ms var(--mike-ease); }
+.mike-daily-reading .mike-daily-reading-fill { height: 5px; border-radius: 999px; transform-origin: left center; transition: transform 380ms var(--mike-ease); }
 .mike-daily-reading .mike-daily-reading-fill.is-below { background: var(--mike-teal); }
 .mike-daily-reading .mike-daily-reading-fill.is-reached { background: var(--mike-success); }
 .mike-daily-reading .mike-daily-reading-fill:not(.is-below, .is-reached) { background: transparent; }
@@ -1242,7 +1242,7 @@ html[data-app-hidden="true"] .mike-loading-indicator { animation-play-state: pau
 
 .desktop-shell .mike-brand-caption { display: none; }
 .desktop-shell .ms-header .ms-header-mascot { left: auto; right: 64px; }
-.desktop-main-inner { animation: mike-shell-in 240ms var(--mike-ease); }
+.desktop-main-inner { animation: mike-shell-in 300ms var(--mike-ease); }
 
 @media (prefers-reduced-motion: reduce) {
   :is(.phone-shell, .desktop-main-inner, .barcode-dialog[open], .mike-loading-indicator) { animation: none; }
@@ -2734,7 +2734,7 @@ html[data-mike-large-text] .estimator-result {
 .mike-chevron {
   display: block;
   transform: rotate(0deg);
-  transition: transform 260ms var(--mike-ease);
+  transition: transform 320ms var(--mike-ease);
 }
 .mike-chevron.is-collapsed {
   transform: rotate(180deg);
@@ -2743,7 +2743,7 @@ html[data-mike-large-text] .estimator-result {
   display: grid;
   grid-template-rows: 1fr;
   opacity: 1;
-  transition: grid-template-rows 180ms var(--mike-ease), opacity 160ms ease;
+  transition: grid-template-rows 240ms var(--mike-ease), opacity 200ms ease;
 }
 .mike-meal-collapse[data-collapsed="true"] {
   grid-template-rows: 0fr;

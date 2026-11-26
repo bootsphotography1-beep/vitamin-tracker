@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement, useEffect, useRef } from "react";
+import { act, createElement, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -7,6 +7,8 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState, type PortionTarget } from "../src/state/AppStateContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { SearchScreen } from "../src/components/SearchScreen";
+import { BarcodeScan } from "../src/components/BarcodeScan";
+import { Time12hField } from "../src/components/Time12hField";
 import { CustomFoodScreen } from "../src/components/CustomFoodScreen";
 import { PortionScreen } from "../src/components/PortionScreen";
 import { PreferencesScreen } from "../src/components/PreferencesScreen";
@@ -96,6 +98,85 @@ describe("R55 · Symbol-only barcode trigger & unified X close buttons (zero Can
       mounted.unmount();
     }
   });
+
+  it("mounts the native X above the VisionKit view and returns a cancelled result", () => {
+    const swift = readFileSync(resolve("native/ios/App/App/MikeBarcodePlugin.swift"), "utf8");
+    const camera = swift.indexOf("container.view.addSubview(scanner.view)");
+    const close = swift.indexOf("addCancelButton(to: container)");
+    expect(camera).toBeGreaterThan(-1);
+    expect(close).toBeGreaterThan(camera);
+    expect(swift).toContain("container.view.addSubview(button)");
+    expect(swift).toMatch(/#selector\(cancelTapped\), for: \.touchUpInside/);
+    expect(swift).toMatch(/func cancelTapped\(\) \{\s+finish\(\.cancelled\)/);
+  });
+
+  it("closes the web dialog when the native scanner returns cancellation", async () => {
+    const onClose = vi.fn();
+    vi.stubGlobal("Capacitor", {
+      getPlatform: () => "ios",
+      Plugins: { MikeBarcode: {
+        startScan: vi.fn(async () => ({ status: "cancelled" })),
+        cancelScan: vi.fn(async () => undefined),
+      } },
+    });
+    const mounted = mount(createElement(BarcodeScan, { onClose, onSelect: vi.fn(), onCreate: vi.fn() }));
+    try {
+      await act(async () => {});
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(mounted.host.querySelector<HTMLDialogElement>("dialog")?.open).toBe(false);
+      expect(mounted.host.querySelector('input[aria-label="Barcode number"]')).toBeNull();
+    } finally {
+      mounted.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("closes the web camera flow from X without scanning a barcode", async () => {
+    const onClose = vi.fn();
+    const onSelect = vi.fn();
+    const mounted = mount(createElement(BarcodeScan, { onClose, onSelect, onCreate: vi.fn() }));
+    try {
+      expect(mounted.host.querySelector<HTMLDialogElement>("dialog")?.open).toBe(true);
+      await act(async () => mounted.host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
+      expect(mounted.host.querySelector<HTMLDialogElement>("dialog")?.open).toBe(false);
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(onSelect).not.toHaveBeenCalled();
+    } finally {
+      mounted.unmount();
+    }
+  });
+});
+
+it("edits a 12-hour meal time with accessible hour, minute and period controls", () => {
+  const onChange = vi.fn();
+  function FieldHarness() {
+    const [value, setValue] = useState("18:30");
+    return createElement(Time12hField, { label: "Dinner", value, onChange: (next) => {
+      onChange(next);
+      setValue(next);
+    } });
+  }
+  const mounted = mount(createElement(FieldHarness));
+  try {
+    const hour = mounted.host.querySelector<HTMLSelectElement>('select[aria-label="Dinner hour"]')!;
+    const minute = mounted.host.querySelector<HTMLSelectElement>('select[aria-label="Dinner minute"]')!;
+    const [am, pm] = mounted.host.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    expect([hour.value, minute.value, pm.textContent]).toEqual(["6", "30", "PM"]);
+    expect(pm.getAttribute("aria-checked")).toBe("true");
+    expect(pm.hasAttribute("aria-pressed")).toBe(false);
+    act(() => pm.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+    expect(onChange).toHaveBeenLastCalledWith("06:30");
+    expect(am.getAttribute("aria-checked")).toBe("true");
+    act(() => {
+      hour.value = "12";
+      hour.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenLastCalledWith("00:30");
+    act(() => pm.click());
+    expect(onChange).toHaveBeenLastCalledWith("12:30");
+  } finally {
+    mounted.unmount();
+  }
 });
 
 describe("R55 · Universal serving units (g, oz, lb, ml, fl oz, tsp, tbsp, cup) on every food", () => {
@@ -163,7 +244,7 @@ describe("R55 · Universal serving units (g, oz, lb, ml, fl oz, tsp, tbsp, cup) 
   });
 });
 
-describe("R55 · Imperial units never show cm, spring onboarding progress bar, & Personalize -> Diary", () => {
+describe("R55 · Imperial units, calm onboarding progress, and Personalize → Diary", () => {
   it("formats profile summary in ft/in & lb under Imperial and never leaks cm on the Height step", () => {
     saveUnitSystem("imperial");
     saveProfile({ age: 30, sex: "male", heightCm: 177.8, weightKg: 74.84, activity: "moderate" });
@@ -188,23 +269,20 @@ describe("R55 · Imperial units never show cm, spring onboarding progress bar, &
     }
   });
 
-  it("plays spring overshoot progress animation across steps 1 -> 2 -> 3 -> 4 with slide data-enter", () => {
-    const animateSpy = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation);
-    const originalAnimate = HTMLElement.prototype.animate;
-    HTMLElement.prototype.animate = animateSpy;
+  it("glides forward to the next onboarding step without overshoot", () => {
+    const motion = readFileSync(resolve("src/styles/mike-nutrition-setup.css"), "utf8");
+    expect(motion).toMatch(/\.ns-progress-fill\s*\{[^}]*transition:\s*transform 560ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
     const setup = mount(withProviders(createElement(NutritionSetup, { onFinish: () => {} })));
     try {
       const content1 = setup.host.querySelector<HTMLElement>(".ns-step-content");
+      const fill = setup.host.querySelector<HTMLElement>(".ns-progress-fill");
       expect(content1?.getAttribute("data-enter")).toBe("true");
+      expect(fill?.style.transform).toBe(`scaleX(${1 / 6})`);
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
+      expect(setup.host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuemax")).toBe("6");
       expect(setup.host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("2");
-      expect(animateSpy).toHaveBeenCalled();
-      const lastFrames = animateSpy.mock.calls[animateSpy.mock.calls.length - 1]?.[0] as Keyframe[];
-      // Overshoot keyframe exceeds target ratio 0.5 before settling back to 0.5
-      expect(String(lastFrames[1]?.transform)).toContain("scaleX(0.545)");
-      expect(String(lastFrames[lastFrames.length - 1]?.transform)).toContain("scaleX(0.5)");
+      expect(fill?.style.transform).toBe(`scaleX(${2 / 6})`);
     } finally {
-      HTMLElement.prototype.animate = originalAnimate;
       setup.unmount();
     }
   });

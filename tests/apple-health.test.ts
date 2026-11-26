@@ -2,11 +2,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   APPLE_HEALTH_ENABLED_KEY,
   APPLE_HEALTH_PLUGIN_NAME,
+  deriveActivityFromWorkouts,
+  isAppleHealthActivityOverrideEnabled,
   isAppleHealthAvailable,
   isAppleHealthEnabled,
   readAppleHealthActiveEnergy,
+  readAppleHealthWorkoutSummary,
+  readStoredAppleHealthWorkoutSummary,
   requestAppleHealthAccess,
   setAppleHealthEnabled,
+  setAppleHealthActivityOverrideEnabled,
+  writeStoredAppleHealthWorkoutSummary,
+  type AppleHealthWorkoutSummary,
 } from "../src/lib/appleHealth";
 
 /* The Apple Health client is the web-side contract for the native plugin.
@@ -18,6 +25,7 @@ interface FakePlugin {
   availability: ReturnType<typeof vi.fn>;
   requestAccess: ReturnType<typeof vi.fn>;
   activeEnergy: ReturnType<typeof vi.fn>;
+  workoutSummary?: ReturnType<typeof vi.fn>;
 }
 
 function fakePlugin(overrides: Partial<Record<keyof FakePlugin, unknown>> = {}): FakePlugin {
@@ -45,6 +53,45 @@ function removeCapacitor(): void {
 afterEach(() => {
   removeCapacitor();
   vi.restoreAllMocks();
+});
+
+const workoutSummary: AppleHealthWorkoutSummary = {
+  status: "ready", days: 14, workoutCount: 8, totalMinutes: 320,
+  workoutsPerWeek: 4, avgDailyActiveKcal: 400, lastWorkoutIso: "2026-11-25T14:00:00Z",
+};
+
+describe("Apple Health workout summaries", () => {
+  it("reads the native workout payload with a 14-day default", async () => {
+    const read = vi.fn(async () => workoutSummary);
+    installCapacitor({ platform: "ios", plugin: fakePlugin({ workoutSummary: read }) });
+    await expect(readAppleHealthWorkoutSummary()).resolves.toEqual(workoutSummary);
+    expect(read).toHaveBeenCalledWith({ days: 14 });
+  });
+
+  it("uses frequency, weekly minutes and active energy to choose a level", () => {
+    expect(deriveActivityFromWorkouts(workoutSummary)).toBe("moderate");
+    expect(deriveActivityFromWorkouts({ ...workoutSummary, workoutCount: 1, workoutsPerWeek: 0.5, totalMinutes: 15, avgDailyActiveKcal: null })).toBe("sedentary");
+    expect(deriveActivityFromWorkouts({ ...workoutSummary, workoutCount: 4, workoutsPerWeek: 2, totalMinutes: 80, avgDailyActiveKcal: null })).toBe("light");
+    expect(deriveActivityFromWorkouts({ ...workoutSummary, workoutCount: 12, workoutsPerWeek: 6, totalMinutes: 600, avgDailyActiveKcal: 600 })).toBe("very-active");
+  });
+
+  it("keeps manual activity when the payload has energy but no recorded workouts", () => {
+    expect(deriveActivityFromWorkouts({
+      ...workoutSummary, workoutCount: 0, workoutsPerWeek: 0, totalMinutes: 0, avgDailyActiveKcal: 500,
+    })).toBeNull();
+  });
+
+  it.each(["no_data", "unavailable", "denied"] as const)("has no activity inference for %s", (status) => {
+    expect(deriveActivityFromWorkouts({ ...workoutSummary, status })).toBeNull();
+  });
+
+  it("keeps the workout preference and imported aggregate independently", () => {
+    expect(isAppleHealthActivityOverrideEnabled()).toBe(false);
+    expect(writeStoredAppleHealthWorkoutSummary(workoutSummary)).toBe(true);
+    expect(setAppleHealthActivityOverrideEnabled(true)).toBe(true);
+    expect(isAppleHealthActivityOverrideEnabled()).toBe(true);
+    expect(readStoredAppleHealthWorkoutSummary()).toEqual(workoutSummary);
+  });
 });
 
 describe("outside native iOS the client is unavailable, never broken", () => {

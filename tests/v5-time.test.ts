@@ -2,12 +2,40 @@ import { describe, expect, it } from "vitest";
 import {
   addDaysToKey,
   deviceTimeZone,
+  formatTime12h,
   isValidTimeZone,
+  joinTime12h,
   localDateInZone,
   localTimeInZone,
+  parseTime12hInput,
   resolveLocalTime,
+  splitTime12h,
   wallClockInZone,
 } from "../src/lib/localTime";
+
+describe("12-hour meal times", () => {
+  it.each([
+    ["00:00", "12:00 AM"],
+    ["08:05", "8:05 AM"],
+    ["12:00", "12:00 PM"],
+    ["18:30", "6:30 PM"],
+    ["23:59", "11:59 PM"],
+  ])("round-trips %s as %s", (stored, label) => {
+    expect(formatTime12h(stored)).toBe(label);
+    expect(parseTime12hInput(label.toLowerCase())).toBe(stored);
+    const { hour12, minute, period } = splitTime12h(stored)!;
+    expect(joinTime12h(hour12, minute, period)).toBe(stored);
+  });
+
+  it("accepts saved clock values and rejects invalid 12-hour input", () => {
+    expect(parseTime12hInput("18:30")).toBe("18:30");
+    expect(parseTime12hInput(" 8 pm ")).toBe("20:00");
+    for (const invalid of ["8: PM", "13:00 PM", "8:60 AM", "0:30 AM", "25:00", ""]) {
+      expect(parseTime12hInput(invalid)).toBeNull();
+    }
+    expect(splitTime12h("8:00")).toBeNull();
+  });
+});
 
 /** The wall-clock → UTC resolver.
  *

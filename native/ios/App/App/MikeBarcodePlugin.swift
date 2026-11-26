@@ -164,6 +164,17 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
+// MARK: - Scanner container
+
+private final class MikeBarcodeScannerContainerViewController: UIViewController {
+    var onEscape: (() -> Void)?
+
+    override func accessibilityPerformEscape() -> Bool {
+        onEscape?()
+        return true
+    }
+}
+
 // MARK: - iOS 16 scanner session
 
 /// Owns the VisionKit scanner and all of its iOS 16-only types. Isolated to
@@ -173,6 +184,7 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
 private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControllerDelegate {
     private let completion: (MikeBarcodePlugin.ScanResult) -> Void
     private var scanner: DataScannerViewController?
+    private var container: MikeBarcodeScannerContainerViewController?
     private var finished = false
     private var starting = false
 
@@ -235,16 +247,36 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
             isHighlightingEnabled: false
         )
         scanner.delegate = self
-        scanner.modalPresentationStyle = .fullScreen
-        addCancelButton(to: scanner)
         self.scanner = scanner
 
-        presenter.present(scanner, animated: true) { [weak self] in
+        // Dedicated full-screen container with proper containment and edge pins.
+        let container = MikeBarcodeScannerContainerViewController()
+        container.modalPresentationStyle = .fullScreen
+        container.onEscape = { [weak self] in
+            self?.finish(.cancelled)
+        }
+
+        container.addChild(scanner)
+        scanner.view.translatesAutoresizingMaskIntoConstraints = false
+        container.view.addSubview(scanner.view)
+        NSLayoutConstraint.activate([
+            scanner.view.leadingAnchor.constraint(equalTo: container.view.leadingAnchor),
+            scanner.view.trailingAnchor.constraint(equalTo: container.view.trailingAnchor),
+            scanner.view.topAnchor.constraint(equalTo: container.view.topAnchor),
+            scanner.view.bottomAnchor.constraint(equalTo: container.view.bottomAnchor)
+        ])
+        scanner.didMove(toParent: container)
+
+        addCancelButton(to: container)
+        self.container = container
+
+        presenter.present(container, animated: true) { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
                 // Cancelled while the presentation was animating: dismiss now.
                 if self.finished {
-                    scanner.dismiss(animated: false)
+                    container.dismiss(animated: false)
+                    if self.container === container { self.container = nil }
                     if self.scanner === scanner { self.scanner = nil }
                     return
                 }
@@ -260,7 +292,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
     }
 
     /// A circular SF Symbol X close button matching Mike's unified close icon.
-    private func addCancelButton(to scanner: DataScannerViewController) {
+    private func addCancelButton(to container: UIViewController) {
         var config = UIButton.Configuration.plain()
         let symbol = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
         config.image = UIImage(systemName: "xmark", withConfiguration: symbol)
@@ -272,11 +304,10 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         button.translatesAutoresizingMaskIntoConstraints = false
         button.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
 
-        let overlay = scanner.overlayContainerView
-        overlay.addSubview(button)
+        container.view.addSubview(button)
         NSLayoutConstraint.activate([
-            button.topAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.topAnchor, constant: 12),
-            button.trailingAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            button.topAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            button.trailingAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             button.widthAnchor.constraint(equalToConstant: 44),
             button.heightAnchor.constraint(equalToConstant: 44)
         ])
@@ -346,11 +377,17 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         if let scanner {
             if scanner.isScanning { scanner.stopScanning() }
             scanner.delegate = nil
-            if scanner.presentingViewController != nil {
-                scanner.dismiss(animated: true)
+            scanner.willMove(toParent: nil)
+            scanner.view.removeFromSuperview()
+            scanner.removeFromParent()
+        }
+        if let container {
+            if container.presentingViewController != nil {
+                container.dismiss(animated: true)
             }
         }
         // If presentation was still animating, its completion dismisses.
+        self.container = nil
         self.scanner = nil
 
         completion(result)

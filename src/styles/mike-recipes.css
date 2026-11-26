@@ -55,7 +55,7 @@
 
 .mike-ask-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   min-width: 0;
 }
@@ -79,56 +79,13 @@
   height: 38px;
 }
 
-.mike-ask-heading-group {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 .mike-ask-title {
+  flex: 1 1 auto;
   margin: 0;
   font-size: 16px;
   line-height: 1.25;
   font-weight: 700;
   color: var(--mike-text);
-  overflow-wrap: anywhere;
-}
-
-.mike-ask-sub {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--mike-text-2);
-  overflow-wrap: anywhere;
-}
-
-/* Quiet capability badge — only shown when the device can run the model. */
-.mike-ai-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 7px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--mike-focus) 30%, transparent);
-  background: color-mix(in srgb, var(--mike-focus) 9%, var(--mike-surface));
-  color: var(--mike-focus);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-}
-
-.mike-ai-badge::before {
-  content: "✦";
-  font-size: 10px;
-  line-height: 1;
-}
-
-/* Honest capability hint — quiet, never shown on web/unsupported devices. */
-.mike-ai-hint {
-  margin: 7px 0 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--mike-text-2);
   overflow-wrap: anywhere;
 }
 
@@ -184,7 +141,7 @@
 .mike-ask-input {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 44px;
+  min-height: 62px;
   padding: 10px 12px;
   border-radius: 12px;
   border: 1.5px solid var(--mike-rule);
@@ -194,6 +151,7 @@
   /* 16px keeps iOS WKWebView from auto-zooming the field on focus. */
   font-size: 16px;
   line-height: 1.3;
+  resize: none;
 }
 
 .mike-ask-input::placeholder {
@@ -205,10 +163,6 @@
   outline: 2px solid var(--mike-focus);
   outline-offset: 1px;
   border-color: var(--mike-coral);
-}
-
-.mike-ask-input:disabled {
-  opacity: 0.7;
 }
 
 .mike-ask-submit {
@@ -243,26 +197,13 @@
   gap: 10px;
   min-width: 0;
   max-width: 100%;
-  padding-top: 10px;
-  border-top: 1px solid var(--mike-rule);
-}
-
-.mike-ask-thread-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.mike-ask-thread-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--mike-text-2);
+  max-height: min(46vh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .mike-ask-clear {
+  flex: none;
   min-height: 44px;
   padding: 4px 8px;
   border: 0;
@@ -277,6 +218,7 @@
 
 .mike-ask-msg {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
@@ -297,6 +239,7 @@
   font-size: 13.5px;
   line-height: 1.45;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .mike-ask-msg--user .mike-ask-bubble {

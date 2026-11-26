@@ -167,6 +167,64 @@ export function addDaysToKey(key: string, delta: number): string {
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
 }
 
+/** Format a 24-hour "HH:mm" wall-clock time as a 12-hour display string
+ *  ("8:00 AM", "10:30 PM"). Invalid input is passed through unchanged. */
+export function formatTime12h(hhmm: string): string {
+  const split = splitTime12h(hhmm);
+  if (!split) return hhmm;
+  const { hour12, minute, period } = split;
+  return `${hour12}:${String(minute).padStart(2, "0")} ${period}`;
+}
+
+/** Split a 24-hour "HH:mm" time into its 12-hour components. */
+export function splitTime12h(
+  hhmm: string,
+): { hour12: number; minute: number; period: "AM" | "PM" } | null {
+  if (typeof hhmm !== "string") return null;
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
+  if (!m) return null;
+  const hour24 = Number(m[1]);
+  const minute = Number(m[2]);
+  const period: "AM" | "PM" = hour24 >= 12 ? "PM" : "AM";
+  let hour12 = hour24 % 12;
+  if (hour12 === 0) hour12 = 12;
+  return { hour12, minute, period };
+}
+
+/** Join 12-hour components back into a canonical 24-hour "HH:mm" string. */
+export function joinTime12h(hour12: number, minute: number, period: "AM" | "PM"): string {
+  if (!Number.isInteger(hour12) || hour12 < 1 || hour12 > 12) return "";
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59) return "";
+  if (period !== "AM" && period !== "PM") return "";
+  let hour24 = hour12 % 12;
+  if (period === "PM") hour24 += 12;
+  return `${String(hour24).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/** Parse a free-form 12-hour (or canonical 24-hour) time input into "HH:mm".
+ *  Accepts case-insensitive AM/PM with optional whitespace. Returns null when
+ *  the input cannot be resolved to a valid clock time. */
+export function parseTime12hInput(raw: string): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Canonical 24-hour input.
+  const canonical = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(trimmed);
+  if (canonical) return `${canonical[1]}:${canonical[2]}`;
+
+  // 12-hour input with AM/PM.
+  const m = /^(\d{1,2})(?::?([0-5]\d))?\s*(am|pm)$/i.exec(trimmed);
+  if (m) {
+    const hour12 = Number(m[1]);
+    const minute = m[2] ? Number(m[2]) : 0;
+    const period = m[3].toUpperCase() as "AM" | "PM";
+    return joinTime12h(hour12, minute, period) || null;
+  }
+
+  return null;
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }

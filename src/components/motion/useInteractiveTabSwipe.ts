@@ -18,7 +18,7 @@ export interface InteractiveTabSwipeOptions {
   reduced: boolean;
   /** The stage element whose `transform` follows the finger 1:1. */
   stageRef: RefObject<HTMLDivElement | null>;
-  /** The bottom dock wrapper that dips gently while swiping and springs back up on settle. */
+  /** The bottom dock wrapper that follows the swipe and returns to rest. */
   dockWrapRef: RefObject<HTMLDivElement | null>;
   /** Called ONCE when a horizontal tab drag locks so the adjacent neighbor tab mounts for live peek. */
   onNeighborPeek: (direction: SwipeDirection | null) => void;
@@ -28,9 +28,7 @@ export interface InteractiveTabSwipeOptions {
   onCommitEdgeBack: () => void;
 }
 
-/** Play the signature tactile spring rebound on the bottom dock bar:
- *  dips gently during a page transition / swipe, then rises back up with a
- *  subtle upward overshoot (~5.5px) before settling smoothly to rest. */
+/** Return the dock to rest from its current swipe position. */
 export function playDockSpringRebound(
   el: HTMLElement | null,
   fromDipPx = 15,
@@ -40,35 +38,32 @@ export function playDockSpringRebound(
     el?.style.removeProperty("transform");
     return;
   }
+  const dip = Math.min(6, Math.max(4, Math.round(fromDipPx)));
+  const start = el.style.transform || `translate3d(0, ${dip}px, 0) scale(0.985)`;
   el.style.removeProperty("transform");
   el.animate?.(
     [
-      { transform: `translate3d(0, ${Math.round(fromDipPx)}px, 0) scale(0.985)` },
-      { transform: "translate3d(0, -6px, 0) scale(1.008)", offset: 0.62 },
-      { transform: "translate3d(0, 1.5px, 0) scale(0.999)", offset: 0.84 },
+      { transform: start },
       { transform: "translate3d(0, 0, 0) scale(1)" },
     ],
     {
-      duration: 460,
+      duration: 500,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     },
   );
 }
 
-/** Play a subtle dip-then-spring-rebound on the dock bar for bottom-bar taps,
- *  so tapping a tab feels just as physically alive as swiping. */
+/** Give tab taps the same small dock movement as a swipe. */
 export function playDockTapSpring(el: HTMLElement | null, reduced = false): void {
   if (!el || reduced) return;
   el.animate?.(
     [
       { transform: "translate3d(0, 0, 0) scale(1)" },
-      { transform: "translate3d(0, 12px, 0) scale(0.985)", offset: 0.28 },
-      { transform: "translate3d(0, -5px, 0) scale(1.007)", offset: 0.72 },
-      { transform: "translate3d(0, 1.5px, 0) scale(0.999)", offset: 0.89 },
+      { transform: "translate3d(0, 6px, 0) scale(0.985)", offset: 0.28 },
       { transform: "translate3d(0, 0, 0) scale(1)" },
     ],
     {
-      duration: 470,
+      duration: 500,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     },
   );
@@ -90,8 +85,7 @@ interface GestureState {
 /**
  * Unified 120 Hz finger-tracking touch driver for Mike's mobile shell:
  *   1. Live 1:1 horizontal tab swiping (revealing the neighboring tab while
- *      gently dipping the bottom dock, then springing the dock back up with
- *      a subtle overshoot as the new tab lands).
+ *      gently dipping the bottom dock and settling it as the new tab lands).
  *   2. Rubber-band resistance at the outer ends (Diary left / You right).
  *   3. iOS left-edge interactive swipe-back on pushed detail routes.
  *
@@ -241,9 +235,11 @@ export function useInteractiveTabSwipe({
     // Dock bar dips smoothly under the finger while swiping between pages
     if (dockWrapRef.current && hasNeighbor) {
       const progress = Math.min(1, Math.abs(visualX) / (width * 0.42));
-      const dip = progress * 24;
-      const scale = 1 - progress * 0.02;
+      const dip = progress * 6;
+      const scale = 1 - progress * 0.015;
       dockWrapRef.current.style.transform = `translate3d(0, ${dip.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+    } else {
+      dockWrapRef.current?.style.removeProperty("transform");
     }
   };
 
@@ -285,10 +281,9 @@ export function useInteractiveTabSwipe({
         const anim = stage?.animate?.(
           [
             { transform: `translate3d(${Math.max(0, dx)}px, 0, 0)` },
-            { transform: "translate3d(-3px, 0, 0)", offset: 0.78 },
             { transform: "translate3d(0, 0, 0)" },
           ],
-          { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+          { duration: 400, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
         );
         if (anim) anim.onfinish = () => stage?.style.removeProperty("transform");
         else stage?.style.removeProperty("transform");
@@ -317,20 +312,19 @@ export function useInteractiveTabSwipe({
         return;
       }
 
-      // Snap cleanly back with spring settle
+      // Return the current page to its resting position.
       const stage = stageRef.current;
       const visualX = hasNeighbor
         ? Math.max(-width, Math.min(width, dx))
         : (dx * 0.24) / (1 + Math.abs(dx) / 280);
       if (stage && !reduced && Math.abs(visualX) > 1) {
-        const overshoot = visualX > 0 ? -4 : 4;
         const anim = stage.animate?.(
           [
             { transform: `translate3d(${visualX}px, 0, 0)` },
-            { transform: `translate3d(${overshoot}px, 0, 0)`, offset: 0.76 },
+            { transform: "translate3d(0, 0, 0)", offset: 0.76 },
             { transform: "translate3d(0, 0, 0)" },
           ],
-          { duration: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+          { duration: 400, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
         );
         if (anim) {
           anim.onfinish = () => {

@@ -1,9 +1,9 @@
-/* Mike · Fluid Spring Navigation, Live Finger Pager, Slide-Up Add Sheet & Swipe-to-Delete
+/* Mike · Tab navigation, slide-up Add Food sheet and swipe-to-delete
  *
  * Strict 120 Hz compositor budget:
  *   - Only `transform` and `opacity` are animated.
  *   - Zero `transition: all`, zero layout/width/height animations during gestures.
- *   - Multi-keyframe subtle spring overshoots for tactile iOS/Duolingo responsiveness.
+ *   - Ease out to the resting position.
  *   - Respects `prefers-reduced-motion: reduce` everywhere. */
 
 /* =========================================================================
@@ -70,7 +70,7 @@
 
 /* Subtle iOS modal depth recess on underlying shell when Add Food sheet rises */
 .phone-shell > .mike-refresh-surface {
-  transition: transform 340ms cubic-bezier(0.22, 1.05, 0.36, 1), opacity 240ms ease;
+  transition: transform 440ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
   transform-origin: center top;
 }
 
@@ -116,23 +116,17 @@
 }
 
 .mike-add-sheet.is-entering {
-  animation: mike-sheet-rise-spring 410ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mike-sheet-rise-spring 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .mike-add-sheet.is-exiting {
   pointer-events: none;
-  animation: mike-sheet-drop 240ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  animation: mike-sheet-drop 340ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
 }
 
 @keyframes mike-sheet-rise-spring {
   0% {
     transform: translate3d(0, 100%, 0);
-  }
-  68% {
-    transform: translate3d(0, -8px, 0);
-  }
-  86% {
-    transform: translate3d(0, 2px, 0);
   }
   100% {
     transform: translate3d(0, 0, 0);
@@ -219,11 +213,11 @@ html.kb-open .mike-add-sheet-footer {
 }
 
 .mike-slide-pane.is-push-enter {
-  animation: mike-push-in-spring 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mike-push-in-spring 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .mike-slide-pane.is-pop-enter {
-  animation: mike-pop-in-spring 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mike-pop-in-spring 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes mike-push-in-spring {
@@ -233,7 +227,7 @@ html.kb-open .mike-add-sheet-footer {
   }
   74% {
     opacity: 1;
-    transform: translate3d(-5px, 0, 0);
+    transform: translate3d(0, 0, 0);
   }
   100% {
     opacity: 1;
@@ -248,7 +242,7 @@ html.kb-open .mike-add-sheet-footer {
   }
   76% {
     opacity: 1;
-    transform: translate3d(4px, 0, 0);
+    transform: translate3d(0, 0, 0);
   }
   100% {
     opacity: 1;
@@ -336,7 +330,7 @@ html.kb-open .mike-add-sheet-footer {
 }
 
 .mike-food-swipe.is-settling .mike-food-swipe-fg {
-  transition: transform 290ms cubic-bezier(0.34, 1.24, 0.64, 1);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mike-food-swipe.is-removing .mike-food-swipe-fg {
@@ -377,19 +371,15 @@ html.kb-open .mike-add-sheet-footer {
   transform: scale(0.96);
 }
 
-/* Spring pop-in for the bottom Undo removal toast */
+/* Entrance for the bottom Undo removal toast. */
 .toast.toast-removal {
-  animation: mike-toast-spring-up 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mike-toast-spring-up 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes mike-toast-spring-up {
   0% {
     opacity: 0;
     transform: translate3d(0, 22px, 0) scale(0.97);
-  }
-  70% {
-    opacity: 1;
-    transform: translate3d(0, -4px, 0) scale(1.005);
   }
   100% {
     opacity: 1;
