@@ -89,7 +89,6 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   const [catalogRetry, setCatalogRetry] = useState(0);
   const [onlineFoods, setOnlineFoods] = useState<Food[]>([]);
   const [onlineLoading, setOnlineLoading] = useState(false);
-  const [onlineSources, setOnlineSources] = useState<Array<"usda" | "openfoodfacts">>([]);
   const [hideExcluded, setHideExcluded] = useState(false);
   useEffect(() => {
     if (!needsCatalog || catalogFoods) return;
@@ -101,13 +100,13 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     return () => { active = false; };
   }, [catalogFoods, catalogRetry, needsCatalog]);
 
-  // Live internet search across USDA FoodData Central (Foundation, FNDDS,
-  // SR Legacy & Branded) and Open Food Facts whenever the user types 2+ chars.
+  // Quiet background search across USDA FoodData Central and Open Food Facts
+  // whenever the user types 2+ chars — results merge seamlessly without a
+  // noisy "Searching live..." banner shifting the list.
   useEffect(() => {
     const trimmed = query.trim();
     if (tab !== "all" || trimmed.length < 2) {
       setOnlineFoods([]);
-      setOnlineSources([]);
       setOnlineLoading(false);
       return;
     }
@@ -119,7 +118,6 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         (outcome) => {
           if (!active) return;
           setOnlineFoods(outcome.foods);
-          setOnlineSources(outcome.sources);
           setOnlineLoading(false);
         },
         () => {
@@ -594,20 +592,6 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
       ) : null}
       <div className="search-results-head">
         <p className="search-section-label search-secondary">Food results</p>
-        {onlineLoading ? (
-          <span className="search-live-status" role="status" aria-live="polite">
-            <span className="search-live-dot" aria-hidden="true" />
-            Searching live food databases…
-          </span>
-        ) : hasQuery && tab === "all" && onlineSources.length > 0 ? (
-          <span className="search-live-badge" data-testid="search-online-badge">
-            Live {onlineSources.includes("usda") && onlineSources.includes("openfoodfacts")
-              ? "USDA + Open Food Facts"
-              : onlineSources.includes("openfoodfacts")
-                ? "Open Food Facts"
-                : "USDA"}
-          </span>
-        ) : null}
       </div>
       <div className="food-search-results">
         {shown.map((f, index) => {
@@ -658,8 +642,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </div>
       ) : results.length === 0 && onlineLoading ? (
         <div className="food-search-empty" role="status" aria-live="polite">
-          <p className="strong">Searching online food databases…</p>
-          <p className="card-body">Checking USDA FoodData Central and Open Food Facts.</p>
+          <p className="card-body">Searching…</p>
         </div>
       ) : results.length === 0 ? (
         <section className="food-search-empty">

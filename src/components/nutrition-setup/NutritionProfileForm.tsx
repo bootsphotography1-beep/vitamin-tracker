@@ -10,11 +10,24 @@ import {
   WEIGHT_MIN_KG,
   estimateNutritionTargets,
   validateNutritionProfile,
+  type ActivityLevel,
   type NutritionFieldError,
 } from "../../lib/nutritionTargets";
 import { formatNumber, groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
 import type { NutritionProfileDraft } from "../reference/useNutritionProfile";
+import { FieldIcon } from "../ui/FieldIcon";
+import { MikeActivitySpeech } from "./MikeActivitySpeech";
+import {
+  KG_PER_LB,
+  cmToFeetInches,
+  feetInchesToCm,
+  kgToLb,
+  lbToKg,
+  loadUnitSystem,
+  saveUnitSystem,
+  type UnitSystem,
+} from "./units";
 import "../../styles/mike-nutrition-setup.css";
 
 export interface NutritionProfileFormProps {
@@ -35,12 +48,9 @@ export interface NutritionProfileFormProps {
 }
 
 type FieldName = "age" | "heightCm" | "weightKg";
-type Measurement = Exclude<FieldName, "age">;
-type Units = "metric" | "us";
 
-const METRIC_PER_US_UNIT: Record<Measurement, number> = { heightCm: 2.54, weightKg: 0.45359237 };
-const HEIGHT_IN_RANGE = [HEIGHT_MIN_CM, HEIGHT_MAX_CM].map((cm) => cm / METRIC_PER_US_UNIT.heightCm);
-const WEIGHT_LB_RANGE = [WEIGHT_MIN_KG, WEIGHT_MAX_KG].map((kg) => kg / METRIC_PER_US_UNIT.weightKg);
+const WEIGHT_LB_RANGE = [WEIGHT_MIN_KG, WEIGHT_MAX_KG].map((kg) => kg / KG_PER_LB);
+
 /** The person's own words for one field, kept as text until it is valid. */
 interface Draft {
   age: string;
@@ -53,8 +63,8 @@ interface Draft {
 function draftFrom(profile: NutritionProfile): Draft {
   return {
     age: profile.age == null ? "" : String(profile.age),
-    heightCm: profile.heightCm == null ? "" : String(profile.heightCm),
-    weightKg: profile.weightKg == null ? "" : String(profile.weightKg),
+    heightCm: profile.heightCm == null ? "" : String(round(profile.heightCm, 2)),
+    weightKg: profile.weightKg == null ? "" : String(round(profile.weightKg, 2)),
     sex: profile.sex ?? "",
     activity: profile.activity ?? "",
   };
@@ -79,17 +89,8 @@ function profileFromDraft(draft: Draft, profile: NutritionProfile): NutritionPro
 }
 
 /**
- * The nutrition profile fields (design: Nutrition setup · activity and
- * measures).
- *
- * Every field is OPTIONAL: a blank field is a valid answer and is simply
- * not stored. A field that IS filled in must be inside the published adult
- * range, and the reason is written next to the field and announced — the
- * first field with a problem takes the focus.
- *
- * The bounds and the messages come from the shared model
- * (`src/lib/nutritionTargets.ts`), so the form, the storage rules and the
- * estimate always agree on one set of numbers.
+ * Editable nutrition profile (used in You -> Nutrition profile) with clean
+ * Imperial (feet + inches, lb) and Metric (cm, kg) switching.
  */
 export function NutritionProfileForm({
   profile,
@@ -105,23 +106,31 @@ export function NutritionProfileForm({
   const [draft, setDraft] = useState<Draft>(() => draftFrom(profile));
   const [dirty, setDirty] = useState(false);
   const [issues, setIssues] = useState<NutritionFieldError[]>([]);
-  const [units, setUnits] = useState<Units>("metric");
-  const [usInput, setUsInput] = useState<Partial<Record<Measurement, string>>>({});
+  const [units, setUnits] = useState<UnitSystem>(() => loadUnitSystem());
+  const initialFtIn = profile.heightCm != null ? cmToFeetInches(profile.heightCm) : null;
+  const [feetText, setFeetText] = useState<string>(() => (initialFtIn ? String(initialFtIn.feet) : ""));
+  const [inchesText, setInchesText] = useState<string>(() => (initialFtIn ? String(initialFtIn.inches) : ""));
+  const [lbText, setLbText] = useState<string>(() => (profile.weightKg == null ? "" : String(kgToLb(profile.weightKg))));
+  const [spokenActivity, setSpokenActivity] = useState<ActivityLevel | null>(null);
+  const [speechKey, setSpeechKey] = useState(0);
   const [showMethod, setShowMethod] = useState(false);
   const ageRef = useRef<HTMLInputElement>(null);
   const heightRef = useRef<HTMLInputElement>(null);
   const weightRef = useRef<HTMLInputElement>(null);
 
-  // The stored profile arrives a tick after the screen mounts. It replaces
-  // the draft only while the person has not typed anything, so a profile
-  // saved elsewhere never overwrites an edit in progress.
   useEffect(() => {
-    if (!dirty) setDraft(draftFrom(profile));
+    if (!dirty) {
+      setDraft(draftFrom(profile));
+      const fi = profile.heightCm != null ? cmToFeetInches(profile.heightCm) : null;
+      setFeetText(fi ? String(fi.feet) : "");
+      setInchesText(fi ? String(fi.inches) : "");
+      setLbText(profile.weightKg == null ? "" : String(kgToLb(profile.weightKg)));
+    }
   }, [profile, dirty]);
 
   const issueFor = (field: FieldName): string | undefined =>
     issues.find((i) => i.field === field)?.message;
-  const isUS = units === "us";
+  const isImperial = units === "imperial";
   const nextProfile = profileFromDraft(draft, profile);
   const preview = estimateNutritionTargets(nextProfile);
 
@@ -131,15 +140,46 @@ export function NutritionProfileForm({
     setIssues((prev) => prev.filter((i) => i.field !== key));
   };
 
-  const measureValue = (key: Measurement): string => {
-    if (!isUS) return draft[key];
-    const metric = numberOrUndefined(draft[key]);
-    return usInput[key] ?? (metric == null ? "" : String(round(metric / METRIC_PER_US_UNIT[key], 2)));
+  const switchUnits = (next: UnitSystem) => {
+    if (next === units) return;
+    if (next === "imperial") {
+      const cm = numberOrUndefined(draft.heightCm);
+      if (cm != null) {
+        const fi = cmToFeetInches(cm);
+        setFeetText(String(fi.feet));
+        setInchesText(String(fi.inches));
+      } else {
+        setFeetText("");
+        setInchesText("");
+      }
+      const kg = numberOrUndefined(draft.weightKg);
+      setLbText(kg != null ? String(kgToLb(kg)) : "");
+    } else {
+      const cm = feetInchesToCm(feetText, inchesText);
+      if (cm != null && Number.isFinite(cm)) {
+        setDraft((prev) => ({ ...prev, heightCm: String(round(cm, 1)) }));
+      }
+      const kg = lbToKg(lbText);
+      if (kg != null && Number.isFinite(kg)) {
+        setDraft((prev) => ({ ...prev, weightKg: String(round(kg, 1)) }));
+      }
+    }
+    setUnits(next);
+    saveUnitSystem(next);
+    setIssues((prev) => prev.filter((i) => i.field !== "heightCm" && i.field !== "weightKg"));
   };
 
-  const updateMeasurement = (key: Measurement, value: string) => {
-    setUsInput((values) => ({ ...values, [key]: isUS ? value : undefined }));
-    update(key, isUS && value !== "" ? String(round(Number(value) * METRIC_PER_US_UNIT[key], 6)) : value);
+  const updateFeetInches = (nextFeet: string, nextInches: string) => {
+    setFeetText(nextFeet);
+    setInchesText(nextInches);
+    const cm = feetInchesToCm(nextFeet, nextInches);
+    update("heightCm", cm == null ? "" : String(cm));
+  };
+
+  const updateLb = (nextLb: string) => {
+    setLbText(nextLb);
+    const kg = lbToKg(nextLb);
+    update("weightKg", kg == null ? "" : String(kg));
   };
 
   const focusFirstIssue = (found: NutritionFieldError[]) => {
@@ -156,14 +196,24 @@ export function NutritionProfileForm({
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    const extraErrors: NutritionFieldError[] = [];
+    if (isImperial && (feetText.trim() !== "" || inchesText.trim() !== "")) {
+      const inc = inchesText.trim() === "" ? 0 : Number(inchesText.trim());
+      if (!Number.isFinite(inc) || inc < 0 || inc >= 12) {
+        extraErrors.push({ field: "heightCm", message: "Enter inches between 0 and 11.9." });
+      }
+    }
     const validation = validateNutritionProfile({
       age: draft.age,
       heightCm: draft.heightCm,
       weightKg: draft.weightKg,
     });
-    setIssues(validation.errors);
-    if (!validation.valid) {
-      focusFirstIssue(validation.errors);
+    const combined = extraErrors.length > 0
+      ? [...extraErrors, ...validation.errors.filter((e) => e.field !== "heightCm")]
+      : validation.errors;
+    setIssues(combined);
+    if (combined.length > 0) {
+      focusFirstIssue(combined);
       return;
     }
 
@@ -201,7 +251,7 @@ export function NutritionProfileForm({
 
         <div className="ns-field">
           <label className="ns-label" htmlFor={`${prefix}-sex`}>
-            Sex for references
+            Gender (for references)
           </label>
           <select
             id={`${prefix}-sex`}
@@ -215,84 +265,167 @@ export function NutritionProfileForm({
           </select>
         </div>
 
-        <div className="ns-field-wide chip-row ns-units" role="group" aria-label="Measurement units">
-          <button type="button" className={`chip${!isUS ? " chip-selected" : ""}`} aria-pressed={!isUS} onClick={() => setUnits("metric")}>
-            cm and kg
+        <div className="ns-field-wide ns-unit-segmented" role="group" aria-label="Measurement units">
+          <button
+            type="button"
+            className={`ns-unit-tab${isImperial ? " is-selected" : ""}`}
+            aria-pressed={isImperial}
+            onClick={() => switchUnits("imperial")}
+          >
+            Imperial (ft/in, lb)
           </button>
-          <button type="button" className={`chip${isUS ? " chip-selected" : ""}`} aria-pressed={isUS} onClick={() => setUnits("us")}>
-            in and lb
+          <button
+            type="button"
+            className={`ns-unit-tab${!isImperial ? " is-selected" : ""}`}
+            aria-pressed={!isImperial}
+            onClick={() => switchUnits("metric")}
+          >
+            Metric (cm, kg)
           </button>
         </div>
 
-        <div className="ns-field">
-          <label className="ns-label" htmlFor={`${prefix}-height`}>
-            {isUS ? "Height (in)" : "Height (cm)"}
-          </label>
-          <input
-            id={`${prefix}-height`}
-            ref={heightRef}
-            className={`ns-input${issueFor("heightCm") ? " ns-input-invalid" : ""}`}
-            type="number"
-            inputMode="decimal"
-            placeholder={isUS ? "e.g. 68" : "e.g. 172"}
-            step={0.5}
-            min={isUS ? HEIGHT_IN_RANGE[0] : HEIGHT_MIN_CM}
-            max={isUS ? HEIGHT_IN_RANGE[1] : HEIGHT_MAX_CM}
-            value={measureValue("heightCm")}
-            aria-invalid={issueFor("heightCm") ? true : undefined}
-            aria-describedby={issueFor("heightCm") ? `${prefix}-height-error` : undefined}
-            onChange={(e) => updateMeasurement("heightCm", e.target.value)}
-          />
-          {issueFor("heightCm") ? (
-            <p className="ns-error" id={`${prefix}-height-error`} role="alert">
-              {isUS ? `Enter a height between about ${HEIGHT_IN_RANGE.map((bound) => round(bound, 1)).join(" and ")} in.` : issueFor("heightCm")}
-            </p>
-          ) : null}
-        </div>
+        {isImperial ? (
+          <div className="ns-field ns-field-wide">
+            <span className="ns-label">Height (ft &amp; in)</span>
+            <div className="ns-ftin-row">
+              <div className="ns-input-unit-wrap">
+                <input
+                  id={`${prefix}-height-ft`}
+                  ref={heightRef}
+                  aria-label="Height feet"
+                  className={`ns-input ns-input-with-unit${issueFor("heightCm") ? " ns-input-invalid" : ""}`}
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="5"
+                  min={3}
+                  max={8}
+                  step={1}
+                  value={feetText}
+                  aria-invalid={issueFor("heightCm") ? true : undefined}
+                  aria-describedby={issueFor("heightCm") ? `${prefix}-height-error` : undefined}
+                  onChange={(e) => updateFeetInches(e.target.value, inchesText)}
+                />
+                <span className="ns-input-unit" aria-hidden="true">ft</span>
+              </div>
+              <div className="ns-input-unit-wrap">
+                <input
+                  id={`${prefix}-height-in`}
+                  aria-label="Height inches"
+                  className={`ns-input ns-input-with-unit${issueFor("heightCm") ? " ns-input-invalid" : ""}`}
+                  type="number"
+                  inputMode="decimal"
+                  placeholder="8"
+                  min={0}
+                  max={11.5}
+                  step={0.5}
+                  value={inchesText}
+                  aria-invalid={issueFor("heightCm") ? true : undefined}
+                  aria-describedby={issueFor("heightCm") ? `${prefix}-height-error` : undefined}
+                  onChange={(e) => updateFeetInches(feetText, e.target.value)}
+                />
+                <span className="ns-input-unit" aria-hidden="true">in</span>
+              </div>
+            </div>
+            {issueFor("heightCm") ? (
+              <p className="ns-error" id={`${prefix}-height-error`} role="alert">
+                {issueFor("heightCm")?.includes("inches")
+                  ? issueFor("heightCm")
+                  : "Enter a height between 4 ft 0 in and 7 ft 10 in."}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <div className="ns-field">
+            <label className="ns-label" htmlFor={`${prefix}-height`}>
+              Height (cm)
+            </label>
+            <div className="ns-input-unit-wrap">
+              <input
+                id={`${prefix}-height`}
+                ref={heightRef}
+                className={`ns-input ns-input-with-unit${issueFor("heightCm") ? " ns-input-invalid" : ""}`}
+                type="number"
+                inputMode="decimal"
+                placeholder="172"
+                step={0.5}
+                min={HEIGHT_MIN_CM}
+                max={HEIGHT_MAX_CM}
+                value={draft.heightCm}
+                aria-invalid={issueFor("heightCm") ? true : undefined}
+                aria-describedby={issueFor("heightCm") ? `${prefix}-height-error` : undefined}
+                onChange={(e) => update("heightCm", e.target.value)}
+              />
+              <span className="ns-input-unit" aria-hidden="true">cm</span>
+            </div>
+            {issueFor("heightCm") ? (
+              <p className="ns-error" id={`${prefix}-height-error`} role="alert">
+                {issueFor("heightCm")}
+              </p>
+            ) : null}
+          </div>
+        )}
 
-        <div className="ns-field">
+        <div className={`ns-field${isImperial ? " ns-field-wide" : ""}`}>
           <label className="ns-label" htmlFor={`${prefix}-weight`}>
-            {isUS ? "Weight (lb)" : "Weight (kg)"}
+            {isImperial ? "Weight (lb)" : "Weight (kg)"}
           </label>
-          <input
-            id={`${prefix}-weight`}
-            ref={weightRef}
-            className={`ns-input${issueFor("weightKg") ? " ns-input-invalid" : ""}`}
-            type="number"
-            inputMode="decimal"
-            placeholder={isUS ? "e.g. 155" : "e.g. 70"}
-            step={0.1}
-            min={isUS ? WEIGHT_LB_RANGE[0] : WEIGHT_MIN_KG}
-            max={isUS ? WEIGHT_LB_RANGE[1] : WEIGHT_MAX_KG}
-            value={measureValue("weightKg")}
-            aria-invalid={issueFor("weightKg") ? true : undefined}
-            aria-describedby={issueFor("weightKg") ? `${prefix}-weight-error` : undefined}
-            onChange={(e) => updateMeasurement("weightKg", e.target.value)}
-          />
+          <div className="ns-input-unit-wrap">
+            <input
+              id={`${prefix}-weight`}
+              ref={weightRef}
+              className={`ns-input ns-input-with-unit${issueFor("weightKg") ? " ns-input-invalid" : ""}`}
+              type="number"
+              inputMode="decimal"
+              placeholder={isImperial ? "155" : "70"}
+              step={0.1}
+              min={isImperial ? WEIGHT_LB_RANGE[0] : WEIGHT_MIN_KG}
+              max={isImperial ? WEIGHT_LB_RANGE[1] : WEIGHT_MAX_KG}
+              value={isImperial ? lbText : draft.weightKg}
+              aria-invalid={issueFor("weightKg") ? true : undefined}
+              aria-describedby={issueFor("weightKg") ? `${prefix}-weight-error` : undefined}
+              onChange={(e) => (isImperial ? updateLb(e.target.value) : update("weightKg", e.target.value))}
+            />
+            <span className="ns-input-unit" aria-hidden="true">{isImperial ? "lb" : "kg"}</span>
+          </div>
           {issueFor("weightKg") ? (
             <p className="ns-error" id={`${prefix}-weight-error`} role="alert">
-              {isUS ? `Enter a weight between about ${WEIGHT_LB_RANGE.map((bound) => round(bound, 1)).join(" and ")} lb.` : issueFor("weightKg")}
+              {isImperial
+                ? `Enter a weight between about ${WEIGHT_LB_RANGE.map((bound) => round(bound, 0)).join(" and ")} lb.`
+                : issueFor("weightKg")}
             </p>
           ) : null}
         </div>
 
         <div className="ns-field ns-field-wide">
-          <label className="ns-label" htmlFor={`${prefix}-activity`}>
+          <span className="ns-label" id={`${prefix}-activity-label`}>
             Activity level
-          </label>
-          <select
-            id={`${prefix}-activity`}
-            className="mike-select"
-            value={draft.activity}
-            onChange={(e) => update("activity", e.target.value)}
-          >
-            <option value="">Choose</option>
-            {ACTIVITY_OPTIONS.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          </span>
+          <div className="ns-choice-grid" role="radiogroup" aria-labelledby={`${prefix}-activity-label`}>
+            {ACTIVITY_OPTIONS.map((o) => {
+              const selected = draft.activity === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`ns-choice-card ns-choice-card--compact${selected ? " is-selected" : ""}`}
+                  onClick={() => {
+                    const next = draft.activity === o.id ? "" : o.id;
+                    update("activity", next);
+                    setSpokenActivity(next ? o.id : null);
+                    if (next) setSpeechKey((k) => k + 1);
+                  }}
+                >
+                  <span>{o.label}</span>
+                  <span className="ns-choice-check" aria-hidden="true">
+                    <FieldIcon name="check" size={14} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <MikeActivitySpeech activity={spokenActivity} reactionKey={speechKey} />
         </div>
       </div>
 

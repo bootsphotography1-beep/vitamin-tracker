@@ -385,11 +385,11 @@ export function FoodPhotoEstimator({
           </div>
           <button
             type="button"
-            className="btn btn-secondary estimator-close"
-            style={{ minHeight: 44 }}
+            className="mike-close-btn estimator-close"
+            aria-label="Close"
             onClick={onClose}
           >
-            Close
+            <FieldIcon name="close" size={18} />
           </button>
         </header>
         <div ref={scrollArea} className="estimator-scroll">

@@ -105,7 +105,7 @@ test("a tab keeps its scroll position and enters once, using a readable directio
   expect(await viewport.evaluate((el) => el.scrollTop)).toBe(saved);
   const frames = await page.evaluate(() => (window as Window & { mikePageFrames?: Keyframe[] }).mikePageFrames);
   expect(frames).toEqual([
-    { opacity: 0.25, transform: "translateX(26px) scale(0.992)" },
-    { opacity: 0.25, transform: "translateX(-26px) scale(0.992)" },
+    { opacity: 0.84, transform: "translateX(10px)" },
+    { opacity: 0.84, transform: "translateX(-10px)" },
   ]);
 });

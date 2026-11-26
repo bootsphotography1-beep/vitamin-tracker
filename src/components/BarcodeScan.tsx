@@ -11,7 +11,7 @@ const TITLES: Record<ScanPage, string> = {
   camera: "Scan a barcode",
   manual: "Enter barcode",
   "no-camera": "Use the barcode number",
-  checking: "Looking up barcode…",
+  checking: "Checking barcode…",
   match: "Confirm the food",
   "not-found": "No exact match",
   unavailable: "Barcode lookup unavailable",

@@ -292,9 +292,15 @@ export function EssentialNutrientsTutorial({
         onKeyDown={onDialogKeyDown}
       >
         <header className="mike-nt-top">
-          <button type="button" className="mike-nt-skip" onClick={close}>
-            {isLast ? "Close" : "Skip"}
-          </button>
+          {isLast ? (
+            <button type="button" className="mike-close-btn mike-nt-close" aria-label="Close" onClick={close}>
+              <FieldIcon name="close" size={18} />
+            </button>
+          ) : (
+            <button type="button" className="mike-nt-skip" onClick={close}>
+              Skip
+            </button>
+          )}
           <div className="mike-nt-progress" role="presentation">
             <span
               className="mike-nt-progress-fill"

@@ -66,7 +66,11 @@ private final class MikeFirstPaint: NSObject, WKScriptMessageHandler {
 
 final class MikeBridgeViewController: CAPBridgeViewController {
     private static var launchCanvasColor: UIColor {
-        UIColor(named: "LaunchCanvas") ?? UIColor(red: 0.980, green: 0.965, blue: 0.937, alpha: 1.0)
+        UIColor(named: "LaunchCanvas") ?? UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.0745, green: 0.1216, blue: 0.1412, alpha: 1.0)
+                : UIColor(red: 0.9647, green: 0.9686, blue: 0.9569, alpha: 1.0)
+        }
     }
 
     private let safeAreaHandler = MikeSafeArea()
@@ -105,8 +109,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             veil.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             mark.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
             mark.centerYAnchor.constraint(equalTo: veil.centerYAnchor),
-            mark.widthAnchor.constraint(equalToConstant: 112),
-            mark.heightAnchor.constraint(equalToConstant: 115),
+            mark.widthAnchor.constraint(equalToConstant: 96),
+            mark.heightAnchor.constraint(equalToConstant: 96),
         ])
         launchVeilView = veil
     }
@@ -118,9 +122,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         launchVeilFallback = nil
         guard let veil = launchVeilView else { return }
         launchVeilView = nil
-        UIView.animate(withDuration: 0.28, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
             veil.alpha = 0
-            veil.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
         } completion: { _ in
             veil.removeFromSuperview()
         }
@@ -375,7 +378,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
-        let launchCanvas = UIColor(named: "LaunchCanvas") ?? UIColor(red: 0.980, green: 0.965, blue: 0.937, alpha: 1.0)
+        let launchCanvas = UIColor(named: "LaunchCanvas") ?? UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.0745, green: 0.1216, blue: 0.1412, alpha: 1.0)
+                : UIColor(red: 0.9647, green: 0.9686, blue: 0.9569, alpha: 1.0)
+        }
         window = UIWindow(windowScene: windowScene)
         window?.backgroundColor = launchCanvas
         window?.rootViewController = MikeBridgeViewController()

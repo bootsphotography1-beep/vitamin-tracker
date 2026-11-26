@@ -13,7 +13,6 @@ import {
 } from "./components/AppShell";
 import { usePageSwipe } from "./components/motion/usePageSwipe";
 import { useReducedMotion } from "./components/motion/useReducedMotion";
-import { useMascotMood } from "./components/motion/useMascotMood";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
@@ -79,8 +78,13 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
   }, []);
 
   useEffect(() => {
-    // Signal the native iOS launch veil once the first React frame has painted.
+    // Signal the native iOS launch veil once fonts are ready and two frames
+    // have painted, so text and layout never pop after the veil cross-fades.
+    let cancelled = false;
+    let raf1 = 0;
+    let raf2 = 0;
     const notify = () => {
+      if (cancelled) return;
       try {
         const webkit = (window as unknown as {
           webkit?: { messageHandlers?: { mikeFirstPaint?: { postMessage: (v: unknown) => void } } };
@@ -90,12 +94,40 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
         // Non-iOS web runtime
       }
     };
-    if (typeof requestAnimationFrame === "function") {
-      const raf = requestAnimationFrame(notify);
-      return () => cancelAnimationFrame(raf);
+    const schedulePaint = () => {
+      if (cancelled) return;
+      if (typeof requestAnimationFrame === "function") {
+        raf1 = requestAnimationFrame(() => {
+          raf2 = requestAnimationFrame(notify);
+        });
+      } else {
+        notify();
+      }
+    };
+    const fontsReady = typeof document !== "undefined" ? document.fonts?.ready : undefined;
+    if (fontsReady) {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(cap);
+        schedulePaint();
+      };
+      const cap = window.setTimeout(done, 400);
+      fontsReady.then(done, done);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(cap);
+        if (raf1) cancelAnimationFrame(raf1);
+        if (raf2) cancelAnimationFrame(raf2);
+      };
     }
-    notify();
-    return undefined;
+    schedulePaint();
+    return () => {
+      cancelled = true;
+      if (raf1) cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
   }, []);
 
   return (
@@ -173,14 +205,6 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   // one commit control here without lifting any of its state.
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
-  // One mood source for the whole shell: a confirmed save wins for 1.8 s,
-  // the mini mascot strides with the scroller, and stillness settles to chill.
-  const mascot = useMascotMood({
-    logRewardId: state.logReward?.id ?? null,
-    dayRewardDismissals: state.dayRewardDismissals,
-    scroller,
-    active: !suspended,
-  });
   const [showSwipeHint, setShowSwipeHint] = useState(() => {
     try {
       return sessionStorage.getItem("mike:page-swipe-used") !== "1";
@@ -231,28 +255,19 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     navigateTab(target);
   });
 
-  // Drive the dynamic scroll-reactive "[M]ike" header continuously via CSS
-  // custom properties on rAF with zero per-frame React re-renders. The Figma
-  // compaction happens across the first 24 px; the raw scroll delta angles the
-  // miniature character by at most 3°. Resets cleanly on route/tab switches.
+  // Toggle a single discrete scrolled state on the fixed-height header once
+  // across the 12 px threshold — zero per-frame layout reflow and zero
+  // inherited CSS variable storms during 120 Hz iOS momentum scrolling.
   useEffect(() => {
     if (!scroller || !headerEl) return;
     let raf = 0;
-    let lastY = scroller.scrollTop;
+    let lastScrolled: boolean | null = null;
     const sync = () => {
       raf = 0;
-      const y = scroller.scrollTop;
-      const p = Math.min(1, Math.max(0, y / 24));
-      headerEl.style.setProperty("--mike-scroll-p", p.toFixed(3));
-      headerEl.dataset.scrolled = p > 0.14 ? "true" : "false";
-      const dy = y - lastY;
-      lastY = y;
-      let dir: -1 | 0 | 1 = 0;
-      if (y > 1) {
-        if (dy > 0.5) dir = 1;
-        else if (dy < -0.5) dir = -1;
-      }
-      headerEl.style.setProperty("--mike-scroll-dir", String(dir));
+      const scrolled = scroller.scrollTop > 12;
+      if (scrolled === lastScrolled) return;
+      lastScrolled = scrolled;
+      headerEl.dataset.scrolled = scrolled ? "true" : "false";
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(sync);
@@ -264,13 +279,6 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       if (raf) cancelAnimationFrame(raf);
     };
   }, [scroller, headerEl, route, state.view]);
-
-  // The mood hook debounces the direction back to 0 when scrolling settles;
-  // let that win so the ≤3° lean glides back to upright after the last frame.
-  useEffect(() => {
-    if (!headerEl || mascot.scrollDir !== 0) return;
-    headerEl.style.setProperty("--mike-scroll-dir", "0");
-  }, [headerEl, mascot.scrollDir]);
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -292,21 +300,20 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     const backwards = isTabSwitch
       ? tabIndex < from.tabIndex
       : route === state.view || (route === "search" && from.route === "portion");
-    /* Keep the portion footer and its fixed fallback in the viewport’s
-     * coordinate space, including while the footer portal mounts. */
+    /* Pure composite-only micro-transitions (no scale distortion, no dark dip). */
     const keyframes: Keyframe[] = route === "portion"
-      ? [{ opacity: 0.72 }, { opacity: 1 }]
+      ? [{ opacity: 0.84 }, { opacity: 1 }]
       : isOverlayPush
         ? [
-            { opacity: 0.25, transform: "translateY(16px) scale(0.99)" },
-            { opacity: 1, transform: "translateY(0) scale(1)" },
+            { opacity: 0.86, transform: "translateY(8px)" },
+            { opacity: 1, transform: "translateY(0)" },
           ]
         : [
-            { opacity: 0.25, transform: `translateX(${backwards ? -26 : 26}px) scale(0.992)` },
-            { opacity: 1, transform: "translateX(0) scale(1)" },
+            { opacity: 0.84, transform: `translateX(${backwards ? -10 : 10}px)` },
+            { opacity: 1, transform: "translateX(0)" },
           ];
     const animation = page.current?.animate?.(keyframes, {
-      duration: isOverlayPush ? 270 : 300,
+      duration: isOverlayPush ? 180 : 170,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     });
     return () => animation?.cancel();
@@ -649,9 +656,10 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           headerRef={setHeaderEl}
           scrollTitle={headerScrollTitle(route, state.view)}
           onNavigate={navigateTab}
-          mascotPose={mascot.mood}
-          mascotReactionKey={mascot.reactionKey}
-          scrollDir={mascot.scrollDir}
+          scroller={scroller}
+          logRewardId={state.logReward?.id ?? null}
+          dayRewardDismissals={state.dayRewardDismissals}
+          active={!suspended}
         />
         <div className="scroll-viewport" ref={setScroller} data-page-swipe={swipeEnabled || undefined} {...swipe}>
           <StorageBanner />

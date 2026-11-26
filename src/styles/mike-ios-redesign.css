@@ -128,23 +128,23 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   to { opacity: 1; }
 }
 
-/* Unified "[M]ike" character wordmark + dynamic scroll-reactive header.
- * The 62 -> 54 px compaction happens over the first 24 px of scroll while
- * keeping the 36 x 36 visible profile bubble cleanly centered with generous
- * clearance above the bottom hairline (inside its 44 x 44 hit target). */
+/* Unified "[M]ike" character wordmark + fixed-height scroll-reactive header.
+ * Keeping height fixed at 58 px eliminates scroll-induced viewport resize and
+ * layout reflow jumps; the section title and bottom hairline glide smoothly
+ * via composite-only opacity/transform transitions when scrolled past 12 px. */
 .ms-header.app-header {
   position: relative;
   z-index: 12;
   flex: none;
-  height: calc(62px - var(--mike-scroll-p, 0) * 8px);
+  height: 58px;
   padding-block: 4px;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   background: var(--mike-canvas);
   overflow: clip;
-  border-bottom: 1px solid color-mix(in srgb, var(--mike-rule) calc(var(--mike-scroll-p, 0) * 100%), transparent);
-  transition: border-color 140ms ease;
+  border-bottom: 1px solid transparent;
+  transition: border-color 160ms ease;
 }
 .ms-header.app-header[data-scrolled="true"] {
   border-bottom-color: var(--mike-rule);
@@ -200,20 +200,20 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
 .ms-header .app-title {
   position: static;
   flex: none;
-  font-size: 32px;
+  font-size: 30px;
   transform-origin: left center;
-  transform: scale(calc(1 - var(--mike-scroll-p, 0) * 0.15));
+  transform: scale(1);
+  transition: transform 180ms var(--mike-ease);
+}
+.ms-header[data-scrolled="true"] .app-title {
+  transform: scale(0.92);
 }
 
-/* A scroll-direction lean of at most 3° lives on the whole lockup only.
- * The sprout and expression groups keep their own animation pivots in
- * motion.css — nothing here overrides them. */
 .ms-header .mike-wordmark-m {
-  transform: translateY(0.1em) rotate(calc(var(--mike-scroll-p, 0) * var(--mike-scroll-dir, 0) * 3deg));
-  transition: transform 180ms cubic-bezier(.2, .8, .2, 1);
+  transform: translateY(0.1em);
 }
 
-/* Current screen title glides in next to the compacted "[M]ike" wordmark. */
+/* Current screen title glides in next to the "[M]ike" wordmark on scroll. */
 .mike-header-context {
   display: inline-flex;
   align-items: center;
@@ -227,9 +227,14 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  opacity: var(--mike-scroll-p, 0);
-  transform: translateX(calc((1 - var(--mike-scroll-p, 0)) * 12px));
+  opacity: 0;
+  transform: translateX(8px);
+  transition: opacity 160ms ease, transform 180ms var(--mike-ease);
   pointer-events: none;
+}
+.ms-header[data-scrolled="true"] .mike-header-context {
+  opacity: 1;
+  transform: translateX(0);
 }
 .mike-header-sep {
   opacity: 0.55;
@@ -246,10 +251,8 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   .mike-header-context {
     transition: none;
   }
-  /* Snap between the two endpoints — no interpolated lean or scale. */
-  .ms-header.app-header { height: 62px; }
-  .ms-header.app-header[data-scrolled="true"] { height: 54px; }
-  .ms-header .app-title { transform: none; }
+  .ms-header .app-title,
+  .ms-header[data-scrolled="true"] .app-title { transform: none; }
   .ms-header .mike-wordmark-m { transform: translateY(0.1em); }
   .mike-header-context { opacity: 0; transform: none; }
   .ms-header.app-header[data-scrolled="true"] .mike-header-context { opacity: 1; }
@@ -293,6 +296,54 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   transform: scale(0.92);
   background: var(--mike-coral-soft);
   color: var(--mike-coral);
+}
+
+/* Unified icon close button ("×") matching the 36x36 r10 quiet tile inside a
+   44x44 pt accessible tap target used across Diary meal controls. */
+.mike-close-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin-right: -4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mike-text);
+  cursor: pointer;
+  transition: color 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.mike-close-btn::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 10px;
+  background: var(--mike-quiet);
+  transition: background-color 140ms ease, transform 90ms var(--mike-ease);
+  z-index: 0;
+}
+.mike-close-btn > svg {
+  position: relative;
+  z-index: 1;
+}
+.mike-close-btn:active {
+  color: var(--mike-coral);
+}
+.mike-close-btn:active::before {
+  background: var(--mike-coral-soft);
+  transform: scale(0.94);
+}
+.mike-close-btn:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 1px;
+}
+.mike-nt-close {
+  margin-right: 0;
+  margin-left: -4px;
 }
 
 .scroll-viewport {
@@ -1772,9 +1823,6 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
 }
 .estimator-close {
   flex: none;
-  width: auto;
-  white-space: nowrap;
-  padding-inline: 14px;
 }
 .estimator-header h2 {
   margin: 0;
@@ -2674,7 +2722,7 @@ html[data-mike-large-text] .estimator-result {
   display: grid;
   grid-template-rows: 1fr;
   opacity: 1;
-  transition: grid-template-rows 280ms var(--mike-ease), opacity 220ms ease;
+  transition: grid-template-rows 180ms var(--mike-ease), opacity 160ms ease;
 }
 .mike-meal-collapse[data-collapsed="true"] {
   grid-template-rows: 0fr;

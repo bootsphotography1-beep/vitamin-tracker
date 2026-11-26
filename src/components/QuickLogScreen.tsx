@@ -115,8 +115,13 @@ function QuickLogHead({ canSearch }: { canSearch: boolean }) {
     <>
       <div className="screen-head">
         <h1 className="heading">Quick log</h1>
-        <button type="button" className="text-link" onClick={() => dispatch({ type: "closeQuickLog" })}>
-          Close
+        <button
+          type="button"
+          className="mike-close-btn"
+          aria-label="Close"
+          onClick={() => dispatch({ type: "closeQuickLog" })}
+        >
+          <FieldIcon name="close" size={18} />
         </button>
       </div>
       <p className="screen-sub">Log from recent foods, saved portions, or past meals.</p>

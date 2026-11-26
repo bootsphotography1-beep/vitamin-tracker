@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
 import { useNutritionProfile, type NutritionProfileDraft } from "../reference/useNutritionProfile";
+import { FieldIcon } from "../ui/FieldIcon";
 import { NutritionProfileForm } from "./NutritionProfileForm";
 import "../../styles/mike-nutrition-setup.css";
 
@@ -47,8 +48,14 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
     <div className="tab-panel" data-testid="nutrition-profile-editor">
       <div className="screen-head">
         <h1 ref={heading} className="mike-page-title" tabIndex={-1}>Nutrition profile</h1>
-        <button type="button" className="mike-row-action" data-testid="ns-profile-close" onClick={onClose}>
-          Close
+        <button
+          type="button"
+          className="mike-close-btn"
+          data-testid="ns-profile-close"
+          aria-label="Close"
+          onClick={onClose}
+        >
+          <FieldIcon name="close" size={18} />
         </button>
       </div>
 

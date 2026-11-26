@@ -9,6 +9,7 @@ import { useAppState, type View } from "../state/AppStateContext";
 import { NAV_ACTION_ID, NAV_ITEMS, isNavAction, type NavItem, type NavItemId } from "./navItems";
 import { DiaryActions, QuickLogActions } from "./StickyActions";
 import { MikeWordmark } from "./motion/MikeWordmark";
+import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
 import { FieldIcon } from "./ui/FieldIcon";
 import {
@@ -84,6 +85,10 @@ export function AppHeader({
   mascotPose,
   mascotReactionKey,
   scrollDir,
+  scroller,
+  logRewardId,
+  dayRewardDismissals,
+  active,
 }: {
   headerRef?: (node: HTMLElement | null) => void;
   scrollTitle?: string;
@@ -91,23 +96,37 @@ export function AppHeader({
   mascotPose?: MikePose;
   mascotReactionKey?: number;
   scrollDir?: -1 | 0 | 1;
+  scroller?: HTMLElement | null;
+  logRewardId?: string | null;
+  dayRewardDismissals?: number;
+  active?: boolean;
 }) {
   const { state, dispatch } = useAppState();
+  // Isolate mascot mood inside the header leaf so scrolling never re-renders
+  // MobileApp or the active screen below it.
+  const mood = useMascotMood({
+    logRewardId: logRewardId ?? null,
+    dayRewardDismissals: dayRewardDismissals ?? 0,
+    scroller: mascotPose ? null : (scroller ?? null),
+    active: mascotPose ? false : (active ?? true),
+  });
+  const effectivePose = mascotPose ?? mood.mood;
+  const effectiveKey = mascotReactionKey ?? mood.reactionKey;
   return (
     <header
       ref={headerRef}
       className="app-header ms-header"
       data-scrolled="false"
-      data-mascot-pose={mascotPose ?? "smile"}
-      style={{ "--mike-scroll-dir": scrollDir ?? 0 } as CSSProperties}
+      data-mascot-pose={effectivePose}
+      style={scrollDir != null ? ({ "--mike-scroll-dir": scrollDir } as CSSProperties) : undefined}
     >
       <div className="mike-brand">
         <MikeWordmark
           className="app-title"
           size={32}
           testId="ms-header-mascot"
-          pose={mascotPose ?? "smile"}
-          reactionKey={mascotReactionKey}
+          pose={effectivePose}
+          reactionKey={effectiveKey}
         />
         {scrollTitle ? (
           <span className="mike-header-context" aria-hidden="true">

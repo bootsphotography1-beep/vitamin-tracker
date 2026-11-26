@@ -13,7 +13,9 @@ import {
   NUTRIENTS_TUTORIAL_SEEN_KEY,
 } from "../src/components/EssentialNutrientsTutorial";
 import { STORAGE_KEY } from "../src/lib/storage";
+import { loadProfile } from "../src/lib/nutrientReference";
 import { signUpWithEmail } from "../src/lib/supabaseAuth";
+import { QuickLogScreen } from "../src/components/QuickLogScreen";
 
 function mount(node: ReactNode): { host: HTMLElement; unmount: () => void } {
   const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -216,5 +218,97 @@ describe("R35 — Essential Nutrients Tutorial", () => {
     expect(replayBtn).not.toBeNull();
     act(() => replayBtn!.click());
     expect(document.body.querySelector('[data-testid="nutrients-tutorial"]')).not.toBeNull();
+  });
+});
+
+describe("R52 — Categorized onboarding with Imperial (ft/in, lb) & Metric (cm, kg) + matching X close", () => {
+  it("walks through Age+Gender, Height (ft/in & cm), Weight+Activity, and persists exact metric profile", () => {
+    let savedFlag: boolean | null = null;
+    mounted = mount(createElement(NutritionSetup, { onFinish: (saved) => { savedFlag = saved; } }));
+
+    // Step 1: About you (Age & Gender only — no height/weight wall)
+    expect(mounted.host.querySelector("#ns-age")).not.toBeNull();
+    expect(mounted.host.querySelector("#ns-height-ft")).toBeNull();
+    expect(mounted.host.querySelector("#ns-weight")).toBeNull();
+
+    const setInput = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+      act(() => {
+        setter.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+
+    setInput(mounted.host.querySelector<HTMLInputElement>("#ns-age")!, "29");
+    const maleBtn = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
+      .find((b) => b.textContent?.trim() === "Male");
+    expect(maleBtn).toBeDefined();
+    act(() => maleBtn!.click());
+    act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
+
+    // Step 2: Height with Imperial (ft & in) default and Metric (cm) toggle
+    expect(mounted.host.textContent).toContain("How tall are you?");
+    const ftInput = mounted.host.querySelector<HTMLInputElement>("#ns-height-ft")!;
+    const inInput = mounted.host.querySelector<HTMLInputElement>("#ns-height-in")!;
+    expect(ftInput).not.toBeNull();
+    expect(inInput).not.toBeNull();
+    setInput(ftInput, "5");
+    setInput(inInput, "10");
+    // Switching to Metric converts 5 ft 10 in -> ~177.8 cm and switching back keeps 5 ft 10 in
+    act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-unit-metric"]')!.click());
+    expect(mounted.host.querySelector<HTMLInputElement>("#ns-height-cm")?.value).toBe("177.8");
+    act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-unit-imperial"]')!.click());
+    expect(mounted.host.querySelector<HTMLInputElement>("#ns-height-ft")?.value).toBe("5");
+    expect(mounted.host.querySelector<HTMLInputElement>("#ns-height-in")?.value).toBe("10");
+    act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-continue"]')!.click());
+
+    // Step 3: Weight & Activity synced to Imperial (lb)
+    expect(mounted.host.textContent).toContain("What’s your weight?");
+    expect(mounted.host.textContent).toContain("Weight (lb)");
+    // Mike stays completely silent until the user clicks an activity level
+    expect(mounted.host.querySelector('[data-testid="ns-activity-speech"]')).toBeNull();
+
+    setInput(mounted.host.querySelector<HTMLInputElement>("#ns-weight")!, "165");
+    const clickActivity = (label: string) => {
+      const btn = Array.from(mounted!.host.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
+        .find((b) => b.textContent?.includes(label));
+      expect(btn).toBeDefined();
+      act(() => btn!.click());
+    };
+
+    clickActivity("Mostly sedentary");
+    expect(mounted.host.querySelector('[data-testid="ns-activity-speech"]')?.textContent).toContain("desk job");
+    clickActivity("Lightly active");
+    expect(mounted.host.querySelector('[data-testid="ns-activity-speech"]')?.textContent).toContain("1–3 days");
+    clickActivity("Very active");
+    expect(mounted.host.querySelector('[data-testid="ns-activity-speech"]')?.textContent).toContain("6–7 days");
+    // Clicking the selected activity again deselects it and silences Mike
+    clickActivity("Very active");
+    expect(mounted.host.querySelector('[data-testid="ns-activity-speech"]')).toBeNull();
+
+    clickActivity("Moderately active");
+    expect(mounted.host.querySelector('[data-testid="ns-activity-speech"]')?.textContent).toContain("3–5 days");
+    expect(mounted.host.querySelector('[data-testid="nutrition-profile-preview"]')).not.toBeNull();
+    act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-weight-continue"]')!.click());
+
+    // Step 4: Exclusions -> finish
+    expect(mounted.host.textContent).toContain("Foods to leave out");
+    act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-none"]')!.click());
+    expect(savedFlag).toBe(true);
+
+    const saved = loadProfile().profile;
+    expect(saved.age).toBe(29);
+    expect(saved.sex).toBe("male");
+    expect(Math.round(saved.heightCm ?? 0)).toBe(178);
+    expect(Math.round(saved.weightKg ?? 0)).toBe(75);
+    expect(saved.activity).toBe("moderate");
+  });
+
+  it("renders a matching X close icon button on Quick log with accessible Close label", () => {
+    mounted = mount(createElement(QuickLogScreen));
+    const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]');
+    expect(closeBtn).not.toBeNull();
+    expect(closeBtn?.querySelector("svg")).not.toBeNull();
+    expect(closeBtn?.textContent?.trim()).toBe("");
   });
 });
