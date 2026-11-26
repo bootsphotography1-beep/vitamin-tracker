@@ -5,6 +5,7 @@ import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
 import { FieldIcon } from "./ui/FieldIcon";
 import { MikeWordmark } from "./motion/MikeWordmark";
+import { trackEvent } from "../lib/analytics";
 import "./signin.css";
 
 type Mode = "signup" | "signin";
@@ -75,14 +76,17 @@ export function SigninScreen(props: SigninScreenProps = {}) {
       ? await auth.signUpWithEmail(email, password)
       : await auth.signInWithEmail(email, password);
     if (!outcome.ok) {
+      if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "failed" });
       setLocalError(outcome.message);
       return;
     }
     if (outcome.needsConfirmation) {
+      if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "needs_confirmation" });
       setConfirmation(outcome.message);
       return;
     }
     if (outcome.session) {
+      if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "succeeded" });
       if (onSuccess) onSuccess();
       else dispatch({ type: "navigate", view: "diary" });
     }

@@ -10,6 +10,9 @@ import "./styles/global.css";
 import "./styles/mike-ios-redesign.css";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import type { AppBootstrapProps } from "./AppBootstrap";
+import { initAnalytics, trackEvent } from "./lib/analytics";
+
+initAnalytics();
 
 type WelcomeAction = "get-started" | "sign-in";
 
@@ -72,10 +75,22 @@ function FreshLaunchShell() {
         <div className="fm-step-host" data-direction="forward">
           <FirstMealWelcome
             onExit={() => {}}
-            onGetStarted={() => setPendingAction("get-started")}
-            onSignIn={() => setPendingAction("sign-in")}
-            onStartMeal={() => setPendingAction("get-started")}
-            onPersonalize={() => setPendingAction("get-started")}
+            onGetStarted={() => {
+              trackEvent("onboarding_welcome_action", { action: "get_started", from_you: false, fast_shell: true });
+              setPendingAction("get-started");
+            }}
+            onSignIn={() => {
+              trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: false, fast_shell: true });
+              setPendingAction("sign-in");
+            }}
+            onStartMeal={() => {
+              trackEvent("onboarding_welcome_action", { action: "start_meal", from_you: false, fast_shell: true });
+              setPendingAction("get-started");
+            }}
+            onPersonalize={() => {
+              trackEvent("onboarding_welcome_action", { action: "personalize", from_you: false, fast_shell: true });
+              setPendingAction("get-started");
+            }}
             personalizeRef={personalizeRef}
             settled={false}
             fromYou={false}

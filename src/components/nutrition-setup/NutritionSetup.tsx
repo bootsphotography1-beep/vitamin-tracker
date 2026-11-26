@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { todayKey } from "../../lib/dates";
+import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
 import type { DietPattern, ExclusionTag } from "../../data/foodTypes";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import {
@@ -133,6 +134,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     (stepHeading.current ?? button)?.focus({ preventScroll: true });
   }, [step]);
 
+  useEffect(() => {
+    const mapped: OnboardingStepName = step === "profile" ? "about" : step;
+    trackOnboardingStep(mapped, { step_index: STEP_INDEX[step], unit_system: units });
+    // Track once per step entry, not on unit toggle inside the step
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
   const goTo = (next: NutritionSetupStep, dir: "forward" | "back") => {
     setFieldError(null);
     setStorageError(null);
@@ -142,6 +150,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
 
   const chooseUnits = (next: UnitSystem) => {
     if (next === units) return;
+    trackEvent("onboarding_unit_system_selected", {
+      unit_system: next,
+      step: step === "profile" ? "about" : step,
+    });
     if (next === "metric") {
       const cm = feetInchesToCm(heightFeet, heightInches);
       if (cm != null && Number.isFinite(cm)) setHeightCmText(String(round(cm, 1)));
@@ -203,6 +215,14 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       }
       setProfileSaved(true);
     }
+    trackEvent("onboarding_step_completed", {
+      step: "weight",
+      skipped: !includeWeight,
+      unit_system: units,
+      has_weight: nextDraft.weightKg != null,
+      activity_level: nextDraft.activity ?? null,
+      did_save_profile: hasAnyValue,
+    });
     goTo("exclusions", "forward");
   };
 
@@ -216,6 +236,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
         return;
       }
     }
+    trackEvent("onboarding_step_completed", {
+      step: "about",
+      skipped: false,
+      has_age: age.trim() !== "",
+      has_gender: sex !== "",
+    });
     goTo("height", "forward");
   };
 
@@ -245,6 +271,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
         return;
       }
     }
+    trackEvent("onboarding_step_completed", {
+      step: "height",
+      skipped: false,
+      unit_system: units,
+      has_height: resolvedHeightCm() != null,
+    });
     goTo("weight", "forward");
   };
 
@@ -273,11 +305,18 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   const advanceFromExclusions = (clearExclusions = false) => {
     if (advancing) return;
     setAdvancing(true);
+    const nextExclusions = clearExclusions ? [] : state.preferences.exclusions;
     dispatch({
       type: "setPreferences",
       preferences: clearExclusions
         ? { ...state.preferences, exclusions: [] }
         : { ...state.preferences },
+    });
+    trackEvent("onboarding_step_completed", {
+      step: "exclusions",
+      skipped: clearExclusions,
+      diet: state.preferences.diet,
+      exclusion_count: nextExclusions.length,
     });
     setAdvancing(false);
     transitionOnboarding("forward", () => finish(), "setup");
@@ -431,7 +470,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet"
                 data-testid="ns-skip-for-now"
-                onClick={() => goTo("exclusions", "forward")}
+                onClick={() => {
+                  trackEvent("onboarding_step_completed", {
+                    step: "about",
+                    skipped: true,
+                    has_age: false,
+                    has_gender: false,
+                  });
+                  goTo("exclusions", "forward");
+                }}
               >
                 Skip for now
               </button>
@@ -566,7 +613,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet"
                 data-testid="ns-height-skip"
-                onClick={() => goTo("weight", "forward")}
+                onClick={() => {
+                  trackEvent("onboarding_step_completed", {
+                    step: "height",
+                    skipped: true,
+                    unit_system: units,
+                    has_height: false,
+                  });
+                  goTo("weight", "forward");
+                }}
               >
                 Skip
               </button>
@@ -653,6 +708,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                         setActivity(next);
                         setSpokenActivity(next ? option.id : null);
                         if (next) setSpeechKey((k) => k + 1);
+                        trackEvent("onboarding_activity_inspected", {
+                          activity_level: option.id,
+                          selected: Boolean(next),
+                          surface: "onboarding",
+                        });
                       }}
                     >
                       <span>{option.label}</span>

@@ -9,6 +9,7 @@ import {
   type ScheduleMeal,
 } from "../lib/reminderSchedule";
 import { Button } from "./ui/Button";
+import { MikeSelect } from "./ui/MikeSelect";
 
 /** The zones offered as suggestions. Any valid IANA zone can be typed in. */
 const ZONE_SUGGESTIONS = [
@@ -151,15 +152,17 @@ export function RhythmScreen() {
           ? draft.meals.map((meal, index) => (
               <div key={`offset-${meal.id}`} className="rhythm-row">
                 <span className="switch-description">{meal.name || `Meal ${index + 1}`}</span>
-                <select
-                  className="field-input field-select rhythm-offset"
+                <MikeSelect
+                  compact
+                  className="rhythm-offset"
                   value={String(meal.dayOffset)}
-                  aria-label={`Day for meal ${index + 1}`}
-                  onChange={(e) => updateMeal(index, { dayOffset: e.target.value === "1" ? 1 : 0 })}
-                >
-                  <option value="0">Same day</option>
-                  <option value="1">Next day</option>
-                </select>
+                  ariaLabel={`Day for meal ${index + 1}`}
+                  options={[
+                    { value: "0", label: "Same day" },
+                    { value: "1", label: "Next day" },
+                  ]}
+                  onChange={(val) => updateMeal(index, { dayOffset: val === "1" ? 1 : 0 })}
+                />
               </div>
             ))
           : null}

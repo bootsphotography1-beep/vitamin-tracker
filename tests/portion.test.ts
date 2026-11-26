@@ -29,7 +29,7 @@ interface Mounted {
   container: HTMLDivElement;
   clickButton: (label: string) => void;
   selectUnit: (value: string) => void;
-  unitSelect: () => HTMLSelectElement;
+  unitSelect: () => HTMLButtonElement;
   input: () => HTMLInputElement;
   panel: () => string;
   setAmount: (value: string) => void;
@@ -54,17 +54,22 @@ function mountPortion(target: PortionTarget): Mounted {
     if (!found) throw new Error(`button not found: ${label}`);
     return found;
   };
-  const unitSelect = (): HTMLSelectElement => {
-    const found = container.querySelector<HTMLSelectElement>('[data-testid="portion-unit-select"]');
+  const unitSelect = (): HTMLButtonElement => {
+    const found = container.querySelector<HTMLButtonElement>('[data-testid="portion-unit-select"]');
     if (!found) throw new Error("portion unit select not found");
     return found;
   };
   const selectUnit = (value: string) => {
-    const el = unitSelect();
+    const trigger = unitSelect();
     act(() => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")!.set!;
-      setter.call(el, value);
-      el.dispatchEvent(new Event("change", { bubbles: true }));
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const option = document.querySelector<HTMLButtonElement>(
+      `[data-testid="portion-unit-select-listbox"] [role="option"][data-value="${CSS.escape(value)}"]`,
+    );
+    if (!option) throw new Error(`portion unit option not found: ${value}`);
+    act(() => {
+      option.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
   };
   const input = (): HTMLInputElement => {
@@ -198,7 +203,7 @@ describe("portion conversion is what gets persisted", () => {
     const app = mountPortion(target);
     try {
       app.setAmount("80");
-      expect(app.unitSelect().value).toBe("__grams__");
+      expect(app.unitSelect().getAttribute("data-value")).toBe("__grams__");
       app.selectUnit(oatsServing);
       expect(app.input().value).toBe("2");
       expect(app.panel()).toContain("2 × 40 g = 80 g");

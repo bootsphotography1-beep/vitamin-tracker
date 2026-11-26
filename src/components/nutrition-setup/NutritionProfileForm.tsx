@@ -17,7 +17,9 @@ import { formatNumber, groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
 import type { NutritionProfileDraft } from "../reference/useNutritionProfile";
 import { FieldIcon } from "../ui/FieldIcon";
+import { MikeSelect } from "../ui/MikeSelect";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
+import { trackEvent } from "../../lib/analytics";
 import {
   KG_PER_LB,
   cmToFeetInches,
@@ -253,16 +255,17 @@ export function NutritionProfileForm({
           <label className="ns-label" htmlFor={`${prefix}-sex`}>
             Gender (for references)
           </label>
-          <select
+          <MikeSelect
             id={`${prefix}-sex`}
-            className="mike-select"
+            ariaLabel="Gender (for references)"
             value={draft.sex}
-            onChange={(e) => update("sex", e.target.value)}
-          >
-            <option value="">Not specified</option>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
-          </select>
+            options={[
+              { value: "", label: "Not specified" },
+              { value: "female", label: "Female" },
+              { value: "male", label: "Male" },
+            ]}
+            onChange={(next) => update("sex", next)}
+          />
         </div>
 
         <div className="ns-field-wide ns-unit-segmented" role="group" aria-label="Measurement units">
@@ -415,6 +418,11 @@ export function NutritionProfileForm({
                     update("activity", next);
                     setSpokenActivity(next ? o.id : null);
                     if (next) setSpeechKey((k) => k + 1);
+                    trackEvent("onboarding_activity_inspected", {
+                      activity_level: o.id,
+                      selected: Boolean(next),
+                      surface: "profile",
+                    });
                   }}
                 >
                   <span>{o.label}</span>

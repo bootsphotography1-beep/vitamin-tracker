@@ -33,27 +33,29 @@
   isolation: isolate;
 }
 
-/* Replay-only floating Close control safely below iOS Dynamic Island */
+/* Replay-only floating × close control safely below iOS Dynamic Island */
 .lf-replay-close {
   position: absolute;
   top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 10px);
   left: 16px;
   z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  padding: 0 16px;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 1px solid color-mix(in srgb, var(--mike-text) 12%, transparent);
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--mike-surface) 88%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mike-surface) 92%, transparent);
   color: var(--mike-text);
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
   cursor: pointer;
+  transition: transform 90ms var(--mike-ease), background-color 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.lf-replay-close:active {
+  transform: scale(0.94);
+  background: var(--mike-coral-soft);
+  color: var(--mike-coral);
 }
 .lf-replay-close:focus-visible {
   outline: 2px solid var(--mike-focus);

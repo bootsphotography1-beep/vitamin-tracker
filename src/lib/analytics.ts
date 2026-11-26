@@ -1,0 +1,268 @@
+/**
+ * Mike — PostHog product analytics (privacy-first, Capacitor iOS + Web safe).
+ *
+ * Design rules:
+ *  - Zero impact on cold-start bundle size: `posthog-js` is loaded dynamically
+ *    in the background once configured, while early onboarding events queue in
+ *    memory and flush in order as soon as the SDK finishes initializing.
+ *  - Uses `persistence: "localStorage"` so distinct IDs survive reliably inside
+ *    Capacitor iOS `capacitor://localhost` WebViews where cookies don't work.
+ *  - No session replay, no autocapture, no raw emails / food names / medical
+ *    values — only structured onboarding funnel & interaction properties.
+ *  - Complete no-op (zero network traffic) when `VITE_POSTHOG_KEY` is unset or
+ *    still a placeholder.
+ */
+
+export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
+
+export type OnboardingStepName =
+  | "welcome"
+  | "about"
+  | "height"
+  | "weight"
+  | "exclusions"
+  | "health"
+  | "choose_meal"
+  | "add_food"
+  | "review"
+  | "result"
+  | "account";
+
+export type AnalyticsEventName =
+  | "onboarding_started"
+  | "onboarding_step_viewed"
+  | "onboarding_welcome_action"
+  | "onboarding_unit_system_selected"
+  | "onboarding_activity_inspected"
+  | "onboarding_step_completed"
+  | "onboarding_first_meal_logged"
+  | "onboarding_account_submitted"
+  | "onboarding_completed"
+  | "onboarding_deferred"
+  | "onboarding_discarded"
+  | "food_photo_captured";
+
+export interface AnalyticsRecord {
+  event: AnalyticsEventName;
+  properties: Record<string, unknown>;
+  timestamp: number;
+}
+
+export interface PostHogConfig {
+  apiKey: string;
+  apiHost: string;
+  configured: boolean;
+}
+
+const KEY_PLACEHOLDERS = [
+  "your-posthog",
+  "phc_your",
+  "placeholder",
+  "example",
+  "changeme",
+];
+
+function readEnv(name: string): string {
+  const meta = import.meta as unknown as { env?: Record<string, unknown> };
+  const value = meta.env?.[name];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function validHost(raw: string): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export function isConfiguredPostHogEnv(apiKey: string, apiHost: string): boolean {
+  const trimmedKey = apiKey.trim();
+  if (!trimmedKey || trimmedKey.length < 8) return false;
+  const lower = trimmedKey.toLowerCase();
+  if (KEY_PLACEHOLDERS.some((p) => lower.includes(p))) return false;
+  return validHost(apiHost.trim() || DEFAULT_POSTHOG_HOST);
+}
+
+export function readPostHogConfig(): PostHogConfig {
+  const apiKey = readEnv("VITE_POSTHOG_KEY");
+  const rawHost = readEnv("VITE_POSTHOG_HOST") || DEFAULT_POSTHOG_HOST;
+  const apiHost = validHost(rawHost) ? rawHost.replace(/\/+$/, "") : DEFAULT_POSTHOG_HOST;
+  return {
+    apiKey,
+    apiHost,
+    configured: isConfiguredPostHogEnv(apiKey, apiHost),
+  };
+}
+
+function detectPlatform(): "ios" | "android" | "web" {
+  if (typeof window === "undefined") return "web";
+  const cap = (window as Window & { Capacitor?: { getPlatform?: () => string } }).Capacitor;
+  const platform = cap?.getPlatform?.();
+  if (platform === "ios") return "ios";
+  if (platform === "android") return "android";
+  return "web";
+}
+
+interface PostHogClientLike {
+  init: (token: string, config?: Record<string, unknown>) => void;
+  capture: (event: string, properties?: Record<string, unknown>) => void;
+  identify: (distinctId: string, properties?: Record<string, unknown>) => void;
+  reset: () => void;
+}
+
+type PendingOp =
+  | { kind: "capture"; event: AnalyticsEventName; properties: Record<string, unknown> }
+  | { kind: "identify"; userId: string; traits?: Record<string, unknown> }
+  | { kind: "reset" };
+
+let client: PostHogClientLike | null = null;
+let loading: Promise<void> | null = null;
+let initialized = false;
+const queue: PendingOp[] = [];
+const listeners = new Set<(record: AnalyticsRecord) => void>();
+
+function flushQueue() {
+  if (!client || !initialized) return;
+  while (queue.length > 0) {
+    const op = queue.shift()!;
+    try {
+      if (op.kind === "capture") {
+        client.capture(op.event, op.properties);
+      } else if (op.kind === "identify") {
+        client.identify(op.userId, op.traits);
+      } else if (op.kind === "reset") {
+        client.reset();
+      }
+    } catch {
+      // Analytics must never interrupt user actions.
+    }
+  }
+}
+
+/** Start PostHog asynchronously if configured via `VITE_POSTHOG_KEY`. Safe to
+ *  call multiple times; idempotent and completely silent when unconfigured. */
+export function initAnalytics(): void {
+  if (initialized || loading) return;
+  const cfg = readPostHogConfig();
+  if (!cfg.configured) return;
+
+  loading = import("posthog-js")
+    .then((mod) => {
+      const ph = (mod.default ?? mod) as unknown as PostHogClientLike;
+      if (!ph || typeof ph.init !== "function") return;
+      ph.init(cfg.apiKey, {
+        api_host: cfg.apiHost,
+        persistence: "localStorage",
+        autocapture: false,
+        capture_pageview: false,
+        capture_pageleave: false,
+        disable_session_recording: true,
+        person_profiles: "identified_only",
+        respect_dnt: true,
+      });
+      client = ph;
+      initialized = true;
+      flushQueue();
+    })
+    .catch(() => {
+      loading = null;
+    });
+}
+
+export function trackEvent(
+  event: AnalyticsEventName,
+  properties: Record<string, unknown> = {},
+): void {
+  const enriched: Record<string, unknown> = {
+    app_name: "mike",
+    app_platform: detectPlatform(),
+    ...properties,
+  };
+  const record: AnalyticsRecord = {
+    event,
+    properties: enriched,
+    timestamp: Date.now(),
+  };
+
+  for (const listener of listeners) {
+    try {
+      listener(record);
+    } catch {
+      // Never break app flow from an analytics listener.
+    }
+  }
+
+  const cfg = readPostHogConfig();
+  if (!cfg.configured) return;
+
+  if (client && initialized) {
+    try {
+      client.capture(event, enriched);
+    } catch {
+      // Never break app flow.
+    }
+    return;
+  }
+
+  queue.push({ kind: "capture", event, properties: enriched });
+  if (queue.length > 100) queue.shift();
+  initAnalytics();
+}
+
+export function trackOnboardingStep(
+  step: OnboardingStepName,
+  properties: Record<string, unknown> = {},
+): void {
+  trackEvent("onboarding_step_viewed", { step, ...properties });
+}
+
+export function identifyUser(userId: string, traits?: Record<string, unknown>): void {
+  if (!userId) return;
+  const cfg = readPostHogConfig();
+  if (!cfg.configured) return;
+
+  if (client && initialized) {
+    try {
+      client.identify(userId, traits);
+    } catch {
+      // Ignore analytics errors.
+    }
+    return;
+  }
+
+  queue.push({ kind: "identify", userId, traits });
+  initAnalytics();
+}
+
+export function resetAnalytics(): void {
+  const cfg = readPostHogConfig();
+  if (!cfg.configured) return;
+
+  if (client && initialized) {
+    try {
+      client.reset();
+    } catch {
+      // Ignore analytics errors.
+    }
+    return;
+  }
+  queue.push({ kind: "reset" });
+}
+
+/** Subscribe to emitted analytics events (primarily for deterministic testing). */
+export function onAnalyticsEvent(listener: (record: AnalyticsRecord) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Reset module internals between unit tests. */
+export function resetAnalyticsForTests(): void {
+  client = null;
+  loading = null;
+  initialized = false;
+  queue.length = 0;
+  listeners.clear();
+}

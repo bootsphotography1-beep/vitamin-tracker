@@ -4,6 +4,8 @@ import { useReducedMotion } from "./motion/useReducedMotion";
 import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { FieldIcon } from "./ui/FieldIcon";
+import { FoodParticleReveal } from "./FoodParticleReveal";
+import { trackEvent } from "../lib/analytics";
 import { matchingExclusionLabels } from "../lib/allergens";
 import { matchesPreferences } from "../lib/recommendations";
 import {
@@ -237,6 +239,7 @@ export function FoodPhotoEstimator({
     }
     setSelectedFood(food);
     setManualGrams(null);
+    setStatusNotice(null);
     setPickerOpen(false);
     setQuery("");
     requestAnimationFrame(() => {
@@ -263,6 +266,12 @@ export function FoodPhotoEstimator({
 
     const matched = matchAppleVisionLabelsToFoods(analyzed.labels, foods, 4, analyzed.visualCues);
     setVisionMatches(matched);
+    trackEvent("food_photo_captured", {
+      source: analyzed.source,
+      segmentation_method: analyzed.segmentationMethod,
+      has_cutout: Boolean(analyzed.subjectCutoutDataUrl),
+      matched_count: matched.length,
+    });
     if (matched.length > 0) {
       setSelectedFood(matched[0].food);
       setPickerOpen(false);
@@ -459,23 +468,17 @@ export function FoodPhotoEstimator({
           </section>
         ) : null}
 
-        {/* PHOTO PREVIEW HERO (after capture or selection) */}
+        {/* PHOTO PREVIEW HERO WITH ON-DEVICE PARTICLE DISPERSION REVEAL */}
         {photoUrl ? (
-          <section className="calai-photo-hero" aria-label="Captured meal photo">
-            <img src={photoUrl} alt="Captured meal photo" />
-            <div className="calai-photo-overlay calai-photo-overlay-end">
-              <button
-                type="button"
-                className="calai-retake-pill"
-                style={{ minHeight: 44 }}
-                data-testid="estimator-photo-trigger"
-                disabled={analyzing}
-                onClick={() => void captureWithNativeVision("camera")}
-              >
-                Retake
-              </button>
-            </div>
-          </section>
+          <FoodParticleReveal
+            photoUrl={photoUrl}
+            cutoutUrl={visionResult?.subjectCutoutDataUrl ?? null}
+            backdropColor={visionResult?.backdropColor ?? null}
+            subjectBounds={visionResult?.subjectBounds ?? null}
+            analyzing={analyzing}
+            matchedName={selectedFood?.name ?? null}
+            onRetake={() => void captureWithNativeVision("camera")}
+          />
         ) : null}
 
         {/* PERMISSION OR STATUS NOTICE */}

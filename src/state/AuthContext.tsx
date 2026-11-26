@@ -11,6 +11,7 @@ import {
   type AuthOutcome,
   type AuthSession,
 } from "../lib/supabaseAuth";
+import { identifyUser, resetAnalytics } from "../lib/analytics";
 
 export interface AuthState {
   status: "guest" | "authenticated";
@@ -66,6 +67,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The token, not the user object, identifies the session being verified.
   }, [configured, session?.accessToken]);
 
+  useEffect(() => {
+    if (session?.user?.id) {
+      identifyUser(session.user.id, {
+        auth_provider: session.accessToken.startsWith("local-") ? "local_device" : "supabase",
+      });
+    }
+  }, [session?.user?.id, session?.accessToken]);
+
   const signUpWithEmail = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
     if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
     setBusy(true);
@@ -101,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const outcome = await authSignOut();
       clearStoredSession();
       setSession(null);
+      resetAnalytics();
       if (!outcome.ok) setError(outcome.message);
       return outcome;
     } finally {

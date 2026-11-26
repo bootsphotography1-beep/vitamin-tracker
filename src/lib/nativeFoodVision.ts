@@ -36,11 +36,21 @@ export interface NativeFoodVisionPermissions {
   visionOnDeviceAvailable: boolean;
 }
 
+export interface VisionSubjectBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface NativeFoodVisionAnalyzedResult {
   status: "analyzed";
   source: "camera" | "library";
   model: string;
   previewDataUrl?: string;
+  subjectCutoutDataUrl?: string;
+  backdropColor?: string;
+  subjectBounds?: VisionSubjectBounds;
   labels: VisionClassificationLabel[];
   subjectAreaRatio: number;
   suggestedAnchorId: AnchorId;

@@ -7,6 +7,7 @@ import { computeDraftNutrientTotals } from "../../lib/firstMeal";
 import { formatNumber } from "../../lib/format";
 import type { NutrientId } from "../../data/nutrients";
 import { draftChip, draftFoodEnergy, gramsLabel, mealTitle, portionLabel, reviewNutrientLabel } from "./firstMealFormat";
+import { trackEvent } from "../../lib/analytics";
 
 /** The five headline nutrients, in the review's fixed order. */
 const REVIEW_NUTRIENTS: NutrientId[] = ["energy", "protein", "carbohydrates", "totalFat", "fiber"];
@@ -73,6 +74,10 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
     setBusy(false);
     if (outcome.ok) {
       setError(null);
+      trackEvent("onboarding_first_meal_logged", {
+        meal_slot: meal,
+        food_count: rows.length,
+      });
       return;
     }
     // A stale draft is never shifted silently: it asks for a date choice.

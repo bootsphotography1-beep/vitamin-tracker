@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { FieldIcon } from "../ui/FieldIcon";
 import tileFigToast from "../../assets/welcome/tile-fig-toast.jpg";
 import tileWaffles from "../../assets/welcome/tile-waffles.jpg";
 import tilePasta from "../../assets/welcome/tile-pasta.jpg";
@@ -232,9 +233,10 @@ export function FirstMealWelcome({
           type="button"
           className="lf-replay-close"
           data-testid="fm-welcome-close"
+          aria-label="Close"
           onClick={onExit}
         >
-          Close
+          <FieldIcon name="close" size={18} />
         </button>
       ) : null}
 

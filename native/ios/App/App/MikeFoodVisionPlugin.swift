@@ -389,8 +389,13 @@ private enum MikeAppleVisionAnalyzer {
         // 4. Deterministic area ratio -> calibrated visual portion anchor + fine-tune
         let (anchorId, fineTunePercent) = mapSubjectAreaToPortion(seg.areaRatio)
 
-        // 5. Compact in-memory preview for the estimator sheet (never stored to disk)
-        let preview = makePreviewDataURL(from: normalized, maxDimension: 640)
+        // 5. Compact in-memory preview + foreground cutout for particle reveal (never stored to disk)
+        let previewImage = normalizeImage(normalized, maxDimension: 640)
+        let preview = encodePreviewDataURL(from: previewImage)
+        let cutoutAndBackdrop = makeSubjectCutoutAndBackdrop(
+            previewImage: previewImage,
+            maskBuffer: seg.maskBuffer
+        )
 
         var payload: [String: Any] = [
             "status": "analyzed",
@@ -407,6 +412,21 @@ private enum MikeAppleVisionAnalyzer {
         }
         if let preview {
             payload["previewDataUrl"] = preview
+        }
+        if let cutout = cutoutAndBackdrop.cutoutDataUrl {
+            payload["subjectCutoutDataUrl"] = cutout
+        }
+        if let backdropHex = cutoutAndBackdrop.backdropHex {
+            payload["backdropColor"] = backdropHex
+        }
+        if let bbox = seg.boundingBoxPixels, cgImage.width > 0, cgImage.height > 0 {
+            let round3 = { (v: CGFloat) in (Double(v) * 1000).rounded() / 1000 }
+            payload["subjectBounds"] = [
+                "x": round3(bbox.minX / CGFloat(cgImage.width)),
+                "y": round3(bbox.minY / CGFloat(cgImage.height)),
+                "width": round3(bbox.width / CGFloat(cgImage.width)),
+                "height": round3(bbox.height / CGFloat(cgImage.height))
+            ]
         }
         return payload
     }
@@ -784,9 +804,132 @@ private enum MikeAppleVisionAnalyzer {
         }
     }
 
-    private static func makePreviewDataURL(from image: UIImage, maxDimension: CGFloat) -> String? {
-        let resized = normalizeImage(image, maxDimension: maxDimension)
-        guard let jpeg = resized.jpegData(compressionQuality: 0.72) else { return nil }
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
+    private static func encodePreviewDataURL(from image: UIImage) -> String? {
+        guard let jpeg = image.jpegData(compressionQuality: 0.76) else { return nil }
         return "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
+    }
+
+    /// Generates an exact alpha-masked transparent PNG cutout of the isolated
+    /// food subject at the same pixel dimensions as `previewImage`, plus a
+    /// calm matte hex color sampled from the background pixels so the particle
+    /// dispersion resolves seamlessly into the scene tone.
+    private static func makeSubjectCutoutAndBackdrop(
+        previewImage: UIImage,
+        maskBuffer: CVPixelBuffer?
+    ) -> (cutoutDataUrl: String?, backdropHex: String?) {
+        guard let cgPreview = previewImage.cgImage else {
+            return (nil, nil)
+        }
+        let backdropHex = sampleBackgroundMatteHex(cgImage: cgPreview, maskBuffer: maskBuffer)
+        guard let maskBuffer else {
+            return (nil, backdropHex)
+        }
+
+        let inputCI = CIImage(cgImage: cgPreview)
+        let rawMaskCI = CIImage(cvPixelBuffer: maskBuffer)
+        let scaleX = inputCI.extent.width / max(1, rawMaskCI.extent.width)
+        let scaleY = inputCI.extent.height / max(1, rawMaskCI.extent.height)
+        let scaledMaskCI = rawMaskCI.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+
+        guard let blend = CIFilter(name: "CIBlendWithMask") else {
+            return (nil, backdropHex)
+        }
+        let clearBG = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0)).cropped(to: inputCI.extent)
+        blend.setValue(inputCI, forKey: kCIInputImageKey)
+        blend.setValue(clearBG, forKey: kCIInputBackgroundImageKey)
+        blend.setValue(scaledMaskCI, forKey: kCIInputMaskImageKey)
+
+        guard let outputCI = blend.outputImage?.cropped(to: inputCI.extent),
+              let cutoutCG = ciContext.createCGImage(outputCI, from: inputCI.extent),
+              let pngData = UIImage(cgImage: cutoutCG, scale: 1, orientation: .up).pngData() else {
+            return (nil, backdropHex)
+        }
+        return ("data:image/png;base64,\(pngData.base64EncodedString())", backdropHex)
+    }
+
+    private static func sampleBackgroundMatteHex(
+        cgImage: CGImage,
+        maskBuffer: CVPixelBuffer?
+    ) -> String? {
+        let sampleSize = 64
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        var rgba = [UInt8](repeating: 0, count: sampleSize * sampleSize * 4)
+        guard let ctx = CGContext(
+            data: &rgba,
+            width: sampleSize,
+            height: sampleSize,
+            bitsPerComponent: 8,
+            bytesPerRow: sampleSize * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+        ctx.interpolationQuality = .low
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleSize, height: sampleSize))
+
+        var maskLocked = false
+        var maskW = 0
+        var maskH = 0
+        var maskRowBytes = 0
+        var maskBase: UnsafeMutableRawPointer?
+        var maskIsFloat = false
+        if let maskBuffer {
+            CVPixelBufferLockBaseAddress(maskBuffer, .readOnly)
+            maskLocked = true
+            maskW = CVPixelBufferGetWidth(maskBuffer)
+            maskH = CVPixelBufferGetHeight(maskBuffer)
+            maskRowBytes = CVPixelBufferGetBytesPerRow(maskBuffer)
+            maskBase = CVPixelBufferGetBaseAddress(maskBuffer)
+            maskIsFloat = CVPixelBufferGetPixelFormatType(maskBuffer) == kCVPixelFormatType_OneComponent32Float
+        }
+        defer {
+            if maskLocked, let maskBuffer {
+                CVPixelBufferUnlockBaseAddress(maskBuffer, .readOnly)
+            }
+        }
+
+        var sumR = 0.0
+        var sumG = 0.0
+        var sumB = 0.0
+        var count = 0
+
+        for py in 0..<sampleSize {
+            let ny = (Double(py) + 0.5) / Double(sampleSize)
+            for px in 0..<sampleSize {
+                let nx = (Double(px) + 0.5) / Double(sampleSize)
+                if let base = maskBase, maskW > 0, maskH > 0 {
+                    let mx = min(maskW - 1, max(0, Int(nx * Double(maskW))))
+                    let my = min(maskH - 1, max(0, Int(ny * Double(maskH))))
+                    let isFg: Bool
+                    if maskIsFloat {
+                        let row = base.advanced(by: my * maskRowBytes).assumingMemoryBound(to: Float32.self)
+                        isFg = row[mx] >= 0.45
+                    } else {
+                        let row = base.advanced(by: my * maskRowBytes).assumingMemoryBound(to: UInt8.self)
+                        isFg = row[mx] >= 115
+                    }
+                    if isFg { continue }
+                } else {
+                    // Without a neural mask, sample the outer border ring.
+                    let inCenter = nx > 0.20 && nx < 0.80 && ny > 0.20 && ny < 0.80
+                    if inCenter { continue }
+                }
+
+                let idx = (py * sampleSize + px) * 4
+                sumR += Double(rgba[idx])
+                sumG += Double(rgba[idx + 1])
+                sumB += Double(rgba[idx + 2])
+                count += 1
+            }
+        }
+
+        guard count > 10 else { return nil }
+        let r = min(255, max(0, Int((sumR / Double(count)) * 0.84)))
+        let g = min(255, max(0, Int((sumG / Double(count)) * 0.84)))
+        let b = min(255, max(0, Int((sumB / Double(count)) * 0.84)))
+        return String(format: "#%02x%02x%02x", r, g, b)
     }
 }

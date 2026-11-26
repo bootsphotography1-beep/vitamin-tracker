@@ -20,6 +20,8 @@ import {
 } from "../lib/quickLog";
 import { ThemedIcon } from "./ui/ThemedIcon";
 import { FieldIcon } from "./ui/FieldIcon";
+import { MealIcon } from "./ui/MealIcon";
+import { MikeSelect } from "./ui/MikeSelect";
 import { QuickLogActions } from "./StickyActions";
 import type { Food } from "../data/foodTypes";
 
@@ -171,18 +173,17 @@ function Destination() {
         <label className="field-label" htmlFor="quicklog-meal">
           Meal
         </label>
-        <select
+        <MikeSelect
           id="quicklog-meal"
-          className="field-input field-select"
+          ariaLabel="Meal"
           value={quickLog.meal}
-          onChange={(e) => dispatch({ type: "setQuickLogMeal", meal: e.target.value as MealSlot })}
-        >
-          {MEALS.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
+          options={MEALS.map((m) => ({
+            value: m.id,
+            label: m.label,
+            icon: <MealIcon meal={m.id} size={20} />,
+          }))}
+          onChange={(next) => dispatch({ type: "setQuickLogMeal", meal: next as MealSlot })}
+        />
       </div>
     </section>
   );

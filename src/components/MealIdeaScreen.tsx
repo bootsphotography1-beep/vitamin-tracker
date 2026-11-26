@@ -12,6 +12,7 @@ import {
 } from "../lib/planCopy";
 import { NUTRIENT_MAP } from "../data/nutrients";
 import { Button } from "./ui/Button";
+import { FieldIcon } from "./ui/FieldIcon";
 import { PlanStateCard } from "./PlanStateCard";
 
 /** For your next meal (v5 context: light/dark mealIdea).
@@ -34,8 +35,13 @@ export function MealIdeaScreen() {
       <>
         <div className="screen-head">
           <h1 className="heading" tabIndex={-1}>For your next meal</h1>
-          <button type="button" className="text-link" onClick={() => dispatch({ type: "closeMealIdea" })}>
-            Close
+          <button
+            type="button"
+            className="mike-close-btn"
+            aria-label="Close"
+            onClick={() => dispatch({ type: "closeMealIdea" })}
+          >
+            <FieldIcon name="close" size={18} />
           </button>
         </div>
         <PlanStateCard tone="soft" title="This idea is not available right now">
@@ -93,8 +99,13 @@ export function MealIdeaScreen() {
     <>
       <div className="screen-head">
         <h1 className="heading" tabIndex={-1}>For your next meal</h1>
-        <button type="button" className="text-link" onClick={() => dispatch({ type: "closeMealIdea" })}>
-          Close
+        <button
+          type="button"
+          className="mike-close-btn"
+          aria-label="Close"
+          onClick={() => dispatch({ type: "closeMealIdea" })}
+        >
+          <FieldIcon name="close" size={18} />
         </button>
       </div>
       <p className="screen-sub">

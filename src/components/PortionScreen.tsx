@@ -9,7 +9,10 @@ import { buildDiaryNutrientPreview } from "./diaryNutrientPreviewModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../data/nutrients";
 import { Button } from "./ui/Button";
+import { FieldIcon } from "./ui/FieldIcon";
 import { InputField } from "./ui/InputField";
+import { MealIcon } from "./ui/MealIcon";
+import { MikeSelect, type MikeSelectOption } from "./ui/MikeSelect";
 import type { DiaryEntry, SavedPortion } from "../lib/storage";
 import { rowGrams, type DraftRowSnapshot, type ServingBasis } from "../lib/firstMeal";
 import type { Food } from "../data/foodTypes";
@@ -234,8 +237,13 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
       <>
         <div className="screen-head">
           <p className="heading">Not found</p>
-          <button type="button" className="text-link" onClick={closePortion}>
-            Close
+          <button
+            type="button"
+            className="mike-close-btn"
+            aria-label="Close"
+            onClick={closePortion}
+          >
+            <FieldIcon name="close" size={18} />
           </button>
         </div>
         <p className="screen-sub">This food is no longer available.</p>
@@ -412,19 +420,39 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     .filter((n) => !shownMicros.has(n.id) && food.per100g[n.id] != null)
     .map((n) => n.id);
 
+  const unitOptions: MikeSelectOption[] = [
+    { value: GRAMS_UNIT_VALUE, label: "g (grams)" },
+    ...servings.map(({ label, grams: servingGrams }) => ({
+      value: label,
+      label,
+      detail: /\bg\b/i.test(label) ? undefined : `${Math.round(servingGrams * 10) / 10} g`,
+    })),
+  ];
+
+  const mealSelectOptions: MikeSelectOption[] = MEAL_OPTIONS.map((m) => ({
+    value: m.id,
+    label: m.label,
+    icon: <MealIcon meal={m.id} size={20} />,
+  }));
+
   return (
     <>
       <div className="screen-head">
         <h1 className="heading" tabIndex={-1} data-testid="portion">{food.name}</h1>
         {draft ? null : (
-          <button type="button" className="text-link" onClick={() => {
-            if (existing && (grams !== existing.grams || meal !== existing.meal)) {
-              discardDialog.current?.showModal();
-              return;
-            }
-            requestClose();
-          }}>
-            Close
+          <button
+            type="button"
+            className="mike-close-btn"
+            aria-label="Close"
+            onClick={() => {
+              if (existing && (grams !== existing.grams || meal !== existing.meal)) {
+                discardDialog.current?.showModal();
+                return;
+              }
+              requestClose();
+            }}
+          >
+            <FieldIcon name="close" size={18} />
           </button>
         )}
       </div>
@@ -444,50 +472,38 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
 
         <div className="portion-form-row">
           <div className="field">
-            <label className="field-label" htmlFor="portion-serving">
+            <label className="field-label" htmlFor="portion-serving" id="portion-serving-label">
               Serving Size
             </label>
-            <select
+            <MikeSelect
               id="portion-serving"
-              className="field-input field-select"
-              data-testid="portion-unit-select"
-              aria-label={`Serving Size: ${mode === "grams" ? "g" : (selectedServing?.label ?? "g")}`}
+              testId="portion-unit-select"
+              ariaLabel={`Serving Size: ${mode === "grams" ? "g" : (selectedServing?.label ?? "g")}`}
               value={unitValue}
-              onChange={(e) => onUnitChange(e.target.value)}
-            >
-              <option value={GRAMS_UNIT_VALUE}>g (grams)</option>
-              {servings.map(({ label }) => (
-                <option key={label} value={label}>
-                  {label}
-                </option>
-              ))}
-            </select>
+              options={unitOptions}
+              onChange={onUnitChange}
+            />
           </div>
         </div>
 
         {draft ? null : (
           <div className="portion-form-row">
             <div className="field">
-              <label className="field-label" htmlFor="portion-meal">
+              <label className="field-label" htmlFor="portion-meal" id="portion-meal-label">
                 Meal
               </label>
-              <select
+              <MikeSelect
                 id="portion-meal"
-                className="field-input field-select"
-                aria-label={`Meal: ${labelMeal(meal)}`}
+                testId="portion-meal-select"
+                ariaLabel="Meal"
                 value={meal}
-                onChange={(e) => {
-                  const nextMeal = e.target.value as MealSlot;
+                options={mealSelectOptions}
+                onChange={(nextValue) => {
+                  const nextMeal = nextValue as MealSlot;
                   setMeal(nextMeal);
                   checkpointPortion({ amount, mode, servingLabel, grams, meal: nextMeal });
                 }}
-              >
-                {MEAL_OPTIONS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           </div>
         )}

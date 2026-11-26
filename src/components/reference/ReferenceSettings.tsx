@@ -8,6 +8,7 @@ import {
 } from "../../lib/nutrientReference";
 import { ACTIVITY_OPTIONS, ageBandForAge } from "../../lib/nutritionTargets";
 import { AGE_BAND_OPTIONS, SEX_OPTIONS } from "./referenceState";
+import { MikeSelect } from "../ui/MikeSelect";
 
 export interface ReferenceSettingsProps {
   /** The stored profile the settings start from. */
@@ -149,25 +150,22 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
         <label className="mike-field-label" htmlFor="reference-age">
           Age range
         </label>
-        <select
+        <MikeSelect
           id="reference-age"
-          className="mike-select"
+          ariaLabel="Age range"
           value={bandValue}
           disabled={exactAge != null}
-          onChange={(e) =>
+          options={[
+            { value: "", label: "No age range" },
+            ...AGE_BAND_OPTIONS.map((o) => ({ value: o.id, label: o.label })),
+          ]}
+          onChange={(next) =>
             setDraft((prev) => ({
               ...prev,
-              ageBand: e.target.value ? (e.target.value as AgeBand) : "",
+              ageBand: next ? (next as AgeBand) : "",
             }))
           }
-        >
-          <option value="">No age range</option>
-          {AGE_BAND_OPTIONS.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        />
         {exactAge != null ? (
           <p className="mike-note">
             Your exact age ({exactAge}) sets this range. Change your age under Nutrition profile.
@@ -179,12 +177,18 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
         <label className="mike-field-label" htmlFor="reference-table">
           Reference table
         </label>
-        <select
+        <MikeSelect
           id="reference-table"
-          className="mike-select"
+          ariaLabel="Reference table"
           value={draft.general ? "" : draft.sex}
-          onChange={(e) => {
-            const value = e.target.value;
+          options={[
+            { value: "", label: "General FDA Daily Values" },
+            ...SEX_OPTIONS.map((o) => ({
+              value: o.id,
+              label: `DRI · Adult ${o.label.toLowerCase()}`,
+            })),
+          ]}
+          onChange={(value) => {
             setDraft((prev) => ({
               ...prev,
               // Choosing the general Daily Values puts the published table
@@ -193,14 +197,7 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
               general: value === "",
             }));
           }}
-        >
-          <option value="">General FDA Daily Values</option>
-          {SEX_OPTIONS.map((o) => (
-            <option key={o.id} value={o.id}>
-              {`DRI · Adult ${o.label.toLowerCase()}`}
-            </option>
-          ))}
-        </select>
+        />
       </div>
 
       {energyKept ? (

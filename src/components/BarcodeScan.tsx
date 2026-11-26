@@ -3,6 +3,7 @@ import type { Food } from "../data/foodTypes";
 import { startBarcodeCapture, type CapturedBarcode } from "../lib/barcodeCapture";
 import { lookupBarcode, rememberBarcodeFood } from "../lib/barcodeLookup";
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
+import { MikeSelect } from "./ui/MikeSelect";
 import "../styles/mike-barcode.css";
 
 type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-found" | "unavailable";
@@ -152,21 +153,25 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
               />
             </label>
             {isShortCode ? (
-              <label className="barcode-field">
-                8-digit barcode type
-                <select
+              <div className="barcode-field">
+                <label className="field-label" htmlFor="barcode-short-format">
+                  8-digit barcode type
+                </label>
+                <MikeSelect
+                  id="barcode-short-format"
+                  ariaLabel="8-digit barcode type"
                   value={shortFormat}
-                  onChange={(event) => {
-                    const value = event.target.value;
+                  options={[
+                    { value: "", label: "Choose the type" },
+                    { value: "ean8", label: "EAN-8" },
+                    { value: "upc_e", label: "UPC-E" },
+                  ]}
+                  onChange={(value) => {
                     setShortFormat(value === "ean8" || value === "upc_e" ? value : "");
                     setError("");
                   }}
-                >
-                  <option value="">Choose the type</option>
-                  <option value="ean8">EAN-8</option>
-                  <option value="upc_e">UPC-E</option>
-                </select>
-              </label>
+                />
+              </div>
             ) : null}
             {error ? <p id="barcode-error" className="fm-error" role="alert">{error}</p> : null}
             <button type="submit" className="mike-button mike-button-full">Find food</button>

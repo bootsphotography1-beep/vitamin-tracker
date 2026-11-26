@@ -11,6 +11,7 @@ import { Toast } from "../Toast";
 import type { SigninScreenProps } from "../SigninScreen";
 import { transitionOnboarding } from "./transitionOnboarding";
 import { deferLabel, deferMessage } from "./firstMealFormat";
+import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
 import "../motion/shell-motion.css";
 import "./onboarding-motion.css";
 
@@ -99,6 +100,39 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const isWelcomeBleed = step === "welcome" && screen === "none";
   const progress = screen === "none" && rank >= 1 && rank <= 3 ? rank : 0;
 
+  // PostHog onboarding funnel tracking: started once per mount + each viewed step.
+  useEffect(() => {
+    trackEvent("onboarding_started", {
+      launch_type: fromYou ? "replay" : api.view.kind === "draft-resume" ? "draft_resume" : "first_run",
+      from_you: fromYou,
+      initial_action: initialWelcomeAction ?? null,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (screen === "nutrition") return; // NutritionSetup tracks its own granular micro-steps
+    const trackedStep: OnboardingStepName | null =
+      screen === "account"
+        ? "account"
+        : screen !== "none"
+          ? null
+          : step === "choose-meal"
+            ? "choose_meal"
+            : step === "add-food"
+              ? "add_food"
+              : step === "review"
+                ? "review"
+                : step === "result"
+                  ? "result"
+                  : "welcome";
+    if (!trackedStep) return;
+    trackOnboardingStep(trackedStep, {
+      from_you: fromYou,
+      ...(trackedStep === "account" ? { account_mode: accountMode } : {}),
+    });
+  }, [screen, step, fromYou, accountMode]);
+
   useEffect(() => {
     if (isWelcomeBleed) {
       NutritionSetup.preload();
@@ -145,6 +179,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       return;
     }
     setExitError(null);
+    trackEvent("onboarding_deferred", { step, had_draft: hadDraft, from_you: fromYou });
     const message = step === "choose-meal" && !hadDraft
       ? "You can log a meal whenever you’re ready."
       : deferMessage(hadDraft);
@@ -158,6 +193,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       return;
     }
     setExitError(null);
+    trackEvent("onboarding_discarded", { step, from_you: fromYou });
     if (!fromYou && auth.status !== "authenticated") {
       // Required sign-up: discarding an onboarding draft returns to the
       // onboarding account step instead of bypassing into guest mode.
@@ -216,6 +252,12 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
    *  the walkthrough and lands on the saved date — nothing is cleared. */
   const finishAccount = () => {
     const result = api.result();
+    trackEvent("onboarding_completed", {
+      had_first_meal: Boolean(result),
+      did_save_profile: profileSaved,
+      auth_mode: accountMode,
+      from_you: fromYou,
+    });
     if (result) {
       const message = leaveResult("diary");
       if (message) setExitError(message);
@@ -311,14 +353,25 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           />
         ) : step === "welcome" ? (
           <FirstMealWelcome
-            onExit={deferExit}
+            onExit={() => {
+              trackEvent("onboarding_welcome_action", { action: "close", from_you: fromYou });
+              deferExit();
+            }}
             onGetStarted={() => {
+              trackEvent("onboarding_welcome_action", { action: "get_started", from_you: fromYou });
               setWelcomeSettled(true);
               transitionOnboarding("forward", () => setScreen("nutrition"));
             }}
-            onSignIn={() => openAccount("signin")}
-            onStartMeal={() => transitionOnboarding("forward", () => { api.chooseMealScreen(); })}
+            onSignIn={() => {
+              trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: fromYou });
+              openAccount("signin");
+            }}
+            onStartMeal={() => {
+              trackEvent("onboarding_welcome_action", { action: "start_meal", from_you: fromYou });
+              transitionOnboarding("forward", () => { api.chooseMealScreen(); });
+            }}
             onPersonalize={() => {
+              trackEvent("onboarding_welcome_action", { action: "personalize", from_you: fromYou });
               setWelcomeSettled(true);
               transitionOnboarding("forward", () => setScreen("nutrition"));
             }}
@@ -331,14 +384,28 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         ) : api.step === "choose-meal" ? (
           <FirstMealChooseMeal
             onBack={() => transitionOnboarding("back", () => { api.begin(); })}
-            onChoose={(meal) => transitionOnboarding("forward", () => { api.chooseMeal(meal); })}
-            onExit={mealExit}
+            onChoose={(meal) => {
+              trackEvent("onboarding_step_completed", { step: "choose_meal", meal_slot: meal, skipped: false });
+              transitionOnboarding("forward", () => { api.chooseMeal(meal); });
+            }}
+            onExit={() => {
+              trackEvent("onboarding_step_completed", { step: "choose_meal", skipped: true });
+              mealExit();
+            }}
           />
         ) : api.step === "result" ? (
           <FirstMealResult
             api={api}
             onExit={() => {
-              if (auth.status === "authenticated" || fromYou) return leaveResult("diary");
+              if (auth.status === "authenticated" || fromYou) {
+                trackEvent("onboarding_completed", {
+                  had_first_meal: Boolean(api.result()),
+                  did_save_profile: profileSaved,
+                  auth_mode: "existing_session",
+                  from_you: fromYou,
+                });
+                return leaveResult("diary");
+              }
               openAccount("signup");
               return null;
             }}
@@ -365,7 +432,15 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             onExit={mealExit}
             onChangeMeal={() => setScreen("change-meal")}
             onDiscard={() => setScreen("discard")}
-            onReview={() => transitionOnboarding("forward", () => { api.setStep("review"); })}
+            onReview={() => {
+              trackEvent("onboarding_step_completed", {
+                step: "add_food",
+                food_count: api.draft?.rows.length ?? 0,
+                meal_slot: api.draft?.meal ?? null,
+                skipped: false,
+              });
+              transitionOnboarding("forward", () => { api.setStep("review"); });
+            }}
             initialEditRowId={editRowId}
           />
         )}
