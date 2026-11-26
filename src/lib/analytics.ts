@@ -40,7 +40,11 @@ export type AnalyticsEventName =
   | "onboarding_completed"
   | "onboarding_deferred"
   | "onboarding_discarded"
-  | "food_photo_captured";
+  | "food_photo_captured"
+  | "help_faq_opened"
+  | "food_scale_link_clicked"
+  | "recipe_meal_logged"
+  | "recipe_assistant_asked";
 
 export interface AnalyticsRecord {
   event: AnalyticsEventName;

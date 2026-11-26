@@ -90,7 +90,7 @@ test("R7: a dirty search offers Keep editing / Save for later / Discard", async 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
 
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave this search?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Save your search to pick up here later.");
@@ -104,13 +104,13 @@ test("R7: a dirty search offers Keep editing / Save for later / Discard", async 
   await expect(page.getByLabel("Search foods")).toHaveValue("banana");
 
   // Escape follows the same safe path.
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(page.getByLabel("Search foods")).toHaveValue("banana");
 
   // Save for later closes only after the durable checkpoint.
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
   await dialog.getByTestId("foodlog-save-later").click();
   await expect(dialog).toBeHidden();
   await expect(page.getByLabel("Search foods")).toHaveCount(0);
@@ -408,7 +408,7 @@ test("R7: an earlier draft survives a later discard and a later successful add",
   // A is a deferred search for banana.
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("alertdialog", { name: "Leave this search?" }).getByTestId("foodlog-save-later").click();
   await expect(page.getByTestId("foodlog-resume")).toHaveCount(1);
 
@@ -450,7 +450,7 @@ test("R7: a failed search checkpoint keeps the dialog and the retry closes it", 
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave this search?" });
 
   await failNextWrite(page);
@@ -471,7 +471,7 @@ test("R7: a failed search discard keeps the draft recoverable until the retry", 
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave this search?" });
 
   await failNextWrite(page);
@@ -741,7 +741,7 @@ test("R8: switching a filter on a blank search is browsing, not an unfinished lo
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByRole("radio", { name: "My foods" }).check();
 
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("alertdialog", { name: "Leave this search?" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
   const saved = await stored(page);
@@ -756,7 +756,7 @@ test("R8: a real query keeps the chosen filter in its checkpoint", async ({ page
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByRole("radio", { name: "My foods" }).check();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave this search?" });
   await expect(dialog).toBeVisible();
   await dialog.getByTestId("foodlog-save-later").click();

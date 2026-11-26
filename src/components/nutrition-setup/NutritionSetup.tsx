@@ -22,6 +22,8 @@ import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { MikeMascot } from "../motion/MikeMascot";
 import { FieldIcon } from "../ui/FieldIcon";
+import { MikeSelect } from "../ui/MikeSelect";
+import { MikeMultiSelect } from "../ui/MikeMultiSelect";
 import { AppleHealthPanel } from "./AppleHealthPanel";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
 import {
@@ -47,6 +49,21 @@ export interface NutritionSetupProps {
   /** Open straight on a step (the wearable step can be opened on its own). */
   initialStep?: NutritionSetupStep;
 }
+
+const AGE_OPTIONS = Array.from({ length: AGE_MAX - AGE_MIN + 1 }, (_, idx) => {
+  const years = AGE_MIN + idx;
+  return { value: String(years), label: `${years} years` };
+});
+
+const AGE_QUICK_JUMPS: ReadonlyArray<{ label: string; value: string }> = [
+  { label: "18", value: "18" },
+  { label: "25", value: "25" },
+  { label: "35", value: "35" },
+  { label: "45", value: "45" },
+  { label: "55", value: "55" },
+  { label: "65", value: "65" },
+  { label: "75+", value: "75" },
+];
 
 const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
   { id: "female", label: "Female" },
@@ -124,8 +141,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
 
   const backButton = useRef<HTMLButtonElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
-  const dietButtons = useRef<Array<HTMLButtonElement | null>>([]);
+  const progressFillRef = useRef<HTMLSpanElement>(null);
+  const prevStepNumRef = useRef<number>(0);
   const finish = () => onFinish(profileSaved);
+
+  const stepNum = STEP_INDEX[step];
 
   useLayoutEffect(() => {
     const button = backButton.current;
@@ -133,6 +153,35 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     if (overlay) overlay.scrollTop = 0;
     (stepHeading.current ?? button)?.focus({ preventScroll: true });
   }, [step]);
+
+  // Spring-overshoot progress bar animation across steps 1 -> 2 -> 3 -> 4
+  useLayoutEffect(() => {
+    const fill = progressFillRef.current;
+    const fromRatio = prevStepNumRef.current / 4;
+    const toRatio = stepNum / 4;
+    prevStepNumRef.current = stepNum;
+    if (!fill || step === "health") return;
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    if (typeof fill.animate !== "function" || fromRatio === toRatio) return;
+    const advancingStep = toRatio > fromRatio;
+    const overshoot = advancingStep ? Math.min(1.03, toRatio + 0.045) : Math.max(0.05, toRatio - 0.03);
+    const settle = advancingStep ? Math.max(0.05, toRatio - 0.012) : Math.min(1, toRatio + 0.01);
+    const anim = fill.animate(
+      [
+        { transform: `scaleX(${fromRatio})` },
+        { transform: `scaleX(${overshoot})`, offset: 0.64 },
+        { transform: `scaleX(${settle})`, offset: 0.85 },
+        { transform: `scaleX(${toRatio})` },
+      ],
+      {
+        duration: 500,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
+    );
+    return () => anim.cancel();
+  }, [step, stepNum]);
 
   useEffect(() => {
     const mapped: OnboardingStepName = step === "profile" ? "about" : step;
@@ -326,9 +375,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     dispatch({ type: "setPreferences", preferences: { ...state.preferences, diet } });
   };
 
-  const toggleExclusion = (id: ExclusionTag) => {
-    const current = state.preferences.exclusions;
-    const exclusions = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+  const setExclusions = (exclusions: ExclusionTag[]) => {
     dispatch({ type: "setPreferences", preferences: { ...state.preferences, exclusions } });
   };
 
@@ -346,25 +393,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
 
   const previewProfile: NutritionProfile = buildDraftProfile(true);
   const preview = step === "weight" ? estimateNutritionTargets(previewProfile) : null;
-  const imperialCmHint =
-    units === "imperial" && (heightFeet.trim() !== "" || heightInches.trim() !== "")
-      ? (() => {
-          const cm = feetInchesToCm(heightFeet, heightInches);
-          return cm != null && Number.isFinite(cm) && cm >= HEIGHT_MIN_CM && cm <= HEIGHT_MAX_CM
-            ? `${Math.round(cm)} cm`
-            : null;
-        })()
-      : null;
-  const metricFtInHint =
-    units === "metric" && heightCmText.trim() !== ""
-      ? (() => {
-          const cm = parseOptionalNumber(heightCmText);
-          if (cm == null || cm < HEIGHT_MIN_CM || cm > HEIGHT_MAX_CM) return null;
-          const fi = cmToFeetInches(cm);
-          return `${fi.feet} ft ${fi.inches} in`;
-        })()
-      : null;
-  const stepNum = STEP_INDEX[step];
 
   return (
     <div className="ns-flow" data-testid="nutrition-setup" data-step={step}>
@@ -391,11 +419,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
           aria-valuemax={4}
           aria-valuenow={stepNum}
         >
-          <span className="ns-progress-fill" style={{ transform: `scaleX(${stepNum / 4})` }} />
+          <span
+            ref={progressFillRef}
+            className="ns-progress-fill"
+            style={{ transform: `scaleX(${stepNum / 4})` }}
+          />
         </div>
       ) : null}
 
-      <div className="ns-step-content" data-direction={direction} data-enter key={step}>
+      <div className="ns-step-content" data-direction={direction} data-enter="true" key={step}>
         {step === "profile" ? (
           <form className="ns-form" onSubmit={submitAbout} noValidate>
             <div className="fm-step-intro">
@@ -412,20 +444,17 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               <label className="ns-label" htmlFor="ns-age">
                 Age (years)
               </label>
-              <input
+              <MikeSelect
                 id="ns-age"
-                className={`ns-input${fieldError ? " ns-input-invalid" : ""}`}
-                type="number"
-                inputMode="numeric"
-                placeholder="e.g. 32"
-                step={1}
-                min={AGE_MIN}
-                max={AGE_MAX}
+                ariaLabel="Age (years)"
+                testId="ns-age-select"
+                placeholder="Select age"
                 value={age}
-                aria-invalid={fieldError ? true : undefined}
-                aria-describedby={fieldError ? "ns-step-error" : undefined}
-                onChange={(e) => {
-                  setAge(e.target.value);
+                options={AGE_OPTIONS}
+                quickJumps={AGE_QUICK_JUMPS}
+                clearLabel="Clear"
+                onChange={(next) => {
+                  setAge(next);
                   setFieldError(null);
                 }}
               />
@@ -501,7 +530,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 data-testid="ns-unit-imperial"
                 onClick={() => chooseUnits("imperial")}
               >
-                Imperial (ft/in, lb)
+                Imperial
               </button>
               <button
                 type="button"
@@ -510,7 +539,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 data-testid="ns-unit-metric"
                 onClick={() => chooseUnits("metric")}
               >
-                Metric (cm, kg)
+                Metric
               </button>
             </div>
 
@@ -595,10 +624,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </div>
             )}
 
-            {imperialCmHint || metricFtInHint ? (
-              <p className="ns-note">{imperialCmHint ? `About ${imperialCmHint}` : `About ${metricFtInHint}`}</p>
-            ) : null}
-
             {fieldError ? (
               <p className="ns-error" id="ns-step-error" role="alert">
                 {fieldError}
@@ -643,7 +668,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 aria-pressed={units === "imperial"}
                 onClick={() => chooseUnits("imperial")}
               >
-                Pounds (lb)
+                Imperial
               </button>
               <button
                 type="button"
@@ -651,7 +676,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 aria-pressed={units === "metric"}
                 onClick={() => chooseUnits("metric")}
               >
-                Kilograms (kg)
+                Metric
               </button>
             </div>
 
@@ -781,57 +806,32 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             </div>
 
             <section className="ns-pref-group fm-reveal" aria-labelledby="ns-diet-label">
-              <h2 id="ns-diet-label" className="ns-group-title">Eating pattern</h2>
-              <div role="radiogroup" aria-labelledby="ns-diet-label" className="ns-diet-row">
-                {DIET_OPTIONS.map((option, index) => {
-                  const selected = state.preferences.diet === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      ref={(element) => { dietButtons.current[index] = element; }}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      tabIndex={selected ? 0 : -1}
-                      className={`ns-diet-option${selected ? " is-selected" : ""}`}
-                      onClick={() => chooseDiet(option.id)}
-                      onKeyDown={(event) => {
-                        const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
-                        const back = event.key === "ArrowLeft" || event.key === "ArrowUp";
-                        if (!forward && !back) return;
-                        event.preventDefault();
-                        const next = (index + (forward ? 1 : -1) + DIET_OPTIONS.length) % DIET_OPTIONS.length;
-                        chooseDiet(DIET_OPTIONS[next].id);
-                        dietButtons.current[next]?.focus();
-                      }}
-                    >
-                      {selected ? <span className="ns-choice-check" aria-hidden="true"><FieldIcon name="check" size={14} /></span> : null}
-                      <span>{option.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <label id="ns-diet-label" htmlFor="ns-diet-select" className="ns-group-title">
+                Eating pattern
+              </label>
+              <MikeSelect
+                id="ns-diet-select"
+                testId="ns-diet-select"
+                ariaLabelledBy="ns-diet-label"
+                value={state.preferences.diet}
+                options={DIET_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+                onChange={(next) => chooseDiet(next as DietPattern)}
+              />
             </section>
 
             <section className="ns-pref-group fm-reveal fm-reveal-next" aria-labelledby="ns-exclusions-label">
-              <h2 id="ns-exclusions-label" className="ns-group-title">Allergens &amp; exclusions</h2>
-              <div className="chip-row chip-row-wrap ns-exclusions" aria-labelledby="ns-exclusions-label">
-                {EXCLUSION_OPTIONS.map((option) => {
-                  const selected = state.preferences.exclusions.includes(option.id);
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      className={`chip${selected ? " chip-selected" : ""}`}
-                      aria-pressed={selected}
-                      onClick={() => toggleExclusion(option.id)}
-                    >
-                      {selected ? <span className="ns-choice-check" aria-hidden="true"><FieldIcon name="check" size={14} /></span> : null}
-                      <span>{option.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <label id="ns-exclusions-label" htmlFor="ns-exclusions-select" className="ns-group-title">
+                Allergens &amp; exclusions
+              </label>
+              <MikeMultiSelect
+                id="ns-exclusions-select"
+                testId="ns-exclusions-select"
+                ariaLabelledBy="ns-exclusions-label"
+                placeholder="None selected"
+                values={state.preferences.exclusions}
+                options={EXCLUSION_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+                onChange={(next) => setExclusions(next as ExclusionTag[])}
+              />
             </section>
 
             <div className="ns-actions">

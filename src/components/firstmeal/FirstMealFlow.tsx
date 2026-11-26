@@ -12,6 +12,7 @@ import type { SigninScreenProps } from "../SigninScreen";
 import { transitionOnboarding } from "./transitionOnboarding";
 import { deferLabel, deferMessage } from "./firstMealFormat";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
+import { markPostOnboardingHelpPending } from "../../lib/foodScalePicks";
 import "../motion/shell-motion.css";
 import "./onboarding-motion.css";
 
@@ -208,6 +209,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     const result = api.result();
     const outcome = api.defer();
     if (!outcome.ok) return outcome.error;
+    if (!fromYou) markPostOnboardingHelpPending();
     dispatch({ type: "navigate", view });
     if (result && (view === "diary" || view === "nutrients")) {
       dispatch({ type: "setDate", date: result.date });
@@ -252,6 +254,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
    *  the walkthrough and lands on the saved date — nothing is cleared. */
   const finishAccount = () => {
     const result = api.result();
+    if (!fromYou) markPostOnboardingHelpPending();
     trackEvent("onboarding_completed", {
       had_first_meal: Boolean(result),
       did_save_profile: profileSaved,
@@ -318,7 +321,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       <div
         className="fm-step-host"
         data-direction={direction}
-        data-enter={((screen !== "none" && screen !== "nutrition") || (screen === "none" && step !== "welcome" && step !== "result")) || undefined}
+        data-enter={(screen !== "none" || (step !== "welcome" && step !== "result")) ? "true" : undefined}
         key={stepKey}
       >
         {screen === "discard" ? (
@@ -332,12 +335,26 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             onBack={() => transitionOnboarding("back", () => setScreen("none"))}
             onFinish={(didSaveProfile) => transitionOnboarding("forward", () => {
               setProfileSaved(didSaveProfile);
+              if (fromYou) {
+                // Replaying Personalize Nutrition from the Profile/You tab
+                // finishes cleanly back on the Diary instead of looping to the
+                // start of the walkthrough.
+                const outcome = api.defer();
+                if (!outcome.ok) {
+                  setExitError(outcome.error ?? null);
+                  return;
+                }
+                setScreen("none");
+                if (didSaveProfile) {
+                  dispatch({ type: "toast", toast: { kind: "success", message: "Nutrition profile saved" } });
+                }
+                dispatch({ type: "navigate", view: "diary" });
+                return;
+              }
               setScreen("none");
               // First run: setup flows straight into the gentle meal lead-in.
-              if (!fromYou) {
-                const outcome = api.chooseMealScreen();
-                if (!outcome.ok) setExitError(outcome.error ?? null);
-              }
+              const outcome = api.chooseMealScreen();
+              if (!outcome.ok) setExitError(outcome.error ?? null);
             })}
           />
         ) : screen === "account" ? (
@@ -398,6 +415,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             api={api}
             onExit={() => {
               if (auth.status === "authenticated" || fromYou) {
+                if (!fromYou) markPostOnboardingHelpPending();
                 trackEvent("onboarding_completed", {
                   had_first_meal: Boolean(api.result()),
                   did_save_profile: profileSaved,

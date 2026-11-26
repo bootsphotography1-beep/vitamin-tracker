@@ -76,12 +76,29 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     private let safeAreaHandler = MikeSafeArea()
     private let firstPaintHandler = MikeFirstPaint()
     private var launchVeilView: UIView?
+    private var launchMikeView: UIImageView?
+    private var launchShadowView: UIView?
+    private var launchWordmarkLabel: UILabel?
     private var launchVeilFallback: DispatchWorkItem?
+    private var launchSequenceDone = false
+    private var webFirstPaintReady = false
     private var launchVeilDismissed = false
     private var safeAreaDebounce: DispatchWorkItem?
     private var scrollOffsetObservation: NSKeyValueObservation?
     private var lastSafeTop: CGFloat = -1
     private var lastSafeBottom: CGFloat = -1
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        .portrait
+    }
+
+    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
+        .portrait
+    }
+
+    override var shouldAutorotate: Bool {
+        false
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -93,37 +110,175 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         guard !launchVeilDismissed, launchVeilView == nil else { return }
         let veil = UIView()
         veil.backgroundColor = Self.launchCanvasColor
-        veil.isUserInteractionEnabled = false
+        // Block touches while the opaque launch choreography covers the WebView
+        // so taps never activate hidden controls before the reveal begins.
+        veil.isUserInteractionEnabled = true
         veil.translatesAutoresizingMaskIntoConstraints = false
 
-        let mark = UIImageView(image: UIImage(named: "LaunchMark"))
-        mark.contentMode = .scaleAspectFit
-        mark.translatesAutoresizingMaskIntoConstraints = false
-        veil.addSubview(mark)
+        let shadow = UIView()
+        shadow.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.black.withAlphaComponent(0.32)
+                : UIColor(red: 0.06, green: 0.17, blue: 0.25, alpha: 0.14)
+        }
+        shadow.layer.cornerRadius = 8
+        shadow.translatesAutoresizingMaskIntoConstraints = false
 
+        let walkA = UIImage(named: "LaunchMikeWalkA") ?? UIImage(named: "LaunchMark")
+        let walkB = UIImage(named: "LaunchMikeWalkB") ?? walkA
+        let thumbsUp = UIImage(named: "LaunchMikeThumbsUp") ?? walkA
+
+        let mike = UIImageView(image: UIAccessibility.isReduceMotionEnabled ? thumbsUp : walkA)
+        mike.contentMode = .scaleAspectFit
+        mike.translatesAutoresizingMaskIntoConstraints = false
+
+        let wordmark = UILabel()
+        wordmark.text = "Mike"
+        wordmark.font = UIFont.systemFont(ofSize: 30, weight: .heavy)
+        wordmark.textAlignment = .center
+        wordmark.textColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.white
+                : UIColor(red: 0.0627, green: 0.1686, blue: 0.2471, alpha: 1.0)
+        }
+        wordmark.translatesAutoresizingMaskIntoConstraints = false
+
+        veil.addSubview(shadow)
+        veil.addSubview(mike)
+        veil.addSubview(wordmark)
         view.addSubview(veil)
+
         NSLayoutConstraint.activate([
             veil.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             veil.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             veil.topAnchor.constraint(equalTo: view.topAnchor),
             veil.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            mark.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
-            mark.centerYAnchor.constraint(equalTo: veil.centerYAnchor),
-            mark.widthAnchor.constraint(equalToConstant: 96),
-            mark.heightAnchor.constraint(equalToConstant: 96),
+
+            mike.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
+            mike.centerYAnchor.constraint(equalTo: veil.centerYAnchor, constant: -14),
+            mike.widthAnchor.constraint(equalToConstant: 136),
+            mike.heightAnchor.constraint(equalToConstant: 126),
+
+            shadow.centerXAnchor.constraint(equalTo: mike.centerXAnchor),
+            shadow.topAnchor.constraint(equalTo: mike.bottomAnchor, constant: -6),
+            shadow.widthAnchor.constraint(equalToConstant: 78),
+            shadow.heightAnchor.constraint(equalToConstant: 14),
+
+            wordmark.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
+            wordmark.bottomAnchor.constraint(equalTo: veil.safeAreaLayoutGuide.bottomAnchor, constant: -36),
         ])
+
         launchVeilView = veil
+        launchMikeView = mike
+        launchShadowView = shadow
+        launchWordmarkLabel = wordmark
+
+        if UIAccessibility.isReduceMotionEnabled {
+            launchSequenceDone = true
+            return
+        }
+
+        // Duolingo-inspired dynamic cold-start choreography:
+        // 1. Mike strides briskly in from the left with bouncy footsteps.
+        // 2. Arrives center with a playful squash-and-stretch spring hop into
+        //    his beaming thumbs-up pose while "Mike" glides up cleanly below.
+        // 3. Smoothly zoom-fades into the already-painted live app.
+        let startX: CGFloat = -190
+        mike.transform = CGAffineTransform(translationX: startX, y: 0).rotated(by: 0.05)
+        mike.alpha = 0
+        shadow.transform = CGAffineTransform(translationX: startX, y: 0).scaledBy(x: 0.65, y: 0.65)
+        shadow.alpha = 0
+        wordmark.transform = CGAffineTransform(translationX: 0, y: 18)
+        wordmark.alpha = 0
+
+        if let a = walkA, let b = walkB {
+            mike.animationImages = [a, b]
+            mike.animationDuration = 0.24
+            mike.startAnimating()
+        }
+
+        // Phase 1: Bouncy walk-in across 3 lively footsteps (0.0s -> 0.56s)
+        UIView.animateKeyframes(withDuration: 0.56, delay: 0.02, options: [.calculationModeCubic]) {
+            UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.16) {
+                mike.alpha = 1
+                shadow.alpha = 1
+                mike.transform = CGAffineTransform(translationX: -145, y: -12).rotated(by: 0.06)
+                shadow.transform = CGAffineTransform(translationX: -145, y: 0).scaledBy(x: 0.78, y: 0.78)
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.16, relativeDuration: 0.18) {
+                mike.transform = CGAffineTransform(translationX: -100, y: 2).rotated(by: -0.02)
+                shadow.transform = CGAffineTransform(translationX: -100, y: 0).scaledBy(x: 0.96, y: 0.96)
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.34, relativeDuration: 0.18) {
+                mike.transform = CGAffineTransform(translationX: -58, y: -13).rotated(by: 0.06)
+                shadow.transform = CGAffineTransform(translationX: -58, y: 0).scaledBy(x: 0.80, y: 0.80)
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.52, relativeDuration: 0.18) {
+                mike.transform = CGAffineTransform(translationX: -20, y: 2).rotated(by: -0.02)
+                shadow.transform = CGAffineTransform(translationX: -20, y: 0).scaledBy(x: 0.98, y: 0.98)
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.70, relativeDuration: 0.18) {
+                mike.transform = CGAffineTransform(translationX: 4, y: -14).rotated(by: 0.03)
+                shadow.transform = CGAffineTransform(translationX: 4, y: 0).scaledBy(x: 0.82, y: 0.82)
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.88, relativeDuration: 0.12) {
+                mike.transform = CGAffineTransform(translationX: 0, y: 4).scaledBy(x: 1.08, y: 0.91)
+                shadow.transform = CGAffineTransform(scaleX: 1.12, y: 1.0)
+            }
+        } completion: { [weak self] _ in
+            guard let self, !self.launchVeilDismissed else { return }
+            mike.stopAnimating()
+            mike.animationImages = nil
+            mike.image = thumbsUp
+
+            // Phase 2: Spring-overshoot hop into cheerful thumbs-up + bottom wordmark rise
+            UIView.animate(
+                withDuration: 0.42,
+                delay: 0,
+                usingSpringWithDamping: 0.56,
+                initialSpringVelocity: 0.8,
+                options: []
+            ) {
+                mike.transform = .identity
+                shadow.transform = .identity
+                wordmark.transform = .identity
+                wordmark.alpha = 1
+            } completion: { [weak self] _ in
+                guard let self else { return }
+                // Brief joyful beat so the thumbs-up reads cleanly before revealing the app
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+                    guard let self else { return }
+                    self.launchSequenceDone = true
+                    self.completeLaunchRevealIfReady()
+                }
+            }
+        }
     }
 
     func dismissLaunchVeil() {
+        webFirstPaintReady = true
+        completeLaunchRevealIfReady()
+    }
+
+    private func completeLaunchRevealIfReady(force: Bool = false) {
         guard !launchVeilDismissed else { return }
+        guard force || (webFirstPaintReady && launchSequenceDone) else { return }
         launchVeilDismissed = true
         launchVeilFallback?.cancel()
         launchVeilFallback = nil
         guard let veil = launchVeilView else { return }
+        let mike = launchMikeView
         launchVeilView = nil
-        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+        launchMikeView = nil
+        launchShadowView = nil
+        launchWordmarkLabel = nil
+        // Release touch blocking as soon as the app becomes visible during fade-out.
+        veil.isUserInteractionEnabled = false
+        UIView.animate(withDuration: 0.26, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
             veil.alpha = 0
+            if !UIAccessibility.isReduceMotionEnabled {
+                mike?.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)
+            }
         } completion: { _ in
             veil.removeFromSuperview()
         }
@@ -149,6 +304,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MikeHealthPlugin())
         bridge?.registerPluginInstance(MikeBarcodePlugin())
         bridge?.registerPluginInstance(MikeFoodVisionPlugin())
+        bridge?.registerPluginInstance(MikeFoundationModelsPlugin())
     }
 
     func currentSafeAreaInsets() -> UIEdgeInsets {
@@ -277,10 +433,10 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         }
         if !launchVeilDismissed && launchVeilFallback == nil {
             let work = DispatchWorkItem { [weak self] in
-                self?.dismissLaunchVeil()
+                self?.completeLaunchRevealIfReady(force: true)
             }
             launchVeilFallback = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6.0, execute: work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.5, execute: work)
         }
         pushSafeAreaInsets(immediate: true)
     }

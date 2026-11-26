@@ -203,7 +203,6 @@ export function SigninScreen(props: SigninScreenProps = {}) {
       <p className="card-body">
         {auth.configured ? "Your diary is stored on this device." : "Your account and diary are stored on this device."}
       </p>
-      <p className="mike-note">For adults 18 and over.</p>
     </div>
   );
 }

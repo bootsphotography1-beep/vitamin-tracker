@@ -47,6 +47,7 @@ export interface ReferenceRowModel {
 
 /** The age bands offered, in the design's order. */
 export const AGE_BAND_OPTIONS: { id: AgeBand; label: string }[] = [
+  { id: "14-18", label: "18 years (young-adult 14–18 DRI)" },
   { id: "19-30", label: "19–30 years" },
   { id: "31-50", label: "31–50 years" },
   { id: "51-70", label: "51–70 years" },

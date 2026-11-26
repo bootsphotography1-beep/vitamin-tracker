@@ -333,8 +333,16 @@ describe("reference API — adult DRI by band and sex", () => {
     }
   });
 
-  it("documents the adult bands it supports", () => {
-    expect(AGE_BANDS).toEqual(["19-30", "31-50", "51-70", "71+"]);
+  it("documents the supported 18+ DRI bands including 14–18 for age 18", () => {
+    expect(AGE_BANDS).toEqual(["14-18", "19-30", "31-50", "51-70", "71+"]);
+    // Published NIH/NASEM 14–18 DRI values applied for 18-year-olds:
+    expect(getNutrientReference("calcium", P("female", "14-18")).dri).toMatchObject({ kind: "RDA", value: 1300 });
+    expect(getNutrientReference("calcium", P("male", "14-18")).dri).toMatchObject({ kind: "RDA", value: 1300 });
+    expect(getNutrientReference("phosphorus", P("female", "14-18")).dri).toMatchObject({ kind: "RDA", value: 1250 });
+    expect(getNutrientReference("iron", P("female", "14-18")).dri).toMatchObject({ kind: "RDA", value: 15 });
+    expect(getNutrientReference("iron", P("male", "14-18")).dri).toMatchObject({ kind: "RDA", value: 11 });
+    expect(getNutrientReference("vitaminC", P("female", "14-18")).dri).toMatchObject({ kind: "RDA", value: 65 });
+    expect(getNutrientReference("vitaminC", P("male", "14-18")).dri).toMatchObject({ kind: "RDA", value: 75 });
   });
 });
 

@@ -22,7 +22,9 @@ import { DiaryScreen } from "./components/DiaryScreen";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
 import { AddFoodSheet } from "./components/AddFoodSheet";
+import { PostOnboardingHelpCoach } from "./components/PostOnboardingHelpCoach";
 import { DeferredScreen, deferredScreen } from "./components/DeferredScreen";
+import { dismissPostOnboardingHelp, shouldShowPostOnboardingHelp } from "./lib/foodScalePicks";
 import "./styles/mike-motion-nav.css";
 import type { SigninScreenProps } from "./components/SigninScreen";
 import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/StickyActions";
@@ -64,6 +66,7 @@ const DailyPlanScreen = deferredScreen(async () => (await import("./components/D
 const MealIdeaScreen = deferredScreen(async () => (await import("./components/MealIdeaScreen")).MealIdeaScreen);
 const QuickLogScreen = deferredScreen(async () => (await import("./components/QuickLogScreen")).QuickLogScreen);
 const TimingEducationScreen = deferredScreen(async () => (await import("./components/TimingEducationScreen")).TimingEducationScreen);
+const HelpFaqScreen = deferredScreen(async () => (await import("./components/HelpFaqScreen")).HelpFaqScreen);
 
 export type WelcomeAction = "get-started" | "sign-in";
 
@@ -219,6 +222,16 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     }
   });
   const [peekDir, setPeekDir] = useState<SwipeDirection | null>(null);
+  const [showHelpCoach, setShowHelpCoach] = useState(false);
+
+  useEffect(() => {
+    if (suspended) return;
+    if (shouldShowPostOnboardingHelp()) {
+      setShowHelpCoach(true);
+    } else if (showHelpCoach) {
+      setShowHelpCoach(false);
+    }
+  }, [suspended, state.view, showHelpCoach]);
 
   const tabIndex = PRIMARY_TABS.indexOf(state.view);
   const isAddFoodSheetOpen =
@@ -291,7 +304,8 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       state.view === "account" ||
       state.view === "signin" ||
       state.view === "education" ||
-      state.view === "timing"
+      state.view === "timing" ||
+      state.view === "help"
     ) {
       dispatch({ type: "navigate", view: "preferences" });
     }
@@ -837,6 +851,19 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         ) : null}
         <BottomActionLayer />
         {removalInFooter && baseRoute === "diary" && !isAddFoodSheetOpen ? <Toast /> : null}
+        {showHelpCoach && baseRoute === "diary" && !isAddFoodSheetOpen && !isEditingPortion && !removalInFooter ? (
+          <PostOnboardingHelpCoach
+            onOpenHelp={() => {
+              dismissPostOnboardingHelp();
+              setShowHelpCoach(false);
+              dispatch({ type: "navigate", view: "help" });
+            }}
+            onDismiss={() => {
+              dismissPostOnboardingHelp();
+              setShowHelpCoach(false);
+            }}
+          />
+        ) : null}
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
           <BottomNav onNavigate={navigateTab} onSearch={openDockSearch} />
         </div>
@@ -887,6 +914,8 @@ function headerScrollTitle(route: string, view: View): string {
       return "Meal idea";
     case "timing":
       return "Meal timing";
+    case "help":
+      return "Help & FAQ";
     default:
       return "Diary";
   }
@@ -917,6 +946,8 @@ function viewLabel(view: View): string {
       return "A meal idea";
     case "timing":
       return "Meal timing";
+    case "help":
+      return "Help and FAQ";
     default:
       return "Your diary";
   }
@@ -963,6 +994,8 @@ function MobileBaseContent() {
       return <MealIdeaScreen />;
     case "timing":
       return <TimingEducationScreen />;
+    case "help":
+      return <HelpFaqScreen />;
     default:
       return <DiaryScreen />;
   }
@@ -998,6 +1031,8 @@ function PageContent() {
       return <MealIdeaScreen />;
     case "timing":
       return <TimingEducationScreen />;
+    case "help":
+      return <HelpFaqScreen />;
     default:
       return <DiaryScreen />;
   }

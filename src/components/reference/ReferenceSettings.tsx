@@ -7,6 +7,7 @@ import {
   type ReferenceSex,
 } from "../../lib/nutrientReference";
 import { ACTIVITY_OPTIONS, ageBandForAge } from "../../lib/nutritionTargets";
+import { formatHeight, formatWeight, loadUnitSystem } from "../nutrition-setup/units";
 import { AGE_BAND_OPTIONS, SEX_OPTIONS } from "./referenceState";
 import { MikeSelect } from "../ui/MikeSelect";
 
@@ -50,10 +51,11 @@ function hasEnergyProfile(profile: NutritionProfile): boolean {
 
 /** A short, honest summary of the energy profile that is being kept. */
 function energySummary(profile: NutritionProfile): string {
+  const units = loadUnitSystem();
   const parts: string[] = [];
   if (profile.age != null) parts.push(`age ${profile.age}`);
-  if (profile.heightCm != null) parts.push(`${profile.heightCm} cm`);
-  if (profile.weightKg != null) parts.push(`${profile.weightKg} kg`);
+  if (profile.heightCm != null) parts.push(formatHeight(profile.heightCm, units));
+  if (profile.weightKg != null) parts.push(formatWeight(profile.weightKg, units));
   const activity = ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label;
   if (activity) parts.push(activity.toLowerCase());
   return parts.join(", ");

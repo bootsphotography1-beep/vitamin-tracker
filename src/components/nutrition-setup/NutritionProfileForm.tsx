@@ -52,6 +52,20 @@ export interface NutritionProfileFormProps {
 type FieldName = "age" | "heightCm" | "weightKg";
 
 const WEIGHT_LB_RANGE = [WEIGHT_MIN_KG, WEIGHT_MAX_KG].map((kg) => kg / KG_PER_LB);
+const AGE_OPTIONS = Array.from({ length: AGE_MAX - AGE_MIN + 1 }, (_, idx) => {
+  const years = AGE_MIN + idx;
+  return { value: String(years), label: `${years} years` };
+});
+
+const AGE_QUICK_JUMPS: ReadonlyArray<{ label: string; value: string }> = [
+  { label: "18", value: "18" },
+  { label: "25", value: "25" },
+  { label: "35", value: "35" },
+  { label: "45", value: "45" },
+  { label: "55", value: "55" },
+  { label: "65", value: "65" },
+  { label: "75+", value: "75" },
+];
 
 /** The person's own words for one field, kept as text until it is valid. */
 interface Draft {
@@ -116,7 +130,6 @@ export function NutritionProfileForm({
   const [spokenActivity, setSpokenActivity] = useState<ActivityLevel | null>(null);
   const [speechKey, setSpeechKey] = useState(0);
   const [showMethod, setShowMethod] = useState(false);
-  const ageRef = useRef<HTMLInputElement>(null);
   const heightRef = useRef<HTMLInputElement>(null);
   const weightRef = useRef<HTMLInputElement>(null);
 
@@ -189,7 +202,7 @@ export function NutritionProfileForm({
     if (!first) return;
     const target =
       first.field === "age"
-        ? ageRef.current
+        ? document.getElementById(`${prefix}-age`)
         : first.field === "heightCm"
           ? heightRef.current
           : weightRef.current;
@@ -229,20 +242,15 @@ export function NutritionProfileForm({
           <label className="ns-label" htmlFor={`${prefix}-age`}>
             Age (years)
           </label>
-          <input
+          <MikeSelect
             id={`${prefix}-age`}
-            ref={ageRef}
-            className={`ns-input${issueFor("age") ? " ns-input-invalid" : ""}`}
-            type="number"
-            inputMode="numeric"
-            placeholder="e.g. 32"
-            step={1}
-            min={AGE_MIN}
-            max={AGE_MAX}
+            ariaLabel="Age (years)"
+            placeholder="Select age"
             value={draft.age}
-            aria-invalid={issueFor("age") ? true : undefined}
-            aria-describedby={issueFor("age") ? `${prefix}-age-error` : undefined}
-            onChange={(e) => update("age", e.target.value)}
+            options={AGE_OPTIONS}
+            quickJumps={AGE_QUICK_JUMPS}
+            clearLabel="Clear"
+            onChange={(next) => update("age", next)}
           />
           {issueFor("age") ? (
             <p className="ns-error" id={`${prefix}-age-error`} role="alert">
@@ -275,7 +283,7 @@ export function NutritionProfileForm({
             aria-pressed={isImperial}
             onClick={() => switchUnits("imperial")}
           >
-            Imperial (ft/in, lb)
+            Imperial
           </button>
           <button
             type="button"
@@ -283,7 +291,7 @@ export function NutritionProfileForm({
             aria-pressed={!isImperial}
             onClick={() => switchUnits("metric")}
           >
-            Metric (cm, kg)
+            Metric
           </button>
         </div>
 

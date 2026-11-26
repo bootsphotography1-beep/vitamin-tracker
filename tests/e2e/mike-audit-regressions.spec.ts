@@ -99,7 +99,7 @@ test("the Diary footer and dock leave room for the meal and edit controls", asyn
   await addLunch.tap();
   await expect(page.getByRole("heading", { name: "Add food", exact: true })).toBeVisible();
   await expect(page.getByText("Log to Lunch · Fri, Nov 20", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).tap();
+  await page.getByRole("button", { name: "Close", exact: true }).tap();
 
   const entry = page.getByRole("button", { name: "Banana 118 g" });
   await expect(entry).toHaveAccessibleDescription(/105 kcal USDA · SR Legacy/);
@@ -332,7 +332,7 @@ test("cancelling a past-day per-meal search leaves the diary unchanged", async (
   const addLunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
   await addLunch.scrollIntoViewIfNeeded();
   await addLunch.tap();
-  await page.getByRole("button", { name: "Cancel", exact: true }).tap();
+  await page.getByRole("button", { name: "Close", exact: true }).tap();
   await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
   await expect(page.getByTestId("diary-count")).toHaveText("No entries yet");
   const entries = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary);
@@ -410,7 +410,7 @@ test("an empty past day keeps the inline action and Lunch directly hittable", as
   await expect(lunch).toBeInViewport({ ratio: 1 });
   await lunch.tap();
   await expect(page.getByRole("heading", { name: "Add food", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).tap();
+  await page.getByRole("button", { name: "Close", exact: true }).tap();
   await expect(page.getByTestId("diary-count")).toHaveText("No entries yet");
 });
 
@@ -867,7 +867,7 @@ async function assertAxNutritionProfileLayout(page: Page, width: number) {
   );
   await disclosure.scrollIntoViewIfNeeded();
   await expect(disclosure).toBeInViewport();
-  const age = editor.getByLabel("Age (years)");
+  const age = editor.getByRole("combobox", { name: "Age (years)" });
   await age.scrollIntoViewIfNeeded();
   await expect(age).toBeInViewport();
 

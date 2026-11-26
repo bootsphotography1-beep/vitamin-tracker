@@ -20,6 +20,13 @@ import { sourceLineFor } from "../data/catalogAccess";
 import { matchingExclusionLabels } from "../lib/allergens";
 import { formatShort } from "../lib/dates";
 import { newFoodLogDraftId, type FoodLogDraft } from "../lib/foodLogDraft";
+import {
+  GRAMS_UNIT_VALUE,
+  findUniversalUnit,
+  formatConvertedAmount,
+  resolveServingUnit,
+  universalUnitsForFood,
+} from "../lib/portionUnits";
 import { ConfirmRemoveDialog, DirtyExitDialog } from "./FoodLogDraft";
 
 const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
@@ -29,7 +36,6 @@ const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
   { id: "snacks", label: "Snacks" },
 ];
 
-const GRAMS_UNIT_VALUE = "__grams__";
 const PORTION_SUMMARY = ["energy", "protein", "carbohydrates", "totalFat", "fiber"] as const;
 const PORTION_MICROS = ["iron", "vitaminC", "calcium", "magnesium"] as const;
 
@@ -252,7 +258,10 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   }
 
   const servings = food.servings;
-  const selectedServing = servings.find((serving) => serving.label === servingLabel) ?? servings[0];
+  const resolvedSelected = resolveServingUnit(servingLabel, servings) ?? (
+    servings[0] ? { label: servings[0].label, grams: servings[0].grams, universal: false } : undefined
+  );
+  const selectedServing = resolvedSelected;
 
   const checkpointPortion = (next: {
     amount: string;
@@ -262,7 +271,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     meal: MealSlot;
   }) => {
     if (!isNewPortion) return { ok: true, error: null };
-    const serving = servings.find((s) => s.label === next.servingLabel);
+    const serving = resolveServingUnit(next.servingLabel, servings);
     const source = state.foodLogDrafts.find((d) => d.id === state.activeFoodLogDraftId) ?? null;
     const nextDraft: FoodLogDraft = {
       id: state.activeFoodLogDraftId ?? newFoodLogDraftId(),
@@ -305,9 +314,9 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     checkpointPortion({ amount: raw, mode, servingLabel, grams: nextGrams, meal });
   };
 
-  /** Single Cronometer-style Serving Size unit handler:
-   *  - `"__grams__"` switches cleanly to Grams mode (converting current weight)
-   *  - Any serving label switches cleanly to Servings mode (converting current weight) */
+  /** Single Serving Size unit handler supporting grams, every universal
+   *  weight/volume unit (oz, lb, ml, fl oz, tsp, tbsp, cup), and any
+   *  food-specific household servings. */
   const onUnitChange = (value: string) => {
     if (value === GRAMS_UNIT_VALUE) {
       const nextAmount = Number.isFinite(grams) ? String(Math.round(grams * 10) / 10) : amount;
@@ -318,12 +327,12 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
       checkpointPortion({ amount: nextAmount, mode: "grams", servingLabel, grams: nextGrams, meal });
       return;
     }
-    const sv = servings.find((s) => s.label === value);
+    const sv = resolveServingUnit(value, servings);
     if (!sv) return;
     let nextAmount = amount;
     let nextGrams = grams;
     if (Number.isFinite(grams) && sv.grams > 0) {
-      nextAmount = String(Number((grams / sv.grams).toPrecision(10)));
+      nextAmount = formatConvertedAmount(grams / sv.grams, sv.universal);
       nextGrams = recomputeGrams(nextAmount, "servings", sv);
     } else {
       nextGrams = recomputeGrams(amount, "servings", sv);
@@ -394,7 +403,26 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   };
 
   const portionGrams = `${Math.round(grams * 10) / 10} g`;
-  const unitValue = mode === "grams" ? GRAMS_UNIT_VALUE : (selectedServing?.label ?? GRAMS_UNIT_VALUE);
+  const activeUniversal = mode === "servings" && selectedServing?.universal
+    ? findUniversalUnit(selectedServing.label)
+    : undefined;
+  const unitValue = mode === "grams"
+    ? GRAMS_UNIT_VALUE
+    : activeUniversal
+      ? activeUniversal.id
+      : (selectedServing?.label ?? GRAMS_UNIT_VALUE);
+  const amountFieldLabel = mode === "grams"
+    ? "Amount (g)"
+    : activeUniversal
+      ? `Amount (${activeUniversal.shortLabel})`
+      : "Number of servings";
+  const portionBasisSummary = error
+    ? "—"
+    : mode === "servings" && activeUniversal
+      ? `${amount} ${activeUniversal.shortLabel} (${portionGrams})`
+      : mode === "servings" && Number(amount) !== 1
+        ? `${amount} × ${selectedServing?.grams ?? 0} g = ${portionGrams}`
+        : portionGrams;
   const nutrientRow = (id: NutrientId) => {
     const nutrient = NUTRIENT_MAP[id];
     const value = scaled[id];
@@ -420,9 +448,16 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     .filter((n) => !shownMicros.has(n.id) && food.per100g[n.id] != null)
     .map((n) => n.id);
 
+  const calibratedUniversalUnits = universalUnitsForFood(servings);
+  const foodSpecificServings = servings.filter((s) => !findUniversalUnit(s.label));
   const unitOptions: MikeSelectOption[] = [
     { value: GRAMS_UNIT_VALUE, label: "g (grams)" },
-    ...servings.map(({ label, grams: servingGrams }) => ({
+    ...calibratedUniversalUnits.map((u) => ({
+      value: u.id,
+      label: u.label,
+      detail: u.detail,
+    })),
+    ...foodSpecificServings.map(({ label, grams: servingGrams }) => ({
       value: label,
       label,
       detail: /\bg\b/i.test(label) ? undefined : `${Math.round(servingGrams * 10) / 10} g`,
@@ -461,7 +496,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
       <div className="portion-form-rows" data-mike-amount-editor>
         <div className="portion-form-row">
           <InputField
-            label={mode === "grams" ? "Amount (g)" : "Number of servings"}
+            label={amountFieldLabel}
             inputMode="decimal"
             value={amount}
             error={error}
@@ -483,6 +518,11 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
               options={unitOptions}
               onChange={onUnitChange}
             />
+            {mode === "servings" && selectedServing?.estimatedDensity ? (
+              <p className="micro-note" data-testid="portion-volume-estimate-note">
+                Volume estimate uses water weight (~1 g/ml) for this food — use g, oz, or a package serving for exact weight.
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -570,12 +610,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         {energyOpen ? (
           <div className="portion-accordion-body">
             <p className="portion-basis-caption">
-              Nutritional information per{" "}
-              {error
-                ? "—"
-                : mode === "servings" && Number(amount) !== 1
-                  ? `${amount} × ${selectedServing?.grams ?? 0} g = ${portionGrams}`
-                  : portionGrams}
+              Nutritional information per {portionBasisSummary}
             </p>
             <PortionEnergyRing
               energy={scaled.energy}
@@ -637,13 +672,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
           <div className="portion-accordion-body">
             <div className="portion-row">
               <p className="portion-label">For your portion</p>
-              <p className="portion-value">
-                {error
-                  ? "—"
-                  : mode === "servings" && Number(amount) !== 1
-                    ? `${amount} × ${selectedServing?.grams ?? 0} g = ${portionGrams}`
-                    : portionGrams}
-              </p>
+              <p className="portion-value">{portionBasisSummary}</p>
             </div>
             {PORTION_SUMMARY.map(nutrientRow)}
           </div>

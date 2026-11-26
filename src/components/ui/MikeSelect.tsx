@@ -31,10 +31,16 @@ export interface MikeSelectProps {
   className?: string;
   placeholder?: string;
   compact?: boolean;
+  /** Compact pills pinned above the options (e.g. 18 / 25 / 35…). Tapping one
+   *  scrolls that option to the top of the listbox without closing the menu. */
+  quickJumps?: ReadonlyArray<{ label: string; value: string }>;
+  /** When a value is chosen, shows a Clear control in the sticky menu header. */
+  clearLabel?: string;
 }
 
 interface MenuCoords {
-  top: number;
+  top?: number;
+  bottom?: number;
   left: number;
   width: number;
   maxHeight: number;
@@ -60,6 +66,8 @@ export function MikeSelect({
   className = "",
   placeholder = "Choose an option",
   compact = false,
+  quickJumps,
+  clearLabel,
 }: MikeSelectProps) {
   const autoId = useId();
   const triggerId = id ?? `mike-select-${autoId}`;
@@ -74,6 +82,7 @@ export function MikeSelect({
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const quickHeaderRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const selectedOption = options.find((o) => o.value === value) ?? null;
@@ -95,16 +104,22 @@ export function MikeSelect({
     const placement: "bottom" | "top" =
       spaceBelow >= estimatedHeight || spaceBelow >= spaceAbove ? "bottom" : "top";
 
-    const maxHeight = Math.max(
-      120,
-      Math.min(300, placement === "bottom" ? spaceBelow : spaceAbove),
-    );
     const width = Math.max(rect.width, compact ? 156 : rect.width);
     const clampedWidth = Math.min(width, viewportW - 24);
     const left = Math.max(12, Math.min(rect.left, viewportW - clampedWidth - 12));
-    const top = placement === "bottom" ? rect.bottom + gap : Math.max(topReserve, rect.top - gap);
 
-    return { top, left, width: clampedWidth, maxHeight, placement };
+    if (placement === "bottom") {
+      const top = rect.bottom + gap;
+      const maxHeight = Math.max(120, Math.min(300, spaceBelow));
+      return { top, left, width: clampedWidth, maxHeight, placement };
+    }
+
+    // Use layout-native `bottom` positioning instead of `transform: translateY(-100%)`
+    // so WebKit accessibility & touch hitboxes stay 1:1 with the rendered listbox.
+    const bottom = Math.max(12, viewportH - rect.top + gap);
+    const availableAbove = Math.max(120, viewportH - bottom - topReserve);
+    const maxHeight = Math.min(300, availableAbove);
+    return { bottom, left, width: clampedWidth, maxHeight, placement };
   }, [options.length, compact]);
 
   const closeMenu = useCallback((returnFocus = false) => {
@@ -132,6 +147,29 @@ export function MikeSelect({
     [options, onChange, closeMenu],
   );
 
+  /** Jump to a matching option at the top of the scrollable list, keeping the
+   *  dropdown open so a person can keep browsing neighbouring ages. */
+  const jumpToValue = useCallback(
+    (targetValue: string) => {
+      const idx = options.findIndex((o) => o.value === targetValue);
+      if (idx < 0) return;
+      setHighlightedIndex(idx);
+      const option = optionRefs.current[idx];
+      const menu = menuRef.current;
+      if (option && menu) {
+        const headerHeight = quickHeaderRef.current?.offsetHeight ?? 0;
+        const top = Math.max(0, option.offsetTop - headerHeight - 4);
+        if (typeof menu.scrollTo === "function") {
+          menu.scrollTo({ top, behavior: "smooth" });
+        } else {
+          menu.scrollTop = top;
+        }
+      }
+      option?.focus({ preventScroll: true });
+    },
+    [options],
+  );
+
   useLayoutEffect(() => {
     if (!open) return;
     setCoords(computeCoords());
@@ -147,8 +185,11 @@ export function MikeSelect({
         event.preventDefault();
         event.stopPropagation();
         closeMenu(true);
+      } else if (event.key === "Tab") {
+        closeMenu(false);
       } else if (event.key === "ArrowDown") {
         event.preventDefault();
+        event.stopPropagation();
         setHighlightedIndex((prev) => {
           const next = (prev + 1) % options.length;
           optionRefs.current[next]?.focus({ preventScroll: true });
@@ -156,6 +197,7 @@ export function MikeSelect({
         });
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
+        event.stopPropagation();
         setHighlightedIndex((prev) => {
           const next = (prev - 1 + options.length) % options.length;
           optionRefs.current[next]?.focus({ preventScroll: true });
@@ -163,14 +205,22 @@ export function MikeSelect({
         });
       } else if (event.key === "Home") {
         event.preventDefault();
+        event.stopPropagation();
         setHighlightedIndex(0);
         optionRefs.current[0]?.focus({ preventScroll: true });
       } else if (event.key === "End") {
         event.preventDefault();
+        event.stopPropagation();
         const last = options.length - 1;
         setHighlightedIndex(last);
         optionRefs.current[last]?.focus({ preventScroll: true });
       }
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      closeMenu(false);
     };
     const onResize = () => setCoords(computeCoords());
     const onScroll = (event: Event) => {
@@ -181,10 +231,12 @@ export function MikeSelect({
     };
 
     document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("focusin", onFocusIn, true);
     window.addEventListener("resize", onResize);
     window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("focusin", onFocusIn, true);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll, true);
     };
@@ -192,7 +244,14 @@ export function MikeSelect({
 
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === " ") {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) {
+        openMenu();
+      } else {
+        optionRefs.current[highlightedIndex]?.focus({ preventScroll: true });
+      }
+    } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       if (open) closeMenu(true);
       else openMenu();
@@ -268,7 +327,9 @@ export function MikeSelect({
                 style={
                   coords
                     ? {
-                        top: `${coords.top}px`,
+                        ...(coords.placement === "bottom"
+                          ? { top: `${coords.top}px` }
+                          : { bottom: `${coords.bottom}px` }),
                         left: `${coords.left}px`,
                         width: `${coords.width}px`,
                         maxHeight: `${coords.maxHeight}px`,
@@ -276,6 +337,38 @@ export function MikeSelect({
                     : undefined
                 }
               >
+                {quickJumps?.length || (clearLabel && value !== "") ? (
+                  <div ref={quickHeaderRef} className="mike-dropdown-quick-header">
+                    {quickJumps?.length ? (
+                      <div className="mike-dropdown-quick-jumps" role="group" aria-label="Quick picks">
+                        {quickJumps.map((jump) => (
+                          <button
+                            key={jump.value}
+                            type="button"
+                            className="mike-dropdown-quick-pill"
+                            data-value={jump.value}
+                            onClick={() => jumpToValue(jump.value)}
+                          >
+                            {jump.label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    {clearLabel && value !== "" ? (
+                      <button
+                        type="button"
+                        className="mike-dropdown-clear"
+                        data-testid={testId ? `${testId}-clear` : undefined}
+                        onClick={() => {
+                          onChange("");
+                          closeMenu(true);
+                        }}
+                      >
+                        {clearLabel}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
                 {options.map((opt, index) => {
                   const selected = opt.value === value;
                   const active = index === highlightedIndex;

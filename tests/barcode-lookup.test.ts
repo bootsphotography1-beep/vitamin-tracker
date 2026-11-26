@@ -93,9 +93,172 @@ describe("lookupBarcode — local validation", () => {
 });
 
 describe("lookupBarcode — status contract", () => {
-  it("returns unavailable when no lookup URL is configured", async () => {
+  it("falls back to direct Open Food Facts & USDA FDC lookup when no proxy URL is configured", async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("openfoodfacts.org")) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "application/json" }),
+          json: async () => ({
+            status: 1,
+            product: {
+              code: "077034085228",
+              product_name: "Organic Rice Cakes",
+              brands: "Lundberg",
+              serving_size: "1 cake (17 g)",
+              serving_quantity: 17,
+              nutriments: {
+                "energy-kcal_100g": 382,
+                proteins_100g: 7.5,
+                carbohydrates_100g: 82,
+                fat_100g: 2.9,
+              },
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({ foods: [] }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await lookupBarcode("077034085228");
+    expect(result.status).toBe("match");
+    if (result.status === "match") {
+      expect(result.foods[0].id).toBe("off-077034085228");
+      expect(result.foods[0].name).toContain("Organic Rice Cakes");
+    }
+  });
+
+  it("returns unavailable when no proxy URL is configured and direct providers fail", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down"); }));
     const result = await lookupBarcode("077034085228");
     expect(result.status).toBe("unavailable");
+  });
+
+  it("returns not-found when no proxy URL is configured and both direct providers report no match", async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("openfoodfacts.org")) {
+        return { ok: false, status: 404, json: async () => ({ status: 0 }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({ foods: [] }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await lookupBarcode("077034085228");
+    expect(result.status).toBe("not-found");
+  });
+
+  it("returns unavailable (not not-found) when Open Food Facts 404s and USDA FDC returns 503", async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("openfoodfacts.org")) {
+        return { ok: false, status: 404, json: async () => ({ status: 0 }) };
+      }
+      return { ok: false, status: 503, json: async () => ({ error: "overloaded" }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await lookupBarcode("077034085228");
+    expect(result.status).toBe("unavailable");
+  });
+
+  it("never accepts an Open Food Facts payload whose product carries no GTIN code", async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("openfoodfacts.org")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            status: 1,
+            product: {
+              product_name: "Unverified Mystery Item",
+              nutriments: { "energy-kcal_100g": 200 },
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({ foods: [] }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await lookupBarcode("077034085228");
+    expect(result.status).toBe("not-found");
+  });
+
+  it("tries equivalent GTIN spellings on USDA FDC (e.g. 13-digit EAN-13 -> 12-digit UPC-A)", async () => {
+    const seenQueries: string[] = [];
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("openfoodfacts.org")) {
+        return { ok: false, status: 404, json: async () => ({ status: 0 }) };
+      }
+      const body = init?.body ? JSON.parse(String(init.body)) as { query?: string } : {};
+      if (body.query) seenQueries.push(body.query);
+      if (body.query === "077034085228") {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "application/json" }),
+          json: async () => ({
+            foods: [{
+              fdcId: 888001,
+              description: "PLAIN OATS",
+              brandName: "QUAKER",
+              dataType: "Branded",
+              gtinUpc: "077034085228",
+              foodNutrients: [{ nutrientNumber: "208", unitName: "KCAL", value: 375 }],
+            }],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({ foods: [] }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await lookupBarcode("0077034085228");
+    expect(result.status).toBe("match");
+    expect(seenQueries).toContain("0077034085228");
+    expect(seenQueries).toContain("077034085228");
+  });
+
+  it("handles plain-text 404 and immediate AbortSignal on native CapacitorHttp", async () => {
+    const nativePromise = vi.fn(async (_plugin: string, _method: string, opts: { url: string }) => {
+      if (opts.url.includes("openfoodfacts.org")) {
+        return { status: 404, data: "Not Found" };
+      }
+      return { status: 200, data: { foods: [] } };
+    });
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, nativePromise });
+    const notFound = await lookupBarcode("077034085228");
+    expect(notFound.status).toBe("not-found");
+
+    // Verify abort settles immediately even when nativePromise hangs.
+    const hanging = vi.fn(() => new Promise(() => {}));
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, nativePromise: hanging });
+    const controller = new AbortController();
+    const pending = lookupBarcode("077034085228", undefined, { signal: controller.signal });
+    controller.abort();
+    const aborted = await pending;
+    expect(aborted.status).toBe("unavailable");
   });
 
   it("returns unavailable when offline (distinct from not-found)", async () => {

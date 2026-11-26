@@ -11,6 +11,7 @@ import { useFoodResolver } from "../../lib/foods";
 import { formatShort } from "../../lib/dates";
 import type { Food } from "../../data/foodTypes";
 import type { DraftRow, DraftRowSnapshot, ServingBasis } from "../../lib/firstMeal";
+import { findUniversalUnit } from "../../lib/portionUnits";
 import { deferLabel, draftChip, draftFoodEnergy, mealTitle, portionLabel } from "./firstMealFormat";
 import { transitionOnboarding } from "./transitionOnboarding";
 
@@ -402,12 +403,13 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
 function foodForDraftRow(row: DraftRow, catalogFood?: Food): Food {
   const { food, basis } = row;
   const servings = catalogFood?.servings ?? [];
+  const shouldInjectBasis = basis.kind === "serving" && !findUniversalUnit(basis.label);
   return {
     id: food.foodId,
     name: food.name,
     qualifier: food.qualifier,
     source: catalogFood?.source ?? (food.foodId.startsWith("custom-") ? "label" : "usda"),
     per100g: food.per100g,
-    servings: basis.kind === "serving" ? [basis, ...servings.filter((serving) => serving.label !== basis.label)] : servings,
+    servings: shouldInjectBasis ? [basis, ...servings.filter((serving) => serving.label !== basis.label)] : servings,
   };
 }

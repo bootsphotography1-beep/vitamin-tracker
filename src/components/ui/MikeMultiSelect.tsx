@@ -1,0 +1,381 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import { FieldIcon } from "./FieldIcon";
+import "../../styles/mike-select.css";
+
+export interface MikeMultiSelectOption {
+  value: string;
+  label: string;
+  detail?: string;
+}
+
+export interface MikeMultiSelectProps {
+  id?: string;
+  values: readonly string[];
+  options: readonly MikeMultiSelectOption[];
+  onChange: (nextValues: string[]) => void;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+  testId?: string;
+  disabled?: boolean;
+  className?: string;
+  placeholder?: string;
+}
+
+interface MenuCoords {
+  top?: number;
+  bottom?: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+  placement: "bottom" | "top";
+}
+
+/**
+ * Custom app-matched multi-select dropdown menu sharing MikeSelect's exact
+ * Light & Dark design language. Tapping rows toggles items in place without
+ * dismissing the menu, with a clean Clear / Done action bar at the bottom.
+ */
+export function MikeMultiSelect({
+  id,
+  values,
+  options,
+  onChange,
+  ariaLabel,
+  ariaLabelledBy,
+  testId,
+  disabled = false,
+  className = "",
+  placeholder = "None selected",
+}: MikeMultiSelectProps) {
+  const autoId = useId();
+  const triggerId = id ?? `mike-multiselect-${autoId}`;
+  const listboxId = `${triggerId}-listbox`;
+
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<MenuCoords | null>(null);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const selectedSet = new Set(values);
+  const selectedLabels = options
+    .filter((o) => selectedSet.has(o.value))
+    .map((o) => o.label);
+
+  const summaryText =
+    selectedLabels.length === 0
+      ? placeholder
+      : selectedLabels.length <= 2
+        ? selectedLabels.join(", ")
+        : `${selectedLabels.slice(0, 2).join(", ")} +${selectedLabels.length - 2}`;
+
+  const computeCoords = useCallback((): MenuCoords | null => {
+    const trigger = triggerRef.current;
+    if (!trigger) return null;
+    const rect = trigger.getBoundingClientRect();
+    const viewportW = window.innerWidth || 390;
+    const viewportH = window.innerHeight || 844;
+    const insideDialog = Boolean(trigger.closest("dialog"));
+    const bottomReserve = insideDialog ? 16 : 92;
+    const topReserve = 16;
+    const gap = 6;
+    const estimatedHeight = Math.min(340, Math.max(108, options.length * 46 + 60));
+
+    const spaceBelow = viewportH - rect.bottom - bottomReserve - gap;
+    const spaceAbove = rect.top - topReserve - gap;
+    const placement: "bottom" | "top" =
+      spaceBelow >= estimatedHeight || spaceBelow >= spaceAbove ? "bottom" : "top";
+
+    const clampedWidth = Math.min(rect.width, viewportW - 24);
+    const left = Math.max(12, Math.min(rect.left, viewportW - clampedWidth - 12));
+
+    if (placement === "bottom") {
+      const top = rect.bottom + gap;
+      const maxHeight = Math.max(140, Math.min(340, spaceBelow));
+      return { top, left, width: clampedWidth, maxHeight, placement };
+    }
+
+    // Use layout-native `bottom` positioning instead of `transform: translateY(-100%)`
+    // so WebKit accessibility & touch hitboxes stay 1:1 with the rendered listbox.
+    const bottom = Math.max(12, viewportH - rect.top + gap);
+    const availableAbove = Math.max(140, viewportH - bottom - topReserve);
+    const maxHeight = Math.min(340, availableAbove);
+    return { bottom, left, width: clampedWidth, maxHeight, placement };
+  }, [options.length]);
+
+  const closeMenu = useCallback((returnFocus = false) => {
+    setOpen(false);
+    if (returnFocus) {
+      requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+    }
+  }, []);
+
+  const openMenu = useCallback(() => {
+    if (disabled || options.length === 0) return;
+    setHighlightedIndex(0);
+    setCoords(computeCoords());
+    setOpen(true);
+  }, [disabled, options.length, computeCoords]);
+
+  const toggleValue = useCallback(
+    (optionValue: string) => {
+      const next = values.includes(optionValue)
+        ? values.filter((v) => v !== optionValue)
+        : [...values, optionValue];
+      onChange(next);
+    },
+    [values, onChange],
+  );
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    setCoords(computeCoords());
+  }, [open, computeCoords]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu(true);
+      } else if (event.key === "Tab") {
+        // Keep Tab clean: move between inside menu actions, or close when
+        // leaving the menu so an open listbox never floats over other controls.
+        const focusables = menuRef.current
+          ? Array.from(menuRef.current.querySelectorAll<HTMLElement>("button:not(:disabled)"))
+          : [];
+        const active = document.activeElement as HTMLElement | null;
+        if (focusables.length === 0) {
+          closeMenu(false);
+          return;
+        }
+        if (active === triggerRef.current && !event.shiftKey) {
+          event.preventDefault();
+          focusables[0]?.focus({ preventScroll: true });
+          return;
+        }
+        const inside = Boolean(active && menuRef.current?.contains(active));
+        if (!inside) {
+          closeMenu(false);
+          return;
+        }
+        const idx = focusables.indexOf(active!);
+        if ((event.shiftKey && idx <= 0) || (!event.shiftKey && idx >= focusables.length - 1)) {
+          closeMenu(false);
+        }
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        event.stopPropagation();
+        const fromTrigger = document.activeElement === triggerRef.current;
+        setHighlightedIndex((prev) => {
+          const next = fromTrigger ? 0 : (prev + 1) % options.length;
+          optionRefs.current[next]?.focus({ preventScroll: true });
+          return next;
+        });
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        event.stopPropagation();
+        const fromTrigger = document.activeElement === triggerRef.current;
+        setHighlightedIndex((prev) => {
+          const next = fromTrigger ? options.length - 1 : (prev - 1 + options.length) % options.length;
+          optionRefs.current[next]?.focus({ preventScroll: true });
+          return next;
+        });
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        event.stopPropagation();
+        setHighlightedIndex(0);
+        optionRefs.current[0]?.focus({ preventScroll: true });
+      } else if (event.key === "End") {
+        event.preventDefault();
+        event.stopPropagation();
+        const last = options.length - 1;
+        setHighlightedIndex(last);
+        optionRefs.current[last]?.focus({ preventScroll: true });
+      }
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      closeMenu(false);
+    };
+    const onResize = () => setCoords(computeCoords());
+    const onScroll = (event: Event) => {
+      if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) {
+        return;
+      }
+      closeMenu(false);
+    };
+
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("focusin", onFocusIn, true);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("focusin", onFocusIn, true);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open, options.length, closeMenu, computeCoords]);
+
+  const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) {
+        openMenu();
+      } else {
+        const idx = event.key === "ArrowUp" ? options.length - 1 : 0;
+        setHighlightedIndex(idx);
+        optionRefs.current[idx]?.focus({ preventScroll: true });
+      }
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (open) closeMenu(true);
+      else openMenu();
+    }
+  };
+
+  const portalHost =
+    typeof document !== "undefined"
+      ? (triggerRef.current?.closest("dialog") ?? document.body)
+      : null;
+
+  return (
+    <div className={`mike-dropdown${className ? ` ${className}` : ""}`}>
+      <button
+        ref={triggerRef}
+        id={triggerId}
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listboxId : undefined}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        data-testid={testId}
+        data-count={selectedLabels.length}
+        data-open={open ? "true" : undefined}
+        disabled={disabled}
+        className={`mike-dropdown-trigger${open ? " is-open" : ""}${selectedLabels.length === 0 ? " is-placeholder" : ""}`}
+        onClick={() => (open ? closeMenu(false) : openMenu())}
+        onKeyDown={onTriggerKeyDown}
+      >
+        <span className="mike-dropdown-trigger-content">
+          <span className="mike-dropdown-label">{summaryText}</span>
+          {selectedLabels.length > 0 ? (
+            <span className="mike-dropdown-count">{selectedLabels.length}</span>
+          ) : null}
+        </span>
+        <span className={`mike-dropdown-chevron${open ? " is-open" : ""}`} aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </button>
+
+      {open && portalHost
+        ? createPortal(
+            <div className="mike-dropdown-layer" data-placement={coords?.placement ?? "bottom"}>
+              <div
+                className="mike-dropdown-backdrop"
+                aria-hidden="true"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  closeMenu(true);
+                }}
+                onClick={() => closeMenu(true)}
+              />
+              <div
+                ref={menuRef}
+                id={listboxId}
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label={ariaLabel}
+                aria-labelledby={ariaLabelledBy}
+                data-testid={testId ? `${testId}-listbox` : undefined}
+                data-placement={coords?.placement ?? "bottom"}
+                className="mike-dropdown-menu mike-dropdown-menu--multi"
+                style={
+                  coords
+                    ? {
+                        ...(coords.placement === "bottom"
+                          ? { top: `${coords.top}px` }
+                          : { bottom: `${coords.bottom}px` }),
+                        left: `${coords.left}px`,
+                        width: `${coords.width}px`,
+                        maxHeight: `${coords.maxHeight}px`,
+                      }
+                    : undefined
+                }
+              >
+                <div className="mike-dropdown-options-scroll">
+                  {options.map((opt, index) => {
+                    const selected = selectedSet.has(opt.value);
+                    const active = index === highlightedIndex;
+                    return (
+                      <button
+                        key={opt.value}
+                        ref={(el) => {
+                          optionRefs.current[index] = el;
+                        }}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        data-value={opt.value}
+                        className={`mike-dropdown-option${selected ? " is-selected" : ""}${active ? " is-active" : ""}`}
+                        onMouseEnter={() => setHighlightedIndex(index)}
+                        onClick={() => toggleValue(opt.value)}
+                      >
+                        <span className="mike-dropdown-option-main">
+                          <span className={`mike-dropdown-box${selected ? " is-checked" : ""}`} aria-hidden="true">
+                            {selected ? <FieldIcon name="check" size={13} /> : null}
+                          </span>
+                          <span className="mike-dropdown-option-text">{opt.label}</span>
+                          {opt.detail ? (
+                            <span className="mike-dropdown-option-detail">{opt.detail}</span>
+                          ) : null}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mike-dropdown-multi-footer">
+                  <button
+                    type="button"
+                    className="mike-dropdown-multi-clear"
+                    disabled={values.length === 0}
+                    onClick={() => onChange([])}
+                  >
+                    Clear all
+                  </button>
+                  <button
+                    type="button"
+                    className="mike-dropdown-multi-done"
+                    onClick={() => closeMenu(true)}
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            </div>,
+            portalHost,
+          )
+        : null}
+    </div>
+  );
+}

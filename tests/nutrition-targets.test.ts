@@ -78,7 +78,8 @@ describe("activity options and the estimate notice", () => {
 });
 
 describe("the adult age band an exact age derives", () => {
-  it("maps every adult year to its published band", () => {
+  it("maps every supported 18+ year to its published DRI band", () => {
+    expect(ageBandForAge(18)).toBe("14-18");
     expect(ageBandForAge(19)).toBe("19-30");
     expect(ageBandForAge(30)).toBe("19-30");
     expect(ageBandForAge(31)).toBe("31-50");
@@ -90,7 +91,7 @@ describe("the adult age band an exact age derives", () => {
   });
 
   it("refuses an age outside the adult range, a fraction, or nonsense", () => {
-    expect(ageBandForAge(18)).toBeNull();
+    expect(ageBandForAge(17)).toBeNull();
     expect(ageBandForAge(121)).toBeNull();
     expect(ageBandForAge(35.5)).toBeNull();
     expect(ageBandForAge(Number.NaN)).toBeNull();
@@ -132,7 +133,7 @@ describe("the maintenance estimate", () => {
   });
 
   it("refuses an input outside its published bounds", () => {
-    expect(estimateNutritionTargets({ ...MALE, age: 18 })).toBeNull();
+    expect(estimateNutritionTargets({ ...MALE, age: 17 })).toBeNull();
     expect(estimateNutritionTargets({ ...MALE, age: 121 })).toBeNull();
     expect(estimateNutritionTargets({ ...MALE, age: 35.5 })).toBeNull();
     expect(estimateNutritionTargets({ ...MALE, heightCm: 79 })).toBeNull();
@@ -338,11 +339,12 @@ describe("the optional profile fields are validated against their bounds", () =>
   });
 
   it("explains the age bounds", () => {
-    const result = validateNutritionProfile({ age: 18 });
+    const result = validateNutritionProfile({ age: 17 });
     expect(result.valid).toBe(false);
     expect(result.errors[0].field).toBe("age");
-    expect(result.errors[0].message).toContain("19");
+    expect(result.errors[0].message).toContain("18");
     expect(result.errors[0].message).toContain("120");
+    expect(validateNutritionProfile({ age: 18 }).valid).toBe(true);
     expect(validateNutritionProfile({ age: 121 }).valid).toBe(false);
     expect(validateNutritionProfile({ age: 35.5 }).valid).toBe(false);
   });

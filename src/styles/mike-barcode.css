@@ -1,18 +1,3 @@
-.barcode-open {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-height: 48px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--mike-selection);
-  color: var(--mike-selection-ink);
-  font: 600 16px var(--font);
-  cursor: pointer;
-}
-
 .barcode-dialog {
   position: fixed;
   inset: 0;
@@ -38,7 +23,13 @@
 }
 
 .barcode-flow { max-width: 350px; margin-inline: auto; }
-.barcode-back { justify-self: start; margin-bottom: var(--space-3); }
+.barcode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.barcode-head .fm-title { margin: 0; flex: 1; min-width: 0; }
 .barcode-flow .fm-title:focus { outline: none; }
 
 .barcode-preview {
@@ -74,7 +65,6 @@
 }
 
 .barcode-card,
-.barcode-label,
 .barcode-field {
   display: grid;
   gap: var(--space-2);

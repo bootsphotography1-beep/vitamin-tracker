@@ -3,6 +3,8 @@ import type { Food } from "../data/foodTypes";
 import { startBarcodeCapture, type CapturedBarcode } from "../lib/barcodeCapture";
 import { lookupBarcode, rememberBarcodeFood } from "../lib/barcodeLookup";
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
+import { sourceLineFor } from "../data/catalogAccess";
+import { FieldIcon } from "./ui/FieldIcon";
 import { MikeSelect } from "./ui/MikeSelect";
 import "../styles/mike-barcode.css";
 
@@ -122,8 +124,17 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
       onCancel={(event) => { event.preventDefault(); close(); }}
     >
       <div className="barcode-flow">
-        <button type="button" className="fm-back barcode-back" onClick={() => close()}>Back</button>
-        <h1 id="barcode-title" className="fm-title" ref={title} tabIndex={-1}>{TITLES[page]}</h1>
+        <div className="barcode-head">
+          <h1 id="barcode-title" className="fm-title" ref={title} tabIndex={-1}>{TITLES[page]}</h1>
+          <button
+            type="button"
+            className="mike-close-btn"
+            aria-label="Close"
+            onClick={() => close()}
+          >
+            <FieldIcon name="close" size={18} />
+          </button>
+        </div>
         {page === "camera" ? (
           <>
             <p className="fm-body">Center the lines inside the frame.</p>
@@ -182,24 +193,29 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
             <p className="barcode-digits">{digits}</p>
             <div className="barcode-card mike-lookup" role="status">
               <span className="mike-loading-indicator" aria-hidden="true" />
-              Checking USDA FoodData Central
+              Looking up product…
             </div>
-            <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => close()}>Cancel</button>
           </>
         ) : page === "match" ? (
           <>
             <p className="barcode-digits">{digits}</p>
             <p className="fm-body">Check the name and package before choosing a portion.</p>
-            {foods.map((food) => (
-              <div className="barcode-card" key={food.id}>
-                <h2>{food.name}</h2>
-                {food.brand ? <p>{food.brand}</p> : null}
-                <p>USDA FoodData Central · Branded Foods</p>
-                <button type="button" className="mike-button mike-button-full" onClick={() => select(food)}>
-                  Choose portion{foods.length > 1 ? ` · ${food.brand || food.name}` : ""}
-                </button>
-              </div>
-            ))}
+            {foods.map((food) => {
+              const sourceLine = sourceLineFor(food);
+              const showBrandSeparately = Boolean(
+                food.brand && !sourceLine.toLowerCase().includes(food.brand.toLowerCase()),
+              );
+              return (
+                <div className="barcode-card" key={food.id}>
+                  <h2>{food.name}</h2>
+                  {showBrandSeparately ? <p>{food.brand}</p> : null}
+                  <p>{sourceLine}</p>
+                  <button type="button" className="mike-button mike-button-full" onClick={() => select(food)}>
+                    Choose portion{foods.length > 1 ? ` · ${food.brand || food.name}` : ""}
+                  </button>
+                </div>
+              );
+            })}
             {error ? <p className="fm-error" role="alert">{error}</p> : null}
             <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => { setDigits(""); show("camera"); }}>Scan another barcode</button>
           </>

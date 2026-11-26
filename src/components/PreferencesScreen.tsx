@@ -5,6 +5,8 @@ import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { Button } from "./ui/Button";
 import { FieldIcon } from "./ui/FieldIcon";
 import { MealIcon } from "./ui/MealIcon";
+import { MikeSelect } from "./ui/MikeSelect";
+import { MikeMultiSelect } from "./ui/MikeMultiSelect";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { activeTableLabel } from "./reference/referenceState";
@@ -13,6 +15,7 @@ import { isAppleHealthEnabled } from "../lib/appleHealth";
 import { ACTIVITY_OPTIONS } from "../lib/nutritionTargets";
 import { NutritionProfileEditor } from "./nutrition-setup/NutritionProfileEditor";
 import { AppleHealthPanel } from "./nutrition-setup/AppleHealthPanel";
+import { formatHeight, formatWeight, loadUnitSystem } from "./nutrition-setup/units";
 import { SlideStackView } from "./motion/SlideStackView";
 
 type DietOption = { id: DietPattern; label: string };
@@ -54,10 +57,6 @@ export function PreferencesScreen() {
   const firstMealDetail = firstMealDraft && firstMeal.firstMeal?.onboarding.deferred
     ? `Resume your draft · ${firstMealDraft.rows.length} food${firstMealDraft.rows.length === 1 ? "" : "s"}`
     : "Get to know Mike";
-
-  const toggleExclusion = (id: ExclusionTag) => {
-    setExclusions((prev) => (prev.includes(id) ? prev.filter((e) => e !== id) : [...prev, id]));
-  };
 
   const save = () => {
     dispatch({ type: "setPreferences", preferences: { diet, exclusions } });
@@ -113,54 +112,49 @@ export function PreferencesScreen() {
             {auth.status !== "authenticated" ? (
               <SettingsRow title="Sign in" detail="Access your account and create custom foods" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
             ) : null}
+            <SettingsRow
+              title="Help & FAQ"
+              detail="Food scale guide, serving units, and answers"
+              icon="help"
+              testId="open-help-faq"
+              actionLabel="Open Help and FAQ"
+              onClick={() => dispatch({ type: "navigate", view: "help" })}
+            />
             <SettingsRow id="first-meal-walkthrough" title="First-meal walkthrough" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open walkthrough" onClick={() => firstMeal.replay()} />
           </section>
 
           <h2 className="settings-heading">Eating preferences</h2>
           <section className="card pref-card" aria-label="Eating pattern">
-            <p className="pref-title">Eating pattern</p>
+            <label htmlFor="pref-diet-select" id="pref-diet-label" className="pref-title">
+              Eating pattern
+            </label>
             <p className="pref-sub">Optional. Change it any time.</p>
-            <div role="radiogroup" aria-label="Eating pattern">
-              {DIET_OPTIONS.map((o) => {
-                const selected = diet === o.id;
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className={`pref-option${selected ? " pref-option-selected" : ""}`}
-                    onClick={() => setDiet(o.id)}
-                  >
-                    <span className="pref-option-label">{o.label}</span>
-                    <span className="pref-option-state">{selected ? "Selected" : ""}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <MikeSelect
+              id="pref-diet-select"
+              testId="pref-diet-select"
+              ariaLabelledBy="pref-diet-label"
+              value={diet}
+              options={DIET_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+              onChange={(next) => setDiet(next as DietPattern)}
+            />
           </section>
 
           <section className="card pref-card" aria-label="Food exclusions">
-            <p className="pref-title">Foods to leave out</p>
+            <label htmlFor="pref-exclusions-select" id="pref-exclusions-label" className="pref-title">
+              Foods to leave out
+            </label>
             <p className="pref-sub">
               Only your selected exclusions are applied. This does not replace checking a food’s ingredients.
             </p>
-            <div className="chip-row chip-row-wrap" aria-label="Exclusion choices">
-              {EXCLUSION_OPTIONS.map((o) => {
-                const selected = exclusions.includes(o.id);
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    className={`chip${selected ? " chip-selected" : ""}`}
-                    aria-pressed={selected}
-                    onClick={() => toggleExclusion(o.id)}
-                  >
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
+            <MikeMultiSelect
+              id="pref-exclusions-select"
+              testId="pref-exclusions-select"
+              ariaLabelledBy="pref-exclusions-label"
+              placeholder="None selected"
+              values={exclusions}
+              options={EXCLUSION_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+              onChange={(next) => setExclusions(next as ExclusionTag[])}
+            />
           </section>
 
           <Button onClick={save}>Save preferences</Button>
@@ -193,12 +187,13 @@ function SettingsRow({ id, title, detail, icon, actionLabel, testId, onClick }: 
   );
 }
 
-/** A short, honest summary of the optional nutrition profile. */
+/** A short, honest summary of the optional nutrition profile in the user's chosen unit system. */
 function profileSummary(profile: import("../lib/nutrientReference").NutritionProfile): string {
+  const units = loadUnitSystem();
   const parts: string[] = [];
   if (profile.age != null) parts.push(`Age ${profile.age}`);
-  if (profile.heightCm != null) parts.push(`${profile.heightCm} cm`);
-  if (profile.weightKg != null) parts.push(`${profile.weightKg} kg`);
+  if (profile.heightCm != null) parts.push(formatHeight(profile.heightCm, units));
+  if (profile.weightKg != null) parts.push(formatWeight(profile.weightKg, units));
   const activity = ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label;
   if (activity) parts.push(activity);
   return parts.length ? parts.join(" · ") : "No details yet";

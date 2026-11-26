@@ -71,9 +71,14 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
 
     const step2Text = mounted.host.textContent ?? "";
     expect(step2Text).toContain("Foods to leave out");
-    const dairyChip = Array.from(mounted.host.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Dairy");
-    expect(dairyChip).toBeDefined();
-    act(() => dairyChip!.click());
+    const exclusionsTrigger = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-select"]');
+    expect(exclusionsTrigger).not.toBeNull();
+    act(() => exclusionsTrigger!.click());
+    const dairyOption = document.querySelector<HTMLButtonElement>(
+      '[data-testid="ns-exclusions-select-listbox"] [role="option"][data-value="dairy"]',
+    );
+    expect(dairyOption).not.toBeNull();
+    act(() => dairyOption!.click());
 
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
     expect(saved.preferences?.exclusions).toContain("dairy");
@@ -227,7 +232,8 @@ describe("R52 — Categorized onboarding with Imperial (ft/in, lb) & Metric (cm,
     mounted = mount(createElement(NutritionSetup, { onFinish: (saved) => { savedFlag = saved; } }));
 
     // Step 1: About you (Age & Gender only — no height/weight wall)
-    expect(mounted.host.querySelector("#ns-age")).not.toBeNull();
+    const ageTrigger = mounted.host.querySelector<HTMLButtonElement>('button#ns-age[role="combobox"]');
+    expect(ageTrigger).not.toBeNull();
     expect(mounted.host.querySelector("#ns-height-ft")).toBeNull();
     expect(mounted.host.querySelector("#ns-weight")).toBeNull();
 
@@ -239,7 +245,15 @@ describe("R52 — Categorized onboarding with Imperial (ft/in, lb) & Metric (cm,
       });
     };
 
-    setInput(mounted.host.querySelector<HTMLInputElement>("#ns-age")!, "29");
+    // #ns-age is now a MikeSelect combobox: open it and pick "29 years" from
+    // the portalled listbox (options start at 18, so 17 can no longer be typed).
+    act(() => ageTrigger!.click());
+    const ageOption = document.querySelector<HTMLButtonElement>(
+      '[data-testid="ns-age-select-listbox"] [role="option"][data-value="29"]',
+    );
+    expect(ageOption).not.toBeNull();
+    expect(ageOption!.textContent).toContain("29 years");
+    act(() => ageOption!.click());
     const maleBtn = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
       .find((b) => b.textContent?.trim() === "Male");
     expect(maleBtn).toBeDefined();

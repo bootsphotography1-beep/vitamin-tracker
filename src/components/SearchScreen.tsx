@@ -224,13 +224,20 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     return () => { root.classList.remove(SEARCH_FOCUSED_CLASS); };
   }, [focused, catalogFoods, onlineFoods]);
 
+  const diaryFrequency = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entry of state.diary) {
+      counts.set(entry.foodId, (counts.get(entry.foodId) ?? 0) + 1);
+    }
+    return counts;
+  }, [state.diary]);
   const matchingExclusions = (food: Food): string[] =>
     matchingExclusionLabels(food, state.preferences.exclusions);
   const results = useMemo(() => {
-    const base = filterFoods(hasQuery ? all : curated, query, tab);
+    const base = filterFoods(hasQuery ? all : curated, query, tab, { frequency: diaryFrequency });
     if (!hideExcluded || state.preferences.exclusions.length === 0) return base;
     return base.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
-  }, [all, curated, hasQuery, query, tab, hideExcluded, state.preferences.exclusions]);
+  }, [all, curated, hasQuery, query, tab, diaryFrequency, hideExcluded, state.preferences.exclusions]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   const hidden = results.length - shown.length;
   const selectFood = (food: Food) => {
@@ -380,10 +387,11 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         <h1 className="heading">Add food</h1>
         <button
           type="button"
-          className="text-link"
+          className="mike-close-btn"
+          aria-label="Close"
           onClick={requestClose}
         >
-          Cancel
+          <FieldIcon name="close" size={18} />
         </button>
       </div> : null}
       {draft ? null : (
@@ -408,7 +416,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </div>
       )}
 
-      <div className="search-row">
+      <div className={`search-row${query.length > 0 ? " is-typing" : ""}`}>
         <label className="sr-only" htmlFor="food-search">
           Search foods
         </label>
@@ -454,14 +462,13 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
             </button>
           )}
         </div>
-        <button type="button" className="barcode-open search-secondary" aria-label="Scan barcode" onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-            <path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3M8 8v8m4-8v8m4-8v8" />
-          </svg>
-          {/* At accessibility text sizes the separate action sits on its own
-              row and is named in reading order, not by an icon alone. */}
-          <span className="barcode-label" aria-hidden="true">Scan barcode</span>
-        </button>
+        {query.length === 0 ? (
+          <button type="button" className="barcode-open search-secondary" aria-label="Scan barcode" onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3M8 8v8m4-8v8m4-8v8" />
+            </svg>
+          </button>
+        ) : null}
       </div>
 
       <button

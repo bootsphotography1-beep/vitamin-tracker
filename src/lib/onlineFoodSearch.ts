@@ -1,6 +1,7 @@
 import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from "../data/foodTypes";
 import type { NutrientId } from "../data/nutrients";
 import { inferFoodExclusionTags } from "./allergens";
+import { matchesProductBarcode, type ProductBarcode } from "../../backend/food-data/gtin";
 
 /**
  * Live online multi-database food search.
@@ -59,6 +60,30 @@ function getNativeCapacitorHttp(): NativeHttpInvoker | null {
   return null;
 }
 
+/** Race a native CapacitorHttp promise against an AbortSignal so cancelling an
+ *  in-flight barcode or food request resolves immediately rather than waiting
+ *  for the native bridge timeout. */
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 /** Perform a JSON GET/POST request via native CapacitorHttp on iOS (bypasses
  *  WKWebView CORS restrictions for public food APIs) or standard fetch on web. */
 async function requestJson<T>(
@@ -76,14 +101,17 @@ async function requestJson<T>(
   }
   const nativeHttp = getNativeCapacitorHttp();
   if (nativeHttp) {
-    const resp = await nativeHttp({
-      method: options.method,
-      url,
-      headers: options.headers,
-      ...(options.body !== undefined ? { data: options.body } : {}),
-      connectTimeout: options.timeoutMs ?? 6000,
-      readTimeout: options.timeoutMs ?? 6000,
-    });
+    const resp = await raceWithAbort(
+      nativeHttp({
+        method: options.method,
+        url,
+        headers: options.headers,
+        ...(options.body !== undefined ? { data: options.body } : {}),
+        connectTimeout: options.timeoutMs ?? 6000,
+        readTimeout: options.timeoutMs ?? 6000,
+      }),
+      options.signal,
+    );
     if (options.signal?.aborted) {
       throw new DOMException("Aborted", "AbortError");
     }
@@ -290,6 +318,26 @@ function roundNutrient(v: number): number {
   return Math.round(v * 1000) / 1000;
 }
 
+/** Combine a brand prefix with a product title without duplicating overlapping
+ *  edge words (e.g. "Clearly Organic" + "Organic Rice Cakes" ->
+ *  "Clearly Organic Rice Cakes"). */
+function joinBrandAndTitle(brand: string | undefined, title: string): string {
+  if (!brand) return title;
+  const lowerTitle = title.toLowerCase();
+  const lowerBrand = brand.toLowerCase();
+  if (lowerTitle.includes(lowerBrand)) return title;
+  const brandWords = brand.split(/\s+/).filter(Boolean);
+  const titleWords = title.split(/\s+/).filter(Boolean);
+  if (
+    brandWords.length > 0 &&
+    titleWords.length > 1 &&
+    brandWords[brandWords.length - 1].toLowerCase() === titleWords[0].toLowerCase()
+  ) {
+    return `${brand} ${titleWords.slice(1).join(" ")}`;
+  }
+  return `${brand} ${title}`;
+}
+
 /** Convert an official USDA FoodData Central search item into our strict Food model. */
 export function mapFdcSearchItem(raw: FdcSearchFood): Food | null {
   if (typeof raw.fdcId !== "number" || !Number.isInteger(raw.fdcId) || raw.fdcId <= 0) return null;
@@ -304,8 +352,8 @@ export function mapFdcSearchItem(raw: FdcSearchFood): Food | null {
       : undefined;
 
   let displayName = dataset === "branded" ? cleanBrandText(rawDesc) : rawDesc;
-  if (dataset === "branded" && brand && !displayName.toLowerCase().includes(brand.toLowerCase())) {
-    displayName = `${brand} ${displayName}`;
+  if (dataset === "branded") {
+    displayName = joinBrandAndTitle(brand, displayName);
   }
 
   const per100g: NutrientRecord = {};
@@ -430,10 +478,7 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   const brand = typeof raw.brands === "string" && raw.brands.trim()
     ? cleanBrandText(raw.brands.split(",")[0])
     : undefined;
-  let displayName = cleanBrandText(rawName);
-  if (brand && !displayName.toLowerCase().includes(brand.toLowerCase())) {
-    displayName = `${brand} ${displayName}`;
-  }
+  const displayName = joinBrandAndTitle(brand, cleanBrandText(rawName));
 
   const servings: Serving[] = [];
   const qty = typeof raw.serving_quantity === "number"
@@ -716,4 +761,178 @@ export async function searchOnlineFoods(
   };
   if (anySucceeded && foods.length > 0) writeSessionCache(key, outcome);
   return outcome;
+}
+
+export type OnlineBarcodeLookupOutcome =
+  | { status: "match"; foods: Food[] }
+  | { status: "not-found" }
+  | { status: "unavailable" };
+
+/** Equivalent GTIN/UPC spellings USDA FoodData Central may index under
+ *  (e.g. 12-digit UPC-A, 13-digit EAN-13, or 14-digit GTIN-14). Every returned
+ *  candidate still goes through strict exact-GTIN verification. */
+function barcodeSearchTerms(scan: ProductBarcode): string[] {
+  const gtin = scan.canonicalGtin14;
+  const terms = new Set<string>([scan.searchTerm, gtin]);
+  if (gtin.startsWith("00") && scan.format !== "ean8") terms.add(gtin.slice(2));
+  if (gtin.startsWith("0") && scan.format !== "ean8") terms.add(gtin.slice(1));
+  return [...terms];
+}
+
+async function lookupBarcodeInOpenFoodFacts(
+  scan: ProductBarcode,
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; foods: Food[] }> {
+  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity";
+  const url = `${OFF_PRODUCT_URL}/${encodeURIComponent(scan.searchTerm)}.json?fields=${fields}`;
+  const nativeHttp = getNativeCapacitorHttp();
+
+  let status = 0;
+  let data: unknown = null;
+
+  if (nativeHttp) {
+    const resp = await raceWithAbort(
+      nativeHttp({
+        method: "GET",
+        url,
+        headers: { Accept: "application/json" },
+        connectTimeout: 6000,
+        readTimeout: 6000,
+      }),
+      signal,
+    );
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    status = resp.status;
+    // Check status BEFORE parsing JSON so a plain-text 404 doesn't throw.
+    if (status === 404) return { ok: true, foods: [] };
+    if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
+    data = typeof resp.data === "string" ? JSON.parse(resp.data) : resp.data;
+  } else {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal,
+    });
+    status = res.status;
+    if (status === 404) return { ok: true, foods: [] };
+    if (!res.ok) throw new Error(`HTTP ${status}`);
+    data = await res.json();
+  }
+
+  const payload = data as { status?: number; code?: string; product?: OffProduct } | null;
+  if (!payload || typeof payload !== "object") throw new Error("Unexpected OFF payload");
+  if (payload.status === 0 || !payload.product) return { ok: true, foods: [] };
+
+  const rawProd = payload.product;
+  // Require a GTIN explicitly returned by Open Food Facts — never copy the
+  // scanned digits into a missing product code.
+  const prodCode =
+    typeof rawProd.code === "string" && rawProd.code.trim()
+      ? rawProd.code.trim()
+      : typeof payload.code === "string" && payload.code.trim()
+        ? payload.code.trim()
+        : "";
+  if (!prodCode || !matchesProductBarcode(scan, prodCode)) {
+    return { ok: true, foods: [] };
+  }
+  const food = mapOpenFoodFactsItem({ ...rawProd, code: prodCode });
+  if (!food || !food.gtinUpc || !matchesProductBarcode(scan, food.gtinUpc)) {
+    return { ok: true, foods: [] };
+  }
+  return { ok: true, foods: [food] };
+}
+
+async function lookupBarcodeInUsdaFdc(
+  scan: ProductBarcode,
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; foods: Food[] }> {
+  const apiKey = configuredFdcApiKey();
+  const terms = barcodeSearchTerms(scan);
+  const foods: Food[] = [];
+  const seen = new Set<string>();
+
+  for (const term of terms) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const payload = await requestJson<{ foods?: FdcSearchFood[] }>(
+      `${FDC_SEARCH_URL}?api_key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: {
+          query: term,
+          dataType: ["Branded"],
+          pageSize: 15,
+        },
+        signal,
+        timeoutMs: 6000,
+      },
+    );
+    for (const item of payload.foods ?? []) {
+      const mapped = mapFdcSearchItem(item);
+      if (!mapped || seen.has(mapped.id)) continue;
+      // Defence in depth: ONLY accept exact GTIN/UPC matches, never keyword hits.
+      if (!mapped.gtinUpc || !matchesProductBarcode(scan, mapped.gtinUpc)) continue;
+      seen.add(mapped.id);
+      foods.push(mapped);
+    }
+    if (foods.length > 0) break;
+  }
+  return { ok: true, foods };
+}
+
+/**
+ * Direct multi-database barcode lookup (USDA FoodData Central Branded Foods +
+ * Open Food Facts v2 product API) using native CapacitorHttp on iOS (bypassing
+ * WKWebView CORS) and fetch on web. Always verifies exact GTIN equality.
+ */
+export async function lookupBarcodeOnline(
+  scan: ProductBarcode,
+  signal?: AbortSignal,
+): Promise<OnlineBarcodeLookupOutcome> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { status: "unavailable" };
+  }
+  if (typeof fetch !== "function" && !getNativeCapacitorHttp()) {
+    return { status: "unavailable" };
+  }
+
+  const [usdaResult, offResult] = await Promise.allSettled([
+    lookupBarcodeInUsdaFdc(scan, signal),
+    lookupBarcodeInOpenFoodFacts(scan, signal),
+  ]);
+
+  if (signal?.aborted) {
+    return { status: "unavailable" };
+  }
+
+  const matches: Food[] = [];
+  const seenIds = new Set<string>();
+  const usdaSucceeded = usdaResult.status === "fulfilled" && usdaResult.value.ok;
+  const offSucceeded = offResult.status === "fulfilled" && offResult.value.ok;
+
+  if (usdaSucceeded) {
+    for (const f of usdaResult.value.foods) {
+      if (!seenIds.has(f.id)) {
+        seenIds.add(f.id);
+        matches.push(f);
+      }
+    }
+  }
+
+  if (offSucceeded) {
+    for (const f of offResult.value.foods) {
+      if (!seenIds.has(f.id)) {
+        seenIds.add(f.id);
+        matches.push(f);
+      }
+    }
+  }
+
+  if (matches.length > 0) {
+    return { status: "match", foods: matches };
+  }
+  // Only report a genuine "not-found" when EVERY upstream database answered
+  // cleanly with zero hits. If one returned 404 and the other errored (503/network),
+  // surface "unavailable" so the user knows the lookup was incomplete.
+  return usdaSucceeded && offSucceeded ? { status: "not-found" } : { status: "unavailable" };
 }

@@ -82,7 +82,17 @@ function LaterDayConfirmation({
 
   return (
     <section className="fm-card" data-testid="ql-later-day">
-      <h2 className="heading">Log this {labelMeal(source.meal).toLowerCase()} again?</h2>
+      <div className="screen-head">
+        <h2 className="heading">Log this {labelMeal(source.meal).toLowerCase()} again?</h2>
+        <button
+          type="button"
+          className="mike-close-btn"
+          aria-label="Close"
+          onClick={() => dispatch({ type: "reviewQuickLogMeal", reviewing: false })}
+        >
+          <FieldIcon name="close" size={18} />
+        </button>
+      </div>
       <p className="fm-body">
         Repeating {labelMeal(source.meal).toLowerCase()} from {formatShort(source.date)}
       </p>
@@ -103,9 +113,6 @@ function LaterDayConfirmation({
       </p>
       <div className="fm-actions">
         <QuickLogActions confirmed />
-        <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => dispatch({ type: "reviewQuickLogMeal", reviewing: false })}>
-          Cancel
-        </button>
       </div>
     </section>
   );

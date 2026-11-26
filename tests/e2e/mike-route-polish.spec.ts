@@ -100,7 +100,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     await page.getByRole("button", { name: "Create a custom food" }).click();
     await confirmScreen(page, "Sign up to create custom foods");
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await navigate("Add food");
     await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
     await page.getByText("Banana", { exact: true }).first().click();

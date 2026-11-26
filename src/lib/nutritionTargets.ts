@@ -45,7 +45,7 @@ export const NUTRITION_ESTIMATE_NOTICE =
  * here, next to the math that uses them; `nutrientReference.ts` imports
  * them so the storage rules and the form agree on one set of numbers. */
 
-export const AGE_MIN = 19;
+export const AGE_MIN = 18;
 export const AGE_MAX = 120;
 export const HEIGHT_MIN_CM = 80;
 export const HEIGHT_MAX_CM = 250;
@@ -56,11 +56,13 @@ export const AGE_MESSAGE = `Age must be a whole number of years between ${AGE_MI
 export const HEIGHT_MESSAGE = `Height must be between ${HEIGHT_MIN_CM} and ${HEIGHT_MAX_CM} cm.`;
 export const WEIGHT_MESSAGE = `Weight must be between ${WEIGHT_MIN_KG} and ${WEIGHT_MAX_KG} kg.`;
 
-/** The adult DRI band an exact age falls in, or null when the age is
- *  outside the supported adult range (or is not a whole year). */
+/** The published DRI band an exact age falls in, or null when the age is
+ *  outside the supported 18–120 range (or is not a whole year). Age 18 maps
+ *  to the published 14–18 DRI band (e.g. 1,300 mg calcium, 1,250 mg phosphorus). */
 export function ageBandForAge(age: number): AgeBand | null {
   if (typeof age !== "number" || !Number.isFinite(age) || !Number.isInteger(age)) return null;
   if (age < AGE_MIN || age > AGE_MAX) return null;
+  if (age === 18) return "14-18";
   if (age <= 30) return "19-30";
   if (age <= 50) return "31-50";
   if (age <= 70) return "51-70";

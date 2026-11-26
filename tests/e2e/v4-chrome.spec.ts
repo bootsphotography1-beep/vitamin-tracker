@@ -34,7 +34,7 @@ async function openSearch(page: Page) {
 
 /** The search field, reached the way a keyboard user reaches it. */
 async function focusSearchWithKeyboard(page: Page) {
-  await page.getByRole("button", { name: "Cancel" }).focus();
+  await page.getByRole("button", { name: "Close" }).focus();
   await page.keyboard.press("Tab");
 }
 

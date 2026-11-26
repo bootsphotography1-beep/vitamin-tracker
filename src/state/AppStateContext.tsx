@@ -33,7 +33,8 @@ export type View =
   | "reminders"
   | "dailyPlan"
   | "mealIdea"
-  | "timing";
+  | "timing"
+  | "help";
 
 export interface PortionTarget {
   foodId: string;
@@ -124,6 +125,7 @@ export interface AppState {
   customDraft: {
     name: string;
     servingGrams: string;
+    servingUnitId?: string;
     values: Record<string, string>;
   } | null;
   quickLog: QuickLogState;

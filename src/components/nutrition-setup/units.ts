@@ -56,3 +56,20 @@ export function lbToKg(lbRaw: string): number | undefined {
   if (!Number.isFinite(lb)) return Number.NaN;
   return round(lb * KG_PER_LB, 6);
 }
+
+/** Format a stored metric height (cm) in the user's chosen unit system. */
+export function formatHeight(cm: number, units: UnitSystem = loadUnitSystem()): string {
+  if (units === "imperial") {
+    const { feet, inches } = cmToFeetInches(cm);
+    return `${feet} ft ${inches} in`;
+  }
+  return `${round(cm, 1)} cm`;
+}
+
+/** Format a stored metric weight (kg) in the user's chosen unit system. */
+export function formatWeight(kg: number, units: UnitSystem = loadUnitSystem()): string {
+  if (units === "imperial") {
+    return `${kgToLb(kg)} lb`;
+  }
+  return `${round(kg, 1)} kg`;
+}

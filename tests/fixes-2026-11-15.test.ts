@@ -337,10 +337,10 @@ describe("round 8 accessibility layout (shipped CSS)", () => {
     expect(css).toMatch(/html\[data-mike-large-text\] \.field-select \{[^}]*overflow-wrap: anywhere/);
   });
 
-  it("gives search the full row and names the barcode action below it", () => {
+  it("keeps search full-width beside a compact symbol-only barcode trigger at large text sizes", () => {
     const css = readRepoFile("src/styles/mike-ios-redesign.css");
-    expect(css).toMatch(/html\[data-mike-large-text\] \.search-row \{[^}]*flex-direction: column/);
-    expect(css).toMatch(/html\[data-mike-large-text\] \.barcode-label \{ display: inline/);
+    expect(css).toMatch(/html\[data-mike-large-text\] \.search-row \{[^}]*flex-direction: row/);
+    expect(css).toMatch(/\.search-row \.barcode-open \{[^}]*width: 52px/);
   });
 });
 

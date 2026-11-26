@@ -158,7 +158,7 @@ describe("the profile hook", () => {
     });
 
     expect(results[0]).toBeTypeOf("string");
-    expect(results[0]).toContain("19");
+    expect(results[0]).toContain("18");
     expect(window.localStorage.getItem(PROFILE_STORAGE_KEY)).toBeNull();
     expect(mounted.first().profile).toEqual({});
     expect(mounted.second().profile).toEqual({});

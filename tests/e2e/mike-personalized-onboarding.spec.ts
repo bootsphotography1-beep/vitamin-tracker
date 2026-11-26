@@ -26,6 +26,14 @@ async function healthAvailable(page: Page): Promise<void> {
   });
 }
 
+/** "Age (years)" is now a MikeSelect combobox. Its listbox is portalled to the
+ *  document body, so the option is located at page level rather than inside
+ *  the setup container. */
+async function selectAge(page: Page, years: string): Promise<void> {
+  await page.getByRole("combobox", { name: "Age (years)" }).click();
+  await page.getByRole("option", { name: `${years} years`, exact: true }).click();
+}
+
 test("optional nutrition onboarding updates the daily suggestions and references", async ({ page }) => {
   await page.goto("/");
   const personalize = page.getByRole("button", { name: "Personalize nutrition" });
@@ -33,13 +41,16 @@ test("optional nutrition onboarding updates the daily suggestions and references
 
   const step = page.getByTestId("nutrition-setup");
   await expect(step).toHaveAttribute("data-step", "profile");
-  const age = step.getByLabel("Age (years)");
-  await age.fill("18");
-  await step.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(step.getByRole("alert")).toContainText("between 19 and 120");
+  const age = step.getByRole("combobox", { name: "Age (years)" });
+  // The picker only offers valid ages: 18 is its first option and an
+  // out-of-range 17 cannot be entered at all.
+  await age.click();
+  await expect(page.getByRole("option").first()).toHaveText("18 years");
+  await expect(page.getByRole("option", { name: "17 years", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(age).toBeFocused();
 
-  await age.fill("35");
+  await selectAge(page, "35");
   await step.getByLabel("Sex for references").selectOption("male");
   await step.getByLabel("Height (cm)").fill("175");
   await step.getByLabel("Weight (kg)").fill("70");
@@ -130,7 +141,7 @@ test("partial profile: declining Apple Health returns directly and keeps general
   await personalize.click();
   const setup = page.getByTestId("nutrition-setup");
   // Only age: a saved but incomplete profile cannot produce a suggestion.
-  await setup.getByLabel("Age (years)").fill("35");
+  await selectAge(page, "35");
   await setup.getByRole("button", { name: "Continue", exact: true }).click();
 
   const health = page.getByTestId("apple-health-panel");
@@ -155,7 +166,7 @@ test("complete profile: declining Apple Health keeps calculated suggestions and 
   const personalize = page.getByRole("button", { name: "Personalize nutrition" });
   await personalize.click();
   const setup = page.getByTestId("nutrition-setup");
-  await setup.getByLabel("Age (years)").fill("35");
+  await selectAge(page, "35");
   await setup.getByLabel("Sex for references").selectOption("male");
   await setup.getByLabel("Height (cm)").fill("175");
   await setup.getByLabel("Weight (kg)").fill("70");
@@ -186,7 +197,9 @@ test("skipping preserves a saved profile and an existing Health preference acros
   await page.getByRole("button", { name: "Personalize nutrition" }).click();
   const setup = page.getByTestId("nutrition-setup");
   // The same picker controls expose their saved values naturally.
-  await expect(setup.getByLabel("Age (years)")).toHaveValue("40");
+  const age = setup.getByRole("combobox", { name: "Age (years)" });
+  await expect(age).toHaveAttribute("data-value", "40");
+  await expect(age).toContainText("40 years");
   await expect(setup.getByLabel("Sex for references")).toHaveValue("female");
   await expect(setup.getByLabel("Activity level")).toHaveValue("moderate");
   await setup.getByTestId("ns-skip-for-now").click();
@@ -205,7 +218,7 @@ test("US measurements preview a maintenance estimate before saving", async ({ pa
   await page.goto("/");
   await page.getByRole("button", { name: "Personalize nutrition" }).click();
   const setup = page.getByTestId("nutrition-setup");
-  await setup.getByLabel("Age (years)").fill("35");
+  await selectAge(page, "35");
   await setup.getByLabel("Sex for references").selectOption("male");
   await setup.getByLabel("Height (cm)").fill("175");
   await setup.getByLabel("Weight (kg)").fill("70");

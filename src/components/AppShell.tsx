@@ -426,7 +426,7 @@ export function BottomNav({ onNavigate, onSearch }: {
 function isActive(item: NavItem, view: View): boolean {
   if (item.view === view) return true;
   if (item.id === "eat") return view === "dailyPlan" || view === "mealIdea";
-  if (item.id === "you") return view === "rhythm" || view === "reminders" || view === "timing";
+  if (item.id === "you") return view === "rhythm" || view === "reminders" || view === "timing" || view === "help";
   return false;
 }
 

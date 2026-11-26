@@ -5,7 +5,14 @@ import { MikeWordmark } from "../motion/MikeWordmark";
 import { useMealContext } from "../../lib/useMealContext";
 import { FieldIcon } from "../ui/FieldIcon";
 import { MealIcon } from "../ui/MealIcon";
+import {
+  FOOD_SCALE_PICKS,
+  amazonScaleUrl,
+  hasAffiliateScaleLinks,
+} from "../../lib/foodScalePicks";
+import { trackEvent } from "../../lib/analytics";
 import "../../styles/mike-nutrition-setup.css";
+import "../../styles/mike-help.css";
 
 export interface FirstMealChooseMealProps {
   onBack: () => void;
@@ -25,7 +32,9 @@ export interface FirstMealChooseMealProps {
 export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChooseMealProps) {
   const ctx = useMealContext();
   const [meal, setMeal] = useState<MealSlot | null>(null);
+  const [showScalePicks, setShowScalePicks] = useState(false);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const hasAffiliateTag = hasAffiliateScaleLinks();
 
   /** A real single-select: arrow keys move focus and the selection together,
    *  matching the radiogroup semantics the buttons advertise. */
@@ -90,6 +99,67 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
           );
         })}
       </div>
+
+      <section className="mike-scale-tip fm-reveal fm-reveal-next" data-testid="fm-food-scale-tip" aria-label="Food scale suggestion from Mike">
+        <div className="mike-scale-tip-head">
+          <div className="mike-scale-tip-avatar" aria-hidden="true">
+            <MikeMascot size={32} pose="thumbs-up" variant="stage" shadow={false} />
+          </div>
+          <div className="mike-scale-tip-copy">
+            <p className="mike-scale-tip-title">Mike’s tip: try a simple food scale</p>
+            <p className="mike-scale-tip-body">
+              A basic digital kitchen scale makes tracking in grams or oz fast and accurate. You can read a quick how-to guide anytime in <strong>You → Help &amp; FAQ</strong>.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="mike-scale-tip-toggle"
+          aria-expanded={showScalePicks}
+          data-testid="fm-scale-picks-toggle"
+          onClick={() => setShowScalePicks((open) => !open)}
+        >
+          <span>{showScalePicks ? "Hide affordable scale picks" : "See simple, affordable scales"}</span>
+          <span className={`mike-chevron${showScalePicks ? "" : " is-collapsed"}`} aria-hidden="true">⌃</span>
+        </button>
+        {showScalePicks ? (
+          <>
+            <div className="mike-scale-picks">
+              {FOOD_SCALE_PICKS.map((pick) => (
+                <a
+                  key={pick.id}
+                  className="mike-scale-pick"
+                  href={amazonScaleUrl(pick)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() =>
+                    trackEvent("food_scale_link_clicked", {
+                      scale_id: pick.id,
+                      surface: "onboarding",
+                    })
+                  }
+                >
+                  <span className="mike-scale-pick-copy">
+                    <span className="mike-scale-pick-top">
+                      <span className="mike-scale-pick-name">{pick.name}</span>
+                      <span className="mike-scale-pick-price">{pick.badge}</span>
+                    </span>
+                    <span className="mike-scale-pick-desc">{pick.highlight}</span>
+                  </span>
+                  <span className="mike-scale-pick-arrow" aria-hidden="true">
+                    <FieldIcon name="external" size={16} />
+                  </span>
+                </a>
+              ))}
+            </div>
+            <p className="mike-scale-disclosure">
+              {hasAffiliateTag
+                ? "Links open on Amazon. As an Amazon Associate, Mike may earn from qualifying purchases."
+                : "Links open on Amazon — any inexpensive digital scale with a Tare button works great."}
+            </p>
+          </>
+        ) : null}
+      </section>
 
       <div className="fm-actions">
         <button

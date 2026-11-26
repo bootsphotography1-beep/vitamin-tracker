@@ -1,0 +1,885 @@
+/* Nutrient-rich meal ideas + interactive Ask Mike recipe finder
+   (Light & Dark Ocean-Blue). */
+
+.mike-recipes-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mike-recipes-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mike-recipes-title {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--mike-text);
+}
+
+.mike-recipes-sub {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--mike-text-2);
+}
+
+.mike-recipes-pref-link {
+  flex: none;
+  padding-top: 2px;
+}
+
+/* ── Ask Mike recipe chat ─────────────────────────────────────────────────── */
+
+.mike-ask-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 14px;
+  border: 1.5px solid var(--mike-rule);
+  border-radius: 18px;
+  background: var(--mike-surface);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--mike-rule) 80%, transparent);
+}
+
+.mike-ask-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mike-ask-mascot {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--mike-coral-border);
+  background: var(--mike-green);
+}
+
+.mike-ask-mascot svg {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+
+.mike-ask-heading-group {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mike-ask-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--mike-text);
+  overflow-wrap: anywhere;
+}
+
+.mike-ask-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--mike-text-2);
+  overflow-wrap: anywhere;
+}
+
+/* Quiet capability badge — only shown when the device can run the model. */
+.mike-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mike-focus) 30%, transparent);
+  background: color-mix(in srgb, var(--mike-focus) 9%, var(--mike-surface));
+  color: var(--mike-focus);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.mike-ai-badge::before {
+  content: "✦";
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* Honest capability hint — quiet, never shown on web/unsupported devices. */
+.mike-ai-hint {
+  margin: 7px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mike-text-2);
+  overflow-wrap: anywhere;
+}
+
+.mike-ask-chips {
+  display: flex;
+  gap: 7px;
+  max-width: 100%;
+  min-width: 0;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mike-ask-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.mike-ask-chip {
+  flex: none;
+  min-height: 44px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--mike-coral-border);
+  background: var(--mike-coral-soft);
+  color: var(--mike-focus);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, transform 90ms var(--mike-ease);
+}
+
+.mike-ask-chip:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.mike-ask-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mike-ask-form {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mike-ask-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--mike-rule);
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  font-family: inherit;
+  /* 16px keeps iOS WKWebView from auto-zooming the field on focus. */
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.mike-ask-input::placeholder {
+  color: var(--mike-text-2);
+  opacity: 0.85;
+}
+
+.mike-ask-input:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 1px;
+  border-color: var(--mike-coral);
+}
+
+.mike-ask-input:disabled {
+  opacity: 0.7;
+}
+
+.mike-ask-submit {
+  flex: none;
+  min-width: 66px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1.5px solid var(--mike-coral-lip);
+  background: var(--mike-coral);
+  color: var(--mike-mint-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms var(--mike-ease), filter 140ms ease;
+}
+
+.mike-ask-submit:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.mike-ask-submit:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mike-ask-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  padding-top: 10px;
+  border-top: 1px solid var(--mike-rule);
+}
+
+.mike-ask-thread-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mike-ask-thread-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mike-text-2);
+}
+
+.mike-ask-clear {
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-focus);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mike-ask-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mike-ask-msg--user {
+  align-items: flex-end;
+}
+
+.mike-ask-bubble {
+  max-width: min(92%, 420px);
+  padding: 9px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mike-ask-msg--user .mike-ask-bubble {
+  border-color: var(--mike-coral-border);
+  background: var(--mike-coral-soft);
+  border-bottom-right-radius: 4px;
+}
+
+.mike-ask-msg--mike .mike-ask-bubble {
+  border-bottom-left-radius: 4px;
+}
+
+.mike-ask-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mike-ask-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--mike-text-2);
+}
+
+.mike-ask-loading .mike-loading-indicator {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--mike-coral-border);
+  border-top-color: var(--mike-coral);
+  animation: mike-recipe-spin 900ms linear infinite;
+}
+
+.mike-ask-cancel {
+  flex: none;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--mike-coral-border);
+  background: var(--mike-coral-soft);
+  color: var(--mike-focus);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mike-ask-cancel:active {
+  transform: scale(0.97);
+}
+
+@keyframes mike-recipe-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Filtering tabs ──────────────────────────────────────────────────────── */
+
+.mike-recipes-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mike-recipes-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.mike-recipe-tab {
+  flex: none;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--mike-rule);
+  background: var(--mike-surface);
+  color: var(--mike-text-2);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 90ms var(--mike-ease);
+}
+
+.mike-recipe-tab:active {
+  transform: scale(0.97);
+}
+
+.mike-recipe-tab.is-active {
+  background: var(--mike-coral-soft);
+  border-color: var(--mike-coral);
+  color: var(--mike-text);
+}
+
+.mike-recipes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ── Recipe cover photography ────────────────────────────────────────────── */
+
+.mike-recipe-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--mike-quiet);
+  isolation: isolate;
+}
+
+.mike-recipe-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Offline / failed remote photo: a warm tinted header, never a broken icon. */
+.mike-recipe-media-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(circle at 72% 24%, rgba(255, 255, 255, 0.28) 0, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(135deg, #f7d8b4 0%, #efae88 46%, #d8876d 100%);
+}
+
+/* Block-level layout preserved now that these are <span>s inside a <button>. */
+.mike-recipe-media,
+.mike-recipe-name,
+.mike-recipe-tagline {
+  display: block;
+}
+
+.mike-recipe-media-scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 22px 12px 10px;
+  background: linear-gradient(
+    to top,
+    rgba(4, 14, 20, 0.78) 0%,
+    rgba(4, 14, 20, 0.42) 55%,
+    rgba(4, 14, 20, 0) 100%
+  );
+  pointer-events: none;
+}
+
+.mike-recipe-media-scrim .mike-recipe-meal-badge,
+.mike-recipe-media-scrim .mike-recipe-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(6, 18, 26, 0.72);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* In Dark Ocean-Blue the scrim is a touch lighter and smoother so the pill
+ * labels stay crisp without a heavy black band over the photo. */
+@media (prefers-color-scheme: dark) {
+  .mike-recipe-media-scrim {
+    background: linear-gradient(
+      to top,
+      rgba(6, 20, 28, 0.66) 0%,
+      rgba(6, 20, 28, 0.3) 55%,
+      rgba(6, 20, 28, 0) 100%
+    );
+  }
+
+  .mike-recipe-media-scrim .mike-recipe-meal-badge,
+  .mike-recipe-media-scrim .mike-recipe-time {
+    border-color: rgba(255, 255, 255, 0.42);
+    background: rgba(10, 26, 34, 0.62);
+  }
+
+  .mike-recipe-media-fallback {
+    background:
+      radial-gradient(circle at 72% 24%, rgba(255, 255, 255, 0.18) 0, rgba(255, 255, 255, 0) 48%),
+      linear-gradient(135deg, #5b4034 0%, #7a4c3b 48%, #8d5341 100%);
+  }
+}
+
+/* ── Curated recipe cards ─────────────────────────────────────────────────── */
+
+.mike-recipe-card {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--mike-rule);
+  border-radius: 18px;
+  background: var(--mike-surface);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--mike-rule) 80%, transparent);
+  transition: border-color 160ms ease;
+}
+
+.mike-recipe-card.is-expanded {
+  border-color: var(--mike-coral-border);
+}
+
+.mike-recipe-trigger {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mike-recipe-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 16px 15px;
+}
+
+.mike-recipe-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+
+.mike-recipe-meal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mike-text);
+}
+
+.mike-recipe-time {
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-recipe-boost-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--mike-coral-soft);
+  border: 1px solid var(--mike-coral-border);
+  color: var(--mike-focus);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.mike-recipe-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mike-recipe-name {
+  margin: 0;
+  min-width: 0;
+  font-size: 16.5px;
+  line-height: 1.28;
+  font-weight: 700;
+  color: var(--mike-text);
+  overflow-wrap: anywhere;
+}
+
+.mike-recipe-tagline {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: var(--mike-text-2);
+}
+
+.mike-recipe-macros {
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-recipe-micros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mike-recipe-micro-tag {
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: var(--mike-quiet);
+  border: 1px solid var(--mike-rule);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-recipe-details {
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--mike-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mike-recipe-block {
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mike-recipe-subheading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--mike-text);
+}
+
+.mike-recipe-ingredients,
+.mike-recipe-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--mike-text);
+  overflow-wrap: anywhere;
+}
+
+.mike-recipe-seasonings {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--mike-text-2);
+}
+
+.mike-recipe-seasonings strong {
+  color: var(--mike-text);
+}
+
+.mike-recipe-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+  min-width: 0;
+}
+
+.mike-recipe-footnote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--mike-text-2);
+}
+
+.mike-recipe-empty {
+  padding: 16px;
+}
+
+/* ── Compact suggestion cards inside Mike's replies ──────────────────────── */
+
+.mike-suggestion-card {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--mike-rule);
+  border-radius: 14px;
+  background: var(--mike-surface);
+  transition: border-color 160ms ease;
+}
+
+.mike-suggestion-card.is-expanded {
+  border-color: var(--mike-coral-border);
+}
+
+/* On-device drafts use a tinted header instead of an image — no broken <img>. */
+.mike-suggestion-card--ai {
+  border-color: color-mix(in srgb, var(--mike-focus) 26%, var(--mike-rule));
+}
+
+.mike-suggestion-card--ai.is-expanded {
+  border-color: var(--mike-focus);
+}
+
+.mike-ai-recipe-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 56px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--mike-rule);
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--mike-focus) 17%, var(--mike-surface)) 0%,
+    color-mix(in srgb, var(--mike-coral-soft) 55%, var(--mike-surface)) 100%
+  );
+}
+
+.mike-ai-recipe-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mike-focus);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.mike-ai-recipe-label::before {
+  content: "✦";
+  font-size: 13px;
+  line-height: 1;
+}
+
+.mike-ai-recipe-time {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mike-focus) 30%, transparent);
+  background: color-mix(in srgb, var(--mike-surface) 70%, transparent);
+  color: var(--mike-focus);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mike-ai-recipe-footnote {
+  margin: 0;
+  padding-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mike-text-2);
+}
+
+.mike-suggestion-trigger {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mike-suggestion-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px 12px;
+}
+
+.mike-suggestion-card .mike-recipe-name {
+  font-size: 14.5px;
+}
+
+.mike-suggestion-card .mike-recipe-macros {
+  font-size: 12.5px;
+}
+
+.mike-suggestion-card .mike-recipe-details {
+  padding: 0 12px 12px;
+}
+
+.mike-recipe-find {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--mike-coral-border);
+  background: var(--mike-coral-soft);
+  color: var(--mike-focus);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms var(--mike-ease), filter 140ms ease;
+}
+
+.mike-recipe-find:active {
+  transform: scale(0.98);
+}
+
+.mike-recipe-source {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--mike-coral-border);
+  background: var(--mike-coral-soft);
+  color: var(--mike-focus);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* ── Focus & reduced motion ───────────────────────────────────────────────── */
+
+.mike-recipe-trigger:focus-visible,
+.mike-suggestion-trigger:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: -2px;
+}
+
+.mike-ask-chip:focus-visible,
+.mike-ask-submit:focus-visible,
+.mike-ask-clear:focus-visible,
+.mike-ask-cancel:focus-visible,
+.mike-recipe-find:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-recipe-tab,
+  .mike-recipe-card,
+  .mike-suggestion-card,
+  .mike-ask-chip,
+  .mike-ask-submit,
+  .mike-ask-cancel,
+  .mike-recipe-find {
+    transition: none;
+  }
+
+  .mike-ask-loading .mike-loading-indicator {
+    animation: none;
+  }
+}

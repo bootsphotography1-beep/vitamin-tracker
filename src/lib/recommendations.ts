@@ -1,7 +1,7 @@
 import { FOODS } from "../data/foods";
 import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
 import { NUTRIENT_MAP, REFERENCE_NUTRIENTS, type NutrientId } from "../data/nutrients";
-import { effectiveExclusionTags } from "./allergens";
+import { containsHoney, effectiveExclusionTags } from "./allergens";
 import type { DiaryEntryLike } from "./nutrition";
 import { computeTotals, percentOfDailyValue, scaleFood } from "./nutrition";
 
@@ -54,6 +54,14 @@ export function matchesPreferences(
   const tags = effectiveExclusionTags(food);
   if (banned && tags.some((t) => banned.includes(t))) return false;
   if (exclusions.some((t) => tags.includes(t))) return false;
+  // Honey is never vegan, even though it is not an allergen exclusion tag.
+  // Parity with the shared detector used by the recipe surfaces.
+  if (
+    diet === "vegan" &&
+    containsHoney(`${food.name} ${food.qualifier ?? ""} ${food.ingredients ?? ""}`)
+  ) {
+    return false;
+  }
   return true;
 }
 

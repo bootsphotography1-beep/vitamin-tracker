@@ -259,16 +259,16 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         }
     }
 
-    /// A platform-standard system Cancel button in the scanner's own overlay.
-    /// No custom palette: system colours and system font only.
+    /// A circular SF Symbol X close button matching Mike's unified close icon.
     private func addCancelButton(to scanner: DataScannerViewController) {
         var config = UIButton.Configuration.plain()
-        config.title = "Cancel"
-        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
-        config.background.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.75)
-        config.background.cornerRadius = 8
+        let symbol = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+        config.image = UIImage(systemName: "xmark", withConfiguration: symbol)
+        config.baseForegroundColor = .label
+        config.background.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.78)
+        config.background.cornerRadius = 22
         let button = UIButton(configuration: config)
-        button.accessibilityLabel = "Cancel barcode scan"
+        button.accessibilityLabel = "Close barcode scanner"
         button.translatesAutoresizingMaskIntoConstraints = false
         button.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
 
@@ -276,7 +276,9 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         overlay.addSubview(button)
         NSLayoutConstraint.activate([
             button.topAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.topAnchor, constant: 12),
-            button.trailingAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.trailingAnchor, constant: -16)
+            button.trailingAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            button.widthAnchor.constraint(equalToConstant: 44),
+            button.heightAnchor.constraint(equalToConstant: 44)
         ])
     }
 

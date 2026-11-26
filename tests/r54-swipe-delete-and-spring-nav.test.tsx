@@ -217,12 +217,11 @@ describe("R54 · Full-screen slide-up AddFoodSheet & dock spring overshoot anima
       expect(sheet?.getAttribute("data-sheet-route")).toBe("search");
       expect(sheet?.textContent).toContain("Add food");
 
-      // Tap Cancel -> closes sheet
-      const cancelBtn = Array.from(sheet!.querySelectorAll("button")).find(
-        (b) => b.textContent?.trim() === "Cancel",
-      )!;
+      // Tap X close button -> closes sheet
+      const closeBtn = sheet!.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]')!;
+      expect(closeBtn).not.toBeNull();
       act(() => {
-        cancelBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        closeBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       expect(shell.getAttribute("data-sheet-open")).toBeNull();
     } finally {

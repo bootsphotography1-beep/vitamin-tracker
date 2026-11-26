@@ -9,6 +9,7 @@ import { formatNumber } from "../lib/format";
 import { activeTableLabel } from "./reference/referenceState";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { Button } from "./ui/Button";
+import { MealIdeasSection } from "./MealIdeasSection";
 
 const EXCLUSION_LABELS: Record<string, string> = {
   dairy: "Dairy",
@@ -54,6 +55,13 @@ export function RecommendationsScreen() {
     [state.diary, date, getFood, profile, state.preferences],
   );
 
+  // Stable across unrelated renders so MealIdeasSection does not re-evaluate
+  // all 16 recipes when a reminder or the week check-in changes.
+  const focusNutrients = useMemo(
+    () => recs.additions.map((a) => a.focusNutrient),
+    [recs.additions],
+  );
+
   if (entries.length === 0) {
     return (
       <>
@@ -65,6 +73,7 @@ export function RecommendationsScreen() {
           Vitamin guide
         </button>
         <PlanLinkCard />
+        <MealIdeasSection profile={profile} focusNutrients={focusNutrients} />
         <WeeklySupplementSection checkIn={weeklyCheckIn} onOpenGuide={() => dispatch({ type: "navigate", view: "education" })} />
         <section className="card empty-card">
           <p className="heading">Start with what you eat</p>
@@ -158,6 +167,11 @@ export function RecommendationsScreen() {
           </Button>
         </section>
       ))}
+
+      <MealIdeasSection
+        profile={profile}
+        focusNutrients={focusNutrients}
+      />
 
       <p className="micro-note">
         Food composition: USDA FoodData Central. References: {activeTableLabel(profile)}.

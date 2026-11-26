@@ -29,6 +29,7 @@ import {
   type BarcodeFormat,
   type ProductBarcode,
 } from "../../backend/food-data/gtin";
+import { lookupBarcodeOnline } from "./onlineFoodSearch";
 
 export type { BarcodeFormat };
 
@@ -250,12 +251,26 @@ export async function lookupBarcode(
     return { status: "match", foods: distinctFoods(localMatches) };
   }
 
-  const base = configuredUrl();
-  if (!base) {
-    return { status: "unavailable", message: "barcode lookup is not configured" };
-  }
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return { status: "unavailable", message: "barcode lookup is unavailable offline" };
+  }
+
+  const base = configuredUrl();
+  if (!base) {
+    // Direct online lookup against USDA FoodData Central Branded Foods and
+    // Open Food Facts v2 when no custom proxy URL is configured.
+    try {
+      const direct = await lookupBarcodeOnline(scan, signal);
+      if (direct.status === "match") {
+        return { status: "match", foods: distinctFoods(direct.foods) };
+      }
+      if (direct.status === "not-found") {
+        return { status: "not-found", message: "no product matched this barcode" };
+      }
+      return { status: "unavailable", message: "barcode lookup could not be reached" };
+    } catch {
+      return { status: "unavailable", message: "barcode lookup could not be reached" };
+    }
   }
 
   let target: URL;

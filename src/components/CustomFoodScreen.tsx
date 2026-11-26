@@ -4,7 +4,10 @@ import { useAppState } from "../state/AppStateContext";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { CustomFood } from "../lib/storage";
 import { Button } from "./ui/Button";
+import { FieldIcon } from "./ui/FieldIcon";
 import { InputField } from "./ui/InputField";
+import { MikeSelect } from "./ui/MikeSelect";
+import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
 
 /** Nutrients offered on the label-entry form, in a stable order. */
 const LABEL_FIELDS: { id: keyof CustomFood["perServing"]; placeholder: string }[] = [
@@ -33,8 +36,14 @@ export function CustomFoodScreen({
 } = {}) {
   const { state, dispatch } = useAppState();
   const auth = useAuth();
-  const draft = state.customDraft ?? { name: "", servingGrams: "", values: {} };
+  const draft = state.customDraft ?? { name: "", servingGrams: "", servingUnitId: "g", values: {} };
+  const servingUnitId = draft.servingUnitId ?? "g";
   const [errors, setErrors] = useState<{ name?: string; serving?: string }>({});
+  const selectedUnit = CUSTOM_FOOD_UNITS.find((u) => u.id === servingUnitId) ?? CUSTOM_FOOD_UNITS[0];
+
+  const setServingUnitId = (nextUnitId: string) => {
+    dispatch({ type: "setCustomDraft", draft: { ...draft, servingUnitId: nextUnitId } });
+  };
 
   const setValue = (id: NutrientId, value: string) => {
     const values = { ...draft.values };
@@ -46,10 +55,15 @@ export function CustomFoodScreen({
   const save = () => {
     const errs: typeof errors = {};
     const name = draft.name.trim();
-    const serving = Number(draft.servingGrams);
+    const servingInput = Number(draft.servingGrams);
+    const servingGrams = Number.isFinite(servingInput) && servingInput > 0
+      ? Math.round(servingInput * selectedUnit.gramsPerUnit * 100) / 100
+      : 0;
     if (!name) errs.name = "Give this food a name.";
-    if (!draft.servingGrams.trim() || !Number.isFinite(serving) || serving <= 0) {
+    if (!draft.servingGrams.trim() || !Number.isFinite(servingInput) || servingInput <= 0) {
       errs.serving = "Enter an amount greater than 0.";
+    } else if (servingGrams <= 0) {
+      errs.serving = "Enter an amount of at least 0.01 g.";
     }
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -67,8 +81,8 @@ export function CustomFoodScreen({
     const food: CustomFood = {
       id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       name,
-      servingGrams: serving,
-      servingLabel: "1 serving",
+      servingGrams,
+      servingLabel: servingUnitId === "g" ? "1 serving" : `${servingInput} ${selectedUnit.shortLabel}`,
       perServing,
       createdAt: Date.now(),
     };
@@ -82,8 +96,13 @@ export function CustomFoodScreen({
       <section className="card info-card" data-testid="custom-food-auth-gate">
         <div className="screen-head">
           <h1 className="heading" tabIndex={-1}>Sign up to create custom foods</h1>
-          <button type="button" className="text-link" onClick={() => dispatch({ type: "closeCustom" })}>
-            Cancel
+          <button
+            type="button"
+            className="mike-close-btn"
+            aria-label="Close"
+            onClick={() => dispatch({ type: "closeCustom" })}
+          >
+            <FieldIcon name="close" size={18} />
           </button>
         </div>
         <p className="card-body">
@@ -111,8 +130,13 @@ export function CustomFoodScreen({
     <>
       <div className="screen-head">
         <h1 className="heading" tabIndex={-1}>Create a food</h1>
-        <button type="button" className="text-link" onClick={() => dispatch({ type: "closeCustom" })}>
-          Cancel
+        <button
+          type="button"
+          className="mike-close-btn"
+          aria-label="Close"
+          onClick={() => dispatch({ type: "closeCustom" })}
+        >
+          <FieldIcon name="close" size={18} />
         </button>
       </div>
       <p className="screen-sub">Use the nutrition label.</p>
@@ -136,7 +160,18 @@ export function CustomFoodScreen({
           onChange={(e) => dispatch({ type: "setCustomDraft", draft: { ...draft, servingGrams: e.target.value } })}
           autoComplete="off"
         />
-        <InputField label="Unit" value="g" readOnly disabled />
+        <div className="field">
+          <label className="field-label" htmlFor="custom-serving-unit">
+            Unit
+          </label>
+          <MikeSelect
+            id="custom-serving-unit"
+            ariaLabel="Serving unit"
+            value={servingUnitId}
+            options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.label }))}
+            onChange={setServingUnitId}
+          />
+        </div>
       </div>
 
       <div className="card custom-values-card">

@@ -368,9 +368,9 @@ test("accessibility text gives search the whole row and names the barcode action
 
   const barcode = page.getByRole("button", { name: "Scan barcode" });
   const barcodeBox = (await barcode.boundingBox())!;
-  expect(barcodeBox.y).toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height - 1);
   expect(barcodeBox.height).toBeGreaterThanOrEqual(44);
-  await expect(barcode).toContainText("Scan barcode");
+  expect(barcodeBox.width).toBeGreaterThanOrEqual(44);
+  await expect(barcode.locator("svg")).toBeVisible();
 
   // Clear reserves room only when there is something to clear.
   await expect(page.locator(".search-clear")).toHaveCount(0);
@@ -540,11 +540,12 @@ test("focused search compacts the chrome and keeps one complete result above the
   expect(await rows.count()).toBeGreaterThan(1);
   expect(await page.locator(".scroll-viewport .food-search-results").count()).toBe(1);
 
-  // Done restores the demoted controls without losing the query or filters.
+  // Done restores filters and custom-food without losing the query; the barcode
+  // trigger stays removed while query text is present and returns once cleared.
   await page.getByLabel("Search foods").evaluate((el) => (el as HTMLInputElement).blur());
   await raiseKeyboard(page, 844);
   await expect(page.locator("html")).not.toHaveClass(/kb-open/);
-  await expect(page.locator(".barcode-open")).toBeVisible();
+  await expect(page.locator(".barcode-open")).toHaveCount(0);
   await expect(page.locator(".chip-row")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create a custom food" })).toBeVisible();
   await expect(page.getByLabel("Search foods")).toHaveValue("banana");

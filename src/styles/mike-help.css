@@ -1,0 +1,460 @@
+/* ============================================================================
+ * Mike · Help & FAQ, Food Scale Guide, Onboarding Tip & Post-Onboarding Coach
+ * ============================================================================ */
+
+/* ---------- Onboarding food scale tip card ---------- */
+
+.mike-scale-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 15px;
+  border-radius: 16px;
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+}
+
+.mike-scale-tip-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.mike-scale-tip-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--mike-green);
+}
+
+.mike-scale-tip-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.mike-scale-tip-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--mike-text);
+}
+
+.mike-scale-tip-body {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--mike-text-2);
+}
+
+.mike-scale-tip-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 11px;
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mike-scale-tip-toggle:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+.mike-scale-tip-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mike-text-2);
+}
+
+/* ---------- Recommended simple food scale picks (shared onboarding + FAQ) ---------- */
+
+.mike-scale-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mike-scale-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: var(--mike-quiet);
+  border: 1px solid var(--mike-rule);
+  color: var(--mike-text);
+  text-decoration: none;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.mike-scale-pick:active {
+  transform: scale(0.985);
+}
+
+.mike-scale-pick:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+.mike-scale-pick-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mike-scale-pick-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mike-scale-pick-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--mike-text);
+}
+
+.mike-scale-pick-price {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mike-focus);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-scale-pick-desc {
+  font-size: 12.5px;
+  line-height: 1.38;
+  color: var(--mike-text-2);
+}
+
+.mike-scale-pick-arrow {
+  flex: none;
+  color: var(--mike-text-2);
+  display: inline-flex;
+  align-items: center;
+}
+
+.mike-scale-disclosure {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--mike-text-2);
+  opacity: 0.78;
+}
+
+/* ---------- Help & FAQ screen ---------- */
+
+.mike-help-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-bottom: 12px;
+}
+
+.mike-help-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+}
+
+.mike-help-hero-mascot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--mike-green);
+}
+
+.mike-help-hero-copy h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--mike-text);
+}
+
+.mike-help-hero-copy p {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--mike-text-2);
+}
+
+.mike-help-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mike-help-section-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--mike-text);
+}
+
+.mike-help-section-sub {
+  margin: -4px 0 2px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--mike-text-2);
+}
+
+.mike-scale-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mike-scale-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 15px;
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+}
+
+.mike-scale-step-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--mike-coral-soft);
+  color: var(--mike-focus);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-scale-step-body strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--mike-text);
+}
+
+.mike-scale-step-body p {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--mike-text-2);
+}
+
+.mike-faq-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+  overflow: hidden;
+}
+
+.mike-faq-item + .mike-faq-item {
+  border-top: 1px solid var(--mike-rule);
+}
+
+.mike-faq-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 15px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-text);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mike-faq-trigger:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: -2px;
+}
+
+.mike-faq-answer {
+  margin: 0;
+  padding: 0 15px 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--mike-text-2);
+}
+
+/* ---------- Post-onboarding Mike coach card pointing to You -> Help & FAQ ---------- */
+
+.mike-help-coach-wrap {
+  position: relative;
+  margin: 0 var(--space-4) 10px;
+  z-index: 30;
+  animation: mike-help-coach-pop 380ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+}
+
+@keyframes mike-help-coach-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.96);
+  }
+  75% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.mike-help-coach {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  background: var(--mike-surface);
+  border: 1.5px solid var(--mike-coral-border);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
+}
+
+/* Downward speech pointer aligned over the rightmost "You" dock tab */
+.mike-help-coach::before,
+.mike-help-coach::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  right: 26px;
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.mike-help-coach::before {
+  background: var(--mike-surface);
+  border-right: 1.5px solid var(--mike-coral-border);
+  border-bottom: 1.5px solid var(--mike-coral-border);
+}
+
+.mike-help-coach::after {
+  bottom: -5px;
+  background: var(--mike-surface);
+}
+
+.mike-help-coach-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.mike-help-coach-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--mike-green);
+}
+
+.mike-help-coach-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.mike-help-coach-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--mike-text);
+}
+
+.mike-help-coach-body {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--mike-text-2);
+}
+
+.mike-help-coach-close {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+}
+
+.mike-help-coach-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mike-help-coach-cta {
+  flex: 1;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--mike-coral);
+  color: #0b161b;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mike-help-coach-cta:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-help-coach-wrap {
+    animation: none;
+  }
+  .mike-scale-pick:active {
+    transform: none;
+  }
+}

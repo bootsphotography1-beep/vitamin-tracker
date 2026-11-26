@@ -784,14 +784,15 @@ a.text-link:focus-visible {
   justify-content: center;
 }
 
-/* The input fills the whole pill so the focus ring traces the field. */
+/* The input fills the whole pill; the container owns the inset focus highlight
+   so the ring never bleeds or clips at the viewport edge. */
 .search-input {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   border: 0;
-  border-radius: 26px;
+  border-radius: 17px;
   background: transparent;
   padding: 0 52px 0 46px;
   font-family: inherit;
@@ -806,13 +807,9 @@ a.text-link:focus-visible {
   color: var(--color-muted);
 }
 
-.search-input:focus {
-  outline: none;
-}
-
+.search-input:focus,
 .search-input:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 0;
+  outline: none;
 }
 
 /* The platform's own search affordance would duplicate the clear button. */

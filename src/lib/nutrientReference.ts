@@ -52,7 +52,7 @@ export interface NutritionProfile {
   sex?: ReferenceSex;
   /** Opt-in adult age band; absent = unset. */
   ageBand?: AgeBand;
-  /** Opt-in exact adult age in whole years (19–120). */
+  /** Opt-in exact adult age in whole years (18–120). */
   age?: number;
   /** Opt-in height in centimetres (80–250). */
   heightCm?: number;
