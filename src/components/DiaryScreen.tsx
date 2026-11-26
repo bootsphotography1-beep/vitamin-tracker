@@ -17,6 +17,7 @@ import { TrackingStreaks } from "./TrackingStreaks";
 import { DayCompletion } from "./DayCompletion";
 import { FieldIcon } from "./ui/FieldIcon";
 import { MealIcon } from "./ui/MealIcon";
+import { SwipeableFoodRow } from "./SwipeableFoodRow";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { DiaryLogButton, LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
 
@@ -237,9 +238,10 @@ function FoodList({
   tabHidden?: boolean;
   onEdit: (entry: DiaryEntry) => void;
 }) {
-  const { state } = useAppState();
+  const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const rowPrefix = useId();
+  const [openRowId, setOpenRowId] = useState<string | null>(null);
   return (
     <div className="mike-meal-rows">
       {entries.map((e, i) => {
@@ -250,25 +252,37 @@ function FoodList({
         return (
           <div key={e.id}>
             {i > 0 && <hr className="mike-rule" />}
-            <button
-              type="button"
-              className="mike-food-row"
-              tabIndex={tabHidden ? -1 : undefined}
-              aria-label={`${e.name} ${portionText(e)}`}
-              aria-describedby={energyId}
-              onClick={() => onEdit(e)}
+            <SwipeableFoodRow
+              entryId={e.id}
+              entryName={e.name}
+              isOpen={openRowId === e.id}
+              onOpenChange={(nextOpen) => setOpenRowId(nextOpen ? e.id : openRowId === e.id ? null : openRowId)}
+              onDelete={() => {
+                setOpenRowId((cur) => (cur === e.id ? null : cur));
+                dispatch({ type: "removeEntry", entryId: e.id });
+              }}
+              tabHidden={tabHidden}
             >
-              <span className="mike-food-identity">
-                <span className="mike-food-name">{e.name}</span>
-                <span className="mike-food-portion-sub">{portionText(e)}</span>
-              </span>
-              <span className="mike-food-measures">
-                <span className="mike-food-energy-main" id={energyId}>
-                  {energyLabel}
-                  {food ? <span className="ms-sr-only"> {sourceLineFor(food)}</span> : null}
+              <button
+                type="button"
+                className="mike-food-row"
+                tabIndex={tabHidden ? -1 : undefined}
+                aria-label={`${e.name} ${portionText(e)}`}
+                aria-describedby={energyId}
+                onClick={() => onEdit(e)}
+              >
+                <span className="mike-food-identity">
+                  <span className="mike-food-name">{e.name}</span>
+                  <span className="mike-food-portion-sub">{portionText(e)}</span>
                 </span>
-              </span>
-            </button>
+                <span className="mike-food-measures">
+                  <span className="mike-food-energy-main" id={energyId}>
+                    {energyLabel}
+                    {food ? <span className="ms-sr-only"> {sourceLineFor(food)}</span> : null}
+                  </span>
+                </span>
+              </button>
+            </SwipeableFoodRow>
           </div>
         );
       })}

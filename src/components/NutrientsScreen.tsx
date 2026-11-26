@@ -18,6 +18,7 @@ import {
   EssentialNutrientsTutorial,
   hasSeenNutrientsTutorial,
 } from "./EssentialNutrientsTutorial";
+import { SlideStackView } from "./motion/SlideStackView";
 
 /** Daily nutrients (design: Daily nutrients / Daily nutrients · pie,
  *  Daily nutrients · bars, Micronutrient progress).
@@ -92,77 +93,81 @@ export function NutrientsScreen() {
     />;
   }
 
-  if (showReference) {
-    return (
-      <ReferenceSettings
-        profile={profile}
-        onSave={update}
-        onClose={() => setShowReference(false)}
-      />
-    );
-  }
-
   const hasEntries = entries.length > 0;
 
   return (
-    <>
-      <h1 ref={headingRef} className="mike-page-title mike-nutrients-title" tabIndex={-1}>Daily nutrients</h1>
-      <DateNav />
+    <SlideStackView
+      viewKey={showReference ? "reference" : "root"}
+      isChild={showReference}
+      onBack={() => setShowReference(false)}
+    >
+      {showReference ? (
+        <ReferenceSettings
+          profile={profile}
+          onSave={update}
+          onClose={() => setShowReference(false)}
+        />
+      ) : (
+        <>
+          <h1 ref={headingRef} className="mike-page-title mike-nutrients-title" tabIndex={-1}>Daily nutrients</h1>
+          <DateNav />
 
-      <button
-        type="button"
-        className="mike-nt-open"
-        data-testid="open-nutrients-tutorial"
-        onClick={() => setTutorialOpen(true)}
-      >
-        Essential nutrients guide
-      </button>
+          <button
+            type="button"
+            className="mike-nt-open"
+            data-testid="open-nutrients-tutorial"
+            onClick={() => setTutorialOpen(true)}
+          >
+            Essential nutrients guide
+          </button>
 
-      <MacroTotals totals={totals.totals} variant="headline" suggested={targets} />
+          <MacroTotals totals={totals.totals} variant="headline" suggested={targets} />
 
-      {/* The wearable's active energy, read for the same day. It is its own
-          read-only readout: it never changes the intake figures above. */}
-      <AppleHealthEnergy date={date} />
+          {/* The wearable's active energy, read for the same day. It is its own
+              read-only readout: it never changes the intake figures above. */}
+          <AppleHealthEnergy date={date} />
 
-      <MacroChart model={split} />
+          <MacroChart model={split} />
 
-      {targets ? <p className="mike-note">{NUTRITION_ESTIMATE_NOTICE}</p> : null}
+          {targets ? <p className="mike-note">{NUTRITION_ESTIMATE_NOTICE}</p> : null}
 
-      <h2 className="mike-page-title mike-progress-title">Micronutrient progress</h2>
+          <h2 className="mike-page-title mike-progress-title">Micronutrient progress</h2>
 
-      <div className="mike-row-link" role="group">
-        <span className="mike-row-link-label" data-testid="active-reference-table">
-          {activeTableLabel(profile)}
-        </span>
-        <button type="button" className="mike-row-action" onClick={() => setShowReference(true)}>
-          Edit
-        </button>
-      </div>
+          <div className="mike-row-link" role="group">
+            <span className="mike-row-link-label" data-testid="active-reference-table">
+              {activeTableLabel(profile)}
+            </span>
+            <button type="button" className="mike-row-action" onClick={() => setShowReference(true)}>
+              Edit
+            </button>
+          </div>
 
-      <p className="mike-progress-hint">Progress uses amounts reported by your logged foods. A dash means no foods reported an amount.</p>
+          <p className="mike-progress-hint">Progress uses amounts reported by your logged foods. A dash means no foods reported an amount.</p>
 
-      <details className="mike-jargon-help">
-        <summary>What do mcg, RDA, and AI mean?</summary>
-        <p>
-          <strong>mg</strong> is milligrams and <strong>mcg</strong> is micrograms (1/1,000 of a mg).{" "}
-          <strong>RDA</strong> is the official recommended daily target for most adults, <strong>AI</strong> is an
-          estimated daily target when an exact RDA isn’t set, and <strong>DV</strong> is the standard food-label Daily
-          Value. <strong>RAE</strong>, <strong>DFE</strong>, and <strong>NE</strong> simply adjust for how well your
-          body absorbs different food forms.
-        </p>
-      </details>
+          <details className="mike-jargon-help">
+            <summary>What do mcg, RDA, and AI mean?</summary>
+            <p>
+              <strong>mg</strong> is milligrams and <strong>mcg</strong> is micrograms (1/1,000 of a mg).{" "}
+              <strong>RDA</strong> is the official recommended daily target for most adults, <strong>AI</strong> is an
+              estimated daily target when an exact RDA isn’t set, and <strong>DV</strong> is the standard food-label Daily
+              Value. <strong>RAE</strong>, <strong>DFE</strong>, and <strong>NE</strong> simply adjust for how well your
+              body absorbs different food forms.
+            </p>
+          </details>
 
-      {!hasEntries ? <p className="mike-note">Log food to see the nutrients it reports.</p> : null}
+          {!hasEntries ? <p className="mike-note">Log food to see the nutrients it reports.</p> : null}
 
-      <NutrientTable totals={totals.totals} profile={profile} onOpen={openNutrient} />
+          <NutrientTable totals={totals.totals} profile={profile} onOpen={openNutrient} />
 
-      <EssentialNutrientsTutorial
-        open={tutorialOpen}
-        onClose={() => setTutorialOpen(false)}
-        totals={totals.totals}
-        profile={profile}
-        returnFocusRef={headingRef}
-      />
-    </>
+          <EssentialNutrientsTutorial
+            open={tutorialOpen}
+            onClose={() => setTutorialOpen(false)}
+            totals={totals.totals}
+            profile={profile}
+            returnFocusRef={headingRef}
+          />
+        </>
+      )}
+    </SlideStackView>
   );
 }

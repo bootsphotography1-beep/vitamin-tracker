@@ -535,7 +535,8 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
                 data-testid="portion-remove-entry"
                 onClick={() => setRemoveOpen(true)}
               >
-                Remove entry
+                <FieldIcon name="trash" size={16} />
+                <span>Remove entry</span>
               </button>
             ) : null}
           </div>

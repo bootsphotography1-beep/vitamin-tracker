@@ -11,12 +11,19 @@ import {
   rememberTabScroll,
   restoreTabScroll,
 } from "./components/AppShell";
-import { usePageSwipe } from "./components/motion/usePageSwipe";
+import {
+  playDockSpringRebound,
+  playDockTapSpring,
+  useInteractiveTabSwipe,
+  type SwipeDirection,
+} from "./components/motion/useInteractiveTabSwipe";
 import { useReducedMotion } from "./components/motion/useReducedMotion";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
+import { AddFoodSheet } from "./components/AddFoodSheet";
 import { DeferredScreen, deferredScreen } from "./components/DeferredScreen";
+import "./styles/mike-motion-nav.css";
 import type { SigninScreenProps } from "./components/SigninScreen";
 import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { StorageBanner, Toast } from "./components/Toast";
@@ -199,10 +206,9 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   // The main scroller: drives the dynamic scroll-reactive Mike wordmark.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [headerEl, setHeaderEl] = useState<HTMLElement | null>(null);
-  // The allocated route footer (Add / Save changes) is a real flex child of
-  // the phone shell, between the scroller and the dock — not a fixed overlay.
-  // Its DOM node is published through context so PortionScreen can portal its
-  // one commit control here without lifting any of its state.
+  // The allocated route footer (Save changes on edited entries) is a real flex
+  // child of the phone shell, between the scroller and the dock. New-food adds
+  // live inside the full-screen slide-up AddFoodSheet with its own footer.
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
   const [showSwipeHint, setShowSwipeHint] = useState(() => {
@@ -212,20 +218,40 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       return true;
     }
   });
+  const [peekDir, setPeekDir] = useState<SwipeDirection | null>(null);
+
   const tabIndex = PRIMARY_TABS.indexOf(state.view);
+  const isAddFoodSheetOpen =
+    state.search.open ||
+    state.quickLog.open ||
+    state.customOpen ||
+    (state.portion != null && !state.portion.entryId);
+  const isEditingPortion = state.portion != null && Boolean(state.portion.entryId);
+  const baseRoute = isEditingPortion
+    ? "portion"
+    : state.nutrientDetail ?? state.view;
   const route = state.search.open ? "search"
     : state.portion ? "portion"
     : state.customOpen ? "custom"
     : state.quickLog.open ? state.quickLog.reviewingMeal ? "repeat-meal" : "quick-log"
     : state.nutrientDetail ?? state.view;
+
   const page = useRef<HTMLDivElement>(null);
-  const previous = useRef({ route, tabIndex, view: state.view });
+  const stageRef = useRef<HTMLDivElement>(null);
+  const dockWrapRef = useRef<HTMLDivElement>(null);
+  const previous = useRef({ route: baseRoute, tabIndex, view: state.view, isPushed: isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0 });
   const dockScrubTarget = useRef<View | null>(null);
+  const swipeCommitOffset = useRef<number | null>(null);
 
   const navigateTab = useCallback((view: View, animate = true) => {
+    const isSameTab = view === state.view && !state.nutrientDetail && !isEditingPortion;
     dockScrubTarget.current = animate ? null : view;
+    swipeCommitOffset.current = null;
+    if (animate && !isSameTab) {
+      playDockTapSpring(dockWrapRef.current, reduced);
+    }
     dispatch({ type: "navigate", view });
-  }, [dispatch]);
+  }, [dispatch, state.view, state.nutrientDetail, isEditingPortion, reduced]);
 
   const openDockSearch = () => dispatch({ type: "openSearch" });
 
@@ -239,21 +265,70 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     return () => window.clearTimeout(timer);
   }, [suspended]);
 
-  const swipeEnabled = !suspended && route === state.view && tabIndex >= 0;
-  const swipe = usePageSwipe(swipeEnabled, (direction) => {
-    const target = PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
-    if (!target) return;
-    if (showSwipeHint) {
-      setShowSwipeHint(false);
-      try {
-        sessionStorage.setItem("mike:page-swipe-used", "1");
-      } catch {
-        // The hint is still dismissed for this mount.
-      }
+  const isPushedSubpage = !isAddFoodSheetOpen && (isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0);
+  const swipeEnabled = !suspended && !isAddFoodSheetOpen && !isPushedSubpage && baseRoute === state.view && tabIndex >= 0;
+
+  const popSubpage = useCallback(() => {
+    if (isEditingPortion) {
+      dispatch({ type: "closePortion" });
+      return;
     }
-    rememberTabScroll(state.view);
-    navigateTab(target);
+    if (state.nutrientDetail) {
+      dispatch({ type: "closeNutrient" });
+      return;
+    }
+    if (state.view === "mealIdea") {
+      dispatch({ type: "closeMealIdea" });
+      return;
+    }
+    if (state.view === "dailyPlan") {
+      dispatch({ type: "navigate", view: state.dailyPlanOrigin });
+      return;
+    }
+    if (
+      state.view === "rhythm" ||
+      state.view === "reminders" ||
+      state.view === "account" ||
+      state.view === "signin" ||
+      state.view === "education" ||
+      state.view === "timing"
+    ) {
+      dispatch({ type: "navigate", view: "preferences" });
+    }
+  }, [dispatch, isEditingPortion, state.nutrientDetail, state.view, state.dailyPlanOrigin]);
+
+  const swipe = useInteractiveTabSwipe({
+    enabled: swipeEnabled,
+    edgeBackEnabled: !suspended && isPushedSubpage,
+    canGoPrevious: tabIndex > 0,
+    canGoNext: tabIndex >= 0 && tabIndex < PRIMARY_TABS.length - 1,
+    reduced,
+    stageRef,
+    dockWrapRef,
+    onNeighborPeek: setPeekDir,
+    onCommitSwipe: (direction, releasedOffsetPx) => {
+      const target = PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
+      if (!target) return;
+      if (showSwipeHint) {
+        setShowSwipeHint(false);
+        try {
+          sessionStorage.setItem("mike:page-swipe-used", "1");
+        } catch {
+          // The hint is still dismissed for this mount.
+        }
+      }
+      rememberTabScroll(state.view);
+      dockScrubTarget.current = null;
+      swipeCommitOffset.current = releasedOffsetPx;
+      dispatch({ type: "navigate", view: target });
+    },
+    onCommitEdgeBack: popSubpage,
   });
+
+  // Clear any peeking neighbor when the active view changes
+  useEffect(() => {
+    setPeekDir(null);
+  }, [state.view, baseRoute, isAddFoodSheetOpen]);
 
   // Toggle a single discrete scrolled state on the fixed-height header once
   // across the 12 px threshold — zero per-frame layout reflow and zero
@@ -278,46 +353,95 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       scroller.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [scroller, headerEl, route, state.view]);
+  }, [scroller, headerEl, baseRoute, state.view]);
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
-    const vp = document.querySelector(".scroll-viewport");
-    if (vp) (vp as HTMLElement).scrollTop = 0;
-  }, [state.search.open, state.portion, state.customOpen, state.quickLog.open]);
+    if (scroller && (isEditingPortion || state.nutrientDetail)) {
+      scroller.scrollTop = 0;
+    }
+  }, [scroller, isEditingPortion, state.nutrientDetail]);
 
   const presentRoute = useCallback(() => {
     const from = previous.current;
-    previous.current = { route, tabIndex, view: state.view };
+    const nowPushed = isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0;
+    previous.current = { route: baseRoute, tabIndex, view: state.view, isPushed: nowPushed };
     if (from.view !== state.view) restoreTabScroll(state.view);
     if (dockScrubTarget.current === state.view) {
       dockScrubTarget.current = null;
+      swipeCommitOffset.current = null;
       return;
     }
-    if (suspended || reduced || from.route === route) return;
-    const isTabSwitch = from.tabIndex !== tabIndex && from.tabIndex >= 0 && tabIndex >= 0;
-    const isOverlayPush = route === "search" || route === "custom" || route === "quick-log" || route === "repeat-meal";
-    const backwards = isTabSwitch
-      ? tabIndex < from.tabIndex
-      : route === state.view || (route === "search" && from.route === "portion");
-    /* Pure composite-only micro-transitions (no scale distortion, no dark dip). */
-    const keyframes: Keyframe[] = route === "portion"
-      ? [{ opacity: 0.84 }, { opacity: 1 }]
-      : isOverlayPush
+    if (suspended || reduced || from.route === baseRoute) {
+      swipeCommitOffset.current = null;
+      return;
+    }
+
+    const width = window.innerWidth || 390;
+    const isTabSwitch =
+      !from.isPushed && !nowPushed && from.tabIndex !== tabIndex && from.tabIndex >= 0 && tabIndex >= 0;
+    const releasedOffset = swipeCommitOffset.current;
+    swipeCommitOffset.current = null;
+
+    let keyframes: Keyframe[];
+    let duration = 330;
+
+    if (isTabSwitch) {
+      const goingRight = tabIndex > from.tabIndex; // Diary -> Nutrients slides right-to-left
+      const startX =
+        releasedOffset != null && Math.abs(releasedOffset) > 1
+          ? (goingRight ? width + releasedOffset : -width + releasedOffset)
+          : goingRight
+            ? width * 0.92
+            : -width * 0.92;
+      const clampedStart = goingRight ? Math.max(24, startX) : Math.min(-24, startX);
+      const overshoot = goingRight ? -5 : 5;
+      keyframes = [
+        { opacity: 0.92, transform: `translate3d(${Math.round(clampedStart)}px, 0, 0)` },
+        { opacity: 1, transform: `translate3d(${overshoot}px, 0, 0)`, offset: 0.76 },
+        { opacity: 1, transform: "translate3d(0, 0, 0)" },
+      ];
+      duration = releasedOffset != null ? 290 : 340;
+    } else if (nowPushed && !from.isPushed) {
+      // Push forward (e.g. Nutrients -> Vitamin D, Diary -> Edit entry, You -> Meal rhythm): right-to-left
+      keyframes = [
+        { opacity: 0.9, transform: "translate3d(96%, 0, 0)" },
+        { opacity: 1, transform: "translate3d(-5px, 0, 0)", offset: 0.76 },
+        { opacity: 1, transform: "translate3d(0, 0, 0)" },
+      ];
+      duration = 340;
+    } else if (!nowPushed && from.isPushed) {
+      // Pop back (e.g. Vitamin D -> Nutrients, Edit entry -> Diary, Meal rhythm -> You): left-to-right
+      keyframes = [
+        { opacity: 0.88, transform: "translate3d(-44%, 0, 0)" },
+        { opacity: 1, transform: "translate3d(4px, 0, 0)", offset: 0.78 },
+        { opacity: 1, transform: "translate3d(0, 0, 0)" },
+      ];
+      duration = 320;
+      playDockSpringRebound(dockWrapRef.current, 12, reduced);
+    } else {
+      // Sub-page to sub-page push/pop (e.g. DailyPlan <-> MealIdea, Rhythm <-> Reminders)
+      const pop = baseRoute === "dailyPlan" || baseRoute === "rhythm";
+      keyframes = pop
         ? [
-            { opacity: 0.86, transform: "translateY(8px)" },
-            { opacity: 1, transform: "translateY(0)" },
+            { opacity: 0.88, transform: "translate3d(-44%, 0, 0)" },
+            { opacity: 1, transform: "translate3d(4px, 0, 0)", offset: 0.78 },
+            { opacity: 1, transform: "translate3d(0, 0, 0)" },
           ]
         : [
-            { opacity: 0.84, transform: `translateX(${backwards ? -10 : 10}px)` },
-            { opacity: 1, transform: "translateX(0)" },
+            { opacity: 0.9, transform: "translate3d(96%, 0, 0)" },
+            { opacity: 1, transform: "translate3d(-5px, 0, 0)", offset: 0.76 },
+            { opacity: 1, transform: "translate3d(0, 0, 0)" },
           ];
+      duration = pop ? 310 : 330;
+    }
+
     const animation = page.current?.animate?.(keyframes, {
-      duration: isOverlayPush ? 180 : 170,
+      duration,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     });
     return () => animation?.cancel();
-  }, [reduced, route, state.view, suspended, tabIndex]);
+  }, [reduced, baseRoute, state.view, state.nutrientDetail, isEditingPortion, suspended, tabIndex]);
 
   // P1: the on-screen keyboard must never translate the root or hide the
   // in-app top. The shell is position:fixed, so the document itself cannot
@@ -648,45 +772,79 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
 
   if (suspended) return null;
 
+  const peekView: View | null =
+    peekDir === "next"
+      ? (PRIMARY_TABS[tabIndex + 1] ?? null)
+      : peekDir === "previous"
+        ? (PRIMARY_TABS[tabIndex - 1] ?? null)
+        : null;
+
   return (
     <RouteFooterContext.Provider value={footerEl}>
-    <div className="phone-shell" data-route={route}>
-      <div className="mike-refresh-surface">
+    <div
+      className="phone-shell"
+      data-route={route}
+      data-sheet-open={isAddFoodSheetOpen ? "true" : undefined}
+    >
+      <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || undefined}>
         <AppHeader
           headerRef={setHeaderEl}
-          scrollTitle={headerScrollTitle(route, state.view)}
+          scrollTitle={headerScrollTitle(baseRoute, state.view)}
           onNavigate={navigateTab}
           scroller={scroller}
           logRewardId={state.logReward?.id ?? null}
           dayRewardDismissals={state.dayRewardDismissals}
-          active={!suspended}
+          active={!suspended && !isAddFoodSheetOpen}
         />
-        <div className="scroll-viewport" ref={setScroller} data-page-swipe={swipeEnabled || undefined} {...swipe}>
+        <div
+          className="scroll-viewport"
+          ref={setScroller}
+          data-page-swipe={swipeEnabled || undefined}
+          {...swipe}
+        >
           <StorageBanner />
           <div className="page-motion-clip">
-            <div ref={page} className="page-content">
-              <DeferredScreen>
-                <TabPanel key={state.view} label={route === state.view ? viewLabel(state.view) : headerScrollTitle(route, state.view)} animate={false}>
-                  <PageContent />
-                  <RoutePresentation onPresent={presentRoute} />
-                </TabPanel>
-              </DeferredScreen>
+            <div ref={stageRef} className="mike-pager-stage">
+              <div ref={page} className="page-content mike-pager-current">
+                <DeferredScreen>
+                  <TabPanel key={state.view} label={baseRoute === state.view ? viewLabel(state.view) : headerScrollTitle(baseRoute, state.view)} animate={false}>
+                    <MobileBaseContent />
+                    <RoutePresentation onPresent={presentRoute} />
+                  </TabPanel>
+                </DeferredScreen>
+              </div>
+              {peekView && peekDir ? (
+                <div
+                  className="mike-pager-neighbor"
+                  data-side={peekDir === "next" ? "right" : "left"}
+                  aria-hidden="true"
+                >
+                  <DeferredScreen>
+                    <div className="tab-panel" data-enter={false}>
+                      <PrimaryTabView view={peekView} />
+                    </div>
+                  </DeferredScreen>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
       </div>
       <footer className="phone-bottom">
-        {/* Allocated route footer: a real flex child before the dock. The
-            single Add / Save changes control is portalled here by the ordinary
-            portion editor. It carries the same safe-area padding as the dock
-            and it clears together with the dock while a keyboard is up. */}
-        {route === "portion" ? (
+        {/* Allocated route footer for editing an existing diary entry. */}
+        {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
         ) : null}
         <BottomActionLayer />
-        {removalInFooter && route === "diary" ? <Toast /> : null}
-        <BottomNav onNavigate={navigateTab} onSearch={openDockSearch} />
+        {removalInFooter && baseRoute === "diary" && !isAddFoodSheetOpen ? <Toast /> : null}
+        <div ref={dockWrapRef} className="mike-dock-spring-wrap">
+          <BottomNav onNavigate={navigateTab} onSearch={openDockSearch} />
+        </div>
       </footer>
+      <AddFoodSheet
+        open={isAddFoodSheetOpen}
+        onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
+      />
     </div>
     </RouteFooterContext.Provider>
   );
@@ -764,7 +922,53 @@ function viewLabel(view: View): string {
   }
 }
 
-/** Routes the visible page: overlays first, then tab views. */
+/** Primary tab renderer reused both for the active view and live finger-swipe neighbor peek. */
+function PrimaryTabView({ view }: { view: View }) {
+  switch (view) {
+    case "nutrients":
+      return <NutrientsScreen />;
+    case "recommendations":
+      return <RecommendationsScreen />;
+    case "preferences":
+      return <PreferencesScreen />;
+    default:
+      return <DiaryScreen />;
+  }
+}
+
+/** Underlying phone content beneath the full-screen AddFoodSheet modal. */
+function MobileBaseContent() {
+  const { state } = useAppState();
+  if (state.portion && state.portion.entryId) return <PortionScreen />;
+  switch (state.view) {
+    case "nutrients":
+      return <NutrientsScreen />;
+    case "recommendations":
+      return <RecommendationsScreen />;
+    case "preferences":
+      return <PreferencesScreen />;
+    case "education":
+      return <EducationScreen />;
+    case "account":
+      return <AccountScreen />;
+    case "signin":
+      return <SigninScreen initialMode={state.signinMode} />;
+    case "rhythm":
+      return <RhythmScreen />;
+    case "reminders":
+      return <RemindersScreen />;
+    case "dailyPlan":
+      return <DailyPlanScreen />;
+    case "mealIdea":
+      return <MealIdeaScreen />;
+    case "timing":
+      return <TimingEducationScreen />;
+    default:
+      return <DiaryScreen />;
+  }
+}
+
+/** Routes the visible page on desktop: overlays first, then tab views. */
 function PageContent() {
   const { state } = useAppState();
   if (state.search.open) return <SearchScreen />;

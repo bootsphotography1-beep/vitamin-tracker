@@ -1,0 +1,243 @@
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent } from "react";
+import { FieldIcon } from "./ui/FieldIcon";
+import { useReducedMotion } from "./motion/useReducedMotion";
+
+export interface SwipeableFoodRowProps {
+  entryId: string;
+  entryName: string;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDelete: () => void;
+  tabHidden?: boolean;
+  children: ReactNode;
+}
+
+const REVEAL_WIDTH = 88;
+const OPEN_THRESHOLD = 44;
+const FULL_DELETE_RATIO = 0.56;
+const LOCK_SLOP = 8;
+
+/**
+ * iOS-style swipe-left-to-delete wrapper for logged Diary food rows.
+ *
+ * Gesture arbitration:
+ *   - Dragging LEFT on a food row claims the gesture (stopPropagation) so the
+ *     horizontal tab pager never moves at the same time.
+ *   - Dragging RIGHT while closed does NOT claim the gesture, letting rightward
+ *     tab swipes bubble cleanly to the tab pager.
+ *   - Releasing past 44 px snaps open with spring overshoot to reveal Delete;
+ *     full swipe past 56% width (or fast left flick) removes immediately with
+ *     the app's Undo toast.
+ */
+export function SwipeableFoodRow({
+  entryId,
+  entryName,
+  isOpen,
+  onOpenChange,
+  onDelete,
+  tabHidden,
+  children,
+}: SwipeableFoodRowProps) {
+  const reduced = useReducedMotion();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const fgRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [settling, setSettling] = useState(false);
+  const [commitReady, setCommitReady] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  const gesture = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    startOffset: number;
+    currentX: number;
+    lastX: number;
+    lastTime: number;
+    vx: number;
+    locked: "none" | "horizontal" | "vertical";
+  } | null>(null);
+  const suppressClickUntil = useRef(0);
+  const commitReadyRef = useRef(false);
+
+  // Sync visual transform whenever `isOpen` changes externally (e.g., another row opens)
+  useEffect(() => {
+    if (dragging || removing) return;
+    const fg = fgRef.current;
+    if (!fg) return;
+    setSettling(true);
+    fg.style.transform = `translate3d(${isOpen ? -REVEAL_WIDTH : 0}px, 0, 0)`;
+    const timer = window.setTimeout(() => setSettling(false), 300);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, dragging, removing]);
+
+  const triggerRemove = () => {
+    if (removing) return;
+    setRemoving(true);
+    setDragging(false);
+    setCommitReady(false);
+    commitReadyRef.current = false;
+    onOpenChange(false);
+    if (reduced) {
+      onDelete();
+      return;
+    }
+    window.setTimeout(() => {
+      onDelete();
+    }, 200);
+  };
+
+  const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (removing || event.touches.length !== 1 || document.documentElement.hasAttribute("data-mike-voice-over")) return;
+    const touch = event.touches[0];
+    setSettling(false);
+    gesture.current = {
+      id: touch.identifier,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startOffset: isOpen ? -REVEAL_WIDTH : 0,
+      currentX: isOpen ? -REVEAL_WIDTH : 0,
+      lastX: touch.clientX,
+      lastTime: performance.now(),
+      vx: 0,
+      locked: "none",
+    };
+  };
+
+  const onTouchMove = (event: TouchEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    if (!g || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    if (touch.identifier !== g.id) return;
+
+    const dx = touch.clientX - g.startX;
+    const dy = touch.clientY - g.startY;
+
+    if (g.locked === "none") {
+      if (Math.abs(dy) > LOCK_SLOP && Math.abs(dy) >= Math.abs(dx)) {
+        g.locked = "vertical";
+        return;
+      }
+      if (Math.abs(dx) > LOCK_SLOP && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        // Only hijack left-drags (or right-drags while already open to close).
+        if (dx < 0 || isOpen) {
+          g.locked = "horizontal";
+          setDragging(true);
+        } else {
+          g.locked = "vertical"; // Let rightward swipe bubble up to the tab pager
+          return;
+        }
+      } else {
+        return;
+      }
+    }
+
+    if (g.locked !== "horizontal") return;
+
+    event.stopPropagation();
+    const now = performance.now();
+    const dt = Math.max(1, now - g.lastTime);
+    g.vx = (touch.clientX - g.lastX) / dt;
+    g.lastX = touch.clientX;
+    g.lastTime = now;
+
+    const rowWidth = wrapRef.current?.getBoundingClientRect().width || 340;
+    const raw = g.startOffset + dx;
+    let clamped = Math.min(0, raw);
+    const softMax = -rowWidth * 0.72;
+    if (clamped < softMax) {
+      clamped = softMax + (clamped - softMax) * 0.35;
+    }
+    g.currentX = clamped;
+
+    if (fgRef.current) {
+      fgRef.current.style.transform = `translate3d(${clamped.toFixed(1)}px, 0, 0)`;
+    }
+
+    const ready = Math.abs(clamped) >= rowWidth * FULL_DELETE_RATIO;
+    if (ready !== commitReadyRef.current) {
+      commitReadyRef.current = ready;
+      setCommitReady(ready);
+    }
+  };
+
+  const finishGesture = (event: TouchEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    gesture.current = null;
+    if (!g || g.locked !== "horizontal") return;
+
+    event.stopPropagation();
+    suppressClickUntil.current = Date.now() + 380;
+    setDragging(false);
+
+    const rowWidth = wrapRef.current?.getBoundingClientRect().width || 340;
+    const absX = Math.abs(g.currentX);
+    const shouldFullDelete = absX >= Math.max(168, rowWidth * FULL_DELETE_RATIO);
+
+    if (shouldFullDelete) {
+      triggerRemove();
+      return;
+    }
+
+    const shouldOpen = absX >= OPEN_THRESHOLD && (g.vx < 0.45 || absX >= REVEAL_WIDTH);
+    commitReadyRef.current = false;
+    setCommitReady(false);
+    setSettling(true);
+    if (fgRef.current) {
+      fgRef.current.style.transform = `translate3d(${shouldOpen ? -REVEAL_WIDTH : 0}px, 0, 0)`;
+    }
+    onOpenChange(shouldOpen);
+    window.setTimeout(() => setSettling(false), 300);
+  };
+
+  const onForegroundClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    if (suppressClickUntil.current > Date.now()) {
+      suppressClickUntil.current = 0;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (isOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      onOpenChange(false);
+    }
+  };
+
+  return (
+    <div
+      ref={wrapRef}
+      className={`mike-food-swipe${dragging ? " is-dragging" : ""}${settling ? " is-settling" : ""}${isOpen ? " is-open" : ""}${commitReady ? " is-commit" : ""}${removing ? " is-removing" : ""}`}
+      data-testid={`diary-swipe-row-${entryId}`}
+      data-swipe-open={isOpen ? "true" : undefined}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={finishGesture}
+      onTouchCancel={finishGesture}
+    >
+      <div className="mike-food-swipe-tray" aria-hidden={!isOpen}>
+        <button
+          type="button"
+          className="mike-food-swipe-delete"
+          data-testid={`diary-delete-${entryId}`}
+          aria-label={`Delete ${entryName}`}
+          tabIndex={tabHidden || !isOpen ? -1 : 0}
+          onClick={(event) => {
+            event.stopPropagation();
+            triggerRemove();
+          }}
+        >
+          <FieldIcon name="trash" size={18} />
+          <span>Delete</span>
+        </button>
+      </div>
+      <div
+        ref={fgRef}
+        className="mike-food-swipe-fg"
+        onClickCapture={onForegroundClickCapture}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
