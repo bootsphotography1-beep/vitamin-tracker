@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
@@ -178,7 +178,7 @@ function SettingsRow({ id, title, detail, icon, actionLabel, testId, onClick }: 
   testId?: string;
   onClick: () => void;
 }) {
-  const detailId = `setting-${icon}`;
+  const detailId = useId();
   return (
     <button id={id} type="button" className="settings-row" data-testid={testId} aria-label={`${title}, ${actionLabel}`} aria-describedby={detailId} onClick={onClick}>
       {icon === "sunrise" ? (

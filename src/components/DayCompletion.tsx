@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useContext, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { MEALS, type NutrientTotal } from "../lib/nutrition";
 import { formatNumber } from "../lib/format";
@@ -6,10 +6,14 @@ import type { DiaryEntry } from "../lib/storage";
 import { getTrackingStreaks } from "../lib/trackingStreaks";
 import { formatShort } from "../lib/dates";
 import { useAppState, useDayCompletion } from "../state/AppStateContext";
+import { MikeElectricAura } from "./motion/MikeElectricAura";
+import { MikeGemsBurst } from "./motion/MikeGemsBurst";
+import { RoutePreviewContext } from "./motion/RouteBlend";
 import { MikeStage } from "./motion/MikeStage";
 import "./day-completion.css";
 
 export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; energy: NutrientTotal }) {
+  const preview = useContext(RoutePreviewContext);
   const { state, dispatch } = useAppState();
   const setDayComplete = useDayCompletion();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -36,13 +40,14 @@ export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; ener
       <button
         ref={trigger}
         type="button"
-        className={completed ? "mike-button mike-button-quiet" : "mike-button"}
+        className={completed ? "mike-button mike-button-quiet" : "mike-button mike-aura-host"}
         onClick={() => setDayComplete(date, !completed)}
       >
         {completed ? "Reopen day" : "Mark day complete"}
+        {completed ? null : <MikeElectricAura variant="button" />}
       </button>
       {error ? <p className="day-completion-error" role="alert">{error}</p> : null}
-      {completed && state.dayRewardDate === date ? (
+      {!preview && completed && state.dayRewardDate === date ? (
         <DayReward
           date={date}
           meals={slots.map(({ label }) => label)}
@@ -64,6 +69,8 @@ function DayReward({ date, meals, energy, streak, onDismiss }: { date: string; m
   const done = useRef<HTMLButtonElement>(null);
   const title = useId();
   const energyLabel = energy.sum == null ? "—" : `${formatNumber(energy.sum, "kcal")} kcal`;
+  const loggedMeals = meals.length;
+  const mealProgress = loggedMeals / MEALS.length;
 
   useLayoutEffect(() => {
     const node = dialog.current;
@@ -95,10 +102,21 @@ function DayReward({ date, meals, energy, streak, onDismiss }: { date: string; m
             <h2 id={title} ref={heading} tabIndex={-1}>Day complete!</h2>
             <p className="day-reward-date">{formatShort(date)}</p>
           </header>
+          <div className="day-reward-gems">
+            <MikeGemsBurst
+              variant="regular"
+              progress={mealProgress}
+              milestones={3}
+              count={loggedMeals}
+              countLabel={loggedMeals === 1 ? "meal logged" : "meals logged"}
+              progressLabel="Meal slots logged"
+              progressText={`${loggedMeals} of ${MEALS.length} meal slots`}
+            />
+          </div>
           <dl className="day-reward-stats">
             <div>
               <dt>Logged meals</dt>
-              <dd>{meals.length}<small>{meals.join(", ")}</small></dd>
+              <dd><small>{meals.join(", ")}</small></dd>
             </div>
             <div>
               <dt>Reported energy</dt>

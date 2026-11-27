@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
 import { computeTotals } from "../lib/nutrition";
@@ -22,6 +22,7 @@ import {
   type NutrientsFamiliarity,
 } from "./EssentialNutrientsTutorial";
 import { SlideStackView } from "./motion/SlideStackView";
+import { RoutePreviewContext } from "./motion/RouteBlend";
 
 /** Daily nutrients (design: Daily nutrients / Daily nutrients · pie,
  *  Daily nutrients · bars, Micronutrient progress).
@@ -38,6 +39,7 @@ import { SlideStackView } from "./motion/SlideStackView";
  *  dash, a reference the active table does not publish says so, and the
  *  macro share is computed from the reported grams only. */
 export function NutrientsScreen() {
+  const preview = useContext(RoutePreviewContext);
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const { profile, targets, update } = useNutritionProfile();
@@ -54,9 +56,9 @@ export function NutrientsScreen() {
   // First visit to this tab opens the guide once. Closing it (Skip, Escape,
   // Explore my nutrients) is what marks it seen, so it can always be replayed.
   useEffect(() => {
-    if (hasSeenNutrientsTutorial()) return;
+    if (preview || hasSeenNutrientsTutorial()) return;
     setTutorialOpen(true);
-  }, []);
+  }, [preview]);
 
   /** The share of macro calories each macro carries, or null when the day
    *  does not report a complete split. */
@@ -83,6 +85,7 @@ export function NutrientsScreen() {
   };
 
   useLayoutEffect(() => {
+    if (preview) return;
     const scroller = document.querySelector(".scroll-viewport, .desktop-main-inner");
     if (!scroller) return;
     if (state.nutrientDetail) {
@@ -93,7 +96,7 @@ export function NutrientsScreen() {
       lastListScroll.current = null;
       lastRow.current = null;
     }
-  }, [state.nutrientDetail]);
+  }, [preview, state.nutrientDetail]);
 
   if (state.nutrientDetail) {
     return <NutrientDetail

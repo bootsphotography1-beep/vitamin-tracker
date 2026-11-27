@@ -34,6 +34,7 @@ test("Dinner completion has real stats, traps focus, and persists without replay
   await expect(prompt).toBeVisible();
   const complete = prompt.getByRole("button", { name: "Mark day complete" });
   expect((await complete.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await expect(complete.locator(".mike-aura--button")).toHaveCount(1);
   await complete.click();
 
   const reward = page.getByRole("dialog", { name: "Day complete!" });
@@ -45,6 +46,10 @@ test("Dinner completion has real stats, traps focus, and persists without replay
   await expect(reward.getByText("Days in a row")).toBeVisible();
   await expect(reward.locator(".day-reward-date")).toBeVisible();
   await expect(reward.locator(".day-reward-badge")).toHaveCount(0);
+  await expect(reward.locator(".mike-gem-art")).toHaveCount(9);
+  await expect(reward.locator(".mike-gems-node")).toHaveCount(3);
+  await expect(reward.getByRole("progressbar", { name: "Meal slots logged" })).toHaveAttribute("aria-valuetext", "1 of 4 meal slots");
+  await expect(reward.locator(".mike-gems-count-value")).toHaveText("1");
 
   const done = reward.getByRole("button", { name: "Back to Diary" });
   await page.keyboard.press("Tab");
@@ -75,6 +80,9 @@ for (const [energy, expected] of [[null, "—"], [0, "0 kcal"]] as const) {
     await expect(reward.getByText(expected, { exact: true })).toBeVisible();
     await expect(reward.locator(".mike-fleck").first()).toHaveCSS("opacity", "0");
     await expect(reward.locator(".mike-stage-pose")).toHaveCSS("animation-name", "none");
+    await expect(reward.locator(".mike-gem").first()).toHaveCSS("animation-name", "none");
+    await expect(reward.locator(".mike-gems-track-fill")).toHaveCSS("animation-name", "none");
+    await expect(reward.locator(".mike-gems-count-value")).toHaveText("1");
     const done = reward.getByRole("button", { name: "Back to Diary" });
     expect((await done.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await done.click();

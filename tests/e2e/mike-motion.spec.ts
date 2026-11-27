@@ -61,7 +61,7 @@ async function settle(page: Page) {
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(
-    () => document.getAnimations().every((a) => a.playState === "finished" || a.playState === "idle"),
+    () => document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity || a.playState === "finished" || a.playState === "idle"),
     undefined,
     { timeout: 5000 },
   );

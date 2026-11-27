@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
 import { useAuth } from "./state/AuthContext";
@@ -9,16 +10,17 @@ import {
   RouteFooterContext,
   TabPanel,
   rememberTabScroll,
+  savedTabScroll,
   restoreTabScroll,
 } from "./components/AppShell";
 import {
   playDockSpringRebound,
-  playDockTapSpring,
   useInteractiveTabSwipe,
   type SwipeDirection,
 } from "./components/motion/useInteractiveTabSwipe";
 import { useReducedMotion } from "./components/motion/useReducedMotion";
 import { DiaryScreen } from "./components/DiaryScreen";
+import { cloneForMotion, RouteBlend, RoutePreviewContext, type SwipeRelease } from "./components/motion/RouteBlend";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
 import { AddFoodSheet } from "./components/AddFoodSheet";
@@ -251,31 +253,44 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
 
   const page = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const neighborRef = useRef<HTMLDivElement | null>(null);
+  const blend = useRef<RouteBlend>(null);
   const dockWrapRef = useRef<HTMLDivElement>(null);
   const previous = useRef({ route: baseRoute, tabIndex, view: state.view, isPushed: isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0 });
   const dockScrubTarget = useRef<View | null>(null);
-  const swipeCommitOffset = useRef<number | null>(null);
+  const swipeRelease = useRef<SwipeRelease>();
 
   const navigateTab = useCallback((view: View, animate = true) => {
-    const isSameTab = view === state.view && !state.nutrientDetail && !isEditingPortion;
     dockScrubTarget.current = animate ? null : view;
-    swipeCommitOffset.current = null;
-    if (animate && !isSameTab) {
-      playDockTapSpring(dockWrapRef.current, reduced);
-    }
+    swipeRelease.current = undefined;
     dispatch({ type: "navigate", view });
-  }, [dispatch, state.view, state.nutrientDetail, isEditingPortion, reduced]);
+  }, [dispatch]);
 
   const openDockSearch = () => dispatch({ type: "openSearch" });
 
   useEffect(() => {
     if (suspended) return;
-    const timer = window.setTimeout(() => {
+    // Diary is already loaded with the shell. Warm the other destinations
+    // after paint without pausing the first interaction.
+    const preload = () => {
       NutrientsScreen.preload();
       RecommendationsScreen.preload();
       PreferencesScreen.preload();
-    }, 1200);
-    return () => window.clearTimeout(timer);
+    };
+    let idle: number | undefined;
+    let timer: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      if (typeof window.requestIdleCallback === "function") {
+        idle = window.requestIdleCallback(preload, { timeout: 200 });
+      } else {
+        timer = window.setTimeout(preload, 0);
+      }
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (idle != null) window.cancelIdleCallback(idle);
+      if (timer != null) window.clearTimeout(timer);
+    };
   }, [suspended]);
 
   const isPushedSubpage = !isAddFoodSheetOpen && (isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0);
@@ -318,9 +333,12 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     canGoNext: tabIndex >= 0 && tabIndex < PRIMARY_TABS.length - 1,
     reduced,
     stageRef,
+    currentRef: page,
+    neighborRef,
     dockWrapRef,
+    onDragStart: () => blend.current?.interrupt(),
     onNeighborPeek: setPeekDir,
-    onCommitSwipe: (direction, releasedOffsetPx) => {
+    onCommitSwipe: (direction, release) => {
       const target = PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
       if (!target) return;
       if (showSwipeHint) {
@@ -333,10 +351,13 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       }
       rememberTabScroll(state.view);
       dockScrubTarget.current = null;
-      swipeCommitOffset.current = releasedOffsetPx;
+      swipeRelease.current = release;
       dispatch({ type: "navigate", view: target });
     },
-    onCommitEdgeBack: popSubpage,
+    onCommitEdgeBack: (release) => {
+      swipeRelease.current = release;
+      popSubpage();
+    },
   });
 
   // Clear any peeking neighbor when the active view changes
@@ -369,92 +390,26 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     };
   }, [scroller, headerEl, baseRoute, state.view]);
 
-  useLayoutEffect(() => {
-    window.scrollTo(0, 0);
-    if (scroller && (isEditingPortion || state.nutrientDetail)) {
-      scroller.scrollTop = 0;
-    }
-  }, [scroller, isEditingPortion, state.nutrientDetail]);
-
   const presentRoute = useCallback(() => {
     const from = previous.current;
     const nowPushed = isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0;
     previous.current = { route: baseRoute, tabIndex, view: state.view, isPushed: nowPushed };
     if (from.view !== state.view) restoreTabScroll(state.view);
-    if (dockScrubTarget.current === state.view) {
-      dockScrubTarget.current = null;
-      swipeCommitOffset.current = null;
-      return;
-    }
-    if (suspended || reduced || from.route === baseRoute) {
-      swipeCommitOffset.current = null;
-      return;
-    }
+    if (from.route === baseRoute) return;
+    window.scrollTo(0, 0);
+    if (scroller && (isEditingPortion || state.nutrientDetail)) scroller.scrollTop = 0;
 
-    const width = window.innerWidth || 390;
-    const isTabSwitch =
-      !from.isPushed && !nowPushed && from.tabIndex !== tabIndex && from.tabIndex >= 0 && tabIndex >= 0;
-    const releasedOffset = swipeCommitOffset.current;
-    swipeCommitOffset.current = null;
+    const release = swipeRelease.current;
+    swipeRelease.current = undefined;
+    const scrubbed = dockScrubTarget.current === state.view;
+    dockScrubTarget.current = null;
+    if (scrubbed || reduced) return;
 
-    let keyframes: Keyframe[];
-    let duration = 330;
-
-    if (isTabSwitch) {
-      const goingRight = tabIndex > from.tabIndex; // Diary -> Nutrients slides right-to-left
-      const startX =
-        releasedOffset != null && Math.abs(releasedOffset) > 1
-          ? (goingRight ? width + releasedOffset : -width + releasedOffset)
-          : goingRight
-            ? width * 0.28
-            : -width * 0.28;
-      const clampedStart = goingRight ? Math.max(24, startX) : Math.min(-24, startX);
-      keyframes = [
-        { opacity: 0.92, transform: `translate3d(${Math.round(clampedStart)}px, 0, 0)` },
-        { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.76 },
-        { opacity: 1, transform: "translate3d(0, 0, 0)" },
-      ];
-      duration = 440;
-    } else if (nowPushed && !from.isPushed) {
-      // Push forward (e.g. Nutrients -> Vitamin D, Diary -> Edit entry, You -> Meal rhythm): right-to-left
-      keyframes = [
-        { opacity: 0.9, transform: "translate3d(96%, 0, 0)" },
-        { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.76 },
-        { opacity: 1, transform: "translate3d(0, 0, 0)" },
-      ];
-      duration = 440;
-    } else if (!nowPushed && from.isPushed) {
-      // Pop back (e.g. Vitamin D -> Nutrients, Edit entry -> Diary, Meal rhythm -> You): left-to-right
-      keyframes = [
-        { opacity: 0.88, transform: "translate3d(-44%, 0, 0)" },
-        { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.78 },
-        { opacity: 1, transform: "translate3d(0, 0, 0)" },
-      ];
-      duration = 440;
-      playDockSpringRebound(dockWrapRef.current, 12, reduced);
-    } else {
-      // Sub-page to sub-page push/pop (e.g. DailyPlan <-> MealIdea, Rhythm <-> Reminders)
-      const pop = baseRoute === "dailyPlan" || baseRoute === "rhythm";
-      keyframes = pop
-        ? [
-            { opacity: 0.88, transform: "translate3d(-44%, 0, 0)" },
-            { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.78 },
-            { opacity: 1, transform: "translate3d(0, 0, 0)" },
-          ]
-        : [
-            { opacity: 0.9, transform: "translate3d(96%, 0, 0)" },
-            { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.76 },
-            { opacity: 1, transform: "translate3d(0, 0, 0)" },
-          ];
-      duration = 440;
-    }
-
-    const animation = page.current?.animate?.(keyframes, {
-      duration,
-      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-    });
-    return () => animation?.cancel();
-  }, [reduced, baseRoute, state.view, state.nutrientDetail, isEditingPortion, suspended, tabIndex]);
+    const tabSwitch = !from.isPushed && !nowPushed && from.tabIndex >= 0 && tabIndex >= 0;
+    const pop = from.isPushed && (!nowPushed || baseRoute === "dailyPlan" || baseRoute === "rhythm");
+    const direction = tabSwitch ? (tabIndex > from.tabIndex ? 1 : -1) : (pop ? -1 : 1);
+    blend.current?.play(direction, release);
+  }, [baseRoute, isEditingPortion, reduced, scroller, state.nutrientDetail, state.view, tabIndex]);
 
   // P1: the on-screen keyboard must never translate the root or hide the
   // in-app top. The shell is position:fixed, so the document itself cannot
@@ -816,31 +771,33 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           {...swipe}
         >
           <StorageBanner />
-          <div className="page-motion-clip">
+          <RouteBlend
+            ref={blend}
+            className="page-motion-clip"
+            routeKey={`${state.view}/${baseRoute}`}
+            enabled={!reduced && dockScrubTarget.current !== state.view}
+            paneRef={page}
+          >
             <div ref={stageRef} className="mike-pager-stage">
               <div ref={page} className="page-content mike-pager-current">
-                <DeferredScreen>
+                <DeferredScreen onError={presentRoute}>
                   <TabPanel key={state.view} label={baseRoute === state.view ? viewLabel(state.view) : headerScrollTitle(baseRoute, state.view)} animate={false}>
                     <MobileBaseContent />
                     <RoutePresentation onPresent={presentRoute} />
                   </TabPanel>
                 </DeferredScreen>
               </div>
-              {peekView && peekDir ? (
-                <div
-                  className="mike-pager-neighbor"
-                  data-side={peekDir === "next" ? "right" : "left"}
-                  aria-hidden="true"
-                >
-                  <DeferredScreen>
-                    <div className="tab-panel" data-enter={false}>
-                      <PrimaryTabView view={peekView} />
-                    </div>
-                  </DeferredScreen>
-                </div>
+              {peekView && peekDir && !reduced ? (
+                <TabPeek
+                  key={peekView}
+                  view={peekView}
+                  direction={peekDir}
+                  neighborRef={neighborRef}
+                  scroller={scroller}
+                />
               ) : null}
             </div>
-          </div>
+          </RouteBlend>
         </div>
       </div>
       <footer className="phone-bottom">
@@ -881,6 +838,51 @@ const PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations", "preferen
 function RoutePresentation({ onPresent }: { onPresent: () => void | (() => void) }) {
   useLayoutEffect(onPresent, [onPresent]);
   return null;
+}
+
+/** Keep the preview free of duplicate IDs, focus targets and test selectors. */
+function TabPeek({ view, direction, neighborRef, scroller }: {
+  view: View;
+  direction: SwipeDirection;
+  neighborRef: React.MutableRefObject<HTMLDivElement | null>;
+  scroller: HTMLElement | null;
+}) {
+  const [detached] = useState(() => document.createElement("div"));
+  const populate = useCallback(() => {
+    const neighbor = neighborRef.current;
+    if (!neighbor || !detached.querySelector(".tab-panel")) return;
+    const contents = cloneForMotion(detached);
+    neighbor.replaceChildren(contents);
+    const availableScroll = Math.max(0, neighbor.scrollHeight - (scroller?.clientHeight ?? 0));
+    contents.style.marginBlockStart = `-${Math.min(savedTabScroll(view), availableScroll)}px`;
+  }, [detached, neighborRef, scroller, view]);
+  const bindNeighbor = useCallback((node: HTMLDivElement | null) => {
+    neighborRef.current = node;
+    if (node) node.setAttribute("inert", "");
+    populate();
+  }, [neighborRef, populate]);
+
+  return (
+    <div
+      ref={bindNeighbor}
+      className="mike-pager-neighbor"
+      data-side={direction === "next" ? "right" : "left"}
+      aria-hidden="true"
+      style={{ top: scroller?.scrollTop ?? 0, height: scroller?.clientHeight }}
+    >
+      {createPortal(
+        <RoutePreviewContext.Provider value={true}>
+          <DeferredScreen>
+            <div className="tab-panel" data-enter={false}>
+              <PrimaryTabView view={view} />
+              <RoutePresentation onPresent={populate} />
+            </div>
+          </DeferredScreen>
+        </RoutePreviewContext.Provider>,
+        detached,
+      )}
+    </div>
+  );
 }
 
 /** Short section name that fades in next to the dynamic "[M]ike" wordmark on scroll. */

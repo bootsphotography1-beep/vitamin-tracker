@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useReducedMotion } from "./useReducedMotion";
+import { RouteBlend, restingFrame, routeEase, slideFrame } from "./RouteBlend";
 
 export interface SlideStackViewProps {
   /** Stable key identifying the active view (`"root"` for the main tab list,
@@ -12,20 +13,11 @@ export interface SlideStackViewProps {
   children: ReactNode;
 }
 
-/**
- * Directional push/pop spring container for nested sub-pages inside a tab
- * (e.g. You → Nutrition profile / Apple Health / Nutrient references, or
- * Nutrients → Nutrient references).
- *
- *   - Root → Child: slides right-to-left with subtle spring overshoot.
- *   - Child → Root: slides left-to-right with subtle spring settle.
- *   - Left-edge drag on a child view interactively follows the finger right
- *     and pops back cleanly when dragged past 30% width or flicked right.
- */
+/** Blend nested settings and nutrient screens, with edge swipe back. */
 export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStackViewProps) {
   const reduced = useReducedMotion();
   const paneRef = useRef<HTMLDivElement>(null);
-  const prev = useRef({ key: viewKey, isChild });
+  const settle = useRef<Animation>();
 
   const edgeDrag = useRef<{
     id: number;
@@ -38,37 +30,22 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
     active: boolean;
   } | null>(null);
 
-  useLayoutEffect(() => {
-    const from = prev.current;
-    prev.current = { key: viewKey, isChild };
-    const el = paneRef.current;
-    if (!el || reduced || from.key === viewKey) return;
+  useEffect(() => {
+    if (!reduced) return;
+    edgeDrag.current = null;
+    settle.current?.cancel();
+    paneRef.current?.style.removeProperty("transform");
+  }, [reduced]);
 
-    const pushing = isChild && !from.isChild;
-    const keyframes: Keyframe[] = pushing
-      ? [
-          { opacity: 0.9, transform: "translate3d(92%, 0, 0)" },
-          { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.76 },
-          { opacity: 1, transform: "translate3d(0, 0, 0)" },
-        ]
-      : [
-          { opacity: 0.88, transform: "translate3d(-36%, 0, 0)" },
-          { opacity: 1, transform: "translate3d(0, 0, 0)", offset: 0.78 },
-          { opacity: 1, transform: "translate3d(0, 0, 0)" },
-        ];
-
-    const anim = el.animate?.(keyframes, {
-      duration: 440,
-      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-    });
-    return () => anim?.cancel();
-  }, [viewKey, isChild, reduced]);
+  useEffect(() => () => settle.current?.cancel(), []);
 
   const onTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
     if (!isChild || !onBack || reduced || event.touches.length !== 1) return;
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
     const t = event.touches[0];
     if (t.clientX > 32) return;
+    settle.current?.cancel();
+    paneRef.current?.style.removeProperty("transform");
     edgeDrag.current = {
       id: t.identifier,
       startX: t.clientX,
@@ -110,60 +87,41 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
     }
   };
 
-  const onTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
-    const d = edgeDrag.current;
+  const finish = (event: React.TouchEvent<HTMLDivElement>, cancelled = false) => {
+    const drag = edgeDrag.current;
     edgeDrag.current = null;
-    const el = paneRef.current;
-    if (!d || !d.active || !el) return;
+    const pane = paneRef.current;
+    if (!drag?.active || !pane) return;
     event.stopPropagation();
 
-    const width = window.innerWidth || 390;
-    const shouldPop = d.dx >= width * 0.28 || (d.vx > 0.45 && d.dx >= 36);
-    if (shouldPop && onBack) {
-      const anim = el.animate?.(
-        [
-          { transform: `translate3d(${d.dx}px, 0, 0)`, opacity: 1 },
-          { transform: `translate3d(${width}px, 0, 0)`, opacity: 0.85 },
-        ],
-        { duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    const width = pane.clientWidth || window.innerWidth || 390;
+    if (!cancelled && onBack && (drag.dx >= width * 0.28 || (drag.vx > 0.45 && drag.dx >= 36))) {
+      if (!pane.animate) pane.style.removeProperty("transform");
+      onBack();
+      return;
+    }
+
+    pane.style.removeProperty("transform");
+    if (!reduced) {
+      settle.current = pane.animate?.(
+        [slideFrame(`${drag.dx}px`, 1, 1), restingFrame],
+        { duration: 260, easing: routeEase },
       );
-      if (anim) {
-        anim.onfinish = () => {
-          el.style.removeProperty("transform");
-          onBack();
-        };
-      } else {
-        el.style.removeProperty("transform");
-        onBack();
-      }
-    } else {
-      const anim = el.animate?.(
-        [
-          { transform: `translate3d(${d.dx}px, 0, 0)` },
-          { transform: "translate3d(-3px, 0, 0)", offset: 0.78 },
-          { transform: "translate3d(0, 0, 0)" },
-        ],
-        { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-      );
-      if (anim) {
-        anim.onfinish = () => el.style.removeProperty("transform");
-      } else {
-        el.style.removeProperty("transform");
-      }
     }
   };
 
   return (
     <div
-      className="mike-slide-stack"
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
-      onTouchCancel={onTouchEnd}
+      onTouchEnd={(event) => finish(event)}
+      onTouchCancel={(event) => finish(event, true)}
     >
-      <div ref={paneRef} className="mike-slide-pane" data-slide-key={viewKey}>
-        {children}
-      </div>
+      <RouteBlend className="mike-slide-stack" routeKey={viewKey} enabled={!reduced} paneRef={paneRef} direction={isChild ? 1 : -1}>
+        <div ref={paneRef} className="mike-slide-pane" data-slide-key={viewKey}>
+          {children}
+        </div>
+      </RouteBlend>
     </div>
   );
 }

@@ -82,11 +82,9 @@ export function matchesRecipePreferences(
       allTags.add(tag);
     }
   }
-  // Screen the cooking method as thoroughly as the seasonings — online, AI and
-  // cloud recipes already do, so curated recipes must have full parity.
-  const seasoningText = recipe.seasonings.join(" ; ");
-  const stepsText = recipe.steps.join(" ; ");
-  const freeText = `${seasoningText} ; ${stepsText}`;
+  // Screen title, tagline, seasonings, and cooking method — online, AI and
+  // cloud recipes already do, so curated recipes have full parity.
+  const freeText = [recipe.title, recipe.tagline, ...recipe.seasonings, ...recipe.steps].join(" ; ");
   for (const tag of inferTextExclusionTags(freeText)) {
     allTags.add(tag);
   }

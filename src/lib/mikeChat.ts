@@ -46,6 +46,10 @@ const ONLY_THANKS = /^(?:thanks|thank you|thx)(?:[ ,]+mike)?[!. ]*$/i;
 const RECIPE_REQUEST =
   /\brecipes?\b|\b(?:what|something|anything)\s+(?:(?:should|could|can) (?:i|we) )?(?:to )?(?:eat|cook|make|with)\b|\b(?:ideas?|suggestions?)\s+(?:for|with)\s+\w|\b(?:breakfast|lunch|dinner|snack|meal|dish|pasta|bowl)\s+(?:ideas?|suggestions?)\b|\b(?:quick|easy|protein|vegan|vegetarian|healthy|simple|light|cozy|warm|cold|min)\b.{0,60}\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b|\b(?:suggest|recommend|give me|plan)\b.{0,40}\b(?:breakfast|lunch|dinner|snacks?|meal|dish)\b/i;
 const REFINE_RECIPE = /^(?:another|what else|something else|make (?:it|that)|how about|instead|quicker|faster|dairy[- ]free|gluten[- ]free|vegan|vegetarian)\b/i;
+/** A meal request that carries its own calorie budget ("500 cal breakfast",
+ *  "breakfast around 600 calories") is still a recipe request. */
+const CALORIE_MEAL_REQUEST =
+  /\b\d{2,4}\s*(?:kcals?|calories|cals?)\b[^.?!]{0,30}\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b|\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b[^.?!]{0,30}\b\d{2,4}\s*(?:kcals?|calories|cals?)\b/i;
 const EDUCATION_REQUEST = /\b(?:what (?:is|does|are)|role|benefits?|good sources?|rich in|foods (?:with|high in)|why (?:do|is)|how does)\b/i;
 const DIARY_REQUEST =
   /\b(?:how (?:am|did) i (?:doing|do)|my (?:diary|progress|log|intake|nutrition|macros)|today'?s (?:diary|progress|log|intake|nutrition|macros)|how much|how many|did i (?:eat|log|have|get)|what (?:have|did) i (?:eat|log|have|get)|what (?:have i|did i) logged?|calories? (?:today|eaten)|progress|logged)\b/i;
@@ -178,22 +182,42 @@ function previousUserTurns(history: readonly AppleIntelligenceHistoryTurn[] = []
   return history.filter((turn) => turn.role === "user").map((turn) => turn.text).reverse();
 }
 
-export function isMikeRecipeRequest(prompt: string, history: readonly AppleIntelligenceHistoryTurn[] = [], lookingFor?: string): boolean {
-  const trimmed = prompt.trim();
+/** A past-tense eating remark ("I had eggs for breakfast") is a diary note,
+ *  not a request for ideas. */
+const PAST_MEAL_REMARK = /\b(?:i|we)\s+(?:had|ate|eaten|cooked|made|logged|skipped|finished)\b/i;
+
+/**
+ * Whether a prompt asks for meal ideas at all.
+ *
+ * A prompt that names a meal, a slot or a goal word is a meal request — the
+ * same rule the "what are you looking for?" selector used to gate, now
+ * applied to every request so a bare "apple snack" still reaches the search.
+ */
+function requestsMealIdeas(trimmed: string): boolean {
   if (RECIPE_REQUEST.test(trimmed)) return true;
-  if (REFINE_RECIPE.test(trimmed) && previousUserTurns(history).some((turn) => RECIPE_REQUEST.test(turn))) return true;
-  if (lookingFor && lookingFor !== "anything") {
-    const isNonRecipe =
-      ONLY_GREETING.test(trimmed) ||
-      ONLY_THANKS.test(trimmed) ||
-      DIARY_REQUEST.test(trimmed) ||
-      GAP_REQUEST.test(trimmed) ||
-      EDUCATION_REQUEST.test(trimmed) ||
-      SWAP_REQUEST.test(trimmed);
-    if (!isNonRecipe && /\b(?:ideas?|suggestions?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything)\b/i.test(trimmed)) {
-      return true;
-    }
-  }
+  // A calorie-budgeted meal request is a recipe request too — unless the
+  // person is actually talking about their diary.
+  if (CALORIE_MEAL_REQUEST.test(trimmed) && !DIARY_REQUEST.test(trimmed)) return true;
+  const isNonRecipe =
+    ONLY_GREETING.test(trimmed) ||
+    ONLY_THANKS.test(trimmed) ||
+    DIARY_REQUEST.test(trimmed) ||
+    GAP_REQUEST.test(trimmed) ||
+    EDUCATION_REQUEST.test(trimmed) ||
+    SWAP_REQUEST.test(trimmed) ||
+    PAST_MEAL_REMARK.test(trimmed);
+  if (isNonRecipe) return false;
+  return /\b(?:ideas?|suggestions?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything)\b/i.test(trimmed);
+}
+
+export function isMikeRecipeRequest(
+  prompt: string,
+  history: readonly AppleIntelligenceHistoryTurn[] = [],
+  _lookingFor?: string,
+): boolean {
+  const trimmed = prompt.trim();
+  if (requestsMealIdeas(trimmed)) return true;
+  if (REFINE_RECIPE.test(trimmed) && previousUserTurns(history).some(requestsMealIdeas)) return true;
   return false;
 }
 
@@ -245,13 +269,12 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
     return textReply(education(id, diet, exclusions, includeRole));
   }
 
-  const recipeFollowUp = REFINE_RECIPE.test(prompt) &&
-    (RECIPE_REQUEST.test(lastPrompt) || (REFINE_RECIPE.test(lastPrompt) && previous.some((turn) => RECIPE_REQUEST.test(turn))));
+  const recipeFollowUp = requestsMealIdeas(lastPrompt) || (REFINE_RECIPE.test(lastPrompt) && previous.some(requestsMealIdeas));
   if (isMikeRecipeRequest(prompt, history, params.lookingFor)) {
-    const original = recipeFollowUp ? previous.find((turn) => RECIPE_REQUEST.test(turn)) : undefined;
+    const original = recipeFollowUp && REFINE_RECIPE.test(prompt) ? previous.find(requestsMealIdeas) : undefined;
     const refinements = original ? previous.slice(0, previous.indexOf(original)).filter((turn) => REFINE_RECIPE.test(turn)).reverse() : [];
     const recipePrompt = original ? [original, ...refinements, prompt].join(". ")
-      : RECIPE_REQUEST.test(prompt) ? prompt : "Meal ideas";
+      : requestsMealIdeas(prompt) ? prompt : "Meal ideas";
     const wantsFresh = /^(?:what else|another|something else|make (?:it|that) (?:faster|quicker)|faster|quicker)\b/i.test(prompt);
     const excludeRecipeIds = wantsFresh ? params.previousRecipeIds : undefined;
     const displayPrompt = original ?? prompt;
@@ -266,7 +289,7 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   }
   if (SWAP_REQUEST.test(prompt)) return textReply(swapIdea(prompt, diet, exclusions));
 
-  if (/^why\b/i.test(prompt) && (RECIPE_REQUEST.test(lastPrompt) || (REFINE_RECIPE.test(lastPrompt) && previous.some((turn) => RECIPE_REQUEST.test(turn))))) {
+  if (/^why\b/i.test(prompt) && recipeFollowUp) {
     return textReply("I looked for meals that matched your request and food preferences. Open a suggestion to see its ingredients and steps.");
   }
   if (/\b(?:how (?:do|can|should|to)|tips?|meal prep|faster|quicker|make it)\b/i.test(prompt)) {

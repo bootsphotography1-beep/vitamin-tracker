@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { rewardMatches, useAppState, type LogReward } from "../state/AppStateContext";
 import { todayKey } from "../lib/dates";
 import { changedCounters, getTrackingStreaks, nextStreakBoundary } from "../lib/trackingStreaks";
+import { MikeElectricAura } from "./motion/MikeElectricAura";
+import { RoutePreviewContext } from "./motion/RouteBlend";
 import "../styles/mike-streaks.css";
 
 const PULSE_MS = 260;
+/** How long the rising reward pill stays on screen. */
+const REWARD_PILL_MS = 1500;
 const seenRewards = new WeakSet<LogReward>();
 
 /** The local zone signature: it changes when the device moves to another
@@ -29,11 +33,13 @@ function zoneSignature(): string {
  *  diary day is being browsed. */
 export function TrackingStreaks() {
   const { state } = useAppState();
+  const preview = useContext(RoutePreviewContext);
   const entries = state.diary;
   const reward = state.logReward;
 
   const [now, setNow] = useState(() => new Date());
   const [pulse, setPulse] = useState<{ id: string; days: boolean; meals: boolean } | null>(null);
+  const [rewardPill, setRewardPill] = useState<{ id: string; days: boolean; meals: boolean } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -117,7 +123,7 @@ export function TrackingStreaks() {
   // reopening the Diary or loading history never pulses a counter, and a
   // counter that did not GROW is never pulsed.
   useEffect(() => {
-    if (!reward || reward === initialReward || reward.kind !== "regular") return;
+    if (preview || !reward || reward === initialReward || reward.kind !== "regular") return;
     if (lastRewardId.current === reward.id || seenRewards.has(reward)) return;
     const ids = reward.entryIds;
     if (!ids.every((id) => entries.some((entry) => entry.id === id))) return;
@@ -126,15 +132,34 @@ export function TrackingStreaks() {
     const current = new Date();
     setNow(current);
     const changed = changedCounters(entries, ids, current);
-    if (changed.days || changed.meals) setPulse({ id: reward.id, ...changed });
-  }, [reward, initialReward, entries]);
+    if (changed.days || changed.meals) {
+      setPulse({ id: reward.id, ...changed });
+      // The rising pill belongs to THIS save only: it is armed in the same
+      // place as the counter pulse, so a reopened diary or an old log can
+      // never raise it.
+      setRewardPill({ id: reward.id, ...changed });
+    }
+  }, [preview, reward, initialReward, entries]);
 
   useEffect(() => {
     if (!pulse) return;
     const timer = window.setTimeout(() => setPulse(null), PULSE_MS);
     return () => window.clearTimeout(timer);
   }, [pulse]);
+
+  useEffect(() => {
+    if (!rewardPill) return;
+    const timer = window.setTimeout(() => setRewardPill(null), REWARD_PILL_MS);
+    return () => window.clearTimeout(timer);
+  }, [rewardPill]);
+
   const activePulse = pulse?.id === reward?.id ? pulse : null;
+  const activeRewardPill = rewardPill?.id === reward?.id ? rewardPill : null;
+  const rewardPillLabel = activeRewardPill
+    ? [activeRewardPill.days ? "+1 day" : null, activeRewardPill.meals ? "+1 meal" : null]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
 
   /* ---- the help sheet ------------------------------------------------ */
   const openHelp = useCallback(() => {
@@ -193,6 +218,7 @@ export function TrackingStreaks() {
       data-testid="tracking-streaks"
     >
       <div className="mike-streaks-hero">
+        {activeRewardPill ? <span key={activeRewardPill.id} className="mike-streaks-card-gloss" aria-hidden="true" /> : null}
         <div className={`mike-streak-flame${activeFlame ? " is-lit" : ""}`} aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
             <path
@@ -209,6 +235,7 @@ export function TrackingStreaks() {
               />
             ) : null}
           </svg>
+          <MikeElectricAura variant="ring" active={activeFlame} />
         </div>
         <dl className="mike-streaks-card">
           <div className="mike-streak">
@@ -234,10 +261,31 @@ export function TrackingStreaks() {
         </dl>
       </div>
 
-      {viewingOtherDay && activeFlame ? (
-        <p className="mike-streaks-caption">Your current streak across all days</p>
-      ) : activeFlame ? (
-        <p className="mike-streaks-caption">Log your next meal to make it {streaks.meals + 1} in a row</p>
+      {activeFlame ? (
+        <div className="mike-streaks-caption-row">
+          <p className={`mike-streaks-caption${activeRewardPill ? " is-covered" : ""}`}>
+            {viewingOtherDay
+              ? "Your current streak across all days"
+              : `Log your next meal to make it ${streaks.meals + 1} in a row`}
+          </p>
+          {activeRewardPill ? (
+            <div
+              className="mike-streak-reward"
+              key={activeRewardPill.id}
+              data-testid="streak-reward-pill"
+              aria-hidden="true"
+            >
+              <svg className="mike-streak-reward-gem" viewBox="0 0 14 18" width="10" height="13" focusable="false">
+                <polygon className="mike-gem-crown" points="7,0.4 13.2,5.2 7,7.6 0.8,5.2" />
+                <polygon className="mike-gem-left" points="0.8,5.2 7,7.6 4.6,17.6" />
+                <polygon className="mike-gem-right" points="13.2,5.2 9.4,17.6 7,7.6" />
+                <polygon className="mike-gem-pavilion" points="4.6,17.6 9.4,17.6 7,7.6" />
+              </svg>
+              <span className="mike-streak-reward-label">{rewardPillLabel}</span>
+              <span className="mike-streak-reward-sheen" />
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       <button

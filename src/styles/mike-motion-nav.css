@@ -14,7 +14,6 @@
   position: relative;
   width: 100%;
   min-height: 100%;
-  will-change: transform;
 }
 
 .mike-pager-current {
@@ -23,12 +22,30 @@
   z-index: 1;
 }
 
+.page-content {
+  contain: layout style;
+}
+
+.mike-blend-outgoing {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  pointer-events: none;
+  overflow: clip;
+}
+
+.mike-blend-outgoing *,
+.mike-pager-neighbor * {
+  animation: none !important;
+  transition: none !important;
+}
+
 .mike-pager-neighbor {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
-  min-height: 100%;
+  overflow: clip;
   z-index: 2;
   background: var(--mike-canvas);
   pointer-events: none;
@@ -39,11 +56,13 @@
 }
 
 .mike-pager-neighbor[data-side="right"] {
-  transform: translate3d(100%, 0, 0);
+  transform: translate3d(100%, 0, 0) scale(0.985);
+  opacity: 0.55;
 }
 
 .mike-pager-neighbor[data-side="left"] {
-  transform: translate3d(-100%, 0, 0);
+  transform: translate3d(-100%, 0, 0) scale(0.985);
+  opacity: 0.55;
 }
 
 /* =========================================================================
@@ -207,49 +226,6 @@ html.kb-open .mike-add-sheet-footer {
   overflow-x: clip;
 }
 
-.mike-slide-pane {
-  width: 100%;
-  will-change: transform;
-}
-
-.mike-slide-pane.is-push-enter {
-  animation: mike-push-in-spring 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.mike-slide-pane.is-pop-enter {
-  animation: mike-pop-in-spring 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes mike-push-in-spring {
-  0% {
-    opacity: 0.88;
-    transform: translate3d(96%, 0, 0);
-  }
-  74% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mike-pop-in-spring {
-  0% {
-    opacity: 0.86;
-    transform: translate3d(-44%, 0, 0);
-  }
-  76% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
 /* =========================================================================
    5. Diary iOS Swipe-Left to Delete Logged Food Row
    ========================================================================= */
@@ -394,10 +370,12 @@ html.kb-open .mike-add-sheet-footer {
 @media (prefers-reduced-motion: reduce) {
   .mike-add-sheet.is-entering,
   .mike-add-sheet.is-exiting,
-  .mike-slide-pane.is-push-enter,
-  .mike-slide-pane.is-pop-enter,
   .toast.toast-removal {
     animation: none !important;
+  }
+
+  .mike-blend-outgoing, .mike-pager-neighbor {
+    display: none;
   }
 
   .phone-shell > .mike-refresh-surface,

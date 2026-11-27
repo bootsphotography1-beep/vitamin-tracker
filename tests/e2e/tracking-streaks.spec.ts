@@ -77,7 +77,7 @@ async function counters(page: Page): Promise<{ days: string; meals: string }> {
 /** Wait for the entrance animations to finish, so a capture shows the
  *  settled surface and not a half-faded frame. */
 async function settle(page: Page): Promise<void> {
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity || a.playState !== "running"));
   await page.waitForTimeout(60);
 }
 

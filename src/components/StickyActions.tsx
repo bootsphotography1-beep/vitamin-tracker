@@ -6,6 +6,7 @@ import { useMealContext } from "../lib/useMealContext";
 import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
 import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
 import { UndoSavedMeal } from "./UndoSavedMeal";
+import { MikeElectricAura } from "./motion/MikeElectricAura";
 import "../styles/mike-daily-flow.css";
 import {
   CommitGate,
@@ -194,11 +195,12 @@ export function DiaryLogButton() {
   return (
     <button
       type="button"
-      className="sticky-action-main diary-log-inline"
+      className="sticky-action-main diary-log-inline mike-aura-host"
       data-testid="quick-log-open"
       onClick={() => dispatch({ type: "openQuickLog", meal: ctx.meal ?? undefined })}
     >
       {ctx.actionLabel}
+      <MikeElectricAura variant="button" />
     </button>
   );
 }

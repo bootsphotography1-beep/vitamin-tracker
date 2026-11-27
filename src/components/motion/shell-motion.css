@@ -20,6 +20,7 @@
 }
 
 .page-motion-clip {
+  position: relative;
   overflow-x: clip;
 }
 
@@ -74,15 +75,14 @@
   border-radius: 21px;
   background: var(--mike-selection);
   transform: translateX(var(--mike-rest-x, 0px));
-  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
   z-index: 0;
 }
 
-/* While the finger is down the pill follows the finger position immediately,
-   while still letting its width morph smoothly around each crossed tab. */
+/* The pill follows the finger immediately until the scrub ends. */
 .ms-dock-pill--dragging {
-  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

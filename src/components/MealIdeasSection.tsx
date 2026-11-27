@@ -3,8 +3,8 @@ import { FOOD_MAP } from "../data/foods";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
-import type { EvaluatedMealRecipe } from "../lib/mealRecipes";
-import { recipeMatchesLookingFor, type MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
+import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
+import { onlineRecipeMatchesPreferences, recipeMatchesLookingFor, type MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
 import { askMike, isMikeRecipeRequest, type MikeChatContext } from "../lib/mikeChat";
 import type { NutritionProfile } from "../lib/nutrientReference";
 
@@ -119,9 +119,13 @@ function RecipeSuggestionCard({
   ) : suggestion.kind === "online" ? (
     <>
       <span className="mike-recipe-meal-badge">Web recipe</span>
-      {(suggestion.area || suggestion.category) ? (
+      {(suggestion.area || suggestion.category || suggestion.prepMinutes) ? (
         <span className="mike-recipe-time">
-          {[suggestion.area, suggestion.category].filter(Boolean).join(" · ")}
+          {[
+            suggestion.area,
+            suggestion.category,
+            suggestion.prepMinutes != null ? `${suggestion.prepMinutes} min total` : null,
+          ].filter(Boolean).join(" · ")}
         </span>
       ) : null}
     </>
@@ -180,6 +184,13 @@ function RecipeSuggestionCard({
                 </span>
               ) : null}
             </>
+          ) : suggestion.kind === "online" && suggestion.estimatedCalories != null ? (
+            // A web source's own estimate — never presented as USDA nutrition.
+            <span className="mike-recipe-macros">
+              <span>≈ {suggestion.estimatedCalories} kcal per serving</span>
+              <span aria-hidden="true">·</span>
+              <span>source estimate</span>
+            </span>
           ) : null}
         </span>
       </button>
@@ -201,6 +212,14 @@ function RecipeSuggestionCard({
               ))}
             </ol>
           </div>
+          {suggestion.kind === "online" ? (
+            <p className="mike-recipe-footnote">
+              {suggestion.sourceName}
+              {suggestion.estimatedCalories != null
+                ? " · source estimate per serving"
+                : " · calorie estimate unavailable"}
+            </p>
+          ) : null}
           {curated ? (
             <div className="mike-recipe-actions">
               <Button
@@ -395,7 +414,21 @@ function AskMikeRecipesPanel({
   };
 
   const latestRecipeReply = messages[messages.length - 1]?.role === "mike" ? messages[messages.length - 1] : undefined;
-  const visibleSuggestions = latestRecipeReply?.suggestions?.filter((suggestion) => recipeMatchesLookingFor(suggestion, lookingFor)) ?? [];
+  const visibleSuggestions =
+    latestRecipeReply?.suggestions?.filter((suggestion) => {
+      if (!recipeMatchesLookingFor(suggestion, lookingFor)) return false;
+      if (suggestion.kind === "curated") {
+        return matchesRecipePreferences(suggestion.evaluated.recipe, diet, exclusions);
+      }
+      return onlineRecipeMatchesPreferences(
+        suggestion.title,
+        suggestion.kind === "online" ? suggestion.category : (suggestion.mealSlot ?? "Recipe"),
+        suggestion.ingredients,
+        diet,
+        exclusions,
+        suggestion.steps,
+      );
+    }) ?? [];
 
   return (
     <section className="card mike-ask-card" data-testid="ask-mike-recipes" aria-labelledby="mike-ask-heading">

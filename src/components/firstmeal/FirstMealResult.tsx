@@ -4,6 +4,7 @@ import { rewardMatches, useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatNumber } from "../../lib/format";
 import { MikeStage } from "../motion/MikeStage";
+import { MikeGemsBurst } from "../motion/MikeGemsBurst";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { UndoSavedMeal } from "../UndoSavedMeal";
 import { fromThisMealLabel, mealTitle, savedCountLabel, undoRemovalAnnouncement } from "./firstMealFormat";
@@ -137,6 +138,8 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
           </div>
         </div>
       </div>
+
+      {celebrates ? <MikeGemsBurst variant="compact" progress={1} progressLabel="First meal complete" className="fm-gems" /> : null}
 
       {result.anyNutrientKnown ? null : (
         <div className="fm-card fm-card-soft" data-testid="fm-no-nutrients">

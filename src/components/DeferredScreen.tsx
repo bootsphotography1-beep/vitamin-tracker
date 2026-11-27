@@ -20,11 +20,15 @@ function ScreenLoading() {
   return <div className="mike-route-status" role="status">{visible ? "Opening screen…" : null}</div>;
 }
 
-class ScreenLoadError extends Component<{ children: ReactNode }, { failed: boolean }> {
+class ScreenLoadError extends Component<{ children: ReactNode; onError?: () => void }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError?.();
   }
 
   render() {
@@ -40,9 +44,9 @@ class ScreenLoadError extends Component<{ children: ReactNode }, { failed: boole
   }
 }
 
-export function DeferredScreen({ children }: { children: ReactNode }) {
+export function DeferredScreen({ children, onError }: { children: ReactNode; onError?: () => void }) {
   return (
-    <ScreenLoadError>
+    <ScreenLoadError onError={onError}>
       <Suspense fallback={<ScreenLoading />}>{children}</Suspense>
     </ScreenLoadError>
   );

@@ -50,13 +50,16 @@ export function clearTabScroll(key: string): void {
   scrollMemory.delete(key);
 }
 
+export function savedTabScroll(key: string): number {
+  return scrollMemory.get(key) ?? 0;
+}
+
 /** Put a view back where the person left it. Unknown views start at the
  *  top. */
 export function restoreTabScroll(key: string): void {
   const scroller = activeScroller();
   if (!scroller) return;
-  const saved = scrollMemory.get(key);
-  scroller.scrollTop = saved ?? 0;
+  scroller.scrollTop = savedTabScroll(key);
 }
 
 /* ---------- allocated route footer ----------

@@ -134,6 +134,14 @@
   gap: 8px;
 }
 
+/* The reward crystals and the real progress track of the day. */
+.day-reward-gems {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-block: 2px;
+}
+
 .day-reward-heading h2 {
   margin: 0;
   font-size: 1.625rem;

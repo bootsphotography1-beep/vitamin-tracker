@@ -103,6 +103,8 @@ describe("the changed-counter pulse", () => {
     expect(value(container, "streak-meals")).toBe("2");
     expect(pulsing(container, "streak-meals")).toBe(true);
     expect(pulsing(container, "streak-days")).toBe(false);
+    expect(value(container, "streak-reward-pill")).toBe("+1 meal");
+    expect(container.querySelector(".mike-streaks-card-gloss")).not.toBeNull();
     unmount();
   });
 
@@ -117,6 +119,7 @@ describe("the changed-counter pulse", () => {
     expect(value(container, "streak-days")).toBe("2");
     expect(pulsing(container, "streak-days")).toBe(true);
     expect(pulsing(container, "streak-meals")).toBe(false);
+    expect(value(container, "streak-reward-pill")).toBe("+1 day");
     unmount();
   });
 
@@ -131,6 +134,7 @@ describe("the changed-counter pulse", () => {
     expect(value(container, "streak-meals")).toBe("1");
     expect(pulsing(container, "streak-days")).toBe(false);
     expect(pulsing(container, "streak-meals")).toBe(false);
+    expect(container.querySelector('[data-testid="streak-reward-pill"]')).toBeNull();
     unmount();
   });
 
@@ -149,6 +153,8 @@ describe("the changed-counter pulse", () => {
     state.logReward = { id: "reward-5", kind: "regular", entryIds: [] };
     rerender();
     expect(pulsing(container, "streak-days")).toBe(false);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(container.querySelector('[data-testid="streak-reward-pill"]')).toBeNull();
     expect(pulsing(container, "streak-meals")).toBe(false);
 
     // A save that grows the day counter.

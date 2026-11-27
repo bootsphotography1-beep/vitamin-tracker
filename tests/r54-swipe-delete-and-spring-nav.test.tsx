@@ -230,7 +230,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     }
   });
 
-  it("settles the dock from its swipe position and keeps taps free of overshoot", () => {
+  it("settles the dock from its swipe position and keeps taps still", () => {
     const el = document.createElement("div");
     const animate = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) =>
       ({ cancel: vi.fn(), onfinish: null }) as unknown as Animation,
@@ -243,17 +243,12 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     playDockSpringRebound(el, 20, false);
     playDockTapSpring(el, false);
 
-    expect(animate.mock.calls).toHaveLength(2);
+    expect(animate.mock.calls).toHaveLength(1);
     expect(animate.mock.calls[0][0].map(({ transform }) => transform)).toEqual([swipePosition, rest]);
-    expect(animate.mock.calls[1][0].map(({ transform }) => transform)).toEqual([
-      rest, "translate3d(0, 6px, 0) scale(0.985)", rest,
-    ]);
-    for (const [, options] of animate.mock.calls) {
-      expect(options).toMatchObject({ duration: 500, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
-    }
+    expect(animate.mock.calls[0][1]).toMatchObject({ duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     playDockSpringRebound(el, 20, true);
     playDockTapSpring(el, true);
-    expect(animate).toHaveBeenCalledTimes(2);
+    expect(animate).toHaveBeenCalledTimes(1);
   });
 
   it("keeps Eat better and You in the dock without repeating them in the top header", async () => {

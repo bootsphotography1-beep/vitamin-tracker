@@ -47,10 +47,17 @@ export interface DiscoveredOnlineRecipe {
   image: string;
   category: string;
   area?: string;
+  mealSlots?: MealSlot[];
   ingredients: string[];
   steps: string[];
   sourceUrl?: string;
   sourceName: string;
+  /** Total prep + cook time the SOURCE reported, in minutes. */
+  prepMinutes?: number;
+  /** Calories the SOURCE estimated. Never USDA-verified. */
+  estimatedCalories?: number;
+  /** Where the calorie number came from. Web sources are always estimates. */
+  nutritionBasis?: "source-estimate";
 }
 
 export interface CuratedRecipeSuggestion {
@@ -167,9 +174,28 @@ function isAbortError(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError";
 }
 
-async function fetchJson<T>(
+/** Statuses worth one more try: a gateway hiccup, a rate limit, a timeout. */
+const TRANSIENT_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+/**
+ * Whether a failed request is worth ONE more try.
+ *
+ * A dead socket, a timeout and a gateway error are transient and often pass
+ * on the next attempt. A caller abort and a 4xx are not: the person asked to
+ * stop, or the request itself is wrong, and repeating it helps nobody.
+ */
+function isTransientFetchError(err: unknown): boolean {
+  if (isAbortError(err)) return false;
+  if (err instanceof DOMException && err.name === "TimeoutError") return true;
+  if (err instanceof TypeError) return true;
+  const message = err instanceof Error ? err.message : String(err ?? "");
+  const status = Number(message.match(/^HTTP (\d{3})$/)?.[1] ?? Number.NaN);
+  return TRANSIENT_STATUS.has(status);
+}
+
+async function fetchJsonOnce<T>(
   url: string,
-  options: { method?: "GET" | "POST"; body?: unknown; signal?: AbortSignal; timeoutMs?: number } = {},
+  options: { method?: "GET" | "POST"; body?: unknown; signal?: AbortSignal; timeoutMs?: number },
 ): Promise<T> {
   const { method = "GET", body, signal, timeoutMs = 6500 } = options;
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -215,6 +241,29 @@ async function fetchJson<T>(
   }
 }
 
+/**
+ * One JSON request with ONE bounded retry.
+ *
+ * A transient failure (dead socket, gateway error, rate limit) gets a
+ * single second attempt — never more, so a broken network can never turn
+ * into a pile of doomed timeouts. An abort is never retried, and a POST is
+ * never repeated.
+ */
+async function fetchJson<T>(
+  url: string,
+  options: { method?: "GET" | "POST"; body?: unknown; signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<T> {
+  const { method = "GET", body, signal, timeoutMs = 6500 } = options;
+  try {
+    return await fetchJsonOnce<T>(url, { method, body, signal, timeoutMs });
+  } catch (err) {
+    if (method !== "GET") throw err;
+    if (signal?.aborted) throw err;
+    if (!isTransientFetchError(err)) throw err;
+    return await fetchJsonOnce<T>(url, { method, body, signal, timeoutMs });
+  }
+}
+
 function configuredRecipeAiUrl(): string | null {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
   const fromVite = env?.VITE_RECIPE_AI_URL?.trim();
@@ -224,7 +273,7 @@ function configuredRecipeAiUrl(): string | null {
   return fromProc || null;
 }
 
-interface ParsedIntent {
+interface ParsedIntent extends NumericClauses {
   mealSlot?: MealSlot;
   /** True when the slot was carried over from a previous turn (never an
    *  explicit slot in THIS prompt). Apple Intelligence may override it. */
@@ -238,6 +287,7 @@ interface ParsedIntent {
   keywords: string[];
   searchTerms: string[];
   cuisineTerm?: string;
+
 }
 
 const STOP_WORDS = new Set([
@@ -281,6 +331,131 @@ const UNIT_TOKENS = new Set([
 /** "10", "10-min", "45 minutes" … never an ingredient. */
 const DURATION_TOKEN_RE = /^\d+(?:[-–]\d+)?\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|s)$/;
 
+/** A bare number on its own ("500", "30", "120") is never an ingredient. */
+const BARE_NUMBER_RE = /^\d+(?:[.,]\d+)?$/;
+
+/** Every spelling of the calorie unit. The longest alternatives come first so
+ *  "kcal" is never read as "cal" plus "ories". */
+const CALORIE_UNIT = "(?:kcals?|calories?|cals?)";
+
+/** The protein unit ("30 g", "30g", "30 grams"). */
+const GRAM_UNIT = "(?:grams?|gm|g)";
+
+/** Connectors, qualifiers and style words. They describe HOW the person wants
+ *  the food — never WHAT it is — so they must never become a search term. */
+const FILLER_TOKENS = new Set([
+  // Calorie words that survive the numeric clause strip.
+  "cal", "cals", "kcal", "kcals", "calorie", "calories",
+  // Softeners and qualifiers in front of a number.
+  "while", "around", "about", "approx", "approximately", "roughly", "nearly", "close",
+  // Connectors and verbs.
+  "keeping", "keep", "stay", "staying", "hitting", "hit", "between",
+  "option", "options", "style", "type", "kind", "trying", "actually",
+  // Style words.
+  "best", "great", "solid", "hearty", "filling", "light", "fresh", "warm", "cold", "hot",
+  "sweet", "savory", "savoury",
+]);
+
+/** A style word that also opens a real ingredient name ("sweet potato",
+ *  "hot sauce") stays, so the ingredient is never lost. */
+const STYLE_WORD_KEEPERS = new Set([
+  "potato", "potatoes", "sauce", "corn", "pepper", "peppers", "dog", "dogs",
+]);
+
+interface NumericClauses {
+  targetCalories?: number;
+  maxCalories?: number;
+  minCalories?: number;
+  minProteinGrams?: number;
+  maxCaloriesExclusive?: boolean;
+  minCaloriesExclusive?: boolean;
+}
+
+/**
+ * Read every numeric clause out of a prompt and report what it said.
+ *
+ * The clauses are consumed in order of how specific they are, so the most
+ * meaningful reading wins: "between 400 and 600 calories" beats "600
+ * calories", and "under 400 calories" beats "400 calories".
+ *
+ * A qualifier turns a bare number into a hard cap ("under", "less than",
+ * "at most", "no more than"), a hard floor ("over", "at least", "more
+ * than") or a soft target ("around", "about", "approximately", "roughly",
+ * "nearly", "close to", "~"). A bare number with no qualifier is a soft
+ * target too — "a 500 cal breakfast" means "near 500 calories".
+ */
+function parseNumericClauses(text: string): { clauses: NumericClauses; rest: string } {
+  let rest = text;
+  const clauses: NumericClauses = {};
+
+  const consume = (pattern: RegExp, assign: (match: RegExpMatchArray) => void) => {
+    const match = rest.match(pattern);
+    if (!match || match.index === undefined) return;
+    assign(match);
+    rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
+  };
+
+  consume(
+    new RegExp(
+      `\\bbetween\\s+(?:of\\s+)?(\\d{1,4})\\s*(?:and|to|-|–)\\s*(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`,
+    ),
+    (m) => {
+      const low = Number(m[1]);
+      const high = Number(m[2]);
+      clauses.minCalories = Math.min(low, high);
+      clauses.maxCalories = Math.max(low, high);
+    },
+  );
+  consume(
+    new RegExp(
+      `\\b(under|below|less\\s+than|at\\s+most|no\\s+more\\s+than|maximum\\s+of|max(?:imum)?)\\s+(?:of\\s+)?(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`,
+    ),
+    (m) => {
+      clauses.maxCalories = Number(m[2]);
+      clauses.maxCaloriesExclusive = /^(?:under|below|less)/.test(m[1]);
+    },
+  );
+  consume(
+    new RegExp(
+      `\\b(over|above|at\\s+least|more\\s+than|minimum\\s+of|min(?:imum)?)\\s+(?:of\\s+)?(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`,
+    ),
+    (m) => {
+      clauses.minCalories = Number(m[2]);
+      clauses.minCaloriesExclusive = /^(?:over|above|more)/.test(m[1]);
+    },
+  );
+  consume(
+    new RegExp(
+      `(?:\\b(?:around|about|approx\\.?|approximately|roughly|nearly|close\\s+to|near|circa)\\s*(?:of\\s+)?|~)(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`,
+    ),
+    (m) => {
+      clauses.targetCalories = Number(m[1]);
+    },
+  );
+  consume(
+    new RegExp(`\\b(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`),
+    (m) => {
+      if (clauses.targetCalories == null) clauses.targetCalories = Number(m[1]);
+    },
+  );
+  consume(
+    new RegExp(
+      `\\b(?:at\\s+least|over|more\\s+than|minimum\\s+of|min(?:imum)?)?\\s*(?:of\\s+)?(\\d{1,3})\\s*(?:${GRAM_UNIT})\\s*(?:of\\s+)?protein\\b`,
+    ),
+    (m) => {
+      clauses.minProteinGrams = Number(m[1]);
+    },
+  );
+  consume(
+    new RegExp(`\\bprotein\\s+(?:of\\s+)?(\\d{1,3})\\s*(?:${GRAM_UNIT})\\b`),
+    (m) => {
+      if (clauses.minProteinGrams == null) clauses.minProteinGrams = Number(m[1]);
+    },
+  );
+
+  return { clauses, rest };
+}
+
 const MEALDB_CUISINES = [
   "mexican", "italian", "indian", "japanese", "thai", "greek", "chinese", "french",
   "mediterranean", "spanish", "moroccan", "turkish", "vietnamese", "korean", "american",
@@ -301,16 +476,29 @@ const MEALDB_CATEGORY_BY_CUE: ReadonlyArray<[RegExp, string]> = [
  * Duration and style modifiers ("Quick 10-min breakfast", "High-protein
  * dinner") are removed, and hyphenated words are split so a single stop-word
  * part never hides a real ingredient part.
+ *
+ * Bare numbers ("500") and filler words ("while", "around", "cals",
+ * "best", "hearty") are removed too: they describe the request, never an
+ * ingredient worth searching a recipe database for.
  */
 function tokenizePrompt(lower: string): string[] {
   const positiveOnly = lower.replace(PROMPT_EXCLUSION_CLAUSE_RE, " ");
   const rawTokens = positiveOnly.replace(/[^a-z0-9\s-]/g, " ").split(/\s+/).filter(Boolean);
   const out: string[] = [];
-  for (const raw of rawTokens) {
+  for (let index = 0; index < rawTokens.length; index++) {
+    const raw = rawTokens[index];
     if (raw.length < 3) continue;
     if (DURATION_TOKEN_RE.test(raw)) continue;
     if (MODIFIER_TOKENS.has(raw)) continue;
     if (UNIT_TOKENS.has(raw)) continue;
+    if (BARE_NUMBER_RE.test(raw)) continue;
+    if (FILLER_TOKENS.has(raw)) {
+      // "sweet potato" / "hot sauce": a style word that opens a real
+      // ingredient name stays, so the ingredient is never lost.
+      const next = rawTokens[index + 1];
+      if (next && STYLE_WORD_KEEPERS.has(next)) out.push(raw);
+      continue;
+    }
     if (raw.includes("-")) {
       for (const part of raw.split("-")) {
         if (part.length < 3) continue;
@@ -318,6 +506,7 @@ function tokenizePrompt(lower: string): string[] {
         if (STOP_WORDS.has(part)) continue;
         if (MODIFIER_TOKENS.has(part)) continue;
         if (UNIT_TOKENS.has(part)) continue;
+        if (FILLER_TOKENS.has(part)) continue;
         if (DURATION_TOKEN_RE.test(part)) continue;
         out.push(part);
       }
@@ -331,6 +520,10 @@ function tokenizePrompt(lower: string): string[] {
 
 export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
   const lower = rawPrompt.toLowerCase();
+  // Every numeric clause ("around 500 cals", "30g protein") is read first and
+  // taken out of the text, so it can never leak into a keyword or a search
+  // term.
+  const { clauses, rest } = parseNumericClauses(lower);
   let mealSlot: MealSlot | undefined;
   if (/\b(breakfast|morning|brunch)\b/.test(lower)) mealSlot = "breakfast";
   else if (/\b(lunch|midday|noon)\b/.test(lower)) mealSlot = "lunch";
@@ -339,7 +532,9 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
 
   const duration = lower.match(/\b(\d+)\s*[- ]?\s*(?:min(?:ute)?s?)\b/);
   const maxPrepMinutes = duration ? Number(duration[1]) : undefined;
-  const quickOnly = maxPrepMinutes !== undefined || /\b(quick|quicker|fast|faster|easy|5\s*min|10\s*min|15\s*min|under\s*15|busy|no[\s-]?cook)\b/.test(lower);
+  const quickOnly =
+    maxPrepMinutes !== undefined ||
+    /\b(quick|quicker|fast|faster|easy|5\s*min|10\s*min|15\s*min|under\s*15\s*min|busy|no[\s-]?cook)\b/.test(lower);
   const highProtein = /\b(high[\s-]?protein|protein|filling|post[\s-]?workout|muscle)\b/.test(lower);
   const highFiber = /\b(fiber|fibre|gut|digestion)\b/.test(lower);
 
@@ -356,7 +551,7 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
   if (/\b(zinc)\b/.test(lower)) requestedNutrients.push("zinc");
   if (highFiber) requestedNutrients.push("fiber");
 
-  const tokens = tokenizePrompt(lower);
+  const tokens = tokenizePrompt(rest);
 
   const cuisineTerm = MEALDB_CUISINES.find((c) => tokens.includes(c));
   const keywords = Array.from(new Set(tokens));
@@ -382,7 +577,34 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
     keywords,
     searchTerms,
     cuisineTerm,
+    ...clauses,
   };
+}
+
+/**
+ * An AI search term is only usable when it still names something to cook
+ * after every numeric clause and filler word has been removed. "500 cals"
+ * or "quick breakfast" describe the request; they are not ingredients.
+ */
+function sanitizeSearchTerm(term: string): string | null {
+  const { rest } = parseNumericClauses(term.toLowerCase());
+  const cleaned = rest.replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+  if (tokenizePrompt(cleaned).length === 0) return null;
+  return cleaned;
+}
+
+/** The AI's own terms, kept only when they still name something to cook. */
+function sanitizeSearchTerms(terms: readonly string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const term of terms) {
+    const clean = sanitizeSearchTerm(term);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
 }
 
 /* ── Fail-closed dietary & allergen filter for live online recipes ───────────── */
@@ -533,11 +755,13 @@ function parseMealDbRecord(meal: MealDbMeal): DiscoveredOnlineRecipe | null {
     .replace(/\r\n/g, "\n")
     .split(/\n+/)
     .map((s) => s.replace(/^(step\s*\d+[:.)\s-]*|\d+[.)]\s*)/i, "").trim())
-    .filter((s) => s.length >= 12);
+    // A short step still carries an allergen ("Add milk."), so NO step is
+    // dropped before the fail-closed filter gets to see it.
+    .filter((s) => s.length >= 4);
 
   const steps =
     rawSteps.length > 0
-      ? rawSteps.slice(0, 6)
+      ? rawSteps
       : ["Prepare and cook the listed ingredients until tender and nicely seasoned, then serve warm."];
 
   const sourceUrl = meal.strSource?.trim();
@@ -627,17 +851,17 @@ function smartCategories(
   const meatBanned = exclusions.includes("meat") || diet === "vegetarian" || diet === "vegan";
   const fishBanned = exclusions.includes("fish") || diet === "vegan";
 
+  if (intent.mealSlot === "breakfast") push("Breakfast");
   if (diet === "vegan") push("Vegan");
   else if (diet === "vegetarian") push("Vegetarian");
 
-  if (intent.mealSlot === "breakfast") push("Breakfast");
   if (intent.mealSlot === "snacks") push("Miscellaneous");
 
   if (/\b(pasta|spaghetti|macaroni|penne|lasagna|fettuccine|linguine|noodles?)\b/i.test(haystack)) {
     push("Pasta");
   }
 
-  if (intent.highProtein || intent.mealSlot === "dinner" || intent.mealSlot === "lunch") {
+  if (intent.mealSlot !== "breakfast" && (intent.highProtein || intent.mealSlot === "dinner" || intent.mealSlot === "lunch")) {
     if (!meatBanned) push("Chicken");
     if (!fishBanned) push("Seafood");
   }
@@ -731,7 +955,7 @@ async function searchTheMealDb(
     return out;
   };
 
-  let safe = safeFromCollected();
+  const directSafeCount = safeFromCollected().length;
 
   // If every direct search failed with a network/HTTP error (zero succeeded),
   // fail fast instead of stacking 5+ more doomed timeouts across fallback steps.
@@ -760,84 +984,190 @@ async function searchTheMealDb(
     }
   };
 
-  // 2) Ingredient lookup for the searched terms (best-effort, parallel).
-  if (safe.length < 3 && terms.length > 0) {
-    const lists = await Promise.allSettled(
-      terms.map((term) =>
-        fetchJson<{ meals?: Array<{ idMeal?: string }> | null }>(
-          `${MEALDB_BASE}/filter.php?i=${encodeURIComponent(term)}`,
-          { signal },
-        ),
+  // A broad request browses the meal category and relevant protein ingredients
+  // together. Explicit ingredient lookups remain tied to that ingredient.
+  const proteinTerms = intent.highProtein ? proteinIngredientSearches(intent.mealSlot, diet, exclusions) : [];
+  const ingredientTerms = terms.length > 0 ? terms : proteinTerms;
+  const lookupFilters = async (filters: readonly { key: "c" | "i"; value: string; limit: number }[]) => {
+    const lists = await Promise.allSettled(filters.map(({ key, value }) =>
+      fetchJson<{ meals?: Array<{ idMeal?: string }> | null }>(
+        `${MEALDB_BASE}/filter.php?${key}=${encodeURIComponent(value)}`, { signal },
       ),
-    );
+    ));
     attempted += lists.length;
-    const ids: string[] = [];
-    for (const list of lists) {
-      if (list.status !== "fulfilled") {
+    const ids = new Set<string>();
+    for (const [index, list] of lists.entries()) {
+      if (list.status === "rejected") {
         recordRejection(list.reason);
         continue;
       }
       succeeded += 1;
-      for (const meal of list.value.meals ?? []) {
-        const id = meal.idMeal;
-        if (id && !collected.has(id) && !ids.includes(id)) ids.push(id);
-      }
+      if (!Array.isArray(list.value?.meals)) continue;
+      const available = list.value.meals
+        .map((meal) => meal?.idMeal)
+        .filter((id): id is string => Boolean(id && !collected.has(id) && !ids.has(id)));
+      for (const id of available.slice(0, filters[index].limit)) ids.add(id);
     }
-    const picked = ids.slice(0, 5);
-    if (picked.length > 0) {
-      try {
-        await hydrate(picked);
-      } catch (err) {
-        if (isAbortError(err)) throw err;
-        if (firstNetworkError === null) firstNetworkError = err;
-      }
-      safe = safeFromCollected();
-    }
-  }
+    await hydrate([...ids]);
+  };
 
-  // 3) Fall through to a smart diet-safe category lookup for broad prompts
-  //    ("High-protein dinner", "Quick 10-min breakfast") or direct category
-  //    cues ("pasta", "chicken", "salmon"). Never swap in unrelated generic
-  //    category hits (like Miscellaneous oils/sauces) when the user asked for
-  //    a specific ingredient ("apple snack") whose matches were filtered out.
-  const hasExplicitIngredient = terms.length > 0;
-  const termMatchesCategoryCue =
-    hasExplicitIngredient && MEALDB_CATEGORY_BY_CUE.some(([re]) => re.test(terms.join(" ")));
-  if (safe.length < 3 && (!hasExplicitIngredient || (termMatchesCategoryCue && collected.size === 0))) {
-    const lookups = smartCategories(intent, diet, exclusions).filter(
-      (category) => !hasExplicitIngredient || category !== "Miscellaneous",
-    );
-    for (const category of lookups) {
-      attempted += 1;
-      try {
-        const listResp = await fetchJson<{ meals?: Array<{ idMeal?: string }> | null }>(
-          `${MEALDB_BASE}/filter.php?c=${encodeURIComponent(category)}`,
-          { signal },
-        );
-        succeeded += 1;
-        const ids = (listResp.meals ?? [])
-          .map((m) => m.idMeal)
-          .filter((id): id is string => Boolean(id && !collected.has(id)))
-          .slice(0, 4);
-        if (ids.length === 0) continue;
-        await hydrate(ids);
-        safe = safeFromCollected();
-        if (safe.length >= 3) break;
-      } catch (err) {
-        if (isAbortError(err)) throw err;
-        if (firstNetworkError === null) firstNetworkError = err;
-        if (succeeded === 0) break;
-      }
+  const ingredients = ingredientTerms.map((value) => ({ key: "i" as const, value, limit: 2 }));
+  const categories = smartCategories(intent, diet, exclusions).map((value) => ({
+    key: "c" as const, value, limit: value === "Breakfast" ? 6 : 4,
+  }));
+  if (terms.length === 0) {
+    await lookupFilters([...categories, ...ingredients]);
+  } else if (directSafeCount < 3) {
+    await lookupFilters(ingredients);
+    if (collected.size === 0 && MEALDB_CATEGORY_BY_CUE.some(([re]) => re.test(terms.join(" ")))) {
+      await lookupFilters(categories.filter(({ value }) => value !== "Miscellaneous"));
     }
   }
 
-  // Every live lookup failed for a network reason (offline / DNS / HTTP 5xx):
-  // report it honestly instead of pretending "nothing matched your filters".
-  if (safe.length === 0 && attempted > 0 && succeeded === 0 && firstNetworkError !== null) {
-    throw firstNetworkError;
-  }
+  if (attempted > 0 && succeeded === 0 && firstNetworkError !== null) throw firstNetworkError;
+  return safeFromCollected();
+}
 
-  return safe.slice(0, 3);
+/* ── DummyJSON: a second, independent free recipe source ─────────────────── */
+
+const DUMMYJSON_BASE = "https://dummyjson.com/recipes";
+
+/** The meal-type slug DummyJSON uses for each of our meal slots. */
+const DUMMYJSON_MEAL_TYPE: Readonly<Record<MealSlot, string>> = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+  dinner: "Dinner",
+  snacks: "Snack",
+};
+
+interface DummyJsonRecipe {
+  id?: number | string;
+  name?: string;
+  image?: string;
+  cuisine?: string;
+  category?: string;
+  mealType?: string[];
+  tags?: string[];
+  ingredients?: string[];
+  instructions?: string[];
+  prepTimeMinutes?: number;
+  cookTimeMinutes?: number;
+  caloriesPerServing?: number;
+  [key: string]: unknown;
+}
+
+/**
+ * Map one DummyJSON record onto our own online-recipe shape.
+ *
+ * The calories are the SOURCE'S OWN ESTIMATE — never a USDA-verified number —
+ * and the prep time is the source's own prep + cook total. Nothing is
+ * inferred: a recipe with no reported calories simply has none, and no
+ * protein is ever guessed from its ingredient list.
+ */
+function parseDummyJsonRecord(recipe: DummyJsonRecipe, requestedSlot?: MealSlot): DiscoveredOnlineRecipe | null {
+  if (!recipe || typeof recipe !== "object") return null;
+  const title = typeof recipe.name === "string" ? recipe.name.trim() : "";
+  if (!title || !Array.isArray(recipe.ingredients) || !Array.isArray(recipe.instructions)) return null;
+  if ([...recipe.ingredients, ...recipe.instructions].some((part) => typeof part !== "string")) return null;
+  const ingredients = recipe.ingredients.map((ingredient) => ingredient.trim()).filter(Boolean);
+  const steps = recipe.instructions.map((step) => step.trim()).filter(Boolean);
+  if (ingredients.length === 0 || steps.length === 0) return null;
+
+  const mealTypes = Array.isArray(recipe.mealType)
+    ? recipe.mealType.filter((type) => typeof type === "string").map((type) => type.trim().toLowerCase())
+    : [];
+  const mealSlots = (Object.keys(DUMMYJSON_MEAL_TYPE) as MealSlot[]).filter((slot) => {
+    const type = DUMMYJSON_MEAL_TYPE[slot].toLowerCase();
+    return mealTypes.includes(type) || (slot === "snacks" && mealTypes.includes("snacks"));
+  });
+  if (requestedSlot && !mealSlots.includes(requestedSlot)) return null;
+  const category = requestedSlot ? DUMMYJSON_MEAL_TYPE[requestedSlot]
+    : mealSlots[0] ? DUMMYJSON_MEAL_TYPE[mealSlots[0]] : "Recipe";
+
+  const prep = recipe.prepTimeMinutes;
+  const cook = recipe.cookTimeMinutes;
+  const prepMinutes = typeof prep === "number" && typeof cook === "number" &&
+    Number.isFinite(prep) && Number.isFinite(cook) && prep >= 0 && cook >= 0 ? prep + cook : undefined;
+  const calories = recipe.caloriesPerServing;
+  const estimatedCalories = typeof calories === "number" && Number.isFinite(calories) && calories > 0 ? calories : undefined;
+  const image = typeof recipe.image === "string" && /^https?:\/\//i.test(recipe.image.trim()) ? recipe.image.trim() : "";
+  const area = typeof recipe.cuisine === "string" ? recipe.cuisine.trim() || undefined : undefined;
+  const id = recipe.id != null ? String(recipe.id) : aiRecipeId(title);
+
+  return {
+    kind: "online", id: `dummyjson-${id}`, title, image, category, area, mealSlots, ingredients, steps,
+    sourceUrl: `https://dummyjson.com/recipes/${encodeURIComponent(id)}`,
+    sourceName: "DummyJSON", prepMinutes, estimatedCalories,
+    ...(estimatedCalories != null ? { nutritionBasis: "source-estimate" as const } : {}),
+  };
+}
+
+async function searchDummyJson(
+  intent: ParsedIntent,
+  diet: DietPattern,
+  exclusions: readonly ExclusionTag[],
+  signal?: AbortSignal,
+  termsOverride?: readonly string[],
+): Promise<DiscoveredOnlineRecipe[]> {
+  const terms = (termsOverride ?? intent.searchTerms).filter(Boolean).slice(0, 2);
+  const mealType = intent.mealSlot ? DUMMYJSON_MEAL_TYPE[intent.mealSlot] : undefined;
+  const urls = terms.length > 0
+    ? terms.map((term) => `${DUMMYJSON_BASE}/search?q=${encodeURIComponent(term)}&limit=12`)
+    : [mealType ? `${DUMMYJSON_BASE}/meal-type/${encodeURIComponent(mealType)}?limit=12` : `${DUMMYJSON_BASE}?limit=12`];
+  const responses = await Promise.allSettled(
+    urls.map((url) => fetchJson<{ recipes?: DummyJsonRecipe[] | null }>(url, { signal })),
+  );
+  const records: DummyJsonRecipe[] = [];
+  let succeeded = false;
+  let firstNetworkError: unknown;
+  for (const response of responses) {
+    if (response.status === "fulfilled") {
+      succeeded = true;
+      if (Array.isArray(response.value?.recipes)) records.push(...response.value.recipes);
+    } else {
+      if (isAbortError(response.reason)) throw response.reason;
+      firstNetworkError ??= response.reason;
+    }
+  }
+  if (!succeeded) throw firstNetworkError;
+
+  return records
+    .map((record) => parseDummyJsonRecord(record, intent.mealSlot))
+    .filter((parsed): parsed is DiscoveredOnlineRecipe => Boolean(parsed && onlineRecipeMatchesPreferences(
+      parsed.title, parsed.category, parsed.ingredients, diet, exclusions, parsed.steps,
+    )));
+}
+
+/**
+ * Protein-rich ingredients we may look up, narrowed by the person's diet
+ * and exclusions so we never search for something they must not eat.
+ */
+function proteinIngredientSearches(
+  mealSlot: MealSlot | undefined,
+  diet: DietPattern,
+  exclusions: readonly ExclusionTag[],
+): string[] {
+  const banned = new Set<ExclusionTag>([
+    ...exclusions,
+    ...(diet === "vegetarian" ? (["meat", "fish"] as ExclusionTag[]) : []),
+    ...(diet === "vegan" ? (["meat", "fish", "dairy", "eggs"] as ExclusionTag[]) : []),
+  ]);
+  const candidates: ReadonlyArray<readonly [string, readonly ExclusionTag[]]> = [
+    ["chicken", ["meat"]],
+    ["salmon", ["fish"]],
+    ["egg", ["eggs"]],
+    ["cheese", ["dairy"]],
+    ["tofu", []],
+    ["lentils", []],
+    ["chickpeas", []],
+    ["beans", []],
+    ["quinoa", []],
+  ];
+  const forSlot = mealSlot === "breakfast" ? candidates.filter(([name]) => ["egg", "tofu", "quinoa"].includes(name)) : candidates;
+  return forSlot
+    .filter(([, tags]) => !tags.some((tag) => banned.has(tag)))
+    .map(([name]) => name)
+    .slice(0, 3);
 }
 
 function scoreCuratedForPrompt(item: EvaluatedMealRecipe, intent: ParsedIntent): number {
@@ -888,6 +1218,14 @@ function rankCuratedSuggestions(
     .map((item) => ({ item, score: scoreCuratedForPrompt(item, intent) }))
     .filter((x) => x.score > 0 || intent.keywords.length === 0)
     .sort((a, b) => {
+      // A stated calorie target is the closest thing to an explicit number
+      // the person gave us, so it decides the order.
+      if (intent.targetCalories != null) {
+        const distance =
+          calorieDistance(a.item.kcal, intent.targetCalories) -
+          calorieDistance(b.item.kcal, intent.targetCalories);
+        if (distance !== 0) return distance;
+      }
       if (intent.quickOnly) {
         const aQuick = a.item.recipe.prepMinutes <= 12 ? 1 : 0;
         const bQuick = b.item.recipe.prepMinutes <= 12 ? 1 : 0;
@@ -906,7 +1244,11 @@ function rankCuratedSuggestions(
  *
  *  Slot precedence: the user's OWN explicit slot always wins; the model's
  *  slot beats a slot merely INHERITED from the previous turn; an inherited
- *  slot is the last resort. */
+ *  slot is the last resort.
+ *
+ *  The model's terms are sanitized first: a term that only carries a calorie
+ *  budget ("500 cals") or a goal ("high protein") is not an ingredient and
+ *  must never become a search term. */
 function mergeAppleIntent(intent: ParsedIntent, ai: AppleIntelligenceRecipeResult): ParsedIntent {
   const userSlot = intent.mealSlot;
   const wasInherited = intent.mealSlotInherited === true;
@@ -916,13 +1258,14 @@ function mergeAppleIntent(intent: ParsedIntent, ai: AppleIntelligenceRecipeResul
   const resolvedSlot =
     userSlot && !wasInherited ? userSlot : (ai.mealSlot ?? userSlot);
   const aiKeywords = ai.searchTerms.flatMap((term) => tokenizePrompt(term.toLowerCase()));
+  const aiTerms = sanitizeSearchTerms(ai.searchTerms);
   return {
     ...intent,
     mealSlot: resolvedSlot,
     // Only an inherited slot that survived stays inherited.
     mealSlotInherited: wasInherited && resolvedSlot === userSlot,
     keywords: Array.from(new Set([...aiKeywords, ...intent.keywords])),
-    searchTerms: Array.from(new Set([...ai.searchTerms, ...intent.searchTerms])).slice(0, 4),
+    searchTerms: Array.from(new Set([...aiTerms, ...intent.searchTerms])).slice(0, 4),
   };
 }
 
@@ -1056,6 +1399,30 @@ function mergeOnlineRecipes(
   return out;
 }
 
+async function searchLiveRecipes(
+  intent: ParsedIntent,
+  diet: DietPattern,
+  exclusions: readonly ExclusionTag[],
+  signal?: AbortSignal,
+  termsOverride?: readonly string[],
+) {
+  const results = await Promise.allSettled([
+    searchTheMealDb(intent, diet, exclusions, signal, termsOverride),
+    searchDummyJson(intent, diet, exclusions, signal, termsOverride),
+  ]);
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  for (const result of results) {
+    if (result.status === "rejected" && isAbortError(result.reason)) throw result.reason;
+  }
+  const [mealDb, dummy] = results.map((result) => result.status === "fulfilled" ? result.value : []);
+  const recipes: DiscoveredOnlineRecipe[] = [];
+  for (let index = 0; index < Math.max(mealDb.length, dummy.length); index++) {
+    if (mealDb[index]) recipes.push(mealDb[index]);
+    if (dummy[index]) recipes.push(dummy[index]);
+  }
+  return { recipes: mergeOnlineRecipes([], recipes), offline: results.every((result) => result.status === "rejected") };
+}
+
 /* ── Local multi-turn context (P2-21) ──────────────────────────────────────── */
 
 const FOLLOW_UP_STARTERS =
@@ -1114,7 +1481,45 @@ function suggestionTitle(suggestion: MikeRecipeSuggestion): string {
 
 function suggestionPrepMinutes(suggestion: MikeRecipeSuggestion): number {
   if (suggestion.kind === "curated") return suggestion.evaluated.recipe.prepMinutes;
-  return suggestion.kind === "ai" ? suggestion.prepMinutes : Infinity;
+  if (suggestion.kind === "ai") return suggestion.prepMinutes;
+  // A web source only knows a prep time when it reported one.
+  return suggestion.prepMinutes ?? Infinity;
+}
+
+/**
+ * The calories we can actually stand behind.
+ *
+ * A curated meal carries its exact USDA-verified calories; a web source
+ * carries only the estimate IT published; an on-device draft carries none
+ * at all. Nothing is ever invented for a recipe that reports nothing.
+ */
+function suggestionCalories(suggestion: MikeRecipeSuggestion): number | undefined {
+  if (suggestion.kind === "curated") return suggestion.evaluated.kcal;
+  if (suggestion.kind === "online") return suggestion.estimatedCalories;
+  return undefined;
+}
+
+/**
+ * Grams of protein — curated meals only.
+ *
+ * A web recipe's protein is NEVER inferred from its ingredient list: a
+ * generic ingredient says nothing about grams, so those recipes simply
+ * carry no protein number.
+ */
+function suggestionProteinGrams(suggestion: MikeRecipeSuggestion): number | undefined {
+  if (suggestion.kind === "curated") return suggestion.evaluated.protein;
+  return undefined;
+}
+
+/** How far a recipe sits from the requested calorie target. */
+function calorieDistance(calories: number | undefined, target: number): number {
+  if (calories == null) return Number.MAX_SAFE_INTEGER;
+  return Math.abs(calories - target);
+}
+
+/** The calorie window around a soft target. */
+function calorieTolerance(target: number, relaxed: boolean): number {
+  return relaxed ? 220 : Math.min(150, Math.max(75, Math.round(target * 0.25)));
 }
 
 export function recipeMatchesLookingFor(suggestion: MikeRecipeSuggestion, lookingFor?: string): boolean {
@@ -1123,6 +1528,7 @@ export function recipeMatchesLookingFor(suggestion: MikeRecipeSuggestion, lookin
   if (meal) {
     if (suggestion.kind === "curated") return suggestion.evaluated.recipe.meal === meal;
     if (suggestion.kind === "ai") return suggestion.mealSlot ? suggestion.mealSlot === meal : true;
+    if (suggestion.mealSlots) return suggestion.mealSlots.includes(meal);
     const cat = suggestion.category.toLowerCase();
     if (cat === "dessert") return false;
     const text = `${suggestion.title} ${suggestion.ingredients.join(" ")}`;
@@ -1154,18 +1560,21 @@ export function recipeMatchesLookingFor(suggestion: MikeRecipeSuggestion, lookin
 function recipeMatchesIntent(
   suggestion: MikeRecipeSuggestion,
   intent: ParsedIntent,
-  options?: { relaxQuickTo20?: boolean },
+  options?: { relaxQuickTo20?: boolean; calorieTolerance?: number },
 ): boolean {
   if (intent.mealSlot) {
     const slotKey = intent.mealSlot === "snacks" ? "snack" : intent.mealSlot;
     if (!recipeMatchesLookingFor(suggestion, slotKey)) return false;
   }
+  const prep = suggestionPrepMinutes(suggestion);
   if (intent.maxPrepMinutes != null) {
-    if (suggestion.kind !== "online" && suggestionPrepMinutes(suggestion) > intent.maxPrepMinutes) return false;
+    // A web source that reported a prep time is held to it; one that did
+    // not report a time cannot be checked and is left alone.
+    if (prep !== Infinity && prep > intent.maxPrepMinutes) return false;
   } else if (intent.quickOnly) {
-    if (suggestion.kind === "online") {
-      if (SLOW_COOK_RE.test(`${suggestion.title} ${suggestion.steps.join(" ")}`)) return false;
-    } else if (suggestionPrepMinutes(suggestion) > (options?.relaxQuickTo20 ? 20 : 15)) {
+    const limit = options?.relaxQuickTo20 ? 20 : 15;
+    if (prep !== Infinity && prep > limit) return false;
+    if (suggestion.kind === "online" && SLOW_COOK_RE.test(`${suggestion.title} ${suggestion.steps.join(" ")}`)) {
       return false;
     }
   }
@@ -1179,6 +1588,30 @@ function recipeMatchesIntent(
         !suggestion.evaluated.matchedFocus.includes(id) &&
         !suggestion.evaluated.highlights.some((h) => h.id === id),
     )
+  ) {
+    return false;
+  }
+
+  // Numeric budgets. A HARD cap or floor can only be honoured by a recipe
+  // that actually reports its calories, so a recipe without a number fails
+  // closed instead of being shown unchecked.
+  const calories = suggestionCalories(suggestion);
+  if (intent.maxCalories != null && (calories == null || calories > intent.maxCalories || (intent.maxCaloriesExclusive && calories === intent.maxCalories))) return false;
+  if (intent.minCalories != null && (calories == null || calories < intent.minCalories || (intent.minCaloriesExclusive && calories === intent.minCalories))) return false;
+  const proteinGrams = suggestionProteinGrams(suggestion);
+  if (
+    intent.minProteinGrams != null &&
+    (proteinGrams == null || proteinGrams < intent.minProteinGrams)
+  ) {
+    return false;
+  }
+  // A SOFT target narrows the field instead of emptying it: a recipe that
+  // reports no calories cannot be shown to be off-target, so it stays.
+  if (
+    intent.targetCalories != null &&
+    options?.calorieTolerance != null &&
+    calories != null &&
+    Math.abs(calories - intent.targetCalories) > options.calorieTolerance
   ) {
     return false;
   }
@@ -1213,7 +1646,51 @@ function describeIntentFilter(intent: ParsedIntent, diet: DietPattern, exclusion
   else parts.push("meal");
   if (diet !== "none") parts.push(diet);
   if (exclusions.length > 0) parts.push(`no ${exclusions.map((tag) => (EXCLUSION_LABELS[tag] ?? tag).toLowerCase()).join("/")}`);
-  return `Looking for ${parts.join(", ")} ideas…`;
+  return `Looking for ${parts.join(", ")} ideas${describeCalorieGoal(intent)}…`;
+}
+
+/** The numeric goal in words, so the person can see what was understood. */
+function describeCalorieGoal(intent: ParsedIntent, bracketed = false): string {
+  const parts: string[] = [];
+  if (intent.maxCalories != null) parts.push(`${intent.maxCaloriesExclusive ? "under" : "up to"} ${intent.maxCalories} calories`);
+  else if (intent.minCalories != null) parts.push(`${intent.minCaloriesExclusive ? "over" : "with at least"} ${intent.minCalories} calories`);
+  else if (intent.targetCalories != null) parts.push(`around ${intent.targetCalories} calories`);
+  if (intent.minProteinGrams != null) parts.push(`with ${intent.minProteinGrams} g protein or more`);
+  if (parts.length === 0) return "";
+  return bracketed ? ` (${parts.join(", ")})` : ` ${parts.join(", ")}`;
+}
+
+/** The numeric goal in kcal, for the live-search thought. */
+function describeKcalGoal(intent: ParsedIntent): string {
+  const parts: string[] = [];
+  if (intent.maxCalories != null) parts.push(`${intent.maxCaloriesExclusive ? "under" : "up to"} ${intent.maxCalories} kcal`);
+  else if (intent.minCalories != null) parts.push(`${intent.minCaloriesExclusive ? "over" : "with at least"} ${intent.minCalories} kcal`);
+  else if (intent.targetCalories != null) parts.push(`around ${intent.targetCalories} kcal`);
+  if (intent.minProteinGrams != null) parts.push(`with ${intent.minProteinGrams} g protein`);
+  return parts.length > 0 ? ` ${parts.join(", ")}` : "";
+}
+
+/** The query the live lookups actually ran. */
+function describeOnlineQuery(intent: ParsedIntent, terms: readonly string[]): string {
+  const slot = intent.mealSlot === "snacks" ? "snack" : intent.mealSlot ?? "meal";
+  const qualifiers = [intent.quickOnly ? "quick" : "", intent.highProtein ? "high-protein" : ""].filter(Boolean);
+  const description = qualifiers.length > 0 ? `${qualifiers.join(", ")} ${slot}` : `${slot} ideas`;
+  return terms.length > 0 ? `${description} with “${terms.slice(0, 2).join("” and “")}”` : description;
+}
+
+/** The filter stage that actually ran, with the number it filtered on. */
+function describeKeptStage(intent: ParsedIntent, kept: number): string {
+  if (intent.maxCalories != null || intent.minCalories != null) return `Kept ${kept} recipe${kept === 1 ? "" : "s"} within your calorie limits…`;
+  if (intent.targetCalories != null) return `Kept ${kept} recipe${kept === 1 ? "" : "s"} closest to ${intent.targetCalories} calories…`;
+  if (intent.minProteinGrams != null) return `Kept ${kept} recipe${kept === 1 ? "" : "s"} with ${intent.minProteinGrams} g protein or more…`;
+  return `Kept ${kept} recipe${kept === 1 ? "" : "s"} that match your request and preferences…`;
+}
+
+/** The calorie note the person sees under the cards. */
+function buildCalorieNote(intent: ParsedIntent): string {
+  if (intent.maxCalories != null || intent.minCalories != null) return " Calories are shown per serving.";
+  if (intent.targetCalories != null) return ` Closest reported calorie counts to ${intent.targetCalories} are shown first.`;
+  return "";
 }
 
 export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<AskMikeRecipesReply> {
@@ -1237,14 +1714,20 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     quickOnly: requested.quickOnly || lookingFor === "quick & easy",
   };
   report(describeIntentFilter(intent, diet, exclusions));
+  // The window around a soft calorie target: strict first, and a softer one
+  // only for a broad goal when the strict pass found nothing.
+  const strictTolerance =
+    intent.targetCalories != null ? calorieTolerance(intent.targetCalories, false) : undefined;
+  const relaxedTolerance =
+    intent.targetCalories != null ? calorieTolerance(intent.targetCalories, true) : undefined;
   const matches = (
     suggestion: MikeRecipeSuggestion,
     matchIntent = intent,
-    options?: { relaxQuickTo20?: boolean },
+    options?: { relaxQuickTo20?: boolean; calorieTolerance?: number },
   ) =>
     isNew(suggestion) &&
     recipeMatchesIntent(suggestion, matchIntent, options) &&
-    recipeMatchesLookingFor(suggestion, lookingFor);
+    (lookingFor !== "vitamin boost" || recipeMatchesLookingFor(suggestion, lookingFor));
   const finish = (result: AskMikeRecipesReply): AskMikeRecipesReply => ({
     ...result, thoughts, thinkingMs: performance.now() - startedAt,
   });
@@ -1260,10 +1743,12 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     focusNutrients: combinedFocus,
   });
 
-  let rankedCurated = rankCuratedSuggestions(curatedPool, intent, (suggestion) => matches(suggestion));
+  let rankedCurated = rankCuratedSuggestions(curatedPool, intent, (suggestion) =>
+    matches(suggestion, intent, { calorieTolerance: strictTolerance }),
+  );
   if (rankedCurated.length === 0 && intent.quickOnly && intent.maxPrepMinutes == null) {
     rankedCurated = rankCuratedSuggestions(curatedPool, intent, (suggestion) =>
-      matches(suggestion, intent, { relaxQuickTo20: true }),
+      matches(suggestion, intent, { relaxQuickTo20: true, calorieTolerance: strictTolerance }),
     );
   }
   report(
@@ -1272,75 +1757,71 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       : "Checked the USDA meal library…",
   );
 
-  let onlineRecipes: DiscoveredOnlineRecipe[] = [];
-  let onlineError = false;
-  let onlineFetched = false;
+  const chooseMatches = (
+    pool: EvaluatedMealRecipe[],
+    online: DiscoveredOnlineRecipe[],
+    matchIntent: ParsedIntent,
+    rankingIntent = matchIntent,
+  ) => {
+    let options: { relaxQuickTo20?: boolean; calorieTolerance?: number } = { calorieTolerance: strictTolerance };
+    const select = () => ({
+      curated: rankCuratedSuggestions(pool, rankingIntent, (item) => matches(item, matchIntent, options)),
+      online: online.filter((item) => matches(item, matchIntent, options)),
+    });
+    let found = select();
+    if (found.curated.length === 0 && matchIntent.quickOnly && matchIntent.maxPrepMinutes == null) {
+      options = { ...options, relaxQuickTo20: true };
+      found = select();
+    }
+    const hasCalories = () => found.curated.length > 0 || found.online.some((item) => item.estimatedCalories != null);
+    if (matchIntent.keywords.length === 0 && relaxedTolerance != null && !hasCalories()) {
+      options = { relaxQuickTo20: true, calorieTolerance: relaxedTolerance };
+      found = select();
+      report("Widening the calorie window for matching meals…");
+      if (!hasCalories()) {
+        options = { relaxQuickTo20: true };
+        found = select();
+      }
+    }
+    const target = matchIntent.targetCalories;
+    if (target != null) {
+      found.online.sort((a, b) =>
+        calorieDistance(a.estimatedCalories, target) - calorieDistance(b.estimatedCalories, target),
+      );
+    }
+    return { ...found, options };
+  };
 
-  // Step 1: on-device Apple Intelligence. Its search terms still drive the same
-  // live TheMealDB + USDA-verified lookup, and a draft recipe is shown ONLY
-  // after clearing the full diet/allergen filter.
-  let ai: AppleIntelligenceRecipeResult | null = null;
   let aiAvailable = false;
   try {
     aiAvailable = (await checkAppleIntelligenceAvailability({ signal })).available;
   } catch (err) {
     if (isAbortError(err)) throw err;
-    aiAvailable = false;
   }
 
-  if (aiAvailable) {
-    // The on-device generation and the live recipe search run CONCURRENTLY so
-    // the answer is never the sum of two round trips.
-    report("Looking up recipes and drafting ideas…");
-    const [aiOutcome, onlineOutcome] = await Promise.allSettled([
-      generateAppleIntelligenceRecipeReply({
-        prompt: trimmed,
-        diet,
-        exclusions,
-        focusNutrients: combinedFocus,
-        history,
-        signal,
-      }),
-      searchTheMealDb(intent, diet, exclusions, signal),
-    ]);
-
-    // A caller abort must win even when one branch already fulfilled: never
-    // resolve with partial results after the person cancelled the request.
-    if (aiOutcome.status === "rejected" && isAbortError(aiOutcome.reason)) {
-      throw aiOutcome.reason;
-    }
-    if (onlineOutcome.status === "rejected" && isAbortError(onlineOutcome.reason)) {
-      throw onlineOutcome.reason;
-    }
-    if (signal?.aborted) {
-      throw new DOMException("Aborted", "AbortError");
-    }
-
-    if (onlineOutcome.status === "fulfilled") {
-      onlineRecipes = onlineOutcome.value;
-      onlineFetched = true;
-    } else {
-      onlineError = true;
-      onlineFetched = true;
-    }
-
-    if (aiOutcome.status === "fulfilled") {
-      ai = aiOutcome.value;
-    }
-  }
+  report(`Searching online recipes in TheMealDB and DummyJSON for ${describeOnlineQuery(intent, intent.searchTerms)}${describeKcalGoal(intent)}…`);
+  const [live, ai] = await Promise.all([
+    searchLiveRecipes(intent, diet, exclusions, signal),
+    aiAvailable ? generateAppleIntelligenceRecipeReply({
+      prompt: trimmed, diet, exclusions, focusNutrients: combinedFocus, history, signal,
+    }).catch((err: unknown) => {
+      if (isAbortError(err)) throw err;
+      return null;
+    }) : Promise.resolve(null),
+  ]);
+  let onlineRecipes = live.recipes;
+  let onlineError = live.offline;
 
   if (ai) {
     const aiIntent = mergeAppleIntent(intent, ai);
-    // Only look up again when Apple produced search terms we have NOT tried yet.
-    const newTerms = ai.searchTerms.filter((term) => !intent.searchTerms.includes(term));
+    // Only look up again when Apple produced search terms we have NOT tried
+    // yet — and only terms that still name something to cook.
+    const broadSlot = intent.mealSlot != null && intent.keywords.length === 0 && !intent.mealSlotInherited;
+    const newTerms = broadSlot ? [] : sanitizeSearchTerms(ai.searchTerms).filter((term) => !intent.searchTerms.includes(term));
     if (newTerms.length > 0) {
-      try {
-        const extra = await searchTheMealDb(aiIntent, diet, exclusions, signal, newTerms);
-        onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra);
-      } catch (err) {
-        if (isAbortError(err)) throw err;
-        onlineError = true;
-      }
+      const extra = await searchLiveRecipes(aiIntent, diet, exclusions, signal, newTerms);
+      onlineError = onlineError && extra.offline;
+      onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
     }
 
     const aiCuratedPool =
@@ -1354,14 +1835,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
           })
         : curatedPool;
     const matchIntent = { ...intent, mealSlot: aiIntent.mealSlot };
-    let aiRankedCurated = rankCuratedSuggestions(aiCuratedPool, aiIntent, (suggestion) =>
-      matches(suggestion, matchIntent),
-    );
-    if (aiRankedCurated.length === 0 && aiIntent.quickOnly && aiIntent.maxPrepMinutes == null) {
-      aiRankedCurated = rankCuratedSuggestions(aiCuratedPool, aiIntent, (suggestion) =>
-        matches(suggestion, matchIntent, { relaxQuickTo20: true }),
-      );
-    }
+    const selected = chooseMatches(aiCuratedPool, onlineRecipes, matchIntent, aiIntent);
 
     const draft = ai.customRecipe;
     const safeDraft =
@@ -1393,21 +1867,24 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
         sourceName: "Apple Intelligence",
       });
     }
-    suggestions.push(...onlineRecipes.filter((item) => matches(item, matchIntent)).slice(0, 2));
-    for (const item of aiRankedCurated) {
-      suggestions.push(item);
+    suggestions.push(...selected.online.slice(0, 2), ...selected.curated);
+    const target = matchIntent.targetCalories;
+    if (target != null) {
+      suggestions.sort((a, b) => calorieDistance(suggestionCalories(a), target) - calorieDistance(suggestionCalories(b), target));
     }
 
     // The on-device prose is checked with the SAME fail-closed detector: if it
     // mentions something the person must not eat, it is replaced by a clean
     // summary of the cards that actually cleared the filters.
-    const newSuggestions = distinctRecipes(suggestions.filter((item) => matches(item, matchIntent))).slice(0, 4);
+    const newSuggestions = distinctRecipes(
+      suggestions.filter((item) => matches(item, matchIntent, selected.options)),
+    ).slice(0, 4);
     const reply = seen.size > 0 && newSuggestions.length === 0
       ? "I’m out of new matches for that request. Try another ingredient or meal."
       : newSuggestions.length < suggestions.length || newSuggestions.length === 0
         ? buildSafeSummary(newSuggestions, diet, exclusions)
         : finalizeAiReply(ai.reply, newSuggestions, diet, exclusions);
-    report("Kept the recipes that match your request…");
+    report(describeKeptStage(intent, newSuggestions.length));
     return finish({ reply, suggestions: newSuggestions, searchedOnline: true, onlineError, usedAppleIntelligence: true });
   }
 
@@ -1439,9 +1916,14 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       if (replyStr || safeOnline.length > 0) {
         const cloudSuggestions: MikeRecipeSuggestion[] = [
           ...safeOnline.slice(0, 3),
+          ...onlineRecipes.filter((item) => matches(item, intent, { calorieTolerance: strictTolerance })).slice(0, 2),
           ...rankedCurated.slice(0, 1),
         ];
-        const suggestions = distinctRecipes(cloudSuggestions.filter((item) => matches(item)));
+        const suggestions = distinctRecipes(
+          cloudSuggestions.filter((item) =>
+            matches(item, intent, { calorieTolerance: strictTolerance }),
+          ),
+        ).slice(0, 4);
         report("Checked those recipes against your request and preferences…");
         return finish({
           reply: suggestions.length < cloudSuggestions.length || suggestions.length === 0
@@ -1456,25 +1938,25 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     }
   }
 
-  // Always search TheMealDB live for fresh recipes beyond our 16 curated USDA meals
-  if (!onlineFetched) {
-    try {
-      report("Searching online recipes…");
-      onlineRecipes = await searchTheMealDb(intent, diet, exclusions, signal);
-    } catch (err) {
-      if (isAbortError(err)) throw err;
-      onlineError = true;
-    }
-  }
-  onlineRecipes = onlineRecipes.filter((item) => matches(item));
+  const { online: shownOnline, curated: shownCurated } = chooseMatches(curatedPool, onlineRecipes, intent);
 
   // Prefer fresh online results alongside USDA-verified matches (up to 4 cards total)
-  const shownOnline = onlineRecipes.slice(0, 2);
-  const shownCurated = rankedCurated.slice(0, 2);
+  const onlineCards = shownOnline.slice(0, 2);
+  const curatedCards = shownCurated.slice(0, 2);
+  const blended: MikeRecipeSuggestion[] =
+    intent.keywords.length > 0 && onlineCards.length > 0
+      ? [...onlineCards, ...curatedCards]
+      : [...curatedCards, ...onlineCards];
+  // With a stated target the closest match leads, and the curated/web blend
+  // is kept intact.
   const suggestions: MikeRecipeSuggestion[] =
-    intent.keywords.length > 0 && shownOnline.length > 0
-      ? [...shownOnline, ...shownCurated]
-      : [...shownCurated, ...shownOnline];
+    intent.targetCalories != null
+      ? [...blended].sort(
+          (a, b) =>
+            calorieDistance(suggestionCalories(a), intent.targetCalories!) -
+            calorieDistance(suggestionCalories(b), intent.targetCalories!),
+        )
+      : blended;
   const matchesForReply = distinctRecipes(suggestions);
   const onlineCount = matchesForReply.filter((item) => item.kind === "online").length;
   const curatedCount = matchesForReply.length - onlineCount;
@@ -1485,6 +1967,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     intent.quickOnly && /\b(faster|quicker)\b/i.test(trimmed)
       ? " Showing quicker options."
       : "";
+  const calorieNote = buildCalorieNote(intent);
 
   const nutrientNote =
     intent.requestedNutrients.length > 0
@@ -1497,17 +1980,17 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       ? "I’m out of new matches for that request. Try another ingredient or meal."
       : onlineError
       ? `I couldn't reach online recipes right now and didn't find a match for "${displayLabel}" under your current preferences. Try asking for an ingredient like "tofu", "oats", or "sweet potato".`
-      : `I searched online and my USDA library for "${displayLabel}", but nothing matched your request and food preferences.${prefNote} Try another ingredient or cuisine!`;
+      : `I searched online and my USDA library for "${displayLabel}", but nothing matched your request and food preferences${describeCalorieGoal(intent, true)}.${prefNote} Try another ingredient or cuisine!`;
   } else if (onlineCount > 0 && curatedCount > 0) {
-    reply = `I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} plus ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} you can log in one tap.${quickNote}${nutrientNote}${prefNote}`;
+    reply = `I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} plus ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} you can log in one tap.${calorieNote}${quickNote}${nutrientNote}${prefNote}`;
   } else if (onlineCount > 0) {
-    reply = `I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} for "${displayLabel}".${quickNote}${prefNote}`;
+    reply = `I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} for "${displayLabel}".${calorieNote}${quickNote}${prefNote}`;
   } else if (onlineError) {
     reply = `Online search is offline right now. I found ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} that match.${quickNote}${nutrientNote}${prefNote}`;
   } else {
-    reply = `Here ${curatedCount === 1 ? "is a USDA-verified meal" : `are ${curatedCount} USDA-verified meals`} that match your request.${quickNote}${nutrientNote}${prefNote}`;
+    reply = `Here ${curatedCount === 1 ? "is a USDA-verified meal" : `are ${curatedCount} USDA-verified meals`} that match your request.${calorieNote}${quickNote}${nutrientNote}${prefNote}`;
   }
 
-  report("Kept the recipes that match your request and preferences…");
+  report(describeKeptStage(intent, matchesForReply.length));
   return finish({ reply, suggestions: matchesForReply, searchedOnline: true, onlineError, usedCloudAi: false });
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { MikeElectricAura } from "../motion/MikeElectricAura";
 import { FieldIcon } from "../ui/FieldIcon";
 import tileFigToast from "../../assets/welcome/tile-fig-toast.jpg";
 import tileWaffles from "../../assets/welcome/tile-waffles.jpg";
@@ -370,11 +371,12 @@ export function FirstMealWelcome({
             <>
               <button
                 type="button"
-                className="lf-cta-primary"
+                className="lf-cta-primary mike-aura-host"
                 data-testid="fm-get-started"
                 onClick={onGetStarted}
               >
                 Get started
+                <MikeElectricAura variant="button" />
               </button>
               <button
                 type="button"
