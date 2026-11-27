@@ -317,45 +317,65 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
 });
 
 describe("R35 — Essential Nutrients Tutorial", () => {
-  it("auto-opens on first Nutrients visit, steps through all 6 essential cards, persists seen flag, and replays on tap", () => {
+  it("auto-opens on first Nutrients visit, walks adaptive Macro → Micro flow, persists familiarity + seen flag, and replays via Guide", () => {
     expect(hasSeenNutrientsTutorial()).toBe(false);
     mounted = mount(createElement(NutrientsScreen));
 
     const dialog = document.body.querySelector('[data-testid="nutrients-tutorial"]');
     expect(dialog).not.toBeNull();
-    expect(dialog!.textContent).toContain("1 of 6");
-    expect(dialog!.textContent).toContain("How Mike tracks nutrients");
+    expect(dialog!.textContent).toContain("How familiar are you with macros?");
 
-    // Step through all 6 steps to completion
-    for (let step = 1; step <= 5; step++) {
-      const nextBtn = Array.from(dialog!.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Next");
-      expect(nextBtn).toBeDefined();
-      act(() => nextBtn!.click());
-    }
-    expect(dialog!.textContent).toContain("6 of 6");
-    const doneBtn = Array.from(dialog!.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Explore my nutrients");
-    expect(doneBtn).toBeDefined();
-    act(() => doneBtn!.click());
+    const clickOption = (label: string) => {
+      const btn = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
+        .find((b) => b.textContent?.trim() === label);
+      expect(btn, `option ${label}`).toBeDefined();
+      act(() => btn!.click());
+    };
+    const clickFooterBtn = (label: string) => {
+      const btn = Array.from(dialog!.querySelectorAll<HTMLButtonElement>("footer button"))
+        .find((b) => b.textContent?.trim() === label);
+      expect(btn, `footer button ${label}`).toBeDefined();
+      act(() => btn!.click());
+    };
+
+    // Beginner macro path: 2 ultra-short cards then micro question
+    clickOption("New to them");
+    expect(dialog!.textContent).toContain("Protein, carbs and fat");
+    clickFooterBtn("Next");
+    expect(dialog!.textContent).toContain("Fiber");
+    clickFooterBtn("Next");
+
+    expect(dialog!.textContent).toContain("How familiar are you with micronutrients?");
+    clickOption("New to them");
+    expect(dialog!.textContent).toContain("Key vitamins & minerals");
+    clickFooterBtn("Next");
+    expect(dialog!.textContent).toContain("Reading your bars");
+    clickFooterBtn("Done");
 
     expect(document.body.querySelector('[data-testid="nutrients-tutorial"]')).toBeNull();
     expect(window.localStorage.getItem(NUTRIENTS_TUTORIAL_SEEN_KEY)).toBe("1");
+    expect(JSON.parse(window.localStorage.getItem("mike:nutrients-familiarity:v1") ?? "{}")).toEqual({
+      macros: "beginner",
+      micros: "beginner",
+    });
 
-    // Replays cleanly via the Essential nutrients guide button
+    // Replays cleanly via the Guide button
     const replayBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="open-nutrients-tutorial"]');
     expect(replayBtn).not.toBeNull();
+    expect(replayBtn!.textContent?.trim()).toBe("Guide");
     act(() => replayBtn!.click());
     expect(document.body.querySelector('[data-testid="nutrients-tutorial"]')).not.toBeNull();
   });
 });
 
 describe("R52 — Categorized onboarding with Imperial (ft/in, lb) & Metric (cm, kg) + matching X close", () => {
-  it("walks through the profile, manual activity and reminders and persists the exact metric profile", () => {
+  it("walks through the profile, goal, manual activity and reminders and persists the exact metric profile", () => {
     let savedFlag: boolean | null = null;
     mounted = mount(createElement(NutritionSetup, { onFinish: (saved) => { savedFlag = saved; } }));
 
-    // Step 1: About you (Age & Gender only — no height/weight wall)
-    const ageTrigger = mounted.host.querySelector<HTMLButtonElement>('button#ns-age[role="combobox"]');
-    expect(ageTrigger).not.toBeNull();
+    // Step 1: About you (typed Age & Gender only — no height/weight wall)
+    const ageInput = mounted.host.querySelector<HTMLInputElement>('input#ns-age[data-testid="ns-age-input"]');
+    expect(ageInput).not.toBeNull();
     expect(mounted.host.querySelector("#ns-height-ft")).toBeNull();
     expect(mounted.host.querySelector("#ns-weight")).toBeNull();
 
@@ -367,15 +387,8 @@ describe("R52 — Categorized onboarding with Imperial (ft/in, lb) & Metric (cm,
       });
     };
 
-    // #ns-age is now a MikeSelect combobox: open it and pick "29 years" from
-    // the portalled listbox (options start at 18, so 17 can no longer be typed).
-    act(() => ageTrigger!.click());
-    const ageOption = document.querySelector<HTMLButtonElement>(
-      '[data-testid="ns-age-select-listbox"] [role="option"][data-value="29"]',
-    );
-    expect(ageOption).not.toBeNull();
-    expect(ageOption!.textContent).toContain("29 years");
-    act(() => ageOption!.click());
+    setInput(ageInput!, "29");
+    expect(ageInput!.value).toBe("29");
     const maleBtn = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
       .find((b) => b.textContent?.trim() === "Male");
     expect(maleBtn).toBeDefined();
@@ -398,14 +411,19 @@ describe("R52 — Categorized onboarding with Imperial (ft/in, lb) & Metric (cm,
     expect(mounted.host.querySelector<HTMLInputElement>("#ns-height-in")?.value).toBe("10");
     act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-continue"]')!.click());
 
-    // Weight uses the chosen Imperial units.
+    // Step 3: Weight uses the chosen Imperial units (no extra hint text)
     expect(mounted.host.textContent).toContain("What’s your weight?");
     expect(mounted.host.textContent).toContain("Weight (lb)");
-    // Mike stays completely silent until the user clicks an activity level
+    expect(mounted.host.textContent).not.toContain("Optional — helps estimate daily calories and protein.");
     expect(mounted.host.querySelector('[data-testid="ns-activity-speech"]')).toBeNull();
 
     setInput(mounted.host.querySelector<HTMLInputElement>("#ns-weight")!, "165");
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-weight-continue"]')!.click());
+
+    // Step 4: Goal (Maintain default)
+    expect(mounted.host.textContent).toContain("What’s your goal?");
+    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-goal-continue"]')!.click());
+
     expect(mounted.host.textContent).toContain("Yes, sync Apple Health workouts");
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-activity-manual"]')!.click());
     const clickActivity = (label: string) => {

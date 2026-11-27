@@ -168,7 +168,8 @@ describe("R56 · Preference-tailored delicious high-nutrient meal suggestions", 
     expect(boosted[0]?.matchedFocus).toContain("vitaminC");
   });
 
-  it("renders Nutrient-rich meal ideas on Eat Better, filters by meal slot, expands recipe, and logs all ingredients", () => {
+  it("shows zero pre-chat cards/tabs on Eat Better, filters via What are you looking for? + Mike chat, expands recipe, and logs all ingredients", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => ({ meals: [] }) } as unknown as Response);
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
@@ -180,27 +181,51 @@ describe("R56 · Preference-tailored delicious high-nutrient meal suggestions", 
 
     const mounted = mount(withProviders(createElement(RecommendationsScreen)));
     try {
-      const section = mounted.host.querySelector('[data-testid="meal-ideas-section"]');
+      const section = mounted.host.querySelector('[data-testid="meal-ideas-section"]')!;
       expect(section).not.toBeNull();
-      // Chicken & tuna & peanut recipes are excluded for vegan + peanut-free + gluten-free
-      expect(section?.querySelector('[data-testid="meal-recipe-smashed-avocado-chicken-power-bowl"]')).toBeNull();
-      expect(section?.querySelector('[data-testid="meal-recipe-apple-peanut-butter-cinnamon-crunch"]')).toBeNull();
+      // Zero pre-chat recipe cards, zero preset chips, and zero old meal tabs
+      expect(section.querySelectorAll("article.mike-suggestion-card")).toHaveLength(0);
+      expect(section.querySelector(".mike-ask-chips")).toBeNull();
+      expect(section.querySelector(".mike-recipes-tabs")).toBeNull();
 
-      // Switch to Dinner filter
-      const dinnerTab = mounted.host.querySelector<HTMLButtonElement>('[data-testid="meal-idea-filter-dinner"]')!;
-      act(() => dinnerTab.click());
-      const tofuDinner = mounted.host.querySelector('[data-testid="meal-recipe-crispy-lemon-garlic-tofu-broccoli-bowl"]');
+      // Select Dinner from "What are you looking for?" dropdown
+      const dropdown = section.querySelector<HTMLButtonElement>('[data-testid="eat-better-looking-for"]')!;
+      expect(dropdown).not.toBeNull();
+      act(() => dropdown.click());
+      const dinnerOpt = document.querySelector<HTMLButtonElement>(
+        '[data-testid="eat-better-looking-for-listbox"] [role="option"][data-value="dinner"]',
+      )!;
+      expect(dinnerOpt).not.toBeNull();
+      act(() => dinnerOpt.click());
+
+      // Ask Mike for a tofu dinner
+      const input = section.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      const setVal = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+      act(() => {
+        setVal.call(input, "Give me a dinner idea with tofu");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        section.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+        for (let i = 0; i < 8; i++) await Promise.resolve();
+      });
+
+      // Chicken & peanut recipes are excluded; matching vegan tofu dinner appears
+      expect(section.querySelector('[data-testid="curated-recipe-smashed-avocado-chicken-power-bowl"]')).toBeNull();
+      expect(section.querySelector('[data-testid="curated-recipe-apple-peanut-butter-cinnamon-crunch"]')).toBeNull();
+      const tofuDinner = section.querySelector('[data-testid="curated-recipe-crispy-lemon-garlic-tofu-broccoli-bowl"]');
       expect(tofuDinner).not.toBeNull();
 
       // Expand recipe to view ingredients & cooking steps
-      const trigger = tofuDinner!.querySelector<HTMLButtonElement>("button.mike-recipe-trigger")!;
+      const trigger = tofuDinner!.querySelector<HTMLButtonElement>("button.mike-suggestion-trigger")!;
       act(() => trigger.click());
-      const details = mounted.host.querySelector('[data-testid="meal-recipe-details-crispy-lemon-garlic-tofu-broccoli-bowl"]');
-      expect(details?.textContent).toContain("Ingredients");
-      expect(details?.textContent).toContain("How to make it");
+      expect(tofuDinner!.textContent).toContain("Ingredients");
+      expect(tofuDinner!.textContent).toContain("How to make it");
 
       // One-tap log meal into Diary
-      const logBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="meal-recipe-log-crispy-lemon-garlic-tofu-broccoli-bowl"]')!;
+      const logBtn = tofuDinner!.querySelector<HTMLButtonElement>(
+        '[data-testid="suggestion-log-crispy-lemon-garlic-tofu-broccoli-bowl"]',
+      )!;
       act(() => logBtn.click());
       const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
       expect(saved.diary.length).toBe(5);
@@ -235,42 +260,43 @@ describe("R56 · Quiet typing bar and open sign-up", () => {
     }
   });
 
-  it("never shows an 18+ gate on sign-up", () => {
+  it("never shows an 18+ gate or device-storage copy on sign-up", () => {
     const mounted = mount(withProviders(createElement(SigninScreen)));
     try {
-      expect(mounted.host.textContent ?? "").not.toContain("For adults 18 and over.");
-      expect(mounted.host.textContent).toContain("Create an account for Mike.");
+      const body = mounted.host.textContent ?? "";
+      expect(body).not.toContain("For adults 18 and over.");
+      expect(body).not.toContain("stored on this device");
+      expect(body).toContain("Create your account");
     } finally {
       mounted.unmount();
     }
   });
 });
 
-describe("R56 · Age 18 is selectable in the onboarding age picker", () => {
-  it("opens #ns-age as a combobox starting at 18 and stores age 18", () => {
+describe("R56 · Age 18 is supported in the typed onboarding age field", () => {
+  it("renders #ns-age as a numeric input with min=18 and stores age 18", () => {
     let finished = false;
     const mounted = mount(withProviders(
       createElement(NutritionSetup, { onFinish: () => { finished = true; } }),
     ));
     try {
-      const trigger = mounted.host.querySelector<HTMLButtonElement>('button#ns-age[role="combobox"]')!;
-      expect(trigger).not.toBeNull();
-      expect(trigger.getAttribute("aria-label")).toBe("Age (years)");
+      const ageInput = mounted.host.querySelector<HTMLInputElement>('input#ns-age[data-testid="ns-age-input"]')!;
+      expect(ageInput).not.toBeNull();
+      expect(ageInput.min).toBe("18");
+      expect(ageInput.max).toBe("120");
 
-      act(() => trigger.click());
-      const listbox = document.querySelector<HTMLElement>('[data-testid="ns-age-select-listbox"]')!;
-      expect(listbox).not.toBeNull();
-      const options = Array.from(listbox.querySelectorAll<HTMLButtonElement>('[role="option"]'));
-      expect(options[0]!.dataset.value).toBe("18");
-      expect(options[0]!.textContent).toContain("18 years");
+      const setInput = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+      act(() => {
+        setInput.call(ageInput, "18");
+        ageInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(ageInput.value).toBe("18");
 
-      act(() => listbox.querySelector<HTMLButtonElement>('[role="option"][data-value="18"]')!.click());
-      expect(trigger.getAttribute("data-value")).toBe("18");
-
-      // Walk the calm steps; skipping height/weight still persists the age draft.
+      // Walk the calm steps; skipping height/weight/goal still persists the age draft.
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-skip"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-weight-skip"]')!.click());
+      act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-goal-skip"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-activity-skip"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-none"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-no"]')!.click());
@@ -403,11 +429,14 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
     try {
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
       expect(panel).not.toBeNull();
-      const salmonChip = panel.querySelector<HTMLButtonElement>('[data-testid="ask-mike-chip-Something with salmon"]')!;
-      expect(salmonChip).not.toBeNull();
-
+      const input = panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      const setVal = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+      act(() => {
+        setVal.call(input, "Something with salmon");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       await act(async () => {
-        salmonChip.click();
+        panel.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -683,9 +712,14 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
       expect(panel.querySelector('[data-testid="mike-apple-intelligence-badge"]')).toBeNull();
       expect(panel.textContent).not.toMatch(/Apple Intelligence|on-device/i);
 
-      const chip = panel.querySelector<HTMLButtonElement>('[data-testid="ask-mike-chip-High-protein dinner"]')!;
+      const input = panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+      act(() => {
+        setter.call(input, "High-protein dinner");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       await act(async () => {
-        chip.click();
+        panel.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         for (let i = 0; i < 8; i++) await Promise.resolve();
       });
 
@@ -702,8 +736,6 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
       expect(card.textContent).toContain("Search ingredients in Diary");
       expect(panel.textContent).not.toMatch(/Apple Intelligence|on-device/i);
 
-      const input = panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
       act(() => {
         setter.call(input, "Another tofu idea");
         input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -964,35 +996,34 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
     expect(reply.suggestions.some((s) => s.kind === "online" && s.title === "Lemon Herb Chicken")).toBe(true);
   });
 
-  it("Age 18+ · quick-jump pills appear above options starting at 18 and Clear empties the field", () => {
+  it("Age 18+ · typed age input validates 18..120 bounds and allows clearing", () => {
     const mounted = mount(withProviders(createElement(NutritionSetup, { onFinish: () => {} })));
     try {
-      const trigger = mounted.host.querySelector<HTMLButtonElement>('button#ns-age[role="combobox"]')!;
-      act(() => trigger.click());
-      const listbox = document.querySelector<HTMLElement>('[data-testid="ns-age-select-listbox"]')!;
-      expect(listbox).not.toBeNull();
+      const ageInput = mounted.host.querySelector<HTMLInputElement>('input#ns-age[data-testid="ns-age-input"]')!;
+      expect(ageInput).not.toBeNull();
+      expect(ageInput.min).toBe("18");
+      expect(ageInput.max).toBe("120");
 
-      // Options still begin at 18, with quick-jump pills pinned above them.
-      const options = Array.from(listbox.querySelectorAll<HTMLButtonElement>('[role="option"]'));
-      expect(options[0]!.dataset.value).toBe("18");
-      expect(options[0]!.textContent).toContain("18 years");
-      const quickPills = Array.from(
-        listbox.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Quick picks"] button'),
-      );
-      const pillLabels = quickPills.map((pill) => pill.textContent?.trim());
-      expect(pillLabels).toEqual(expect.arrayContaining(["18", "25", "55"]));
-      expect(document.querySelector('[data-testid="ns-age-select-clear"]')).toBeNull();
+      const setInput = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+      act(() => {
+        setInput.call(ageInput, "17");
+        ageInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
+      expect(mounted.host.querySelector('[role="alert"]')?.textContent).toContain("18");
 
-      // Selecting an age reveals Clear; clicking it returns to the placeholder.
-      act(() => listbox.querySelector<HTMLButtonElement>('[role="option"][data-value="25"]')!.click());
-      expect(trigger.getAttribute("data-value")).toBe("25");
+      act(() => {
+        setInput.call(ageInput, "25");
+        ageInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(mounted.host.querySelector('[role="alert"]')).toBeNull();
+      expect(ageInput.value).toBe("25");
 
-      act(() => trigger.click());
-      const clear = document.querySelector<HTMLButtonElement>('[data-testid="ns-age-select-clear"]')!;
-      expect(clear).not.toBeNull();
-      act(() => clear.click());
-      expect(trigger.getAttribute("data-value")).toBe("");
-      expect(trigger.textContent).toContain("Select age");
+      act(() => {
+        setInput.call(ageInput, "");
+        ageInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(ageInput.value).toBe("");
     } finally {
       mounted.unmount();
     }
@@ -1013,9 +1044,14 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
     const mounted = mount(withProviders(createElement(RecommendationsScreen)));
     try {
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
-      const chip = panel.querySelector<HTMLButtonElement>('[data-testid="ask-mike-chip-High-protein dinner"]')!;
+      const input = panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      const setVal = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+      act(() => {
+        setVal.call(input, "High-protein dinner");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       await act(async () => {
-        chip.click();
+        panel.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -1067,9 +1103,14 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
     );
     try {
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
-      const chip = panel.querySelector<HTMLButtonElement>('[data-testid="ask-mike-chip-Something with salmon"]')!;
+      const input = panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      const setVal = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+      act(() => {
+        setVal.call(input, "Something with tofu");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       await act(async () => {
-        chip.click();
+        panel.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         for (let i = 0; i < 8; i++) await Promise.resolve();
       });
 
@@ -1091,26 +1132,27 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
     }
   });
 
-  it("Ask Mike · curated and suggestion triggers contain no block-level HTML descendants", async () => {
+  it("Ask Mike · suggestion triggers contain no block-level HTML descendants", async () => {
     installAi();
     mockThemealDb();
     const mounted = mount(withProviders(createElement(RecommendationsScreen)));
     try {
       await settle(4);
-      const chip = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ask-mike-chip-High-protein dinner"]')!;
+      const input = mounted.host.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      const setVal = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+      act(() => {
+        setVal.call(input, "High-protein dinner");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       await act(async () => {
-        chip.click();
+        mounted.host.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         for (let i = 0; i < 8; i++) await Promise.resolve();
       });
 
       const triggers = Array.from(
-        mounted.host.querySelectorAll<HTMLButtonElement>(
-          "button.mike-recipe-trigger, button.mike-suggestion-trigger",
-        ),
+        mounted.host.querySelectorAll<HTMLButtonElement>("button.mike-suggestion-trigger"),
       );
       expect(triggers.length).toBeGreaterThan(0);
-      expect(triggers.some((b) => b.classList.contains("mike-recipe-trigger"))).toBe(true);
-      expect(triggers.some((b) => b.classList.contains("mike-suggestion-trigger"))).toBe(true);
       for (const button of triggers) {
         expect(button.querySelector("div, h3, h4, p"), `block-level child in ${button.className}`).toBeNull();
       }

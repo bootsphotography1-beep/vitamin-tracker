@@ -7,17 +7,22 @@ import {
   ACTIVITY_OPTIONS,
   AGE_MAX,
   AGE_MIN,
+  GOAL_DELTA_DEFAULT_KG,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
+  WEIGHT_GOALS,
+  clampGoalDeltaKg,
   estimateNutritionTargets,
+  goalDeltaKg,
   validateNutritionProfile,
   type ActivityLevel,
+  type WeightGoal,
 } from "../../lib/nutritionTargets";
 import { formatNumber, groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
-import { deviceTimeZone } from "../../lib/localTime";
+import { deviceTimeZone, splitTime12h } from "../../lib/localTime";
 import { defaultSchedule, validateSchedule } from "../../lib/reminderSchedule";
 import {
   APPLE_HEALTH_WORKOUT_DAYS,
@@ -35,6 +40,7 @@ import { MikeMultiSelect } from "../ui/MikeMultiSelect";
 import { Time12hField } from "../Time12hField";
 import { AppleHealthPanel } from "./AppleHealthPanel";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
+import { WeightGoalWheel } from "./WeightGoalWheel";
 import {
   KG_PER_LB,
   cmToFeetInches,
@@ -52,6 +58,7 @@ export type NutritionSetupStep =
   | "profile"
   | "height"
   | "weight"
+  | "goal"
   | "activity"
   | "exclusions"
   | "reminders"
@@ -65,21 +72,6 @@ export interface NutritionSetupProps {
   /** Open straight on a step (the wearable step can be opened on its own). */
   initialStep?: NutritionSetupStep;
 }
-
-const AGE_OPTIONS = Array.from({ length: AGE_MAX - AGE_MIN + 1 }, (_, idx) => {
-  const years = AGE_MIN + idx;
-  return { value: String(years), label: `${years} years` };
-});
-
-const AGE_QUICK_JUMPS: ReadonlyArray<{ label: string; value: string }> = [
-  { label: "18", value: "18" },
-  { label: "25", value: "25" },
-  { label: "35", value: "35" },
-  { label: "45", value: "45" },
-  { label: "55", value: "55" },
-  { label: "65", value: "65" },
-  { label: "75+", value: "75" },
-];
 
 const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
   { id: "female", label: "Female" },
@@ -102,17 +94,18 @@ const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
   { id: "gluten", label: "Gluten" },
 ];
 
-/** The setup runs in six steps. The wearable step is not one of them: it can
- *  be opened on its own, from You. */
-const TOTAL_STEPS = 6;
+/** The setup runs in seven steps. The wearable step is not one of them: it
+ *  can be opened on its own, from You. */
+const TOTAL_STEPS = 7;
 
 const STEP_INDEX: Record<NutritionSetupStep, number> = {
   profile: 1,
   height: 2,
   weight: 3,
-  activity: 4,
-  exclusions: 5,
-  reminders: 6,
+  goal: 4,
+  activity: 5,
+  exclusions: 6,
+  reminders: 7,
   health: 0,
 };
 
@@ -124,6 +117,54 @@ const REMINDER_MEALS: ReadonlyArray<{ id: "breakfast" | "lunch" | "dinner"; name
   { id: "lunch", name: "Lunch", time: "12:30" },
   { id: "dinner", name: "Dinner", time: "18:30" },
 ];
+
+/** The rhythms the reminder step offers as a starting point. */
+const REMINDER_PRESETS: ReadonlyArray<{
+  id: "early" | "classic" | "late";
+  label: string;
+  times: Record<"breakfast" | "lunch" | "dinner", string>;
+}> = [
+  { id: "early", label: "Early bird", times: { breakfast: "06:30", lunch: "11:30", dinner: "17:30" } },
+  { id: "classic", label: "Classic", times: { breakfast: "08:00", lunch: "12:30", dinner: "18:30" } },
+  { id: "late", label: "Late riser", times: { breakfast: "09:30", lunch: "14:00", dinner: "20:00" } },
+];
+
+const TIMELINE_START_MIN = 6 * 60;
+const TIMELINE_SPAN_MIN = 18 * 60;
+
+/** The hours the reminder timeline is labelled with (6 AM → 12 AM). */
+const TIMELINE_LABELS: ReadonlyArray<{ label: string; percent: number }> = [
+  { label: "6 AM", percent: 0 },
+  { label: "12 PM", percent: (6 / 18) * 100 },
+  { label: "6 PM", percent: (12 / 18) * 100 },
+  { label: "12 AM", percent: 100 },
+];
+
+/** Minutes past midnight for a "HH:mm" clock time. */
+function minutesOf(hhmm: string): number {
+  const [hour, minute] = hhmm.split(":").map(Number);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return 0;
+  return hour * 60 + minute;
+}
+
+/** A "HH:mm" clock time for a number of minutes past midnight. */
+function clockOf(minutes: number): string {
+  const total = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** Where a meal sits on the 6 AM → 12 AM day band, as a percentage. */
+function timelinePercent(minutes: number, dayOffset: 0 | 1 = 0): number {
+  if (dayOffset === 1) return 100;
+  return Math.min(100, Math.max(0, ((minutes - TIMELINE_START_MIN) / TIMELINE_SPAN_MIN) * 100));
+}
+
+/** The clock time as a person reads it: "8:00 AM". */
+function spokenClock(hhmm: string): string {
+  const parsed = splitTime12h(hhmm);
+  if (!parsed) return hhmm;
+  return `${parsed.hour12}:${String(parsed.minute).padStart(2, "0")} ${parsed.period}`;
+}
 
 const NO_WORKOUTS_NOTE = `No Apple Health workouts in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. Record a workout, or pick a level below.`;
 const HEALTH_UNAVAILABLE_NOTE = "Apple Health workouts aren’t available on this device, so pick a level below.";
@@ -150,9 +191,10 @@ function activityLabel(level: ActivityLevel | null): string {
  *   1. About you (Age & Gender)
  *   2. Height (with Imperial ft/in or Metric cm switcher)
  *   3. Weight
- *   4. Activity — from Apple Health workouts, or chosen by hand
- *   5. Foods to leave out
- *   6. Meal reminders — the times, and whether reminders are on at all
+ *   4. Goal — lose, maintain or gain, and by how much
+ *   5. Activity — from Apple Health workouts, or chosen by hand
+ *   6. Foods to leave out
+ *   7. Meal reminders — the times, and whether reminders are on at all
  *
  * Every field and step is optional and skippable. Values persist smoothly into
  * `bloom:v1` through `useNutritionProfile` and `setPreferences`.
@@ -161,6 +203,9 @@ function activityLabel(level: ActivityLevel | null): string {
  * choice is always stored, and the level Apple Health derives is only used
  * while its override is on. The reminders step saves a validated schedule
  * before it asks for consent, and it never turns reminders on by itself.
+ *
+ * The goal is optional too: an absent goal is "maintain", which keeps the
+ * published maintenance estimate exactly as it was.
  */
 export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: NutritionSetupProps) {
   const { state, dispatch } = useAppState();
@@ -189,16 +234,35 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   const [speechKey, setSpeechKey] = useState(0);
   const [showMethod, setShowMethod] = useState(false);
 
+  // The goal: which way the target moves, and by how much. The change is
+  // signed in kilograms; the ruler works on its size.
+  const [goal, setGoal] = useState<WeightGoal>(() => profile.goal ?? "maintain");
+  const [goalDelta, setGoalDelta] = useState<number>(() => {
+    const stored = profile.goalDeltaKg;
+    if (stored != null && stored !== 0) return clampGoalDeltaKg(stored);
+    return goalDeltaKg(profile.goal ?? "maintain", GOAL_DELTA_DEFAULT_KG);
+  });
+
   // The activity step: where the level comes from.
-  const [activitySource, setActivitySource] = useState<"sync" | "manual" | null>(null);
-  const [activityBackStep, setActivityBackStep] = useState<"profile" | "weight">("weight");
+  const [activitySource, setActivitySource] = useState<"sync" | "manual" | null>(
+    () => profile.activitySource ?? (profile.activity ? "manual" : null),
+  );
+  const [activityBackStep, setActivityBackStep] = useState<"profile" | "weight" | "goal">("goal");
   const [activitySyncing, setActivitySyncing] = useState(false);
   const [activityNote, setActivityNote] = useState<string | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
-  const [activityManual, setActivityManual] = useState(false);
+  const [activityManual, setActivityManual] = useState(
+    () => profile.activitySource === "manual" || (profile.activitySource == null && Boolean(profile.activity)),
+  );
 
   // The reminders step: the meal times, and whether reminders are wanted.
-  const [reminderChoice, setReminderChoice] = useState<"yes" | "no" | null>(null);
+  const [reminderChoice, setReminderChoice] = useState<"yes" | "no" | null>(() => {
+    const consent = reminders?.consent;
+    if (!consent) return null;
+    if (consent.granted) return "yes";
+    if (consent.revokedAt) return "no";
+    return null;
+  });
   const [reminderTimes, setReminderTimes] = useState<Record<"breakfast" | "lunch" | "dinner", string>>(() => {
     const saved = reminders?.schedule?.meals ?? [];
     const initial: Record<"breakfast" | "lunch" | "dinner", string> = {
@@ -212,16 +276,30 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     }
     return initial;
   });
+  const [reminderEnabled, setReminderEnabled] = useState<Record<"breakfast" | "lunch" | "dinner", boolean>>(() => {
+    const saved = reminders?.schedule?.meals ?? [];
+    const initial: Record<"breakfast" | "lunch" | "dinner", boolean> = {
+      breakfast: true,
+      lunch: true,
+      dinner: true,
+    };
+    for (const meal of REMINDER_MEALS) {
+      const match = saved.find((m) => m.name.toLowerCase() === meal.name.toLowerCase());
+      if (match) initial[meal.id] = match.enabled !== false;
+    }
+    return initial;
+  });
+  const [reminderMeal, setReminderMeal] = useState<"breakfast" | "lunch" | "dinner">("breakfast");
   const [reminderError, setReminderError] = useState<string | null>(null);
-  const [reminderDayOffsets, setReminderDayOffsets] = useState(() =>
-    Object.fromEntries(REMINDER_MEALS.map((meal) => [meal.id,
-      reminders?.schedule?.meals.find((saved) => saved.name.toLowerCase() === meal.name.toLowerCase())?.dayOffset ?? 0,
-    ])),
-  );
+  const [reminderDayOffsets, setReminderDayOffsets] = useState<Record<"breakfast" | "lunch" | "dinner", 0 | 1>>(() => ({
+    breakfast: reminders?.schedule?.meals.find((saved) => saved.name.toLowerCase() === "breakfast")?.dayOffset === 1 ? 1 : 0,
+    lunch: reminders?.schedule?.meals.find((saved) => saved.name.toLowerCase() === "lunch")?.dayOffset === 1 ? 1 : 0,
+    dinner: reminders?.schedule?.meals.find((saved) => saved.name.toLowerCase() === "dinner")?.dayOffset === 1 ? 1 : 0,
+  }));
 
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
-  const [profileSaved, setProfileSaved] = useState(false);
+  const [profileSaved, setProfileSaved] = useState(() => Object.keys(profile).length > 0);
   const [advancing, setAdvancing] = useState(false);
 
   const backButton = useRef<HTMLButtonElement>(null);
@@ -292,13 +370,18 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
    *  The activity is NOT part of it: the manual choice is stored on its own
    *  and only written when the person settles it on the activity step.
    *
+   *  The goal IS part of it, and it stays optional: "maintain" is stored as
+   *  no goal at all, which is exactly what the estimate expects.
+   *
    *  `includeWeight: false` is the "Skip" on the weight step: the weight
-   *  stays out of the saved profile. */
-  const buildDraftProfile = (includeWeight = true): NutritionProfile => {
+   *  stays out of the saved profile. `includeGoal: false` leaves the stored
+   *  goal exactly as it was. */
+  const buildDraftProfile = (includeWeight = true, includeGoal = true): NutritionProfile => {
     const h = resolvedHeightCm();
     const w = includeWeight ? resolvedWeightKg() : undefined;
     const validHeight = h != null && Number.isFinite(h) ? h : undefined;
     const validWeight = w != null && Number.isFinite(w) ? w : undefined;
+    const keepGoal = goal !== "maintain";
     return {
       ...profile,
       age: parseOptionalNumber(age),
@@ -306,6 +389,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       heightCm: validHeight,
       weightKg: validWeight,
       activity: profile.activity,
+      goal: includeGoal ? (keepGoal ? goal : undefined) : profile.goal,
+      goalDeltaKg: includeGoal ? (keepGoal ? clampGoalDeltaKg(goalDelta) : undefined) : profile.goalDeltaKg,
     };
   };
 
@@ -320,7 +405,30 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     return manualActivity() ?? profile.activity;
   };
 
-  const persistAndGoActivity = (includeWeight = true) => {
+  /** The size of the goal change, in kilograms, as a positive number. */
+  const goalMagnitudeKg = (): number => Math.abs(goalDelta);
+
+  /** The signed goal change for the goal that is chosen right now. */
+  const signedGoalDeltaKg = (): number => goalDeltaKg(goal, goalMagnitudeKg());
+
+  /** Pick a goal. A cut or a gain starts on the default change, and the
+   *  sign always follows the direction of the goal. */
+  const chooseGoal = (next: WeightGoal) => {
+    setGoal(next);
+    if (next === "maintain") {
+      setGoalDelta(0);
+      return;
+    }
+    const magnitude = goalMagnitudeKg() || GOAL_DELTA_DEFAULT_KG;
+    setGoalDelta(goalDeltaKg(next, magnitude));
+  };
+
+  /** The size of the change, as the ruler reports it. */
+  const setGoalMagnitudeKg = (magnitudeKg: number) => {
+    setGoalDelta(goalDeltaKg(goal, magnitudeKg));
+  };
+
+  const persistAndGoGoal = (includeWeight = true) => {
     const nextDraft = buildDraftProfile(includeWeight);
     const hasAnyValue =
       nextDraft.age != null ||
@@ -343,7 +451,34 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       has_weight: nextDraft.weightKg != null,
       did_save_profile: hasAnyValue,
     });
-    setActivityBackStep("weight");
+    setActivityBackStep("goal");
+    goTo("goal", "forward");
+  };
+
+  const persistAndGoActivity = (includeGoal = true) => {
+    const nextDraft = buildDraftProfile(true, includeGoal);
+    const hasAnyValue =
+      nextDraft.age != null ||
+      nextDraft.sex != null ||
+      nextDraft.heightCm != null ||
+      nextDraft.weightKg != null ||
+      nextDraft.goal != null ||
+      nextDraft.activity != null;
+    if (hasAnyValue) {
+      const message = update(nextDraft);
+      if (message) {
+        setStorageError(message);
+        return;
+      }
+      setProfileSaved(true);
+    }
+    trackEvent("onboarding_step_completed", {
+      step: "goal",
+      skipped: !includeGoal,
+      goal: goal === "maintain" ? null : goal,
+      goal_delta_kg: goal === "maintain" ? null : signedGoalDeltaKg(),
+      did_save_profile: hasAnyValue,
+    });
     goTo("activity", "forward");
   };
 
@@ -351,13 +486,14 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     const nextDraft = buildDraftProfile();
     const chosen = manualActivity();
     const withActivity: NutritionProfile = includeActivity
-      ? { ...nextDraft, activity: chosen ?? nextDraft.activity }
+      ? { ...nextDraft, activity: chosen ?? nextDraft.activity, activitySource: activitySource ?? nextDraft.activitySource }
       : nextDraft;
     const hasAnyValue =
       withActivity.age != null ||
       withActivity.sex != null ||
       withActivity.heightCm != null ||
       withActivity.weightKg != null ||
+      withActivity.goal != null ||
       withActivity.activity != null;
     if (hasAnyValue) {
       const message = update(withActivity);
@@ -450,7 +586,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
         return;
       }
     }
-    persistAndGoActivity(true);
+    persistAndGoGoal(true);
   };
 
   /** Read the Apple Health workouts and let them set the activity level.
@@ -535,6 +671,51 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     dispatch({ type: "setPreferences", preferences: { ...state.preferences, exclusions } });
   };
 
+  /** Apply one of the offered rhythms to the three meals. */
+  const applyReminderPreset = (presetId: "early" | "classic" | "late") => {
+    const preset = REMINDER_PRESETS.find((option) => option.id === presetId);
+    if (!preset) return;
+    setReminderTimes({ ...preset.times });
+    setReminderEnabled({ breakfast: true, lunch: true, dinner: true });
+    setReminderDayOffsets({ breakfast: 0, lunch: 0, dinner: 0 });
+    setReminderError(null);
+  };
+
+  /** Move one meal by a number of minutes, and carry the day when the time
+   *  crosses midnight — a dinner nudged past midnight belongs to the next
+   *  day, and saying so is better than silently wrapping the clock. */
+  const nudgeReminder = (mealId: "breakfast" | "lunch" | "dinner", minutes: number) => {
+    const current = reminderTimes[mealId];
+    const [hour, minute] = current.split(":").map(Number);
+    if (!Number.isFinite(hour) || !Number.isFinite(minute)) return;
+    let total = hour * 60 + minute + minutes;
+    let dayOffset: 0 | 1 = reminderDayOffsets[mealId] === 1 ? 1 : 0;
+    if (total < 0) {
+      total += 24 * 60;
+      dayOffset = 0;
+    } else if (total >= 24 * 60) {
+      total -= 24 * 60;
+      dayOffset = 1;
+    }
+    const next = `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    setReminderTimes((times) => ({ ...times, [mealId]: next }));
+    setReminderDayOffsets((offsets) => ({ ...offsets, [mealId]: dayOffset }));
+    setReminderError(null);
+  };
+
+  /** Move the selected meal to a point on the timeline. */
+  const setReminderTime = (mealId: "breakfast" | "lunch" | "dinner", time: string) => {
+    setReminderTimes((times) => ({ ...times, [mealId]: time }));
+    setReminderDayOffsets((offsets) => ({ ...offsets, [mealId]: 0 }));
+    setReminderError(null);
+  };
+
+  /** Turn one meal's reminder on or off. */
+  const toggleReminderMeal = (mealId: "breakfast" | "lunch" | "dinner") => {
+    setReminderEnabled((enabled) => ({ ...enabled, [mealId]: !enabled[mealId] }));
+    setReminderError(null);
+  };
+
   const saveAndTurnOnReminders = () => {
     if (!reminders) {
       // No reminder state here (a surface rendered on its own): the step
@@ -543,12 +724,16 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       return;
     }
     const base = reminders.schedule ?? defaultSchedule(reminders.timeZone ?? deviceTimeZone() ?? "UTC");
+    if (!REMINDER_MEALS.some((meal) => reminderEnabled[meal.id])) {
+      setReminderError("Turn on at least one meal, or choose No thanks.");
+      return;
+    }
     const meals = REMINDER_MEALS.map((meal) => ({
       id: base.meals.find((saved) => saved.name.toLowerCase() === meal.name.toLowerCase())?.id ?? `meal-${meal.id}`,
       name: meal.name,
       time: reminderTimes[meal.id],
       dayOffset: reminderDayOffsets[meal.id],
-      enabled: true,
+      enabled: reminderEnabled[meal.id],
     }));
     const issue = validateSchedule({ ...base, meals })[0];
     if (issue) {
@@ -607,6 +792,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     }
     if (step === "height") goTo("profile", "back");
     else if (step === "weight") goTo("height", "back");
+    else if (step === "goal") goTo("weight", "back");
     else if (step === "activity") goTo(activityBackStep, "back");
     else if (step === "exclusions") goTo("activity", "back");
     else if (step === "reminders") goTo("exclusions", "back");
@@ -618,7 +804,37 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     activity: effectiveActivity(),
   };
   const preview =
-    step === "weight" || step === "activity" ? estimateNutritionTargets(previewProfile) : null;
+    step === "weight" || step === "goal" || step === "activity"
+      ? estimateNutritionTargets(previewProfile)
+      : null;
+
+  /** The live target for the goal that is chosen right now. */
+  const goalProfile: NutritionProfile = {
+    ...previewProfile,
+    goal: goal === "maintain" ? undefined : goal,
+    goalDeltaKg: goal === "maintain" ? undefined : signedGoalDeltaKg(),
+  };
+  const goalTargets = estimateNutritionTargets(goalProfile);
+  /** The weight the goal aims at, when the person told us their weight. */
+  const currentWeightKg = resolvedWeightKg() ?? profile.weightKg ?? null;
+  /** The exclusions step only offers "No exclusions" while there is nothing
+   *  to leave out. Once a pattern or an allergen is chosen, the step is
+   *  finished with a plain Continue. */
+  const hasExclusions = state.preferences.diet !== "none" || state.preferences.exclusions.length > 0;
+  const activePresetId =
+    reminderEnabled.breakfast &&
+    reminderEnabled.lunch &&
+    reminderEnabled.dinner &&
+    reminderDayOffsets.breakfast === 0 &&
+    reminderDayOffsets.lunch === 0 &&
+    reminderDayOffsets.dinner === 0
+      ? REMINDER_PRESETS.find(
+          (preset) =>
+            preset.times.breakfast === reminderTimes.breakfast &&
+            preset.times.lunch === reminderTimes.lunch &&
+            preset.times.dinner === reminderTimes.dinner,
+        )?.id ?? null
+      : null;
 
   return (
     <div className="ns-flow" data-testid="nutrition-setup" data-step={step}>
@@ -670,20 +886,27 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               <label className="ns-label" htmlFor="ns-age">
                 Age (years)
               </label>
-              <MikeSelect
-                id="ns-age"
-                ariaLabel="Age (years)"
-                testId="ns-age-select"
-                placeholder="Select age"
-                value={age}
-                options={AGE_OPTIONS}
-                quickJumps={AGE_QUICK_JUMPS}
-                clearLabel="Clear"
-                onChange={(next) => {
-                  setAge(next);
-                  setFieldError(null);
-                }}
-              />
+              <div className="ns-input-unit-wrap">
+                <input
+                  id="ns-age"
+                  data-testid="ns-age-input"
+                  className={`ns-input ns-input-with-unit${fieldError ? " ns-input-invalid" : ""}`}
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="28"
+                  min={AGE_MIN}
+                  max={AGE_MAX}
+                  step={1}
+                  value={age}
+                  aria-invalid={fieldError ? true : undefined}
+                  aria-describedby={fieldError ? "ns-step-error" : undefined}
+                  onChange={(e) => {
+                    setAge(e.target.value);
+                    setFieldError(null);
+                  }}
+                />
+                <span className="ns-input-unit" aria-hidden="true">yr</span>
+              </div>
               {fieldError ? (
                 <p className="ns-error" id="ns-step-error" role="alert">
                   {fieldError}
@@ -884,7 +1107,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             <div className="fm-step-intro">
               <div>
                 <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>What’s your weight?</h1>
-                <p className="ns-body">Optional — helps estimate daily calories and protein.</p>
               </div>
             </div>
 
@@ -942,8 +1164,14 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             </div>
 
             {preview ? (
-              <section className="ns-suggestion" aria-label="Estimated maintenance" data-testid="nutrition-profile-preview">
-                <p className="ns-suggestion-label">Estimated maintenance</p>
+              <section
+                className="ns-suggestion"
+                aria-label={goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                data-testid="nutrition-profile-preview"
+              >
+                <p className="ns-suggestion-label">
+                  {goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                </p>
                 <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
                 <p className="ns-suggestion-macros">
                   Protein {formatNumber(preview.protein, "g")} g · Carbs {formatNumber(preview.carbohydrates, "g")} g · Fat {formatNumber(preview.totalFat, "g")} g
@@ -965,7 +1193,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet"
                 data-testid="ns-weight-skip"
-                onClick={() => persistAndGoActivity(false)}
+                onClick={() => persistAndGoGoal(false)}
               >
                 Skip
               </button>
@@ -986,6 +1214,94 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </p>
             </div>
           </form>
+        ) : step === "goal" ? (
+          <div className="ns-form">
+            <div className="fm-step-intro">
+              <div>
+                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>What’s your goal?</h1>
+                <p className="ns-body">Mike adjusts your daily energy to match.</p>
+              </div>
+            </div>
+
+            <div className="ns-field">
+              <span className="ns-label" id="ns-goal-label">
+                Weight goal
+              </span>
+              <div className="ns-choice-stack" role="radiogroup" aria-labelledby="ns-goal-label">
+                {WEIGHT_GOALS.map((option) => {
+                  const selected = goal === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`ns-choice-card ns-choice-card--stacked${selected ? " is-selected" : ""}`}
+                      data-testid={`ns-goal-${option.id}`}
+                      onClick={() => chooseGoal(option.id)}
+                    >
+                      <span className="ns-choice-copy">
+                        <span className="ns-choice-title">{option.label}</span>
+                        <span className="ns-choice-hint">{option.hint}</span>
+                      </span>
+                      <span className="ns-choice-check" aria-hidden="true">
+                        <FieldIcon name="check" size={16} />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {goal === "maintain" ? (
+              <p className="ns-note" data-testid="ns-goal-maintain-note">
+                Mike keeps your daily energy where it is.
+              </p>
+            ) : (
+              <div className="ns-wheel-reveal" key={goal}>
+                <WeightGoalWheel
+                  goal={goal}
+                  units={units}
+                  magnitudeKg={goalMagnitudeKg()}
+                  currentWeightKg={currentWeightKg}
+                  onChange={setGoalMagnitudeKg}
+                  calories={goalTargets?.energy ?? null}
+                  caloriesLabel={goal === "cut" ? "Cut target" : "Gain target"}
+                />
+              </div>
+            )}
+
+            {goal !== "maintain" && !goalTargets ? (
+              <p className="ns-note">
+                Add your age, height, weight and activity level and Mike can put a number on it.
+              </p>
+            ) : null}
+
+            {storageError ? (
+              <p className="fm-error ns-error-block" role="alert">
+                {storageError}
+              </p>
+            ) : null}
+
+            <div className="ns-actions">
+              <button
+                type="button"
+                className="mike-button mike-button-full"
+                data-testid="ns-goal-continue"
+                onClick={() => persistAndGoActivity(true)}
+              >
+                Continue
+              </button>
+              <button
+                type="button"
+                className="mike-button mike-button-full mike-button-quiet"
+                data-testid="ns-goal-skip"
+                onClick={() => persistAndGoActivity(false)}
+              >
+                Skip
+              </button>
+            </div>
+          </div>
         ) : step === "activity" ? (
           <div className="ns-form">
             <div className="fm-step-intro">
@@ -1033,12 +1349,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </div>
             </div>
 
-            {activitySource === "sync" && !activityManual ? (
+            {activitySource === "sync" && !activityManual && activityNote ? (
               <div className="ns-field">
                 <p className="ns-body" data-testid="ns-activity-sync-status">
-                  {activitySyncing
-                    ? "Reading your Apple Health workouts…"
-                    : activityNote ?? "Apple Health set your activity level."}
+                  {activitySyncing ? "Reading your Apple Health workouts…" : activityNote}
                 </p>
               </div>
             ) : null}
@@ -1086,8 +1400,14 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             ) : null}
 
             {preview ? (
-              <section className="ns-suggestion" aria-label="Estimated maintenance" data-testid="nutrition-profile-preview">
-                <p className="ns-suggestion-label">Estimated maintenance</p>
+              <section
+                className="ns-suggestion"
+                aria-label={goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                data-testid="nutrition-profile-preview"
+              >
+                <p className="ns-suggestion-label">
+                  {goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                </p>
                 <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
                 <p className="ns-suggestion-macros">
                   Protein {formatNumber(preview.protein, "g")} g · Carbs {formatNumber(preview.carbohydrates, "g")} g · Fat {formatNumber(preview.totalFat, "g")} g
@@ -1161,24 +1481,27 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             </section>
 
             <div className="ns-actions">
-              <button
-                type="button"
-                className="mike-button mike-button-full"
-                data-testid="ns-exclusions-continue"
-                disabled={advancing}
-                onClick={() => void advanceFromExclusions()}
-              >
-                {advancing ? "Checking…" : "Continue"}
-              </button>
-              <button
-                type="button"
-                className="mike-button mike-button-full mike-button-quiet"
-                data-testid="ns-exclusions-none"
-                disabled={advancing}
-                onClick={() => void advanceFromExclusions(true)}
-              >
-                No exclusions
-              </button>
+              {hasExclusions ? (
+                <button
+                  type="button"
+                  className="mike-button mike-button-full"
+                  data-testid="ns-exclusions-continue"
+                  disabled={advancing}
+                  onClick={() => void advanceFromExclusions()}
+                >
+                  {advancing ? "Checking…" : "Continue"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="mike-button mike-button-full"
+                  data-testid="ns-exclusions-none"
+                  disabled={advancing}
+                  onClick={() => void advanceFromExclusions(true)}
+                >
+                  No exclusions
+                </button>
+              )}
             </div>
           </>
         ) : step === "reminders" ? (
@@ -1227,39 +1550,169 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             </div>
 
             {reminderChoice === "yes" ? (
-              <div className="ns-field">
-                <span className="ns-label" id="ns-reminder-times-label">
-                  Your meal times
-                </span>
-                <div className="ns-reminder-times" role="group" aria-labelledby="ns-reminder-times-label">
-                  {REMINDER_MEALS.map((meal) => (
-                    <div className="ns-reminder-row" key={meal.id}>
-                      <span className="ns-reminder-name">{meal.name}</span>
-                      <Time12hField
-                        label={meal.name}
-                        value={reminderTimes[meal.id]}
-                        onChange={(next) =>
-                          setReminderTimes((times) => ({ ...times, [meal.id]: next }))
-                        }
-                      />
-                      {meal.id !== "breakfast" || reminderDayOffsets.breakfast === 1 ? (
-                        <label className="ns-reminder-next-day">
-                          <input
-                            type="checkbox"
-                            aria-label={`${meal.name} next day`}
-                            checked={reminderDayOffsets[meal.id] === 1}
-                            onChange={(event) => {
-                              const dayOffset = event.target.checked ? 1 : 0;
-                              setReminderDayOffsets((offsets) => ({ ...offsets, [meal.id]: dayOffset }));
+              <>
+                <div className="ns-field">
+                  <span className="ns-label" id="ns-reminder-preset-label">
+                    Start from a rhythm
+                  </span>
+                  <div className="ns-choice-grid" role="group" aria-labelledby="ns-reminder-preset-label">
+                    {REMINDER_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={activePresetId === preset.id}
+                        className={`ns-choice-card ns-choice-card--compact${activePresetId === preset.id ? " is-selected" : ""}`}
+                        data-testid={`ns-reminder-preset-${preset.id}`}
+                        onClick={() => applyReminderPreset(preset.id)}
+                      >
+                        <span>{preset.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="ns-field">
+                  <span className="ns-label" id="ns-reminder-timeline-label">
+                    Your day
+                  </span>
+                  <div
+                    className="ns-timeline"
+                    data-testid="ns-reminder-timeline"
+                    role="group"
+                    aria-labelledby="ns-reminder-timeline-label"
+                  >
+                    <div className="ns-timeline-labels" aria-hidden="true">
+                      {TIMELINE_LABELS.map((mark) => (
+                        <span
+                          key={mark.label}
+                          className="ns-timeline-label"
+                          style={{ left: `${mark.percent}%` }}
+                        >
+                          {mark.label}
+                        </span>
+                      ))}
+                    </div>
+                    <div
+                      className="ns-timeline-track"
+                      data-testid="ns-reminder-timeline-track"
+                      onClick={(event) => {
+                        const track = event.currentTarget;
+                        const box = track.getBoundingClientRect();
+                        if (!box.width) return;
+                        const percent = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+                        const minutes = Math.round((TIMELINE_START_MIN + percent * TIMELINE_SPAN_MIN) / 5) * 5;
+                        setReminderTime(reminderMeal, clockOf(minutes));
+                      }}
+                    >
+                      {REMINDER_MEALS.map((meal) => {
+                        const pct = timelinePercent(minutesOf(reminderTimes[meal.id]), reminderDayOffsets[meal.id]);
+                        return (
+                          <button
+                            key={meal.id}
+                            type="button"
+                            className={`ns-timeline-marker${reminderEnabled[meal.id] ? "" : " is-off"}${reminderMeal === meal.id ? " is-selected" : ""}`}
+                            style={{ left: `${pct}%`, transform: `translate(-${pct}%, -50%)` }}
+                            aria-label={`${meal.name} at ${spokenClock(reminderTimes[meal.id])}${reminderEnabled[meal.id] ? "" : ", reminder off"}`}
+                            aria-pressed={reminderMeal === meal.id}
+                            data-testid={`ns-reminder-marker-${meal.id}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setReminderMeal(meal.id);
+                            }}
+                          >
+                            {meal.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <p className="ns-note">
+                    Tap a marker or nudge any meal by 15 min.
+                  </p>
+                </div>
+
+                <div className="ns-field">
+                  <span className="ns-label" id="ns-reminder-times-label">
+                    Your meal times
+                  </span>
+                  <div className="ns-reminder-times" role="group" aria-labelledby="ns-reminder-times-label">
+                    {REMINDER_MEALS.map((meal) => (
+                      <div
+                        className={`ns-reminder-row${reminderMeal === meal.id ? " is-selected" : ""}`}
+                        key={meal.id}
+                      >
+                        <div className="ns-reminder-row-head">
+                          <button
+                            type="button"
+                            className="ns-reminder-name"
+                            aria-pressed={reminderMeal === meal.id}
+                            data-testid={`ns-reminder-select-${meal.id}`}
+                            onClick={() => setReminderMeal(meal.id)}
+                          >
+                            {meal.name}
+                          </button>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={reminderEnabled[meal.id]}
+                            aria-label={`${meal.name} reminder`}
+                            className={`ns-switch${reminderEnabled[meal.id] ? " is-on" : ""}`}
+                            data-testid={`ns-reminder-toggle-${meal.id}`}
+                            onClick={() => toggleReminderMeal(meal.id)}
+                          >
+                            <span className="ns-switch-dot" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="ns-reminder-row-controls">
+                          <Time12hField
+                            label={meal.name}
+                            value={reminderTimes[meal.id]}
+                            disabled={!reminderEnabled[meal.id]}
+                            onChange={(next) => {
+                              setReminderTimes((times) => ({ ...times, [meal.id]: next }));
+                              setReminderError(null);
                             }}
                           />
-                          Next day
-                        </label>
-                      ) : null}
-                    </div>
-                  ))}
+                          <div className="ns-reminder-nudge">
+                            <button
+                              type="button"
+                              aria-label={`${meal.name} 15 minutes earlier`}
+                              data-testid={`ns-reminder-earlier-${meal.id}`}
+                              disabled={!reminderEnabled[meal.id]}
+                              onClick={() => nudgeReminder(meal.id, -15)}
+                            >
+                              −15m
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`${meal.name} 15 minutes later`}
+                              data-testid={`ns-reminder-later-${meal.id}`}
+                              disabled={!reminderEnabled[meal.id]}
+                              onClick={() => nudgeReminder(meal.id, 15)}
+                            >
+                              +15m
+                            </button>
+                          </div>
+                        </div>
+                        {meal.id !== "breakfast" || reminderDayOffsets.breakfast === 1 ? (
+                          <label className="ns-reminder-next-day">
+                            <input
+                              type="checkbox"
+                              aria-label={`${meal.name} next day`}
+                              checked={reminderDayOffsets[meal.id] === 1}
+                              onChange={(event) => {
+                                const dayOffset = event.target.checked ? 1 : 0;
+                                setReminderDayOffsets((offsets) => ({ ...offsets, [meal.id]: dayOffset }));
+                              }}
+                            />
+                            Next day
+                          </label>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              </>
             ) : null}
 
             {reminderChoice === "no" ? (

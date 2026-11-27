@@ -229,18 +229,15 @@ test("R47: Breakfast expands/collapses, Streaks sit near top, Profile bubble sta
   const bubbleBox = (await page.locator(".mike-profile-bubble").boundingBox())!;
   expect(headerBox.y + headerBox.height - (bubbleBox.y + bubbleBox.height)).toBeGreaterThanOrEqual(5);
 
-  // 4. Nutrients tutorial cycles distinct color themes across all 6 cards
+  // 4. Adaptive Nutrients tutorial tailors cards from Macro -> Micro familiarity answers
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Nutrients" }).click();
   const tutorial = page.getByTestId("nutrients-tutorial");
   await expect(tutorial).toBeVisible();
-  const expectedThemes = ["sky", "gold", "rose", "emerald", "teal", "mint"];
-  for (let i = 0; i < expectedThemes.length; i++) {
-    await expect(tutorial).toHaveAttribute("data-theme", expectedThemes[i]);
-    if (i < expectedThemes.length - 1) {
-      await tutorial.getByRole("button", { name: "Next" }).click();
-    }
-  }
-  await tutorial.getByRole("button", { name: "Explore my nutrients" }).click();
+  await expect(tutorial).toContainText("How familiar are you with macros?");
+  await tutorial.getByRole("radio", { name: "Know the basics" }).click();
+  await tutorial.getByRole("button", { name: "Next" }).click();
+  await expect(tutorial).toContainText("How familiar are you with micronutrients?");
+  await tutorial.getByRole("radio", { name: "Track them closely" }).click();
   await expect(tutorial).toHaveCount(0);
 });
 

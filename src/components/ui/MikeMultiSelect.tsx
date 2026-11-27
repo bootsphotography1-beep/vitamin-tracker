@@ -67,6 +67,7 @@ export function MikeMultiSelect({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const openedAtRef = useRef(0);
 
   const selectedSet = new Set(values);
   const selectedLabels = options
@@ -124,6 +125,7 @@ export function MikeMultiSelect({
   const openMenu = useCallback(() => {
     if (disabled || options.length === 0) return;
     setHighlightedIndex(0);
+    openedAtRef.current = performance.now();
     setCoords(computeCoords());
     setOpen(true);
   }, [disabled, options.length, computeCoords]);
@@ -215,6 +217,10 @@ export function MikeMultiSelect({
     const onResize = () => setCoords(computeCoords());
     const onScroll = (event: Event) => {
       if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) {
+        return;
+      }
+      if (performance.now() - openedAtRef.current < 180) {
+        setCoords(computeCoords());
         return;
       }
       closeMenu(false);

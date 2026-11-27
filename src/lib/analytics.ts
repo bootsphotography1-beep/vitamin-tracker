@@ -20,6 +20,7 @@ export type OnboardingStepName =
   | "about"
   | "height"
   | "weight"
+  | "goal"
   | "activity"
   | "exclusions"
   | "reminders"

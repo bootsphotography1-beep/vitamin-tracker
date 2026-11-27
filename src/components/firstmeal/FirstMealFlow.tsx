@@ -13,6 +13,7 @@ import { transitionOnboarding } from "./transitionOnboarding";
 import { deferLabel, deferMessage } from "./firstMealFormat";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
 import { markPostOnboardingHelpPending } from "../../lib/foodScalePicks";
+import type { NutritionSetupStep } from "../nutrition-setup/NutritionSetup";
 import "../motion/shell-motion.css";
 import "./onboarding-motion.css";
 
@@ -76,6 +77,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const [accountMode, setAccountMode] = useState<"signup" | "signin">(
     () => (initialWelcomeAction === "sign-in" ? "signin" : "signup"),
   );
+  /** The setup opens on the profile when the welcome starts it, and on the
+   *  reminders when the meal step sends the person back to it. */
+  const [nutritionStep, setNutritionStep] = useState<NutritionSetupStep>("profile");
   const dialog = useRef<HTMLDivElement>(null);
   const personalizeButton = useRef<HTMLButtonElement>(null);
   const [welcomeSettled, setWelcomeSettled] = useState(false);
@@ -332,7 +336,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <FirstMealStale api={api} onBack={() => setScreen("none")} />
         ) : screen === "nutrition" ? (
           <NutritionSetup
-            onBack={() => transitionOnboarding("back", () => setScreen("none"))}
+            initialStep={nutritionStep}
+            onBack={() => transitionOnboarding("back", () => {
+              if (!fromYou && api.step === "choose-meal") api.begin();
+              setScreen("none");
+            })}
             onFinish={(didSaveProfile) => transitionOnboarding("forward", () => {
               setProfileSaved(didSaveProfile);
               if (fromYou) {
@@ -362,7 +370,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             initialMode={accountMode}
             onModeChange={setAccountMode}
             heading={accountMode === "signup" ? "Create your account" : "Sign in"}
-            subtitle={accountMode === "signup" ? "Saved privately on this device — takes 10 seconds, no email verification." : "Sign in to open your diary."}
+            subtitle={accountMode === "signin" ? "Sign in to open your diary." : ""}
             summaryNote={accountSummary}
             onboarding
             onBack={() => transitionOnboarding("back", () => setScreen("none"))}
@@ -377,6 +385,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             onGetStarted={() => {
               trackEvent("onboarding_welcome_action", { action: "get_started", from_you: fromYou });
               setWelcomeSettled(true);
+              setNutritionStep("profile");
               transitionOnboarding("forward", () => setScreen("nutrition"));
             }}
             onSignIn={() => {
@@ -390,6 +399,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             onPersonalize={() => {
               trackEvent("onboarding_welcome_action", { action: "personalize", from_you: fromYou });
               setWelcomeSettled(true);
+              setNutritionStep("profile");
               transitionOnboarding("forward", () => setScreen("nutrition"));
             }}
             personalizeRef={personalizeButton}
@@ -400,7 +410,12 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           />
         ) : api.step === "choose-meal" ? (
           <FirstMealChooseMeal
-            onBack={() => transitionOnboarding("back", () => { api.begin(); })}
+            onBack={() => transitionOnboarding("back", () => {
+              // Back from the meal step lands on the setup, at the reminders
+              // — the last thing the person chose before the meal.
+              setNutritionStep("reminders");
+              setScreen("nutrition");
+            })}
             onChoose={(meal) => {
               trackEvent("onboarding_step_completed", { step: "choose_meal", meal_slot: meal, skipped: false });
               transitionOnboarding("forward", () => { api.chooseMeal(meal); });

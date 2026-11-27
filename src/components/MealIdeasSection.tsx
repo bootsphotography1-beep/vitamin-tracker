@@ -1,31 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { FOOD_MAP } from "../data/foods";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
-import { suggestMealRecipes, type EvaluatedMealRecipe, type MealRecipeFilter } from "../lib/mealRecipes";
-import {
-  MIKE_RECIPE_QUICK_PROMPTS,
-  type MikeRecipeSuggestion,
-} from "../lib/mikeRecipeAssistant";
-import { askMike, type MikeChatContext } from "../lib/mikeChat";
+import type { EvaluatedMealRecipe } from "../lib/mealRecipes";
+import { recipeMatchesLookingFor, type MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
+import { askMike, isMikeRecipeRequest, type MikeChatContext } from "../lib/mikeChat";
 import type { NutritionProfile } from "../lib/nutrientReference";
 
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { trackEvent } from "../lib/analytics";
 import { Button } from "./ui/Button";
+import { MikeSelect } from "./ui/MikeSelect";
 import { MealIcon } from "./ui/MealIcon";
 import { MikeMascot } from "./motion/MikeMascot";
 import "../styles/mike-recipes.css";
-
-const MEAL_FILTERS: ReadonlyArray<{ id: MealRecipeFilter; label: string }> = [
-  { id: "all", label: "All" },
-  { id: "breakfast", label: "Breakfast" },
-  { id: "lunch", label: "Lunch" },
-  { id: "dinner", label: "Dinner" },
-  { id: "snacks", label: "Snacks" },
-];
 
 const SHORT_NUTRIENT_NAME: Partial<Record<NutrientId, string>> = {
   vitaminA: "Vit A",
@@ -85,6 +75,8 @@ interface ChatMessage {
   role: "user" | "mike";
   text: string;
   suggestions?: MikeRecipeSuggestion[];
+  thoughts?: string[];
+  thinkingMs?: number;
 }
 
 /** One compact, expandable recipe card inside an "Ask Mike" reply. Handles
@@ -94,6 +86,7 @@ function RecipeSuggestionCard({
   suggestion,
   expanded,
   justLogged,
+  featured,
   onToggle,
   onLog,
   onFindInDiary,
@@ -101,6 +94,7 @@ function RecipeSuggestionCard({
   suggestion: MikeRecipeSuggestion;
   expanded: boolean;
   justLogged: boolean;
+  featured: boolean;
   onToggle: () => void;
   onLog: (item: EvaluatedMealRecipe) => void;
   onFindInDiary: (query: string) => void;
@@ -135,7 +129,7 @@ function RecipeSuggestionCard({
 
   return (
     <article
-      className={`card mike-suggestion-card${expanded ? " is-expanded" : ""}${ai ? " mike-suggestion-card--ai" : ""}`}
+      className={`card mike-suggestion-card${featured ? " is-featured" : ""}${expanded ? " is-expanded" : ""}${ai ? " mike-suggestion-card--ai" : ""}`}
       data-testid={curated ? `curated-recipe-${id}` : ai ? `ai-recipe-${id}` : `online-recipe-${id}`}
     >
       <button
@@ -153,6 +147,7 @@ function RecipeSuggestionCard({
           <RecipeMedia src={imageSrc} alt={title} badges={badges} />
         )}
         <span className="mike-suggestion-body">
+          {featured ? <span className="mike-pick">Mike’s pick</span> : null}
           {curated && suggestion.evaluated.matchedFocus.length > 0 ? (
             <span className="mike-recipe-meta-row">
               <span className="mike-recipe-boost-badge">
@@ -268,6 +263,10 @@ function AskMikeRecipesPanel({
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
+  const [loadingRecipes, setLoadingRecipes] = useState(false);
+  const [thoughts, setThoughts] = useState<string[]>([]);
+  const lookingForId = useId();
+  const [lookingFor, setLookingFor] = useState("anything");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   // One set per chat turn: a "Logged" state must never leak into another turn.
   const [loggedIds, setLoggedIds] = useState<Set<string>>(() => new Set());
@@ -293,12 +292,17 @@ function AskMikeRecipesPanel({
 
   const runQuery = (raw: string) => {
     const prompt = raw.trim();
-    if (!prompt || abortRef.current) return;
+    if (!prompt) return;
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
 
     const controller = new AbortController();
     abortRef.current = controller;
 
     setBusy(true);
+    setThoughts([]);
     setInput("");
     setMessages((prev) => [...prev, { id: nextId("u"), role: "user", text: prompt }]);
 
@@ -307,6 +311,7 @@ function AskMikeRecipesPanel({
       .slice(-12)
       .map((message) => ({ role: message.role, text: message.text }));
 
+    setLoadingRecipes(isMikeRecipeRequest(prompt, history, lookingFor));
     const context = getChatContext();
     const previousRecipeIds = messages.flatMap(({ suggestions }) => (suggestions ?? []).map((suggestion) =>
       suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id,
@@ -321,12 +326,18 @@ function AskMikeRecipesPanel({
       previousRecipeIds,
       signal: controller.signal,
       context,
+      lookingFor,
+      onThought: (thought) => {
+        if (aliveRef.current && !controller.signal.aborted && abortRef.current === controller) {
+          setThoughts((current) => [...current, thought]);
+        }
+      },
     })
       .then((reply) => {
         if (!aliveRef.current || controller.signal.aborted) return;
         setMessages((prev) => [
           ...prev,
-          { id: nextId("m"), role: "mike", text: reply.reply, suggestions: reply.suggestions },
+          { id: nextId("m"), role: "mike", text: reply.reply, suggestions: reply.suggestions, thoughts: reply.thoughts, thinkingMs: reply.thinkingMs },
         ]);
         trackEvent("recipe_assistant_asked", {
           used_apple_intelligence: Boolean(reply.usedAppleIntelligence),
@@ -350,7 +361,10 @@ function AskMikeRecipesPanel({
       .finally(() => {
         if (abortRef.current === controller) {
           abortRef.current = null;
-          if (aliveRef.current) setBusy(false);
+          if (aliveRef.current) {
+            setBusy(false);
+            setLoadingRecipes(false);
+          }
         }
       });
   };
@@ -365,17 +379,23 @@ function AskMikeRecipesPanel({
     abortRef.current?.abort();
     abortRef.current = null;
     setBusy(false);
+    setLoadingRecipes(false);
+    setThoughts([]);
   };
 
   const clearConversation = () => {
     abortRef.current?.abort();
     abortRef.current = null;
     setBusy(false);
+    setLoadingRecipes(false);
     setMessages([]);
     setInput("");
     setExpandedId(null);
     setLoggedIds(new Set());
   };
+
+  const latestRecipeReply = messages[messages.length - 1]?.role === "mike" ? messages[messages.length - 1] : undefined;
+  const visibleSuggestions = latestRecipeReply?.suggestions?.filter((suggestion) => recipeMatchesLookingFor(suggestion, lookingFor)) ?? [];
 
   return (
     <section className="card mike-ask-card" data-testid="ask-mike-recipes" aria-labelledby="mike-ask-heading">
@@ -389,74 +409,72 @@ function AskMikeRecipesPanel({
         ) : null}
       </div>
 
+      <div className="mike-ask-looking-for">
+        <label htmlFor={lookingForId}>What are you looking for?</label>
+        <MikeSelect
+          id={lookingForId}
+          testId="eat-better-looking-for"
+          ariaLabel="What are you looking for?"
+          value={lookingFor}
+          onChange={setLookingFor}
+          options={[
+            { value: "anything", label: "Anything" },
+            { value: "breakfast", label: "Breakfast" },
+            { value: "lunch", label: "Lunch" },
+            { value: "dinner", label: "Dinner" },
+            { value: "snack", label: "Snack" },
+            { value: "high protein", label: "High protein" },
+            { value: "quick & easy", label: "Quick & easy" },
+            { value: "vitamin boost", label: "Vitamin boost" },
+          ]}
+        />
+      </div>
+
       <div ref={threadRef} className="mike-ask-thread" role="log" aria-label="Conversation with Mike">
         <div className="mike-ask-msg mike-ask-msg--mike">
           <div className="mike-ask-bubble">Hi, I’m Mike. Want to check your diary or find something to cook?</div>
         </div>
         {messages.map((message) => (
           <div key={message.id} className={`mike-ask-msg mike-ask-msg--${message.role}`}>
+            {message.thoughts?.length ? (
+              <details
+                className="mike-thoughts-details"
+                onToggle={(event) => {
+                  if (event.currentTarget.open && threadRef.current) {
+                    const thread = threadRef.current;
+                    requestAnimationFrame(() => {
+                      thread.scrollTop = thread.scrollHeight;
+                    });
+                  }
+                }}
+              >
+                <summary data-testid="mike-thoughts-toggle">
+                  {message.thinkingMs != null
+                    ? message.thinkingMs < 100
+                      ? "Thought for <0.1s"
+                      : `Thought for ${(message.thinkingMs / 1000).toFixed(1)}s`
+                    : "Mike’s thoughts"}
+                </summary>
+                <ThoughtList thoughts={message.thoughts} />
+              </details>
+            ) : null}
             <div className="mike-ask-bubble">
               <span className="sr-only">{message.role === "mike" ? "Mike: " : "You: "}</span>
               {message.text}
             </div>
-            {message.suggestions?.length ? (
-              <div className="mike-ask-suggestions">
-                {message.suggestions.map((suggestion) => {
-                  const suggestionId = suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id;
-                  const expandKey = `${message.id}:${suggestionId}`;
-                  return (
-                    <RecipeSuggestionCard
-                      key={expandKey}
-                      suggestion={suggestion}
-                      expanded={expandedId === expandKey}
-                      justLogged={loggedIds.has(expandKey)}
-                      onToggle={() => setExpandedId(expandedId === expandKey ? null : expandKey)}
-                      onLog={(item) => {
-                        onLogRecipe(item);
-                        setLoggedIds((prev) => new Set(prev).add(expandKey));
-                      }}
-                      onFindInDiary={(query) => {
-                        dispatch({ type: "openSearch" });
-                        dispatch({ type: "setSearchQuery", query });
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            ) : null}
           </div>
         ))}
       </div>
 
-      {messages.length === 0 ? (
-        <div className="mike-ask-chips" role="group" aria-label="Quick recipe prompts">
-          {MIKE_RECIPE_QUICK_PROMPTS.map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              className="mike-ask-chip"
-              data-testid={`ask-mike-chip-${prompt}`}
-              disabled={busy}
-              onClick={() => runQuery(prompt)}
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
-      ) : null}
 
       {busy ? (
-        <div className="mike-ask-loading" role="status">
-          <span className="mike-loading-indicator" aria-hidden="true" />
-          <span>Mike is thinking…</span>
-          <button
-            type="button"
-            className="mike-ask-cancel"
-            data-testid="ask-mike-cancel"
-            onClick={cancelQuery}
-          >
-            Stop
-          </button>
+        <div className="mike-ask-thinking">
+          <div className="mike-ask-loading">
+            <span className="mike-loading-indicator" aria-hidden="true" />
+            <strong>Thinking</strong>
+            <button type="button" className="mike-ask-cancel" data-testid="ask-mike-cancel" onClick={cancelQuery}>Stop</button>
+          </div>
+          <ThoughtList thoughts={thoughts} live />
         </div>
       ) : null}
 
@@ -480,42 +498,63 @@ function AskMikeRecipesPanel({
           Send
         </button>
       </form>
+
+      {busy && loadingRecipes ? (
+        <div className="eat-better-skeletons" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="eat-better-skeleton" data-testid="eat-better-skeleton">
+              <div className="eat-better-skeleton-photo" />
+              <div className="eat-better-skeleton-title" />
+              <div className="eat-better-skeleton-pills" />
+            </div>
+          ))}
+        </div>
+      ) : latestRecipeReply && visibleSuggestions.length > 0 ? (
+        <div key={latestRecipeReply.id} className="mike-ask-suggestions" aria-label="Matching meal ideas">
+          {visibleSuggestions.map((suggestion, index) => {
+            const suggestionId = suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id;
+            const expandKey = `${latestRecipeReply.id}:${suggestionId}`;
+            return (
+              <RecipeSuggestionCard
+                key={expandKey}
+                suggestion={suggestion}
+                featured={index === 0}
+                expanded={expandedId === expandKey}
+                justLogged={loggedIds.has(expandKey)}
+                onToggle={() => setExpandedId(expandedId === expandKey ? null : expandKey)}
+                onLog={(item) => {
+                  onLogRecipe(item);
+                  setLoggedIds((prev) => new Set(prev).add(expandKey));
+                }}
+                onFindInDiary={(query) => {
+                  dispatch({ type: "openSearch" });
+                  dispatch({ type: "setSearchQuery", query });
+                }}
+              />
+            );
+          })}
+        </div>
+      ) : null}
     </section>
   );
 }
 
-/**
- * Delicious, preference-aware, USDA-backed high-nutrient meal suggestions on
- * the Eat Better tab. Filterable by meal type (All / Breakfast / Lunch /
- * Dinner / Snacks), respects diet & allergen exclusions fail-closed, expands
- * for real ingredients & simple cooking steps, and supports one-tap logging.
- */
+function ThoughtList({ thoughts, live = false }: { thoughts: string[]; live?: boolean }) {
+  return (
+    <ul className="mike-thought-list" aria-live={live ? "polite" : undefined} aria-relevant={live ? "additions" : undefined}>
+      {thoughts.map((thought, index) => <li key={`${index}:${thought}`}>{thought}</li>)}
+    </ul>
+  );
+}
+
 export function MealIdeasSection({
   profile,
-  focusNutrients,
   getChatContext,
 }: {
   profile: NutritionProfile;
-  focusNutrients: readonly NutrientId[];
   getChatContext: () => MikeChatContext;
 }) {
   const { state, dispatch } = useAppState();
-  const [mealFilter, setMealFilter] = useState<MealRecipeFilter>("all");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [loggedId, setLoggedId] = useState<string | null>(null);
-
-  const recipes = useMemo(
-    () =>
-      suggestMealRecipes({
-        diet: state.preferences.diet,
-        exclusions: state.preferences.exclusions,
-        mealFilter,
-        profile,
-        focusNutrients,
-      }),
-    [state.preferences.diet, state.preferences.exclusions, mealFilter, profile, focusNutrients],
-  );
-
   const logRecipe = (item: EvaluatedMealRecipe) => {
     const now = Date.now();
     const entries: DiaryEntry[] = [];
@@ -549,33 +588,10 @@ export function MealIdeasSection({
       diet: state.preferences.diet,
       ingredient_count: entries.length,
     });
-    setLoggedId(item.recipe.id);
   };
 
   return (
-    <section
-      className="mike-recipes-section"
-      aria-labelledby="mike-recipes-heading"
-      data-testid="meal-ideas-section"
-    >
-      <div className="mike-recipes-head">
-        <div>
-          <h2 id="mike-recipes-heading" className="mike-recipes-title">
-            Nutrient-rich meal ideas
-          </h2>
-          <p className="mike-recipes-sub">
-            Flavorful, everyday meals matched to your preferences with verified USDA nutrition.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="text-link mike-recipes-pref-link"
-          onClick={() => dispatch({ type: "navigate", view: "preferences" })}
-        >
-          Preferences
-        </button>
-      </div>
-
+    <div className="mike-recipes-section" data-testid="meal-ideas-section">
       <AskMikeRecipesPanel
         diet={state.preferences.diet}
         exclusions={state.preferences.exclusions}
@@ -583,156 +599,6 @@ export function MealIdeasSection({
         getChatContext={getChatContext}
         onLogRecipe={logRecipe}
       />
-
-      <div className="mike-recipes-tabs" role="tablist" aria-label="Filter meal ideas by meal type">
-        {MEAL_FILTERS.map((tab) => {
-          const active = mealFilter === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              data-testid={`meal-idea-filter-${tab.id}`}
-              className={`mike-recipe-tab${active ? " is-active" : ""}`}
-              onClick={() => {
-                setMealFilter(tab.id);
-                setExpandedId(null);
-              }}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {recipes.length === 0 ? (
-        <div className="card mike-recipe-empty">
-          <p className="strong">No meals match this filter</p>
-          <p className="card-body">
-            Try switching meal types or updating your eating preferences in You.
-          </p>
-        </div>
-      ) : (
-        <div className="mike-recipes-list">
-          {recipes.map((item) => {
-            const { recipe } = item;
-            const expanded = expandedId === recipe.id;
-            const justLogged = loggedId === recipe.id;
-            return (
-              <article
-                key={recipe.id}
-                className={`card mike-recipe-card${expanded ? " is-expanded" : ""}`}
-                data-testid={`meal-recipe-${recipe.id}`}
-              >
-                <button
-                  type="button"
-                  className="mike-recipe-trigger"
-                  aria-expanded={expanded}
-                  aria-controls={`recipe-panel-${recipe.id}`}
-                  onClick={() => setExpandedId(expanded ? null : recipe.id)}
-                >
-                  <RecipeMedia
-                    src={recipe.image}
-                    alt={recipe.title}
-                    badges={
-                      <>
-                        <span className="mike-recipe-meal-badge">
-                          <MealIcon meal={recipe.meal} size={15} />
-                          <span>{labelMeal(recipe.meal)}</span>
-                        </span>
-                        <span className="mike-recipe-time">{recipe.prepMinutes} min</span>
-                      </>
-                    }
-                  />
-                  <span className="mike-recipe-body">
-                    {item.matchedFocus.length > 0 ? (
-                      <span className="mike-recipe-meta-row">
-                        <span className="mike-recipe-boost-badge">
-                          Boosts {item.matchedFocus.slice(0, 2).map(shortNutrientLabel).join(" & ")}
-                        </span>
-                      </span>
-                    ) : null}
-
-                    <span className="mike-recipe-title-row">
-                      <span role="heading" aria-level={3} className="mike-recipe-name">{recipe.title}</span>
-                      <span className={`mike-chevron${expanded ? "" : " is-collapsed"}`} aria-hidden="true">
-                        ⌃
-                      </span>
-                    </span>
-
-                    <span className="mike-recipe-tagline">{recipe.tagline}</span>
-
-                    <span className="mike-recipe-macros">
-                      <span>{item.kcal} kcal</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{item.protein} g protein</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{item.fiber} g fiber</span>
-                    </span>
-
-                    {item.highlights.length > 0 ? (
-                      <span className="mike-recipe-micros" aria-label="Standout nutrients">
-                        {item.highlights.map((h) => (
-                          <span key={h.id} className="mike-recipe-micro-tag">
-                            {shortNutrientLabel(h.id)} {h.pctOfReference}%
-                          </span>
-                        ))}
-                      </span>
-                    ) : null}
-                  </span>
-                </button>
-
-                {expanded ? (
-                  <div
-                    id={`recipe-panel-${recipe.id}`}
-                    className="mike-recipe-details"
-                    data-testid={`meal-recipe-details-${recipe.id}`}
-                  >
-                    <div className="mike-recipe-block">
-                      <h4 className="mike-recipe-subheading">Ingredients</h4>
-                      <ul className="mike-recipe-ingredients">
-                        {recipe.ingredients.map((ing) => (
-                          <li key={ing.foodId}>{ing.display}</li>
-                        ))}
-                      </ul>
-                      {recipe.seasonings.length > 0 ? (
-                        <p className="mike-recipe-seasonings">
-                          <strong>Flavor &amp; pantry:</strong> {recipe.seasonings.join(", ")}.
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <div className="mike-recipe-block">
-                      <h4 className="mike-recipe-subheading">How to make it</h4>
-                      <ol className="mike-recipe-steps">
-                        {recipe.steps.map((step) => (
-                          <li key={step}>{step}</li>
-                        ))}
-                      </ol>
-                    </div>
-
-                    <div className="mike-recipe-actions">
-                      <Button
-                        variant={justLogged ? "secondary" : "primary"}
-                        data-testid={`meal-recipe-log-${recipe.id}`}
-                        onClick={() => logRecipe(item)}
-                      >
-                        {justLogged
-                          ? `Logged to ${labelMeal(recipe.meal)} · Log again`
-                          : `Log meal to ${labelMeal(recipe.meal)}`}
-                      </Button>
-                      <p className="mike-recipe-footnote">
-                        Logs the core USDA ingredients above so you can tweak any portion in Diary.
-                      </p>
-                    </div>
-                  </div>
-                ) : null}
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </section>
+    </div>
   );
 }

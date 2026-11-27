@@ -84,6 +84,7 @@ export function MikeSelect({
   const menuRef = useRef<HTMLDivElement>(null);
   const quickHeaderRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const openedAtRef = useRef(0);
 
   const selectedOption = options.find((o) => o.value === value) ?? null;
 
@@ -133,6 +134,7 @@ export function MikeSelect({
     if (disabled || options.length === 0) return;
     const currentIdx = options.findIndex((o) => o.value === value);
     setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
+    openedAtRef.current = performance.now();
     setCoords(computeCoords());
     setOpen(true);
   }, [disabled, options, value, computeCoords]);
@@ -225,6 +227,10 @@ export function MikeSelect({
     const onResize = () => setCoords(computeCoords());
     const onScroll = (event: Event) => {
       if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) {
+        return;
+      }
+      if (performance.now() - openedAtRef.current < 180) {
+        setCoords(computeCoords());
         return;
       }
       closeMenu(false);

@@ -17,6 +17,9 @@ import { activeTableLabel } from "./reference/referenceState";
 import {
   EssentialNutrientsTutorial,
   hasSeenNutrientsTutorial,
+  nutrientsScreenLevel,
+  readNutrientsFamiliarity,
+  type NutrientsFamiliarity,
 } from "./EssentialNutrientsTutorial";
 import { SlideStackView } from "./motion/SlideStackView";
 
@@ -40,6 +43,9 @@ export function NutrientsScreen() {
   const { profile, targets, update } = useNutritionProfile();
   const [showReference, setShowReference] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  /** What the guide was told the person already knows. Until they answer,
+   *  the screen keeps its fullest explanation — nothing is guessed. */
+  const [familiarity, setFamiliarity] = useState<NutrientsFamiliarity>(() => readNutrientsFamiliarity());
   const headingRef = useRef<HTMLHeadingElement>(null);
   const date = state.selectedDate;
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
@@ -56,6 +62,17 @@ export function NutrientsScreen() {
    *  does not report a complete split. */
   const shares = useMemo(() => macroEnergyShares(totals.totals), [totals]);
   const split = useMemo(() => buildMacroSplit(totals.totals, shares, targets), [totals, shares, targets]);
+
+  /** The level this screen speaks at: the least familiar answer wins, so a
+   *  beginner never loses the explanation and an advanced reader gets the
+   *  most compact screen. */
+  const level = nutrientsScreenLevel(familiarity);
+
+  /** Closing the guide is when a new answer may have been given. */
+  const closeTutorial = () => {
+    setTutorialOpen(false);
+    setFamiliarity(readNutrientsFamiliarity());
+  };
 
   const lastListScroll = useRef<number | null>(null);
   const lastRow = useRef<NutrientId | null>(null);
@@ -118,7 +135,7 @@ export function NutrientsScreen() {
             data-testid="open-nutrients-tutorial"
             onClick={() => setTutorialOpen(true)}
           >
-            Essential nutrients guide
+            Guide
           </button>
 
           <MacroTotals totals={totals.totals} variant="headline" suggested={targets} />
@@ -143,24 +160,33 @@ export function NutrientsScreen() {
           </div>
 
 
-          <details className="mike-jargon-help">
-            <summary>What do mcg, RDA, and AI mean?</summary>
-            <p>
-              <strong>mg</strong> is milligrams and <strong>mcg</strong> is micrograms (1/1,000 of a mg).{" "}
-              <strong>RDA</strong> is the official recommended daily target for most adults, <strong>AI</strong> is an
-              estimated daily target when an exact RDA isn’t set, and <strong>DV</strong> is the standard food-label Daily
-              Value. <strong>RAE</strong>, <strong>DFE</strong>, and <strong>NE</strong> simply adjust for how well your
-              body absorbs different food forms.
-            </p>
-          </details>
+          {/* The units helper follows the familiarity the guide recorded:
+              a beginner gets the full labels, a basics reader one short
+              legend, an advanced reader nothing at all. */}
+          {level === "beginner" ? (
+            <details className="mike-jargon-help">
+              <summary>Units &amp; labels</summary>
+              <ul className="mike-jargon-list">
+                <li><strong>mg</strong> — milligrams</li>
+                <li><strong>mcg</strong> — micrograms (1/1,000 of a mg)</li>
+                <li><strong>RDA / AI</strong> — daily reference targets for most adults</li>
+                <li><strong>DV</strong> — standard food-label Daily Value</li>
+                <li><strong>RAE / DFE / NE</strong> — absorption-adjusted vitamin units</li>
+              </ul>
+            </details>
+          ) : level === "basics" ? (
+            <p className="mike-nt-labels">mg = milligrams · mcg = micrograms</p>
+          ) : null}
 
-          {!hasEntries ? <p className="mike-note">Log food to see the nutrients it reports.</p> : null}
+          {level === "beginner" && !hasEntries ? (
+            <p className="mike-note">Log food to see the nutrients it reports.</p>
+          ) : null}
 
           <NutrientTable totals={totals.totals} profile={profile} onOpen={openNutrient} />
 
           <EssentialNutrientsTutorial
             open={tutorialOpen}
-            onClose={() => setTutorialOpen(false)}
+            onClose={closeTutorial}
             totals={totals.totals}
             profile={profile}
             returnFocusRef={headingRef}

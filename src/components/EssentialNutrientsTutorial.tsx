@@ -1,9 +1,9 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
-  type ComponentProps,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
@@ -12,12 +12,28 @@ import {
 import { createPortal } from "react-dom";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
-import { getNutrientReference, type NutritionProfile } from "../lib/nutrientReference";
+import type { NutritionProfile } from "../lib/nutrientReference";
 import { formatAmountWithUnit } from "./macroTotalsModel";
-import { activeTableLabel } from "./reference/referenceState";
-import { FieldIcon } from "./ui/FieldIcon";
-import { MealIcon } from "./ui/MealIcon";
+import { buildProgressRow } from "./nutrientProgressModel";
 import "../styles/mike-nutrients-tutorial.css";
+
+/* ---------------------------------------------------------------------------
+ * The guide is ADAPTIVE. It asks how familiar the person is with macros and
+ * with micronutrients, then shows only the panels that answer earns:
+ *
+ *   macros    beginner → Protein/Carbs/Fat one-liners, then Fiber
+ *             basics   → one "How Mike tracks macros" card
+ *             advanced → straight on to the micronutrient question
+ *   micros    beginner → Key vitamins & minerals, then Reading your bars
+ *             basics   → one "Micronutrients in Mike" card
+ *             advanced → the guide is done
+ *
+ * The two answers are stored as {macros, micros} under one localStorage key.
+ * A question that was never answered stays null — nothing is guessed, and the
+ * Daily nutrients screen keeps its fullest explanation until the person says
+ * otherwise. Re-opening the guide always shows the saved answers, so a choice
+ * can be changed later.
+ * ------------------------------------------------------------------------ */
 
 /** One small durable flag: the guide auto-opens once, then stays available
  *  from its own button. A blocked/full localStorage never breaks the sheet. */
@@ -39,81 +55,210 @@ export function markNutrientsTutorialSeen(): void {
   }
 }
 
-type StepTheme = "sky" | "gold" | "rose" | "emerald" | "teal" | "mint";
+/** How well the person knows the nutrient families. */
+export type NutrientsFamiliarityLevel = "beginner" | "basics" | "advanced";
 
-interface TutorialStep {
-  icon: ComponentProps<typeof FieldIcon>["name"];
-  theme: StepTheme;
-  roleLabel: string;
-  title: string;
-  summary: string;
-  tip?: string;
-  /** Scannable real-food source pills instead of dense blocks of gray prose. */
-  foodChips?: string[];
-  /** Nutrients whose logged amount today is shown from real totals only. */
-  featured?: NutrientId[];
+/** The two saved answers. A null question was never answered. */
+export interface NutrientsFamiliarity {
+  macros: NutrientsFamiliarityLevel | null;
+  micros: NutrientsFamiliarityLevel | null;
 }
 
-/** Copy checked against MICRONUTRIENT_EDUCATION and NUTRIENTS. Honest
- *  nutrition guide with distinct color themes per nutrient family — zero
- *  dosing promises, zero diagnosis, real logged values only. */
-const STEPS: TutorialStep[] = [
-  {
-    icon: "chart",
-    theme: "sky",
-    roleLabel: "Overview",
-    title: "How Mike tracks nutrients",
-    summary: "Macros (protein, carbs, fat, fiber) fuel energy and structure. Essential vitamins and minerals support bones, blood, immunity and nerves.",
-    tip: "A dash (—) means no logged food reported an amount; a 0 means the source explicitly reported zero. General nutrition info, not medical advice.",
-    foodChips: ["4 core macros", "30 vitamins & minerals", "— = unreported", "0 = reported zero"],
-  },
-  {
-    icon: "sun",
-    theme: "gold",
-    roleLabel: "Bones & immunity",
-    title: "Bone & immune pair: Vitamin D & Calcium",
-    summary: "Vitamin D helps your gut absorb calcium. Together they keep bones strong and muscles firing smoothly.",
-    foodChips: ["Fatty fish", "Egg yolks", "Fortified milk", "Plant drinks", "Calcium-set tofu"],
-    featured: ["vitaminD", "calcium"],
-  },
-  {
-    icon: "heart",
-    theme: "rose",
-    roleLabel: "Oxygen & energy",
-    title: "Oxygen & energy: Iron & Vitamin B12",
-    summary: "Iron carries oxygen in red blood cells while Vitamin B12 keeps red blood cells and nerves running.",
-    tip: "Pairing plant iron with vitamin C (like citrus or peppers) boosts absorption.",
-    foodChips: ["Lean meat", "Seafood", "Beans & lentils", "Eggs", "Dairy", "Fortified foods"],
-    featured: ["iron", "vitaminB12"],
-  },
-  {
-    icon: "leaf",
-    theme: "emerald",
-    roleLabel: "Repair & defense",
-    title: "Cell repair & defense: Vitamin C & Folate (B9)",
-    summary: "Vitamin C builds collagen and backs up immune defense. Folate helps build DNA and renew cells.",
-    foodChips: ["Citrus", "Bell peppers", "Strawberries", "Broccoli", "Leafy greens", "Lentils"],
-    featured: ["vitaminC", "folateDfe"],
-  },
-  {
-    icon: "spark",
-    theme: "teal",
-    roleLabel: "Nerves & rhythm",
-    title: "Nerves, muscles & fluids: Magnesium & Potassium",
-    summary: "Magnesium powers hundreds of energy enzymes for muscles and nerves. Potassium balances fluids and heart rhythm.",
-    foodChips: ["Nuts & seeds", "Potatoes", "Bananas", "Beans", "Yogurt", "Leafy greens"],
-    featured: ["magnesium", "potassium"],
-  },
-  {
-    icon: "book",
-    theme: "mint",
-    roleLabel: "Your dashboard",
-    title: "Tap any nutrient to drill in",
-    summary: "Every row compares what you logged today against the daily target for someone your age.",
-    tip: "Tap any row to see which foods gave it to you today and where the daily target comes from.",
-    foodChips: ["Food breakdown", "Daily targets", "Trusted sources"],
-  },
+export const NUTRIENTS_FAMILIARITY_KEY = "mike:nutrients-familiarity:v1";
+
+const FAMILIARITY_LEVELS: readonly NutrientsFamiliarityLevel[] = ["beginner", "basics", "advanced"];
+
+/** The three answers both questions offer, in the order they are offered. */
+export const NUTRIENTS_FAMILIARITY_OPTIONS: ReadonlyArray<{
+  level: NutrientsFamiliarityLevel;
+  label: string;
+}> = [
+  { level: "beginner", label: "New to them" },
+  { level: "basics", label: "Know the basics" },
+  { level: "advanced", label: "Track them closely" },
 ];
+
+function isFamiliarityLevel(value: unknown): value is NutrientsFamiliarityLevel {
+  return typeof value === "string" && (FAMILIARITY_LEVELS as readonly string[]).includes(value);
+}
+
+/** The saved answers, or two nulls when nothing was answered yet. A blocked,
+ *  full or corrupt localStorage never breaks the screen. */
+export function readNutrientsFamiliarity(): NutrientsFamiliarity {
+  const empty: NutrientsFamiliarity = { macros: null, micros: null };
+  try {
+    const raw = window.localStorage.getItem(NUTRIENTS_FAMILIARITY_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<NutrientsFamiliarity> | null;
+    if (!parsed || typeof parsed !== "object") return empty;
+    return {
+      macros: isFamiliarityLevel(parsed.macros) ? parsed.macros : null,
+      micros: isFamiliarityLevel(parsed.micros) ? parsed.micros : null,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+/** Saves only what was actually answered: an unanswered question stays null. */
+export function saveNutrientsFamiliarity(value: NutrientsFamiliarity): void {
+  try {
+    window.localStorage.setItem(
+      NUTRIENTS_FAMILIARITY_KEY,
+      JSON.stringify({
+        macros: isFamiliarityLevel(value.macros) ? value.macros : null,
+        micros: isFamiliarityLevel(value.micros) ? value.micros : null,
+      }),
+    );
+  } catch {
+    // Private browsing / blocked storage: the guide still works for this visit.
+  }
+}
+
+/** The level the Daily nutrients screen speaks at: the least familiar answer
+ *  wins, so nothing is hidden from someone who has not answered yet. */
+export function nutrientsScreenLevel(familiarity: NutrientsFamiliarity): NutrientsFamiliarityLevel {
+  const answered = [familiarity.macros, familiarity.micros].filter(
+    (level): level is NutrientsFamiliarityLevel => level != null,
+  );
+  if (answered.length === 0) return "beginner";
+  if (answered.includes("beginner")) return "beginner";
+  if (answered.includes("basics")) return "basics";
+  return "advanced";
+}
+
+/* -------------------------------------------------------------------------- */
+
+type Stage =
+  | "ask-macros"
+  | "macros-protein"
+  | "macros-fiber"
+  | "macros-tracking"
+  | "ask-micros"
+  | "micros-vitamins"
+  | "micros-bars"
+  | "micros-tracking";
+
+const STAGE_HEADLINES: Record<Stage, string> = {
+  "ask-macros": "How familiar are you with macros?",
+  "macros-protein": "Protein, carbs and fat",
+  "macros-fiber": "Fiber",
+  "macros-tracking": "How Mike tracks macros",
+  "ask-micros": "How familiar are you with micronutrients?",
+  "micros-vitamins": "Key vitamins & minerals",
+  "micros-bars": "Reading your bars",
+  "micros-tracking": "Micronutrients in Mike",
+};
+
+interface PanelRow {
+  /** A short name. A row without one reads as a plain sentence. */
+  label?: string;
+  text: string;
+}
+
+const MACRO_ROWS: PanelRow[] = [
+  { label: "Protein", text: "Builds and repairs muscle, skin and hair." },
+  { label: "Carbs", text: "Your body's main energy." },
+  { label: "Fat", text: "Helps your body absorb vitamins A, D, E and K." },
+];
+
+const FIBER_ROWS: PanelRow[] = [
+  { label: "Fiber", text: "Keeps digestion comfortable and helps you feel full." },
+];
+
+const VITAMIN_ROWS: PanelRow[] = [
+  { label: "Bones", text: "Vitamin D and calcium keep bones strong." },
+  { label: "Energy", text: "Iron carries oxygen and B12 supports red blood cells." },
+  { label: "Nerves", text: "Magnesium and B6 support nerves and muscles." },
+];
+
+const BAR_ROWS: PanelRow[] = [
+  { label: "Sources", text: "Tap a nutrient to see the foods that gave it to you." },
+  { label: "Dashes", text: "A dash (—) means no logged food reported an amount." },
+];
+
+/** The macros Mike adds up, in the order the daily screen shows them. */
+const MACRO_PREVIEW: ReadonlyArray<{ id: NutrientId; name: string }> = [
+  { id: "protein", name: "protein" },
+  { id: "carbohydrates", name: "carbs" },
+  { id: "totalFat", name: "fat" },
+];
+
+/** Two real micronutrients for the compact daily-target comparison. */
+const COMPARISON_NUTRIENTS: readonly NutrientId[] = ["vitaminD", "calcium"];
+
+/** The stage that follows the current one, or null when the guide is done. */
+function nextStage(
+  stage: Stage,
+  macros: NutrientsFamiliarityLevel | null,
+  micros: NutrientsFamiliarityLevel | null,
+): Stage | null {
+  switch (stage) {
+    case "ask-macros":
+      if (macros === "beginner") return "macros-protein";
+      if (macros === "basics") return "macros-tracking";
+      return "ask-micros";
+    case "macros-protein":
+      return "macros-fiber";
+    case "macros-fiber":
+      return "ask-micros";
+    case "macros-tracking":
+      return "ask-micros";
+    case "ask-micros":
+      if (micros === "beginner") return "micros-vitamins";
+      if (micros === "basics") return "micros-tracking";
+      return null;
+    case "micros-vitamins":
+      return "micros-bars";
+    case "micros-bars":
+      return null;
+    case "micros-tracking":
+      return null;
+  }
+}
+
+/** The stage before the current one, or null at the very start. */
+function prevStage(
+  stage: Stage,
+  macros: NutrientsFamiliarityLevel | null,
+): Stage | null {
+  switch (stage) {
+    case "ask-macros":
+      return null;
+    case "macros-protein":
+      return "ask-macros";
+    case "macros-fiber":
+      return "macros-protein";
+    case "macros-tracking":
+      return "ask-macros";
+    case "ask-micros":
+      if (macros === "beginner") return "macros-fiber";
+      if (macros === "basics") return "macros-tracking";
+      return "ask-macros";
+    case "micros-vitamins":
+      return "ask-micros";
+    case "micros-bars":
+      return "micros-vitamins";
+    case "micros-tracking":
+      return "ask-micros";
+  }
+}
+
+/** Every stage of the path, so the progress bar can show where the person is.
+ *  An unanswered question is shown with its longest branch, so the bar only
+ *  ever grows as the path narrows. */
+function stageChain(
+  macros: NutrientsFamiliarityLevel | null,
+  micros: NutrientsFamiliarityLevel | null,
+): Stage[] {
+  const chain: Stage[] = ["ask-macros"];
+  if (macros === "beginner" || macros === null) chain.push("macros-protein", "macros-fiber");
+  else if (macros === "basics") chain.push("macros-tracking");
+  chain.push("ask-micros");
+  if (micros === "beginner" || micros === null) chain.push("micros-vitamins", "micros-bars");
+  else if (micros === "basics") chain.push("micros-tracking");
+  return chain;
+}
 
 type Direction = "next" | "prev";
 
@@ -135,19 +280,8 @@ function prefersReducedMotion(): boolean {
   }
 }
 
-function coveragePercent(id: NutrientId, total: NutrientTotal | undefined, profile: NutritionProfile): number | null {
-  if (!total || total.sum == null) return null;
-  const ref = getNutrientReference(id, profile);
-  const target = profile.referenceMode !== "general" && ref.dri && ref.driComparable && ref.dri.value > 0
-    ? ref.dri.value
-    : ref.fdaDailyValue && ref.dvComparable && ref.fdaDailyValue > 0
-      ? ref.fdaDailyValue
-      : null;
-  if (!target) return null;
-  return Math.round((total.sum / target) * 100);
-}
-
-/** A vibrant, tactile six-card stacked deck explaining essential nutrients. */
+/** The adaptive nutrients guide: two questions, then only the panels the
+ *  answers earn. Every panel is one headline and up to three short rows. */
 export function EssentialNutrientsTutorial({
   open,
   onClose,
@@ -155,60 +289,117 @@ export function EssentialNutrientsTutorial({
   profile,
   returnFocusRef,
 }: EssentialNutrientsTutorialProps) {
-  const [step, setStep] = useState(0);
+  const [stage, setStage] = useState<Stage>("ask-macros");
+  const [answers, setAnswers] = useState<NutrientsFamiliarity>({ macros: null, micros: null });
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [focusIndex, setFocusIndex] = useState(0);
   const [dir, setDir] = useState<Direction>("next");
   const [enterDir, setEnterDir] = useState<Direction | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const headlineRef = useRef<HTMLHeadingElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const restoreRef = useRef<HTMLElement | null>(null);
+  const openedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setStage("ask-macros");
+      setAnswers(readNutrientsFamiliarity());
+      setDir("next");
+      setEnterDir(null);
+    }
+  }
 
   const close = useCallback(() => {
     markNutrientsTutorialSeen();
     onClose();
   }, [onClose]);
 
+  /** Capture return focus and focus the dialog on open without flushing a
+   *  stale closing panel frame before resetting to the first question. */
   useEffect(() => {
-    if (!open) return;
-    const active = document.activeElement as HTMLElement | null;
-    restoreRef.current = active && active !== document.body ? active : (returnFocusRef?.current ?? null);
-    setStep(0);
-    setDir("next");
-    setEnterDir(null);
-    dialogRef.current?.focus({ preventScroll: true });
-    return () => {
+    if (!open) {
+      openedRef.current = false;
       restoreRef.current?.focus({ preventScroll: true });
       restoreRef.current = null;
-    };
+      return;
+    }
+    const active = document.activeElement as HTMLElement | null;
+    restoreRef.current = active && active !== document.body ? active : (returnFocusRef?.current ?? null);
+    if (openedRef.current) return;
+    openedRef.current = true;
+    dialogRef.current?.focus({ preventScroll: true });
   }, [open, returnFocusRef]);
 
   useEffect(() => {
     if (!open || enterDir === null) return;
     const frame = requestAnimationFrame(() => setEnterDir(null));
     return () => cancelAnimationFrame(frame);
-  }, [open, step, enterDir]);
+  }, [open, stage, enterDir]);
 
   useEffect(() => {
     if (!open) return;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [open, step]);
+  }, [open, stage]);
+
+  // The panel headline takes the focus on every move, so the person always
+  // lands on the new title rather than on a stale control.
+  useEffect(() => {
+    if (!open) return;
+    headlineRef.current?.focus({ preventScroll: true });
+  }, [open, stage]);
+
+  // The answer rows are a radio group: the saved answer is the one that can
+  // be reached with Tab, and the arrow keys only move the focus.
+  useEffect(() => {
+    if (!open) return;
+    const saved = stage === "ask-macros" ? answers.macros : stage === "ask-micros" ? answers.micros : null;
+    const index = NUTRIENTS_FAMILIARITY_OPTIONS.findIndex((option) => option.level === saved);
+    setFocusIndex(index >= 0 ? index : 0);
+  }, [open, stage, answers]);
 
   const goNext = useCallback(() => {
-    if (step === STEPS.length - 1) {
+    // A question is answered by choosing, never by moving past it: a swipe or
+    // an arrow key can never skip an unanswered question.
+    if (stage === "ask-macros" || stage === "ask-micros") return;
+    const next = nextStage(stage, answers.macros, answers.micros);
+    if (!next) {
       close();
       return;
     }
     setDir("next");
     setEnterDir("next");
-    setStep((s) => Math.min(STEPS.length - 1, s + 1));
-  }, [step, close]);
+    setStage(next);
+  }, [stage, answers, close]);
 
   const goBack = useCallback(() => {
-    if (step === 0) return;
+    const prev = prevStage(stage, answers.macros);
+    if (!prev) return;
     setDir("prev");
     setEnterDir("prev");
-    setStep((s) => Math.max(0, s - 1));
-  }, [step]);
+    setStage(prev);
+  }, [stage, answers]);
+
+  /** An answer is saved the moment it is given, and the guide moves on. */
+  const choose = useCallback(
+    (topic: "macros" | "micros", level: NutrientsFamiliarityLevel) => {
+      const nextAnswers: NutrientsFamiliarity = { ...answers, [topic]: level };
+      setAnswers(nextAnswers);
+      saveNutrientsFamiliarity(nextAnswers);
+      const next = nextStage(stage, nextAnswers.macros, nextAnswers.micros);
+      if (!next) {
+        close();
+        return;
+      }
+      setDir("next");
+      setEnterDir("next");
+      setStage(next);
+    },
+    [answers, stage, close],
+  );
 
   const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
@@ -218,7 +409,7 @@ export function EssentialNutrientsTutorial({
     }
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      if (step < STEPS.length - 1) goNext();
+      goNext();
       return;
     }
     if (event.key === "ArrowLeft") {
@@ -243,6 +434,19 @@ export function EssentialNutrientsTutorial({
     }
   };
 
+  /** The arrow keys move between the answers without choosing one. */
+  const onOptionsKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const key = event.key;
+    if (key !== "ArrowRight" && key !== "ArrowDown" && key !== "ArrowLeft" && key !== "ArrowUp") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const count = NUTRIENTS_FAMILIARITY_OPTIONS.length;
+    const step = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
+    const next = (focusIndex + step + count) % count;
+    setFocusIndex(next);
+    optionRefs.current[next]?.focus();
+  };
+
   const onTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
     if (event.touches.length !== 1) return;
     const t = event.touches[0];
@@ -257,14 +461,59 @@ export function EssentialNutrientsTutorial({
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
     if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
-    if (dx < 0 && step < STEPS.length - 1) goNext();
-    else if (dx > 0 && step > 0) goBack();
+    if (dx < 0) goNext();
+    else if (dx > 0) goBack();
   };
+
+  /** The real logged macros of the selected day, when the day has any. */
+  const macroPreview = useMemo(() => {
+    const parts: string[] = [];
+    for (const macro of MACRO_PREVIEW) {
+      const sum = totals[macro.id]?.sum;
+      if (sum == null) continue;
+      parts.push(`${formatAmountWithUnit(sum, NUTRIENT_MAP[macro.id].unit)} ${macro.name}`);
+    }
+    return parts.length > 0 ? `Today: ${parts.join(" · ")}` : null;
+  }, [totals]);
+
+  /** Two real daily-target comparisons, exactly as the list reads them. */
+  const comparisonRows = useMemo(() => {
+    const rows: PanelRow[] = [];
+    for (const id of COMPARISON_NUTRIENTS) {
+      const total = totals[id];
+      if (!total) continue;
+      const row = buildProgressRow(id, total, profile);
+      rows.push({ label: row.label, text: row.amountText });
+    }
+    return rows;
+  }, [totals, profile]);
 
   if (!open) return null;
 
-  const current = STEPS[step];
-  const isLast = step === STEPS.length - 1;
+  const isQuestion = stage === "ask-macros" || stage === "ask-micros";
+  const topic = stage === "ask-macros" ? "macros" : "micros";
+  const saved = stage === "ask-macros" ? answers.macros : answers.micros;
+  const isLast = nextStage(stage, answers.macros, answers.micros) === null;
+  const canGoBack = prevStage(stage, answers.macros) !== null;
+
+  const chain = stageChain(answers.macros, answers.micros);
+  const stageIndex = Math.max(0, chain.indexOf(stage));
+  const progress = (stageIndex + 1) / chain.length;
+
+  let rows: PanelRow[] = [];
+  if (stage === "macros-protein") rows = MACRO_ROWS;
+  else if (stage === "macros-fiber") rows = FIBER_ROWS;
+  else if (stage === "macros-tracking") {
+    rows = [
+      { text: "Mike adds up the protein, carbs and fat in the food you log, then compares them with your daily target." },
+    ];
+    if (macroPreview) rows.push({ text: macroPreview });
+  } else if (stage === "micros-vitamins") rows = VITAMIN_ROWS;
+  else if (stage === "micros-bars") rows = BAR_ROWS;
+  else if (stage === "micros-tracking") {
+    rows = [{ text: "Bars compare logged foods to daily targets. — means unreported." }, ...comparisonRows];
+  }
+
   const still = prefersReducedMotion();
   const bodyStyle: CSSProperties = still
     ? { transition: "none", transform: "none", opacity: 1 }
@@ -279,35 +528,25 @@ export function EssentialNutrientsTutorial({
       };
 
   return createPortal(
-    <div className="mike-nt-layer" data-testid="nutrients-tutorial-layer" data-theme={current.theme}>
+    <div className="mike-nt-layer" data-testid="nutrients-tutorial-layer">
       <div
         className="mike-nt-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="mike-nt-title"
         data-testid="nutrients-tutorial"
-        data-theme={current.theme}
+        data-stage={stage}
         tabIndex={-1}
         ref={dialogRef}
         onKeyDown={onDialogKeyDown}
       >
         <header className="mike-nt-top">
-          {isLast ? (
-            <button type="button" className="mike-close-btn mike-nt-close" aria-label="Close" onClick={close}>
-              <FieldIcon name="close" size={18} />
-            </button>
-          ) : (
-            <button type="button" className="mike-nt-skip" onClick={close}>
-              Skip
-            </button>
-          )}
+          <button type="button" className="mike-nt-skip" onClick={close}>
+            {isLast ? "Close" : "Skip"}
+          </button>
           <div className="mike-nt-progress" role="presentation">
-            <span
-              className="mike-nt-progress-fill"
-              style={{ transform: `scaleX(${(step + 1) / STEPS.length})` }}
-            />
+            <span className="mike-nt-progress-fill" style={{ transform: `scaleX(${progress})` }} />
           </div>
-          <p className="mike-nt-count" aria-live="polite">{step + 1} of {STEPS.length}</p>
         </header>
 
         <div
@@ -316,106 +555,66 @@ export function EssentialNutrientsTutorial({
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
         >
-          {/* Physical stacked-card deck (Duolingo-inspired layered depth) */}
-          <div className="mike-nt-deck" data-remaining={STEPS.length - 1 - step}>
-            <div className="mike-nt-body mike-nt-card" key={step} data-dir={dir} data-step={step + 1} data-theme={current.theme} style={bodyStyle}>
-              <div className="mike-nt-hero-band">
-                <div className="mike-nt-emblem" aria-hidden="true">
-                  {current.icon === "sun" ? (
-                    <MealIcon meal="lunch" size={34} />
-                  ) : current.icon === "spark" ? (
-                    <MealIcon meal="snacks" size={34} />
-                  ) : (
-                    <FieldIcon name={current.icon} size={30} />
-                  )}
-                </div>
-                <span className="mike-nt-role-pill">{current.roleLabel}</span>
+          <div className="mike-nt-panel" key={stage} data-dir={dir} data-stage={stage} style={bodyStyle}>
+            <h2 id="mike-nt-title" className="mike-nt-headline" tabIndex={-1} ref={headlineRef}>
+              {STAGE_HEADLINES[stage]}
+            </h2>
+
+            {isQuestion ? (
+              <div
+                className="mike-nt-options"
+                role="radiogroup"
+                aria-labelledby="mike-nt-title"
+                onKeyDown={onOptionsKeyDown}
+              >
+                {NUTRIENTS_FAMILIARITY_OPTIONS.map((option, index) => (
+                  <button
+                    key={option.level}
+                    type="button"
+                    role="radio"
+                    aria-checked={saved === option.level}
+                    tabIndex={index === focusIndex ? 0 : -1}
+                    className="mike-nt-option"
+                    ref={(element) => {
+                      optionRefs.current[index] = element;
+                    }}
+                    onClick={() => choose(topic, option.level)}
+                  >
+                    <span className="mike-nt-option-label">{option.label}</span>
+                    <span className="mike-nt-option-mark" aria-hidden="true" />
+                  </button>
+                ))}
               </div>
-
-              <h2 id="mike-nt-title" className="mike-nt-step-title">{current.title}</h2>
-              <p className="mike-nt-copy">{current.summary}</p>
-
-              {current.tip ? (
-                <p className="mike-nt-tip">{current.tip}</p>
-              ) : null}
-
-              {current.foodChips && current.foodChips.length > 0 ? (
-                <div className="mike-nt-chips-block">
-                  <p className="mike-nt-chips-label">
-                    {current.featured ? "Rich whole-food sources" : "What you’ll see"}
-                  </p>
-                  <div className="mike-nt-chips">
-                    {current.foodChips.map((chip) => (
-                      <span key={chip} className="mike-nt-chip">{chip}</span>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              {current.featured ? (
-                <div className="mike-nt-today" aria-label="Your logged amounts today">
-                  <p className="mike-nt-today-title">In your diary today</p>
-                  <dl className="mike-nt-today-list">
-                    {current.featured.map((id) => {
-                      const total = totals[id];
-                      const amount = formatAmountWithUnit(
-                        total?.sum ?? null,
-                        total?.unit ?? NUTRIENT_MAP[id].unit,
-                      );
-                      const label = total?.label ?? NUTRIENT_MAP[id].label;
-                      const pct = coveragePercent(id, total, profile);
-                      const fill = pct == null ? 0 : Math.min(1, Math.max(pct > 0 ? 0.06 : 0, pct / 100));
-                      return (
-                        <div className="mike-nt-today-item" key={id}>
-                          <div className="mike-nt-today-row">
-                            <dt>{label}</dt>
-                            <dd>
-                              {amount}
-                              {pct != null ? <span className="mike-nt-today-pct"> · {pct}%</span> : null}
-                            </dd>
-                          </div>
-                          <span className="mike-nt-today-track" role="presentation">
-                            <span className="mike-nt-today-fill" style={{ transform: `scaleX(${fill})` }} />
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </dl>
-                  <p className="mike-nt-today-note">
-                    0 = reported zero in logged foods · — = not reported (never guessed). General nutrition info, not medical advice.
-                  </p>
-                </div>
-              ) : null}
-
-              {isLast ? (
-                <div className="mike-nt-ref-box">
-                  <p className="mike-nt-copy mike-nt-reference">Your active reference: {activeTableLabel(profile)}.</p>
-                  <p className="mike-nt-today-note">General nutrition reference, not medical advice.</p>
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          {/* Step dot indicators */}
-          <div className="mike-nt-dots" aria-hidden="true">
-            {STEPS.map((s, idx) => (
-              <span key={s.title} className={`mike-nt-dot${idx === step ? " is-active" : idx < step ? " is-done" : ""}`} />
-            ))}
+            ) : (
+              <ul className="mike-nt-rows">
+                {rows.map((row, index) => (
+                  <li
+                    className="mike-nt-row"
+                    key={`${row.label ?? "line"}-${index}`}
+                  >
+                    {row.label ? <span className="mike-nt-row-label">{row.label}</span> : null}
+                    <span className="mike-nt-row-text">{row.text}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
 
-        <footer className="mike-nt-actions">
+        <footer className={`mike-nt-actions${isQuestion ? "" : " has-primary"}`}>
           <button
             type="button"
             className="mike-nt-btn mike-nt-btn-quiet"
             onClick={goBack}
-            disabled={step === 0}
+            disabled={!canGoBack}
           >
             Back
           </button>
-          <button type="button" className="mike-nt-btn mike-nt-btn-primary" onClick={goNext}>
-            {isLast ? "Explore my nutrients" : "Next"}
-          </button>
+          {isQuestion ? null : (
+            <button type="button" className="mike-nt-btn mike-nt-btn-primary" onClick={goNext}>
+              {isLast ? "Done" : "Next"}
+            </button>
+          )}
         </footer>
       </div>
     </div>,

@@ -1,6 +1,6 @@
 import type { NutrientId } from "../data/nutrients";
 import type { AgeBand } from "../data/driTables";
-import type { DayTotals, NutrientTotal } from "./nutrition";
+import { round, type DayTotals, type NutrientTotal } from "./nutrition";
 import type { NutritionProfile } from "./nutrientReference";
 
 /** Personalized nutrition (design: docs/design/mike-personalized-nutrition).
@@ -39,6 +39,116 @@ export const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
 export const NUTRITION_ESTIMATE_NOTICE =
   "These estimates are general suggestions and are not intended for medical assessment.";
 
+/* ── The weight goal ─────────────────────────────────────────────────────────
+ * A goal is OPTIONAL: an absent goal means "maintain", and that keeps the
+ * published maintenance estimate exactly as it was before goals existed.
+ *
+ * A goal moves the daily energy in one direction only:
+ *   - cut   takes a deficit off the maintenance estimate,
+ *   - gain  adds a surplus to it,
+ *   - maintain leaves it alone.
+ *
+ * The size of the change scales the adjustment smoothly, and a cut never
+ * falls under the published daily floor (1,200 kcal for women, 1,500 kcal
+ * for men). The numbers below are general suggestions for a healthy adult,
+ * never a medical assessment. */
+
+/** What the person wants the weight to do. */
+export type WeightGoal = "cut" | "maintain" | "gain";
+
+export const WEIGHT_GOALS: ReadonlyArray<{ id: WeightGoal; label: string; hint: string }> = [
+  { id: "cut", label: "Cut", hint: "Lose weight · steady daily deficit" },
+  { id: "maintain", label: "Maintain", hint: "Keep your current weight" },
+  { id: "gain", label: "Gain", hint: "Build weight · lean daily surplus" },
+];
+
+/** The signed target change, in kilograms. A cut is negative, a gain positive. */
+export const GOAL_DELTA_MIN_KG = -90;
+export const GOAL_DELTA_MAX_KG = 90;
+
+/** The change the goal ruler starts on: 4.5 kg (about 10 lb). */
+export const GOAL_DELTA_DEFAULT_KG = 4.5;
+
+/** The size of the change the ruler offers: 1–50 lb, or 0.5–25 kg. */
+export const GOAL_MIN_KG = 0.5;
+export const GOAL_MAX_KG = 25;
+export const GOAL_MIN_LB = 1;
+export const GOAL_MAX_LB = 50;
+
+/** The daily energy a cut takes off the maintenance estimate. */
+export const CUT_DEFICIT_MIN_KCAL = 300;
+export const CUT_DEFICIT_MAX_KCAL = 500;
+
+/** The daily energy a gain adds to the maintenance estimate. */
+export const GAIN_SURPLUS_MIN_KCAL = 250;
+export const GAIN_SURPLUS_MAX_KCAL = 400;
+
+/** The daily energy a cut never falls under, by the published sex table. */
+export const CALORIE_FLOOR_FEMALE = 1200;
+export const CALORIE_FLOOR_MALE = 1500;
+
+/** The macro split each goal uses, as a share of the suggested energy. */
+export interface MacroSplit {
+  protein: number;
+  carbohydrates: number;
+  totalFat: number;
+}
+
+export const MACRO_SPLITS: Record<WeightGoal, MacroSplit> = {
+  /** The published general adult split — unchanged for anyone who keeps it. */
+  maintain: { protein: 0.2, carbohydrates: 0.5, totalFat: 0.3 },
+  /** A cut keeps the protein share up and trims the carbohydrate share. */
+  cut: { protein: 0.25, carbohydrates: 0.45, totalFat: 0.3 },
+  /** A gain leans on carbohydrate and trims the fat share. */
+  gain: { protein: 0.25, carbohydrates: 0.5, totalFat: 0.25 },
+};
+
+/** Clamp a signed goal change into the supported range. */
+export function clampGoalDeltaKg(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const clamped = Math.min(GOAL_DELTA_MAX_KG, Math.max(GOAL_DELTA_MIN_KG, value));
+  return round(clamped, 2);
+}
+
+/** The signed change a goal and a size of change add up to. */
+export function goalDeltaKg(goal: WeightGoal, magnitudeKg: number): number {
+  const magnitude = Math.abs(magnitudeKg);
+  if (goal === "cut") return -clampGoalDeltaKg(magnitude);
+  if (goal === "gain") return clampGoalDeltaKg(magnitude);
+  return 0;
+}
+
+/** The daily energy floor a cut may not go under. */
+export function calorieFloorFor(sex: "female" | "male"): number {
+  return sex === "male" ? CALORIE_FLOOR_MALE : CALORIE_FLOOR_FEMALE;
+}
+
+/** Smoothstep: a continuous, monotonic ease between 0 and 1. */
+function smoothstep(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t));
+  return clamped * clamped * (3 - 2 * clamped);
+}
+
+/** The daily energy a goal moves, scaled smoothly by the size of the change.
+ *
+ *  The scale is anchored on the default change (4.5 kg): that size sits in
+ *  the middle of the range (a 400 kcal deficit, a 325 kcal surplus), twice
+ *  that size reaches the strongest adjustment, and anything smaller eases
+ *  down to the gentlest one. The result is always inside the published
+ *  bounds, and it never jumps: a slightly bigger change always asks for a
+ *  slightly bigger adjustment. */
+export function goalAdjustmentKcal(goal: WeightGoal, deltaKg: number): number {
+  if (goal === "maintain") return 0;
+  const magnitude = Math.abs(deltaKg);
+  const eased = smoothstep(magnitude / (GOAL_DELTA_DEFAULT_KG * 2));
+  if (goal === "cut") {
+    const deficit = CUT_DEFICIT_MIN_KCAL + (CUT_DEFICIT_MAX_KCAL - CUT_DEFICIT_MIN_KCAL) * eased;
+    return round(deficit, 5);
+  }
+  const surplus = GAIN_SURPLUS_MIN_KCAL + (GAIN_SURPLUS_MAX_KCAL - GAIN_SURPLUS_MIN_KCAL) * eased;
+  return round(surplus, 5);
+}
+
 /* ── Input bounds ───────────────────────────────────────────────────────────
  * The adult profile is supported for 19–120 years; the height and weight
  * ranges are the plausible adult span the form accepts. The bounds live
@@ -70,7 +180,12 @@ export function ageBandForAge(age: number): AgeBand | null {
 }
 
 /** The suggested daily targets, or null when the profile cannot produce
- *  an honest suggestion. */
+ *  an honest suggestion.
+ *
+ *  A profile with no goal (or the "maintain" goal) gets the published
+ *  maintenance estimate and the 20/50/30 split, exactly as before goals
+ *  existed. A "cut" or a "gain" moves the energy by the adjustment its size
+ *  of change asks for, and a cut never drops under the daily floor. */
 export interface NutritionTargets {
   /** Suggested maintenance energy in kcal, rounded to the nearest 50. */
   energy: number;
@@ -115,15 +230,30 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
   const basal = basalEnergy({ age, heightCm, weightKg, sex });
   if (!Number.isFinite(basal) || basal <= 0) return null;
 
-  const energy = Math.round((basal * ACTIVITY_MULTIPLIERS[activity]) / 50) * 50;
+  const maintenance = Math.round((basal * ACTIVITY_MULTIPLIERS[activity]) / 50) * 50;
+  if (!Number.isFinite(maintenance) || maintenance <= 0) return null;
+
+  // The goal moves the maintenance estimate in one direction only. Without
+  // a goal the published estimate stays exactly as it was.
+  const goal: WeightGoal = profile.goal ?? "maintain";
+  const split = MACRO_SPLITS[goal] ?? MACRO_SPLITS.maintain;
+  const adjustment = goalAdjustmentKcal(goal, profile.goalDeltaKg ?? GOAL_DELTA_DEFAULT_KG);
+
+  let energy = maintenance;
+  if (goal === "cut") {
+    const cut = Math.round((maintenance - adjustment) / 50) * 50;
+    energy = Math.max(cut, calorieFloorFor(sex));
+  } else if (goal === "gain") {
+    energy = Math.round((maintenance + adjustment) / 50) * 50;
+  }
   if (!Number.isFinite(energy) || energy <= 0) return null;
 
   // The general adult split: 20% protein, 50% carbohydrate, 30% fat. These
   // percentages sit inside the adult Acceptable Macronutrient Distribution
   // Ranges. The grams are exact; the display layer rounds them.
-  const protein = (energy * 0.2) / 4;
-  const carbohydrates = (energy * 0.5) / 4;
-  const totalFat = (energy * 0.3) / 9;
+  const protein = (energy * split.protein) / 4;
+  const carbohydrates = (energy * split.carbohydrates) / 4;
+  const totalFat = (energy * split.totalFat) / 9;
   if (![protein, carbohydrates, totalFat].every((value) => Number.isFinite(value) && value > 0)) {
     return null;
   }

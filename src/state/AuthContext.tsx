@@ -1,13 +1,17 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   clearStoredSession,
+  consumeAuthCallbackFromUrl,
   fetchAuthUser,
   oauthUrl as buildOAuthUrl,
   readStoredSession,
   readSupabaseConfig,
+  resendVerificationEmail as authResendVerification,
   signInWithEmail as authSignIn,
   signOut as authSignOut,
   signUpWithEmail as authSignUp,
+  verifyEmailOtp as authVerifyEmailOtp,
+  writeStoredSession,
   type AuthOutcome,
   type AuthSession,
 } from "../lib/supabaseAuth";
@@ -27,6 +31,8 @@ interface AuthContextValue extends AuthState {
   signUpWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
   signInWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
   signOut: () => Promise<AuthOutcome>;
+  resendVerificationEmail: (email: string) => Promise<AuthOutcome>;
+  verifyEmailOtp: (email: string, token: string) => Promise<AuthOutcome>;
   clearError: () => void;
   oauthUrl: (provider: "apple" | "google") => string | null;
 }
@@ -40,13 +46,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [configured] = useState(() => readSupabaseConfig().configured);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pendingCallback = useRef<AuthSession | null>();
+  const verifiedCallbackToken = useRef<string>();
+
+  // Consume a real signup email callback (access/refresh tokens in the URL
+  // hash) exactly once on boot in a configured build.
+  useEffect(() => {
+    if (!configured) return;
+    if (pendingCallback.current === undefined) pendingCallback.current = consumeAuthCallbackFromUrl();
+    const callback = pendingCallback.current;
+    if (!callback) return;
+    let active = true;
+    setBusy(true);
+    void fetchAuthUser(callback.accessToken).then((result) => {
+      if (!active) return;
+      pendingCallback.current = null;
+      setBusy(false);
+      if (!result.ok || result.user?.id !== callback.user.id || callback.expiresAt <= Date.now()) {
+        setError("This verification link couldn’t sign you in. Try signing in with your email and password.");
+        return;
+      }
+      const verified = { ...callback, user: result.user };
+      verifiedCallbackToken.current = verified.accessToken;
+      writeStoredSession(verified);
+      setSession(verified);
+    });
+    return () => { active = false; };
+  }, [configured]);
 
   // A restored session is rechecked against the live GoTrue user endpoint,
   // but ONLY for a real hosted session in a configured build. A local
   // on-device session (accessToken "local-…") never makes a network call and
   // is simply honoured from the persisted store.
   useEffect(() => {
-    if (!configured || !session || session.accessToken.startsWith("local-")) return;
+    if (!configured || !session || session.accessToken.startsWith("local-") || session.accessToken === verifiedCallbackToken.current) return;
     let active = true;
     void fetchAuthUser(session.accessToken).then((result) => {
       if (!active) return;
@@ -118,6 +151,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const resendVerificationEmail = useCallback(async (email: string): Promise<AuthOutcome> => {
+    if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await authResendVerification(email);
+      if (!outcome.ok) setError(outcome.message);
+      return outcome;
+    } finally {
+      setBusy(false);
+    }
+  }, [busy]);
+
+  const verifyEmailOtp = useCallback(async (email: string, token: string): Promise<AuthOutcome> => {
+    if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await authVerifyEmailOtp(email, token);
+      if (outcome.ok && outcome.session) setSession(outcome.session);
+      if (!outcome.ok) setError(outcome.message);
+      return outcome;
+    } finally {
+      setBusy(false);
+    }
+  }, [busy]);
+
   const clearError = useCallback(() => setError(null), []);
   const oauthUrl = useCallback(
     (provider: "apple" | "google") => (configured ? buildOAuthUrl(provider) : null),
@@ -134,10 +194,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUpWithEmail,
       signInWithEmail,
       signOut,
+      resendVerificationEmail,
+      verifyEmailOtp,
       clearError,
       oauthUrl,
     }),
-    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, clearError, oauthUrl],
+    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

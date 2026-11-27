@@ -57,7 +57,10 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<string | null>(null);
+  const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
+  const [verifyCode, setVerifyCode] = useState("");
+  const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
+  const verifyHeading = useRef<HTMLHeadingElement>(null);
   const modes = useRef<Record<Mode, HTMLButtonElement | null>>({ signup: null, signin: null });
   const id = useId();
 
@@ -65,12 +68,21 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     setMode(initialMode);
   }, [initialMode]);
 
+  useEffect(() => {
+    if (verifyEmail) verifyHeading.current?.focus();
+  }, [verifyEmail]);
+
+  const complete = () => {
+    if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "succeeded" });
+    if (onSuccess) onSuccess();
+    else dispatch({ type: "navigate", view: "diary" });
+  };
+
   const back = () => (onBack ? onBack() : dispatch({ type: "navigate", view: "preferences" }));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setLocalError(null);
-    setConfirmation(null);
     auth.clearError();
     const outcome = mode === "signup"
       ? await auth.signUpWithEmail(email, password)
@@ -82,14 +94,13 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     }
     if (outcome.needsConfirmation) {
       if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "needs_confirmation" });
-      setConfirmation(outcome.message);
+      setVerifyEmail(email.trim());
+      setPassword("");
+      setVerifyCode("");
+      setVerifyFeedback(null);
       return;
     }
-    if (outcome.session) {
-      if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "succeeded" });
-      if (onSuccess) onSuccess();
-      else dispatch({ type: "navigate", view: "diary" });
-    }
+    if (outcome.session) complete();
   };
 
   const startOAuth = (provider: "apple" | "google") => {
@@ -103,8 +114,31 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     setMode(next);
     onModeChange?.(next);
     setLocalError(null);
-    setConfirmation(null);
+    setVerifyEmail(null);
+    setVerifyCode("");
+    setVerifyFeedback(null);
     auth.clearError();
+  };
+
+  const verify = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!verifyEmail || auth.busy) return;
+    setLocalError(null);
+    setVerifyFeedback(null);
+    const outcome = await auth.verifyEmailOtp(verifyEmail, verifyCode);
+    if (outcome.session) complete();
+    else if (outcome.ok) {
+      chooseMode("signin");
+      setVerifyFeedback(outcome.message);
+    }
+  };
+
+  const resend = async () => {
+    if (!verifyEmail || auth.busy) return;
+    setLocalError(null);
+    setVerifyFeedback(null);
+    const outcome = await auth.resendVerificationEmail(verifyEmail);
+    if (outcome.ok) setVerifyFeedback(outcome.message);
   };
 
   return (
@@ -115,94 +149,118 @@ export function SigninScreen(props: SigninScreenProps = {}) {
           <MikeWordmark size={28} />
         </div>
       ) : null}
-      <div className="screen-head">
-        <h1 className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{heading ?? (mode === "signup" ? "Sign up" : "Sign in")}</h1>
-        {!onboarding && !hideBack ? <button type="button" className="text-link" onClick={back}>Back</button> : null}
-      </div>
-      <p className="screen-sub">
-        {subtitle ?? (mode === "signup" ? "Create an account for Mike." : "Sign in to pick up where you left off.")}
-      </p>
-      {summaryNote ? (
-        <p className="signin-receipt">
-          <FieldIcon name="check" size={19} />
-          <span>{summaryNote}</span>
-        </p>
-      ) : null}
-
-      <section className="signin-account" data-testid="signin-account-card">
-        <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
-          {(["signup", "signin"] as const).map((option) => (
-            <button
-              key={option}
-              ref={(element) => { modes.current[option] = element; }}
-              id={`${id}-${option}`}
-              type="button"
-              role="tab"
-              aria-selected={mode === option}
-              aria-controls={`${id}-panel`}
-              tabIndex={mode === option ? 0 : -1}
-              className={`mike-segmented-btn${mode === option ? " is-selected" : ""}`}
-              onClick={() => chooseMode(option)}
-              onKeyDown={(event) => {
-                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-                event.preventDefault();
-                const next = event.key === "Home" ? "signup" : event.key === "End" ? "signin" : option === "signup" ? "signin" : "signup";
-                chooseMode(next);
-                modes.current[next]?.focus();
-              }}
-            >
-              {option === "signup" ? "Sign up" : "Sign in"}
-            </button>
-          ))}
-        </div>
-
-        <form id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${mode}`} onSubmit={submit} noValidate>
-          <InputField
-            label="Email address"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            disabled={auth.busy}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <InputField
-            label="Password"
-            type="password"
-            autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            placeholder={mode === "signup" ? "At least 8 characters" : undefined}
-            value={password}
-            disabled={auth.busy}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-          {shownError ? (
-            <p className="field-error" role="alert">{shownError}</p>
+      {verifyEmail ? (
+        <>
+          <div className="screen-head">
+            <h1 ref={verifyHeading} className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>Verify your email</h1>
+          </div>
+          <section className="signin-account" data-testid="signin-verify-email">
+            <p className="card-body">We sent a link to <strong>{verifyEmail}</strong>. Open the link or enter the code from your email.</p>
+            <form onSubmit={verify}>
+              <InputField
+                label="Verification code"
+                type="text"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                value={verifyCode}
+                disabled={auth.busy}
+                onChange={(event) => setVerifyCode(event.target.value)}
+              />
+              {shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
+              {verifyFeedback ? <p className="card-body" role="status">{verifyFeedback}</p> : null}
+              <Button type="submit" data-testid="signin-verify-submit" disabled={auth.busy || !verifyCode.trim()}>Verify email</Button>
+              <Button type="button" variant="secondary" data-testid="signin-resend-email" disabled={auth.busy} onClick={resend}>Resend verification email</Button>
+              <button type="button" className="text-link" data-testid="signin-back-to-signin" disabled={auth.busy} onClick={() => chooseMode("signin")}>
+                Back to sign in
+              </button>
+            </form>
+          </section>
+        </>
+      ) : (
+        <>
+          <div className="screen-head">
+            <h1 className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{heading ?? (mode === "signup" ? "Create your account" : "Sign in")}</h1>
+            {!onboarding && !hideBack ? <button type="button" className="text-link" onClick={back}>Back</button> : null}
+          </div>
+          {mode === "signin" && subtitle ? <p className="screen-sub">{subtitle}</p> : null}
+          {summaryNote ? (
+            <p className="signin-receipt">
+              <FieldIcon name="check" size={19} />
+              <span>{summaryNote}</span>
+            </p>
           ) : null}
-          {confirmation ? (
-            <p className="card-body" role="status">{confirmation}</p>
+
+          <section className="signin-account" data-testid="signin-account-card">
+            <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
+              {(["signup", "signin"] as const).map((option) => (
+                <button
+                  key={option}
+                  ref={(element) => { modes.current[option] = element; }}
+                  id={`${id}-${option}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === option}
+                  aria-controls={`${id}-panel`}
+                  tabIndex={mode === option ? 0 : -1}
+                  className={`mike-segmented-btn${mode === option ? " is-selected" : ""}`}
+                  onClick={() => chooseMode(option)}
+                  onKeyDown={(event) => {
+                    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                    event.preventDefault();
+                    const next = event.key === "Home" ? "signup" : event.key === "End" ? "signin" : option === "signup" ? "signin" : "signup";
+                    chooseMode(next);
+                    modes.current[next]?.focus();
+                  }}
+                >
+                  {option === "signup" ? "Sign up" : "Sign in"}
+                </button>
+              ))}
+            </div>
+
+            <form id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${mode}`} onSubmit={submit} noValidate>
+              <InputField
+                label="Email address"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                disabled={auth.busy}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+              <InputField
+                label="Password"
+                type="password"
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                placeholder={mode === "signup" ? "At least 8 characters" : undefined}
+                value={password}
+                disabled={auth.busy}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              {shownError ? (
+                <p className="field-error" role="alert">{shownError}</p>
+              ) : null}
+              {verifyFeedback ? <p className="card-body" role="status">{verifyFeedback}</p> : null}
+              <Button type="submit" disabled={auth.busy}>
+                {auth.busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}
+              </Button>
+            </form>
+          </section>
+
+          {auth.configured ? (
+            <div className="signin-providers">
+                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("apple")}>
+                  <AppleBrandMark />
+                  Continue with Apple
+                </Button>
+                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("google")}>
+                  <GoogleBrandMark />
+                  Continue with Google
+                </Button>
+            </div>
           ) : null}
-          <Button type="submit" disabled={auth.busy}>
-            {auth.busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}
-          </Button>
-        </form>
-      </section>
+        </>
+      )}
 
-      {auth.configured ? (
-        <div className="signin-providers">
-            <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("apple")}>
-              <AppleBrandMark />
-              Continue with Apple
-            </Button>
-            <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("google")}>
-              <GoogleBrandMark />
-              Continue with Google
-            </Button>
-        </div>
-      ) : null}
-
-      <p className="card-body">
-        {auth.configured ? "Your diary is stored on this device." : "Your account and diary are stored on this device."}
-      </p>
     </div>
   );
 }

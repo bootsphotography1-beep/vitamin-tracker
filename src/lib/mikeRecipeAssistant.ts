@@ -81,6 +81,8 @@ export interface AskMikeRecipesReply {
   onlineError?: boolean;
   usedCloudAi?: boolean;
   usedAppleIntelligence?: boolean;
+  thoughts?: string[];
+  thinkingMs?: number;
 }
 
 export interface AskMikeRecipesParams {
@@ -95,6 +97,8 @@ export interface AskMikeRecipesParams {
   history?: readonly AppleIntelligenceHistoryTurn[];
   excludeRecipeIds?: readonly string[];
   signal?: AbortSignal;
+  lookingFor?: string;
+  onThought?: (thought: string) => void;
 }
 
 interface CapacitorHttpResponse {
@@ -226,6 +230,8 @@ interface ParsedIntent {
    *  explicit slot in THIS prompt). Apple Intelligence may override it. */
   mealSlotInherited?: boolean;
   quickOnly: boolean;
+  maxPrepMinutes?: number;
+  alternatives: boolean;
   highProtein: boolean;
   highFiber: boolean;
   requestedNutrients: NutrientId[];
@@ -235,15 +241,16 @@ interface ParsedIntent {
 }
 
 const STOP_WORDS = new Set([
-  "a", "an", "and", "another", "any", "are", "ask", "avoid", "avoiding", "be", "can", "cannot",
-  "cant", "could", "craving", "dish", "dishes", "do", "dont", "eat", "easy", "else", "fast",
-  "faster", "find", "food", "for", "free", "from", "get", "give", "good", "have", "healthy",
+  "a", "an", "and", "another", "any", "anything", "are", "ask", "avoid", "avoiding", "be", "can", "cannot",
+  "cant", "could", "craving", "dish", "dishes", "do", "dont", "eat", "easy", "else", "extra", "fast",
+  "faster", "feel", "feeling", "find", "food", "for", "free", "from", "get", "give", "good", "have", "healthy",
   "help", "hi", "hey", "how", "i", "idea", "ideas", "im", "in", "instead", "intolerant", "is",
-  "it", "late", "like", "looking", "make", "me", "meal", "meals", "mike", "more", "my", "need",
-  "new", "nice", "night", "of", "on", "one", "or", "please", "quick", "quicker", "recipe",
-  "recipes", "recommend", "search", "show", "simple", "skip", "some", "something", "suggest",
-  "that", "the", "to", "today", "tonight", "try", "want", "what", "with", "without", "would",
+  "it", "just", "late", "like", "looking", "make", "maybe", "me", "meal", "meals", "mike", "more", "my", "need",
+  "new", "nice", "night", "of", "on", "one", "or", "please", "quick", "quicker", "really", "recipe",
+  "recipes", "recommend", "search", "show", "simple", "skip", "some", "something", "suggest", "super",
+  "that", "thats", "the", "to", "today", "tonight", "try", "very", "want", "what", "with", "without", "would",
   "you", "yummy", "delicious", "tasty", "high", "rich", "low", "allergic", "allergy",
+  "under", "within", "less", "than", "cozy", "bowl", "bowls", "brunch", "morning", "supper", "midday", "noon", "evening", "afternoon", "bite", "bites", "which", "does", "only", "found",
   "breakfast", "lunch", "dinner", "snack", "snacks", "protein", "fiber", "iron", "calcium",
   "vitamin", "vitamins", "potassium", "magnesium", "folate", "zinc", "vegan", "vegetarian",
 ]);
@@ -330,7 +337,9 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
   else if (/\b(dinner|supper|tonight|evening)\b/.test(lower)) mealSlot = "dinner";
   else if (/\b(snack|snacks|bite|afternoon)\b/.test(lower)) mealSlot = "snacks";
 
-  const quickOnly = /\b(quick|quicker|fast|faster|easy|5\s*min|10\s*min|15\s*min|under\s*15|busy|no[\s-]?cook)\b/.test(lower);
+  const duration = lower.match(/\b(\d+)\s*[- ]?\s*(?:min(?:ute)?s?)\b/);
+  const maxPrepMinutes = duration ? Number(duration[1]) : undefined;
+  const quickOnly = maxPrepMinutes !== undefined || /\b(quick|quicker|fast|faster|easy|5\s*min|10\s*min|15\s*min|under\s*15|busy|no[\s-]?cook)\b/.test(lower);
   const highProtein = /\b(high[\s-]?protein|protein|filling|post[\s-]?workout|muscle)\b/.test(lower);
   const highFiber = /\b(fiber|fibre|gut|digestion)\b/.test(lower);
 
@@ -365,6 +374,8 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
   return {
     mealSlot,
     quickOnly,
+    maxPrepMinutes,
+    alternatives: /\bor\b/.test(lower),
     highProtein,
     highFiber,
     requestedNutrients,
@@ -870,10 +881,10 @@ function scoreCuratedForPrompt(item: EvaluatedMealRecipe, intent: ParsedIntent):
 function rankCuratedSuggestions(
   pool: EvaluatedMealRecipe[],
   intent: ParsedIntent,
-  excludeIds?: ReadonlySet<string>,
+  include: (suggestion: CuratedRecipeSuggestion) => boolean,
 ): CuratedRecipeSuggestion[] {
   return pool
-    .filter((item) => !excludeIds?.has(item.recipe.id))
+    .filter((item) => include({ kind: "curated", evaluated: item }))
     .map((item) => ({ item, score: scoreCuratedForPrompt(item, intent) }))
     .filter((x) => x.score > 0 || intent.keywords.length === 0)
     .sort((a, b) => {
@@ -904,12 +915,13 @@ function mergeAppleIntent(intent: ParsedIntent, ai: AppleIntelligenceRecipeResul
   // resort.
   const resolvedSlot =
     userSlot && !wasInherited ? userSlot : (ai.mealSlot ?? userSlot);
+  const aiKeywords = ai.searchTerms.flatMap((term) => tokenizePrompt(term.toLowerCase()));
   return {
     ...intent,
     mealSlot: resolvedSlot,
     // Only an inherited slot that survived stays inherited.
     mealSlotInherited: wasInherited && resolvedSlot === userSlot,
-    keywords: Array.from(new Set([...ai.searchTerms, ...intent.keywords])),
+    keywords: Array.from(new Set([...aiKeywords, ...intent.keywords])),
     searchTerms: Array.from(new Set([...ai.searchTerms, ...intent.searchTerms])).slice(0, 4),
   };
 }
@@ -1080,12 +1092,162 @@ function applyFollowUpContext(
  * recipe lookup (TheMealDB), with an optional free-tier cloud AI proxy
  * (`VITE_RECIPE_AI_URL`) when configured.
  */
+const LOOKING_FOR_MEAL: Readonly<Record<string, MealSlot | undefined>> = {
+  breakfast: "breakfast", lunch: "lunch", dinner: "dinner", snack: "snacks",
+};
+
+const PROTEIN_RICH_RE =
+  /\b(chicken|turkey|beef|pork|lamb|salmon|tuna|fish|seafood|shrimp|prawn|cod|haddock|tofu|tempeh|seitan|eggs?|omelet|omelette|yogurt|cottage\s+cheese|lentils?|chickpeas?|beans?|edamame|quinoa|protein|steak|meat)\b/i;
+
+const BREAKFAST_CUE_RE =
+  /\b(breakfast|brunch|oat|oats|oatmeal|egg|eggs|omelet|omelette|scramble|shakshuka|pancake|waffle|yogurt|parfait|smoothie|toast|avocado\s+toast|granola|porridge|frittata|muffin|chia|skillet|hash)\b/i;
+
+const SNACK_CUE_RE =
+  /\b(snack|bite|bites|bar|bars|dip|hummus|yogurt|parfait|apple|berry|berries|chickpea|smoothie|wrap|toast|cracker|popcorn|trail\s+mix|fruit|crunch|cup)\b/i;
+
+const SLOW_COOK_RE =
+  /\b(slow[\s-]?cook|braise|roast\s+for\s+[1-9]\s*hour|marinate\s+overnight|overnight|stew\s+for\s+[1-9]\s*hour|bake\s+for\s+(?:4[5-9]|5\d|6\d|[7-9]\d)\s*min)\b/i;
+
+function suggestionTitle(suggestion: MikeRecipeSuggestion): string {
+  return suggestion.kind === "curated" ? suggestion.evaluated.recipe.title : suggestion.title;
+}
+
+function suggestionPrepMinutes(suggestion: MikeRecipeSuggestion): number {
+  if (suggestion.kind === "curated") return suggestion.evaluated.recipe.prepMinutes;
+  return suggestion.kind === "ai" ? suggestion.prepMinutes : Infinity;
+}
+
+export function recipeMatchesLookingFor(suggestion: MikeRecipeSuggestion, lookingFor?: string): boolean {
+  if (!lookingFor || lookingFor === "anything") return true;
+  const meal = LOOKING_FOR_MEAL[lookingFor];
+  if (meal) {
+    if (suggestion.kind === "curated") return suggestion.evaluated.recipe.meal === meal;
+    if (suggestion.kind === "ai") return suggestion.mealSlot ? suggestion.mealSlot === meal : true;
+    const cat = suggestion.category.toLowerCase();
+    if (cat === "dessert") return false;
+    const text = `${suggestion.title} ${suggestion.ingredients.join(" ")}`;
+    if (meal === "breakfast") return cat === "breakfast" || BREAKFAST_CUE_RE.test(text);
+    if (meal === "snacks") return ["starter", "side", "miscellaneous", "snack"].includes(cat) || SNACK_CUE_RE.test(text);
+    return cat !== "breakfast";
+  }
+  if (lookingFor === "quick & easy") {
+    if (suggestion.kind === "online") {
+      return !SLOW_COOK_RE.test(`${suggestion.title} ${suggestion.steps.join(" ")}`);
+    }
+    return suggestionPrepMinutes(suggestion) <= 15;
+  }
+  if (lookingFor === "high protein") {
+    if (suggestion.kind === "curated") {
+      const minProtein = suggestion.evaluated.recipe.meal === "breakfast" || suggestion.evaluated.recipe.meal === "snacks" ? 15 : 20;
+      return suggestion.evaluated.protein >= minProtein;
+    }
+    const text = `${suggestionTitle(suggestion)} ${suggestion.kind === "online" ? suggestion.category : ""} ${suggestion.ingredients.join(" ")}`;
+    return PROTEIN_RICH_RE.test(text);
+  }
+  if (lookingFor === "vitamin boost") {
+    if (suggestion.kind !== "curated") return true;
+    return suggestion.evaluated.highlights.some((nutrient) => nutrient.pctOfReference >= 20);
+  }
+  return true;
+}
+
+function recipeMatchesIntent(
+  suggestion: MikeRecipeSuggestion,
+  intent: ParsedIntent,
+  options?: { relaxQuickTo20?: boolean },
+): boolean {
+  if (intent.mealSlot) {
+    const slotKey = intent.mealSlot === "snacks" ? "snack" : intent.mealSlot;
+    if (!recipeMatchesLookingFor(suggestion, slotKey)) return false;
+  }
+  if (intent.maxPrepMinutes != null) {
+    if (suggestion.kind !== "online" && suggestionPrepMinutes(suggestion) > intent.maxPrepMinutes) return false;
+  } else if (intent.quickOnly) {
+    if (suggestion.kind === "online") {
+      if (SLOW_COOK_RE.test(`${suggestion.title} ${suggestion.steps.join(" ")}`)) return false;
+    } else if (suggestionPrepMinutes(suggestion) > (options?.relaxQuickTo20 ? 20 : 15)) {
+      return false;
+    }
+  }
+  if (intent.highProtein && !recipeMatchesLookingFor(suggestion, "high protein")) return false;
+  if (intent.highFiber && suggestion.kind === "curated" && suggestion.evaluated.fiber < 6) return false;
+  if (
+    suggestion.kind === "curated" &&
+    intent.requestedNutrients.some(
+      (id) =>
+        id !== "fiber" &&
+        !suggestion.evaluated.matchedFocus.includes(id) &&
+        !suggestion.evaluated.highlights.some((h) => h.id === id),
+    )
+  ) {
+    return false;
+  }
+
+  const ingredients = suggestion.kind === "curated"
+    ? [...suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display), ...suggestion.evaluated.recipe.seasonings]
+    : suggestion.ingredients;
+  const descriptor = suggestion.kind === "curated" ? suggestion.evaluated.recipe.tagline
+    : suggestion.kind === "online" ? `${suggestion.category} ${suggestion.area ?? ""}` : "";
+  const words = `${suggestionTitle(suggestion)} ${descriptor} ${ingredients.join(" ")}`.toLowerCase().split(/[^a-z0-9]+/);
+  const matches = (keyword: string) => words.some((word) => word === keyword || word === `${keyword}s` || `${word}s` === keyword);
+  if (intent.keywords.length === 0) return true;
+  if (intent.keywords.length === 1) return matches(intent.keywords[0]);
+  return intent.keywords.some(matches);
+}
+
+function distinctRecipes(suggestions: MikeRecipeSuggestion[]): MikeRecipeSuggestion[] {
+  const titles = new Set<string>();
+  return suggestions.filter((suggestion) => {
+    const title = suggestionTitle(suggestion).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (titles.has(title)) return false;
+    titles.add(title);
+    return true;
+  });
+}
+
+function describeIntentFilter(intent: ParsedIntent, diet: DietPattern, exclusions: readonly ExclusionTag[]): string {
+  const parts: string[] = [];
+  if (intent.quickOnly) parts.push("quick");
+  if (intent.highProtein) parts.push("high-protein");
+  if (intent.mealSlot) parts.push(intent.mealSlot === "snacks" ? "snack" : intent.mealSlot);
+  else parts.push("meal");
+  if (diet !== "none") parts.push(diet);
+  if (exclusions.length > 0) parts.push(`no ${exclusions.map((tag) => (EXCLUSION_LABELS[tag] ?? tag).toLowerCase()).join("/")}`);
+  return `Looking for ${parts.join(", ")} ideas…`;
+}
+
 export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<AskMikeRecipesReply> {
-  const { prompt, diet, exclusions, profile = {}, focusNutrients = [], signal, history, excludeRecipeIds = [] } = params;
+  const startedAt = performance.now();
+  const { prompt, diet, exclusions, profile = {}, focusNutrients = [], signal, history, excludeRecipeIds = [], lookingFor, onThought } = params;
+  const thoughts: string[] = [];
+  const report = (thought: string) => {
+    signal?.throwIfAborted();
+    thoughts.push(thought);
+    onThought?.(thought);
+  };
   const seen = new Set(excludeRecipeIds);
   const isNew = (recipe: MikeRecipeSuggestion) => !seen.has(recipe.kind === "curated" ? recipe.evaluated.recipe.id : recipe.id);
   const trimmed = prompt.trim();
-  const intent = applyFollowUpContext(parseRecipeIntent(trimmed), trimmed, history);
+  const requested = applyFollowUpContext(parseRecipeIntent(trimmed), trimmed, history);
+  const selectedMeal = lookingFor ? LOOKING_FOR_MEAL[lookingFor] : undefined;
+  const intent: ParsedIntent = {
+    ...requested,
+    mealSlot: requested.mealSlot ?? selectedMeal,
+    highProtein: requested.highProtein || lookingFor === "high protein",
+    quickOnly: requested.quickOnly || lookingFor === "quick & easy",
+  };
+  report(describeIntentFilter(intent, diet, exclusions));
+  const matches = (
+    suggestion: MikeRecipeSuggestion,
+    matchIntent = intent,
+    options?: { relaxQuickTo20?: boolean },
+  ) =>
+    isNew(suggestion) &&
+    recipeMatchesIntent(suggestion, matchIntent, options) &&
+    recipeMatchesLookingFor(suggestion, lookingFor);
+  const finish = (result: AskMikeRecipesReply): AskMikeRecipesReply => ({
+    ...result, thoughts, thinkingMs: performance.now() - startedAt,
+  });
 
   // Combine user's today focus nutrients with any nutrient explicitly requested in chat
   const combinedFocus = Array.from(new Set<NutrientId>([...intent.requestedNutrients, ...focusNutrients]));
@@ -1098,7 +1260,17 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     focusNutrients: combinedFocus,
   });
 
-  const rankedCurated = rankCuratedSuggestions(curatedPool, intent, seen);
+  let rankedCurated = rankCuratedSuggestions(curatedPool, intent, (suggestion) => matches(suggestion));
+  if (rankedCurated.length === 0 && intent.quickOnly && intent.maxPrepMinutes == null) {
+    rankedCurated = rankCuratedSuggestions(curatedPool, intent, (suggestion) =>
+      matches(suggestion, intent, { relaxQuickTo20: true }),
+    );
+  }
+  report(
+    rankedCurated.length > 0
+      ? `Found ${rankedCurated.length} matching USDA meal${rankedCurated.length === 1 ? "" : "s"}…`
+      : "Checked the USDA meal library…",
+  );
 
   let onlineRecipes: DiscoveredOnlineRecipe[] = [];
   let onlineError = false;
@@ -1119,6 +1291,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
   if (aiAvailable) {
     // The on-device generation and the live recipe search run CONCURRENTLY so
     // the answer is never the sum of two round trips.
+    report("Looking up recipes and drafting ideas…");
     const [aiOutcome, onlineOutcome] = await Promise.allSettled([
       generateAppleIntelligenceRecipeReply({
         prompt: trimmed,
@@ -1180,7 +1353,15 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
             focusNutrients: combinedFocus,
           })
         : curatedPool;
-    const aiRankedCurated = rankCuratedSuggestions(aiCuratedPool, aiIntent, seen);
+    const matchIntent = { ...intent, mealSlot: aiIntent.mealSlot };
+    let aiRankedCurated = rankCuratedSuggestions(aiCuratedPool, aiIntent, (suggestion) =>
+      matches(suggestion, matchIntent),
+    );
+    if (aiRankedCurated.length === 0 && aiIntent.quickOnly && aiIntent.maxPrepMinutes == null) {
+      aiRankedCurated = rankCuratedSuggestions(aiCuratedPool, aiIntent, (suggestion) =>
+        matches(suggestion, matchIntent, { relaxQuickTo20: true }),
+      );
+    }
 
     const draft = ai.customRecipe;
     const safeDraft =
@@ -1200,7 +1381,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     const suggestions: MikeRecipeSuggestion[] = [];
     if (safeDraft) {
       // The person's own meal slot always wins over the model's guess.
-      const slot = aiIntent.mealSlot ?? safeDraft.mealSlot;
+      const slot = safeDraft.mealSlot ?? ai.mealSlot ?? aiIntent.mealSlot;
       suggestions.push({
         kind: "ai",
         id: aiRecipeId(safeDraft.title),
@@ -1212,34 +1393,29 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
         sourceName: "Apple Intelligence",
       });
     }
-    suggestions.push(...onlineRecipes.slice(0, 2));
+    suggestions.push(...onlineRecipes.filter((item) => matches(item, matchIntent)).slice(0, 2));
     for (const item of aiRankedCurated) {
-      if (suggestions.length >= 4) break;
       suggestions.push(item);
     }
 
     // The on-device prose is checked with the SAME fail-closed detector: if it
     // mentions something the person must not eat, it is replaced by a clean
     // summary of the cards that actually cleared the filters.
-    const newSuggestions = suggestions.filter(isNew);
+    const newSuggestions = distinctRecipes(suggestions.filter((item) => matches(item, matchIntent))).slice(0, 4);
     const reply = seen.size > 0 && newSuggestions.length === 0
       ? "I’m out of new matches for that request. Try another ingredient or meal."
-      : finalizeAiReply(ai.reply, newSuggestions, diet, exclusions);
-
-    return {
-      reply,
-      suggestions: newSuggestions,
-      searchedOnline: true,
-      onlineError,
-      usedAppleIntelligence: true,
-      usedCloudAi: false,
-    };
+      : newSuggestions.length < suggestions.length || newSuggestions.length === 0
+        ? buildSafeSummary(newSuggestions, diet, exclusions)
+        : finalizeAiReply(ai.reply, newSuggestions, diet, exclusions);
+    report("Kept the recipes that match your request…");
+    return finish({ reply, suggestions: newSuggestions, searchedOnline: true, onlineError, usedAppleIntelligence: true });
   }
 
   // Optional free-tier cloud LLM proxy (e.g. Cloudflare Worker / Supabase Edge Function -> Gemini Flash / Groq)
   const cloudUrl = configuredRecipeAiUrl();
   if (cloudUrl) {
     try {
+      report("Looking up more recipe ideas…");
       const cloudResp: unknown = await fetchJson<unknown>(cloudUrl, {
         method: "POST",
         body: { prompt: trimmed, diet, exclusions, focusNutrients: combinedFocus },
@@ -1265,14 +1441,14 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
           ...safeOnline.slice(0, 3),
           ...rankedCurated.slice(0, 1),
         ];
-        return {
-          // The cloud proxy gets EXACTLY the same treatment as the on-device
-          // reply: unsafe prose is replaced by the safe filtered summary.
-          reply: finalizeAiReply(replyStr, cloudSuggestions, diet, exclusions),
-          suggestions: cloudSuggestions,
-          searchedOnline: true,
-          usedCloudAi: true,
-        };
+        const suggestions = distinctRecipes(cloudSuggestions.filter((item) => matches(item)));
+        report("Checked those recipes against your request and preferences…");
+        return finish({
+          reply: suggestions.length < cloudSuggestions.length || suggestions.length === 0
+            ? buildSafeSummary(suggestions, diet, exclusions)
+            : finalizeAiReply(replyStr, suggestions, diet, exclusions),
+          suggestions, searchedOnline: true, usedCloudAi: true,
+        });
       }
     } catch (err) {
       if (isAbortError(err)) throw err;
@@ -1283,13 +1459,14 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
   // Always search TheMealDB live for fresh recipes beyond our 16 curated USDA meals
   if (!onlineFetched) {
     try {
+      report("Searching online recipes…");
       onlineRecipes = await searchTheMealDb(intent, diet, exclusions, signal);
     } catch (err) {
       if (isAbortError(err)) throw err;
       onlineError = true;
     }
   }
-  onlineRecipes = onlineRecipes.filter(isNew);
+  onlineRecipes = onlineRecipes.filter((item) => matches(item));
 
   // Prefer fresh online results alongside USDA-verified matches (up to 4 cards total)
   const shownOnline = onlineRecipes.slice(0, 2);
@@ -1298,6 +1475,9 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     intent.keywords.length > 0 && shownOnline.length > 0
       ? [...shownOnline, ...shownCurated]
       : [...shownCurated, ...shownOnline];
+  const matchesForReply = distinctRecipes(suggestions);
+  const onlineCount = matchesForReply.filter((item) => item.kind === "online").length;
+  const curatedCount = matchesForReply.length - onlineCount;
 
   const displayLabel = (params.displayPrompt ?? trimmed).trim() || trimmed;
   const prefNote = buildPrefNote(diet, exclusions);
@@ -1312,36 +1492,22 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       : "";
 
   let reply: string;
-  if (suggestions.length === 0) {
+  if (matchesForReply.length === 0) {
     reply = seen.size > 0
       ? "I’m out of new matches for that request. Try another ingredient or meal."
       : onlineError
       ? `I couldn't reach online recipes right now and didn't find a match for "${displayLabel}" under your current preferences. Try asking for an ingredient like "tofu", "oats", or "sweet potato".`
-      : `I searched online and my USDA library for "${displayLabel}", but nothing cleared all your current dietary filters.${prefNote} Try another ingredient or cuisine!`;
-  } else if (shownOnline.length > 0 && shownCurated.length > 0) {
-    reply = `I went out and found ${shownOnline.length} fresh online recipe${shownOnline.length === 1 ? "" : "s"} plus ${shownCurated.length} USDA-verified meal${shownCurated.length === 1 ? "" : "s"} you can log in one tap.${quickNote}${nutrientNote}${prefNote}`;
-  } else if (shownOnline.length > 0) {
-    reply = `I found ${shownOnline.length} fresh online recipe${shownOnline.length === 1 ? "" : "s"} for "${displayLabel}".${quickNote}${prefNote}`;
+      : `I searched online and my USDA library for "${displayLabel}", but nothing matched your request and food preferences.${prefNote} Try another ingredient or cuisine!`;
+  } else if (onlineCount > 0 && curatedCount > 0) {
+    reply = `I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} plus ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} you can log in one tap.${quickNote}${nutrientNote}${prefNote}`;
+  } else if (onlineCount > 0) {
+    reply = `I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} for "${displayLabel}".${quickNote}${prefNote}`;
   } else if (onlineError) {
-    reply = `Online search is offline right now, so I pulled ${shownCurated.length} verified USDA meal${shownCurated.length === 1 ? "" : "s"} from my kitchen for you.${quickNote}${nutrientNote}${prefNote}`;
+    reply = `Online search is offline right now. I found ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} that match.${quickNote}${nutrientNote}${prefNote}`;
   } else {
-    reply = `Here ${shownCurated.length === 1 ? "is a verified USDA meal" : `are ${shownCurated.length} verified USDA meals`} that match what you're craving.${quickNote}${nutrientNote}${prefNote}`;
+    reply = `Here ${curatedCount === 1 ? "is a USDA-verified meal" : `are ${curatedCount} USDA-verified meals`} that match your request.${quickNote}${nutrientNote}${prefNote}`;
   }
 
-  return {
-    reply,
-    suggestions,
-    searchedOnline: true,
-    onlineError,
-    usedCloudAi: false,
-  };
+  report("Kept the recipes that match your request and preferences…");
+  return finish({ reply, suggestions: matchesForReply, searchedOnline: true, onlineError, usedCloudAi: false });
 }
-
-export const MIKE_RECIPE_QUICK_PROMPTS: readonly string[] = [
-  "High-protein dinner",
-  "Quick 10-min breakfast",
-  "Something with salmon",
-  "Cozy lentil or bean bowl",
-  "Healthy pasta idea",
-  "Rich in Vitamin C & Iron",
-];

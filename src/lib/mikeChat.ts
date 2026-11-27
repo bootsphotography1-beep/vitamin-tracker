@@ -70,10 +70,6 @@ const FOOD_EXCLUSIONS: ReadonlyArray<[RegExp, ExclusionTag]> = [
   [/\b(?:gluten[- ]free|no gluten|without gluten|without wheat|gluten allergy|celiac)\b/i, "gluten"],
 ];
 
-function textReply(reply: string, usedAppleIntelligence = false): AskMikeRecipesReply {
-  return { reply, suggestions: [], searchedOnline: false, usedAppleIntelligence };
-}
-
 function nutrientFromPrompt(prompt: string): NutrientId | undefined {
   const words = ` ${prompt.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
   return NUTRIENTS.find(({ id, label }) =>
@@ -182,8 +178,37 @@ function previousUserTurns(history: readonly AppleIntelligenceHistoryTurn[] = []
   return history.filter((turn) => turn.role === "user").map((turn) => turn.text).reverse();
 }
 
+export function isMikeRecipeRequest(prompt: string, history: readonly AppleIntelligenceHistoryTurn[] = [], lookingFor?: string): boolean {
+  const trimmed = prompt.trim();
+  if (RECIPE_REQUEST.test(trimmed)) return true;
+  if (REFINE_RECIPE.test(trimmed) && previousUserTurns(history).some((turn) => RECIPE_REQUEST.test(turn))) return true;
+  if (lookingFor && lookingFor !== "anything") {
+    const isNonRecipe =
+      ONLY_GREETING.test(trimmed) ||
+      ONLY_THANKS.test(trimmed) ||
+      DIARY_REQUEST.test(trimmed) ||
+      GAP_REQUEST.test(trimmed) ||
+      EDUCATION_REQUEST.test(trimmed) ||
+      SWAP_REQUEST.test(trimmed);
+    if (!isNonRecipe && /\b(?:ideas?|suggestions?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything)\b/i.test(trimmed)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> {
   const { context, history, signal } = params;
+  const startedAt = performance.now();
+  const thoughts: string[] = [];
+  const report = (thought: string) => {
+    thoughts.push(thought);
+    params.onThought?.(thought);
+  };
+  const textReply = (reply: string, usedAppleIntelligence = false): AskMikeRecipesReply => ({
+    reply, suggestions: [], searchedOnline: false, usedAppleIntelligence, thoughts, thinkingMs: performance.now() - startedAt,
+  });
+  report("Reading your message…");
   signal?.throwIfAborted();
   const prompt = params.prompt.trim();
   if (ONLY_GREETING.test(prompt)) return textReply("Hi! Want to check your diary, talk nutrition, or find something to cook?");
@@ -200,38 +225,44 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   const { diet, exclusions } = preferences;
 
   if (GAP_REQUEST.test(prompt)) {
+    report(`Checking nutrient gaps in today’s diary (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
     return textReply(context.lowNutrients.length
       ? `Today’s logged amounts are low for ${context.lowNutrients.map((item) => NUTRIENT_MAP[item].label).join(" and ")} so far.`
       : context.foodNames.length ? "Your log hasn’t flagged a nutrient to focus on today." : "No foods logged yet today.");
   }
   if (/\b(?:left|remaining|to go)\b/i.test(prompt) && (id || !RECIPE_REQUEST.test(prompt))) {
+    report(`Comparing ${context.foodNames.length} logged ${context.foodNames.length === 1 ? "food" : "foods"} with your targets…`);
     return textReply(remaining(context, id));
   }
   if (DIARY_REQUEST.test(prompt) || (isFollowUp && DIARY_REQUEST.test(lastPrompt))) {
+    report(`Reviewing today’s logged diary (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
     if (!context.foodNames.length) return textReply(diarySummary(context));
     return textReply(id ? `${diaryAmount(context, id)} today.` : diarySummary(context));
   }
   if (id && (EDUCATION_REQUEST.test(prompt) || (isFollowUp && EDUCATION_REQUEST.test(lastPrompt)))) {
+    report("Checked nutrient information and food sources…");
     const includeRole = !/\b(?:sources?|rich in|foods with|foods high in)\b/i.test(prompt);
     return textReply(education(id, diet, exclusions, includeRole));
   }
 
   const recipeFollowUp = REFINE_RECIPE.test(prompt) &&
     (RECIPE_REQUEST.test(lastPrompt) || (REFINE_RECIPE.test(lastPrompt) && previous.some((turn) => RECIPE_REQUEST.test(turn))));
-  if (RECIPE_REQUEST.test(prompt) || recipeFollowUp) {
+  if (isMikeRecipeRequest(prompt, history, params.lookingFor)) {
     const original = recipeFollowUp ? previous.find((turn) => RECIPE_REQUEST.test(turn)) : undefined;
     const refinements = original ? previous.slice(0, previous.indexOf(original)).filter((turn) => REFINE_RECIPE.test(turn)).reverse() : [];
-    const recipePrompt = original ? [original, ...refinements, prompt].join(". ") : prompt;
+    const recipePrompt = original ? [original, ...refinements, prompt].join(". ")
+      : RECIPE_REQUEST.test(prompt) ? prompt : "Meal ideas";
     const wantsFresh = /^(?:what else|another|something else|make (?:it|that) (?:faster|quicker)|faster|quicker)\b/i.test(prompt);
     const excludeRecipeIds = wantsFresh ? params.previousRecipeIds : undefined;
     const displayPrompt = original ?? prompt;
-    return askMikeForRecipes({
+    const response = await askMikeForRecipes({
       ...params,
       prompt: recipePrompt,
       displayPrompt,
       excludeRecipeIds,
       ...applyRequestPreferences(params, recipePrompt),
     });
+    return { ...response, thoughts: [...thoughts, ...(response.thoughts ?? [])], thinkingMs: performance.now() - startedAt };
   }
   if (SWAP_REQUEST.test(prompt)) return textReply(swapIdea(prompt, diet, exclusions));
 
@@ -245,6 +276,7 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
 
   const available = await checkAppleIntelligenceAvailability({ signal });
   if (available.available) {
+    report("Preparing a reply…");
     const native = await generateAppleIntelligenceRecipeReply({
       prompt, history, signal, diet, exclusions, focusNutrients: context.lowNutrients, context,
     });

@@ -187,7 +187,10 @@
 }
 
 .mike-ask-submit:disabled {
-  opacity: 0.55;
+  background: var(--mike-quiet);
+  border-color: var(--mike-rule);
+  color: var(--mike-text-2);
+  opacity: 0.72;
   cursor: default;
 }
 
@@ -825,4 +828,135 @@
   .mike-ask-loading .mike-loading-indicator {
     animation: none;
   }
+}
+
+/* Chat activity and results */
+.mike-ask-looking-for {
+  display: grid;
+  gap: 6px;
+}
+
+.mike-ask-thinking {
+  padding: 10px 12px;
+  border-inline-start: 2px solid var(--mike-rule);
+}
+
+.mike-ask-thinking .mike-ask-loading { padding: 0; }
+.mike-ask-thinking .mike-ask-cancel { min-height: 44px; }
+
+.mike-thoughts-details {
+  align-self: flex-start;
+  max-width: 100%;
+  color: var(--mike-text-2);
+  font-size: 0.8125rem;
+}
+
+.mike-thoughts-details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-block: 10px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.mike-thoughts-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.mike-thoughts-details summary::after {
+  content: "▸";
+  display: inline-block;
+  font-size: 12px;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mike-thoughts-details[open] summary::after {
+  transform: rotate(90deg);
+}
+
+.mike-suggestion-card.is-featured {
+  border-color: var(--mike-coral-border);
+}
+
+.mike-thought-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 0 4px 12px;
+  border-inline-start: 1px solid var(--mike-rule);
+  list-style: none;
+  color: var(--mike-text-2);
+  font-size: 0.875rem;
+}
+
+.mike-thought-list:empty { display: none; }
+.mike-thought-list li { animation: mike-reply-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.mike-ask-suggestions { animation: mike-reply-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+.mike-pick {
+  justify-self: start;
+  color: var(--mike-success);
+  font-weight: 650;
+  font-size: 0.8125rem;
+}
+
+.mike-eat-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.mike-eat-links button { min-height: 44px; }
+
+.eat-better-skeletons { display: grid; gap: 12px; }
+
+.eat-better-skeleton {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 16px;
+  background: var(--mike-surface);
+}
+
+.eat-better-skeleton-photo {
+  aspect-ratio: 16 / 7;
+  border-radius: 12px;
+  background: linear-gradient(100deg, var(--mike-quiet) 25%, var(--mike-rule) 50%, var(--mike-quiet) 75%);
+  background-size: 220% 100%;
+  animation: mike-recipe-shimmer 1.6s linear infinite;
+}
+
+.eat-better-skeleton-title {
+  block-size: 14px;
+  inline-size: 62%;
+  border-radius: 6px;
+  background: var(--mike-quiet);
+}
+
+.eat-better-skeleton-pills { display: flex; gap: 8px; }
+
+.eat-better-skeleton-pills::before,
+.eat-better-skeleton-pills::after {
+  content: "";
+  block-size: 12px;
+  inline-size: 44px;
+  border-radius: 6px;
+  background: var(--mike-quiet);
+}
+
+@keyframes mike-recipe-shimmer { to { background-position: -220% 0; } }
+
+@keyframes mike-reply-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eat-better-skeleton-photo,
+  .mike-thought-list li,
+  .mike-ask-suggestions { animation: none; }
 }

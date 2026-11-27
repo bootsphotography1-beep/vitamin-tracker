@@ -290,7 +290,10 @@ test("R7: the saved result's Undo also offers a scoped restore", async ({ page }
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await page.getByTestId("fm-get-started").click();
   await page.getByTestId("ns-skip-for-now").click();
+  await page.getByTestId("ns-activity-skip").click();
   await page.getByTestId("ns-exclusions-none").click();
+  await page.getByTestId("ns-reminders-no").click();
+  await page.getByTestId("ns-reminders-continue").click();
   await page.getByTestId("fm-meal-lunch").click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByTestId("fm-add-another-food").click();
@@ -324,10 +327,14 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   await page.getByTestId("fm-get-started").click();
   await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
   await page.getByTestId("ns-skip-for-now").click();
+  await page.getByTestId("ns-activity-skip").click();
 
   await expect(page.getByRole("heading", { name: "Foods to leave out", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Dairy", exact: true }).click();
+  await page.getByTestId("ns-exclusions-select").click();
+  await page.getByTestId("ns-exclusions-select-listbox").getByRole("option", { name: "Dairy", exact: true }).click();
   await page.getByTestId("ns-exclusions-continue").click();
+  await page.getByTestId("ns-reminders-no").click();
+  await page.getByTestId("ns-reminders-continue").click();
 
   await expect(page.getByRole("heading", { name: /Let’s log your first meal/i })).toBeVisible();
   await page.getByTestId("fm-meal-lunch").click();
@@ -359,10 +366,10 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   expect(saved.diary[0].name).toBe("Banana");
   expect(saved.preferences.exclusions).toContain("dairy");
 
-  // Nutrients tab auto-launches the 6-step Essential Nutrients tutorial
+  // Nutrients tab auto-launches the adaptive Essential Nutrients guide
   await page.getByRole("button", { name: "Nutrients", exact: true }).click();
   await expect(page.getByTestId("nutrients-tutorial")).toBeVisible();
-  await expect(page.getByTestId("nutrients-tutorial")).toContainText("1 of 6");
+  await expect(page.getByTestId("nutrients-tutorial")).toContainText("How familiar are you with macros?");
   await page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }).click();
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
 

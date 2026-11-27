@@ -92,18 +92,16 @@ export function isConfiguredSupabaseEnv(url: string, key: string): boolean {
   return validSupabaseUrl(url) && trimmedKey.length > 0 && !hasPlaceholder(trimmedKey, KEY_PLACEHOLDERS);
 }
 
-function envValue(name: string): string {
-  // Vite injects `import.meta.env`; the cast keeps this module portable in
-  // plain Node tooling and avoids needing a second ambient d.ts file.
-  const meta = import.meta as unknown as { env?: Record<string, unknown> };
-  const value = meta.env?.[name];
+function trimEnv(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
 /** Read the browser-safe environment at call time (never cached secrets). */
 export function readSupabaseConfig(): SupabaseConfig {
-  const rawUrl = envValue("VITE_SUPABASE_URL");
-  const anonKey = envValue("VITE_SUPABASE_ANON_KEY");
+  // Static `import.meta.env.VITE_*` property access is required so Vite
+  // inlines the public config values into production and Capacitor bundles.
+  const rawUrl = trimEnv(typeof import.meta !== "undefined" && import.meta.env ? import.meta.env.VITE_SUPABASE_URL : "");
+  const anonKey = trimEnv(typeof import.meta !== "undefined" && import.meta.env ? import.meta.env.VITE_SUPABASE_ANON_KEY : "");
   return {
     url: validSupabaseUrl(rawUrl) ? rawUrl.replace(/\/+$/, "") : "",
     anonKey,
@@ -397,11 +395,37 @@ async function localSignIn(email: string, password: string): Promise<AuthOutcome
 /** Real GoTrue sign-up. A confirmation-enabled project returns a user with no
  *  session — that is reported truthfully as `needsConfirmation`. When Supabase
  *  is not configured, a real on-device account is created instead. */
+function authRedirectUrl(): string | undefined {
+  if (typeof window === "undefined" || !window.location) return undefined;
+  const { origin, pathname, protocol } = window.location;
+  if (protocol !== "http:" && protocol !== "https:") return undefined;
+  if (!origin) return undefined;
+  return `${origin}${pathname || "/"}`;
+}
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  const parts = token.split(".");
+  if (parts.length < 2) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const json = atob(padded);
+    const parsed: unknown = JSON.parse(json);
+    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function signUpWithEmail(email: string, password: string): Promise<AuthOutcome> {
   const invalid = validateCredentials(email, password);
   if (invalid) return localFailure(invalid);
   if (!readSupabaseConfig().configured) return localSignUp(email, password);
-  const result = await call("/auth/v1/signup", "POST", { email: email.trim(), password });
+  const redirect = authRedirectUrl();
+  const endpoint = redirect ? `/auth/v1/signup?redirect_to=${encodeURIComponent(redirect)}` : "/auth/v1/signup";
+  const body: Record<string, unknown> = { email: email.trim(), password };
+  if (redirect) body.options = { email_redirect_to: redirect };
+  const result = await call(endpoint, "POST", body);
   if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
   const session = sessionFrom(result.data);
   if (session) writeStoredSession(session);
@@ -413,6 +437,70 @@ export async function signUpWithEmail(email: string, password: string): Promise<
       ? "Account created — you’re signed in."
       : "Check your email to confirm your address, then sign in.",
   };
+}
+
+export async function resendVerificationEmail(email: string): Promise<AuthOutcome> {
+  const trimmed = email.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return localFailure("Enter a valid email address.");
+  if (!readSupabaseConfig().configured) return localFailure(NOT_CONFIGURED_MESSAGE);
+  const redirect = authRedirectUrl();
+  const endpoint = redirect ? `/auth/v1/resend?redirect_to=${encodeURIComponent(redirect)}` : "/auth/v1/resend";
+  const body: Record<string, unknown> = { type: "signup", email: trimmed };
+  if (redirect) body.options = { email_redirect_to: redirect };
+  const result = await call(endpoint, "POST", body);
+  if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
+  return { ok: true, session: null, needsConfirmation: true, message: "Verification email sent. Check your inbox." };
+}
+
+export async function verifyEmailOtp(email: string, token: string): Promise<AuthOutcome> {
+  const trimmedEmail = email.trim();
+  const trimmedToken = token.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) return localFailure("Enter a valid email address.");
+  if (!trimmedToken) return localFailure("Enter the verification code.");
+  if (!readSupabaseConfig().configured) return localFailure(NOT_CONFIGURED_MESSAGE);
+  const result = await call("/auth/v1/verify", "POST", { type: "signup", email: trimmedEmail, token: trimmedToken });
+  if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
+  const session = sessionFrom(result.data);
+  if (session) writeStoredSession(session);
+  return {
+    ok: true,
+    session,
+    needsConfirmation: false,
+    message: session ? "Email verified — you’re signed in." : "Email verified. Sign in to continue.",
+  };
+}
+
+export function consumeAuthCallbackFromUrl(): AuthSession | null {
+  if (typeof window === "undefined" || !window.location) return null;
+  if (!readSupabaseConfig().configured) return null;
+  const rawHash = window.location.hash || "";
+  const hash = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
+  if (!hash) return null;
+  const params = new URLSearchParams(hash);
+  const accessToken = params.get("access_token");
+  const refreshToken = params.get("refresh_token");
+  if (!accessToken || !refreshToken) return null;
+  const type = params.get("type");
+  if (type && type !== "signup" && type !== "email") return null;
+  const consumed = new Set(["access_token", "refresh_token", "expires_in", "expires_at", "token_type", "type"]);
+  const remaining = new URLSearchParams();
+  for (const [key, value] of params.entries()) {
+    if (!consumed.has(key)) remaining.append(key, value);
+  }
+  const newHash = remaining.toString();
+  const next = `${window.location.pathname}${window.location.search}${newHash ? `#${newHash}` : ""}`;
+  try {
+    window.history.replaceState(window.history.state, "", next);
+  } catch {
+    // Some embedded web views restrict history changes.
+  }
+  const payload = decodeJwtPayload(accessToken);
+  const sub = typeof payload?.sub === "string" ? payload.sub : "";
+  const email = typeof payload?.email === "string" ? payload.email : "";
+  const expiresAt = typeof payload?.exp === "number" ? payload.exp * 1000 : 0;
+  if (!sub || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
+  // The provider verifies the token with GoTrue before accepting this identity.
+  return { accessToken, refreshToken, expiresAt, user: { id: sub, email } };
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<AuthOutcome> {

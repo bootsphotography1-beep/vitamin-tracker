@@ -12,12 +12,15 @@ import {
   ACTIVITY_OPTIONS,
   AGE_MAX,
   AGE_MIN,
+  GOAL_DELTA_MAX_KG,
+  GOAL_DELTA_MIN_KG,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
   ageBandForAge,
   type ActivityLevel,
+  type WeightGoal,
 } from "./nutritionTargets";
 import { round } from "./nutrition";
 
@@ -60,6 +63,15 @@ export interface NutritionProfile {
   weightKg?: number;
   /** Opt-in selected activity level for the maintenance estimate. */
   activity?: ActivityLevel;
+  /** Opt-in weight goal. Absent = maintain, which is the published
+   *  maintenance estimate and the 20/50/30 split. */
+  goal?: WeightGoal;
+  /** Opt-in signed target change in kilograms (a cut is negative, a gain
+   *  positive), clamped to −90…90 kg. */
+  goalDeltaKg?: number;
+  /** Opt-in source of the activity level: "sync" when Apple Health derives
+   *  it, "manual" when the person picked it themselves. */
+  activitySource?: "sync" | "manual";
   /** "general" = the general FDA Daily Values stay in charge of the
    *  reference surface. It is independent of the energy profile: choosing
    *  it never touches age, height, weight or activity. */
@@ -199,6 +211,8 @@ export function sanitizeProfile(raw: unknown): NutritionProfile | null {
 }
 
 const ACTIVITY_IDS = new Set(ACTIVITY_OPTIONS.map((option) => option.id));
+const GOAL_IDS = new Set<string>(["cut", "maintain", "gain"]);
+const ACTIVITY_SOURCE_IDS = new Set<string>(["sync", "manual"]);
 
 function parseStoredNumber(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -242,6 +256,22 @@ export function cleanProfile(raw: unknown): NutritionProfile {
 
   const weightKg = parseStoredNumber(v.weightKg);
   if (weightKg != null && weightKg >= WEIGHT_MIN_KG && weightKg <= WEIGHT_MAX_KG) profile.weightKg = weightKg;
+
+  if (typeof v.goal === "string" && GOAL_IDS.has(v.goal)) profile.goal = v.goal as WeightGoal;
+
+  // The signed goal change is clamped, not dropped: a bigger number is
+  // still a number the person can see and correct.
+  const goalDeltaKg = parseStoredNumber(v.goalDeltaKg);
+  if (goalDeltaKg != null) {
+    profile.goalDeltaKg = round(
+      Math.min(GOAL_DELTA_MAX_KG, Math.max(GOAL_DELTA_MIN_KG, goalDeltaKg)),
+      2,
+    );
+  }
+
+  if (typeof v.activitySource === "string" && ACTIVITY_SOURCE_IDS.has(v.activitySource)) {
+    profile.activitySource = v.activitySource as "sync" | "manual";
+  }
 
   const derived = profile.age != null ? ageBandForAge(profile.age) : null;
   const stored = typeof v.ageBand === "string" && (AGE_BANDS as readonly string[]).includes(v.ageBand)

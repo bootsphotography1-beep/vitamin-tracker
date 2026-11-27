@@ -463,7 +463,10 @@ async function openWalkthroughSearch(page: Page) {
   await page.goto("/");
   await page.getByTestId("fm-get-started").click();
   await page.getByTestId("ns-skip-for-now").click();
+  await page.getByTestId("ns-activity-skip").click();
   await page.getByTestId("ns-exclusions-none").click();
+  await page.getByTestId("ns-reminders-no").click();
+  await page.getByTestId("ns-reminders-continue").click();
   await page.getByRole("radio", { name: "Snacks" }).click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByRole("button", { name: "Add a food", exact: true }).click();
@@ -867,7 +870,7 @@ async function assertAxNutritionProfileLayout(page: Page, width: number) {
   );
   await disclosure.scrollIntoViewIfNeeded();
   await expect(disclosure).toBeInViewport();
-  const age = editor.getByRole("combobox", { name: "Age (years)" });
+  const age = editor.getByLabel("Age (years)");
   await age.scrollIntoViewIfNeeded();
   await expect(age).toBeInViewport();
 

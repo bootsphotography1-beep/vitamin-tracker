@@ -4,14 +4,19 @@ import {
   ACTIVITY_OPTIONS,
   AGE_MAX,
   AGE_MIN,
+  GOAL_DELTA_DEFAULT_KG,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
+  WEIGHT_GOALS,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
+  clampGoalDeltaKg,
   estimateNutritionTargets,
+  goalDeltaKg,
   validateNutritionProfile,
   type ActivityLevel,
   type NutritionFieldError,
+  type WeightGoal,
 } from "../../lib/nutritionTargets";
 import { formatNumber, groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
@@ -19,6 +24,7 @@ import type { NutritionProfileDraft } from "../reference/useNutritionProfile";
 import { FieldIcon } from "../ui/FieldIcon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
+import { WeightGoalWheel } from "./WeightGoalWheel";
 import { trackEvent } from "../../lib/analytics";
 import {
   KG_PER_LB,
@@ -53,20 +59,6 @@ export interface NutritionProfileFormProps {
 type FieldName = "age" | "heightCm" | "weightKg";
 
 const WEIGHT_LB_RANGE = [WEIGHT_MIN_KG, WEIGHT_MAX_KG].map((kg) => kg / KG_PER_LB);
-const AGE_OPTIONS = Array.from({ length: AGE_MAX - AGE_MIN + 1 }, (_, idx) => {
-  const years = AGE_MIN + idx;
-  return { value: String(years), label: `${years} years` };
-});
-
-const AGE_QUICK_JUMPS: ReadonlyArray<{ label: string; value: string }> = [
-  { label: "18", value: "18" },
-  { label: "25", value: "25" },
-  { label: "35", value: "35" },
-  { label: "45", value: "45" },
-  { label: "55", value: "55" },
-  { label: "65", value: "65" },
-  { label: "75+", value: "75" },
-];
 
 /** The person's own words for one field, kept as text until it is valid. */
 interface Draft {
@@ -75,15 +67,27 @@ interface Draft {
   weightKg: string;
   sex: string;
   activity: string;
+  goal: WeightGoal;
+  goalDeltaKg: number;
 }
 
 function draftFrom(profile: NutritionProfile): Draft {
+  const goal: WeightGoal = profile.goal ?? "maintain";
+  const storedDelta = profile.goalDeltaKg;
+  const delta =
+    goal === "maintain"
+      ? 0
+      : storedDelta != null && storedDelta !== 0
+        ? clampGoalDeltaKg(storedDelta)
+        : goalDeltaKg(goal, GOAL_DELTA_DEFAULT_KG);
   return {
     age: profile.age == null ? "" : String(profile.age),
     heightCm: profile.heightCm == null ? "" : String(round(profile.heightCm, 2)),
     weightKg: profile.weightKg == null ? "" : String(round(profile.weightKg, 2)),
     sex: profile.sex ?? "",
     activity: profile.activity ?? "",
+    goal,
+    goalDeltaKg: delta,
   };
 }
 
@@ -95,6 +99,7 @@ function numberOrUndefined(raw: string): number | undefined {
 }
 
 function profileFromDraft(draft: Draft, profile: NutritionProfile): NutritionProfile {
+  const keepGoal = draft.goal !== "maintain";
   return {
     ...profile,
     sex: draft.sex === "female" || draft.sex === "male" ? draft.sex : undefined,
@@ -102,6 +107,8 @@ function profileFromDraft(draft: Draft, profile: NutritionProfile): NutritionPro
     heightCm: numberOrUndefined(draft.heightCm),
     weightKg: numberOrUndefined(draft.weightKg),
     activity: ACTIVITY_OPTIONS.find((option) => option.id === draft.activity)?.id,
+    goal: keepGoal ? draft.goal : undefined,
+    goalDeltaKg: keepGoal ? clampGoalDeltaKg(draft.goalDeltaKg) : undefined,
   };
 }
 
@@ -151,10 +158,24 @@ export function NutritionProfileForm({
   const nextProfile = profileFromDraft(draft, profile);
   const preview = estimateNutritionTargets({ ...nextProfile, activity: syncedActivity ?? nextProfile.activity });
 
-  const update = (key: keyof Draft, value: string) => {
+  const update = (key: "age" | "heightCm" | "weightKg" | "sex" | "activity", value: string) => {
     setDirty(true);
     setDraft((prev) => ({ ...prev, [key]: value }));
     setIssues((prev) => prev.filter((i) => i.field !== key));
+  };
+
+  const chooseGoal = (next: WeightGoal) => {
+    setDirty(true);
+    setDraft((prev) => {
+      if (next === "maintain") return { ...prev, goal: next, goalDeltaKg: 0 };
+      const magnitude = Math.abs(prev.goalDeltaKg) || GOAL_DELTA_DEFAULT_KG;
+      return { ...prev, goal: next, goalDeltaKg: goalDeltaKg(next, magnitude) };
+    });
+  };
+
+  const setGoalMagnitude = (magnitudeKg: number) => {
+    setDirty(true);
+    setDraft((prev) => ({ ...prev, goalDeltaKg: goalDeltaKg(prev.goal, magnitudeKg) }));
   };
 
   const switchUnits = (next: UnitSystem) => {
@@ -244,16 +265,24 @@ export function NutritionProfileForm({
           <label className="ns-label" htmlFor={`${prefix}-age`}>
             Age (years)
           </label>
-          <MikeSelect
-            id={`${prefix}-age`}
-            ariaLabel="Age (years)"
-            placeholder="Select age"
-            value={draft.age}
-            options={AGE_OPTIONS}
-            quickJumps={AGE_QUICK_JUMPS}
-            clearLabel="Clear"
-            onChange={(next) => update("age", next)}
-          />
+          <div className="ns-input-unit-wrap">
+            <input
+              id={`${prefix}-age`}
+              data-testid="ns-profile-age-input"
+              className={`ns-input ns-input-with-unit${issueFor("age") ? " ns-input-invalid" : ""}`}
+              type="number"
+              inputMode="numeric"
+              placeholder="28"
+              min={AGE_MIN}
+              max={AGE_MAX}
+              step={1}
+              value={draft.age}
+              aria-invalid={issueFor("age") ? true : undefined}
+              aria-describedby={issueFor("age") ? `${prefix}-age-error` : undefined}
+              onChange={(e) => update("age", e.target.value)}
+            />
+            <span className="ns-input-unit" aria-hidden="true">yr</span>
+          </div>
           {issueFor("age") ? (
             <p className="ns-error" id={`${prefix}-age-error`} role="alert">
               {issueFor("age")}
@@ -410,6 +439,49 @@ export function NutritionProfileForm({
         </div>
 
         <div className="ns-field ns-field-wide">
+          <span className="ns-label" id={`${prefix}-goal-label`}>
+            Weight goal
+          </span>
+          <div className="ns-choice-stack" role="radiogroup" aria-labelledby={`${prefix}-goal-label`}>
+            {WEIGHT_GOALS.map((option) => {
+              const selected = draft.goal === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  data-testid={`ns-profile-goal-${option.id}`}
+                  className={`ns-choice-card ns-choice-card--stacked${selected ? " is-selected" : ""}`}
+                  onClick={() => chooseGoal(option.id)}
+                >
+                  <span className="ns-choice-copy">
+                    <span className="ns-choice-title">{option.label}</span>
+                    <span className="ns-choice-hint">{option.hint}</span>
+                  </span>
+                  <span className="ns-choice-check" aria-hidden="true">
+                    <FieldIcon name="check" size={16} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {draft.goal !== "maintain" ? (
+            <div className="ns-wheel-reveal" key={draft.goal}>
+              <WeightGoalWheel
+                goal={draft.goal}
+                units={units}
+                magnitudeKg={Math.abs(draft.goalDeltaKg) || GOAL_DELTA_DEFAULT_KG}
+                currentWeightKg={nextProfile.weightKg ?? null}
+                onChange={setGoalMagnitude}
+                calories={preview?.energy ?? null}
+                caloriesLabel={draft.goal === "cut" ? "Cut target" : "Gain target"}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        <div className="ns-field ns-field-wide">
           <span className="ns-label" id={`${prefix}-activity-label`}>
             Activity level
           </span>
@@ -448,8 +520,14 @@ export function NutritionProfileForm({
       </div>
 
       {preview ? (
-        <section className="ns-suggestion" aria-label="Estimated maintenance" data-testid="nutrition-profile-preview">
-          <p className="ns-suggestion-label">Estimated maintenance</p>
+        <section
+          className="ns-suggestion"
+          aria-label={draft.goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+          data-testid="nutrition-profile-preview"
+        >
+          <p className="ns-suggestion-label">
+            {draft.goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+          </p>
           <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
           <p className="ns-suggestion-macros">
             Protein {formatNumber(preview.protein, "g")} g · Carbs {formatNumber(preview.carbohydrates, "g")} g · Fat {formatNumber(preview.totalFat, "g")} g
@@ -482,7 +560,7 @@ export function NutritionProfileForm({
           How targets work
         </button>
         <p id={`${prefix}-estimate-method`} hidden={!showMethod}>
-          Mifflin–St Jeor × activity, for maintenance. Calories split 20% protein, 50% carbs, 30% fat.
+          Mifflin–St Jeor × activity for maintenance (20/50/30 protein/carbs/fat). Cut applies a 300–500 kcal deficit (25/45/30); Gain adds a 250–400 kcal surplus (25/50/25).
         </p>
       </div>
     </form>

@@ -227,10 +227,12 @@ describe("R53 · PostHog onboarding funnel analytics", () => {
         ),
       ).toBe(true);
 
-      // Continue to Step 3 ("weight")
+      // Continue to Step 3 ("weight") and Step 4 ("goal")
       click(mounted.host.querySelector('[data-testid="ns-height-continue"]')!);
       expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "weight")).toBe(true);
       click(mounted.host.querySelector('[data-testid="ns-weight-continue"]')!);
+      expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "goal")).toBe(true);
+      click(mounted.host.querySelector('[data-testid="ns-goal-continue"]')!);
       expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "activity")).toBe(true);
       click(mounted.host.querySelector('[data-testid="ns-activity-manual"]')!);
 
@@ -251,7 +253,7 @@ describe("R53 · PostHog onboarding funnel analytics", () => {
       click(mounted.host.querySelector('[data-testid="ns-activity-continue"]')!);
       expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "exclusions")).toBe(true);
 
-      click(mounted.host.querySelector('[data-testid="ns-exclusions-continue"]')!);
+      click(mounted.host.querySelector('[data-testid="ns-exclusions-none"]')!);
       expect(
         events.some((e) => e.event === "onboarding_step_completed" && e.properties.step === "exclusions"),
       ).toBe(true);
