@@ -1,7 +1,7 @@
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
 import type { NutritionProfile } from "../lib/nutrientReference";
-import { estimateNutritionTargets } from "../lib/nutritionTargets";
+import { estimateNutritionTargets, type NutritionTargets } from "../lib/nutritionTargets";
 import { EM_DASH, formatAmountWithUnit, formatGroupedInteger, MACRO_ORDER } from "./macroTotalsModel";
 import { buildProgressRow, type NutrientProgressRow, type ProgressStatus } from "./nutrientProgressModel";
 import { resolveReference } from "./reference/referenceState";
@@ -153,6 +153,18 @@ function buildTargetBar(
   };
 }
 
+export function selectDiaryTargets(
+  profile: NutritionProfile,
+  personalized = estimateNutritionTargets(profile),
+): NutritionTargets {
+  return personalized ?? {
+    energy: GENERAL_REFERENCE_KCAL,
+    protein: resolveReference("protein", profile).value ?? 50,
+    carbohydrates: resolveReference("carbohydrates", profile).value ?? 275,
+    totalFat: resolveReference("totalFat", profile).value ?? 78,
+  };
+}
+
 export function buildDiaryNutrientPreview(
   totals: Record<NutrientId, NutrientTotal>,
   profile: NutritionProfile,
@@ -183,16 +195,12 @@ export function buildDiaryNutrientPreview(
   });
 
   const personalized = estimateNutritionTargets(profile);
-  const energyTarget = personalized?.energy ?? GENERAL_REFERENCE_KCAL;
-  const proteinTarget = personalized?.protein ?? resolveReference("protein", profile).value ?? 50;
-  const carbsTarget = personalized?.carbohydrates ?? resolveReference("carbohydrates", profile).value ?? 275;
-  const fatTarget = personalized?.totalFat ?? resolveReference("totalFat", profile).value ?? 78;
-
+  const targets = selectDiaryTargets(profile, personalized);
   const targetBars: DiaryTargetBar[] = [
-    buildTargetBar("energy", "energy", "Energy", "kcal", totals.energy?.sum, energyTarget),
-    buildTargetBar("protein", "protein", "Protein", "g", totals.protein?.sum, proteinTarget),
-    buildTargetBar("carbohydrates", "carbohydrates", "Carbs", "g", totals.carbohydrates?.sum, carbsTarget),
-    buildTargetBar("totalFat", "total-fat", "Fat", "g", totals.totalFat?.sum, fatTarget),
+    buildTargetBar("energy", "energy", "Energy", "kcal", totals.energy?.sum, targets.energy),
+    buildTargetBar("protein", "protein", "Protein", "g", totals.protein?.sum, targets.protein),
+    buildTargetBar("carbohydrates", "carbohydrates", "Carbs", "g", totals.carbohydrates?.sum, targets.carbohydrates),
+    buildTargetBar("totalFat", "total-fat", "Fat", "g", totals.totalFat?.sum, targets.totalFat),
   ];
 
   const readings = DIARY_PREVIEW_NUTRIENTS.map((id) => buildReading(id, totals, profile));

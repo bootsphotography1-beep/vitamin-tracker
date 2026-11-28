@@ -2,7 +2,8 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Key
 import { createPortal } from "react-dom";
 import { rewardMatches, useAppState, type LogReward } from "../state/AppStateContext";
 import { todayKey } from "../lib/dates";
-import { changedCounters, getTrackingStreaks, nextStreakBoundary } from "../lib/trackingStreaks";
+import { changedCounters, getStreakWeekStrip, getTrackingStreaks, nextStreakBoundary } from "../lib/trackingStreaks";
+import { StreakCommitmentModal } from "./StreakCommitmentModal";
 import { MikeElectricAura } from "./motion/MikeElectricAura";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import "../styles/mike-streaks.css";
@@ -11,6 +12,46 @@ const PULSE_MS = 260;
 /** How long the rising reward pill stays on screen. */
 const REWARD_PILL_MS = 1500;
 const seenRewards = new WeakSet<LogReward>();
+
+const AUTO_COMMIT_KEY = "mike:streak-committed-date:v1";
+let memoryCommittedDate: string | null = null;
+
+function readCommittedDate(): string | null {
+  try {
+    const v = localStorage.getItem(AUTO_COMMIT_KEY);
+    if (v !== null) return v;
+  } catch {
+    // fall through
+  }
+  try {
+    const v = sessionStorage.getItem(AUTO_COMMIT_KEY);
+    if (v !== null) return v;
+  } catch {
+    // fall through
+  }
+  return memoryCommittedDate;
+}
+
+function writeCommittedDate(value: string): void {
+  let ok = false;
+  try {
+    localStorage.setItem(AUTO_COMMIT_KEY, value);
+    ok = true;
+  } catch {
+    // fall through
+  }
+  if (!ok) {
+    try {
+      sessionStorage.setItem(AUTO_COMMIT_KEY, value);
+      ok = true;
+    } catch {
+      // fall through
+    }
+  }
+  // Robust memory fallback even when a storage getter succeeds but a setter
+  // throws: keep the in-memory copy in sync on every write.
+  memoryCommittedDate = value;
+}
 
 /** The local zone signature: it changes when the device moves to another
  *  zone or crosses a DST boundary. */
@@ -41,6 +82,7 @@ export function TrackingStreaks() {
   const [pulse, setPulse] = useState<{ id: string; days: boolean; meals: boolean } | null>(null);
   const [rewardPill, setRewardPill] = useState<{ id: string; days: boolean; meals: boolean } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [commitOpen, setCommitOpen] = useState(false);
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -57,6 +99,7 @@ export function TrackingStreaks() {
   const restoreFocusRef = useRef(false);
 
   const streaks = useMemo(() => getTrackingStreaks(entries, now), [entries, now]);
+  const weekStrip = useMemo(() => getStreakWeekStrip(entries, now), [entries, now]);
 
   /* ---- the clock ---------------------------------------------------- */
   // The view needs the next local boundary (a slot cutoff or midnight), not
@@ -138,6 +181,16 @@ export function TrackingStreaks() {
       // place as the counter pulse, so a reopened diary or an old log can
       // never raise it.
       setRewardPill({ id: reward.id, ...changed });
+      // Auto-open the Streak Commitment sheet at most once per local day,
+      // only when a fresh real save grew the day streak and we are not in a
+      // route preview.
+      if (changed.days && !preview) {
+        const today = todayKey();
+        if (readCommittedDate() !== today) {
+          writeCommittedDate(today);
+          setCommitOpen(true);
+        }
+      }
     }
   }, [preview, reward, initialReward, entries]);
 
@@ -217,7 +270,7 @@ export function TrackingStreaks() {
       aria-label="Current streaks across all diary days"
       data-testid="tracking-streaks"
     >
-      <div className="mike-streaks-hero">
+      <div className="mike-streaks-hero" role="group" aria-label="Current streaks">
         {activeRewardPill ? <span key={activeRewardPill.id} className="mike-streaks-card-gloss" aria-hidden="true" /> : null}
         <div className={`mike-streak-flame${activeFlame ? " is-lit" : ""}`} aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -259,6 +312,14 @@ export function TrackingStreaks() {
             </dd>
           </div>
         </dl>
+        <button
+          type="button"
+          className="mike-streaks-hero-trigger"
+          aria-label="View streak progress"
+          onClick={() => setCommitOpen(true)}
+        >
+          <span className="sr-only">View streak progress</span>
+        </button>
       </div>
 
       {activeFlame ? (
@@ -338,6 +399,13 @@ export function TrackingStreaks() {
             document.body,
           )
         : null}
+
+      <StreakCommitmentModal
+        open={commitOpen}
+        days={streaks.days}
+        strip={weekStrip}
+        onClose={() => setCommitOpen(false)}
+      />
     </section>
   );
 }

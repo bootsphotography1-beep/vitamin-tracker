@@ -7,7 +7,10 @@ import { useFoodResolver, mealOf } from "../lib/foods";
 import { DateNav } from "./DateNav";
 import type { DiaryEntry } from "../lib/storage";
 import { DiaryNutrientPreview } from "./DiaryNutrientPreview";
-import { buildDiaryNutrientPreview } from "./diaryNutrientPreviewModel";
+import { buildDiaryNutrientPreview, selectDiaryTargets } from "./diaryNutrientPreviewModel";
+import { buildDashboardHabits, buildDashboardInsights } from "../lib/dashboardInsights";
+import { DashboardInsights } from "./DashboardInsights";
+import { formatWeight, loadUnitSystem } from "./nutrition-setup/units";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { activeTableLabel, usesDriTable } from "./reference/referenceState";
 import { clearTabScroll } from "./AppShell";
@@ -28,9 +31,14 @@ export function DiaryScreen() {
   const getFood = useFoodResolver(state.customFoods);
   const { profile } = useNutritionProfile();
   const date = state.selectedDate;
-  const entries = state.diary.filter((e) => e.date === date);
+  const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
   const preview = useMemo(() => buildDiaryNutrientPreview(totals.totals, profile), [totals, profile]);
+  const habits = buildDashboardHabits(state.diary, new Date());
+  const insights = useMemo(() => buildDashboardInsights(state.diary, getFood, date), [state.diary, getFood, date]);
+  const units = loadUnitSystem();
+  const weightText = profile.weightKg != null ? formatWeight(profile.weightKg, units) : "Add weight";
+  const targets = selectDiaryTargets(profile);
   const receipt = state.firstMeal?.receipt;
   const savedMeal = receipt && !receipt.undone && receipt.date === date
     ? entries.find((entry) => receipt.entryIds.includes(entry.id))?.meal
@@ -54,14 +62,39 @@ export function DiaryScreen() {
       {/* Swipeable total-logged nutrient console (Macros + Highlighted Micros). */}
       <DiaryNutrientPreview
         model={preview}
+        totals={totals.totals}
+        targets={targets}
         hasEntries={entries.length > 0}
         referenceLabel={activeTableLabel(profile)}
         usesDri={usesDriTable(profile)}
+        habits={habits}
+        selectedDate={date}
+        onHabitSelect={(d) => dispatch({ type: "setDate", date: d })}
         onSeeAll={() => {
           clearTabScroll("nutrients");
           dispatch({ type: "navigate", view: "nutrients" });
         }}
       />
+
+      <DashboardInsights
+        model={insights}
+        targetKcal={targets.energy}
+        weightText={weightText}
+        onNavigateNutrients={() => { clearTabScroll("nutrients"); dispatch({ type: "navigate", view: "nutrients" }); }}
+        onNavigatePreferences={() => dispatch({ type: "navigate", view: "preferences" })}
+      />
+
+      <div className="mike-quick-search" data-testid="dashboard-quick-search">
+        <button type="button" className="mike-quick-search-main" onClick={() => dispatch({ type: "openSearch" })}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span>Search for a food</span>
+        </button>
+        <button type="button" className="mike-quick-search-scan" aria-label="Scan barcode" onClick={() => dispatch({ type: "openSearch", autoScan: true })}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 5v14M6 5v14M9 5v14M12 5v14M15 5v14M18 5v14M21 5v14" />
+          </svg>
+        </button>
+      </div>
 
       {savedMeal ? (
         <div className="diary-saved-actions">

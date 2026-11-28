@@ -119,7 +119,7 @@ export interface AppState {
   selectedDate: string;
   portion: PortionTarget | null;
   /** Search screen state */
-  search: { open: boolean; query: string; tab: "all" | "my"; meal?: MealSlot };
+  search: { open: boolean; query: string; tab: "all" | "my"; meal?: MealSlot; autoScan?: boolean };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
   customDraft: {
@@ -228,7 +228,8 @@ export type Action =
   | { type: "setDate"; date: string }
   | { type: "openPortion"; target: PortionTarget; /** SearchScreen continuing the same checkpointed session. */ continueDraft?: boolean }
   | { type: "closePortion" }
-  | { type: "openSearch"; meal?: MealSlot }
+  | { type: "openSearch"; meal?: MealSlot; autoScan?: boolean }
+  | { type: "consumeSearchAutoScan" }
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
   | { type: "setSearchTab"; tab: "all" | "my" }
@@ -460,7 +461,13 @@ export function reducer(state: AppState, action: Action): AppState {
     case "openSearch":
       return {
         ...state,
-        search: { open: true, query: "", tab: "all", meal: action.meal ?? (state.quickLog.open ? state.quickLog.meal : undefined) },
+        search: {
+          open: true,
+          query: "",
+          tab: "all",
+          meal: action.meal ?? (state.quickLog.open ? state.quickLog.meal : undefined),
+          ...(action.autoScan ? { autoScan: true } : {}),
+        },
         portion: null,
         mikeChatOpen: false,
         // A new Add-food flow is an independent log; an earlier deferred
@@ -469,7 +476,9 @@ export function reducer(state: AppState, action: Action): AppState {
         foodLogDraftError: null,
       };
     case "closeSearch":
-      return { ...state, search: { ...state.search, open: false } };
+      return { ...state, search: { ...state.search, open: false, autoScan: undefined } };
+    case "consumeSearchAutoScan":
+      return state.search.autoScan ? { ...state, search: { ...state.search, autoScan: undefined } } : state;
     case "setSearchQuery":
       return { ...state, search: { ...state.search, query: action.query } };
     case "setSearchTab":

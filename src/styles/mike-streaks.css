@@ -17,10 +17,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
-  max-width: 410px;
-  padding: 9px 14px;
+  max-width: 390px;
+  padding: 8px 12px;
   border-radius: 16px;
   background: var(--mike-surface);
   border: 1.5px solid var(--mike-rule);
@@ -395,6 +395,198 @@ html[data-mike-large-text] .mike-streak + .mike-streak::before {
 
 @media (prefers-reduced-motion: reduce) {
   .mike-streaks-help-layer {
+    animation: none;
+  }
+}
+
+/* ---------- Streak Commitment modal ---------- */
+.mike-streak-commit-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  background: var(--mike-canvas);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+
+.mike-streak-commit-modal {
+  position: relative;
+  width: 100%;
+  max-width: 390px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  outline: none;
+  min-height: 100%;
+}
+
+.mike-streak-commit-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 24px;
+}
+
+.mike-streak-commit-flame {
+  width: 88px;
+  height: 96px;
+}
+
+/* The giant count and its subtitle sit on --mike-canvas (#F6F6F4). The light
+   amber (#C97A16) only reaches ~3.1:1 there, so Light Mode uses the deeper
+   lip amber (>=4.5:1) while Dark Mode keeps the bright #F5AE45. */
+.mike-streak-commit-count {
+  font-size: 64px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--mike-amber-lip, #9A5808);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-streak-commit-subtitle {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  color: var(--mike-amber-lip, #9A5808);
+}
+
+@media (prefers-color-scheme: dark) {
+  .mike-streak-commit-count,
+  .mike-streak-commit-subtitle {
+    color: var(--mike-amber);
+  }
+}
+
+.mike-streak-commit-week {
+  background: var(--mike-surface);
+  border: 1.5px solid var(--mike-rule);
+  border-radius: 16px;
+  width: 100%;
+  padding: 20px 16px 16px;
+}
+
+.mike-streak-commit-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  align-items: center;
+}
+
+.mike-streak-commit-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.mike-streak-commit-weekday {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--mike-text-2);
+}
+
+.mike-streak-commit-weekday.is-logged {
+  color: var(--mike-amber-lip);
+}
+
+.mike-streak-commit-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--mike-quiet);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mike-streak-commit-badge.is-done {
+  background: var(--mike-amber-lip);
+}
+
+.mike-streak-commit-divider {
+  border: 0;
+  border-top: 1px solid var(--mike-rule);
+  margin: 16px 0;
+}
+
+.mike-streak-commit-message {
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--mike-text-2);
+}
+
+.mike-streak-commit-cta {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 16px;
+  border: 0;
+  background: var(--mike-coral-cta);
+  color: var(--mike-coral-ink);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-top: 24px;
+}
+
+.mike-streak-commit-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-text-2);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 3;
+}
+
+/* AXL wrapping */
+html[data-mike-large-text] .mike-streak-commit-modal {
+  max-width: 100%;
+}
+html[data-mike-large-text] .mike-streak-commit-weekdays {
+  gap: 4px;
+}
+html[data-mike-large-text] .mike-streak-commit-badge {
+  width: 32px;
+  height: 32px;
+}
+
+.mike-streaks-hero-trigger {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 2;
+  min-height: 44px;
+  border-radius: 16px;
+}
+.mike-streaks-hero-trigger:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: -2px;
+  border-radius: 16px;
+}
+
+.mike-streaks-hero {
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-streak-commit-flame {
     animation: none;
   }
 }

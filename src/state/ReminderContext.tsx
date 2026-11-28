@@ -5,11 +5,33 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { FOODS } from "../data/foods";
 import { CONSENT_VERSION, MAX_LEAD_MINUTES, MIN_LEAD_MINUTES, SNOOZE_MINUTES } from "../data/planVersions";
+import { computeTotals } from "../lib/nutrition";
+import { getFoodResolver } from "../lib/foods";
+import { getTrackingStreaks } from "../lib/trackingStreaks";
+import { useNutritionProfile } from "../components/reference/useNutritionProfile";
+import {
+  buildMealCheckInWidgetSnapshot,
+  buildMissedMealScheduleItems,
+  NOTIFICATION_PRIVACY_KEY,
+  type MealCheckInWidgetSnapshot,
+  type NotificationPrivacyMode,
+} from "../lib/mealCheckInNotifications";
+import {
+  clearMealReminders,
+  getNotificationAccessStatus,
+  isNativeNotificationsAvailable,
+  requestNotificationAccess,
+  sendTestMealNotification,
+  syncMealCheckInReminders,
+  syncWidgetSnapshot,
+  type MikeNotificationAccessResult,
+} from "../lib/nativeNotifications";
 import { localDateInZone, deviceTimeZone } from "../lib/localTime";
 import {
   isInsideQuietWindow,
@@ -57,6 +79,17 @@ export interface ReminderContextValue {
   storageError: string | null;
   /** True when the diary's day and the schedule's day disagree. */
   zoneMismatch: boolean;
+  /** Notification privacy mode for native check-ins. */
+  privacyMode: NotificationPrivacyMode;
+  setPrivacyMode(mode: NotificationPrivacyMode): void;
+  /** Sanitized widget snapshot (always built, even on web). */
+  widgetSnapshot: MealCheckInWidgetSnapshot;
+  /** Native notification access state. */
+  nativeNotificationAccess: MikeNotificationAccessResult;
+  /** Explicit user action to enable native notifications. */
+  enableNativeNotifications(): Promise<void>;
+  /** Send a test notification using current sanitized preview copy. */
+  sendNativeTestNotification(): Promise<boolean>;
   saveSchedule(schedule: ReminderSchedule): { ok: boolean; issues: ScheduleIssue[] };
   grantConsent(): void;
   revokeConsent(): void;
@@ -103,9 +136,34 @@ function reducer(state: PersistedReminders, action: Action): PersistedReminders 
 
 export function ReminderProvider({ children }: { children: ReactNode }) {
   const { state: appState } = useAppState();
+  const { targets } = useNutritionProfile();
+  const nativeAvailable = isNativeNotificationsAvailable();
   const [stored, dispatch] = useReducer(reducer, undefined, () => loadReminders().state);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+
+  const [privacyMode, setPrivacyModeState] = useState<NotificationPrivacyMode>(() => {
+    try {
+      if (window.localStorage.getItem(NOTIFICATION_PRIVACY_KEY) === "progress") return "progress";
+    } catch {
+      // Lock-screen details stay private when preferences cannot be read.
+    }
+    return "private";
+  });
+  const setPrivacyMode = useCallback((mode: NotificationPrivacyMode) => {
+    setPrivacyModeState(mode);
+    try {
+      window.localStorage.setItem(NOTIFICATION_PRIVACY_KEY, mode);
+    } catch {
+      // The change still applies to the current session.
+    }
+  }, []);
+
+  const [nativeAccess, setNativeAccess] = useState<MikeNotificationAccessResult>({
+    supported: false, status: "not_determined", widgetKitAvailable: false,
+  });
+  const accessQuery = useRef(0);
+  const askingForAccess = useRef(false);
 
   // The clock is injected, never read inside the planner.
   useEffect(() => {
@@ -113,11 +171,43 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!nativeAvailable) return;
+    const refresh = async () => {
+      if (askingForAccess.current) return;
+      const query = ++accessQuery.current;
+      const status = await getNotificationAccessStatus();
+      if (accessQuery.current === query) setNativeAccess(status);
+    };
+    void refresh();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        setNow(new Date());
+        void refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      accessQuery.current++;
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [nativeAvailable]);
+
   const timeZone = stored.schedule?.timeZone ?? deviceTimeZone() ?? "UTC";
   const localDate = localDateInZone(now.getTime(), timeZone);
   const deviceDate = localDateInZone(now.getTime(), deviceTimeZone() ?? "UTC");
 
   const foods = useMemo(() => FOODS, []);
+  const getFood = useMemo(() => getFoodResolver(appState.customFoods), [appState.customFoods]);
+
+  const energyLogged = useMemo(() => {
+    const realEntries = appState.diary.filter((entry) => !entry.id.startsWith("demo-") && entry.date === localDate);
+    const energy = computeTotals(realEntries, getFood).totals.energy;
+    return energy.complete ? energy.sum : null;
+  }, [appState.diary, getFood, localDate]);
+
+  const energyTarget = targets?.energy ?? 2000;
+  const streakDays = useMemo(() => getTrackingStreaks(appState.diary, now).days, [appState.diary, now]);
 
   const planInput = useMemo(
     () => ({
@@ -151,6 +241,28 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
 
   const result = useMemo(() => planMealOpportunities(planInput), [planInput]);
 
+  const checkInInput = useMemo(
+    () => ({
+      schedule: stored.schedule,
+      diary: appState.diary,
+      energyLogged,
+      energyTarget,
+      streakDays,
+      privacyMode,
+      now,
+      pausedDates: stored.pausedDates,
+    }),
+    [stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates],
+  );
+  const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput]);
+  const remindersEnabled = nativeAvailable && nativeAccess.supported && stored.schedule != null
+    && stored.consent.granted && stored.consent.version === CONSENT_VERSION
+    && (nativeAccess.status === "authorized" || nativeAccess.status === "provisional");
+  const missedItems = useMemo(
+    () => remindersEnabled ? buildMissedMealScheduleItems(checkInInput) : [],
+    [remindersEnabled, checkInInput],
+  );
+
   // The planner reports the occurrences it offered; the ledger keeps them
   // so a later revision cannot hand out a second idea for the same meal.
   useEffect(() => {
@@ -165,6 +277,36 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     const error = saveReminders({ ...stored, inputRevision: result.plan.inputRevision });
     setStorageError((prev) => (prev === error ? prev : error));
   }, [stored, result.plan.inputRevision]);
+
+  const lastWidgetSnapshot = useRef<string | null>(null);
+  useEffect(() => {
+    if (!nativeAvailable) return;
+    const serialized = JSON.stringify(widgetSnapshot);
+    if (lastWidgetSnapshot.current === serialized) return;
+    lastWidgetSnapshot.current = serialized;
+    void syncWidgetSnapshot(widgetSnapshot);
+  }, [nativeAvailable, widgetSnapshot]);
+
+  const lastReminderPayload = useRef<string | null>(null);
+  useEffect(() => {
+    if (!nativeAvailable || !nativeAccess.supported) return;
+    if (!remindersEnabled) {
+      if (lastReminderPayload.current !== "off") {
+        lastReminderPayload.current = "off";
+        void clearMealReminders();
+      }
+      return;
+    }
+
+    const payload = JSON.stringify(missedItems);
+    if (lastReminderPayload.current === payload) return;
+    lastReminderPayload.current = payload;
+    void syncMealCheckInReminders({ items: missedItems }).then(({ scheduled, skipped }) => {
+      if (lastReminderPayload.current === payload && (skipped || scheduled !== missedItems.length)) {
+        lastReminderPayload.current = null;
+      }
+    });
+  }, [nativeAvailable, nativeAccess.supported, remindersEnabled, missedItems]);
 
   const saveSchedule = useCallback(
     (schedule: ReminderSchedule) => {
@@ -298,6 +440,33 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     [stored.ledger, now],
   );
 
+  const enableNativeNotifications = useCallback(async () => {
+    if (!nativeAvailable || askingForAccess.current) return;
+    askingForAccess.current = true;
+    const query = ++accessQuery.current;
+    const access = await requestNotificationAccess();
+    askingForAccess.current = false;
+    if (accessQuery.current === query) setNativeAccess(access);
+  }, [nativeAvailable]);
+
+  const sendNativeTestNotification = useCallback(() => {
+    // The progress body carries the day's tally AND the target, exactly like
+    // the lock-screen card, so a test notification reads the same as the
+    // real thing. The private body stays generic.
+    const progressFooter = widgetSnapshot.privacyMode === "progress"
+      ? `${widgetSnapshot.mealsLogged ?? "—"} of 3 meals logged today · ${
+          widgetSnapshot.energyLogged == null ? "—" : Math.round(widgetSnapshot.energyLogged).toLocaleString("en-US")
+        } / ${widgetSnapshot.energyTarget == null ? "—" : Math.round(widgetSnapshot.energyTarget).toLocaleString("en-US")} kcal`
+      : widgetSnapshot.footer;
+    return sendTestMealNotification({
+      title: "Mike",
+      subtitle: widgetSnapshot.headline,
+      body: widgetSnapshot.timeRange ? `${widgetSnapshot.timeRange} · ${progressFooter}` : progressFooter,
+      privacyMode: widgetSnapshot.privacyMode,
+      mealSlot: widgetSnapshot.mealSlot ?? undefined,
+    });
+  }, [widgetSnapshot]);
+
   const pauseToday = useCallback(() => {
     if (stored.pausedDates.includes(localDate)) return;
     dispatch({ type: "setPaused", pausedDates: [...stored.pausedDates, localDate] });
@@ -331,6 +500,12 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       pauseToday,
       resumeToday,
       isPaused: (date: string) => stored.pausedDates.includes(date),
+      privacyMode,
+      setPrivacyMode,
+      widgetSnapshot,
+      nativeNotificationAccess: nativeAccess,
+      enableNativeNotifications,
+      sendNativeTestNotification,
     }),
     [
       stored,
@@ -349,6 +524,12 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       nextCandidate,
       pauseToday,
       resumeToday,
+      privacyMode,
+      setPrivacyMode,
+      widgetSnapshot,
+      nativeAccess,
+      enableNativeNotifications,
+      sendNativeTestNotification,
     ],
   );
 

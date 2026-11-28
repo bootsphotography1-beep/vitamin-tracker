@@ -32,6 +32,7 @@ import type { SigninScreenProps } from "./components/SigninScreen";
 import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { StorageBanner, Toast } from "./components/Toast";
 import { useFoodResolver } from "./lib/foods";
+import { todayKey } from "./lib/dates";
 import {
   computeKeyboardGeometry,
   focusedResultsFit,
@@ -169,8 +170,15 @@ function FirstMealHost({
   welcomeHandoff?: WelcomeHandoffState;
 }) {
   const api = useFirstMeal();
-  const { state } = useAppState();
+  const { state, dispatch } = useAppState();
   const { status } = useAuth();
+  const pendingDeepLink = useRef<{ meal?: unknown } | null>(null);
+  const handleDeepLink = useCallback((meal: unknown) => {
+    const slot = meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined;
+    dispatch({ type: "navigate", view: "diary" });
+    dispatch({ type: "setDate", date: todayKey() });
+    dispatch({ type: "openSearch", meal: slot });
+  }, [dispatch]);
   const firstLaunch = useRef(api.shouldShow);
   const kind = api.view.kind;
   const showsSavedResult = api.step === "result" && api.firstMeal?.onboarding.deferred === false &&
@@ -182,6 +190,24 @@ function FirstMealHost({
     kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || needsAccount;
   const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
   const wasShowingFlow = useRef(showsFlow);
+
+  useEffect(() => {
+    if (!showsFlow && pendingDeepLink.current) {
+      handleDeepLink(pendingDeepLink.current.meal);
+      pendingDeepLink.current = null;
+    }
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent<{ meal?: unknown }>).detail;
+      if (!detail) return;
+      if (showsFlow) {
+        pendingDeepLink.current = detail;
+      } else {
+        handleDeepLink(detail.meal);
+      }
+    };
+    window.addEventListener("mike:deep-link", listener);
+    return () => window.removeEventListener("mike:deep-link", listener);
+  }, [showsFlow, handleDeepLink]);
 
   useLayoutEffect(() => {
     if (wasShowingFlow.current && !showsFlow) {

@@ -1,23 +1,23 @@
-/* Mike’s paper-and-plum palette. Figma 121:2938. */
+/* Legacy theme defaults for the first-meal flow. */
 :root {
   --mike-canvas: #fbf5ec;
   --mike-surface: #fffcf7;
   --mike-quiet: #efe4d9;
   --mike-glass: #fffcf7;
-  --mike-text: #32233a;
-  --mike-text-2: #604d63;
+  --mike-text: #3a3530;
+  --mike-text-2: #5a5550;
   --mike-mint: #f4ba83;
-  --mike-mint-ink: #32233a;
-  --mike-selection: #ebddf1;
-  --mike-selection-ink: #4e315c;
+  --mike-mint-ink: #3a3530;
+  --mike-selection: #e8e2d8;
+  --mike-selection-ink: #4a4540;
   --mike-accent: #985042;
   --mike-validation: #985042;
   --mike-validation-bg: #fae4dc;
-  --mike-focus: #744c90;
+  --mike-focus: #6a6560;
   --mike-success: #426a51;
-  --mike-unavailable: #dbccdd;
-  --mike-rule: #dbccdd;
-  --mike-scanner: #211b29;
+  --mike-unavailable: #d8d2c8;
+  --mike-rule: #d8d2c8;
+  --mike-scanner: #1f1d1a;
   --mike-glass-fill: rgba(255, 252, 247, 0.78);
   --mike-glass-solid: var(--mike-surface);
   --mike-quiet-fill: rgba(239, 228, 217, 0.78);
@@ -30,24 +30,24 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --mike-canvas: #211b29;
-    --mike-surface: #2d2536;
-    --mike-quiet: #3b3045;
-    --mike-glass: #2d2536;
+    --mike-canvas: #1f1d1a;
+    --mike-surface: #2a2722;
+    --mike-quiet: #38342f;
+    --mike-glass: #2a2722;
     --mike-text: #f9f0e7;
-    --mike-text-2: #d2bdcf;
-    --mike-selection: #52405e;
-    --mike-selection-ink: #f4e5f9;
+    --mike-text-2: #cfc9c0;
+    --mike-selection: #55504b;
+    --mike-selection-ink: #f2ece2;
     --mike-accent: #ffb2a6;
     --mike-validation: #ffb2a6;
     --mike-validation-bg: #472e38;
-    --mike-focus: #e0bbf1;
+    --mike-focus: #e0d6c8;
     --mike-success: #a3d9ae;
-    --mike-unavailable: #56465e;
-    --mike-rule: #56465e;
-    --mike-scanner: #17131d;
-    --mike-glass-fill: rgba(45, 37, 54, 0.85);
-    --mike-quiet-fill: rgba(59, 48, 69, 0.78);
+    --mike-unavailable: #56504a;
+    --mike-rule: #56504a;
+    --mike-scanner: #161412;
+    --mike-glass-fill: rgba(42, 39, 34, 0.85);
+    --mike-quiet-fill: rgba(56, 52, 47, 0.78);
     --mike-mint-fill: rgba(244, 186, 131, 0.9);
   }
 }

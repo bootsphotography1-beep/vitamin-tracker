@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import Capacitor
+import UserNotifications
 
 private final class MikeAccessibilitySettings: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(
@@ -60,25 +61,28 @@ private final class MikeFirstPaint: NSObject, WKScriptMessageHandler {
         guard message.frameInfo.isMainFrame else { return }
         DispatchQueue.main.async { [weak self] in
             self?.controller?.dismissLaunchVeil()
+            self?.controller?.onAppReady?()
         }
     }
 }
 
 final class MikeBridgeViewController: CAPBridgeViewController {
-    private static var launchCanvasColor: UIColor {
-        UIColor(named: "LaunchCanvas") ?? UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0.0745, green: 0.1216, blue: 0.1412, alpha: 1.0)
-                : UIColor(red: 0.9647, green: 0.9686, blue: 0.9569, alpha: 1.0)
+    var onAppReady: (() -> Void)?
+
+    fileprivate static var launchCanvasColor: UIColor {
+        if let named = UIColor(named: "LaunchCanvas") { return named }
+        return UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.047059, green: 0.054902, blue: 0.062745, alpha: 1.0)
+                : UIColor(red: 0.964706, green: 0.964706, blue: 0.956863, alpha: 1.0)
         }
     }
 
     private let safeAreaHandler = MikeSafeArea()
     private let firstPaintHandler = MikeFirstPaint()
     private var launchVeilView: UIView?
-    private var launchMikeView: UIImageView?
-    private var launchShadowView: UIView?
-    private var launchWordmarkLabel: UILabel?
+    private var launchMarkView: UIImageView?
+    private var launchAuraView: UIView?
     private var launchVeilFallback: DispatchWorkItem?
     private var launchSequenceDone = false
     private var webFirstPaintReady = false
@@ -110,42 +114,55 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         guard !launchVeilDismissed, launchVeilView == nil else { return }
         let veil = UIView()
         veil.backgroundColor = Self.launchCanvasColor
-        // Block touches while the opaque launch choreography covers the WebView
-        // so taps never activate hidden controls before the reveal begins.
         veil.isUserInteractionEnabled = true
         veil.translatesAutoresizingMaskIntoConstraints = false
 
-        let shadow = UIView()
-        shadow.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor.black.withAlphaComponent(0.32)
-                : UIColor(red: 0.06, green: 0.17, blue: 0.25, alpha: 0.14)
+        // Luma minimal luminous aura: 220x220 container with 3 radial soft lobes.
+        let auraContainer = UIView()
+        auraContainer.translatesAutoresizingMaskIntoConstraints = false
+        auraContainer.isUserInteractionEnabled = false
+        auraContainer.alpha = 0
+        auraContainer.transform = CGAffineTransform(scaleX: 0.84, y: 0.84)
+
+        let isDark = traitCollection.userInterfaceStyle == .dark
+        let coralAlpha: CGFloat = isDark ? 0.42 : 0.50
+        let amberAlpha: CGFloat = isDark ? 0.40 : 0.46
+        let emeraldAlpha: CGFloat = isDark ? 0.38 : 0.44
+
+        func radialLayer(center: CGPoint, color: UIColor, alpha: CGFloat) -> CAGradientLayer {
+            let layer = CAGradientLayer()
+            layer.type = .radial
+            layer.colors = [color.withAlphaComponent(alpha).cgColor, color.withAlphaComponent(0).cgColor]
+            layer.locations = [0, 1]
+            layer.startPoint = center
+            // Radius reaches only the nearest edge so every edge fades to transparent.
+            let minEdge = min(center.x, 1.0 - center.x, center.y, 1.0 - center.y)
+            layer.endPoint = CGPoint(x: center.x, y: center.y + minEdge)
+            layer.frame = CGRect(x: 0, y: 0, width: 220, height: 220)
+            return layer
         }
-        shadow.layer.cornerRadius = 8
-        shadow.translatesAutoresizingMaskIntoConstraints = false
 
-        let walkA = UIImage(named: "LaunchMikeWalkA") ?? UIImage(named: "LaunchMark")
-        let walkB = UIImage(named: "LaunchMikeWalkB") ?? walkA
-        let thumbsUp = UIImage(named: "LaunchMikeThumbsUp") ?? walkA
+        let coral = UIColor(red: 1.0, green: 0.4353, blue: 0.3490, alpha: 1.0) // #FF6F59
+        let amber = UIColor(red: 0.9608, green: 0.6824, blue: 0.2706, alpha: 1.0) // #F5AE45
+        let emerald = UIColor(red: 0.2196, green: 0.8196, blue: 0.5804, alpha: 1.0) // #38D194
 
-        let mike = UIImageView(image: UIAccessibility.isReduceMotionEnabled ? thumbsUp : walkA)
-        mike.contentMode = .scaleAspectFit
-        mike.translatesAutoresizingMaskIntoConstraints = false
+        let lobe1 = radialLayer(center: CGPoint(x: 0.35, y: 0.35), color: coral, alpha: coralAlpha)
+        let lobe2 = radialLayer(center: CGPoint(x: 0.42, y: 0.66), color: amber, alpha: amberAlpha)
+        let lobe3 = radialLayer(center: CGPoint(x: 0.66, y: 0.60), color: emerald, alpha: emeraldAlpha)
 
-        let wordmark = UILabel()
-        wordmark.text = "Mike"
-        wordmark.font = UIFont.systemFont(ofSize: 30, weight: .heavy)
-        wordmark.textAlignment = .center
-        wordmark.textColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor.white
-                : UIColor(red: 0.0627, green: 0.1686, blue: 0.2471, alpha: 1.0)
-        }
-        wordmark.translatesAutoresizingMaskIntoConstraints = false
+        auraContainer.layer.addSublayer(lobe1)
+        auraContainer.layer.addSublayer(lobe2)
+        auraContainer.layer.addSublayer(lobe3)
 
-        veil.addSubview(shadow)
-        veil.addSubview(mike)
-        veil.addSubview(wordmark)
+        let markView = UIImageView(image: UIImage(named: "LaunchMark"))
+        markView.contentMode = .scaleAspectFit
+        markView.translatesAutoresizingMaskIntoConstraints = false
+        // The mark springs in from 92% while the aura blooms behind it.
+        markView.alpha = 0.85
+        markView.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+
+        veil.addSubview(auraContainer)
+        veil.addSubview(markView)
         view.addSubview(veil)
 
         NSLayoutConstraint.activate([
@@ -154,103 +171,51 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             veil.topAnchor.constraint(equalTo: view.topAnchor),
             veil.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            mike.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
-            mike.centerYAnchor.constraint(equalTo: veil.centerYAnchor, constant: -14),
-            mike.widthAnchor.constraint(equalToConstant: 136),
-            mike.heightAnchor.constraint(equalToConstant: 126),
+            auraContainer.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
+            auraContainer.centerYAnchor.constraint(equalTo: veil.centerYAnchor),
+            auraContainer.widthAnchor.constraint(equalToConstant: 220),
+            auraContainer.heightAnchor.constraint(equalToConstant: 220),
 
-            shadow.centerXAnchor.constraint(equalTo: mike.centerXAnchor),
-            shadow.topAnchor.constraint(equalTo: mike.bottomAnchor, constant: -6),
-            shadow.widthAnchor.constraint(equalToConstant: 78),
-            shadow.heightAnchor.constraint(equalToConstant: 14),
-
-            wordmark.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
-            wordmark.bottomAnchor.constraint(equalTo: veil.safeAreaLayoutGuide.bottomAnchor, constant: -36),
+            markView.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
+            markView.centerYAnchor.constraint(equalTo: veil.centerYAnchor),
+            markView.widthAnchor.constraint(equalToConstant: 104),
+            markView.heightAnchor.constraint(equalToConstant: 108),
         ])
 
         launchVeilView = veil
-        launchMikeView = mike
-        launchShadowView = shadow
-        launchWordmarkLabel = wordmark
+        launchMarkView = markView
+        launchAuraView = auraContainer
 
         if UIAccessibility.isReduceMotionEnabled {
             launchSequenceDone = true
+            auraContainer.alpha = 1
+            auraContainer.transform = .identity
+            markView.alpha = 1
+            markView.transform = .identity
             return
         }
 
-        // Duolingo-inspired dynamic cold-start choreography:
-        // 1. Mike strides briskly in from the left with bouncy footsteps.
-        // 2. Arrives center with a playful squash-and-stretch spring hop into
-        //    his beaming thumbs-up pose while "Mike" glides up cleanly below.
-        // 3. Smoothly zoom-fades into the already-painted live app.
-        let startX: CGFloat = -190
-        mike.transform = CGAffineTransform(translationX: startX, y: 0).rotated(by: 0.05)
-        mike.alpha = 0
-        shadow.transform = CGAffineTransform(translationX: startX, y: 0).scaledBy(x: 0.65, y: 0.65)
-        shadow.alpha = 0
-        wordmark.transform = CGAffineTransform(translationX: 0, y: 18)
-        wordmark.alpha = 0
-
-        if let a = walkA, let b = walkB {
-            mike.animationImages = [a, b]
-            mike.animationDuration = 0.34
-            mike.startAnimating()
+        // Keep the storyboard mark aligned while the aura blooms behind it.
+        UIView.animate(withDuration: 0.55, delay: 0, options: [.curveEaseOut]) {
+            auraContainer.alpha = 1
+            auraContainer.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
         }
-
-        // Phase 1: Walk in across three footsteps.
-        UIView.animateKeyframes(withDuration: 0.85, delay: 0.02, options: [.calculationModeCubic]) {
-            UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.16) {
-                mike.alpha = 1
-                shadow.alpha = 1
-                mike.transform = CGAffineTransform(translationX: -145, y: -12).rotated(by: 0.06)
-                shadow.transform = CGAffineTransform(translationX: -145, y: 0).scaledBy(x: 0.78, y: 0.78)
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.16, relativeDuration: 0.18) {
-                mike.transform = CGAffineTransform(translationX: -100, y: 2).rotated(by: -0.02)
-                shadow.transform = CGAffineTransform(translationX: -100, y: 0).scaledBy(x: 0.96, y: 0.96)
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.34, relativeDuration: 0.18) {
-                mike.transform = CGAffineTransform(translationX: -58, y: -13).rotated(by: 0.06)
-                shadow.transform = CGAffineTransform(translationX: -58, y: 0).scaledBy(x: 0.80, y: 0.80)
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.52, relativeDuration: 0.18) {
-                mike.transform = CGAffineTransform(translationX: -20, y: 2).rotated(by: -0.02)
-                shadow.transform = CGAffineTransform(translationX: -20, y: 0).scaledBy(x: 0.98, y: 0.98)
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.70, relativeDuration: 0.18) {
-                mike.transform = CGAffineTransform(translationX: 4, y: -14).rotated(by: 0.03)
-                shadow.transform = CGAffineTransform(translationX: 4, y: 0).scaledBy(x: 0.82, y: 0.82)
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.88, relativeDuration: 0.12) {
-                mike.transform = CGAffineTransform(translationX: 0, y: 4).scaledBy(x: 1.08, y: 0.91)
-                shadow.transform = CGAffineTransform(scaleX: 1.12, y: 1.0)
-            }
+        UIView.animate(
+            withDuration: 0.55,
+            delay: 0,
+            usingSpringWithDamping: 0.82,
+            initialSpringVelocity: 0.4,
+            options: [.curveEaseOut]
+        ) {
+            markView.alpha = 1
+            markView.transform = .identity
         } completion: { [weak self] _ in
             guard let self, !self.launchVeilDismissed else { return }
-            mike.stopAnimating()
-            mike.animationImages = nil
-            mike.image = thumbsUp
-
-            // Phase 2: Settle into the thumbs-up and bring in the wordmark.
-            UIView.animate(
-                withDuration: 0.56,
-                delay: 0,
-                usingSpringWithDamping: 1,
-                initialSpringVelocity: 0.8,
-                options: []
-            ) {
-                mike.transform = .identity
-                shadow.transform = .identity
-                wordmark.transform = .identity
-                wordmark.alpha = 1
-            } completion: { [weak self] _ in
-                guard let self else { return }
-                // Brief joyful beat so the thumbs-up reads cleanly before revealing the app
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
-                    guard let self else { return }
-                    self.launchSequenceDone = true
-                    self.completeLaunchRevealIfReady()
-                }
+            // Hold a brief beat so the bloom lands before the veil dissolves.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self, !self.launchVeilDismissed else { return }
+                self.launchSequenceDone = true
+                self.completeLaunchRevealIfReady()
             }
         }
     }
@@ -267,18 +232,22 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         launchVeilFallback?.cancel()
         launchVeilFallback = nil
         guard let veil = launchVeilView else { return }
-        let mike = launchMikeView
         launchVeilView = nil
-        launchMikeView = nil
-        launchShadowView = nil
-        launchWordmarkLabel = nil
+        let markView = launchMarkView
+        let auraView = launchAuraView
+        launchMarkView = nil
+        launchAuraView = nil
+        if UIAccessibility.isReduceMotionEnabled {
+            veil.removeFromSuperview()
+            return
+        }
         // Release touch blocking as soon as the app becomes visible during fade-out.
         veil.isUserInteractionEnabled = false
-        UIView.animate(withDuration: 0.38, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+        UIView.animate(withDuration: 0.32, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
             veil.alpha = 0
-            if !UIAccessibility.isReduceMotionEnabled {
-                mike?.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)
-            }
+            // A gentle bloom-out: the mark and its aura grow as they dissolve.
+            markView?.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
+            auraView?.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
         } completion: { _ in
             veil.removeFromSuperview()
         }
@@ -305,6 +274,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MikeBarcodePlugin())
         bridge?.registerPluginInstance(MikeFoodVisionPlugin())
         bridge?.registerPluginInstance(MikeFoundationModelsPlugin())
+        bridge?.registerPluginInstance(MikeNotificationsPlugin())
     }
 
     func currentSafeAreaInsets() -> UIEdgeInsets {
@@ -528,30 +498,113 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     }
 }
 
+private final class MikeMealDeepLinkHandler: NSObject, NotificationHandlerProtocol {
+    weak var sceneDelegate: SceneDelegate?
+
+    func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
+        notification.request.content.categoryIdentifier == MikeNotificationsPlugin.categoryIdentifier
+            ? [.banner, .list, .sound]
+            : []
+    }
+
+    func didReceive(response: UNNotificationResponse) {
+        DispatchQueue.main.async { [weak self] in
+            self?.sceneDelegate?.handleNotificationResponse(response)
+        }
+    }
+}
+
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private let mealDeepLinkHandler = MikeMealDeepLinkHandler()
+    private var pendingMealDeepLinks: [String?] = []
+    private var handledNotificationIDs = Set<String>()
+    private var isAppReady = false
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
-        let launchCanvas = UIColor(named: "LaunchCanvas") ?? UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0.0745, green: 0.1216, blue: 0.1412, alpha: 1.0)
-                : UIColor(red: 0.9647, green: 0.9686, blue: 0.9569, alpha: 1.0)
-        }
         window = UIWindow(windowScene: windowScene)
-        window?.backgroundColor = launchCanvas
-        window?.rootViewController = MikeBridgeViewController()
+        window?.backgroundColor = MikeBridgeViewController.launchCanvasColor
+        let controller = MikeBridgeViewController()
+        controller.onAppReady = { [weak self] in self?.flushPendingDeepLinks() }
+        window?.rootViewController = controller
         window?.makeKeyAndVisible()
+
+        mealDeepLinkHandler.sceneDelegate = self
+        controller.bridge?.notificationRouter.localNotificationHandler = mealDeepLinkHandler
+
+        for context in connectionOptions.urlContexts {
+            handleURL(context.url)
+        }
+        if let response = connectionOptions.notificationResponse {
+            handleNotificationResponse(response)
+        }
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for context in URLContexts {
+            handleURL(context.url)
+        }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
+    }
+
+    private func handleURL(_ url: URL) {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "mike", components.host == "log",
+              components.path.isEmpty, components.user == nil, components.port == nil else { return }
+        let query = components.queryItems ?? []
+        if query.isEmpty {
+            queueOrDispatch(meal: nil)
+        } else if query.count == 1, query[0].name == "meal", let meal = query[0].value,
+                  ["breakfast", "lunch", "dinner", "snacks"].contains(meal) {
+            queueOrDispatch(meal: meal)
+        }
+    }
+
+    fileprivate func handleNotificationResponse(_ response: UNNotificationResponse) {
+        let request = response.notification.request
+        let action = response.actionIdentifier
+        guard request.content.categoryIdentifier == MikeNotificationsPlugin.categoryIdentifier,
+              action == UNNotificationDefaultActionIdentifier || action == MikeNotificationsPlugin.logMealActionIdentifier,
+              handledNotificationIDs.insert(request.identifier).inserted else { return }
+        if let link = request.content.userInfo["deepLink"] as? String, let url = URL(string: link) {
+            handleURL(url)
+        } else {
+            queueOrDispatch(meal: nil)
+        }
+    }
+
+    private func queueOrDispatch(meal: String?) {
+        if isAppReady, let controller = window?.rootViewController as? MikeBridgeViewController,
+           let webView = controller.webView {
+            dispatchDeepLink(meal: meal, webView: webView)
+        } else {
+            pendingMealDeepLinks.append(meal)
+        }
+    }
+
+    private func flushPendingDeepLinks() {
+        guard let controller = window?.rootViewController as? MikeBridgeViewController,
+              let webView = controller.webView else { return }
+        isAppReady = true
+        for meal in pendingMealDeepLinks {
+            dispatchDeepLink(meal: meal, webView: webView)
+        }
+        pendingMealDeepLinks.removeAll()
+    }
+
+    private func dispatchDeepLink(meal: String?, webView: WKWebView) {
+        webView.callAsyncJavaScript(
+            "window.dispatchEvent(new CustomEvent('mike:deep-link', { detail: { meal } }));",
+            arguments: ["meal": (meal as Any?) ?? NSNull()],
+            in: nil, in: .page, completionHandler: nil
+        )
     }
 }

@@ -5,6 +5,7 @@ import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { rememberBarcodeFood } from "../lib/barcodeLookup";
+import { nativeBarcodePlugin } from "../lib/nativeBarcode";
 import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import { computeTotals, type MealSlot } from "../lib/nutrition";
@@ -80,6 +81,14 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   const filterName = useId();
   const [scannerOpen, setScannerOpen] = useState(false);
   const closeScanner = useCallback(() => setScannerOpen(false), []);
+  const autoScan = !draft && state.search.open && state.search.autoScan;
+  useEffect(() => {
+    if (!autoScan) return;
+    dispatch({ type: "consumeSearchAutoScan" });
+    if (nativeBarcodePlugin() || typeof navigator.mediaDevices?.getUserMedia === "function") {
+      setScannerOpen(true);
+    }
+  }, [autoScan, dispatch]);
   const [estimatorOpen, setEstimatorOpen] = useState(false);
   const query = draft ? draft.query : state.search.query;
   const tab = draft ? "all" : state.search.tab;

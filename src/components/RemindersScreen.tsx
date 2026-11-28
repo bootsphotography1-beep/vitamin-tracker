@@ -2,27 +2,39 @@ import { useEffect, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useReminders } from "../state/ReminderContext";
 import { CONSENT_VERSION, MAX_LEAD_MINUTES, MIN_LEAD_MINUTES } from "../data/planVersions";
-import { buildPrivatePayload } from "../lib/notificationPayload";
+import { todayKey } from "../lib/dates";
 import { formatTime12h } from "../lib/localTime";
 import { capabilityLabel, detectPreviewTransport } from "../lib/notificationTransport";
+import { isNativeNotificationsAvailable } from "../lib/nativeNotifications";
+import { MikeMascot } from "./motion/MikeMascot";
 import { Button } from "./ui/Button";
 import { PlanStateCard } from "./PlanStateCard";
+import "../styles/mike-lockscreen.css";
 
-/** Meal reminders (v5 context: light/dark reminders).
- *
- *  Planning is OFF until the user turns it on here and saves, with a
- *  schedule already saved and the current consent version. Nothing in this
- *  screen asks the browser for permission and nothing is ever sent: the
- *  transport is preview-only, and the screen says so. */
 export function RemindersScreen() {
   const { dispatch } = useAppState();
-  const { schedule, consent, preferences, plan, setLeadMinutes, grantConsent, revokeConsent } =
-    useReminders();
+  const {
+    schedule,
+    consent,
+    preferences,
+    plan,
+    setLeadMinutes,
+    grantConsent,
+    revokeConsent,
+    privacyMode,
+    setPrivacyMode,
+    widgetSnapshot,
+    nativeNotificationAccess,
+    enableNativeNotifications,
+    sendNativeTestNotification,
+  } = useReminders();
 
   const [planningOn, setPlanningOn] = useState(consent.granted);
   const [leadText, setLeadText] = useState(String(preferences.leadMinutes));
   const [leadError, setLeadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [testStatus, setTestStatus] = useState<string | null>(null);
+  const [sendingTest, setSendingTest] = useState(false);
 
   useEffect(() => {
     setPlanningOn(consent.granted);
@@ -33,11 +45,17 @@ export function RemindersScreen() {
   }, [preferences.leadMinutes]);
 
   const transport = detectPreviewTransport();
-  const payload = buildPrivatePayload("preview-occurrence");
   const scheduleSaved = schedule != null;
   const consentStale = consent.version !== CONSENT_VERSION;
   const leadValue = Number(leadText);
   const leadValid = Number.isFinite(leadValue) && leadValue >= MIN_LEAD_MINUTES && leadValue <= MAX_LEAD_MINUTES;
+
+  const nativeAvailable = isNativeNotificationsAvailable();
+  const access = nativeNotificationAccess;
+  const canSendTest = access.supported && (access.status === "authorized" || access.status === "provisional");
+  const accessLabel = access.supported
+    ? { authorized: "Authorized", provisional: "Provisional", denied: "Denied", not_determined: "Off" }[access.status]
+    : "Unavailable";
 
   const onToggle = () => {
     if (!scheduleSaved) {
@@ -83,6 +101,31 @@ export function RemindersScreen() {
   const quietFrom = schedule?.quietFrom ?? plan.quiet.from;
   const quietUntil = schedule?.quietUntil ?? plan.quiet.to;
 
+  const isPrivate = privacyMode === "private";
+
+  const headline = widgetSnapshot.headline;
+  const timeRow = widgetSnapshot.timeRange ?? "Mike · Open to view";
+  const footerText = isPrivate
+    ? "Food and nutrient details stay inside Mike."
+    : `${widgetSnapshot.mealsLogged ?? "—"} of 3 meals logged today · ${
+        widgetSnapshot.energyLogged == null ? "—" : Math.round(widgetSnapshot.energyLogged).toLocaleString("en-US")
+      } / ${widgetSnapshot.energyTarget == null ? "—" : Math.round(widgetSnapshot.energyTarget).toLocaleString("en-US")} kcal`;
+  const quickLogMeal = widgetSnapshot.mealSlot;
+
+  const onQuickLog = () => {
+    dispatch({ type: "navigate", view: "diary" });
+    dispatch({ type: "setDate", date: todayKey() });
+    dispatch({ type: "openSearch", meal: quickLogMeal ?? undefined });
+  };
+
+  const onSendTest = async () => {
+    setSendingTest(true);
+    setTestStatus(null);
+    const ok = await sendNativeTestNotification();
+    setTestStatus(ok ? "Test notification scheduled" : "Test notification could not be scheduled");
+    setSendingTest(false);
+  };
+
   return (
     <>
       <div className="screen-head">
@@ -124,7 +167,7 @@ export function RemindersScreen() {
           <button
             type="button"
             role="switch"
-            className="switch"
+            className="switch mike-reminder-switch"
             aria-checked={planningOn}
             aria-label="Plan meal reminders"
             onClick={onToggle}
@@ -166,15 +209,86 @@ export function RemindersScreen() {
         ) : null}
       </section>
 
-      <section className="card card-v5 card-soft" aria-label="Lock-screen preview">
-        <p className="rhythm-label">Lock-screen preview</p>
-        <div className="payload-preview">
-          <p className="payload-title">{payload.title}</p>
-          <p className="payload-body">{payload.body}</p>
-          <p className="payload-hint">{payload.hint}</p>
+      <section
+        className="mike-lockscreen-preview"
+        aria-label="Lock-screen preview"
+        data-testid="mike-lockscreen-preview"
+      >
+        <div className="mike-lockscreen-body">
+          <div className="mike-lockscreen-emblem" aria-hidden="true">
+            <MikeMascot size={36} variant="wordmark" />
+          </div>
+          <div className="mike-lockscreen-copy">
+            <h2>{headline}</h2>
+            <p>{timeRow}</p>
+          </div>
+          <button
+            type="button"
+            className="mike-lockscreen-log"
+            aria-label={quickLogMeal ? `Quick log ${quickLogMeal}` : "Quick log"}
+            onClick={onQuickLog}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
         </div>
-        <p className="small-text">Food and nutrient details stay inside Mike.</p>
+        <p className="mike-lockscreen-footer">{footerText}</p>
       </section>
+
+      <section className="card card-v5" aria-label="Lock-screen privacy">
+        <div className="switch-row">
+          <span className="switch-text">
+            <span className="switch-label">Private lock screen</span>
+            <span className="switch-description">
+              {isPrivate ? "Hides meal names and calories" : "Shows meal and calorie progress on the Lock Screen and widget"}
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            className="switch mike-reminder-switch"
+            aria-checked={isPrivate}
+            aria-label="Private lock screen"
+            data-testid="lockscreen-privacy-toggle"
+            onClick={() => setPrivacyMode(isPrivate ? "progress" : "private")}
+          >
+            <span className="switch-thumb" />
+          </button>
+        </div>
+      </section>
+
+      {nativeAvailable ? (
+        <section className="card card-v5" aria-label="iOS notifications and widget">
+          <p className="switch-label">iOS notifications &amp; widget</p>
+          <p className="small-text">Status · {accessLabel}</p>
+          <div className="v5-links">
+            <Button
+              variant="secondary"
+              onClick={() => void enableNativeNotifications()}
+              disabled={!access.supported || access.status !== "not_determined"}
+            >
+              Enable iOS notifications
+            </Button>
+            <Button variant="secondary" onClick={() => void onSendTest()} disabled={!canSendTest || sendingTest}>
+              Send test notification
+            </Button>
+          </div>
+          {testStatus ? <p className="small-text" role="status">{testStatus}</p> : null}
+          {access.status === "denied" ? <p className="small-text">Allow notifications for Mike in iOS Settings.</p> : null}
+          {access.widgetKitAvailable ? (
+            <p className="small-text">To add the widget, edit the Home Screen or Lock Screen and choose Mike.</p>
+          ) : null}
+
+        </section>
+      ) : (
+        <section className="card card-v5 card-amber" aria-label="Delivery capability">
+          <p className="switch-label tone-amber">{capabilityLabel(transport.capability)}</p>
+          <p className="small-text">
+            You can save your plan and preview it here. No notifications are sent.
+          </p>
+        </section>
+      )}
 
       <section className="card card-v5 card-plum" aria-label="Quiet hours">
         <p className="switch-label tone-plum">Quiet hours come first</p>
@@ -182,13 +296,6 @@ export function RemindersScreen() {
           {scheduleSaved
             ? `No reminders from ${formatTime12h(quietFrom)} to ${formatTime12h(quietUntil)}. Pause or skip a meal at any time.`
             : "Set your quiet hours in Your meal rhythm. Pause or skip a meal at any time."}
-        </p>
-      </section>
-
-      <section className="card card-v5 card-amber" aria-label="Delivery capability">
-        <p className="switch-label tone-amber">{capabilityLabel(transport.capability)}</p>
-        <p className="small-text">
-          You can save your plan and preview it here. No notifications are sent.
         </p>
       </section>
 

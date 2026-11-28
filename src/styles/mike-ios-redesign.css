@@ -1,30 +1,30 @@
-/* Unified Tactile Ocean-Blue × Mike Mint × Streak Gold across Light & Dark.
-   Both Light Daylight and Deep Navy-Slate Dark Mode share one cohesive brand
-   accent family (Ocean Sky Blue #0369a1 Light / #38bdf8 Dark, >= 5.9:1 AA+),
-   reserving red strictly for validation errors. */
+/* Mike's Clinical Daylight and OLED Slate themes. */
 :root {
-  --mike-canvas: #f6f7f4;
-  --mike-surface: #ffffff;
-  --mike-quiet: #eef1ec;
+  --mike-canvas: #F6F6F4;
+  --mike-surface: #FFFFFF;
+  --mike-quiet: #EFEFEA;
   --mike-glass: var(--mike-surface);
   --mike-text: #121716;
-  --mike-text-2: #444d49;
-  --mike-mint: #0369a1;
-  --mike-mint-ink: #ffffff;
-  --mike-coral: #0369a1;
-  --mike-coral-lip: #075985;
-  --mike-coral-soft: #e0f2fe;
-  --mike-coral-border: #93c5fd;
+  --mike-text-2: #525C58;
+  --mike-mint: var(--mike-coral-cta);
+  --mike-mint-ink: var(--mike-coral-ink);
+  --mike-coral: #D94632;
+  --mike-coral-cta: #C43424;
+  --mike-coral-ink: #FFFFFF;
+  --mike-emerald: #14805A;
+  --mike-coral-lip: #92271B;
+  --mike-coral-soft: #FFF1EE;
+  --mike-coral-border: #EEB3A9;
   --mike-selection: var(--mike-coral-soft);
   --mike-selection-ink: var(--mike-text);
-  --mike-focus: #0369a1;
+  --mike-focus: #C43424;
   --mike-sky: #0284c7;
   --mike-sky-soft: #e0f2fe;
   --mike-sky-lip: #0369a1;
-  --mike-success: #169b62;
+  --mike-success: var(--mike-emerald);
   --mike-success-lip: #0f7347;
-  --mike-teal: #0e7c86;
-  --mike-amber: #d97706;
+  --mike-teal: #0E7C86;
+  --mike-amber: #C97A16;
   --mike-amber-soft: #fef5e6;
   --mike-amber-lip: #b45309;
   --mike-rose: #e11d48;
@@ -33,11 +33,11 @@
   --mike-accent: #b91c1c;
   --mike-validation: #b91c1c;
   --mike-validation-bg: #fef2f2;
-  --mike-rule: #dfe5dc;
+  --mike-rule: #E3E2DC;
   --mike-unavailable: #e3e8e0;
   --mike-scanner: #131f24;
   --mike-glass-fill: #fffffff2;
-  --mike-quiet-fill: #eef1ecf5;
+  --mike-quiet-fill: #EFEFEAF5;
   --mike-mint-fill: var(--mike-mint);
   /* Soft botanical sage surface behind the flat Welcome / Celebration art. */
   --mike-forest: #ecf3e8;
@@ -55,37 +55,38 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --mike-canvas: #131f24;
-    --mike-surface: #1c2b33;
-    --mike-quiet: #243640;
-    --mike-text: #f3f7f9;
-    --mike-text-2: #a9bfcc;
-    --mike-mint: #38bdf8;
-    --mike-mint-ink: #071923;
-    --mike-coral: #38bdf8;
-    --mike-coral-lip: #0284c7;
-    --mike-coral-soft: #153345;
-    --mike-coral-border: #255875;
-    --mike-focus: #56ccf8;
+    --mike-canvas: #0C0E10;
+    --mike-surface: #16191D;
+    --mike-quiet: #20242A;
+    --mike-text: #F3F5F4;
+    --mike-text-2: #9CA6A2;
+    --mike-coral: #FF6F59;
+    --mike-coral-cta: #FF6F59;
+    --mike-coral-ink: #120705;
+    --mike-emerald: #38D194;
+    --mike-coral-lip: #B64432;
+    --mike-coral-soft: #2B1815;
+    --mike-coral-border: #69352D;
+    --mike-focus: #FF6F59;
     --mike-sky: #38bdf8;
     --mike-sky-soft: #153345;
     --mike-sky-lip: #0284c7;
-    --mike-success: #34d399;
+    --mike-success: var(--mike-emerald);
     --mike-success-lip: #0f8a5f;
-    --mike-teal: #22d3ee;
-    --mike-amber: #ffb020;
+    --mike-teal: #3CC8D6;
+    --mike-amber: #F5AE45;
     --mike-amber-soft: #36280f;
     --mike-amber-lip: #c77d00;
     --mike-rose: #fb7185;
     --mike-rose-soft: #3a1922;
     --mike-micro-bar: #7ca7bd;
-    --mike-accent: #fb7185;
+    --mike-accent: #F87171;
     --mike-validation: #fb7185;
     --mike-validation-bg: #351922;
-    --mike-rule: #2e434f;
+    --mike-rule: #292E36;
     --mike-unavailable: #2a3d47;
-    --mike-glass-fill: #1c2b33f2;
-    --mike-quiet-fill: #243640f5;
+    --mike-glass-fill: #16191DF2;
+    --mike-quiet-fill: #20242AF5;
     --mike-forest: #172e28;
     --mike-forest-detail: #203f37;
     --mike-forest-track: #2f594e;

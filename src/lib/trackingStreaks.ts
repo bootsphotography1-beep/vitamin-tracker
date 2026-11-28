@@ -42,6 +42,18 @@ export interface TrackingStreaks {
   meals: number;
 }
 
+/** One cell of the seven-day streak strip on the Diary home. */
+export interface StreakWeekDay {
+  /** Local calendar day key, YYYY-MM-DD. */
+  dateKey: string;
+  /** Stable two-letter weekday label: Su Mo Tu We Th Fr Sa. */
+  weekday: string;
+  /** Whether the day holds at least one real saved food. */
+  logged: boolean;
+  /** Whether this cell is today. */
+  isToday: boolean;
+}
+
 /** Which counters went UP because of one save. A counter that fell (Undo,
  *  an edit, a removal) is never reported as changed. */
 export interface StreakChange {
@@ -105,6 +117,48 @@ export function getTrackingStreaks(entries: StreakEntry[], now: Date): TrackingS
     days: daysInARow(daysWithFood, today),
     meals: mealsInARow(filledSlots, start),
   };
+}
+
+const WEEKDAY_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
+
+/** Seven-day strip of the active day streak.
+ *
+ *  The strip always contains today. An empty streak starts today and runs
+ *  six days forward. A streak that started today keeps today in slot zero
+ *  with six future days after it. A longer streak shows its contiguous
+ *  completed days left to right, capped at seven, while keeping today
+ *  visible (today may replace the oldest completed day when it is empty). */
+export function getStreakWeekStrip(entries: StreakEntry[], now: Date): StreakWeekDay[] {
+  const today = localDateKey(now);
+
+  const loggedDays = new Set<string>();
+  for (const entry of entries) {
+    if (isSampleEntry(entry.id)) continue;
+    if (!isValidKey(entry.date)) continue;
+    if (entry.date > today) continue;
+    loggedDays.add(entry.date);
+  }
+
+  const daysBeforeToday = WEEKDAY_LABELS.length - 1;
+  let firstDay = today;
+  let offset = 0;
+  for (let day = 1; day <= daysBeforeToday; day++) {
+    const previous = addDays(firstDay, -1);
+    if (!loggedDays.has(previous)) break;
+    firstDay = previous;
+    offset = day;
+  }
+
+  return WEEKDAY_LABELS.map((_, index) => {
+    const dateKey = addDays(firstDay, index);
+    const weekdayIndex = (now.getDay() + index - offset + WEEKDAY_LABELS.length) % WEEKDAY_LABELS.length;
+    return {
+      dateKey,
+      weekday: WEEKDAY_LABELS[weekdayIndex],
+      logged: loggedDays.has(dateKey),
+      isToday: dateKey === today,
+    };
+  });
 }
 
 /** Which counters went UP because of the entries a save created.
