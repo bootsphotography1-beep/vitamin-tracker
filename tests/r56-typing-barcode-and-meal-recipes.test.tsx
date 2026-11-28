@@ -2212,4 +2212,78 @@ describe("R66 · `toast for <duration>` requires a time unit", () => {
     expect(hasGluten("Toast for 2 secs.")).toBe(false);
     expect(hasGluten("Toast for 1 hr.")).toBe(false);
   });
+
+  it("switching food mode inside full-screen chat preserves prior cards, updates composer hint, and suggests fresh meals for the new mode", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ results: [], meals: [], recipes: [] }),
+    } as unknown as Response);
+
+    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    try {
+      const section = mounted.host.querySelector('[data-testid="meal-ideas-section"]')!;
+      const restingDropdown = section.querySelector<HTMLButtonElement>('[data-testid="eat-better-looking-for"]')!;
+      act(() => restingDropdown.click());
+      act(() => {
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="eat-better-looking-for-listbox"] [role="option"][data-value="breakfast"]',
+        )!.click();
+      });
+
+      const setVal = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+      const restingInput = section.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      act(() => {
+        setVal.call(restingInput, "Suggest something to eat");
+        restingInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
+      const fsInput = chat.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      expect(fsInput.placeholder).toBe("Ask Mike for breakfast ideas…");
+
+      // Turn 1: Breakfast mode
+      await act(async () => {
+        chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+
+      const turn1Cards = Array.from(chat.querySelectorAll<HTMLElement>("article.mike-suggestion-card"));
+      expect(turn1Cards.length).toBeGreaterThan(0);
+      expect(turn1Cards.every((card) => /Breakfast/i.test(card.textContent ?? ""))).toBe(true);
+      const turn1Ids = turn1Cards.map((card) => card.dataset.testid);
+
+      // Switch mode inside the full-screen composer from Breakfast -> Dinner
+      const fsDropdown = chat.querySelector<HTMLButtonElement>('[data-testid="eat-better-looking-for"]')!;
+      act(() => fsDropdown.click());
+      act(() => {
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="eat-better-looking-for-listbox"] [role="option"][data-value="dinner"]',
+        )!.click();
+      });
+
+      // Past Turn 1 Breakfast cards stay visible (model-mode behavior) and composer hint updates
+      expect(chat.querySelectorAll("article.mike-suggestion-card").length).toBe(turn1Cards.length);
+      expect(fsInput.placeholder).toBe("Ask Mike for dinner ideas…");
+
+      // Turn 2: Ask the exact same prompt in Dinner mode
+      act(() => {
+        setVal.call(fsInput, "Suggest something to eat");
+        fsInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+
+      const mikeTurns = Array.from(chat.querySelectorAll(".mike-ask-msg--mike"));
+      expect(mikeTurns.length).toBe(2);
+      const turn2Cards = Array.from(mikeTurns[1]!.querySelectorAll<HTMLElement>("article.mike-suggestion-card"));
+      expect(turn2Cards.length).toBeGreaterThan(0);
+      expect(turn2Cards.every((card) => /Dinner/i.test(card.textContent ?? ""))).toBe(true);
+      const turn2Ids = turn2Cards.map((card) => card.dataset.testid);
+      expect(turn2Ids.every((id) => !turn1Ids.includes(id))).toBe(true);
+    } finally {
+      mounted.unmount();
+    }
+  });
 });

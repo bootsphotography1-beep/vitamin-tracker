@@ -559,4 +559,247 @@ describe("Mike conversation", () => {
     expect(coaching.reply).toContain("repeating two simple staples");
     expect(coaching.suggestions).toEqual([]);
   });
+
+  /* ── Food mode switching (model-mode semantics) ─────────────────────────── */
+
+  it("obeys a switched food mode instead of repeating the previous meal slot or recipes", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ results: [], meals: [], recipes: [] }));
+
+    // Turn 1: Breakfast mode
+    const breakfastTurn = await askMike({
+      prompt: "Suggest something to eat",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "breakfast",
+    });
+    expect(breakfastTurn.suggestions.length).toBeGreaterThan(0);
+    expect(
+      breakfastTurn.suggestions.every((s) => s.kind === "curated" && s.evaluated.recipe.meal === "breakfast"),
+    ).toBe(true);
+    const breakfastIds = breakfastTurn.suggestions.map((s) => (s.kind === "curated" ? s.evaluated.recipe.id : s.id));
+
+    // Turn 2: Switch mode Breakfast -> Dinner and send the EXACT same prompt, "another", "try again", and "?"
+    const history = [
+      { role: "user" as const, text: "Suggest a quick breakfast around 500 calories", lookingFor: "breakfast" },
+      { role: "mike" as const, text: breakfastTurn.reply, lookingFor: "breakfast" },
+    ];
+    for (const followPrompt of ["Suggest something to eat", "another", "try again", "?", "what about now?"]) {
+      const dinnerTurn = await askMike({
+        prompt: followPrompt,
+        context,
+        diet: "none",
+        exclusions: [],
+        lookingFor: "dinner",
+        previousLookingFor: "breakfast",
+        modeSwitched: true,
+        previousRecipeIds: breakfastIds,
+        previousSuggestions: breakfastTurn.suggestions,
+        history,
+      });
+      expect(dinnerTurn.suggestions.length, followPrompt).toBeGreaterThan(0);
+      expect(
+        dinnerTurn.suggestions.every((s) => s.kind === "curated" && s.evaluated.recipe.meal === "dinner"),
+        `${followPrompt} returned non-dinner cards`,
+      ).toBe(true);
+      const dinnerIds = dinnerTurn.suggestions.map((s) => (s.kind === "curated" ? s.evaluated.recipe.id : s.id));
+      expect(dinnerIds.every((id) => !breakfastIds.includes(id)), followPrompt).toBe(true);
+    }
+  });
+
+  it("avoids repeating the same dishes when switching from Anything to High protein, Quick & easy, and Vitamin boost", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ results: [], meals: [], recipes: [] }));
+
+    const first = await askMike({
+      prompt: "Give me a meal idea",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "anything",
+    });
+    expect(first.suggestions.length).toBeGreaterThan(0);
+    const firstIds = first.suggestions.map((s) => (s.kind === "curated" ? s.evaluated.recipe.id : s.id));
+
+    const highProtein = await askMike({
+      prompt: "Give me a meal idea",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "high protein",
+      previousLookingFor: "anything",
+      modeSwitched: true,
+      previousRecipeIds: firstIds,
+      history: [
+        { role: "user", text: "Give me a meal idea", lookingFor: "anything" },
+        { role: "mike", text: first.reply, lookingFor: "anything" },
+      ],
+    });
+    expect(highProtein.suggestions.length).toBeGreaterThan(0);
+    const hpIds = highProtein.suggestions.map((s) => (s.kind === "curated" ? s.evaluated.recipe.id : s.id));
+    expect(hpIds.every((id) => !firstIds.includes(id))).toBe(true);
+    expect(highProtein.suggestions.every((s) => s.kind === "curated" && s.evaluated.protein >= 15)).toBe(true);
+
+    const quick = await askMike({
+      prompt: "Give me a meal idea",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "quick & easy",
+      previousLookingFor: "high protein",
+      modeSwitched: true,
+      previousRecipeIds: [...firstIds, ...hpIds],
+      history: [
+        { role: "user", text: "Give me a meal idea", lookingFor: "high protein" },
+        { role: "mike", text: highProtein.reply, lookingFor: "high protein" },
+      ],
+    });
+    expect(quick.suggestions.length).toBeGreaterThan(0);
+    const quickIds = quick.suggestions.map((s) => (s.kind === "curated" ? s.evaluated.recipe.id : s.id));
+    expect(quickIds.every((id) => !firstIds.includes(id) && !hpIds.includes(id))).toBe(true);
+    expect(quick.suggestions.every((s) => s.kind === "curated" && s.evaluated.recipe.prepMinutes <= 15)).toBe(true);
+
+    const vitamin = await askMike({
+      prompt: "Give me a meal idea",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "vitamin boost",
+      previousLookingFor: "quick & easy",
+      modeSwitched: true,
+      previousRecipeIds: [...firstIds, ...hpIds, ...quickIds],
+      history: [
+        { role: "user", text: "Give me a meal idea", lookingFor: "quick & easy" },
+        { role: "mike", text: quick.reply, lookingFor: "quick & easy" },
+      ],
+    });
+    expect(vitamin.suggestions.length).toBeGreaterThan(0);
+    const vitIds = vitamin.suggestions.map((s) => (s.kind === "curated" ? s.evaluated.recipe.id : s.id));
+    expect(vitIds.every((id) => !firstIds.includes(id) && !hpIds.includes(id) && !quickIds.includes(id))).toBe(true);
+    expect(vitamin.thoughts?.some((t) => /vitamin-rich/i.test(t))).toBe(true);
+  });
+
+  it("sends active food mode, modeSwitched, mode-scoped history, and fresh candidates to cloud and Apple Intelligence", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ results: [], meals: [], recipes: [] }));
+    const breakfastTurn = await askMike({
+      prompt: "Suggest a quick breakfast",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "breakfast",
+    });
+    const breakfastIds = breakfastTurn.suggestions.map((s) => (s.kind === "curated" ? s.evaluated.recipe.id : s.id));
+    const history = [
+      { role: "user" as const, text: "Suggest a quick breakfast", lookingFor: "breakfast" },
+      { role: "mike" as const, text: breakfastTurn.reply, lookingFor: "breakfast" },
+    ];
+
+    // 1. Apple Intelligence receives the switched mode, empty pre-switch history, and Dinner-only candidates
+    const generateRecipeReply = vi.fn(async () => ({
+      reply: "Here are dinner ideas that match your preferences.",
+      wantsRecipes: true,
+      searchTerms: [],
+      mealSlot: "dinner",
+    }));
+    vi.stubGlobal("Capacitor", {
+      getPlatform: () => "ios",
+      isNativePlatform: () => true,
+      Plugins: {
+        MikeFoundationModels: {
+          availability: async () => ({ available: true }),
+          generateRecipeReply,
+        },
+        CapacitorHttp: {
+          request: async () => ({ status: 200, data: { results: [], meals: [], recipes: [] } }),
+        },
+      },
+    });
+    await askMike({
+      prompt: "Suggest something",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "dinner",
+      previousLookingFor: "breakfast",
+      modeSwitched: true,
+      previousRecipeIds: breakfastIds,
+      previousSuggestions: breakfastTurn.suggestions,
+      history,
+    });
+    expect(generateRecipeReply).toHaveBeenCalledTimes(1);
+    const appleCall = generateRecipeReply.mock.calls[0][0] as Record<string, unknown>;
+    expect(appleCall).toMatchObject({
+      lookingFor: "dinner",
+      previousLookingFor: "breakfast",
+      modeSwitched: true,
+      history: [],
+    });
+    const appleCandidates = (appleCall.candidateRecipes as Array<{ id: string }>) ?? [];
+    expect(appleCandidates.length).toBeGreaterThan(0);
+    expect(appleCandidates.every((c) => !breakfastIds.includes(c.id))).toBe(true);
+
+    // 2. Cloud coach receives lookingFor, previousLookingFor, modeSwitched, empty pre-switch history, and Dinner candidates
+    vi.unstubAllGlobals();
+    vi.stubEnv("VITE_RECIPE_AI_URL", "https://example.com/recipe-coach");
+    const cloudBodies: Array<Record<string, unknown>> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      if (url.hostname === "example.com") {
+        cloudBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        return Response.json({ reply: "Fresh dinner ideas ready for you.", wantsRecipes: false });
+      }
+      return Response.json({ results: [], meals: [], recipes: [] });
+    });
+    const cloudTurn = await askMike({
+      prompt: "Suggest something",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "dinner",
+      previousLookingFor: "breakfast",
+      modeSwitched: true,
+      previousRecipeIds: breakfastIds,
+      previousSuggestions: breakfastTurn.suggestions,
+      history,
+    });
+    expect(cloudTurn.usedCloudAi).toBe(true);
+    expect(cloudBodies).toHaveLength(1);
+    expect(cloudBodies[0]).toMatchObject({
+      lookingFor: "dinner",
+      previousLookingFor: "breakfast",
+      modeSwitched: true,
+      history: [],
+    });
+    const cloudCandidates = (cloudBodies[0]!.candidateRecipes as Array<{ id: string }>) ?? [];
+    expect(cloudCandidates.length).toBeGreaterThan(0);
+    expect(cloudCandidates.every((c) => !breakfastIds.includes(c.id))).toBe(true);
+  });
+
+  it("routes short food cues under a selected food mode while keeping diary and allergy rules intact", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ results: [], meals: [], recipes: [] }));
+    const chickenDinner = await askMike({
+      prompt: "chicken",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "dinner",
+      history: [{ role: "user", text: "I am allergic to dairy", lookingFor: "breakfast" }],
+      previousLookingFor: "breakfast",
+      modeSwitched: true,
+    });
+    expect(chickenDinner.suggestions.length).toBeGreaterThan(0);
+    expect(
+      chickenDinner.suggestions.every((s) => s.kind === "curated" && s.evaluated.recipe.meal === "dinner"),
+    ).toBe(true);
+    expect(chickenDinner.reply).toMatch(/dairy/i);
+
+    const diary = await askMike({
+      prompt: "How am I doing today?",
+      context,
+      diet: "none",
+      exclusions: [],
+      lookingFor: "dinner",
+    });
+    expect(diary.suggestions).toEqual([]);
+    expect(diary.reply).toContain(oats.name);
+  });
 });

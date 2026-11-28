@@ -42,6 +42,7 @@ export interface AppleIntelligenceAvailability {
 export interface AppleIntelligenceHistoryTurn {
   role: "user" | "mike";
   text: string;
+  lookingFor?: string;
 }
 
 export interface AppleIntelligenceCustomRecipe {
@@ -75,6 +76,9 @@ export interface GenerateAppleIntelligenceRecipeReplyParams {
   diet: DietPattern;
   exclusions: readonly ExclusionTag[];
   focusNutrients: readonly NutrientId[];
+  lookingFor?: string;
+  previousLookingFor?: string;
+  modeSwitched?: boolean;
   history?: readonly AppleIntelligenceHistoryTurn[];
   context?: MikeChatContext;
   candidateRecipes?: readonly RecipeCandidate[];
@@ -454,7 +458,19 @@ function requestNativeCancellation(bridge: PluginBridge): void {
 export async function generateAppleIntelligenceRecipeReply(
   params: GenerateAppleIntelligenceRecipeReplyParams,
 ): Promise<AppleIntelligenceRecipeResult | null> {
-  const { prompt, diet, exclusions, focusNutrients, history, context, candidateRecipes, signal } = params;
+  const {
+    prompt,
+    diet,
+    exclusions,
+    focusNutrients,
+    lookingFor,
+    previousLookingFor,
+    modeSwitched,
+    history,
+    context,
+    candidateRecipes,
+    signal,
+  } = params;
   if (signal?.aborted) throw abortError();
   const cap = capacitorGlobal();
   if (!cap || !isNativeIos(cap)) return null;
@@ -472,6 +488,11 @@ export async function generateAppleIntelligenceRecipeReply(
       .filter((turn) => turn.text.length > 0)
       .slice(-HISTORY_MAX_TURNS),
   };
+  const cleanMode = cleanText(lookingFor, 40)?.toLowerCase();
+  if (cleanMode) options.lookingFor = cleanMode;
+  const cleanPrevMode = cleanText(previousLookingFor, 40)?.toLowerCase();
+  if (cleanPrevMode) options.previousLookingFor = cleanPrevMode;
+  if (modeSwitched) options.modeSwitched = true;
   if (candidateRecipes?.length) options.candidateRecipes = candidateRecipes.slice(0, 8);
   if (context) {
     const macroIds = ["energy", "protein", "carbohydrates", "totalFat"] as const;

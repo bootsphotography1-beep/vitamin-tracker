@@ -104,4 +104,18 @@ describe("mike chat history", () => {
     expect(rehydrateSessionMessages(saved, profile, "none", [])[0].suggestions?.[0]).toMatchObject(recipe);
     expect(rehydrateSessionMessages(saved, profile, "vegan", [])[0].suggestions).toEqual([]);
   });
+
+  it("persists and restores per-message food mode tags without breaking legacy untagged messages", () => {
+    const session = createSession("dinner");
+    session.messages.push(
+      { id: "u1", role: "user", text: "Suggest something", lookingFor: "breakfast" },
+      { id: "m1", role: "mike", text: "Breakfast picks.", lookingFor: "breakfast" },
+      { id: "u2", role: "user", text: "Suggest something", lookingFor: "dinner" },
+    );
+    saveSessions([session]);
+    const [loaded] = loadSessions();
+    expect(loaded.messages.map((m) => m.lookingFor)).toEqual(["breakfast", "breakfast", "dinner"]);
+    const hydrated = rehydrateSessionMessages(loaded, cleanProfile(null), "none", []);
+    expect(hydrated.map((m) => m.lookingFor)).toEqual(["breakfast", "breakfast", "dinner"]);
+  });
 });

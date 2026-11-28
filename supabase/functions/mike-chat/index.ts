@@ -38,6 +38,9 @@ export interface NormalizedBody {
   diet: string;
   exclusions: string[];
   focusNutrients: string[];
+  lookingFor: string;
+  previousLookingFor: string;
+  modeSwitched: boolean;
   context: {
     foodNames: string[];
     totals: Record<string, number>;
@@ -365,12 +368,21 @@ export function normalizeRequestBody(raw: unknown): NormalizedBody {
         })()
       : null;
 
+  const lookingFor = asTrimmedString(record.lookingFor, 40).toLowerCase();
+  const previousLookingFor = asTrimmedString(record.previousLookingFor, 40).toLowerCase();
+  const modeSwitched =
+    record.modeSwitched === true ||
+    Boolean(lookingFor && previousLookingFor && lookingFor !== previousLookingFor);
+
   return {
     prompt,
     history: normalizeHistory(record.history),
     diet: asTrimmedString(record.diet, 40),
     exclusions: asStringList(record.exclusions, MAX_LIST_ITEMS, 40),
     focusNutrients: asStringList(record.focusNutrients, MAX_LIST_ITEMS, MAX_LABEL_CHARS),
+    lookingFor,
+    previousLookingFor,
+    modeSwitched,
     context,
     candidates: normalizeCandidates(record.candidateRecipes),
   };
@@ -398,8 +410,38 @@ function formatNumberRecord(record: Record<string, number>): string {
     .join(", ");
 }
 
+const FOOD_MODE_DESCRIPTIONS: Readonly<Record<string, { label: string; rule: string }>> = {
+  anything: { label: "Anything", rule: "General meal mode — suggest any fitting meal type without staying locked to an earlier meal slot." },
+  breakfast: { label: "Breakfast", rule: "Breakfast mode — prioritize breakfast meals and morning options." },
+  lunch: { label: "Lunch", rule: "Lunch mode — prioritize lunch meals and midday options." },
+  dinner: { label: "Dinner", rule: "Dinner mode — prioritize dinner meals and evening options." },
+  snack: { label: "Snack", rule: "Snack mode — prioritize snacks and light bites." },
+  snacks: { label: "Snack", rule: "Snack mode — prioritize snacks and light bites." },
+  "high protein": { label: "High protein", rule: "High-protein mode — prioritize protein-dense meals." },
+  "quick & easy": { label: "Quick & easy", rule: "Quick & easy mode — prioritize fast, simple meals ready in 15 minutes or less." },
+  "vitamin boost": { label: "Vitamin boost", rule: "Vitamin boost mode — prioritize vitamin- and mineral-rich whole-food meals." },
+};
+
+function formatFoodModeLine(body: NormalizedBody): string | null {
+  if (!body.lookingFor) return null;
+  const spec = FOOD_MODE_DESCRIPTIONS[body.lookingFor] ?? {
+    label: body.lookingFor,
+    rule: `Focus on ${body.lookingFor} meals.`,
+  };
+  if (body.modeSwitched) {
+    const prev = body.previousLookingFor
+      ? (FOOD_MODE_DESCRIPTIONS[body.previousLookingFor]?.label ?? body.previousLookingFor)
+      : "";
+    const switchNote = prev ? ` (switched from ${prev})` : " (mode switched)";
+    return `Active food mode: ${spec.label}${switchNote} — ${spec.rule} Disregard earlier turns' meal type or mode and focus on fresh matching candidates.`;
+  }
+  return `Active food mode: ${spec.label} — ${spec.rule}`;
+}
+
 export function buildDataBlock(body: NormalizedBody): string {
   const lines: string[] = [];
+  const modeLine = formatFoodModeLine(body);
+  if (modeLine) lines.push(modeLine);
   lines.push(`Eating pattern: ${body.diet || "none stated"}`);
   lines.push(`Exclusions: ${body.exclusions.length > 0 ? body.exclusions.join(", ") : "none"}`);
   lines.push(`Focus nutrients: ${body.focusNutrients.length > 0 ? body.focusNutrients.join(", ") : "none"}`);
@@ -432,9 +474,10 @@ export const SYSTEM_PROMPT = [
   "3. Only write numerals that literally appear in the candidate recipes, totals, or targets in the DATA block — never invent a number and do not repeat a user's target calorie number unless a candidate reports that exact number. Write small counts as words ('two options', 'one swap').",
   "4. Never write an id that is not in the candidate list, and write ids exactly as given.",
   "5. Respect the eating pattern and the exclusions. Never suggest an excluded food, not even as an occasional treat, and never comment on the person's weight.",
-  "6. If the person asked for recipes and nothing in the candidate list fits, say so plainly and suggest what they could change (another ingredient, another meal slot, a swap) without inventing an alternative. If they asked a general nutrition or cooking question, answer it directly and set wantsRecipes to false.",
-  "7. If the person wants more ideas than the candidate list holds, set wantsRecipes to true and give up to three short search terms naming foods to look for. Search terms are ingredients or dish names, not instructions.",
-  "8. No medical advice, no diagnoses, no promises about health outcomes, no guilt, no scolding.",
+  "6. Active food mode (when present in DATA) works like a model mode and overrides earlier turns' meal type or focus. Always answer for the Active food mode and pick fresh candidates from SCREENED CANDIDATE RECIPES rather than repeating earlier dishes.",
+  "7. If the person asked for recipes and nothing in the candidate list fits, say so plainly and suggest what they could change (another ingredient, another meal slot, a swap) without inventing an alternative. If they asked a general nutrition or cooking question, answer it directly and set wantsRecipes to false.",
+  "8. If the person wants more ideas than the candidate list holds, set wantsRecipes to true and give up to three short search terms naming foods to look for. Search terms are ingredients or dish names, not instructions.",
+  "9. No medical advice, no diagnoses, no promises about health outcomes, no guilt, no scolding.",
   "",
   "HOW TO ANSWER",
   'Reply with one JSON object and nothing else: {"reply": "your answer", "selectedIds": [], "searchTerms": [], "wantsRecipes": false}',

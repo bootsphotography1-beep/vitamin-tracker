@@ -101,6 +101,9 @@ public final class MikeFoundationModelsPlugin: CAPPlugin, CAPBridgedPlugin {
         let diet = (call.getString("diet") ?? "none").trimmingCharacters(in: .whitespacesAndNewlines)
         let exclusions = Self.strings(call.getArray("exclusions"))
         let focusNutrients = Self.strings(call.getArray("focusNutrients"))
+        let lookingFor = (call.getString("lookingFor") ?? "anything").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let previousLookingFor = (call.getString("previousLookingFor") ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let modeSwitched = call.getBool("modeSwitched") ?? (!previousLookingFor.isEmpty && previousLookingFor != lookingFor)
         let history = Self.history(call.getArray("history"))
         let candidates = Self.candidates(call.getArray("candidateRecipes"))
         let context = call.getObject("context").flatMap { value -> String? in
@@ -115,15 +118,29 @@ public final class MikeFoundationModelsPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
 
-            let instructions = Self.instructions(diet: diet, exclusions: exclusions, focusNutrients: focusNutrients)
-            let (session, reused) = Self.session(for: instructions, history: history, state: state)
+            if modeSwitched {
+                state.resetSession()
+            }
+            let instructions = Self.instructions(
+                diet: diet,
+                exclusions: exclusions,
+                focusNutrients: focusNutrients,
+                lookingFor: lookingFor
+            )
+            let (session, reused) = Self.session(for: instructions, history: modeSwitched ? [] : history, state: state)
             // When reusing an existing session, its native transcript already
             // holds earlier turns; send only the fresh prompt so context is not
             // duplicated. On a fresh session with prior turns, serialize them.
-            var conversation = reused ? prompt : Self.userMessage(prompt: prompt, history: history)
+            var conversation = reused ? prompt : Self.userMessage(prompt: prompt, history: modeSwitched ? [] : history)
+            if modeSwitched {
+                let switchNote = previousLookingFor.isEmpty
+                    ? "The user switched food mode to \(Self.foodModeLabel(lookingFor)). Follow this new mode and suggest fresh options instead of repeating earlier dishes."
+                    : "The user switched food mode from \(Self.foodModeLabel(previousLookingFor)) to \(Self.foodModeLabel(lookingFor)). Follow this new mode, disregard earlier meal slots, and suggest fresh options instead of repeating earlier dishes."
+                conversation = "\(switchNote)\n\n\(conversation)"
+            }
             // A terse follow-up ("?", "why?", "try again") only makes sense
             // with the previous turn and the cards in hand.
-            if Self.isTerseFollowUp(prompt) {
+            if !modeSwitched && Self.isTerseFollowUp(prompt) {
                 conversation = "The user sent a short follow-up (\(prompt)). Answer about the recipe cards below and about what you said last time. If they asked why, explain the choice in one short sentence.\n\n\(conversation)"
             }
             // The cards are framed into the MESSAGE (not the instructions) so
@@ -251,7 +268,12 @@ public final class MikeFoundationModelsPlugin: CAPPlugin, CAPBridgedPlugin {
     /// protein") is answered with meal ideas, never with a textbook lecture
     /// about a nutrient — and a nutrient is never given a number the model
     /// cannot back up.
-    private static func instructions(diet: String, exclusions: [String], focusNutrients: [String]) -> String {
+    private static func instructions(
+        diet: String,
+        exclusions: [String],
+        focusNutrients: [String],
+        lookingFor: String
+    ) -> String {
         var rules = [
             "You are Mike, a warm, enthusiastic food and nutrition coach inside a meal diary app. Your job is to help the user find delicious meals to eat and cook — you are a coach at the table, not a textbook.",
             "Answer in warm, plain English in 1-2 short sentences. Respond naturally to greetings, follow-ups, today's diary, nutrient roles, cooking tips, ingredient swaps, and meal requests. Do not mention the model or its availability.",
@@ -264,6 +286,8 @@ public final class MikeFoundationModelsPlugin: CAPPlugin, CAPBridgedPlugin {
             "Set mealSlot to breakfast, lunch, dinner, snacks, or an empty string when it is not clear.",
             "Suggest at most one draft for a custom dish with 4-8 concrete ingredients with amounts, 3-5 short cooking steps, and 5-60 minutes of prep. Leave suggestedRecipes empty if a live search is enough."
         ]
+
+        rules.append(Self.foodModeDirective(lookingFor))
 
         if !diet.isEmpty, diet.lowercased() != "none" {
             rules.append("Diet: \(diet). NEVER include any ingredient that conflicts with this diet.")
@@ -285,6 +309,43 @@ public final class MikeFoundationModelsPlugin: CAPPlugin, CAPBridgedPlugin {
             rules.append("Where relevant, gently favour ingredients naturally rich in: \(labels.joined(separator: ", ")), without inventing any amounts.")
         }
         return rules.joined(separator: "\n")
+    }
+
+    /// Plain-English name for the selected food mode.
+    private static func foodModeLabel(_ mode: String) -> String {
+        switch mode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "breakfast": return "Breakfast"
+        case "lunch": return "Lunch"
+        case "dinner": return "Dinner"
+        case "snack", "snacks": return "Snack"
+        case "high protein": return "High protein"
+        case "quick & easy": return "Quick & easy"
+        case "vitamin boost": return "Vitamin boost"
+        default: return "Anything"
+        }
+    }
+
+    /// Authoritative mode rule included in `instructions` so switching modes
+    /// behaves like switching model modes and starts a fresh session.
+    private static func foodModeDirective(_ mode: String) -> String {
+        switch mode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "breakfast":
+            return "Active food mode: Breakfast. Prioritize breakfast meals and set mealSlot to \"breakfast\" unless the user explicitly asks for a different meal."
+        case "lunch":
+            return "Active food mode: Lunch. Prioritize lunch meals and set mealSlot to \"lunch\" unless the user explicitly asks for a different meal."
+        case "dinner":
+            return "Active food mode: Dinner. Prioritize dinner meals and set mealSlot to \"dinner\" unless the user explicitly asks for a different meal."
+        case "snack", "snacks":
+            return "Active food mode: Snack. Prioritize snacks and light bites and set mealSlot to \"snacks\" unless the user explicitly asks for a different meal."
+        case "high protein":
+            return "Active food mode: High protein. Prioritize protein-dense meals across any fitting meal slot unless the user specifies one."
+        case "quick & easy":
+            return "Active food mode: Quick & easy. Prioritize fast, simple meals ready in 15 minutes or less across any fitting meal slot unless the user specifies one."
+        case "vitamin boost":
+            return "Active food mode: Vitamin boost. Prioritize vitamin- and mineral-rich whole-food meals across any fitting meal slot unless the user specifies one."
+        default:
+            return "Active food mode: Anything. Suggest any fitting meal type without staying locked to an earlier meal slot."
+        }
     }
 
     /// Plain-English name for an exclusion ID.

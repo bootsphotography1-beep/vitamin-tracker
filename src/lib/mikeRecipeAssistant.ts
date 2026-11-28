@@ -14,6 +14,7 @@ import {
   type AppleIntelligenceHistoryTurn,
   type AppleIntelligenceRecipeResult,
 } from "./appleIntelligence";
+import { didFoodModeSwitch, foodModeMealSlot, normalizeFoodMode } from "./foodModes";
 import { matchesRecipePreferences, suggestMealRecipes, type EvaluatedMealRecipe } from "./mealRecipes";
 import type { MikeChatContext } from "./mikeChat";
 import type { NutritionProfile } from "./nutrientReference";
@@ -141,6 +142,8 @@ export interface AskMikeRecipesParams {
   /** Last few conversation turns, so follow-up questions carry context. */
   history?: readonly AppleIntelligenceHistoryTurn[];
   excludeRecipeIds?: readonly string[];
+  /** Soft freshness list: skipped on the first pass (e.g. after switching modes) and relaxed only if zero unseen matches exist. */
+  preferFreshRecipeIds?: readonly string[];
   /**
    * The cards Mike showed in the latest preceding turn.
    *
@@ -153,6 +156,10 @@ export interface AskMikeRecipesParams {
   context?: MikeChatContext;
   signal?: AbortSignal;
   lookingFor?: string;
+  /** Food mode active on the preceding turn, used to detect mode switches. */
+  previousLookingFor?: string;
+  /** Explicitly signals that the user switched food modes before this turn. */
+  modeSwitched?: boolean;
   onThought?: (thought: string) => void;
 }
 
@@ -370,6 +377,8 @@ interface ParsedIntent extends NumericClauses {
   lowCarb: boolean;
   /** "low fat", "lean" — a soft preference for meals with less fat. */
   lowFat: boolean;
+  /** Active "vitamin boost" food mode — prioritize vitamin/mineral density. */
+  vitaminBoost?: boolean;
   requestedNutrients: NutrientId[];
   keywords: string[];
   searchTerms: string[];
@@ -1154,6 +1163,7 @@ async function searchTheMealDb(
   exclusions: readonly ExclusionTag[],
   signal?: AbortSignal,
   termsOverride?: readonly string[],
+  avoidIds?: ReadonlySet<string>,
 ): Promise<DiscoveredOnlineRecipe[]> {
   const collected = new Map<string, MealDbMeal>();
 
@@ -1273,7 +1283,13 @@ async function searchTheMealDb(
       const available = list.value.meals
         .map((meal) => meal?.idMeal)
         .filter((id): id is string => Boolean(id && !collected.has(id) && !ids.has(id)));
-      for (const id of available.slice(0, filters[index].limit)) ids.add(id);
+      const ordered = avoidIds?.size
+        ? [
+            ...available.filter((id) => !avoidIds.has(`themealdb-${id}`)),
+            ...available.filter((id) => avoidIds.has(`themealdb-${id}`)),
+          ]
+        : available;
+      for (const id of ordered.slice(0, filters[index].limit)) ids.add(id);
     }
     await hydrate([...ids]);
   };
@@ -1736,15 +1752,17 @@ function myPlateItemScore(item: MyPlateListItem, intent: ParsedIntent): number {
   return score;
 }
 
-/** The rows worth opening in full: calorie proximity first, then slot/keywords. */
+/** The rows worth opening in full: unseen recipes first, then calorie proximity and slot/keywords. */
 function prioritizeMyPlateItems(
   items: readonly MyPlateListItem[],
   intent: ParsedIntent,
+  avoidIds?: ReadonlySet<string>,
 ): MyPlateListItem[] {
   const target = intent.targetCalories;
   return [...items]
     .map((item) => ({
       item,
+      seen: Boolean(avoidIds && item.slug && avoidIds.has(`myplate-${item.slug}`)),
       score: myPlateItemScore(item, intent),
       distance:
         target != null
@@ -1752,6 +1770,7 @@ function prioritizeMyPlateItems(
           : 0,
     }))
     .sort((a, b) => {
+      if (a.seen !== b.seen) return Number(a.seen) - Number(b.seen);
       if (target != null && a.distance !== b.distance) return a.distance - b.distance;
       if (b.score !== a.score) return b.score - a.score;
       return (a.item.name ?? "").localeCompare(b.item.name ?? "");
@@ -1775,6 +1794,7 @@ async function searchMyPlate(
   budget: MyPlateBudget,
   signal?: AbortSignal,
   termsOverride?: readonly string[],
+  avoidIds?: ReadonlySet<string>,
 ): Promise<DiscoveredOnlineRecipe[]> {
   const params = new URLSearchParams();
   params.set("limit", "12");
@@ -1788,7 +1808,7 @@ async function searchMyPlate(
   const items = Array.isArray(list?.results) ? list.results : [];
   if (items.length === 0) return [];
 
-  const candidates = prioritizeMyPlateItems(items, intent).filter((item) => typeof item.slug === "string" && item.slug);
+  const candidates = prioritizeMyPlateItems(items, intent, avoidIds).filter((item) => typeof item.slug === "string" && item.slug);
   if (candidates.length === 0) return [];
 
   budget.onDetails();
@@ -1871,6 +1891,9 @@ function scoreCuratedForPrompt(item: EvaluatedMealRecipe, intent: ParsedIntent):
   // float to the top of the matching set.
   if (intent.lowCarb && item.carbohydrates <= 35) score += 18;
   if (intent.lowFat && item.totalFat <= 12) score += 10;
+  if (intent.vitaminBoost) {
+    score += Math.min(35, Math.round(item.nutrientScore / 10)) + item.highlights.length * 8;
+  }
 
   for (const nut of intent.requestedNutrients) {
     if (item.highlights.some((h) => h.id === nut) || item.matchedFocus.includes(nut)) {
@@ -2157,11 +2180,12 @@ async function searchLiveRecipes(
   myPlateBudget: MyPlateBudget,
   signal?: AbortSignal,
   termsOverride?: readonly string[],
+  avoidIds?: ReadonlySet<string>,
 ) {
   const results = await Promise.allSettled([
     // USDA MyPlate Kitchen leads: it publishes real calories and macros.
-    searchMyPlate(intent, diet, exclusions, myPlateBudget, signal, termsOverride),
-    searchTheMealDb(intent, diet, exclusions, signal, termsOverride),
+    searchMyPlate(intent, diet, exclusions, myPlateBudget, signal, termsOverride, avoidIds),
+    searchTheMealDb(intent, diet, exclusions, signal, termsOverride, avoidIds),
     searchDummyJson(intent, diet, exclusions, signal, termsOverride),
   ]);
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -2178,6 +2202,37 @@ async function searchLiveRecipes(
 }
 
 /* ── Local multi-turn context (P2-21) ──────────────────────────────────────── */
+
+/**
+ * Keep only the trailing conversation turns belonging to the active food mode.
+ *
+ * Switching food modes works like switching model modes: earlier turns from a
+ * previous mode (e.g. Breakfast) are held back from model context so neither
+ * Apple Intelligence nor the cloud coach clings to the old meal type or
+ * repeats the old dish, while turns within the SAME mode keep full continuity.
+ */
+export function historyForActiveMode(
+  history: readonly AppleIntelligenceHistoryTurn[] | undefined,
+  lookingFor?: string,
+  previousLookingFor?: string,
+  modeSwitched = false,
+): AppleIntelligenceHistoryTurn[] {
+  if (!history || history.length === 0) return [];
+  const activeMode = normalizeFoodMode(lookingFor);
+  const switched = Boolean(modeSwitched || didFoodModeSwitch(lookingFor, previousLookingFor));
+  const kept: AppleIntelligenceHistoryTurn[] = [];
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const turn = history[index]!;
+    if (turn.lookingFor) {
+      if (normalizeFoodMode(turn.lookingFor) !== activeMode) break;
+      kept.push(turn);
+      continue;
+    }
+    if (switched) break;
+    kept.push(turn);
+  }
+  return kept.reverse();
+}
 
 const FOLLOW_UP_STARTERS =
   /^(make\s+it|swap|what\s+about|how\s+about|something\s+with|instead|quicker|that\s+one|more\s+of|the\s+same|and\s+)/i;
@@ -2557,6 +2612,7 @@ function describeIntentFilter(intent: ParsedIntent, diet: DietPattern, exclusion
   const parts: string[] = [];
   if (intent.quickOnly) parts.push("quick");
   if (intent.highProtein) parts.push("high-protein");
+  if (intent.vitaminBoost) parts.push("vitamin-rich");
   if (intent.mealSlot) parts.push(intent.mealSlot === "snacks" ? "snack" : intent.mealSlot);
   else parts.push("meal");
   if (diet !== "none") parts.push(diet);
@@ -2592,7 +2648,11 @@ function describeKcalGoal(intent: ParsedIntent): string {
 /** The query the live lookups actually ran. */
 function describeOnlineQuery(intent: ParsedIntent, terms: readonly string[]): string {
   const slot = intent.mealSlot === "snacks" ? "snack" : intent.mealSlot ?? "meal";
-  const qualifiers = [intent.quickOnly ? "quick" : "", intent.highProtein ? "high-protein" : ""].filter(Boolean);
+  const qualifiers = [
+    intent.quickOnly ? "quick" : "",
+    intent.highProtein ? "high-protein" : "",
+    intent.vitaminBoost ? "vitamin-rich" : "",
+  ].filter(Boolean);
   const description = qualifiers.length > 0 ? `${qualifiers.join(", ")} ${slot}` : `${slot} ideas`;
   return terms.length > 0 ? `${description} with “${terms.slice(0, 2).join("” and “")}”` : description;
 }
@@ -2759,9 +2819,17 @@ function prioritizeMatched(
     const calories = suggestionCalories(recipe);
     return calories && calories > 0 ? (suggestionProteinGrams(recipe) ?? 0) / calories : 0;
   };
+  const vitaminRichness = (recipe: MikeRecipeSuggestion) => {
+    if (recipe.kind === "curated") return recipe.evaluated.highlights.length * 100 + recipe.evaluated.nutrientScore;
+    if (recipe.kind === "online") return (recipe.micronutrients?.length ?? 0) * 50;
+    return 0;
+  };
   return candidates.sort((a, b) => {
     if (intent.highProtein && hasProtein(a) !== hasProtein(b)) return Number(hasProtein(b)) - Number(hasProtein(a));
     if (intent.quickOnly && knownQuick(a) !== knownQuick(b)) return Number(knownQuick(b)) - Number(knownQuick(a));
+    if (intent.vitaminBoost && vitaminRichness(a) !== vitaminRichness(b)) {
+      return vitaminRichness(b) - vitaminRichness(a);
+    }
     if (verifiedFirst && isVerifiedSuggestion(a) !== isVerifiedSuggestion(b)) {
       return Number(isVerifiedSuggestion(b)) - Number(isVerifiedSuggestion(a));
     }
@@ -2809,13 +2877,29 @@ function suggestionAllowed(suggestion: MikeRecipeSuggestion, diet: DietPattern, 
 
 async function requestRecipeProxy(
   route: CloudRoute,
-  params: Pick<AskMikeRecipesParams, "prompt" | "diet" | "exclusions" | "focusNutrients" | "context" | "history" | "signal">,
+  params: Pick<
+    AskMikeRecipesParams,
+    "prompt" | "diet" | "exclusions" | "focusNutrients" | "context" | "history" | "signal" | "lookingFor" | "previousLookingFor" | "modeSwitched"
+  >,
   suggestions: readonly MikeRecipeSuggestion[],
 ) {
-  const { prompt, diet, exclusions, focusNutrients, context, history, signal } = params;
+  const {
+    prompt,
+    diet,
+    exclusions,
+    focusNutrients,
+    context,
+    history,
+    signal,
+    lookingFor,
+    previousLookingFor,
+    modeSwitched,
+  } = params;
   const candidateRecipes = toRecipeCandidates(suggestions.filter((suggestion) =>
     isVerifiedSuggestion(suggestion) && suggestionAllowed(suggestion, diet, exclusions),
   ).slice(0, 8));
+  const cleanMode = lookingFor?.trim();
+  const cleanPrevMode = previousLookingFor?.trim();
   try {
     const result = await fetchJson<unknown>(route.url, {
       method: "POST",
@@ -2825,6 +2909,9 @@ async function requestRecipeProxy(
         diet,
         exclusions,
         focusNutrients: focusNutrients ?? [],
+        ...(cleanMode ? { lookingFor: normalizeFoodMode(cleanMode) } : {}),
+        ...(modeSwitched && cleanPrevMode ? { previousLookingFor: normalizeFoodMode(cleanPrevMode) } : {}),
+        ...(modeSwitched ? { modeSwitched: true } : {}),
         context: {
           foodNames: [...new Set(context?.foodNames ?? [])].slice(0, 12),
           totals: Object.fromEntries(
@@ -2843,9 +2930,18 @@ async function requestRecipeProxy(
     });
     signal?.throwIfAborted();
     if (!result || typeof result !== "object" || Array.isArray(result)) return null;
-    const data = result as { reply?: unknown; searchTerms?: unknown; wantsRecipes?: unknown; recipes?: unknown };
+    const data = result as {
+      reply?: unknown;
+      selectedIds?: unknown;
+      searchTerms?: unknown;
+      wantsRecipes?: unknown;
+      recipes?: unknown;
+    };
     return {
       reply: typeof data.reply === "string" ? data.reply.trim().slice(0, 2000) : "",
+      selectedIds: Array.isArray(data.selectedIds)
+        ? data.selectedIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0).map((id) => id.trim())
+        : [],
       searchTerms: Array.isArray(data.searchTerms) ? sanitizeSearchTerms(data.searchTerms.filter((term) => typeof term === "string")) : [],
       wantsRecipes: data.wantsRecipes,
       // Existing custom proxies may still return drafts. The first-party route only uses screened cards.
@@ -2864,10 +2960,18 @@ export async function askMikeCloudCoach(
 ): Promise<string | null> {
   const route = cloudRoute();
   if (!route) return null;
-  const previous = (params.previousSuggestions ?? []).filter((suggestion) =>
-    isVerifiedSuggestion(suggestion) && suggestionAllowed(suggestion, params.diet, params.exclusions),
+  const modeChanged = Boolean(params.modeSwitched || didFoodModeSwitch(params.lookingFor, params.previousLookingFor));
+  const scopedHistory = historyForActiveMode(params.history, params.lookingFor, params.previousLookingFor, modeChanged);
+  const previous = modeChanged
+    ? []
+    : (params.previousSuggestions ?? []).filter((suggestion) =>
+        isVerifiedSuggestion(suggestion) && suggestionAllowed(suggestion, params.diet, params.exclusions),
+      );
+  const response = await requestRecipeProxy(
+    route,
+    { ...params, history: scopedHistory, modeSwitched: modeChanged },
+    previous,
   );
-  const response = await requestRecipeProxy(route, params, previous);
   if (!response?.reply || response.wantsRecipes === true ||
       /apple intelligence|on[- ]device/i.test(response.reply) ||
       textViolatesPreferences(response.reply, params.diet, params.exclusions) ||
@@ -2889,7 +2993,8 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
   const startedAt = performance.now();
   const {
     prompt, diet, exclusions, profile = {}, focusNutrients = [], signal, history,
-    excludeRecipeIds = [], lookingFor, onThought, context, previousSuggestions,
+    excludeRecipeIds = [], preferFreshRecipeIds = [], lookingFor, previousLookingFor,
+    modeSwitched, onThought, context, previousSuggestions,
   } = params;
   const thoughts: string[] = [];
   const report = (thought: string) => {
@@ -2898,15 +3003,45 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     onThought?.(thought);
   };
   const seen = new Set(excludeRecipeIds);
-  const isNew = (recipe: MikeRecipeSuggestion) => !seen.has(suggestionId(recipe));
+  const softAvoid = new Set(preferFreshRecipeIds);
+  const avoidOnline = new Set<string>([...seen, ...softAvoid]);
+  const isAllowedFreshness = (recipe: MikeRecipeSuggestion, respectSoftAvoid: boolean) => {
+    const id = suggestionId(recipe);
+    if (seen.has(id)) return false;
+    if (respectSoftAvoid && softAvoid.has(id)) return false;
+    return true;
+  };
   const trimmed = prompt.trim();
-  const requested = applyFollowUpContext(parseRecipeIntent(trimmed), trimmed, history);
-  const selectedMeal = lookingFor ? LOOKING_FOR_MEAL[lookingFor] : undefined;
+  const explicit = parseRecipeIntent(trimmed);
+  const activeMode = lookingFor ? normalizeFoodMode(lookingFor) : undefined;
+  const selectedMeal = activeMode ? foodModeMealSlot(activeMode) : undefined;
+  const lastUserTurn = history ? [...history].reverse().find((turn) => turn.role === "user") : undefined;
+  const lastTurnSlot = lastUserTurn ? parseRecipeIntent(lastUserTurn.text).mealSlot : undefined;
+  const implicitSlotSwitch = Boolean(
+    selectedMeal && !explicit.mealSlot && lastTurnSlot && lastTurnSlot !== selectedMeal,
+  );
+  const inferredPreviousMode =
+    previousLookingFor ?? [...(history ?? [])].reverse().find((turn) => turn.lookingFor)?.lookingFor;
+  const modeChanged = Boolean(
+    modeSwitched ||
+      (lookingFor && didFoodModeSwitch(lookingFor, inferredPreviousMode)) ||
+      implicitSlotSwitch,
+  );
+  const modeHistory = historyForActiveMode(history, lookingFor, inferredPreviousMode, modeChanged);
+  // Active food mode works like a model mode: an explicit slot in THIS prompt
+  // wins first, then the selected food mode, and history inheritance only runs
+  // when neither is set and the user did NOT switch modes.
+  const requested =
+    explicit.mealSlot || selectedMeal || modeChanged
+      ? explicit
+      : applyFollowUpContext(explicit, trimmed, modeHistory);
   const intent: ParsedIntent = {
     ...requested,
-    mealSlot: requested.mealSlot ?? selectedMeal,
-    highProtein: requested.highProtein || lookingFor === "high protein",
-    quickOnly: requested.quickOnly || lookingFor === "quick & easy",
+    mealSlot: explicit.mealSlot ?? selectedMeal ?? requested.mealSlot,
+    mealSlotInherited: explicit.mealSlot || selectedMeal ? false : requested.mealSlotInherited,
+    highProtein: requested.highProtein || activeMode === "high protein",
+    quickOnly: requested.quickOnly || activeMode === "quick & easy",
+    vitaminBoost: activeMode === "vitamin boost",
   };
   report(describeIntentFilter(intent, diet, exclusions));
   // The window around a soft calorie target: strict first, and a softer one
@@ -2918,11 +3053,11 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
   const matches = (
     suggestion: MikeRecipeSuggestion,
     matchIntent = intent,
-    options?: { relaxQuickTo20?: boolean; calorieTolerance?: number },
+    options?: { relaxQuickTo20?: boolean; calorieTolerance?: number; respectSoftAvoid?: boolean },
   ) =>
-    isNew(suggestion) &&
+    isAllowedFreshness(suggestion, options?.respectSoftAvoid ?? true) &&
     recipeMatchesIntent(suggestion, matchIntent, options) &&
-    (lookingFor !== "vitamin boost" || recipeMatchesLookingFor(suggestion, lookingFor));
+    (activeMode !== "vitamin boost" || recipeMatchesLookingFor(suggestion, "vitamin boost"));
   const finish = (result: AskMikeRecipesReply): AskMikeRecipesReply => ({
     ...result, thoughts, thinkingMs: performance.now() - startedAt,
   });
@@ -2938,15 +3073,22 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     focusNutrients: combinedFocus,
   });
 
-  let rankedCurated = rankCuratedSuggestions(curatedPool, intent, (suggestion) =>
-    matches(suggestion, intent, { calorieTolerance: strictTolerance }),
-    hasHardMacroConstraint(intent) ? 4 : 2,
-  );
-  if (rankedCurated.length === 0 && intent.quickOnly && intent.maxPrepMinutes == null) {
-    rankedCurated = rankCuratedSuggestions(curatedPool, intent, (suggestion) =>
-      matches(suggestion, intent, { relaxQuickTo20: true, calorieTolerance: strictTolerance }),
+  const pickCurated = (respectSoftAvoid: boolean) => {
+    let picked = rankCuratedSuggestions(curatedPool, intent, (suggestion) =>
+      matches(suggestion, intent, { calorieTolerance: strictTolerance, respectSoftAvoid }),
       hasHardMacroConstraint(intent) ? 4 : 2,
     );
+    if (picked.length === 0 && intent.quickOnly && intent.maxPrepMinutes == null) {
+      picked = rankCuratedSuggestions(curatedPool, intent, (suggestion) =>
+        matches(suggestion, intent, { relaxQuickTo20: true, calorieTolerance: strictTolerance, respectSoftAvoid }),
+        hasHardMacroConstraint(intent) ? 4 : 2,
+      );
+    }
+    return picked;
+  };
+  let rankedCurated = pickCurated(true);
+  if (rankedCurated.length === 0 && softAvoid.size > 0) {
+    rankedCurated = pickCurated(false);
   }
   report(
     rankedCurated.length > 0
@@ -2964,30 +3106,40 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     // A hard macro-gram budget can only be honoured by a meal that publishes
     // the grams, so Mike answers with MORE verified meals (up to four).
     const curatedLimit = hasHardMacroConstraint(matchIntent) ? 4 : 2;
-    let options: { relaxQuickTo20?: boolean; calorieTolerance?: number } = { calorieTolerance: tolerance };
-    const select = () => ({
-      curated: rankCuratedSuggestions(pool, rankingIntent, (item) => matches(item, matchIntent, options), curatedLimit),
-      online: orderOnlineRecipes(
-        online.filter((item) => matches(item, matchIntent, options)),
-        matchIntent,
-      ),
-    });
-    let found = select();
-    if (found.curated.length === 0 && matchIntent.quickOnly && matchIntent.maxPrepMinutes == null) {
-      options = { ...options, relaxQuickTo20: true };
-      found = select();
-    }
-    const hasCalories = () => found.curated.length > 0 || found.online.some((item) => item.estimatedCalories != null);
-    if (matchIntent.keywords.length === 0 && relaxedTolerance != null && !hasCalories()) {
-      options = { relaxQuickTo20: true, calorieTolerance: relaxedTolerance };
-      found = select();
-      report("Widening the calorie window for matching meals…");
-      if (!hasCalories()) {
-        options = { relaxQuickTo20: true };
+    const runPass = (respectSoftAvoid: boolean) => {
+      let options: { relaxQuickTo20?: boolean; calorieTolerance?: number; respectSoftAvoid?: boolean } = {
+        calorieTolerance: tolerance,
+        respectSoftAvoid,
+      };
+      const select = () => ({
+        curated: rankCuratedSuggestions(pool, rankingIntent, (item) => matches(item, matchIntent, options), curatedLimit),
+        online: orderOnlineRecipes(
+          online.filter((item) => matches(item, matchIntent, options)),
+          matchIntent,
+        ),
+      });
+      let found = select();
+      if (found.curated.length === 0 && matchIntent.quickOnly && matchIntent.maxPrepMinutes == null) {
+        options = { ...options, relaxQuickTo20: true };
         found = select();
       }
+      const hasCalories = () => found.curated.length > 0 || found.online.some((item) => item.estimatedCalories != null);
+      if (matchIntent.keywords.length === 0 && relaxedTolerance != null && !hasCalories()) {
+        options = { relaxQuickTo20: true, calorieTolerance: relaxedTolerance, respectSoftAvoid };
+        found = select();
+        report("Widening the calorie window for matching meals…");
+        if (!hasCalories()) {
+          options = { relaxQuickTo20: true, respectSoftAvoid };
+          found = select();
+        }
+      }
+      return { ...found, options };
+    };
+    const freshPass = runPass(true);
+    if (freshPass.curated.length === 0 && freshPass.online.length === 0 && softAvoid.size > 0) {
+      return runPass(false);
     }
-    return { ...found, options };
+    return freshPass;
   };
 
   let checkingMyPlate = false;
@@ -3000,21 +3152,34 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     },
   };
   const route = cloudRoute();
-  const previousVerified = (previousSuggestions ?? []).filter((suggestion) =>
-    isVerifiedSuggestion(suggestion) && suggestionAllowed(suggestion, diet, exclusions),
-  );
+  const previousVerified = modeChanged
+    ? []
+    : (previousSuggestions ?? []).filter((suggestion) =>
+        isVerifiedSuggestion(suggestion) &&
+        suggestionAllowed(suggestion, diet, exclusions) &&
+        recipeMatchesLookingFor(suggestion, lookingFor, intent.mealSlot),
+      );
   const requestApple = async () => {
     const { available } = await checkAppleIntelligenceAvailability({ signal });
     if (!available) return null;
     return generateAppleIntelligenceRecipeReply({
-      prompt: trimmed, diet, exclusions, focusNutrients: combinedFocus, history, context, signal,
+      prompt: trimmed,
+      diet,
+      exclusions,
+      focusNutrients: combinedFocus,
+      ...(lookingFor ? { lookingFor } : {}),
+      ...(modeChanged && inferredPreviousMode ? { previousLookingFor: inferredPreviousMode } : {}),
+      ...(modeChanged ? { modeSwitched: true } : {}),
+      history: modeHistory,
+      context,
+      signal,
       candidateRecipes: mergeCandidates(toRecipeCandidates(rankedCurated), toRecipeCandidates(previousVerified)),
     });
   };
 
   report(`Searching online recipes for ${describeOnlineQuery(intent, intent.searchTerms)}${describeKcalGoal(intent)}…`);
   const [live, onDevice] = await Promise.all([
-    searchLiveRecipes(intent, diet, exclusions, myPlateBudget, signal),
+    searchLiveRecipes(intent, diet, exclusions, myPlateBudget, signal, undefined, avoidOnline),
     route ? Promise.resolve(null) : requestApple(),
   ]);
   let onlineRecipes = live.recipes;
@@ -3025,13 +3190,22 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     const screened = prioritizeMatched([...match.curated, ...match.online], intent, true);
     report("Preparing a reply from matching recipes…");
     const cloud = await requestRecipeProxy(route, {
-      prompt: trimmed, diet, exclusions, focusNutrients: combinedFocus, history, context, signal,
+      prompt: trimmed,
+      diet,
+      exclusions,
+      focusNutrients: combinedFocus,
+      ...(lookingFor ? { lookingFor } : {}),
+      ...(modeChanged && inferredPreviousMode ? { previousLookingFor: inferredPreviousMode } : {}),
+      ...(modeChanged ? { modeSwitched: true } : {}),
+      history: modeHistory,
+      context,
+      signal,
     }, screened);
     if (cloud?.reply || cloud?.recipes.length) {
       const extraTerms = cloud.searchTerms.filter((term) => !intent.searchTerms.includes(term) &&
         !textViolatesPreferences(term, diet, exclusions));
       if (cloud.wantsRecipes !== false && extraTerms.length) {
-        const extra = await searchLiveRecipes(intent, diet, exclusions, myPlateBudget, signal, extraTerms);
+        const extra = await searchLiveRecipes(intent, diet, exclusions, myPlateBudget, signal, extraTerms, avoidOnline);
         onlineError = onlineError && extra.offline;
         onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
         match = chooseMatches(curatedPool, onlineRecipes, intent);
@@ -3041,7 +3215,17 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
         .filter((recipe): recipe is DiscoveredOnlineRecipe => recipe != null)
         .filter((recipe) => matches(recipe, intent, match.options) && suggestionAllowed(recipe, diet, exclusions) &&
           ![recipe.title, ...recipe.steps].some((part) => UNVERIFIED_NUTRITION.test(part)));
-      const suggestions = prioritizeMatched([...match.curated, ...match.online, ...drafts], intent, true).slice(0, 4);
+      const ranked = prioritizeMatched([...match.curated, ...match.online, ...drafts], intent, true);
+      const selectedOrder = new Map(cloud.selectedIds.map((id, index) => [id, index]));
+      const ordered = selectedOrder.size > 0
+        ? [
+            ...ranked
+              .filter((item) => selectedOrder.has(suggestionId(item)))
+              .sort((a, b) => selectedOrder.get(suggestionId(a))! - selectedOrder.get(suggestionId(b))!),
+            ...ranked.filter((item) => !selectedOrder.has(suggestionId(item))),
+          ]
+        : ranked;
+      const suggestions = ordered.slice(0, 4);
       report(describeKeptStage(intent, suggestions.length));
       return finish({
         reply: suggestions.length ? finalizeAiReply(cloud.reply, suggestions, diet, exclusions) : buildSafeSummary([], diet, exclusions),
@@ -3058,7 +3242,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     const broadSlot = intent.mealSlot != null && intent.keywords.length === 0 && !intent.mealSlotInherited;
     const newTerms = broadSlot ? [] : sanitizeSearchTerms(ai.searchTerms).filter((term) => !intent.searchTerms.includes(term));
     if (newTerms.length > 0) {
-      const extra = await searchLiveRecipes(aiIntent, diet, exclusions, myPlateBudget, signal, newTerms);
+      const extra = await searchLiveRecipes(aiIntent, diet, exclusions, myPlateBudget, signal, newTerms, avoidOnline);
       onlineError = onlineError && extra.offline;
       onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
     }
@@ -3128,7 +3312,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     const keywords = intent.keywords.filter((keyword) => !softWords.includes(keyword));
     const wider = { ...intent, keywords, searchTerms: keywords.slice(0, 2) };
     report(`Broadening the search past “${softWords.slice(0, 2).join("”, “")}”…`);
-    const extra = await searchLiveRecipes(wider, diet, exclusions, myPlateBudget, signal);
+    const extra = await searchLiveRecipes(wider, diet, exclusions, myPlateBudget, signal, undefined, avoidOnline);
     onlineError = onlineError && extra.offline;
     onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
     match = chooseMatches(curatedPool, onlineRecipes, wider);

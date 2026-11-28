@@ -73,6 +73,7 @@ export interface PersistedChatMessage {
   id: string;
   role: ChatMessageRole;
   text: string;
+  lookingFor?: string;
   suggestions?: PersistedSuggestion[];
   thoughts?: string[];
   thinkingMs?: number;
@@ -83,6 +84,7 @@ export interface MikeChatMessage {
   id: string;
   role: ChatMessageRole;
   text: string;
+  lookingFor?: string;
   suggestions?: MikeRecipeSuggestion[];
   thoughts?: string[];
   thinkingMs?: number;
@@ -164,6 +166,9 @@ function readMessage(value: unknown): PersistedChatMessage | null {
     id: value.id,
     text: value.text,
     role: value.role,
+    ...(typeof value.lookingFor === "string" && value.lookingFor.trim()
+      ? { lookingFor: value.lookingFor.trim() }
+      : {}),
     suggestions: Array.isArray(value.suggestions) ? value.suggestions.filter(isPersistedSuggestion) : undefined,
     thoughts: isTextList(value.thoughts) ? value.thoughts : undefined,
     thinkingMs: typeof value.thinkingMs === "number" && Number.isFinite(value.thinkingMs) ? value.thinkingMs : undefined,

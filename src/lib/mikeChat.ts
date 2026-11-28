@@ -8,10 +8,13 @@ import {
   generateAppleIntelligenceRecipeReply,
   type AppleIntelligenceHistoryTurn,
 } from "./appleIntelligence";
+import { didFoodModeSwitch, foodModeLabel, foodModeMealSlot, normalizeFoodMode } from "./foodModes";
 import { formatNumber } from "./format";
 import {
   askMikeCloudCoach,
   askMikeForRecipes,
+  historyForActiveMode,
+  parseRecipeIntent,
   textViolatesPreferences,
   UNVERIFIED_NUTRITION,
   type AskMikeRecipesParams,
@@ -60,7 +63,16 @@ const FOOD_WORDS =
   "avocado|sweet\\s+potato|potato|banana|apple|berries|nuts?|peanut|olive\\s+oil";
 const RECIPE_REQUEST =
   /\brecipes?\b|\b(?:what|something|anything)\s+(?:(?:should|could|can) (?:i|we) )?(?:to )?(?:eat|cook|make|with)\b|\b(?:ideas?|suggestions?)\s+(?:for|with)\s+\w|\b(?:breakfast|lunch|dinner|snack|meal|dish|pasta|bowl)\s+(?:ideas?|suggestions?)\b|\b(?:quick|easy|protein|vegan|vegetarian|healthy|simple|light|cozy|warm|cold|min)\b.{0,60}\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b|\b(?:suggest|recommend|give me|plan)\b.{0,40}\b(?:breakfast|lunch|dinner|snacks?|meal|dish)\b/i;
-const REFINE_RECIPE = /^(?:another|what else|something else|make (?:it|that)|how about|instead|quicker|faster|dairy[- ]free|gluten[- ]free|vegan|vegetarian)\b/i;
+const REFINE_RECIPE = /^(?:another|what else|something else|make (?:it|that)|how about|instead|quicker|faster|dairy[- ]free|gluten[- ]free|vegan|vegetarian|more|next|different|new(?: ones?)?|fresh(?: ones?)?)\b/i;
+/** Short follow-ups that ask Mike to run the newly selected food mode. */
+const MODE_CONTINUATION = /^(?:another|what else|something else|what now|what about now|how about now|now|more|next|different|new(?: ones?)?|fresh(?: ones?)?|again|try again|try now|ok(?:ay)?\s+(?:try again|go)|go(?: ahead)?|show me|give me(?: one| some| another)?|ok(?:ay)?|yes|sure|please|same)\??$/i;
+/** A standalone food, dish or cuisine word when a specific food mode is active. */
+const FOOD_OR_CUISINE = new RegExp(
+  `\\b(?:${FOOD_WORDS}|mexican|italian|indian|japanese|thai|greek|chinese|french|mediterranean|spanish|moroccan|turkish|vietnamese|korean|american|spicy|sweet|savory|savoury)\\b`,
+  "i",
+);
+const CAPABILITY_REQUEST = /\b(?:what can you (?:do|help)|how can you help|what do you do)\b/i;
+const COOKING_TIP_REQUEST = /\b(?:how (?:do|can|should|to)|tips?|meal prep|prep ahead)\b/i;
 /** A meal request that carries its own calorie budget ("500 cal breakfast",
  *  "breakfast around 600 calories") is still a recipe request. */
 const CALORIE_MEAL_REQUEST =
@@ -236,20 +248,26 @@ const PAST_MEAL_REMARK = /\b(?:i|we)\s+(?:had|ate|eaten|cooked|made|logged|skipp
  * for", "craving", "need"), a meal slot or a macro budget is always a meal
  * request — never a nutrient lecture.
  */
+function isNonRecipePrompt(trimmed: string): boolean {
+  return (
+    ONLY_GREETING.test(trimmed) ||
+    ONLY_THANKS.test(trimmed) ||
+    CAPABILITY_REQUEST.test(trimmed) ||
+    DIARY_REQUEST.test(trimmed) ||
+    GAP_REQUEST.test(trimmed) ||
+    EDUCATION_REQUEST.test(trimmed) ||
+    SWAP_REQUEST.test(trimmed) ||
+    PAST_MEAL_REMARK.test(trimmed) ||
+    COOKING_TIP_REQUEST.test(trimmed)
+  );
+}
+
 function requestsMealIdeas(trimmed: string): boolean {
   if (RECIPE_REQUEST.test(trimmed)) return true;
   // A calorie-budgeted meal request is a recipe request too — unless the
   // person is actually talking about their diary.
   if (CALORIE_MEAL_REQUEST.test(trimmed) && !DIARY_REQUEST.test(trimmed)) return true;
-  const isNonRecipe =
-    ONLY_GREETING.test(trimmed) ||
-    ONLY_THANKS.test(trimmed) ||
-    DIARY_REQUEST.test(trimmed) ||
-    GAP_REQUEST.test(trimmed) ||
-    EDUCATION_REQUEST.test(trimmed) ||
-    SWAP_REQUEST.test(trimmed) ||
-    PAST_MEAL_REMARK.test(trimmed);
-  if (isNonRecipe) return false;
+  if (isNonRecipePrompt(trimmed)) return false;
   // A stated food desire plus a food, meal or macro signal is a meal
   // request: "looking for a good dinner", "craving pasta under 600 cals",
   // "need a filling post-workout meal", "something low carb with chicken".
@@ -258,17 +276,28 @@ function requestsMealIdeas(trimmed: string): boolean {
   }
   // A meal slot with a macro budget, in ANY word order.
   if (MEAL_SLOT.test(trimmed) && MACRO_BUDGET.test(trimmed)) return true;
-  return /\b(?:ideas?|suggestions?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything|calories?|kcals?|cals?|carbs?|carbohydrates?|fats?|fib(?:er|re))\b/i.test(trimmed);
+  return /\b(?:ideas?|suggestions?|suggest(?:ing)?|recommend(?:ing|ations?)?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything|calories?|kcals?|cals?|carbs?|carbohydrates?|fats?|fib(?:er|re))\b/i.test(trimmed);
 }
 
 export function isMikeRecipeRequest(
   prompt: string,
   history: readonly AppleIntelligenceHistoryTurn[] = [],
-  _lookingFor?: string,
+  lookingFor?: string,
+  modeSwitched = false,
 ): boolean {
   const trimmed = prompt.trim();
+  if (!trimmed) return false;
   if (requestsMealIdeas(trimmed)) return true;
-  if (REFINE_RECIPE.test(trimmed) && previousUserTurns(history).some(requestsMealIdeas)) return true;
+  if (isNonRecipePrompt(trimmed)) return false;
+  const hasSpecificMode = Boolean(lookingFor && normalizeFoodMode(lookingFor) !== "anything");
+  if ((REFINE_RECIPE.test(trimmed) || MODE_CONTINUATION.test(trimmed)) &&
+      (modeSwitched || hasSpecificMode || previousUserTurns(history).some(requestsMealIdeas))) {
+    return true;
+  }
+  if (modeSwitched && TERSE_FOLLOW_UP.test(trimmed)) return true;
+  if ((hasSpecificMode || modeSwitched) && (FOOD_OR_CUISINE.test(trimmed) || FOOD_DESIRE.test(trimmed))) {
+    return true;
+  }
   return false;
 }
 
@@ -341,25 +370,37 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
 
   const previous = previousUserTurns(history);
   const lastPrompt = previous[0] ?? "";
+  const inferredPreviousMode =
+    params.previousLookingFor ?? [...(history ?? [])].reverse().find((turn) => turn.lookingFor)?.lookingFor;
+  const selectedMeal = params.lookingFor ? foodModeMealSlot(params.lookingFor) : undefined;
+  const explicitPromptSlot = parseRecipeIntent(prompt).mealSlot;
+  const lastTurnSlot = lastPrompt ? parseRecipeIntent(lastPrompt).mealSlot : undefined;
+  const implicitSlotSwitch = Boolean(
+    selectedMeal && !explicitPromptSlot && lastTurnSlot && lastTurnSlot !== selectedMeal,
+  );
+  const modeSwitched = Boolean(
+    params.modeSwitched ||
+      (params.lookingFor && didFoodModeSwitch(params.lookingFor, inferredPreviousMode)) ||
+      implicitSlotSwitch,
+  );
+  const modeHistory = historyForActiveMode(history, params.lookingFor, inferredPreviousMode, modeSwitched);
   const isFollowUp = /^(?:and\b|what about\b|what else\b|why\b|how much\??$)/i.test(prompt);
-  const id = nutrientFromPrompt(prompt) ?? (isFollowUp ? nutrientFromPrompt(lastPrompt) : undefined);
-  const preferences = applyRequestPreferences(params, isFollowUp ? `${lastPrompt} ${prompt}` : prompt);
+  const id = nutrientFromPrompt(prompt) ?? (!modeSwitched && isFollowUp ? nutrientFromPrompt(lastPrompt) : undefined);
+  const preferences = applyRequestPreferences(params, !modeSwitched && isFollowUp ? `${lastPrompt} ${prompt}` : prompt);
   const { diet, exclusions } = preferences;
 
   // A terse follow-up ("?", "why?", "try again") is about the answer Mike
-  // just gave. The cards of the latest preceding Mike turn come from the
-  // shared component, so the reply explains the ACTUAL picks instead of
-  // guessing — and when nothing was found, the previous meal request is
-  // retried with every rule still in force.
-  const priorSuggestions = params.previousSuggestions;
-  if (TERSE_FOLLOW_UP.test(prompt)) {
+  // just gave — UNLESS the person just switched food modes, in which case it
+  // should search fresh dishes under the newly active mode.
+  const priorSuggestions = modeSwitched ? [] : params.previousSuggestions;
+  if (!modeSwitched && TERSE_FOLLOW_UP.test(prompt)) {
     const prior = priorSuggestions ?? [];
     const previousWasMeal = requestsMealIdeas(lastPrompt);
     if (prior.length > 0 || previousWasMeal) {
       if (prior.length > 0) {
         report("Recalling the meals I just showed…");
         const cloud = await askMikeCloudCoach(
-          { ...params, prompt, ...preferences },
+          { ...params, prompt, previousLookingFor: inferredPreviousMode, modeSwitched: false, ...preferences },
           { requirePreviousCard: true },
         );
         if (cloud) return textReply(cloud, "cloud");
@@ -374,6 +415,8 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
           prompt: lastPrompt,
           displayPrompt: lastPrompt,
           excludeRecipeIds: [],
+          previousLookingFor: inferredPreviousMode,
+          modeSwitched: false,
           ...applyRequestPreferences(params, lastPrompt),
         });
         const retry = {
@@ -416,20 +459,39 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
     return textReply(education(id, diet, exclusions, includeRole));
   }
 
-  const recipeFollowUp = requestsMealIdeas(lastPrompt) || (REFINE_RECIPE.test(lastPrompt) && previous.some(requestsMealIdeas));
-  if (isMikeRecipeRequest(prompt, history, params.lookingFor)) {
-    const original = recipeFollowUp && REFINE_RECIPE.test(prompt) ? previous.find(requestsMealIdeas) : undefined;
-    const refinements = original ? previous.slice(0, previous.indexOf(original)).filter((turn) => REFINE_RECIPE.test(turn)).reverse() : [];
-    const recipePrompt = original ? [original, ...refinements, prompt].join(". ")
-      : requestsMealIdeas(prompt) ? prompt : "Meal ideas";
-    const wantsFresh = /^(?:what else|another|something else|make (?:it|that) (?:faster|quicker)|faster|quicker)\b/i.test(prompt);
-    const excludeRecipeIds = wantsFresh ? params.previousRecipeIds : undefined;
-    const displayPrompt = original ?? prompt;
+  const modePrevious = previousUserTurns(modeHistory);
+  const modeLastPrompt = modePrevious[0] ?? "";
+  const recipeFollowUp = !modeSwitched && (
+    requestsMealIdeas(modeLastPrompt) ||
+    (REFINE_RECIPE.test(modeLastPrompt) && modePrevious.some(requestsMealIdeas))
+  );
+  if (isMikeRecipeRequest(prompt, history, params.lookingFor, modeSwitched)) {
+    const original = recipeFollowUp && REFINE_RECIPE.test(prompt) ? modePrevious.find(requestsMealIdeas) : undefined;
+    const refinements = original
+      ? modePrevious.slice(0, modePrevious.indexOf(original)).filter((turn) => REFINE_RECIPE.test(turn)).reverse()
+      : [];
+    const modeFallbackPrompt = params.lookingFor && normalizeFoodMode(params.lookingFor) !== "anything"
+      ? `${foodModeLabel(params.lookingFor)} ideas`
+      : "Meal ideas";
+    const isBareModeTrigger = MODE_CONTINUATION.test(prompt) || TERSE_FOLLOW_UP.test(prompt);
+    const recipePrompt = original
+      ? [original, ...refinements, prompt].join(". ")
+      : isBareModeTrigger
+        ? modeFallbackPrompt
+        : prompt;
+    const wantsFresh = /^(?:what else|another|something else|make (?:it|that) (?:faster|quicker)|faster|quicker|different|next|more|new(?: ones?)?|fresh(?: ones?)?)\b/i.test(prompt);
+    const excludeRecipeIds = !modeSwitched && wantsFresh ? params.previousRecipeIds : undefined;
+    const preferFreshRecipeIds = params.previousRecipeIds;
+    const displayPrompt = original ?? (isBareModeTrigger ? modeFallbackPrompt : prompt);
     const response = await askMikeForRecipes({
       ...params,
       prompt: recipePrompt,
       displayPrompt,
       excludeRecipeIds,
+      preferFreshRecipeIds,
+      previousSuggestions: priorSuggestions,
+      previousLookingFor: inferredPreviousMode,
+      modeSwitched,
       ...applyRequestPreferences(params, recipePrompt),
     });
     return { ...response, thoughts: [...thoughts, ...(response.thoughts ?? [])], thinkingMs: performance.now() - startedAt };
@@ -452,19 +514,40 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
       ...params,
       prompt,
       displayPrompt: prompt,
+      preferFreshRecipeIds: params.previousRecipeIds,
+      previousSuggestions: priorSuggestions,
+      previousLookingFor: inferredPreviousMode,
+      modeSwitched,
       ...preferences,
     });
     return { ...response, thoughts: [...thoughts, ...(response.thoughts ?? [])], thinkingMs: performance.now() - startedAt };
   }
 
-  const cloud = await askMikeCloudCoach({ ...params, prompt, previousSuggestions: [], ...preferences });
+  const cloud = await askMikeCloudCoach({
+    ...params,
+    prompt,
+    history: modeHistory,
+    previousLookingFor: inferredPreviousMode,
+    modeSwitched,
+    previousSuggestions: [],
+    ...preferences,
+  });
   if (cloud) return textReply(cloud, "cloud");
 
   const available = await checkAppleIntelligenceAvailability({ signal });
   if (available.available) {
     report("Preparing a reply…");
     const native = await generateAppleIntelligenceRecipeReply({
-      prompt, history, signal, diet, exclusions, focusNutrients: context.lowNutrients, context,
+      prompt,
+      history: modeHistory,
+      signal,
+      diet,
+      exclusions,
+      focusNutrients: context.lowNutrients,
+      ...(params.lookingFor ? { lookingFor: params.lookingFor } : {}),
+      ...(modeSwitched && inferredPreviousMode ? { previousLookingFor: inferredPreviousMode } : {}),
+      ...(modeSwitched ? { modeSwitched: true } : {}),
+      context,
     });
     // Only an unverified NUTRITION claim is thrown away. Ordinary numbers
     // ("15 minutes", "2 ideas") are fine, so a good reply is never thrown

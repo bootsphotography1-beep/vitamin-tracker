@@ -16,9 +16,11 @@ import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
 import type { EvaluatedMealRecipe } from "../lib/mealRecipes";
 import {
-  recipeMatchesLookingFor,
-  type MikeRecipeSuggestion,
-} from "../lib/mikeRecipeAssistant";
+  FOOD_MODE_OPTIONS,
+  didFoodModeSwitch,
+  foodModePromptHint,
+} from "../lib/foodModes";
+import { type MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
 import { askMike, isMikeRecipeRequest, type MikeChatContext } from "../lib/mikeChat";
 import {
   MAX_CHAT_MESSAGES,
@@ -68,16 +70,7 @@ function shortNutrientLabel(id: NutrientId): string {
   return SHORT_NUTRIENT_NAME[id] ?? NUTRIENT_MAP[id].label;
 }
 
-const LOOKING_FOR_OPTIONS = [
-  { value: "anything", label: "Anything" },
-  { value: "breakfast", label: "Breakfast" },
-  { value: "lunch", label: "Lunch" },
-  { value: "dinner", label: "Dinner" },
-  { value: "snack", label: "Snack" },
-  { value: "high protein", label: "High protein" },
-  { value: "quick & easy", label: "Quick & easy" },
-  { value: "vitamin boost", label: "Vitamin boost" },
-];
+const LOOKING_FOR_OPTIONS = [...FOOD_MODE_OPTIONS];
 
 const RESTING_GREETING = "Hi, I’m Mike. Want to check your diary or find something to cook?";
 const STARTER_PROMPTS = [
@@ -283,22 +276,16 @@ function RecipeSuggestionCard({
 
 function cardsForMessage(
   message: MikeChatMessage,
-  lookingFor: string,
   diet: DietPattern,
   exclusions: readonly ExclusionTag[],
 ): MikeRecipeSuggestion[] {
   if (!message.suggestions || message.suggestions.length === 0) return [];
-  return message.suggestions.filter(
-    (suggestion) =>
-      recipeMatchesLookingFor(suggestion, lookingFor) &&
-      suggestionPassesPreferences(suggestion, diet, exclusions),
-  );
+  return message.suggestions.filter((suggestion) => suggestionPassesPreferences(suggestion, diet, exclusions));
 }
 
 interface ChatStreamProps {
   profile: NutritionProfile;
   messages: MikeChatMessage[];
-  lookingFor: string;
   diet: DietPattern;
   exclusions: readonly ExclusionTag[];
   expandedId: string | null;
@@ -316,7 +303,6 @@ interface ChatStreamProps {
 function ChatStream({
   profile,
   messages,
-  lookingFor,
   diet,
   exclusions,
   expandedId,
@@ -344,7 +330,7 @@ function ChatStream({
         </div>
       ) : null}
       {messages.map((message) => {
-        const cards = message.role === "mike" ? cardsForMessage(message, lookingFor, diet, exclusions) : [];
+        const cards = message.role === "mike" ? cardsForMessage(message, diet, exclusions) : [];
         return (
           <div key={message.id} className={`mike-ask-msg mike-ask-msg--${message.role}`}>
             {message.role === "mike" && message.thoughts?.length ? (
@@ -413,6 +399,7 @@ interface ChatComposerProps {
   className: string;
   input: string;
   busy: boolean;
+  placeholder?: string;
   inputRef?: React.RefObject<HTMLTextAreaElement>;
   onChange: (value: string) => void;
   onSubmit: () => void;
@@ -424,6 +411,7 @@ function ChatComposer({
   className,
   input,
   busy,
+  placeholder,
   inputRef,
   onChange,
   onSubmit,
@@ -438,7 +426,7 @@ function ChatComposer({
       <textarea
         aria-label="Talk to Mike"
         className="mike-ask-input"
-        placeholder={children ? "Ask Mike about a meal…" : "Talk to Mike about meals, nutrition, or recipes…"}
+        placeholder={placeholder ?? (children ? "Ask Mike about a meal…" : "Talk to Mike about meals, nutrition, or recipes…")}
         value={input}
         rows={2}
         enterKeyHint="send"
@@ -771,21 +759,29 @@ function AskMikeRecipesPanel({
       setThoughts([]);
       setInput("");
 
-      // Recent turns supply context for follow-up questions.
+      const activeLookingFor = lookingForRef.current;
+      // Recent turns supply context for follow-up questions, tagged with their food mode.
       const history: AppleIntelligenceHistoryTurn[] = liveMessages
         .slice(-12)
-        .map((message) => ({ role: message.role, text: message.text }));
+        .map((message) => ({
+          role: message.role,
+          text: message.text,
+          ...(message.lookingFor ? { lookingFor: message.lookingFor } : {}),
+        }));
+      const previousLookingFor = [...liveMessages].reverse().find((message) => message.lookingFor)?.lookingFor;
+      const modeSwitched = didFoodModeSwitch(activeLookingFor, previousLookingFor);
       const previousRecipeIds = liveMessages.flatMap(({ suggestions }) =>
         (suggestions ?? []).map((suggestion) =>
           suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id,
         ),
       );
       const latestMikeTurn = liveMessages.filter((message) => message.role === "mike").at(-1);
-      const previousSuggestions = latestMikeTurn ? cardsForMessage(latestMikeTurn, lookingForRef.current, diet, exclusions) : [];
+      const previousSuggestions =
+        modeSwitched || !latestMikeTurn ? [] : cardsForMessage(latestMikeTurn, diet, exclusions);
 
-      appendMessage({ id: nextId("u"), role: "user", text: prompt });
+      appendMessage({ id: nextId("u"), role: "user", text: prompt, lookingFor: activeLookingFor });
 
-      setLoadingRecipes(isMikeRecipeRequest(prompt, history, lookingForRef.current));
+      setLoadingRecipes(isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched));
       const context = getChatContext();
       askMike({
         prompt,
@@ -798,7 +794,9 @@ function AskMikeRecipesPanel({
         previousSuggestions,
         signal: controller.signal,
         context,
-        lookingFor: lookingForRef.current,
+        lookingFor: activeLookingFor,
+        previousLookingFor,
+        modeSwitched,
         onThought: (thought) => {
           if (aliveRef.current && !controller.signal.aborted && abortRef.current === controller) {
             setThoughts((current) => [...current, thought]);
@@ -811,6 +809,7 @@ function AskMikeRecipesPanel({
             id: nextId("m"),
             role: "mike",
             text: reply.reply,
+            lookingFor: activeLookingFor,
             suggestions: serializeSuggestions(reply.suggestions),
             thoughts: reply.thoughts,
             thinkingMs: reply.thinkingMs,
@@ -973,7 +972,13 @@ function AskMikeRecipesPanel({
       lookingForRef.current = value;
       const base = activeSessionRef.current;
       if (!base) return;
-      const next: MikeChatSession = { ...base, lookingFor: value, updatedAt: Date.now() };
+      // Preserve the prior mode on any legacy untagged messages before switching
+      // `session.lookingFor`, so the next turn always detects the mode switch.
+      const messages =
+        base.lookingFor !== value && base.messages.some((message) => !message.lookingFor)
+          ? base.messages.map((message) => (message.lookingFor ? message : { ...message, lookingFor: base.lookingFor }))
+          : base.messages;
+      const next: MikeChatSession = { ...base, lookingFor: value, messages, updatedAt: Date.now() };
       activeSessionRef.current = next;
       setActiveSession(next);
       if (next.messages.length) setSessions((previous) => mergeSession(previous, next));
@@ -1023,7 +1028,6 @@ function AskMikeRecipesPanel({
     <ChatStream
       profile={profile}
       messages={liveMessages}
-      lookingFor={lookingFor}
       diet={diet}
       exclusions={exclusions}
       expandedId={expandedId}
@@ -1182,6 +1186,7 @@ function AskMikeRecipesPanel({
                     className="mike-chat-fs-composer"
                     input={input}
                     busy={busy}
+                    placeholder={foodModePromptHint(lookingFor)}
                     inputRef={fullscreenInputRef}
                     onChange={handleInputChange}
                     onSubmit={handleSubmit}

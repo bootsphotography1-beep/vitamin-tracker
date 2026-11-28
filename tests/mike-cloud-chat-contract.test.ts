@@ -729,4 +729,34 @@ describe("mike cloud chat — availability and sanitized errors", () => {
     );
     expect(body.candidates.map((candidate) => candidate.id)).toEqual(["usda-3"]);
   });
+
+  it("surfaces the active food mode and mode switch in the model DATA block and system rules", async () => {
+    const { fetchImpl, calls } = makeFetch({
+      modelText: JSON.stringify({
+        reply: "For dinner mode, Chicken Rice Bowl gives 38 g protein in 25 min prep.",
+        selectedIds: ["usda-202"],
+        searchTerms: [],
+        wantsRecipes: false,
+      }),
+    });
+    const response = await handleRequest(
+      postRequest(
+        requestBody({
+          prompt: "suggest something",
+          lookingFor: "dinner",
+          previousLookingFor: "breakfast",
+          modeSwitched: true,
+          history: [],
+        }),
+      ),
+      { env: baseEnv(), fetch: fetchImpl },
+    );
+
+    expect(response.status).toBe(200);
+    const providerCall = calls.find((call) => call.url.includes("generativelanguage"))!;
+    const sent = JSON.parse(String(providerCall.init.body)) as { messages: Array<{ role: string; content: string }> };
+    expect(sent.messages[0]!.content).toContain("Active food mode");
+    expect(sent.messages.at(-1)!.content).toContain("Active food mode: Dinner (switched from Breakfast)");
+    expect(sent.messages.at(-1)!.content).toContain("Disregard earlier turns' meal type or mode");
+  });
 });
