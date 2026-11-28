@@ -43,18 +43,18 @@ interface GemSpec {
  * tilt and hue. */
 const GEMS: GemSpec[] = [
   { id: "gem-1", tone: "sky", left: 30, top: 14, w: 12, h: 16, rotate: -11, delay: 0 },
-  { id: "gem-2", tone: "mint", left: 46, top: 13, w: 14, h: 18, rotate: 7, delay: 70 },
-  { id: "gem-3", tone: "ocean", left: 62, top: 14, w: 12, h: 16, rotate: -5, delay: 140 },
-  { id: "gem-4", tone: "mint", left: 37, top: 1, w: 12, h: 16, rotate: 9, delay: 210 },
-  { id: "gem-5", tone: "ocean", left: 53, top: 0, w: 13, h: 17, rotate: -8, delay: 280 },
-  { id: "gem-6", tone: "ocean", left: 11, top: 27, w: 14, h: 18, rotate: -12, delay: 350 },
-  { id: "gem-7", tone: "sky", left: 29, top: 25, w: 16, h: 21, rotate: 5, delay: 420 },
-  { id: "gem-8", tone: "mint", left: 47, top: 27, w: 13, h: 17, rotate: -7, delay: 490 },
-  { id: "gem-9", tone: "sky", left: 65, top: 26, w: 15, h: 19, rotate: 10, delay: 560 },
+  { id: "gem-2", tone: "mint", left: 46, top: 13, w: 14, h: 18, rotate: 7, delay: 92 },
+  { id: "gem-3", tone: "ocean", left: 62, top: 14, w: 12, h: 16, rotate: -5, delay: 185 },
+  { id: "gem-4", tone: "mint", left: 37, top: 1, w: 12, h: 16, rotate: 9, delay: 277 },
+  { id: "gem-5", tone: "ocean", left: 53, top: 0, w: 13, h: 17, rotate: -8, delay: 370 },
+  { id: "gem-6", tone: "ocean", left: 11, top: 27, w: 14, h: 18, rotate: -12, delay: 462 },
+  { id: "gem-7", tone: "sky", left: 29, top: 25, w: 16, h: 21, rotate: 5, delay: 555 },
+  { id: "gem-8", tone: "mint", left: 47, top: 27, w: 13, h: 17, rotate: -7, delay: 647 },
+  { id: "gem-9", tone: "sky", left: 65, top: 26, w: 15, h: 19, rotate: 10, delay: 740 },
 ];
 
 /** How long the counter takes to reach its real value. */
-const ROLL_MS = 620;
+const ROLL_MS = 820;
 
 /* One crystal: a four-facet cut. The crown catches the light, the two
  * shoulders fall away from it and the pavilion closes the point. */

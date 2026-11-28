@@ -83,7 +83,10 @@ describe("Mike reward motion", () => {
     expect(counter?.textContent).toBe("1");
     act(() => tick?.(700));
     expect(counter?.textContent).toBe("3");
-    expect(request).toHaveBeenCalledTimes(3);
+    // The roll takes its full 820 ms, so one more frame is scheduled.
+    act(() => tick?.(820));
+    expect(counter?.textContent).toBe("3");
+    expect(request).toHaveBeenCalledTimes(4);
   });
 
   it("defines reduced-motion overrides and uses the Mike palette for reward effects", () => {
@@ -111,5 +114,27 @@ describe("Mike reward motion", () => {
       const contrast = 1.05 / (lum + 0.05);
       expect(contrast).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it("keeps every reward animation on the slower, calmer timings", () => {
+    const styles = readFileSync(resolve("src/styles/mike-delight-motion.css"), "utf8");
+
+    // The electric aura: crackle, sweep and orbit.
+    expect(styles).toMatch(/\.mike-aura-bolt\s*\{[^}]*animation:\s*mike-aura-crackle 1\.75s/);
+    expect(styles).toMatch(/\.mike-aura-sweep\s*\{[^}]*animation:\s*mike-aura-sweep 1\.95s/);
+    expect(styles).toMatch(/\.mike-aura-orbiter\s*\{[^}]*animation:\s*mike-aura-orbit 5\.6s/);
+
+    // The pile, the track and the glint on top of it.
+    expect(styles).toMatch(/\.mike-gem\s*\{[^}]*animation:\s*mike-gem-drop 740ms/);
+    expect(styles).toMatch(/\.mike-gems-track-fill\s*\{[^}]*animation:\s*mike-gems-fill 940ms/);
+    expect(styles).toMatch(/\.mike-gems-track-sheen\s*\{[^}]*animation:\s*mike-gems-sheen 1\.95s/);
+    expect(styles).toMatch(/\.mike-gems-glint\s*\{[^}]*animation:\s*mike-gems-glint 3\.6s/);
+
+    // The nine crystals still cascade, on the slower drop.
+    const host = mount(<MikeGemsBurst progress={0.5} count={2} countLabel="meals logged" />);
+    const delays = Array.from(host.querySelectorAll<HTMLElement>(".mike-gem")).map((gem) =>
+      gem.style.getPropertyValue("--mike-gem-delay"),
+    );
+    expect(delays).toEqual(["0ms", "92ms", "185ms", "277ms", "370ms", "462ms", "555ms", "647ms", "740ms"]);
   });
 });

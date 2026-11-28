@@ -297,4 +297,122 @@ describe("Mike conversation", () => {
     expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("filter.php?c=Miscellaneous"))).toBe(false);
     expect(result.suggestions.some((s) => s.kind === "online" && /achiote|apple pie/i.test(s.title))).toBe(false);
   });
+
+  it("routes a natural meal request with macro budgets to meals, never to a nutrient textbook", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true, json: async () => ({ meals: [] }),
+    } as Response);
+
+    const result = await askMike({
+      prompt: "Looking for a good dinner that is high protein and under 100 carbs",
+      context,
+      diet: "none",
+      exclusions: [],
+    });
+
+    // It is a MEAL request: real dinner suggestions come back.
+    expect(result.searchedOnline).toBe(true);
+    expect(result.suggestions.length).toBeGreaterThanOrEqual(2);
+    expect(result.suggestions.length).toBeLessThanOrEqual(4);
+    expect(result.suggestions.every((suggestion) => suggestion.kind === "curated")).toBe(true);
+
+    const curated = result.suggestions.filter(
+      (suggestion): suggestion is Extract<typeof suggestion, { kind: "curated" }> => suggestion.kind === "curated",
+    );
+    // Every dinner is high protein AND strictly under 100 g of carbohydrates.
+    expect(curated.every((suggestion) => suggestion.evaluated.recipe.meal === "dinner")).toBe(true);
+    expect(curated.every((suggestion) => suggestion.evaluated.protein >= 20)).toBe(true);
+    expect(curated.every((suggestion) => suggestion.evaluated.carbohydrates < 100)).toBe(true);
+
+    // The reply is a warm, meal-first answer — not a protein definition.
+    expect(result.reply).not.toMatch(/amino acid/i);
+    expect(result.reply).not.toMatch(/build and repair tissue/i);
+    expect(result.reply).toMatch(new RegExp(curated[0]!.evaluated.recipe.title, "i"));
+
+    // No macro vocabulary ever becomes an ingredient search term.
+    const searched = fetch.mock.calls.map(([input]) => String(input));
+    expect(searched.some((url) => /carbs/i.test(url))).toBe(false);
+    expect(searched.some((url) => /[?&]q=100\b/.test(url) || /[?&]s=100\b/.test(url))).toBe(false);
+  });
+
+  it("keeps every macro budget in any word order out of the ingredient search", async () => {
+    const pasta = {
+      id: 91,
+      name: "Creamy Garlic Pasta",
+      image: "https://cdn.dummyjson.com/recipe-images/91.webp",
+      mealType: ["Dinner"],
+      ingredients: ["Spaghetti", "Garlic", "Olive Oil"],
+      instructions: ["Boil the spaghetti until al dente.", "Toss with garlic and olive oil."],
+      prepTimeMinutes: 10,
+      cookTimeMinutes: 15,
+      caloriesPerServing: 520,
+    };
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "dummyjson.com") return Response.json({ recipes: [pasta], total: 1 });
+      return Response.json({ meals: [] });
+    });
+    for (const prompt of [
+      "Looking for a good dinner that is high protein and under 100 carbs",
+      "something low carb with chicken",
+      "need a filling post-workout meal",
+      "craving pasta under 600 cals",
+      "high protein under 50g carbs",
+      "something with more iron",
+    ]) {
+      fetch.mockClear();
+      const result = await askMike({ prompt, context, diet: "none", exclusions: [] });
+      expect(result.searchedOnline, prompt).toBe(true);
+      expect(result.suggestions.length, prompt).toBeGreaterThan(0);
+      const searched = fetch.mock.calls.map(([input]) => String(input));
+      for (const token of ["carbs", "carb", "fat", "macros", "100", "50", "600"]) {
+        expect(
+          searched.some((url) => new RegExp(`[?&](?:s|q)=${token}\\b`).test(url)),
+          `${prompt} searched ${token}`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("answers an explicit nutrient question with the role, real sources and a meal offer", async () => {
+    const result = await askMike({ prompt: "what is protein?", context, diet: "none", exclusions: [] });
+    expect(result.suggestions).toEqual([]);
+    expect(result.searchedOnline).toBe(false);
+    expect(result.reply).toMatch(/amino acid/i);
+    expect(result.reply).toMatch(/fit your preferences/i);
+    expect(result.reply).toMatch(/want me to pull up a few meals/i);
+  });
+
+  it("keeps an on-device reply that only uses ordinary numbers instead of discarding it", async () => {
+    const generateRecipeReply = vi.fn(async (_options: unknown) => ({
+      reply: "Here are 2 ideas — each takes about 15 minutes.",
+      wantsRecipes: false, searchTerms: [], suggestedRecipes: [],
+    }));
+    vi.stubGlobal("Capacitor", {
+      getPlatform: () => "ios",
+      Plugins: { MikeFoundationModels: {
+        availability: async () => ({ available: true }), generateRecipeReply,
+      } },
+    });
+    const result = await askMike({ prompt: "Do you enjoy cooking?", context, diet: "vegan", exclusions: ["peanuts"] });
+    expect(result.reply).toContain("15 minutes");
+    expect(result.reply).toContain("2 ideas");
+    expect(result.usedAppleIntelligence).toBe(true);
+    expect(result.suggestions).toEqual([]);
+  });
+
+  it("still discards an on-device reply that invents nutrition numbers", async () => {
+    const generateRecipeReply = vi.fn(async (_options: unknown) => ({
+      reply: "This bowl has 42 g of protein and 500 calories.",
+      wantsRecipes: false, searchTerms: [], suggestedRecipes: [],
+    }));
+    vi.stubGlobal("Capacitor", {
+      getPlatform: () => "ios",
+      Plugins: { MikeFoundationModels: {
+        availability: async () => ({ available: true }), generateRecipeReply,
+      } },
+    });
+    const result = await askMike({ prompt: "Do you enjoy cooking?", context, diet: "vegan", exclusions: ["peanuts"] });
+    expect(result.reply).not.toMatch(/42 g|500/);
+  });
 });

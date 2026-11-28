@@ -48,7 +48,7 @@
   height: 18px;
   transform: translateY(-50%) rotate(var(--mike-bolt-angle, 0deg));
   opacity: .82;
-  animation: mike-aura-crackle 1.35s ease-out both;
+  animation: mike-aura-crackle 1.75s ease-out both;
 }
 
 .mike-aura-bolt--lead {
@@ -93,7 +93,7 @@
   background: linear-gradient(102deg, transparent, var(--mike-aura-sweep-peak) 45%, var(--mike-aura-sweep-mid) 64%, transparent);
   transform: translateX(-150%) rotate(12deg);
   opacity: 0;
-  animation: mike-aura-sweep 1.5s cubic-bezier(.22, 1, .36, 1) 1;
+  animation: mike-aura-sweep 1.95s cubic-bezier(.22, 1, .36, 1) 1;
 }
 
 @keyframes mike-aura-sweep {
@@ -127,7 +127,7 @@
 .mike-aura-orbiter {
   transform-box: view-box;
   transform-origin: 18px 18px;
-  animation: mike-aura-orbit 4.4s linear infinite;
+  animation: mike-aura-orbit 5.6s linear infinite;
 }
 
 @keyframes mike-aura-orbit {
@@ -186,7 +186,7 @@
   opacity: 1;
   transform: rotate(var(--mike-gem-rotate, 0deg));
   transform-origin: 50% 100%;
-  animation: mike-gem-drop 560ms cubic-bezier(.22, 1, .36, 1) var(--mike-gem-delay, 0ms) both;
+  animation: mike-gem-drop 740ms cubic-bezier(.22, 1, .36, 1) var(--mike-gem-delay, 0ms) both;
 }
 
 .mike-gem-art {
@@ -260,7 +260,7 @@
   height: 12px;
   opacity: .32;
   transform-origin: center;
-  animation: mike-gems-glint 2.8s ease-in-out infinite;
+  animation: mike-gems-glint 3.6s ease-in-out infinite;
 }
 
 @keyframes mike-gems-glint {
@@ -311,7 +311,7 @@
   background: linear-gradient(90deg, var(--mike-delight-ocean), var(--mike-delight-sky));
   transform: scaleX(var(--mike-gems-progress, 0));
   transform-origin: left center;
-  animation: mike-gems-fill 720ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: mike-gems-fill 940ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
 @keyframes mike-gems-fill {
@@ -333,7 +333,7 @@
   background: linear-gradient(100deg, transparent, rgb(255 255 255 / 55%), transparent);
   transform: translateX(-160%);
   opacity: 0;
-  animation: mike-gems-sheen 1.5s cubic-bezier(.22, 1, .36, 1) 1;
+  animation: mike-gems-sheen 1.95s cubic-bezier(.22, 1, .36, 1) 1;
 }
 
 @keyframes mike-gems-sheen {

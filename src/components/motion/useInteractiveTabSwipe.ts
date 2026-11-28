@@ -30,7 +30,7 @@ export function playDockSpringRebound(el: HTMLElement | null, fromDipPx = 15, re
   el.style.removeProperty("transform");
   dockRebounds.get(el)?.cancel();
   if (reduced) return;
-  const animation = el.animate?.([{ transform: start }, { transform: restingFrame.transform }], { duration: 260, easing: routeEase });
+  const animation = el.animate?.([{ transform: start }, { transform: restingFrame.transform }], { duration: 360, easing: routeEase });
   if (animation) dockRebounds.set(el, animation);
 }
 
@@ -234,7 +234,7 @@ export function useInteractiveTabSwipe({
       return;
     }
 
-    const options = { duration: 260, easing: routeEase };
+    const options = { duration: 360, easing: routeEase };
     const animation = current.animate([release.outgoing, restingFrame], options);
     settling.current = [animation];
     const neighbor = neighborRef.current;

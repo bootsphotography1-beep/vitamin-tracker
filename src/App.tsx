@@ -201,7 +201,7 @@ function FirstMealHost({
           welcomeHandoff={welcomeHandoff}
         />
       ) : null}
-      {showsFlow || removalInFooter ? null : <Toast />}
+      {showsFlow || removalInFooter || state.mikeChatOpen ? null : <Toast />}
     </>
   );
 }
@@ -257,6 +257,13 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   const blend = useRef<RouteBlend>(null);
   const dockWrapRef = useRef<HTMLDivElement>(null);
   const previous = useRef({ route: baseRoute, tabIndex, view: state.view, isPushed: isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0 });
+  const prevMikeChatOpen = useRef(state.mikeChatOpen);
+  useEffect(() => {
+    if (prevMikeChatOpen.current && !state.mikeChatOpen) {
+      playDockSpringRebound(dockWrapRef.current, 32, reduced);
+    }
+    prevMikeChatOpen.current = state.mikeChatOpen;
+  }, [state.mikeChatOpen, reduced]);
   const dockScrubTarget = useRef<View | null>(null);
   const swipeRelease = useRef<SwipeRelease>();
 
@@ -294,7 +301,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   }, [suspended]);
 
   const isPushedSubpage = !isAddFoodSheetOpen && (isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0);
-  const swipeEnabled = !suspended && !isAddFoodSheetOpen && !isPushedSubpage && baseRoute === state.view && tabIndex >= 0;
+  const swipeEnabled = !suspended && !isAddFoodSheetOpen && !state.mikeChatOpen && !isPushedSubpage && baseRoute === state.view && tabIndex >= 0;
 
   const popSubpage = useCallback(() => {
     if (isEditingPortion) {
@@ -753,8 +760,9 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       className="phone-shell"
       data-route={route}
       data-sheet-open={isAddFoodSheetOpen ? "true" : undefined}
+      data-mike-chat-open={state.mikeChatOpen ? "true" : undefined}
     >
-      <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || undefined}>
+      <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || state.mikeChatOpen || undefined}>
         <AppHeader
           headerRef={setHeaderEl}
           scrollTitle={headerScrollTitle(baseRoute, state.view)}
@@ -762,7 +770,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           scroller={scroller}
           logRewardId={state.logReward?.id ?? null}
           dayRewardDismissals={state.dayRewardDismissals}
-          active={!suspended && !isAddFoodSheetOpen}
+          active={!suspended && !isAddFoodSheetOpen && !state.mikeChatOpen}
         />
         <div
           className="scroll-viewport"

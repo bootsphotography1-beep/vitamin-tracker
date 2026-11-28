@@ -205,15 +205,16 @@ describe("R56 · Preference-tailored delicious high-nutrient meal suggestions", 
         setVal.call(input, "Give me a dinner idea with tofu");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
+      const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
       await act(async () => {
-        section.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+        chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         for (let i = 0; i < 8; i++) await Promise.resolve();
       });
 
       // Chicken & peanut recipes are excluded; matching vegan tofu dinner appears
-      expect(section.querySelector('[data-testid="curated-recipe-smashed-avocado-chicken-power-bowl"]')).toBeNull();
-      expect(section.querySelector('[data-testid="curated-recipe-apple-peanut-butter-cinnamon-crunch"]')).toBeNull();
-      const tofuDinner = section.querySelector('[data-testid="curated-recipe-crispy-lemon-garlic-tofu-broccoli-bowl"]');
+      expect(chat.querySelector('[data-testid="curated-recipe-smashed-avocado-chicken-power-bowl"]')).toBeNull();
+      expect(chat.querySelector('[data-testid="curated-recipe-apple-peanut-butter-cinnamon-crunch"]')).toBeNull();
+      const tofuDinner = chat.querySelector('[data-testid="curated-recipe-crispy-lemon-garlic-tofu-broccoli-bowl"]');
       expect(tofuDinner).not.toBeNull();
 
       // Expand recipe to view ingredients & cooking steps
@@ -435,14 +436,15 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
         setVal.call(input, "Something with salmon");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
+      const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
       await act(async () => {
-        panel.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+        chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         await Promise.resolve();
         await Promise.resolve();
       });
 
-      expect(panel.textContent).toContain("Something with salmon");
-      const onlineCard = panel.querySelector('[data-testid="online-recipe-themealdb-52959"]');
+      expect(chat.textContent).toContain("Something with salmon");
+      const onlineCard = chat.querySelector('[data-testid="online-recipe-themealdb-52959"]');
       expect(onlineCard).not.toBeNull();
       expect(onlineCard?.textContent).toContain("Baked Salmon with Fennel");
     } finally {
@@ -469,12 +471,15 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
         setValue.call(input, "How much protein did I eat today?");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      expect(panel.querySelector('button[type="submit"]')?.textContent).toBe("Send");
-      await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-      expect(thread.textContent).toMatch(/Protein: \d+(?:\.\d+)? g today\./);
-      expect(panel.querySelector(".mike-ask-suggestions")).toBeNull();
-      expect(panel.querySelector(".mike-ask-chips")).toBeNull();
-      expect(panel.textContent).not.toMatch(/Apple Intelligence|on-device/i);
+      const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
+      const composer = chat.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+      expect(composer.value).toBe("How much protein did I eat today?");
+      expect(chat.querySelector('button[type="submit"]')?.getAttribute("aria-label")).toBe("Send");
+      await act(async () => composer.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+      expect(chat.querySelector('[role="log"]')?.textContent).toMatch(/Protein: \d+(?:\.\d+)? g today\./);
+      expect(chat.querySelector(".mike-ask-suggestions")).toBeNull();
+      expect(chat.querySelector(".mike-ask-chips")).toBeNull();
+      expect(chat.textContent).not.toMatch(/Apple Intelligence|on-device/i);
       expect(fetchSpy.mock.calls.some(([url]) => /themealdb/.test(String(url)))).toBe(false);
     } finally {
       mounted.unmount();
@@ -718,12 +723,13 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
         setter.call(input, "High-protein dinner");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
+      const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
       await act(async () => {
-        panel.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+        chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         for (let i = 0; i < 8; i++) await Promise.resolve();
       });
 
-      const card = panel.querySelector<HTMLElement>('[data-testid^="ai-recipe-"]')!;
+      const card = chat.querySelector<HTMLElement>('[data-testid^="ai-recipe-"]')!;
       expect(card).not.toBeNull();
       expect(card.querySelector("img")).toBeNull();
       expect(card.textContent).toContain("Mike's idea");
@@ -734,13 +740,14 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
       expect(card.textContent).toContain("Ingredients");
       expect(card.textContent).toContain("Cooking steps");
       expect(card.textContent).toContain("Search ingredients in Diary");
-      expect(panel.textContent).not.toMatch(/Apple Intelligence|on-device/i);
+      expect(chat.textContent).not.toMatch(/Apple Intelligence|on-device/i);
 
       act(() => {
-        setter.call(input, "Another tofu idea");
-        input.dispatchEvent(new Event("input", { bubbles: true }));
+        const composer = chat.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
+        setter.call(composer, "Another tofu idea");
+        composer.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      const submit = panel.querySelector<HTMLButtonElement>(".mike-ask-submit")!;
+      const submit = chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!;
       await act(async () => {
         submit.click();
         for (let i = 0; i < 8; i++) await Promise.resolve();
@@ -1050,12 +1057,13 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
         setVal.call(input, "High-protein dinner");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
+      const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
       await act(async () => {
-        panel.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+        chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         await Promise.resolve();
         await Promise.resolve();
       });
-      const cancel = panel.querySelector<HTMLButtonElement>('[data-testid="ask-mike-cancel"]')!;
+      const cancel = chat.querySelector<HTMLButtonElement>('[data-testid="ask-mike-cancel"]')!;
       expect(cancel).not.toBeNull();
       expect(cancel.textContent).toContain("Stop");
 
@@ -1064,9 +1072,9 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(panel.querySelector('[data-testid="ask-mike-cancel"]')).toBeNull();
-      expect(panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!.disabled).toBe(false);
-      expect(panel.textContent).not.toContain("I couldn't finish that reply");
+      expect(chat.querySelector('[data-testid="ask-mike-cancel"]')).toBeNull();
+      expect(chat.querySelector<HTMLTextAreaElement>(".mike-ask-input")!.disabled).toBe(false);
+      expect(chat.textContent).not.toContain("I couldn't finish that reply");
     } finally {
       mounted.unmount();
     }
@@ -1109,12 +1117,13 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
         setVal.call(input, "Something with tofu");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
+      const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
       await act(async () => {
-        panel.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+        chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         for (let i = 0; i < 8; i++) await Promise.resolve();
       });
 
-      const card = panel.querySelector<HTMLElement>('[data-testid="online-recipe-themealdb-52802"]')!;
+      const card = chat.querySelector<HTMLElement>('[data-testid="online-recipe-themealdb-52802"]')!;
       expect(card).not.toBeNull();
       await act(async () => {
         card.querySelector<HTMLButtonElement>("button.mike-suggestion-trigger")!.click();
@@ -1144,13 +1153,14 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
         setVal.call(input, "High-protein dinner");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
+      const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
       await act(async () => {
-        mounted.host.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+        chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
         for (let i = 0; i < 8; i++) await Promise.resolve();
       });
 
       const triggers = Array.from(
-        mounted.host.querySelectorAll<HTMLButtonElement>("button.mike-suggestion-trigger"),
+        chat.querySelectorAll<HTMLButtonElement>("button.mike-suggestion-trigger"),
       );
       expect(triggers.length).toBeGreaterThan(0);
       for (const button of triggers) {

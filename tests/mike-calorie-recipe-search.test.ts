@@ -217,4 +217,104 @@ describe("Mike calorie-aware recipe search", () => {
     expect(reply.suggestions.every((item) => item.kind === "curated" && item.evaluated.recipe.meal === "breakfast" && !item.evaluated.recipe.tags.includes("dairy"))).toBe(true);
     expect(reply.thoughts?.some((thought) => /Widening the calorie window/.test(thought))).toBe(true);
   });
+
+  it("reads carbohydrate and fat budgets out of the prompt", () => {
+    expect(parseRecipeIntent("under 100 carbs")).toMatchObject({ maxCarbs: 100, maxCarbsExclusive: true });
+    expect(parseRecipeIntent("under 100g carbs")).toMatchObject({ maxCarbs: 100, maxCarbsExclusive: true });
+    expect(parseRecipeIntent("less than 50 g carbohydrates")).toMatchObject({ maxCarbs: 50, maxCarbsExclusive: true });
+    expect(parseRecipeIntent("at most 60 carbs")).toMatchObject({ maxCarbs: 60, maxCarbsExclusive: false });
+    expect(parseRecipeIntent("below 40g carbs")).toMatchObject({ maxCarbs: 40, maxCarbsExclusive: true });
+    expect(parseRecipeIntent("max 80 carbs")).toMatchObject({ maxCarbs: 80, maxCarbsExclusive: false });
+    expect(parseRecipeIntent("over 30g carbs")).toMatchObject({ minCarbs: 30, minCarbsExclusive: true });
+    expect(parseRecipeIntent("at least 40 carbs")).toMatchObject({ minCarbs: 40, minCarbsExclusive: false });
+    expect(parseRecipeIntent("more than 50g carbohydrates")).toMatchObject({ minCarbs: 50, minCarbsExclusive: true });
+    expect(parseRecipeIntent("around 50g carbs")).toMatchObject({ targetCarbs: 50 });
+    expect(parseRecipeIntent("about 40 carbs")).toMatchObject({ targetCarbs: 40 });
+    expect(parseRecipeIntent("under 20g fat")).toMatchObject({ maxFat: 20, maxFatExclusive: true });
+    expect(parseRecipeIntent("less than 15 g fat")).toMatchObject({ maxFat: 15, maxFatExclusive: true });
+    expect(parseRecipeIntent("at most 25g fat")).toMatchObject({ maxFat: 25, maxFatExclusive: false });
+    expect(parseRecipeIntent("low carb lunch")).toMatchObject({ lowCarb: true, lowFat: false });
+    expect(parseRecipeIntent("a lean low-fat dinner")).toMatchObject({ lowCarb: false, lowFat: true });
+    // A macro budget is never an ingredient.
+    expect(parseRecipeIntent("under 100 carbs").keywords).toEqual([]);
+    expect(parseRecipeIntent("under 100 carbs").searchTerms).toEqual([]);
+    expect(parseRecipeIntent("low carb lunch").keywords).toEqual([]);
+    expect(parseRecipeIntent("low carb lunch").searchTerms).toEqual([]);
+    expect(parseRecipeIntent("high protein under 50g carbs").keywords).toEqual([]);
+    expect(parseRecipeIntent("need a filling post-workout meal").keywords).toEqual([]);
+  });
+
+  it("keeps macro vocabulary out of every live search term", async () => {
+    const fetch = mockSources(
+      [dummyRecipe(1, "Chive and Spinach Scramble")],
+      [mealDbRecipe("101", "Tomato Breakfast Scramble")],
+    );
+    await askMikeForRecipes({
+      prompt: "Looking for a good dinner that is high protein and under 100 carbs",
+      diet: "none", exclusions: [],
+    });
+    const urls = fetch.mock.calls.map(([url]) => new URL(String(url)));
+    const searchTerms = urls.flatMap((url) => [url.searchParams.get("s"), url.searchParams.get("q")]).filter(Boolean);
+    expect(searchTerms).toEqual([]);
+    expect(searchTerms.join(" ")).not.toMatch(/carb|protein|cal|100/i);
+  });
+
+  it("serves verified dinners under a hard carbohydrate cap", async () => {
+    mockSources(
+      [dummyRecipe(1, "Chicken Rice Dinner", { mealType: ["Dinner"], caloriesPerServing: 520 })],
+      [],
+    );
+    const reply = await askMikeForRecipes({
+      prompt: "Looking for a good dinner that is high protein and under 100 carbs",
+      diet: "none", exclusions: [],
+    });
+    // A web recipe never publishes verified carbs, so it cannot be shown as
+    // compliant with a hard carb cap: Mike answers with verified meals only.
+    expect(reply.suggestions.length).toBeGreaterThanOrEqual(2);
+    expect(reply.suggestions.length).toBeLessThanOrEqual(4);
+    expect(reply.suggestions.every((suggestion) => suggestion.kind === "curated")).toBe(true);
+    const curated = reply.suggestions.filter(
+      (suggestion): suggestion is Extract<typeof suggestion, { kind: "curated" }> => suggestion.kind === "curated",
+    );
+    expect(curated.every((suggestion) => suggestion.evaluated.recipe.meal === "dinner")).toBe(true);
+    expect(curated.every((suggestion) => suggestion.evaluated.protein >= 20)).toBe(true);
+    expect(curated.every((suggestion) => suggestion.evaluated.carbohydrates < 100)).toBe(true);
+    expect(reply.reply).not.toMatch(/amino acid/i);
+    expect(reply.reply).toMatch(/USDA-verified/i);
+  });
+
+  it("keeps a low-carb lunch request on the lightest curated lunches", async () => {
+    const fetch = mockSources(
+      [dummyRecipe(1, "Chive and Spinach Scramble", { mealType: ["Lunch"] })],
+      [],
+    );
+    const reply = await askMikeForRecipes({ prompt: "low carb lunch", diet: "none", exclusions: [] });
+    const curated = reply.suggestions.filter(
+      (suggestion): suggestion is Extract<typeof suggestion, { kind: "curated" }> => suggestion.kind === "curated",
+    );
+    expect(curated.length).toBeGreaterThan(0);
+    expect(curated.every((suggestion) => suggestion.evaluated.recipe.meal === "lunch")).toBe(true);
+    // The lightest matching lunch leads.
+    const lightest = Math.min(...curated.map((suggestion) => suggestion.evaluated.carbohydrates));
+    expect(curated[0]!.evaluated.carbohydrates).toBe(lightest);
+    const urls = fetch.mock.calls.map(([url]) => new URL(String(url)));
+    const searchTerms = urls.flatMap((url) => [url.searchParams.get("s"), url.searchParams.get("q")]).filter(Boolean);
+    expect(searchTerms.join(" ")).not.toMatch(/carb|low/i);
+  });
+
+  it("enforces a strict carbohydrate cap on a breakfast request", async () => {
+    mockSources(
+      [dummyRecipe(1, "Chive and Spinach Scramble", { mealType: ["Breakfast"] })],
+      [],
+    );
+    const reply = await askMikeForRecipes({ prompt: "under 50g carbs breakfast", diet: "none", exclusions: [] });
+    expect(reply.suggestions.length).toBeGreaterThan(0);
+    expect(reply.suggestions.every((suggestion) => suggestion.kind === "curated")).toBe(true);
+    expect(
+      reply.suggestions.every((suggestion) =>
+        suggestion.kind === "curated" &&
+        suggestion.evaluated.recipe.meal === "breakfast" &&
+        suggestion.evaluated.carbohydrates < 50),
+    ).toBe(true);
+  });
 });

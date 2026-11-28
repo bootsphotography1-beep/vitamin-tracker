@@ -82,7 +82,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       wasOpen.current = true;
       setRendered(true);
       setPhase("entering");
-      const timer = window.setTimeout(() => setPhase("open"), reduced ? 16 : 490);
+      const timer = window.setTimeout(() => setPhase("open"), reduced ? 16 : 590);
       return () => window.clearTimeout(timer);
     }
     if (!open && wasOpen.current) {
@@ -94,7 +94,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
         return;
       }
       setPhase("exiting");
-      const timer = window.setTimeout(() => setRendered(false), 350);
+      const timer = window.setTimeout(() => setRendered(false), 440);
       return () => window.clearTimeout(timer);
     }
     return undefined;
@@ -122,7 +122,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ];
     const anim = el.animate?.(keyframes, {
-      duration: pushing ? 320 : 290,
+      duration: pushing ? 420 : 380,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     });
     return () => anim?.cancel();

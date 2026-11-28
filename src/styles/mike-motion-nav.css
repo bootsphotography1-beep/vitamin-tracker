@@ -75,25 +75,28 @@
 }
 
 /* Dock smoothly glides down while full-screen Add Food sheet is open */
-.phone-shell[data-sheet-open="true"] .phone-bottom {
+.phone-shell[data-sheet-open="true"] .phone-bottom,
+.phone-shell[data-mike-chat-open="true"] .phone-bottom {
   pointer-events: none;
 }
 
-.phone-shell[data-sheet-open="true"] .mike-dock-spring-wrap {
+.phone-shell[data-sheet-open="true"] .mike-dock-spring-wrap,
+.phone-shell[data-mike-chat-open="true"] .mike-dock-spring-wrap {
   transform: translate3d(0, 115%, 0);
   opacity: 0;
   transition:
-    transform 240ms cubic-bezier(0.32, 0, 0.67, 0),
-    opacity 180ms ease;
+    transform 340ms cubic-bezier(0.32, 0, 0.67, 0),
+    opacity 260ms ease;
 }
 
 /* Subtle iOS modal depth recess on underlying shell when Add Food sheet rises */
 .phone-shell > .mike-refresh-surface {
-  transition: transform 440ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
+  transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1), opacity 380ms ease;
   transform-origin: center top;
 }
 
-.phone-shell[data-sheet-open="true"] > .mike-refresh-surface {
+.phone-shell[data-sheet-open="true"] > .mike-refresh-surface,
+.phone-shell[data-mike-chat-open="true"] > .mike-refresh-surface {
   transform: scale(0.962);
   opacity: 0.72;
   pointer-events: none;
@@ -110,7 +113,7 @@
   background: rgba(8, 16, 22, 0.36);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 260ms ease;
+  transition: opacity 340ms ease;
 }
 
 .mike-add-sheet-backdrop.is-open {
@@ -135,12 +138,12 @@
 }
 
 .mike-add-sheet.is-entering {
-  animation: mike-sheet-rise-spring 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mike-sheet-rise-spring 580ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .mike-add-sheet.is-exiting {
   pointer-events: none;
-  animation: mike-sheet-drop 340ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  animation: mike-sheet-drop 430ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
 }
 
 @keyframes mike-sheet-rise-spring {
@@ -349,7 +352,7 @@ html.kb-open .mike-add-sheet-footer {
 
 /* Entrance for the bottom Undo removal toast. */
 .toast.toast-removal {
-  animation: mike-toast-spring-up 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mike-toast-spring-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes mike-toast-spring-up {
@@ -380,6 +383,7 @@ html.kb-open .mike-add-sheet-footer {
 
   .phone-shell > .mike-refresh-surface,
   .phone-shell[data-sheet-open="true"] .mike-dock-spring-wrap,
+  .phone-shell[data-mike-chat-open="true"] .mike-dock-spring-wrap,
   .mike-add-sheet-backdrop,
   .mike-food-swipe.is-settling .mike-food-swipe-fg,
   .mike-food-swipe.is-removing .mike-food-swipe-fg {

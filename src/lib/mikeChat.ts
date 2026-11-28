@@ -11,6 +11,7 @@ import { formatNumber } from "./format";
 import {
   askMikeForRecipes,
   textViolatesPreferences,
+  UNVERIFIED_NUTRITION,
   type AskMikeRecipesParams,
   type AskMikeRecipesReply,
 } from "./mikeRecipeAssistant";
@@ -43,6 +44,17 @@ const MACRO_ROLES: Partial<Record<NutrientId, string>> = {
 };
 const ONLY_GREETING = /^(?:hi|hello|hey|yo|good morning|good afternoon|good evening)(?:[ ,]+mike)?(?:[ ,]+(?:what['’]?s up|how are you))?[?!. ]*$/i;
 const ONLY_THANKS = /^(?:thanks|thank you|thx)(?:[ ,]+mike)?[!. ]*$/i;
+/**
+ * Meal slots and everyday foods that show WHAT the person wants to eat.
+ *
+ * Used as a shared source so the "looking for …" and "craving …" rules and
+ * the recipe matcher all speak about the same food vocabulary.
+ */
+const FOOD_WORDS =
+  "breakfast|brunch|lunch|dinner|supper|snacks?|meal|dish|bowl|plate|pasta|noodles?|salad|" +
+  "sandwich|wrap|curry|stew|soup|rice|chicken|turkey|beef|pork|lamb|salmon|tuna|fish|" +
+  "shrimp|prawn|tofu|tempeh|eggs?|lentils?|chickpeas?|beans?|quinoa|oats?|yogurt|cheese|" +
+  "avocado|sweet\\s+potato|potato|banana|apple|berries|nuts?|peanut|olive\\s+oil";
 const RECIPE_REQUEST =
   /\brecipes?\b|\b(?:what|something|anything)\s+(?:(?:should|could|can) (?:i|we) )?(?:to )?(?:eat|cook|make|with)\b|\b(?:ideas?|suggestions?)\s+(?:for|with)\s+\w|\b(?:breakfast|lunch|dinner|snack|meal|dish|pasta|bowl)\s+(?:ideas?|suggestions?)\b|\b(?:quick|easy|protein|vegan|vegetarian|healthy|simple|light|cozy|warm|cold|min)\b.{0,60}\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b|\b(?:suggest|recommend|give me|plan)\b.{0,40}\b(?:breakfast|lunch|dinner|snacks?|meal|dish)\b/i;
 const REFINE_RECIPE = /^(?:another|what else|something else|make (?:it|that)|how about|instead|quicker|faster|dairy[- ]free|gluten[- ]free|vegan|vegetarian)\b/i;
@@ -50,7 +62,29 @@ const REFINE_RECIPE = /^(?:another|what else|something else|make (?:it|that)|how
  *  "breakfast around 600 calories") is still a recipe request. */
 const CALORIE_MEAL_REQUEST =
   /\b\d{2,4}\s*(?:kcals?|calories|cals?)\b[^.?!]{0,30}\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b|\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b[^.?!]{0,30}\b\d{2,4}\s*(?:kcals?|calories|cals?)\b/i;
-const EDUCATION_REQUEST = /\b(?:what (?:is|does|are)|role|benefits?|good sources?|rich in|foods (?:with|high in)|why (?:do|is)|how does)\b/i;
+/** An explicit request for FACTS about a nutrient, macro or ingredient. */
+const EDUCATION_REQUEST =
+  /\b(?:what (?:is|does|are)|role|benefits?|good sources?|rich in|foods (?:with|high in)|why (?:do|is)|how does|(?:tell|explain|describe)\s+(?:me\s+)?about|learn(?:ing)?\s+about|know\s+about|info(?:rmation)?\s+(?:on|about))\b/i;
+/**
+ * The person is on the hunt for something to eat.
+ *
+ * "Looking for a good dinner", "want something high protein", "need a
+ * filling post-workout meal", "craving pasta under 600 cals" — every one of
+ * these is a MEAL request and must never fall through to a textbook
+ * definition.
+ */
+const FOOD_DESIRE =
+  /\b(?:looking\s+for|want(?:ing|s)?|need(?:ing|s)?|craving|hungry(?:\s+for)?|in\s+the\s+mood\s+for|gotta\s+(?:have|eat)|give\s+me|show\s+me|find\s+me|pick\s+me|serve\s+up|fix\s+me)\b/i;
+/** A meal slot, a food, or a macro the person named. */
+const MEAL_SIGNAL = new RegExp(
+  `\\b(?:${FOOD_WORDS}|protein|carbs?|carbohydrates?|fats?|fib(?:er|re)|calories?|kcals?|cals?|iron|calcium|magnesium|zinc|potassium|folate|vitamins?)\\b`,
+  "i",
+);
+/** A macro or calorie budget, in ANY word order. */
+const MACRO_BUDGET =
+  /\b\d{1,4}\s*(?:kcals?|calories?|cals?)\b|\b\d{1,4}\s*(?:g|grams?)?\s*(?:protein|carbs?|carbohydrates?|fat|fats|fiber|fibre)\b|\b(?:high|low|less|more|under|over|at\s+most|at\s+least|max(?:imum)?|min(?:imum)?|around|about|no\s+more\s+than|less\s+than|more\s+than)\s+(?:in\s+)?(?:protein|carbs?|carbohydrates?|fat|fats|fiber|fibre)\b/i;
+/** A meal slot on its own ("dinner", "breakfast"). */
+const MEAL_SLOT = /\b(?:breakfast|brunch|lunch|dinner|supper|snacks?|meal|dish|bowl)\b/i;
 const DIARY_REQUEST =
   /\b(?:how (?:am|did) i (?:doing|do)|my (?:diary|progress|log|intake|nutrition|macros)|today'?s (?:diary|progress|log|intake|nutrition|macros)|how much|how many|did i (?:eat|log|have|get)|what (?:have|did) i (?:eat|log|have|get)|what (?:have i|did i) logged?|calories? (?:today|eaten)|progress|logged)\b/i;
 const GAP_REQUEST = /\b(?:what am i (?:low on|low in|missing)|(?:nutrient|vitamin|mineral) gaps?|low (?:nutrients?|vitamins?|minerals?))\b/i;
@@ -146,7 +180,9 @@ function education(id: NutrientId, diet: DietPattern, exclusions: ExclusionTag[]
   const sourceLine = sources.length > 0
     ? `Sources that fit your preferences include ${sources.join(", ")}.`
     : `I couldn’t find a verified source of ${NUTRIENT_MAP[id].label.toLowerCase()} that fits your preferences.`;
-  return includeRole && role ? `${role} ${sourceLine}` : sourceLine;
+  const body = includeRole && role ? `${role} ${sourceLine}` : sourceLine;
+  // Facts first, then the meal-first offer: Mike is a coach, not a textbook.
+  return `${body} Want me to pull up a few meals rich in it?`;
 }
 
 function cookingTip(prompt: string): string | undefined {
@@ -192,6 +228,10 @@ const PAST_MEAL_REMARK = /\b(?:i|we)\s+(?:had|ate|eaten|cooked|made|logged|skipp
  * A prompt that names a meal, a slot or a goal word is a meal request — the
  * same rule the "what are you looking for?" selector used to gate, now
  * applied to every request so a bare "apple snack" still reaches the search.
+ *
+ * Mike is a MEAL coach, so a request that carries a food desire ("looking
+ * for", "craving", "need"), a meal slot or a macro budget is always a meal
+ * request — never a nutrient lecture.
  */
 function requestsMealIdeas(trimmed: string): boolean {
   if (RECIPE_REQUEST.test(trimmed)) return true;
@@ -207,7 +247,15 @@ function requestsMealIdeas(trimmed: string): boolean {
     SWAP_REQUEST.test(trimmed) ||
     PAST_MEAL_REMARK.test(trimmed);
   if (isNonRecipe) return false;
-  return /\b(?:ideas?|suggestions?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything)\b/i.test(trimmed);
+  // A stated food desire plus a food, meal or macro signal is a meal
+  // request: "looking for a good dinner", "craving pasta under 600 cals",
+  // "need a filling post-workout meal", "something low carb with chicken".
+  if (FOOD_DESIRE.test(trimmed) && (MEAL_SIGNAL.test(trimmed) || MACRO_BUDGET.test(trimmed))) {
+    return true;
+  }
+  // A meal slot with a macro budget, in ANY word order.
+  if (MEAL_SLOT.test(trimmed) && MACRO_BUDGET.test(trimmed)) return true;
+  return /\b(?:ideas?|suggestions?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything|calories?|kcals?|cals?|carbs?|carbohydrates?|fats?|fib(?:er|re))\b/i.test(trimmed);
 }
 
 export function isMikeRecipeRequest(
@@ -297,19 +345,35 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
     if (tip) return textReply(tip);
   }
 
+  // A nutrient or macro was mentioned WITHOUT an educational question. Mike is
+  // a meal coach, so he suggests meals instead of lecturing about nutrients.
+  if (id) {
+    report("Turning that into a few meal ideas…");
+    const response = await askMikeForRecipes({
+      ...params,
+      prompt,
+      displayPrompt: prompt,
+      ...preferences,
+    });
+    return { ...response, thoughts: [...thoughts, ...(response.thoughts ?? [])], thinkingMs: performance.now() - startedAt };
+  }
+
   const available = await checkAppleIntelligenceAvailability({ signal });
   if (available.available) {
     report("Preparing a reply…");
     const native = await generateAppleIntelligenceRecipeReply({
       prompt, history, signal, diet, exclusions, focusNutrients: context.lowNutrients, context,
     });
+    // Only an unverified NUTRITION claim is thrown away. Ordinary numbers
+    // ("15 minutes", "2 ideas") are fine, so a good reply is never thrown
+    // away just because it happens to contain a digit.
     if (native?.reply && !native.wantsRecipes &&
         !textViolatesPreferences(native.reply, diet, exclusions) &&
-        !/\d|apple intelligence|on[- ]device/i.test(native.reply)) {
+        !UNVERIFIED_NUTRITION.test(native.reply) &&
+        !/apple intelligence|on[- ]device/i.test(native.reply)) {
       return textReply(native.reply, true);
     }
   }
-  if (id) return textReply(education(id, diet, exclusions, true));
   if (/\b(?:cook|bake|roast|prepare|season|prep|food)\b/i.test(prompt)) {
     return textReply("Tell me what ingredient you’re working with and I can help with preparation, timing, or a swap.");
   }

@@ -524,14 +524,15 @@ describe("R67 · Req 9–10: Eat Better Chat-First, Dropdown Filter, Live Thinki
 
     const input = section.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
     setInputValue(input, "High protein breakfast that's quick and easy");
+    const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
     await act(async () => {
-      section.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
+      chat.querySelector<HTMLButtonElement>(".mike-ask-submit")!.click();
       for (let i = 0; i < 4; i++) await Promise.resolve();
     });
 
     // While busy: live Thinking + Stop + 3 shimmer skeletons
-    expect(section.querySelector(".mike-ask-thinking")?.textContent).toContain("Thinking");
-    expect(section.querySelectorAll('[data-testid="eat-better-skeleton"]')).toHaveLength(3);
+    expect(chat.querySelector(".mike-ask-thinking")?.textContent).toContain("Thinking");
+    expect(chat.querySelectorAll('[data-testid="eat-better-skeleton"]')).toHaveLength(3);
 
     await act(async () => {
       released = true;
@@ -540,18 +541,18 @@ describe("R67 · Req 9–10: Eat Better Chat-First, Dropdown Filter, Live Thinki
     });
 
     // Skeletons gone, thoughts toggle rendered, matched-only breakfast cards featured
-    expect(section.querySelectorAll('[data-testid="eat-better-skeleton"]')).toHaveLength(0);
-    const thoughtsToggle = section.querySelector('[data-testid="mike-thoughts-toggle"]')!;
+    expect(chat.querySelectorAll('[data-testid="eat-better-skeleton"]')).toHaveLength(0);
+    const thoughtsToggle = chat.querySelector('[data-testid="mike-thoughts-toggle"]')!;
     expect(thoughtsToggle).not.toBeNull();
     expect(thoughtsToggle.textContent).toMatch(/Thought for/);
 
-    const cards = Array.from(section.querySelectorAll("article.mike-suggestion-card"));
+    const cards = Array.from(chat.querySelectorAll("article.mike-suggestion-card"));
     expect(cards.length).toBeGreaterThan(0);
     expect(cards[0].textContent).toContain("Mike’s pick");
     const combinedText = cards.map((c) => c.textContent ?? "").join(" ");
     expect(combinedText).not.toContain("Baked Potato");
     expect(combinedText).not.toMatch(/Yogurt|Parfait/i); // dairy-free respected fail-closed
-    expect(section.textContent).not.toMatch(/Apple Intelligence|on-device/i);
+    expect(chat.textContent).not.toMatch(/Apple Intelligence|on-device/i);
 
     // Direct assistant API check: zero dinner baked potato returned for high-protein quick breakfast
     vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => ({ meals: [] }) } as unknown as Response);

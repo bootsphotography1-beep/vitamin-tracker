@@ -105,7 +105,7 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
     if (!reduced) {
       settle.current = pane.animate?.(
         [slideFrame(`${drag.dx}px`, 1, 1), restingFrame],
-        { duration: 260, easing: routeEase },
+        { duration: 360, easing: routeEase },
       );
     }
   };

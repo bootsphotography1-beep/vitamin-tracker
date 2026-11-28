@@ -87,10 +87,13 @@ test("a tab keeps its scroll position and enters once, using a readable directio
   await openDiary(page);
   await page.evaluate(() => {
     const animate = Element.prototype.animate;
-    const frames: unknown[] = [];
+    const frames: { frame: Keyframe; duration: number }[] = [];
     Object.assign(window, { mikePageFrames: frames });
     Element.prototype.animate = function (keyframes, options) {
-      if (this.classList.contains("page-content") && Array.isArray(keyframes)) frames.push(keyframes[0]);
+      if (this.classList.contains("page-content") && Array.isArray(keyframes)) {
+        const duration = typeof options === "number" ? options : Number(options?.duration ?? 0);
+        frames.push({ frame: keyframes[0], duration });
+      }
       return animate.call(this, keyframes, options);
     };
     document.querySelector(".scroll-viewport")!.scrollTop = 180;
@@ -104,10 +107,12 @@ test("a tab keeps its scroll position and enters once, using a readable directio
   await nav.getByRole("button", { name: "Diary", exact: true }).tap();
   await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
   expect(await viewport.evaluate((el) => el.scrollTop)).toBe(saved);
-  const frames = await page.evaluate(() => (window as Window & { mikePageFrames?: Keyframe[] }).mikePageFrames);
+  const frames = await page.evaluate(() => (window as Window & { mikePageFrames?: { frame: Keyframe; duration: number }[] }).mikePageFrames);
   expect(frames).toHaveLength(2);
-  expect(frames![0]).toMatchObject({ transform: "translate3d(16%, 0, 0) scale(0.985)", opacity: 0 });
-  expect(frames![1]).toMatchObject({ transform: "translate3d(-16%, 0, 0) scale(0.985)", opacity: 0 });
+  expect(frames![0].frame).toMatchObject({ transform: "translate3d(16%, 0, 0) scale(0.985)", opacity: 0 });
+  expect(frames![1].frame).toMatchObject({ transform: "translate3d(-16%, 0, 0) scale(0.985)", opacity: 0 });
+  // The incoming route now blends in over the slower 460 ms.
+  expect(frames!.map((entry) => entry.duration)).toEqual([460, 460]);
 });
 
 test("tab taps blend the outgoing and incoming pages without exposing duplicate selectors", async ({ page }) => {

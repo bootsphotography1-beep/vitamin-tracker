@@ -109,8 +109,8 @@ export class RouteBlend extends Component<RouteBlendProps> {
     const exit = release?.exit ?? slideFrame(`${-16 * direction}%`, 0.985, 0);
     const start = release?.outgoing ?? this.interruptedFrame ?? restingFrame;
     this.interruptedFrame = undefined;
-    this.incoming = pane.animate([enter, restingFrame], { duration: 340, easing: routeEase });
-    this.outgoing = overlay.animate([start, exit], { duration: 320, easing: routeEase });
+    this.incoming = pane.animate([enter, restingFrame], { duration: 460, easing: routeEase });
+    this.outgoing = overlay.animate([start, exit], { duration: 440, easing: routeEase });
     const remove = () => {
       overlay.remove();
       if (this.overlay === overlay) this.overlay = null;

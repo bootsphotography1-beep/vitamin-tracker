@@ -283,6 +283,11 @@ interface ParsedIntent extends NumericClauses {
   alternatives: boolean;
   highProtein: boolean;
   highFiber: boolean;
+  /** "low carb", "keto", "carb conscious" — a soft preference for meals with
+   *  fewer carbohydrates, honoured by sorting the matching meals by carbs. */
+  lowCarb: boolean;
+  /** "low fat", "lean" — a soft preference for meals with less fat. */
+  lowFat: boolean;
   requestedNutrients: NutrientId[];
   keywords: string[];
   searchTerms: string[];
@@ -303,6 +308,9 @@ const STOP_WORDS = new Set([
   "under", "within", "less", "than", "cozy", "bowl", "bowls", "brunch", "morning", "supper", "midday", "noon", "evening", "afternoon", "bite", "bites", "which", "does", "only", "found",
   "breakfast", "lunch", "dinner", "snack", "snacks", "protein", "fiber", "iron", "calcium",
   "vitamin", "vitamins", "potassium", "magnesium", "folate", "zinc", "vegan", "vegetarian",
+  // Macro vocabulary. These describe HOW MUCH of a macro, never WHAT to cook,
+  // so they must never become an ingredient search term (?q=carbs is a bug).
+  "carb", "carbs", "carbohydrate", "carbohydrates", "fat", "fats", "macro", "macros", "net",
 ]);
 
 /** Strip exclusion/allergy clauses before extracting positive search keywords. */
@@ -317,7 +325,8 @@ const MODIFIER_TOKENS = new Set([
   "heart-healthy", "one-pot", "sheet-pan", "slow-cooker", "air-fryer", "high-iron",
   "high-calcium", "nutrient-dense", "vitamin-rich", "budget-friendly", "kid-friendly",
   "high-carb", "low-sugar", "high-fat", "family-friendly", "no-added-sugar",
-  "light-meal", "quick-and-easy",
+  "light-meal", "quick-and-easy", "post-workout", "pre-workout", "postworkout",
+  "carb-conscious", "protein-rich", "calorie-controlled",
 ]);
 
 /** Bare units & duration words that must never become a search term. */
@@ -331,6 +340,14 @@ const UNIT_TOKENS = new Set([
 /** "10", "10-min", "45 minutes" … never an ingredient. */
 const DURATION_TOKEN_RE = /^\d+(?:[-–]\d+)?\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|s)$/;
 
+/**
+ * A quantity with a unit ("50g", "100 kcal", "2 tbsp") is a MEASUREMENT of
+ * something, never an ingredient. Without this, "under 50g carbs" would leak
+ * "50g" into the search terms and no meal could ever match.
+ */
+const MEASUREMENT_TOKEN_RE =
+  /^\d+(?:[.,]\d+)?\s*(?:[-–]\s*\d+(?:[.,]\d+)?\s*)?(?:g|grams?|gm|mg|mcg|kg|kilograms?|oz|ounces?|lb|lbs|ml|l|litres?|liters?|kcal|cals?|calories?|tbsp|tsp|tbsps|tsps|cups?|serving|servings|pieces?|slices?)$/i;
+
 /** A bare number on its own ("500", "30", "120") is never an ingredient. */
 const BARE_NUMBER_RE = /^\d+(?:[.,]\d+)?$/;
 
@@ -340,6 +357,24 @@ const CALORIE_UNIT = "(?:kcals?|calories?|cals?)";
 
 /** The protein unit ("30 g", "30g", "30 grams"). */
 const GRAM_UNIT = "(?:grams?|gm|g)";
+
+/** The carbohydrate word, optionally prefixed with "net". */
+const CARB_UNIT = "(?:net\\s+)?(?:carbs?|carbohydrates?)";
+
+/** The fat word ("fat", "fats"). */
+const FAT_UNIT = "(?:fats?)";
+
+/** An optional gram unit between the number and the nutrient word. */
+const GRAM_OPTIONAL = "(?:(?:g|grams?|gm)\\s*)?";
+
+/** Qualifiers that turn a number into a hard cap. */
+const CAP_QUALIFIER = "(?:under|below|less\\s+than|at\\s+most|no\\s+more\\s+than|maximum\\s+of|max(?:imum)?)";
+
+/** Qualifiers that turn a number into a hard floor. */
+const FLOOR_QUALIFIER = "(?:over|above|at\\s+least|more\\s+than|minimum\\s+of|min(?:imum)?)";
+
+/** Qualifiers that turn a number into a soft target. */
+const TARGET_QUALIFIER = "(?:around|about|approx\\.?|approximately|roughly|nearly|close\\s+to|near|circa)";
 
 /** Connectors, qualifiers and style words. They describe HOW the person wants
  *  the food — never WHAT it is — so they must never become a search term. */
@@ -369,6 +404,17 @@ interface NumericClauses {
   minProteinGrams?: number;
   maxCaloriesExclusive?: boolean;
   minCaloriesExclusive?: boolean;
+  /** Hard carbohydrate cap in grams ("under 100 carbs", "below 40g carbs"). */
+  maxCarbs?: number;
+  maxCarbsExclusive?: boolean;
+  /** Hard carbohydrate floor in grams ("over 30g carbs"). */
+  minCarbs?: number;
+  minCarbsExclusive?: boolean;
+  /** Soft carbohydrate target in grams ("around 50g carbs"). */
+  targetCarbs?: number;
+  /** Hard fat cap in grams ("under 20g fat"). */
+  maxFat?: number;
+  maxFatExclusive?: boolean;
 }
 
 /**
@@ -393,6 +439,20 @@ function parseNumericClauses(text: string): { clauses: NumericClauses; rest: str
     if (!match || match.index === undefined) return;
     assign(match);
     rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
+  };
+
+  /** Every occurrence of a clause, so "under 50g carbs and under 30g fat"
+   *  leaves neither phrase behind as a search term. */
+  const consumeAll = (pattern: RegExp, assign: (match: RegExpMatchArray) => void) => {
+    const global = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+    for (let guard = 0; guard < 24; guard++) {
+      // `exec` (not `String.match`) is what reports the match INDEX.
+      global.lastIndex = 0;
+      const match = global.exec(rest);
+      if (!match || match.index === undefined) return;
+      assign(match);
+      rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
+    }
   };
 
   consume(
@@ -453,6 +513,43 @@ function parseNumericClauses(text: string): { clauses: NumericClauses; rest: str
     },
   );
 
+  // ── Carbohydrate and fat budgets ──────────────────────────────────────────
+  // These are read (and REMOVED) before the prompt is tokenized, so a phrase
+  // like "under 100 carbs" can never leak into a keyword or a search term.
+  consumeAll(
+    new RegExp(`\\b(${CAP_QUALIFIER})\\s+(?:of\\s+)?(\\d{1,4})\\s*${GRAM_OPTIONAL}${CARB_UNIT}\\b`),
+    (m) => {
+      clauses.maxCarbs = Number(m[2]);
+      clauses.maxCarbsExclusive = /^(?:under|below|less)/.test(m[1]);
+    },
+  );
+  consumeAll(
+    new RegExp(`\\b(${FLOOR_QUALIFIER})\\s+(?:of\\s+)?(\\d{1,4})\\s*${GRAM_OPTIONAL}${CARB_UNIT}\\b`),
+    (m) => {
+      clauses.minCarbs = Number(m[2]);
+      clauses.minCarbsExclusive = /^(?:over|above|more)/.test(m[1]);
+    },
+  );
+  consumeAll(
+    new RegExp(`(?:\\b(${TARGET_QUALIFIER})\\s*(?:of\\s+)?|~)(\\d{1,4})\\s*${GRAM_OPTIONAL}${CARB_UNIT}\\b`),
+    (m) => {
+      if (clauses.targetCarbs == null) clauses.targetCarbs = Number(m[2]);
+    },
+  );
+  consumeAll(
+    new RegExp(`\\b(\\d{1,4})\\s*${GRAM_OPTIONAL}${CARB_UNIT}\\b`),
+    (m) => {
+      if (clauses.targetCarbs == null) clauses.targetCarbs = Number(m[1]);
+    },
+  );
+  consumeAll(
+    new RegExp(`\\b(${CAP_QUALIFIER})\\s+(?:of\\s+)?(\\d{1,4})\\s*${GRAM_OPTIONAL}${FAT_UNIT}\\b`),
+    (m) => {
+      clauses.maxFat = Number(m[2]);
+      clauses.maxFatExclusive = /^(?:under|below|less)/.test(m[1]);
+    },
+  );
+
   return { clauses, rest };
 }
 
@@ -489,6 +586,7 @@ function tokenizePrompt(lower: string): string[] {
     const raw = rawTokens[index];
     if (raw.length < 3) continue;
     if (DURATION_TOKEN_RE.test(raw)) continue;
+    if (MEASUREMENT_TOKEN_RE.test(raw)) continue;
     if (MODIFIER_TOKENS.has(raw)) continue;
     if (UNIT_TOKENS.has(raw)) continue;
     if (BARE_NUMBER_RE.test(raw)) continue;
@@ -508,6 +606,7 @@ function tokenizePrompt(lower: string): string[] {
         if (UNIT_TOKENS.has(part)) continue;
         if (FILLER_TOKENS.has(part)) continue;
         if (DURATION_TOKEN_RE.test(part)) continue;
+        if (MEASUREMENT_TOKEN_RE.test(part)) continue;
         out.push(part);
       }
       continue;
@@ -537,6 +636,10 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
     /\b(quick|quicker|fast|faster|easy|5\s*min|10\s*min|15\s*min|under\s*15\s*min|busy|no[\s-]?cook)\b/.test(lower);
   const highProtein = /\b(high[\s-]?protein|protein|filling|post[\s-]?workout|muscle)\b/.test(lower);
   const highFiber = /\b(fiber|fibre|gut|digestion)\b/.test(lower);
+  // Style flags: a soft "go lower on this macro" preference. An explicit
+  // gram budget ("under 100 carbs") is a hard cap and always wins.
+  const lowCarb = /\b(low[\s-]?carb|keto|carb[\s-]?conscious)\b/i.test(lower);
+  const lowFat = /\b(low[\s-]?fat|lean)\b/i.test(lower);
 
   const requestedNutrients: NutrientId[] = [];
   if (/\b(vitamin\s*c|vit\s*c|immune|citrus)\b/.test(lower)) requestedNutrients.push("vitaminC");
@@ -573,6 +676,8 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
     alternatives: /\bor\b/.test(lower),
     highProtein,
     highFiber,
+    lowCarb,
+    lowFat,
     requestedNutrients,
     keywords,
     searchTerms,
@@ -1185,7 +1290,12 @@ function scoreCuratedForPrompt(item: EvaluatedMealRecipe, intent: ParsedIntent):
   if (intent.mealSlot && item.recipe.meal === intent.mealSlot) score += 28;
   if (intent.quickOnly && item.recipe.prepMinutes <= 12) score += 22;
   if (intent.highProtein && item.protein >= 20) score += 24;
+  if (intent.highProtein) score += Math.min(20, Math.round(item.protein / 3));
   if (intent.highFiber && item.fiber >= 8) score += 20;
+  // A soft "go lower on this macro" preference: the genuinely light meals
+  // float to the top of the matching set.
+  if (intent.lowCarb && item.carbohydrates <= 35) score += 18;
+  if (intent.lowFat && item.totalFat <= 12) score += 10;
 
   for (const nut of intent.requestedNutrients) {
     if (item.highlights.some((h) => h.id === nut) || item.matchedFocus.includes(nut)) {
@@ -1208,10 +1318,18 @@ function scoreCuratedForPrompt(item: EvaluatedMealRecipe, intent: ParsedIntent):
   return score;
 }
 
+/**
+ * Rank the curated (USDA-verified) meals for this request.
+ *
+ * `limit` lets a caller ask for MORE than the usual two cards when a hard
+ * macro-gram budget is active: the only honest way to satisfy "under 100
+ * carbs" is to show several verified meals that really pass the cap.
+ */
 function rankCuratedSuggestions(
   pool: EvaluatedMealRecipe[],
   intent: ParsedIntent,
   include: (suggestion: CuratedRecipeSuggestion) => boolean,
+  limit = 2,
 ): CuratedRecipeSuggestion[] {
   return pool
     .filter((item) => include({ kind: "curated", evaluated: item }))
@@ -1230,12 +1348,26 @@ function rankCuratedSuggestions(
         const aQuick = a.item.recipe.prepMinutes <= 12 ? 1 : 0;
         const bQuick = b.item.recipe.prepMinutes <= 12 ? 1 : 0;
         if (bQuick !== aQuick) return bQuick - aQuick;
-        if (b.score !== a.score) return b.score - a.score;
-        return a.item.recipe.prepMinutes - b.item.recipe.prepMinutes;
       }
-      return b.score - a.score;
+      // A carbohydrate target or a "low carb" preference puts the lightest
+      // matching meals first — the person asked for less carbohydrate, so
+      // less carbohydrate leads.
+      if (intent.targetCarbs != null) {
+        const distance =
+          Math.abs(a.item.carbohydrates - intent.targetCarbs) -
+          Math.abs(b.item.carbohydrates - intent.targetCarbs);
+        if (distance !== 0) return distance;
+      }
+      if (intent.lowCarb && a.item.carbohydrates !== b.item.carbohydrates) {
+        return a.item.carbohydrates - b.item.carbohydrates;
+      }
+      if (intent.lowFat && a.item.totalFat !== b.item.totalFat) {
+        return a.item.totalFat - b.item.totalFat;
+      }
+      if (b.score !== a.score) return b.score - a.score;
+      return a.item.recipe.prepMinutes - b.item.recipe.prepMinutes;
     })
-    .slice(0, 2)
+    .slice(0, Math.min(4, Math.max(1, limit)))
     .map((x): CuratedRecipeSuggestion => ({ kind: "curated", evaluated: x.item }));
 }
 
@@ -1352,6 +1484,27 @@ function buildSafeSummary(
 }
 
 /**
+ * The warm, meal-coach line that names the standout dish(es).
+ *
+ * Only a curated meal can carry numbers, so only a curated meal is quoted:
+ * its calories, protein and carbohydrates are exact USDA values. A web
+ * recipe is never given a macro it did not publish.
+ */
+function buildStandoutLine(suggestions: readonly MikeRecipeSuggestion[]): string {
+  const curated = suggestions
+    .filter((item): item is CuratedRecipeSuggestion => item.kind === "curated")
+    .slice(0, 2);
+  if (curated.length === 0) return "";
+  const named = curated.map(
+    (item) =>
+      `${item.evaluated.recipe.title} (${item.evaluated.kcal} kcal, ${item.evaluated.protein} g protein, ${item.evaluated.carbohydrates} g carbs)`,
+  );
+  return curated.length === 1
+    ? ` My pick: ${named[0]}.`
+    : ` My picks: ${named.join(" and ")}.`;
+}
+
+/**
  * The ONE place where an AI-written reply becomes the reply the person sees.
  *
  * Both the on-device (Apple Intelligence) branch and the optional cloud proxy
@@ -1361,7 +1514,16 @@ function buildSafeSummary(
  *     the filters (with the preference disclosure),
  *   - safe prose    -> kept, with the preference note appended when missing.
  */
-const UNVERIFIED_NUTRITION = /\b(?:\d[\d.,]*\s*(?:kcals?|calories?|(?:g|mg|mcg|grams?)\s+(?:of\s+)?(?:protein|carbs?|fat|fiber|vitamin|iron|calcium))|(?:calories|protein|carbs|fat|fiber|iron|calcium)\s*[:=]\s*\d)/i;
+/**
+ * A nutrition CLAIM that no source can stand behind.
+ *
+ * Only real nutrient quantities are blocked — "15 minutes", "2 ideas" and
+ * "3 steps" are perfectly good prose and must survive, while "500 calories",
+ * "42 g of protein" and "40 carbs" are claims Mike can never verify from a
+ * model that made them up.
+ */
+export const UNVERIFIED_NUTRITION =
+  /\b(?:\d[\d.,]*\s*(?:kcals?|calories?|(?:g|mg|mcg|grams?)\s+(?:of\s+)?(?:protein|carbs?|carbohydrates?|fat|fiber|fibre|vitamin|iron|calcium))|\d[\d.,]*\s*(?:of\s+)?(?:protein|carbs?|carbohydrates?|fat|fiber|fibre)\b|(?:calories|protein|carbs?|carbohydrates?|fat|fiber|fibre|iron|calcium)\s*[:=]\s*\d)/i;
 
 function finalizeAiReply(
   rawReply: string,
@@ -1517,6 +1679,23 @@ function calorieDistance(calories: number | undefined, target: number): number {
   return Math.abs(calories - target);
 }
 
+/**
+ * Whether a HARD macro-gram budget is active.
+ *
+ * A live web recipe never publishes verified carb, fat or protein grams, so
+ * it cannot be shown as compliant with such a budget. When one is active,
+ * Mike answers with USDA-verified meals only — and with MORE of them, so the
+ * person still gets a real choice.
+ */
+function hasHardMacroConstraint(intent: ParsedIntent): boolean {
+  return (
+    intent.maxCarbs != null ||
+    intent.minCarbs != null ||
+    intent.maxFat != null ||
+    intent.minProteinGrams != null
+  );
+}
+
 /** The calorie window around a soft target. */
 function calorieTolerance(target: number, relaxed: boolean): number {
   return relaxed ? 220 : Math.min(150, Math.max(75, Math.round(target * 0.25)));
@@ -1605,6 +1784,36 @@ function recipeMatchesIntent(
   ) {
     return false;
   }
+  // Carbohydrate and fat budgets. Only a curated (USDA-verified) meal reports
+  // these grams, so a web or on-device recipe cannot be checked and fails
+  // closed — Mike never presents an unverified meal as "under 100 carbs".
+  const carbohydrates =
+    suggestion.kind === "curated" ? suggestion.evaluated.carbohydrates : undefined;
+  if (
+    intent.maxCarbs != null &&
+    (carbohydrates == null ||
+      carbohydrates > intent.maxCarbs ||
+      (intent.maxCarbsExclusive && carbohydrates === intent.maxCarbs))
+  ) {
+    return false;
+  }
+  if (
+    intent.minCarbs != null &&
+    (carbohydrates == null ||
+      carbohydrates < intent.minCarbs ||
+      (intent.minCarbsExclusive && carbohydrates === intent.minCarbs))
+  ) {
+    return false;
+  }
+  const totalFat = suggestion.kind === "curated" ? suggestion.evaluated.totalFat : undefined;
+  if (
+    intent.maxFat != null &&
+    (totalFat == null ||
+      totalFat > intent.maxFat ||
+      (intent.maxFatExclusive && totalFat === intent.maxFat))
+  ) {
+    return false;
+  }
   // A SOFT target narrows the field instead of emptying it: a recipe that
   // reports no calories cannot be shown to be off-target, so it stays.
   if (
@@ -1656,6 +1865,10 @@ function describeCalorieGoal(intent: ParsedIntent, bracketed = false): string {
   else if (intent.minCalories != null) parts.push(`${intent.minCaloriesExclusive ? "over" : "with at least"} ${intent.minCalories} calories`);
   else if (intent.targetCalories != null) parts.push(`around ${intent.targetCalories} calories`);
   if (intent.minProteinGrams != null) parts.push(`with ${intent.minProteinGrams} g protein or more`);
+  if (intent.maxCarbs != null) parts.push(`${intent.maxCarbsExclusive ? "under" : "up to"} ${intent.maxCarbs} g carbs`);
+  else if (intent.minCarbs != null) parts.push(`${intent.minCarbsExclusive ? "over" : "with at least"} ${intent.minCarbs} g carbs`);
+  else if (intent.targetCarbs != null) parts.push(`around ${intent.targetCarbs} g carbs`);
+  if (intent.maxFat != null) parts.push(`${intent.maxFatExclusive ? "under" : "up to"} ${intent.maxFat} g fat`);
   if (parts.length === 0) return "";
   return bracketed ? ` (${parts.join(", ")})` : ` ${parts.join(", ")}`;
 }
@@ -1682,6 +1895,9 @@ function describeOnlineQuery(intent: ParsedIntent, terms: readonly string[]): st
 function describeKeptStage(intent: ParsedIntent, kept: number): string {
   if (intent.maxCalories != null || intent.minCalories != null) return `Kept ${kept} recipe${kept === 1 ? "" : "s"} within your calorie limits…`;
   if (intent.targetCalories != null) return `Kept ${kept} recipe${kept === 1 ? "" : "s"} closest to ${intent.targetCalories} calories…`;
+  if (intent.maxCarbs != null) return `Kept ${kept} USDA-verified meal${kept === 1 ? "" : "s"} under ${intent.maxCarbs} g carbs…`;
+  if (intent.minCarbs != null) return `Kept ${kept} USDA-verified meal${kept === 1 ? "" : "s"} with at least ${intent.minCarbs} g carbs…`;
+  if (intent.maxFat != null) return `Kept ${kept} USDA-verified meal${kept === 1 ? "" : "s"} under ${intent.maxFat} g fat…`;
   if (intent.minProteinGrams != null) return `Kept ${kept} recipe${kept === 1 ? "" : "s"} with ${intent.minProteinGrams} g protein or more…`;
   return `Kept ${kept} recipe${kept === 1 ? "" : "s"} that match your request and preferences…`;
 }
@@ -1745,10 +1961,12 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
 
   let rankedCurated = rankCuratedSuggestions(curatedPool, intent, (suggestion) =>
     matches(suggestion, intent, { calorieTolerance: strictTolerance }),
+    hasHardMacroConstraint(intent) ? 4 : 2,
   );
   if (rankedCurated.length === 0 && intent.quickOnly && intent.maxPrepMinutes == null) {
     rankedCurated = rankCuratedSuggestions(curatedPool, intent, (suggestion) =>
       matches(suggestion, intent, { relaxQuickTo20: true, calorieTolerance: strictTolerance }),
+      hasHardMacroConstraint(intent) ? 4 : 2,
     );
   }
   report(
@@ -1763,9 +1981,12 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     matchIntent: ParsedIntent,
     rankingIntent = matchIntent,
   ) => {
+    // A hard macro-gram budget can only be honoured by verified meals, so
+    // Mike answers with MORE USDA meals (up to four) instead of two.
+    const curatedLimit = hasHardMacroConstraint(matchIntent) ? 4 : 2;
     let options: { relaxQuickTo20?: boolean; calorieTolerance?: number } = { calorieTolerance: strictTolerance };
     const select = () => ({
-      curated: rankCuratedSuggestions(pool, rankingIntent, (item) => matches(item, matchIntent, options)),
+      curated: rankCuratedSuggestions(pool, rankingIntent, (item) => matches(item, matchIntent, options), curatedLimit),
       online: online.filter((item) => matches(item, matchIntent, options)),
     });
     let found = select();
@@ -1836,10 +2057,15 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
         : curatedPool;
     const matchIntent = { ...intent, mealSlot: aiIntent.mealSlot };
     const selected = chooseMatches(aiCuratedPool, onlineRecipes, matchIntent, aiIntent);
+    // A hard macro-gram budget cannot be checked against an on-device draft
+    // (no verified grams), so the draft is held back and the verified meals
+    // answer the request instead.
+    const hardMacro = hasHardMacroConstraint(matchIntent);
 
     const draft = ai.customRecipe;
     const safeDraft =
       draft &&
+      !hardMacro &&
       ![draft.title, ...draft.steps].some((part) => UNVERIFIED_NUTRITION.test(part)) &&
       onlineRecipeMatchesPreferences(
         draft.title,
@@ -1867,7 +2093,8 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
         sourceName: "Apple Intelligence",
       });
     }
-    suggestions.push(...selected.online.slice(0, 2), ...selected.curated);
+    if (!hardMacro) suggestions.push(...selected.online.slice(0, 2));
+    suggestions.push(...selected.curated);
     const target = matchIntent.targetCalories;
     if (target != null) {
       suggestions.sort((a, b) => calorieDistance(suggestionCalories(a), target) - calorieDistance(suggestionCalories(b), target));
@@ -1914,10 +2141,13 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
           onlineRecipeMatchesPreferences(r.title, r.category, r.ingredients, diet, exclusions, r.steps),
         );
       if (replyStr || safeOnline.length > 0) {
+        const hardMacro = hasHardMacroConstraint(intent);
         const cloudSuggestions: MikeRecipeSuggestion[] = [
-          ...safeOnline.slice(0, 3),
-          ...onlineRecipes.filter((item) => matches(item, intent, { calorieTolerance: strictTolerance })).slice(0, 2),
-          ...rankedCurated.slice(0, 1),
+          ...(hardMacro ? [] : safeOnline.slice(0, 3)),
+          ...(hardMacro
+            ? []
+            : onlineRecipes.filter((item) => matches(item, intent, { calorieTolerance: strictTolerance })).slice(0, 2)),
+          ...rankedCurated.slice(0, hardMacro ? 4 : 1),
         ];
         const suggestions = distinctRecipes(
           cloudSuggestions.filter((item) =>
@@ -1940,9 +2170,13 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
 
   const { online: shownOnline, curated: shownCurated } = chooseMatches(curatedPool, onlineRecipes, intent);
 
+  // A hard macro-gram budget can only be honoured by USDA-verified meals, so
+  // the unverified web recipes step aside and Mike offers MORE verified meals
+  // (up to four) instead of two.
+  const hardMacro = hasHardMacroConstraint(intent);
   // Prefer fresh online results alongside USDA-verified matches (up to 4 cards total)
-  const onlineCards = shownOnline.slice(0, 2);
-  const curatedCards = shownCurated.slice(0, 2);
+  const onlineCards = hardMacro ? [] : shownOnline.slice(0, 2);
+  const curatedCards = shownCurated.slice(0, hardMacro ? 4 : 2);
   const blended: MikeRecipeSuggestion[] =
     intent.keywords.length > 0 && onlineCards.length > 0
       ? [...onlineCards, ...curatedCards]
@@ -1974,6 +2208,14 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       ? ` Prioritizing ${intent.requestedNutrients.map((n) => NUTRIENT_MAP[n].label).join(" & ")}.`
       : "";
 
+  // Mike is a meal coach: name the standout dish(es) and show the exact USDA
+  // numbers for them. A web recipe is never given a number it did not
+  // publish.
+  const standoutLine = buildStandoutLine(matchesForReply);
+  const macroNote = hardMacro
+    ? " Every card below is USDA-verified, so the macros are exact."
+    : "";
+
   let reply: string;
   if (matchesForReply.length === 0) {
     reply = seen.size > 0
@@ -1982,13 +2224,13 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       ? `I couldn't reach online recipes right now and didn't find a match for "${displayLabel}" under your current preferences. Try asking for an ingredient like "tofu", "oats", or "sweet potato".`
       : `I searched online and my USDA library for "${displayLabel}", but nothing matched your request and food preferences${describeCalorieGoal(intent, true)}.${prefNote} Try another ingredient or cuisine!`;
   } else if (onlineCount > 0 && curatedCount > 0) {
-    reply = `I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} plus ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} you can log in one tap.${calorieNote}${quickNote}${nutrientNote}${prefNote}`;
+    reply = `Nice — I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} plus ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} you can log in one tap.${standoutLine}${calorieNote}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
   } else if (onlineCount > 0) {
-    reply = `I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} for "${displayLabel}".${calorieNote}${quickNote}${prefNote}`;
+    reply = `Nice — I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} for "${displayLabel}".${standoutLine}${calorieNote}${quickNote}${prefNote}`;
   } else if (onlineError) {
-    reply = `Online search is offline right now. I found ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} that match.${quickNote}${nutrientNote}${prefNote}`;
+    reply = `Online search is offline right now, but I found ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} that match.${standoutLine}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
   } else {
-    reply = `Here ${curatedCount === 1 ? "is a USDA-verified meal" : `are ${curatedCount} USDA-verified meals`} that match your request.${calorieNote}${quickNote}${nutrientNote}${prefNote}`;
+    reply = `Here ${curatedCount === 1 ? "is a USDA-verified meal" : `are ${curatedCount} USDA-verified meals`} that match your request.${standoutLine}${calorieNote}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
   }
 
   report(describeKeptStage(intent, matchesForReply.length));

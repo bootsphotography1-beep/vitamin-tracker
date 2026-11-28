@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -245,10 +247,110 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
 
     expect(animate.mock.calls).toHaveLength(1);
     expect(animate.mock.calls[0][0].map(({ transform }) => transform)).toEqual([swipePosition, rest]);
-    expect(animate.mock.calls[0][1]).toMatchObject({ duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    expect(animate.mock.calls[0][1]).toMatchObject({ duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     playDockSpringRebound(el, 20, true);
     playDockTapSpring(el, true);
     expect(animate).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs the Add Food sheet and the dock on the slower, calmer timings", () => {
+    const styles = readFileSync(resolve("src/styles/mike-motion-nav.css"), "utf8");
+    const shell = readFileSync(resolve("src/components/motion/shell-motion.css"), "utf8");
+
+    // The sheet rises, drops and fades its backdrop more slowly.
+    expect(styles).toMatch(/\.mike-add-sheet\.is-entering\s*\{\s*animation:\s*mike-sheet-rise-spring 580ms/);
+    expect(styles).toMatch(/\.mike-add-sheet\.is-exiting\s*\{[^}]*animation:\s*mike-sheet-drop 430ms/);
+    expect(styles).toMatch(/\.mike-add-sheet-backdrop\s*\{[^}]*transition:\s*opacity 340ms ease;/);
+
+    // The undo toast takes its time to arrive.
+    expect(styles).toMatch(/\.toast\.toast-removal\s*\{\s*animation:\s*mike-toast-spring-up 520ms/);
+
+    // The dock glides down for the sheet AND for the full-screen Mike chat.
+    expect(styles).toMatch(
+      /\.phone-shell\[data-sheet-open="true"\] \.phone-bottom,\s*\.phone-shell\[data-mike-chat-open="true"\] \.phone-bottom\s*\{\s*pointer-events:\s*none;\s*\}/,
+    );
+    expect(styles).toMatch(
+      /\.phone-shell\[data-sheet-open="true"\] \.mike-dock-spring-wrap,\s*\.phone-shell\[data-mike-chat-open="true"\] \.mike-dock-spring-wrap\s*\{[^}]*transform:\s*translate3d\(0, 115%, 0\);[^}]*opacity:\s*0;[^}]*transition:\s*transform 340ms cubic-bezier\(0\.32, 0, 0\.67, 0\),\s*opacity 260ms ease;/,
+    );
+
+    // The shell recedes behind both overlays, on the same slower transition.
+    expect(styles).toMatch(
+      /\.phone-shell > \.mike-refresh-surface\s*\{\s*transition:\s*transform 540ms cubic-bezier\(0\.22, 1, 0\.36, 1\), opacity 380ms ease;/,
+    );
+    expect(styles).toMatch(
+      /\.phone-shell\[data-sheet-open="true"\] > \.mike-refresh-surface,\s*\.phone-shell\[data-mike-chat-open="true"\] > \.mike-refresh-surface\s*\{[^}]*transform:\s*scale\(0\.962\);[^}]*opacity:\s*0\.72;[^}]*pointer-events:\s*none;/,
+    );
+
+    // Reduced motion still stops the dock hide for both overlays.
+    expect(styles).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.phone-shell\[data-mike-chat-open="true"\] \.mike-dock-spring-wrap[\s\S]*transition:\s*none !important;/,
+    );
+
+    // The dock's selection pill and the pull settle are calmer too.
+    expect(shell).toMatch(/\.ms-dock-pill\s*\{[^}]*transition:\s*transform 460ms cubic-bezier\(0\.22, 1, 0\.36, 1\);/);
+    expect(shell).toMatch(/\.mike-refresh-surface\[data-pull-phase="settling"\]\s*\{[^}]*transition:\s*transform 320ms ease-out;/);
+
+    // Composite-only motion: no `transition: all`, no layout animation, no violet.
+    const rules = styles.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(rules).not.toMatch(/transition:\s*all/i);
+    expect(rules).not.toMatch(/transition:[^;]*\b(?:width|height)\b/i);
+    expect(rules).not.toMatch(/#(?:7c3aed|8b5cf6|a855f7|c084fc)\b|:\s*(?:purple|violet|indigo|fuchsia)\s*[;}]/i);
+  });
+
+  it("holds the sheet in its entering phase until the slower rise has finished", () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    seedDiary([]);
+    const mounted = mount(createElement(AuthProvider, null, createElement(App)));
+    try {
+      const addBtn = mounted.host.querySelector<HTMLButtonElement>('.ms-dock button[aria-label="Add food"]')!;
+      act(() => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+
+      const sheet = () => mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]');
+      expect(sheet()?.className).toContain("is-entering");
+
+      // The 580 ms rise is still running half a second in.
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(sheet()?.className).toContain("is-entering");
+
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(sheet()?.className).not.toContain("is-entering");
+
+      // Closing keeps the sheet mounted for the slower 440 ms drop.
+      const closeBtn = sheet()!.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]')!;
+      act(() => {
+        closeBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(sheet()?.className).toContain("is-exiting");
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(sheet()).not.toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(60);
+      });
+      expect(sheet()).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      mounted.unmount();
+      vi.useRealTimers();
+    }
   });
 
   it("keeps Eat better and You in the dock without repeating them in the top header", async () => {

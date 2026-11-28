@@ -231,7 +231,7 @@
   transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
 }
 
-/* ---------- pose 3 · thumbs-up (single 260 ms spring raise) ---------- */
+/* ---------- pose 3 · thumbs-up (single 440 ms spring raise) ---------- */
 
 .mike-mascot[data-mike-mood="thumbs-up"] .mike-arm-right {
   opacity: 0;
@@ -240,7 +240,7 @@
 .mike-mascot[data-mike-mood="thumbs-up"] .mike-arm-thumbs-up {
   opacity: 1;
   transform: rotate(0deg) scale(1);
-  animation: mike-thumbs-up-raise 340ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: mike-thumbs-up-raise 440ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
 .mike-mascot[data-mike-mood="thumbs-up"] .mike-eyes--happy,
@@ -257,7 +257,7 @@
 }
 
 .mike-mascot[data-mike-mood="thumbs-up"] .mike-sprout {
-  animation: mike-thumbs-up-sprout 370ms cubic-bezier(.2, .8, .2, 1) both;
+  animation: mike-thumbs-up-sprout 480ms cubic-bezier(.2, .8, .2, 1) both;
 }
 
 @keyframes mike-thumbs-up-raise {
@@ -381,7 +381,7 @@ html[data-app-hidden="true"] .mike-fleck {
 
 /* The saved meal lifts the same pose with one uniform translation. */
 .mike-stage--celebrate .mike-stage-pose {
-  animation: mike-save-hop 360ms both;
+  animation: mike-save-hop 480ms both;
 }
 
 @keyframes mike-save-hop {
@@ -455,7 +455,7 @@ html[data-app-hidden="true"] .mike-fleck {
 }
 
 .mike-enter {
-  animation: mike-content-in 180ms ease-out;
+  animation: mike-content-in 280ms ease-out;
 }
 
 /* ---------- reduced motion ----------

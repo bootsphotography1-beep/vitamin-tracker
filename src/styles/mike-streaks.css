@@ -94,7 +94,7 @@
   letter-spacing: .004em;
   white-space: nowrap;
   pointer-events: none;
-  animation: mike-streak-reward-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mike-streak-reward-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes mike-streak-reward-rise {
@@ -140,7 +140,7 @@
   background: linear-gradient(100deg, transparent, rgb(255 255 255 / 46%), transparent);
   transform: translateX(-160%);
   opacity: 0;
-  animation: mike-streak-reward-sheen 900ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
+  animation: mike-streak-reward-sheen 1.18s cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
 }
 
 @keyframes mike-streak-reward-sheen {
@@ -174,7 +174,7 @@
   width: 34%;
   content: "";
   background: linear-gradient(110deg, transparent, color-mix(in srgb, var(--mike-delight-sky) 18%, transparent), transparent);
-  animation: mike-streak-reward-sheen 850ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: mike-streak-reward-sheen 1.12s cubic-bezier(.22, 1, .36, 1) both;
 }
 
 /* ---------- the centered two-column counter group ---------- */
@@ -250,7 +250,7 @@
 }
 
 .mike-streak-pulse {
-  animation: mike-streak-pulse 320ms;
+  animation: mike-streak-pulse 440ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -312,7 +312,7 @@
   -webkit-overflow-scrolling: touch;
   padding: calc(env(safe-area-inset-top, 0px) + var(--space-6)) var(--space-5)
     calc(env(safe-area-inset-bottom, 0px) + var(--space-8));
-  animation: mike-sheet-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mike-sheet-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes mike-sheet-rise {

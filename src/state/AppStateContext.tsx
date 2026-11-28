@@ -155,6 +155,8 @@ export interface AppState {
   mealIdeaKey: string | null;
   /** Initial tab when opening the account Sign-in / Sign-up screen. */
   signinMode: "signup" | "signin";
+  /** Full-screen Mike chat overlay open state. */
+  mikeChatOpen: boolean;
 }
 
 export interface ToastState {
@@ -209,6 +211,7 @@ export const initialAppState = (): AppState => {
     dailyPlanOrigin: "recommendations",
     mealIdeaKey: null,
     signinMode: "signup",
+    mikeChatOpen: false,
   };
 };
 
@@ -255,6 +258,8 @@ export type Action =
   | { type: "openMealIdea"; occurrenceKey: string }
   | { type: "closeMealIdea" }
   | { type: "openQuickLog"; meal?: MealSlot }
+  | { type: "openMikeChat" }
+  | { type: "closeMikeChat" }
   | { type: "closeQuickLog" }
   | { type: "setQuickLogTab"; tab: QuickLogTab }
   /** Round 7 · unfinished ordinary food-log checkpoint. */
@@ -433,6 +438,7 @@ export function reducer(state: AppState, action: Action): AppState {
         mealIdeaKey:
           action.view === "mealIdea" || action.view === "timing" ? state.mealIdeaKey : null,
         signinMode: action.view === "signin" ? (action.signinMode ?? "signup") : state.signinMode,
+        mikeChatOpen: false,
       };
     }
     case "setDate": {
@@ -443,6 +449,7 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         portion: action.target,
         search: { ...state.search, open: false },
+        mikeChatOpen: false,
         // A fresh entry point starts its OWN unfinished log. Only the search
         // screen handing its checkpoint on to the portion editor keeps the id.
         activeFoodLogDraftId: action.continueDraft ? state.activeFoodLogDraftId : null,
@@ -455,6 +462,7 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         search: { open: true, query: "", tab: "all", meal: action.meal ?? (state.quickLog.open ? state.quickLog.meal : undefined) },
         portion: null,
+        mikeChatOpen: false,
         // A new Add-food flow is an independent log; an earlier deferred
         // draft stays in foodLogDrafts, discoverable from the Diary.
         activeFoodLogDraftId: null,
@@ -548,6 +556,7 @@ export function reducer(state: AppState, action: Action): AppState {
         search: { ...state.search, open: false },
         portion: null,
         customOpen: true,
+        mikeChatOpen: false,
         customDraft: state.customDraft ?? { name: "", servingGrams: "", values: {} },
       };
     case "closeCustom":
@@ -761,6 +770,7 @@ export function reducer(state: AppState, action: Action): AppState {
         portion: null,
         search: { ...state.search, open: false },
         customOpen: false,
+        mikeChatOpen: false,
         quickLog: {
           open: true,
           tab: "recent",
@@ -775,6 +785,10 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case "closeQuickLog":
       return { ...state, quickLog: { ...state.quickLog, open: false } };
+    case "openMikeChat":
+      return { ...state, mikeChatOpen: true };
+    case "closeMikeChat":
+      return { ...state, mikeChatOpen: false };
     case "setQuickLogDate": {
       if (state.quickLog.date === action.date) return state;
       // Past-day date previews never preselect a row so tapping commit cannot
