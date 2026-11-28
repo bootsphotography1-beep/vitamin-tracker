@@ -157,6 +157,8 @@ export interface AppState {
   signinMode: "signup" | "signin";
   /** Full-screen Mike chat overlay open state. */
   mikeChatOpen: boolean;
+  /** Open You directly at the Wardrobe when coming from the Diary gem pill. */
+  mikeWardrobeOpen: boolean;
 }
 
 export interface ToastState {
@@ -212,6 +214,7 @@ export const initialAppState = (): AppState => {
     mealIdeaKey: null,
     signinMode: "signup",
     mikeChatOpen: false,
+    mikeWardrobeOpen: false,
   };
 };
 
@@ -224,7 +227,8 @@ function localToday(): string {
 }
 
 export type Action =
-  | { type: "navigate"; view: View; signinMode?: "signup" | "signin" }
+  | { type: "navigate"; view: View; signinMode?: "signup" | "signin"; openWardrobe?: boolean }
+  | { type: "closeMikeWardrobe" }
   | { type: "setDate"; date: string }
   | { type: "openPortion"; target: PortionTarget; /** SearchScreen continuing the same checkpointed session. */ continueDraft?: boolean }
   | { type: "closePortion" }
@@ -236,7 +240,7 @@ export type Action =
   | { type: "openCustom" }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }
-  | { type: "saveEntries"; entries: DiaryEntry[] }
+  | { type: "saveEntries"; entries: DiaryEntry[]; successMessage?: string }
   | { type: "removeEntry"; entryId: string }
   | { type: "dayCompletionSync"; date: string; completedDays: string[]; celebrate: boolean }
   | { type: "dayCompletionFailed"; date: string; message: string }
@@ -440,8 +444,11 @@ export function reducer(state: AppState, action: Action): AppState {
           action.view === "mealIdea" || action.view === "timing" ? state.mealIdeaKey : null,
         signinMode: action.view === "signin" ? (action.signinMode ?? "signup") : state.signinMode,
         mikeChatOpen: false,
+        mikeWardrobeOpen: action.view === "preferences" && action.openWardrobe === true,
       };
     }
+    case "closeMikeWardrobe":
+      return { ...state, mikeWardrobeOpen: false };
     case "setDate": {
       return withSave(state, { selectedDate: action.date, dayRewardDate: null, nutrientDetail: null, quickLog: { ...state.quickLog, reviewingMeal: false } });
     }
@@ -633,7 +640,11 @@ export function reducer(state: AppState, action: Action): AppState {
           ? { id: logRewardId(created), kind: "regular", entryIds: created }
           : state.logReward,
         dismissedConfirmationId: created.length > 0 ? null : state.dismissedConfirmationId,
-        toast: null,
+        toast: action.successMessage ? {
+          kind: "success",
+          message: action.successMessage,
+          undoIds: created,
+        } : null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }

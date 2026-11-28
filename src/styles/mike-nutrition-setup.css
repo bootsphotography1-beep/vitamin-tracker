@@ -110,7 +110,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 6px 0;
+  padding: 4px 0;
   text-align: start;
 }
 
@@ -125,7 +125,7 @@
   height: 48px;
   width: 100%;
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--mike-quiet);
   padding: 0 var(--space-3);
   font-family: inherit;
@@ -308,11 +308,11 @@ html[data-mike-large-text] .ns-grid {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border: 1.5px solid var(--mike-rule);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--mike-surface);
   color: var(--mike-text-2);
   font-family: inherit;
@@ -392,16 +392,16 @@ html[data-mike-large-text] .ns-diet-row {
   grid-template-columns: 1fr 1fr;
   gap: 4px;
   padding: 4px;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--mike-quiet);
   border: 1px solid var(--mike-rule);
 }
 
 .ns-unit-tab {
   min-height: 44px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
   color: var(--mike-text-2);
   font-family: inherit;
@@ -415,7 +415,7 @@ html[data-mike-large-text] .ns-diet-row {
 .ns-unit-tab.is-selected {
   background: var(--mike-surface);
   color: var(--mike-text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 
 .ns-unit-tab:focus-visible {
@@ -441,7 +441,7 @@ html[data-mike-large-text] .ns-diet-row {
 
 .ns-input-unit {
   position: absolute;
-  right: 14px;
+  right: 16px;
   font-size: 14px;
   font-weight: 600;
   color: var(--mike-text-2);
@@ -467,7 +467,7 @@ html[data-mike-large-text] .ns-diet-row {
   gap: 8px;
   width: 100%;
   min-height: 48px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border: 1.5px solid var(--mike-rule);
   border-radius: 12px;
   background: var(--mike-surface);
@@ -482,7 +482,7 @@ html[data-mike-large-text] .ns-diet-row {
 
 .ns-choice-card--compact {
   min-height: 46px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 13.5px;
 }
 
@@ -520,7 +520,7 @@ html[data-mike-large-text] .ns-choice-grid {
 @keyframes ns-speech-pop {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -539,8 +539,8 @@ html[data-mike-large-text] .ns-choice-grid {
   position: relative;
   flex: 1;
   min-width: 0;
-  padding: 10px 14px;
-  border-radius: 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
   background: var(--mike-surface);
   border: 1.5px solid var(--mike-coral-border);
 }
@@ -550,14 +550,14 @@ html[data-mike-large-text] .ns-choice-grid {
   content: "";
   position: absolute;
   top: 50%;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   transform: translateY(-50%) rotate(45deg);
   pointer-events: none;
 }
 
 .ns-mike-bubble::before {
-  left: -6px;
+  left: -4px;
   background: var(--mike-surface);
   border-left: 1.5px solid var(--mike-coral-border);
   border-bottom: 1.5px solid var(--mike-coral-border);
@@ -569,7 +569,7 @@ html[data-mike-large-text] .ns-choice-grid {
 }
 
 .ns-mike-bubble-title {
-  margin: 0 0 2px;
+  margin: 0 0 4px;
   font-size: 12.5px;
   font-weight: 700;
   line-height: 1.3;
@@ -618,10 +618,10 @@ html[data-mike-large-text] .ns-choice-grid {
 .ns-reminder-row {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 12px 16px;
   border: 1.5px solid var(--mike-rule);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--mike-surface);
   transition: border-color 150ms ease, background-color 150ms ease;
 }
@@ -634,7 +634,7 @@ html[data-mike-large-text] .ns-choice-grid {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .ns-reminder-name {
@@ -652,8 +652,8 @@ html[data-mike-large-text] .ns-choice-grid {
 
 .ns-reminder-name:focus-visible {
   outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
-  border-radius: 6px;
+  outline-offset: 4px;
+  border-radius: 8px;
 }
 
 .ns-switch {
@@ -661,10 +661,10 @@ html[data-mike-large-text] .ns-choice-grid {
   flex: none;
   display: inline-flex;
   align-items: center;
-  width: 48px;
-  height: 28px;
-  padding: 3px;
-  border: 1.5px solid var(--mike-rule);
+  width: 52px;
+  height: 32px;
+  padding: 4px;
+  border: 2px solid var(--mike-rule);
   border-radius: 999px;
   background: var(--mike-quiet);
   cursor: pointer;
@@ -689,7 +689,7 @@ html[data-mike-large-text] .ns-choice-grid {
   height: 20px;
   border-radius: 999px;
   background: var(--mike-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
   transform: translateX(0);
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -701,7 +701,7 @@ html[data-mike-large-text] .ns-choice-grid {
 
 .ns-switch:focus-visible {
   outline: 2px solid var(--mike-focus);
-  outline-offset: 3px;
+  outline-offset: 4px;
 }
 
 .ns-reminder-row-controls {
@@ -714,15 +714,15 @@ html[data-mike-large-text] .ns-choice-grid {
 
 .ns-reminder-nudge {
   display: inline-flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ns-reminder-nudge button {
   min-width: 52px;
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--mike-rule);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--mike-quiet);
   color: var(--mike-text);
   font-family: inherit;
@@ -745,7 +745,7 @@ html[data-mike-large-text] .ns-choice-grid {
 
 .ns-reminder-nudge button:focus-visible {
   outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 
 .ns-reminder-next-day {
@@ -764,10 +764,10 @@ html[data-mike-large-text] .ns-choice-grid {
 .ns-timeline {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px 14px;
+  gap: 8px;
+  padding: 12px 16px 16px;
   border: 1px solid var(--mike-rule);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--mike-surface);
 }
 
@@ -806,8 +806,8 @@ html[data-mike-large-text] .ns-choice-grid {
 .ns-timeline-track::before {
   content: "";
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: 12px;
+  right: 12px;
   top: 50%;
   height: 2px;
   background: var(--mike-rule);
@@ -818,8 +818,8 @@ html[data-mike-large-text] .ns-choice-grid {
 .ns-timeline-marker {
   position: absolute;
   top: 50%;
-  min-height: 30px;
-  padding: 4px 9px;
+  min-height: 32px;
+  padding: 4px 8px;
   border: 1.5px solid var(--mike-rule);
   border-radius: 999px;
   background: var(--mike-surface);
@@ -837,7 +837,7 @@ html[data-mike-large-text] .ns-choice-grid {
 .ns-timeline-marker::before {
   content: "";
   position: absolute;
-  inset: -7px -2px;
+  inset: -8px -4px;
 }
 
 .ns-timeline-marker.is-selected {
@@ -854,7 +854,7 @@ html[data-mike-large-text] .ns-choice-grid {
 
 .ns-timeline-marker:focus-visible {
   outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 
 /* ---------- goal cards & horizontal momentum scroll wheel ---------- */
@@ -866,7 +866,7 @@ html[data-mike-large-text] .ns-choice-grid {
 .ns-choice-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -901,8 +901,8 @@ html[data-mike-large-text] .ns-choice-grid {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 16px 14px;
+  gap: 12px;
+  padding: 16px;
   border: 1px solid var(--mike-rule);
   border-radius: 16px;
   background: var(--mike-surface);
@@ -924,7 +924,7 @@ html[data-mike-large-text] .ns-choice-grid {
 }
 
 @keyframes ns-wheel-tick-pop {
-  from { opacity: 0.65; transform: translateY(2px); }
+  from { opacity: 0.65; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -971,7 +971,7 @@ html[data-mike-large-text] .ns-choice-grid {
 
 .ns-wheel-track:focus-visible {
   outline: 2px solid var(--mike-focus);
-  outline-offset: -2px;
+  outline-offset: -4px;
 }
 
 .ns-wheel-tick {
@@ -987,7 +987,7 @@ html[data-mike-large-text] .ns-choice-grid {
   left: 50%;
   bottom: 8px;
   width: 1.5px;
-  height: 14px;
+  height: 12px;
   background: var(--mike-rule);
   transform: translateX(-50%);
 }
@@ -1013,8 +1013,8 @@ html[data-mike-large-text] .ns-choice-grid {
 .ns-wheel-needle {
   position: absolute;
   left: 50%;
-  top: 6px;
-  bottom: 6px;
+  top: 4px;
+  bottom: 4px;
   width: 2.5px;
   border-radius: 999px;
   background: var(--mike-mint);
@@ -1050,7 +1050,7 @@ html[data-mike-large-text] .ns-choice-grid {
 
 .ns-wheel-nudge:focus-visible {
   outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 
 .ns-wheel-hint {
@@ -1062,7 +1062,7 @@ html[data-mike-large-text] .ns-choice-grid {
 
 .ns-wheel-calories {
   margin: 0;
-  padding: 6px 12px;
+  padding: 4px 12px;
   border-radius: 999px;
   background: var(--mike-coral-soft);
   color: var(--mike-focus);
@@ -1082,4 +1082,50 @@ html[data-mike-large-text] .ns-choice-grid {
   .ns-reminder-row-controls {
     align-items: flex-start;
   }
+}
+
+/* ==================================================================
+   Phase 2 · the calm editorial field
+   The single-question steps (age, height, weight) get a crisp coral
+   caret and a clean focus transition. The step order, the copy and
+   every ns-* selector stay exactly as they were.
+   ================================================================== */
+
+.ns-input {
+  caret-color: var(--mike-coral);
+}
+
+.ns-input:focus-visible {
+  background: var(--mike-surface);
+}
+
+/* The optional first name, beside the profile in You. */
+.ns-namefield {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--mike-rule);
+}
+
+.ns-namefield .ns-field {
+  width: 100%;
+  max-width: 320px;
+}
+
+.ns-namefield .mike-button {
+  min-height: 44px;
+}
+
+.ns-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

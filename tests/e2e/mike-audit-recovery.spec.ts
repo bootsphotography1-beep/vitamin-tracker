@@ -289,6 +289,8 @@ test("R7: the saved result's Undo also offers a scoped restore", async ({ page }
   await clearStorage(page);
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await page.getByTestId("fm-get-started").click();
+  await page.getByTestId("fm-name-skip").click();
+  await page.getByTestId("fm-customize-next").click();
   await page.getByTestId("ns-skip-for-now").click();
   await page.getByTestId("ns-activity-skip").click();
   await page.getByTestId("ns-exclusions-none").click();
@@ -320,18 +322,32 @@ test("R7: the saved result's Undo also offers a scoped restore", async ({ page }
 });
 
 test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, removes sample diary, and walks through Essential Nutrients", async ({ page }) => {
+  await page.route(/\/auth\/v1\/signup(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access_token: "local-playwright-signup",
+      refresh_token: "local-playwright-refresh",
+      expires_in: 3600,
+      user: { id: "playwright-user", email: "alex@example.com" },
+    },
+  }));
   await clearStorage(page);
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await expect(page.getByTestId("fm-do-this-later")).toHaveCount(0);
 
   await page.getByTestId("fm-get-started").click();
+  await page.getByTestId("fm-first-name-input").fill("Alex");
+  await page.getByTestId("fm-name-continue").click();
+  await page.getByTestId("mike-theme-pill-ember").click();
+  await page.getByTestId("fm-customize-next").click();
   await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
   await page.getByTestId("ns-skip-for-now").click();
   await page.getByTestId("ns-activity-skip").click();
 
   await expect(page.getByRole("heading", { name: "Foods to leave out", level: 1 })).toBeVisible();
   await page.getByTestId("ns-exclusions-select").click();
-  await page.getByTestId("ns-exclusions-select-listbox").getByRole("option", { name: "Dairy", exact: true }).click();
+  const exclusions = page.getByTestId("ns-exclusions-select-listbox");
+  await exclusions.getByRole("option", { name: "Dairy", exact: true }).click();
+  await exclusions.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByTestId("ns-exclusions-continue").click();
   await page.getByTestId("ns-reminders-no").click();
   await page.getByTestId("ns-reminders-continue").click();
@@ -357,6 +373,8 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   await page.getByLabel("Email address").fill("alex@example.com");
   await page.getByLabel("Password").fill("mikeapp123");
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByTestId("fm-journey-title")).toHaveText("Your journey starts now, Alex.");
+  await page.getByTestId("fm-journey-begin").click();
 
   // Diary opens with the onboarding food ALREADY logged and exclusions preserved
   await expect(page.getByRole("heading", { name: "Diary" })).toBeVisible();

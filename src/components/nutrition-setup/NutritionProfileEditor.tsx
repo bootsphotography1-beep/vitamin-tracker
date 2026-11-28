@@ -31,6 +31,7 @@ export interface NutritionProfileEditorProps {
 export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEditorProps) {
   const { profile, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
   const [error, setError] = useState<string | null>(null);
+  const [firstName, setFirstName] = useState(() => profile.firstName ?? "");
   const heading = useRef<HTMLHeadingElement>(null);
 
   useLayoutEffect(() => {
@@ -48,6 +49,20 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
     setError(null);
     onSaved?.();
     onClose();
+  };
+
+  /** The first name is optional and lives beside the profile: saving it
+   *  never touches the measurements, and an empty name simply clears it. */
+  const saveFirstName = () => {
+    const name = firstName.trim().slice(0, 40).trim();
+    const message = update({ ...profile, firstName: name || undefined });
+    if (message) {
+      setError(message);
+      return;
+    }
+    setError(null);
+    setFirstName(name);
+    onSaved?.();
   };
 
   return (
@@ -79,6 +94,37 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
       />
 
       <AppleHealthActivitySection heading="Apple Health activity" />
+
+      <section className="ns-namefield" aria-labelledby="ns-first-name-label">
+        <h2 className="ns-label" id="ns-first-name-label">What should Mike call you?</h2>
+        <p className="ns-disclaimer">Optional. Your first name stays on this device.</p>
+        <div className="ns-field">
+          <label className="ns-sr-only" htmlFor="ns-first-name">
+            First name
+          </label>
+          <input
+            id="ns-first-name"
+            data-testid="ns-first-name-input"
+            className="ns-input"
+            type="text"
+            autoComplete="given-name"
+            autoCapitalize="words"
+            autoCorrect="off"
+            maxLength={40}
+            placeholder="First name"
+            value={firstName}
+            onChange={(event) => setFirstName(event.target.value)}
+          />
+        </div>
+        <button
+          type="button"
+          className="mike-button mike-button-quiet"
+          data-testid="ns-first-name-save"
+          onClick={saveFirstName}
+        >
+          Save name
+        </button>
+      </section>
     </div>
   );
 }

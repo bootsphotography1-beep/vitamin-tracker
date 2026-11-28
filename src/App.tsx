@@ -2,6 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
+import { MikeCustomizationProvider, useMikeCustomizationOptional } from "./state/MikeCustomizationContext";
+import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
+import { useNutritionProfile } from "./components/reference/useNutritionProfile";
+import { getTrackingStreaks } from "./lib/trackingStreaks";
 import { useAuth } from "./state/AuthContext";
 import {
   AppHeader,
@@ -28,6 +32,7 @@ import { PostOnboardingHelpCoach } from "./components/PostOnboardingHelpCoach";
 import { DeferredScreen, deferredScreen } from "./components/DeferredScreen";
 import { dismissPostOnboardingHelp, shouldShowPostOnboardingHelp } from "./lib/foodScalePicks";
 import "./styles/mike-motion-nav.css";
+import "./styles/mike-phase2-navigation.css";
 import type { SigninScreenProps } from "./components/SigninScreen";
 import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { StorageBanner, Toast } from "./components/Toast";
@@ -145,15 +150,51 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
 
   return (
     <AppStateProvider>
-      <ReminderProvider>
-        <FirstMealHost
-          desktop={desktop}
-          initialWelcomeAction={initialWelcomeAction}
-          welcomeHandoff={welcomeHandoff}
-        />
-      </ReminderProvider>
+      <MikeCustomizationProvider>
+        <WeeklyMealPlanProvider>
+          <ReminderProvider>
+            <MikeDiaryGoals />
+            <FirstMealHost
+              desktop={desktop}
+              initialWelcomeAction={initialWelcomeAction}
+              welcomeHandoff={welcomeHandoff}
+            />
+          </ReminderProvider>
+        </WeeklyMealPlanProvider>
+      </MikeCustomizationProvider>
     </AppStateProvider>
   );
+}
+
+function MikeDiaryGoals() {
+  const { state: { diary, customFoods } } = useAppState();
+  const { targets } = useNutritionProfile();
+  const getFood = useFoodResolver(customFoods);
+  const observe = useMikeCustomizationOptional()?.observeDiaryGoals;
+
+  useEffect(() => {
+    const update = () => {
+      if (document.hidden) return;
+      const today = todayKey();
+      const entries = diary.filter((entry) => entry.date === today && !entry.id.startsWith("demo-"));
+      const { protein } = computeTotals(entries, getFood).totals;
+      observe?.({
+        diary,
+        todayKey: today,
+        targets,
+        currentDayStreak: getTrackingStreaks(diary, new Date()).days,
+        totals: { protein: { ...protein, sum: protein.sum ?? 0 } },
+      });
+    };
+    update();
+    const timer = window.setInterval(update, 60_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [diary, getFood, observe, targets]);
+  return null;
 }
 
 /** The first-run walkthrough host (design: the first-meal flow).
@@ -184,8 +225,16 @@ function FirstMealHost({
   const showsSavedResult = api.step === "result" && api.firstMeal?.onboarding.deferred === false &&
     state.logReward?.kind === "first-meal" &&
     rewardMatches(state.logReward, api.firstMeal.receipt?.entryIds ?? []);
-  const needsAccount = status === "guest" && api.step === "result" &&
+  const pendingSavedResult = api.step === "result" &&
     api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
+  const requiresAccount = status === "guest" && pendingSavedResult;
+  // The resumed account flow owns the saved result until the journey ends.
+  // Auth can commit before SigninScreen invokes its completion callback.
+  const resumedAccount = useRef(requiresAccount);
+  useLayoutEffect(() => {
+    if (requiresAccount || !pendingSavedResult) resumedAccount.current = requiresAccount;
+  }, [pendingSavedResult, requiresAccount]);
+  const needsAccount = pendingSavedResult && (requiresAccount || resumedAccount.current);
   const showsFlow = (kind === "first-run" && firstLaunch.current) ||
     kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || needsAccount;
   const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);

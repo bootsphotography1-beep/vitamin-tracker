@@ -1,0 +1,517 @@
+/* ==================================================================
+   Mike · Phase 2 onboarding surfaces (Doji name · Abode look · Headspace
+   journey moment).
+
+   The three new screens share one visual language: a calm editorial
+   column, a hairline progress track, generous negative space and one
+   honest action at the bottom. Everything here follows the owner's
+   spatial rule — 4px base unit, 8px preferred steps, hairline borders
+   only — and the motion rule: transform and opacity only, with a full
+   reduced-motion fallback.
+
+   The palette is Mike's own (--mike-text, --mike-text-2, --mike-quiet,
+   --mike-rule, --mike-coral-cta), so light and dark parity comes for
+   free. No violet, purple, lavender or magenta anywhere in this file.
+
+   The editorial type is rem-based, so it grows with the reader's text
+   size instead of fighting it.
+   ================================================================== */
+
+/* ---------- shared shell ---------- */
+
+.fm2-screen {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 410px;
+  min-height: calc(var(--vv-visible, 100dvh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 24px);
+  margin: 0 auto;
+}
+
+.fm2-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- the top row: back, centred hairline progress, optical spacer ---------- */
+
+.fm2-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px 0;
+}
+
+.fm2-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mike-text);
+  cursor: pointer;
+}
+
+.fm2-back:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 4px;
+}
+
+.fm2-progress {
+  position: relative;
+  flex: none;
+  width: 144px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--mike-rule);
+}
+
+.fm2-progress > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mike-text);
+  transform-origin: left center;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fm2-top-spacer {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+/* ---------- the editorial column ---------- */
+
+.fm2-editorial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 48px 24px 24px;
+  text-align: center;
+}
+
+.fm2-title,
+.fm2-customize-title,
+.fm2-journey-title {
+  margin: 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-weight: 400;
+  color: var(--mike-text);
+  overflow-wrap: anywhere;
+}
+
+.fm2-title {
+  font-size: clamp(1.75rem, 7.5vw, 2rem);
+  line-height: 1.2;
+}
+
+.fm2-subtitle {
+  max-width: 18rem;
+  margin: 16px auto 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--mike-text-2);
+}
+
+.fm2-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+/* The borderless inline name field: one line, one caret, one underline.
+   Qualified to out-rank the global iOS 16px auto-zoom floor in
+   mike-ios-redesign.css while keeping the editorial 32px Newsreader scale. */
+.fm2-screen .fm2-form input.fm2-input[type="text"] {
+  width: 100%;
+  max-width: 20rem;
+  margin-top: 24px;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(1.75rem, 7.5vw, 2rem);
+  line-height: 1.25;
+  text-align: center;
+  color: var(--mike-text);
+  caret-color: var(--mike-coral);
+  appearance: none;
+  box-shadow: none;
+}
+
+.fm2-screen .fm2-form input.fm2-input[type="text"]::placeholder {
+  color: color-mix(in srgb, var(--mike-text-2) 60%, transparent);
+}
+
+.fm2-screen .fm2-form input.fm2-input[type="text"]:focus,
+.fm2-screen .fm2-form input.fm2-input[type="text"]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.fm2-underline {
+  display: block;
+  width: 160px;
+  height: 2px;
+  margin: 0 auto;
+  border-radius: 4px;
+  background: var(--mike-coral);
+  opacity: 0.35;
+  transform: scaleX(0.35);
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fm2-input:focus + .fm2-underline,
+.fm2-input:focus-visible + .fm2-underline {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.fm2-error {
+  margin: 16px 0 0;
+  font-size: 0.875rem;
+  line-height: 20px;
+  color: var(--mike-validation, #b91c1c);
+}
+
+/* ---------- the bottom action area ---------- */
+
+.fm2-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+  padding: 16px 24px max(24px, env(safe-area-inset-bottom, 0px));
+}
+
+.fm2-primary {
+  min-height: 48px;
+  min-width: 160px;
+  padding: 0 32px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 16px;
+  background: var(--mike-quiet);
+  color: var(--mike-text-2);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The active fill is the deep coral CTA with the ink that sits on it —
+   the light coral itself is under 4.5:1 against white. */
+.fm2-primary.is-active {
+  border-color: transparent;
+  background: var(--mike-coral-cta);
+  color: var(--mike-coral-ink);
+}
+
+.fm2-primary:active {
+  transform: scale(0.98);
+}
+
+.fm2-primary:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 4px;
+}
+
+.fm2-skip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-text-2);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.fm2-skip:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 4px;
+}
+
+/* ---------- Abode-style look picker ---------- */
+
+.fm2-customize {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 410px;
+  margin: 0 auto;
+}
+
+.fm2-customize-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 24px 0;
+  text-align: center;
+}
+
+.fm2-customize-title {
+  font-size: clamp(1.75rem, 7.5vw, 2rem);
+  line-height: 1.2;
+}
+
+.fm2-stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 160px;
+  margin-top: 24px;
+  padding: 24px;
+  border-radius: 20px;
+  background: var(--mike-theme-tint-light, var(--mike-quiet));
+}
+
+.fm2-stage-figure {
+  display: block;
+  width: 104px;
+  height: 104px;
+}
+
+.fm2-pill-rows {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: 24px;
+  padding: 16px 24px 0;
+}
+
+.fm2-pill-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.fm2-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 20px;
+  border: 2px solid transparent;
+  border-radius: 20px;
+  background: var(--mike-theme-tint-light, var(--mike-quiet));
+  color: var(--mike-text);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fm2-pill.is-selected {
+  border-color: var(--mike-theme-accent, var(--mike-coral));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--mike-theme-accent, var(--mike-coral)) 16%, transparent);
+}
+
+.fm2-pill:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 4px;
+}
+
+.fm2-pill-mascot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  transform: scale(1);
+  transform-origin: 100% 100%;
+  transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* The selected pill: Mike pops out over its top-left corner. The pop is a
+   transform only — the slot keeps its size, so the label never shifts and
+   nothing animates a layout. */
+.fm2-pill.is-selected .fm2-pill-mascot {
+  transform: translate(-16px, -16px) rotate(-6deg) scale(1.43);
+}
+
+.fm2-pill-label {
+  white-space: nowrap;
+}
+
+/* Dark parity: the same themes, painted with their dark tints. */
+@media (prefers-color-scheme: dark) {
+  .fm2-stage,
+  .fm2-pill {
+    background: var(--mike-theme-tint-dark, var(--mike-quiet));
+  }
+}
+
+/* ---------- Headspace-style journey moment ---------- */
+
+.fm2-journey {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: var(--vv-visible, 100dvh);
+  overflow-x: clip;
+}
+
+.fm2-journey-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(64px, calc(var(--safe-top, 0px) + 24px)) 24px 24px;
+  text-align: center;
+}
+
+.fm2-eyebrow {
+  margin: 0 0 12px;
+  font-size: 0.875rem;
+  line-height: 20px;
+  color: var(--mike-text-2);
+}
+
+.fm2-journey-title {
+  font-size: clamp(2rem, 8.5vw, 2.5rem);
+  line-height: 1.15;
+}
+
+.fm2-journey-stage {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+}
+
+.fm2-dome-rise {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: fm2-dome-rise 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fm2-dome {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  animation: fm2-dome-breathe 4800ms ease-in-out 680ms infinite;
+}
+
+.fm2-journey-cta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 24px max(32px, env(safe-area-inset-bottom, 0px));
+}
+
+.fm2-journey-btn {
+  min-height: 52px;
+  min-width: 224px;
+  padding: 0 32px;
+  border: 0;
+  border-radius: 999px;
+  background: #102B3F;
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(16, 43, 63, 0.28);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fm2-journey-btn:active {
+  transform: scale(0.98);
+}
+
+.fm2-journey-btn:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 4px;
+}
+
+@keyframes fm2-dome-rise {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fm2-dome-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+/* ---------- the journey moment is full bleed ----------
+ *
+ * The dome reaches both edges of the screen, so the walkthrough overlay
+ * drops its side padding on this one screen — and the step never slides
+ * sideways into it. */
+
+.fm-overlay[data-screen="journey"] {
+  padding: 0;
+}
+
+.fm-overlay[data-screen="journey"] .fm-journey-viewport,
+.fm-overlay[data-screen="journey"] .fm-step-host {
+  overflow-x: clip;
+}
+
+.fm-overlay[data-screen="journey"] .fm-step-host[data-enter="true"] {
+  animation: none;
+}
+
+/* ---------- reduced motion: everything is instant and still ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .fm2-progress > span,
+  .fm2-underline,
+  .fm2-primary,
+  .fm2-pill,
+  .fm2-pill-mascot,
+  .fm2-journey-btn {
+    transition: none !important;
+  }
+
+  .fm2-dome-rise,
+  .fm2-dome {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+}

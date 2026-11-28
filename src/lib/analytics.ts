@@ -17,6 +17,9 @@ export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 
 export type OnboardingStepName =
   | "welcome"
+  | "name"
+  | "customize_mike"
+  | "journey_starts"
   | "about"
   | "height"
   | "weight"

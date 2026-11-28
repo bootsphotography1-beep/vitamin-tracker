@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppState, type View } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
 import { useFirstMeal } from "../../state/useFirstMeal";
+import { useMikeCustomizationOptional } from "../../state/MikeCustomizationContext";
 import { formatShort } from "../../lib/dates";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./FirstMealWelcome";
 import { FirstMealChangeMeal, FirstMealDiscard, FirstMealStale } from "./FirstMealConfirm";
@@ -13,6 +14,11 @@ import { transitionOnboarding } from "./transitionOnboarding";
 import { deferLabel, deferMessage } from "./firstMealFormat";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
 import { markPostOnboardingHelpPending } from "../../lib/foodScalePicks";
+import { loadProfile } from "../../lib/nutrientReference";
+import { FirstMealNameStep } from "./FirstMealNameStep";
+import { FirstMealCustomizeMike } from "./FirstMealCustomizeMike";
+import { JourneyStartsMoment } from "./JourneyStartsMoment";
+import { readCustomizationSnapshot, writeJourneySeen } from "./mikeCustomizationStore";
 import type { NutritionSetupStep } from "../nutrition-setup/NutritionSetup";
 import "../motion/shell-motion.css";
 import "./onboarding-motion.css";
@@ -62,14 +68,56 @@ export interface FirstMealFlowProps {
   welcomeHandoff?: WelcomeHandoffState;
 }
 
+/** Every screen the walkthrough can be on.
+ *
+ *  "name" and "customize-mike" are the Phase 2 first-run steps (the Doji
+ *  name question and the Abode look picker); "journey" is the Headspace
+ *  moment that closes the first run. */
+type FirstMealScreen =
+  | "none"
+  | "discard"
+  | "change-meal"
+  | "stale"
+  | "name"
+  | "customize-mike"
+  | "nutrition"
+  | "account"
+  | "journey";
+
+/** A screen name a person would understand, for the dialog's label. */
+const SCREEN_DESCRIPTION: Record<string, string> = {
+  name: "Your first name",
+  "customize-mike": "Choose Mike’s look",
+  journey: "Your journey starts now",
+};
+
+/** Where each Phase 2 screen sits in the walkthrough, so Back really goes
+ *  back and Forward really goes forward. */
+const SCREEN_RANK: Record<string, number> = {
+  name: 0.1,
+  "customize-mike": 0.2,
+  journey: 6,
+};
+
 export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMealFlowProps = {}) {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
   const auth = useAuth();
-  const [screen, setScreen] = useState<"none" | "discard" | "change-meal" | "stale" | "nutrition" | "account">(
+  const customization = useMikeCustomizationOptional();
+  /** A saved nutrition profile (any field beyond the optional Phase 2
+   *  `firstName`) means this is not a fresh first run: the walkthrough opens
+   *  straight on the nutrition setup, exactly as it always did. Saving only a
+   *  first name before relaunching keeps the name → look steps reachable. */
+  const [hadSavedProfile] = useState(() =>
+    Object.keys(loadProfile().profile).some((key) => key !== "firstName"),
+  );
+  /** The journey moment is shown once. Without the provider the state is
+   *  read from the same local key, so it still never repeats. */
+  const [fallbackCustomization, setFallbackCustomization] = useState(readCustomizationSnapshot);
+  const [screen, setScreen] = useState<FirstMealScreen>(
     () => {
       if (api.view.kind === "draft-resume" && api.view.stale) return "stale";
-      if (initialWelcomeAction === "get-started") return "nutrition";
+      if (initialWelcomeAction === "get-started") return hadSavedProfile ? "nutrition" : "name";
       if (initialWelcomeAction === "sign-in") return "account";
       return "none";
     },
@@ -93,9 +141,12 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     ? "Nutrition setup"
     : screen === "account"
       ? (accountMode === "signin" ? "Sign in" : "Create your account")
-      : `${STEP_DESCRIPTION[step] ?? step}${screen !== "none" ? ` — ${screen} confirmation` : ""}`;
+      : SCREEN_DESCRIPTION[screen]
+        ?? `${STEP_DESCRIPTION[step] ?? step}${screen !== "none" ? ` — ${screen} confirmation` : ""}`;
   const stepKey = screen === "none" ? step : `dialog-${screen}`;
-  const rank = screen === "account" ? 5 : STEP_ORDER[step] + (screen === "none" ? 0 : 0.5);
+  const rank = screen === "account"
+    ? 5
+    : SCREEN_RANK[screen] ?? (STEP_ORDER[step] + (screen === "none" ? 0 : 0.5));
   const previous = useRef({ key: stepKey, rank, direction: "forward" });
   const direction = stepKey === previous.current.key
     ? previous.current.direction
@@ -120,17 +171,23 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     const trackedStep: OnboardingStepName | null =
       screen === "account"
         ? "account"
-        : screen !== "none"
-          ? null
-          : step === "choose-meal"
-            ? "choose_meal"
-            : step === "add-food"
-              ? "add_food"
-              : step === "review"
-                ? "review"
-                : step === "result"
-                  ? "result"
-                  : "welcome";
+        : screen === "name"
+          ? "name"
+          : screen === "customize-mike"
+            ? "customize_mike"
+            : screen === "journey"
+              ? "journey_starts"
+              : screen !== "none"
+                ? null
+                : step === "choose-meal"
+                  ? "choose_meal"
+                  : step === "add-food"
+                    ? "add_food"
+                    : step === "review"
+                      ? "review"
+                      : step === "result"
+                        ? "result"
+                        : "welcome";
     if (!trackedStep) return;
     trackOnboardingStep(trackedStep, {
       from_you: fromYou,
@@ -254,17 +311,25 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     deferExit();
   };
 
-  /** The meal is already durable in `bloom:v1`. Account creation only closes
-   *  the walkthrough and lands on the saved date — nothing is cleared. */
-  const finishAccount = () => {
+  /** True until the journey moment has been seen. */
+  const journeySeen = customization
+    ? customization.state.journeySeen
+    : fallbackCustomization.journeySeen;
+
+  /** The journey moment belongs to the first run only: never on a replay
+   *  opened from You, and never twice. */
+  const shouldShowJourney = !fromYou && !journeySeen;
+
+  /** Remember that the journey moment has been seen. */
+  const rememberJourney = () => {
+    if (customization) customization.markJourneySeen();
+    else setFallbackCustomization(writeJourneySeen());
+  };
+
+  /** Close the walkthrough and land on the diary. The journey moment's one
+   *  button does exactly what finishing the account does. */
+  const completeFirstRun = () => {
     const result = api.result();
-    if (!fromYou) markPostOnboardingHelpPending();
-    trackEvent("onboarding_completed", {
-      had_first_meal: Boolean(result),
-      did_save_profile: profileSaved,
-      auth_mode: accountMode,
-      from_you: fromYou,
-    });
     if (result) {
       const message = leaveResult("diary");
       if (message) setExitError(message);
@@ -279,6 +344,24 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     dispatch({ type: "navigate", view: "diary" });
   };
 
+  /** The meal is already durable in `bloom:v1`. Account creation only closes
+   *  the walkthrough and lands on the saved date — nothing is cleared. */
+  const finishAccount = () => {
+    const result = api.result();
+    if (!fromYou) markPostOnboardingHelpPending();
+    trackEvent("onboarding_completed", {
+      had_first_meal: Boolean(result),
+      did_save_profile: profileSaved,
+      auth_mode: accountMode,
+      from_you: fromYou,
+    });
+    if (shouldShowJourney) {
+      transitionOnboarding("forward", () => setScreen("journey"));
+      return;
+    }
+    completeFirstRun();
+  };
+
   const saved = api.result();
   const accountSummary = saved
     ? `${mealTitle(saved.meal)} · ${saved.savedCount} food${saved.savedCount === 1 ? "" : "s"} saved in your diary.`
@@ -290,6 +373,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       className="fm-overlay fm-journey"
       data-testid="fm-overlay"
       data-step={step}
+      data-screen={screen}
       data-welcome-bleed={isWelcomeBleed ? "true" : undefined}
       role="dialog"
       aria-modal="true"
@@ -334,6 +418,31 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <FirstMealChangeMeal api={api} onBack={() => setScreen("none")} />
         ) : screen === "stale" ? (
           <FirstMealStale api={api} onBack={() => setScreen("none")} />
+        ) : screen === "name" ? (
+          <FirstMealNameStep
+            onBack={() => transitionOnboarding("back", () => setScreen("none"))}
+            onNext={() => transitionOnboarding("forward", () => setScreen("customize-mike"))}
+          />
+        ) : screen === "customize-mike" ? (
+          <FirstMealCustomizeMike
+            onBack={() => transitionOnboarding("back", () => setScreen("name"))}
+            onNext={() => transitionOnboarding("forward", () => {
+              setNutritionStep("profile");
+              // Without the provider the look was written straight to the
+              // local key: read it back so the journey moment wears it.
+              setFallbackCustomization(readCustomizationSnapshot());
+              setScreen("nutrition");
+            })}
+          />
+        ) : screen === "journey" ? (
+          <JourneyStartsMoment
+            firstName={loadProfile().profile.firstName}
+            themeId={customization?.state.appearance.themeId ?? fallbackCustomization.themeId}
+            onBegin={() => {
+              rememberJourney();
+              completeFirstRun();
+            }}
+          />
         ) : screen === "nutrition" ? (
           <NutritionSetup
             initialStep={nutritionStep}
@@ -386,7 +495,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               trackEvent("onboarding_welcome_action", { action: "get_started", from_you: fromYou });
               setWelcomeSettled(true);
               setNutritionStep("profile");
-              transitionOnboarding("forward", () => setScreen("nutrition"));
+              transitionOnboarding("forward", () => setScreen(hadSavedProfile ? "nutrition" : "name"));
             }}
             onSignIn={() => {
               trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: fromYou });
@@ -437,6 +546,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
                   auth_mode: "existing_session",
                   from_you: fromYou,
                 });
+                if (shouldShowJourney) {
+                  transitionOnboarding("forward", () => setScreen("journey"));
+                  return null;
+                }
                 return leaveResult("diary");
               }
               openAccount("signup");

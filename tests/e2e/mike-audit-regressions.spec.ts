@@ -462,6 +462,8 @@ async function openWalkthroughSearch(page: Page) {
   await page.addInitScript(() => localStorage.setItem("bloom:launch-intro:v1", "1"));
   await page.goto("/");
   await page.getByTestId("fm-get-started").click();
+  await page.getByTestId("fm-name-skip").click();
+  await page.getByTestId("fm-customize-next").click();
   await page.getByTestId("ns-skip-for-now").click();
   await page.getByTestId("ns-activity-skip").click();
   await page.getByTestId("ns-exclusions-none").click();

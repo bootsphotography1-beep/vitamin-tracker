@@ -53,6 +53,8 @@ export type { AgeBand, ReferenceSex, DriKind };
 export interface NutritionProfile {
   /** Opt-in; absent = unset. Used only to pick DRI rows. */
   sex?: ReferenceSex;
+  /** Opt-in first name, so Mike can greet the person by name. */
+  firstName?: string;
   /** Opt-in adult age band; absent = unset. */
   ageBand?: AgeBand;
   /** Opt-in exact adult age in whole years (18–120). */
@@ -243,6 +245,23 @@ export function cleanProfile(raw: unknown): NutritionProfile {
   const profile: NutritionProfile = {};
 
   if (v.sex === "female" || v.sex === "male") profile.sex = v.sex;
+
+  // The first name is a greeting, not a measurement: control characters are
+  // stripped, the name is trimmed, capped at 40 characters, and an empty
+  // name is dropped rather than stored.
+  if (typeof v.firstName === "string") {
+    const name = v.firstName
+      .split("")
+      .filter((character) => {
+        const code = character.codePointAt(0) ?? 0;
+        return code >= 32 && code !== 127;
+      })
+      .join("")
+      .trim()
+      .slice(0, 40)
+      .trim();
+    if (name) profile.firstName = name;
+  }
   if (typeof v.activity === "string" && ACTIVITY_IDS.has(v.activity as ActivityLevel)) {
     profile.activity = v.activity as ActivityLevel;
   }

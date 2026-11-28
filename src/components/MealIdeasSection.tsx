@@ -14,7 +14,7 @@ import { FOOD_MAP } from "../data/foods";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
-import type { EvaluatedMealRecipe } from "../lib/mealRecipes";
+import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
 import {
   FOOD_MODE_OPTIONS,
   didFoodModeSwitch,
@@ -53,6 +53,13 @@ import { MikeMascot } from "./motion/MikeMascot";
 import { MikeBrainThinking, MikeBrainIcon } from "./motion/MikeBrainThinking";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import "../styles/mike-recipes.css";
+import "../styles/mike-phase2-navigation.css";
+
+interface PlanChatActions {
+  day: NonNullable<MikeChatContext["weeklyPlanDay"]>;
+  onAdd: (item: EvaluatedMealRecipe, cravingNote?: string) => void;
+  onDone: () => void;
+}
 
 const SHORT_NUTRIENT_NAME: Partial<Record<NutrientId, string>> = {
   vitaminA: "Vit A",
@@ -125,6 +132,7 @@ function RecipeSuggestionCard({
   onToggle,
   onLog,
   onFindInDiary,
+  planAction,
 }: {
   suggestion: MikeRecipeSuggestion;
   profile: NutritionProfile;
@@ -134,6 +142,7 @@ function RecipeSuggestionCard({
   onToggle: () => void;
   onLog: (item: EvaluatedMealRecipe) => void;
   onFindInDiary: (query: string) => void;
+  planAction?: { label: string; onAdd: (item: EvaluatedMealRecipe) => void };
 }) {
   const curated = suggestion.kind === "curated" ? suggestion.evaluated : undefined;
   const online = suggestion.kind === "online" ? suggestion : undefined;
@@ -189,6 +198,26 @@ function RecipeSuggestionCard({
         </span>
         <span className="mike-suggestion-chevron"><FieldIcon name="arrow" size={18} /></span>
       </button>
+      {curated && planAction ? (
+        <div className="mike-suggestion-plan-action">
+          <Button
+            type="button"
+            variant="secondary"
+            data-testid={`suggestion-add-to-plan-${recipe.id}`}
+            onClick={() => planAction.onAdd(curated)}
+          >
+            {planAction.label}
+          </Button>
+          <Button
+            type="button"
+            variant={justLogged ? "secondary" : "primary"}
+            data-testid={`suggestion-log-${recipe.id}`}
+            onClick={() => onLog(curated)}
+          >
+            {justLogged ? "Logged to Diary · Log again" : "Log to Diary"}
+          </Button>
+        </div>
+      ) : null}
       {expanded ? (
         <div className="mike-recipe-details">
           <dl className="mike-recipe-macros-grid" data-testid="recipe-macros-grid">
@@ -219,7 +248,7 @@ function RecipeSuggestionCard({
             ) : <p className="mike-recipe-footnote">Micronutrients not reported by this source.</p>}
           </div>
           <div className="mike-recipe-actions" data-testid="recipe-link-actions">
-            {curated ? (
+            {curated ? !planAction && (
               <Button
                 variant={justLogged ? "secondary" : "primary"}
                 data-testid={`suggestion-log-${recipe.id}`}
@@ -298,6 +327,7 @@ interface ChatStreamProps {
   onLog: (item: EvaluatedMealRecipe, key: string) => void;
   onFindInDiary: (query: string) => void;
   onCancel: () => void;
+  plan: PlanChatActions | undefined;
 }
 
 function ChatStream({
@@ -315,6 +345,7 @@ function ChatStream({
   onLog,
   onFindInDiary,
   onCancel,
+  plan,
 }: ChatStreamProps) {
   return (
     <div
@@ -329,8 +360,13 @@ function ChatStream({
           <p>Find a meal that fits your day.</p>
         </div>
       ) : null}
-      {messages.map((message) => {
-        const cards = message.role === "mike" ? cardsForMessage(message, diet, exclusions) : [];
+      {messages.map((message, messageIndex) => {
+        const cards = message.role === "mike"
+          ? cardsForMessage(message, diet, exclusions).filter((suggestion) => !plan || suggestion.kind === "curated")
+          : [];
+        const cravingNote = plan
+          ? messages.slice(0, messageIndex).reverse().find((turn) => turn.role === "user")?.text
+          : undefined;
         return (
           <div key={message.id} className={`mike-ask-msg mike-ask-msg--${message.role}`}>
             {message.role === "mike" && message.thoughts?.length ? (
@@ -371,6 +407,10 @@ function ChatStream({
                       onToggle={() => onToggleCard(expandKey)}
                       onLog={(item) => onLog(item, expandKey)}
                       onFindInDiary={onFindInDiary}
+                      planAction={plan ? {
+                        label: plan.day.replaceTitle ? `Swap into ${plan.day.dayLabel}` : `Add to ${plan.day.dayLabel} plan`,
+                        onAdd: (item) => plan.onAdd(item, cravingNote),
+                      } : undefined}
                     />
                   );
                 })}
@@ -543,12 +583,14 @@ function AskMikeRecipesPanel({
   profile,
   getChatContext,
   onLogRecipe,
+  plan,
 }: {
   diet: DietPattern;
   exclusions: readonly ExclusionTag[];
   profile: NutritionProfile;
   getChatContext: () => MikeChatContext;
-  onLogRecipe: (item: EvaluatedMealRecipe) => void;
+  onLogRecipe: (item: EvaluatedMealRecipe) => string[];
+  plan?: PlanChatActions;
 }) {
   const { state, dispatch } = useAppState();
   const reducedMotion = useReducedMotion();
@@ -567,7 +609,13 @@ function AskMikeRecipesPanel({
   const [thoughts, setThoughts] = useState<string[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   // One set per chat turn: a "Logged" state must never leak into another turn.
-  const [loggedIds, setLoggedIds] = useState<Set<string>>(() => new Set());
+  const [loggedEntries, setLoggedEntries] = useState<Record<string, string[]>>({});
+  const loggedIds = useMemo(() => {
+    const diaryIds = new Set(state.diary.map(({ id }) => id));
+    return new Set(Object.entries(loggedEntries)
+      .filter(([, ids]) => ids.length > 0 && ids.every((id) => diaryIds.has(id)))
+      .map(([key]) => key));
+  }, [loggedEntries, state.diary]);
   const [lookingFor, setLookingFor] = useState<string>(activeSession?.lookingFor ?? "anything");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [overlayMounted, setOverlayMounted] = useState(false);
@@ -781,7 +829,7 @@ function AskMikeRecipesPanel({
 
       appendMessage({ id: nextId("u"), role: "user", text: prompt, lookingFor: activeLookingFor });
 
-      setLoadingRecipes(isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched));
+      setLoadingRecipes(Boolean(plan) || isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched));
       const context = getChatContext();
       askMike({
         prompt,
@@ -847,6 +895,7 @@ function AskMikeRecipesPanel({
       getChatContext,
       liveMessages,
       nextId,
+      plan,
       profile,
     ],
   );
@@ -883,6 +932,7 @@ function AskMikeRecipesPanel({
   const closeChat = () => {
     restoreFocusRef.current = true;
     dispatch({ type: "closeMikeChat" });
+    plan?.onDone();
   };
 
   const handleOverlayKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
@@ -919,11 +969,19 @@ function AskMikeRecipesPanel({
     setActiveSession(session);
     setInput("");
     setExpandedId(null);
-    setLoggedIds(new Set());
+    setLoggedEntries({});
     saveActiveSessionId(session.id);
     setDrawerOpen(false);
     requestAnimationFrame(focusComposer);
   }, [cancelQuery, focusComposer]);
+
+  const activePlanDate = plan?.day.dateKey;
+  useLayoutEffect(() => {
+    if (!activePlanDate) return;
+    setLookingFor("anything");
+    lookingForRef.current = "anything";
+    startNewChat();
+  }, [activePlanDate, startNewChat]);
 
   /** Open a saved chat again, restoring its filter and its recipe cards. */
   const openSavedChat = useCallback(
@@ -936,7 +994,7 @@ function AskMikeRecipesPanel({
       lookingForRef.current = session.lookingFor;
       setInput("");
       setExpandedId(null);
-      setLoggedIds(new Set());
+      setLoggedEntries({});
       saveActiveSessionId(session.id);
       setDrawerOpen(false);
       requestAnimationFrame(focusComposer);
@@ -960,7 +1018,7 @@ function AskMikeRecipesPanel({
       lookingForRef.current = nextLookingFor;
       setInput("");
       setExpandedId(null);
-      setLoggedIds(new Set());
+      setLoggedEntries({});
       saveActiveSessionId(next?.id ?? null);
     },
     [cancelQuery, sessions],
@@ -1005,8 +1063,8 @@ function AskMikeRecipesPanel({
 
   const handleLog = useCallback(
     (item: EvaluatedMealRecipe, key: string) => {
-      onLogRecipe(item);
-      setLoggedIds((previous) => new Set(previous).add(key));
+      const ids = onLogRecipe(item);
+      if (ids.length > 0) setLoggedEntries((previous) => ({ ...previous, [key]: ids }));
     },
     [onLogRecipe],
   );
@@ -1039,6 +1097,7 @@ function AskMikeRecipesPanel({
       onToggleCard={toggleCard}
       onLog={handleLog}
       onFindInDiary={findInDiary}
+      plan={plan}
       onCancel={() => {
         cancelQuery();
         focusComposer();
@@ -1140,7 +1199,7 @@ function AskMikeRecipesPanel({
               <div className={`mike-chat-content${emptyChat ? " is-empty" : ""}`} {...(drawerOpen ? { inert: "" } : {})}>
                 <header className="mike-chat-fs-header">
                   <div className="mike-chat-fs-left">
-                    <button
+                    {!plan ? <button
                       type="button"
                       className="mike-chat-fs-btn"
                       data-testid="mike-chat-history-toggle"
@@ -1150,7 +1209,7 @@ function AskMikeRecipesPanel({
                     >
                       <FieldIcon name="history" size={18} />
                       Chats{savedCount > 0 ? ` (${savedCount})` : ""}
-                    </button>
+                    </button> : null}
                     <button
                       type="button"
                       className="mike-chat-fs-btn mike-chat-fs-new"
@@ -1177,6 +1236,16 @@ function AskMikeRecipesPanel({
                     <FieldIcon name="close" size={20} />
                   </button>
                 </header>
+
+                {plan ? (
+                  <div className="mike-chat-plan-banner" data-testid="mike-chat-plan-banner">
+                    <span>
+                      Adapting {plan.day.dayLabel} · {plan.day.plannedKcal.toLocaleString()} / {plan.day.targetKcal.toLocaleString()} kcal
+                      {" "}({Math.abs(plan.day.remainingKcal).toLocaleString()} kcal {plan.day.remainingKcal < 0 ? "over" : "left"})
+                    </span>
+                    <button type="button" onClick={closeChat}>Done</button>
+                  </div>
+                ) : null}
 
                 {chatStream}
 
@@ -1242,45 +1311,14 @@ function AskMikeRecipesPanel({
 export function MealIdeasSection({
   profile,
   getChatContext,
+  plan,
 }: {
   profile: NutritionProfile;
   getChatContext: () => MikeChatContext;
+  plan?: PlanChatActions;
 }) {
-  const { state, dispatch } = useAppState();
-  const logRecipe = (item: EvaluatedMealRecipe) => {
-    const now = Date.now();
-    const entries: DiaryEntry[] = [];
-    item.recipe.ingredients.forEach((ing, idx) => {
-      const food = FOOD_MAP[ing.foodId];
-      if (!food) return;
-      entries.push({
-        id: `entry-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-        date: state.selectedDate,
-        foodId: food.id,
-        grams: ing.grams,
-        name: food.name,
-        qualifier: food.qualifier,
-        meal: item.recipe.meal,
-        addedAt: now + idx,
-      });
-    });
-    if (entries.length === 0) return;
-    dispatch({ type: "saveEntries", entries });
-    dispatch({
-      type: "toast",
-      toast: {
-        kind: "success",
-        message: `Logged ${item.recipe.title} to ${labelMeal(item.recipe.meal)}`,
-        undoIds: entries.map((e) => e.id),
-      },
-    });
-    trackEvent("recipe_meal_logged", {
-      recipe_id: item.recipe.id,
-      meal_slot: item.recipe.meal,
-      diet: state.preferences.diet,
-      ingredient_count: entries.length,
-    });
-  };
+  const { state } = useAppState();
+  const logRecipe = useLogRecipe();
 
   return (
     <div className="mike-recipes-section" data-testid="meal-ideas-section">
@@ -1289,8 +1327,46 @@ export function MealIdeasSection({
         exclusions={state.preferences.exclusions}
         profile={profile}
         getChatContext={getChatContext}
-        onLogRecipe={logRecipe}
+        onLogRecipe={(item) => logRecipe(item, plan?.day.dateKey)}
+        plan={plan}
       />
     </div>
   );
+}
+
+export function useLogRecipe() {
+  const { state, dispatch } = useAppState();
+  const { diet, exclusions } = state.preferences;
+  return useCallback((item: EvaluatedMealRecipe, dateKey = state.selectedDate) => {
+    if (!matchesRecipePreferences(item.recipe, diet, exclusions)) return [];
+    const now = Date.now();
+    const entries: DiaryEntry[] = [];
+    item.recipe.ingredients.forEach((ing, idx) => {
+      const food = FOOD_MAP[ing.foodId];
+      if (!food) return;
+      entries.push({
+        id: `entry-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        date: dateKey,
+        foodId: food.id,
+        grams: ing.grams,
+        name: food.name,
+        qualifier: food.qualifier,
+        meal: item.recipe.meal,
+        addedAt: now + idx,
+      });
+    });
+    if (entries.length === 0) return [];
+    dispatch({
+      type: "saveEntries",
+      entries,
+      successMessage: `Logged ${item.recipe.title} to ${labelMeal(item.recipe.meal)}`,
+    });
+    trackEvent("recipe_meal_logged", {
+      recipe_id: item.recipe.id,
+      meal_slot: item.recipe.meal,
+      diet,
+      ingredient_count: entries.length,
+    });
+    return entries.map(({ id }) => id);
+  }, [diet, dispatch, exclusions, state.selectedDate]);
 }

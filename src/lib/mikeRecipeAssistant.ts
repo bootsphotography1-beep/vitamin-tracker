@@ -20,6 +20,7 @@ import type { MikeChatContext } from "./mikeChat";
 import type { NutritionProfile } from "./nutrientReference";
 import type { MealSlot } from "./nutrition";
 import { readStoredSession, readSupabaseConfig } from "./supabaseAuth";
+import { hasCompletePlanNutrition } from "./weeklyMealPlan";
 
 /**
  * Interactive "Ask Mike" recipe finder — 100% free ($0/month) by default!
@@ -3037,7 +3038,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       : applyFollowUpContext(explicit, trimmed, modeHistory);
   const intent: ParsedIntent = {
     ...requested,
-    mealSlot: explicit.mealSlot ?? selectedMeal ?? requested.mealSlot,
+    mealSlot: context?.weeklyPlanDay?.mealSlot ?? explicit.mealSlot ?? selectedMeal ?? requested.mealSlot,
     mealSlotInherited: explicit.mealSlot || selectedMeal ? false : requested.mealSlotInherited,
     highProtein: requested.highProtein || activeMode === "high protein",
     quickOnly: requested.quickOnly || activeMode === "quick & easy",
@@ -3050,12 +3051,18 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     intent.targetCalories != null ? calorieTolerance(intent.targetCalories, false) : undefined;
   const relaxedTolerance =
     intent.targetCalories != null ? calorieTolerance(intent.targetCalories, true) : undefined;
+  const planDay = context?.weeklyPlanDay;
+  const planAllowance = planDay ? Math.max(0, planDay.remainingKcal + (planDay.replaceKcal ?? 0)) : Infinity;
   const matches = (
     suggestion: MikeRecipeSuggestion,
     matchIntent = intent,
     options?: { relaxQuickTo20?: boolean; calorieTolerance?: number; respectSoftAvoid?: boolean },
   ) =>
     isAllowedFreshness(suggestion, options?.respectSoftAvoid ?? true) &&
+    (!planDay || (suggestion.kind === "curated" &&
+      hasCompletePlanNutrition(suggestion.evaluated.recipe) &&
+      suggestion.evaluated.kcal <= planAllowance &&
+      suggestion.evaluated.recipe.title !== planDay.replaceTitle)) &&
     recipeMatchesIntent(suggestion, matchIntent, options) &&
     (activeMode !== "vitamin boost" || recipeMatchesLookingFor(suggestion, "vitamin boost"));
   const finish = (result: AskMikeRecipesReply): AskMikeRecipesReply => ({
@@ -3095,6 +3102,18 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       ? `Found ${rankedCurated.length} matching USDA meal${rankedCurated.length === 1 ? "" : "s"}…`
       : "Checked the USDA meal library…",
   );
+
+  if (planDay) {
+    const action = planDay.replaceTitle ? `replace ${planDay.replaceTitle}` : "add a meal";
+    const budget = `${planDay.dayLabel} has room for ${planAllowance.toLocaleString()} kcal to ${action} within the ${planDay.targetKcal.toLocaleString()} kcal target.`;
+    return finish({
+      reply: rankedCurated.length
+        ? `${budget} These verified meals fit your request and preferences.`
+        : `${budget} I couldn’t find a verified match. Try a different craving or swap a meal already in your plan.`,
+      suggestions: rankedCurated,
+      searchedOnline: false,
+    });
+  }
 
   const chooseMatches = (
     pool: EvaluatedMealRecipe[],

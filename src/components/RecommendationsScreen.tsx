@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useFoodResolver, customToFood } from "../lib/foods";
 import { todayKey } from "../lib/dates";
@@ -8,11 +8,46 @@ import { computeRecommendations } from "../lib/recommendations";
 import { computeWeeklySupplementCheckIn, type WeeklySupplementCheckIn } from "../lib/supplementSuggestions";
 import { formatNumber } from "../lib/format";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
-import { MealIdeasSection } from "./MealIdeasSection";
+import { MealIdeasSection, useLogRecipe } from "./MealIdeasSection";
+import { WeeklyMealPlanView } from "./WeeklyMealPlanView";
+import { useWeeklyMealPlanOptional } from "../state/WeeklyMealPlanContext";
+import { dayCalorieFit, type WeeklyPlanChatSelection } from "../lib/weeklyMealPlan";
+import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
+
+const EAT_MODES = [
+  { id: "chat", label: "Ask Mike" },
+  { id: "plan", label: "Meal Plan" },
+] as const;
+
+type EatMode = (typeof EAT_MODES)[number]["id"];
 
 export function RecommendationsScreen() {
   const { state, dispatch } = useAppState();
   const { profile, targets } = useNutritionProfile();
+  const planner = useWeeklyMealPlanOptional();
+  const logRecipe = useLogRecipe();
+  const modeId = useId();
+  const tabs = useRef<HTMLDivElement>(null);
+  const planTrigger = useRef<HTMLElement | null>(null);
+  const [mode, setMode] = useState<EatMode>("chat");
+  const [visitedPlan, setVisitedPlan] = useState(false);
+  const [planSelection, setPlanSelection] = useState<WeeklyPlanChatSelection | null>(null);
+  const targetKcal = targets?.energy ?? 2000;
+  const plannedDay = planSelection && planner?.state.weeks[planSelection.weekStartKey]?.find((day) => day.dateKey === planSelection.dateKey);
+  const replacing = plannedDay && planSelection?.replaceMealId
+    ? plannedDay.meals.find((item) => item.id === planSelection.replaceMealId)
+    : undefined;
+  const planFit = plannedDay ? dayCalorieFit(plannedDay, targetKcal) : undefined;
+  const weeklyPlanDay = useMemo(() => planSelection ? {
+    dateKey: planSelection.dateKey,
+    dayLabel: planSelection.dayLabel,
+    mealSlot: planSelection.mealSlot,
+    targetKcal,
+    plannedKcal: planFit?.plannedKcal ?? 0,
+    remainingKcal: planFit?.remainingKcal ?? targetKcal,
+    replaceKcal: replacing?.kcal,
+    replaceTitle: replacing?.title,
+  } : undefined, [planFit?.plannedKcal, planFit?.remainingKcal, planSelection, replacing?.kcal, replacing?.title, targetKcal]);
   const getFood = useFoodResolver(state.customFoods);
   const date = state.selectedDate;
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
@@ -53,18 +88,101 @@ export function RecommendationsScreen() {
       totals: computeTotals(todayEntries, getFood).totals,
       targets,
       lowNutrients: todayRecs.additions.map((addition) => addition.focusNutrient),
+      weeklyPlanDay,
     };
-  }, [date, entries, getFood, recs, state.customFoods, state.diary, state.preferences, targets]);
+  }, [date, entries, getFood, recs, state.customFoods, state.diary, state.preferences, targets, weeklyPlanDay]);
+
+  const selectMode = (next: EatMode) => {
+    if (next === "plan") setVisitedPlan(true);
+    setMode(next);
+  };
+
+  const moveTab = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? "chat" : event.key === "End" ? "plan" : mode === "chat" ? "plan" : "chat";
+    selectMode(next);
+    tabs.current?.querySelector<HTMLButtonElement>(`[data-testid="eat-better-tab-${next}"]`)?.focus();
+  };
+
+  const beginPlanChat = (selection: WeeklyPlanChatSelection) => {
+    planTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPlanSelection(selection);
+    setMode("chat");
+    dispatch({ type: "openMikeChat" });
+  };
+
+  const closePlanChat = () => {
+    setPlanSelection(null);
+    setMode("plan");
+    requestAnimationFrame(() => {
+      const trigger = planTrigger.current?.isConnected ? planTrigger.current : null;
+      (trigger ?? tabs.current?.querySelector<HTMLButtonElement>('[data-testid="eat-better-tab-plan"]'))?.focus();
+      planTrigger.current = null;
+    });
+  };
+
+  const addToPlan = (evaluated: EvaluatedMealRecipe, cravingNote?: string) => {
+    if (!planSelection || !planner || !weeklyPlanDay) return;
+    const allowance = weeklyPlanDay.remainingKcal + (replacing?.kcal ?? 0);
+    const valid = (!planSelection.replaceMealId || replacing?.meal === evaluated.recipe.meal)
+      && evaluated.kcal <= Math.max(0, allowance)
+      && !plannedDay?.meals.some((meal) => meal.recipeId === evaluated.recipe.id)
+      && matchesRecipePreferences(evaluated.recipe, state.preferences.diet, state.preferences.exclusions);
+    const updated = valid ? planner.addRecipeToDay({
+      weekStartKey: planSelection.weekStartKey,
+      dateKey: planSelection.dateKey,
+      evaluated,
+      replaceMealId: planSelection.replaceMealId,
+      source: "mike-swap",
+      cravingNote,
+    }) : null;
+    if (!updated) {
+      dispatch({ type: "toast", toast: { kind: "info", message: "That meal can’t be added to the current plan. Ask Mike for another option." } });
+      return;
+    }
+    const fit = dayCalorieFit(updated, targetKcal);
+    if (planSelection.replaceMealId) {
+      const replacement = updated.meals.find((meal) => meal.recipeId === evaluated.recipe.id);
+      setPlanSelection({ ...planSelection, replaceMealId: replacement?.id });
+    }
+    dispatch({
+      type: "toast",
+      toast: { kind: "success", message: `Updated ${updated.label}’s meal plan · ${fit.plannedKcal.toLocaleString()} / ${targetKcal.toLocaleString()} kcal` },
+    });
+  };
 
   return (
     <>
       <h1 className="sr-only" tabIndex={-1}>Eat Better</h1>
-      <MealIdeasSection profile={profile} getChatContext={getChatContext} />
-      <div className="mike-eat-links" role="group" aria-label="Eat Better resources">
-        <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "education" })}>Vitamin guide</button>
-        <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "dailyPlan" })}>Today’s plan</button>
+      <div ref={tabs} className="mike-eat-modes" role="tablist" aria-label="Eat Better mode" data-testid="eat-better-mode-tabs" onKeyDown={moveTab}>
+        {EAT_MODES.map(({ id, label }) => (
+          <button key={id} type="button" role="tab" id={`${modeId}-${id}`}
+            aria-selected={id === mode} aria-controls={`${modeId}-${id}-panel`}
+            tabIndex={id === mode ? 0 : -1} data-testid={`eat-better-tab-${id}`}
+            onClick={() => selectMode(id)}
+          >{label}</button>
+        ))}
       </div>
-      <WeeklySupplementSection checkIn={weeklyCheckIn} onOpenGuide={() => dispatch({ type: "navigate", view: "education" })} />
+      <div role="tabpanel" id={`${modeId}-chat-panel`} aria-labelledby={`${modeId}-chat`} hidden={mode !== "chat"}>
+        <MealIdeasSection profile={profile} getChatContext={getChatContext}
+          plan={weeklyPlanDay ? { day: weeklyPlanDay, onAdd: addToPlan, onDone: closePlanChat } : undefined}
+        />
+        <div className="mike-eat-links" role="group" aria-label="Eat Better resources">
+          <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "education" })}>Vitamin guide</button>
+          <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "dailyPlan" })}>Today’s plan</button>
+        </div>
+        <WeeklySupplementSection checkIn={weeklyCheckIn} onOpenGuide={() => dispatch({ type: "navigate", view: "education" })} />
+      </div>
+      <div role="tabpanel" id={`${modeId}-plan-panel`} aria-labelledby={`${modeId}-plan`} hidden={mode !== "plan"}>
+        {visitedPlan ? (
+          <WeeklyMealPlanView
+            onAskMike={beginPlanChat}
+            onOpenPreferences={() => dispatch({ type: "navigate", view: "preferences" })}
+            onLogMeal={logRecipe}
+          />
+        ) : null}
+      </div>
     </>
   );
 }

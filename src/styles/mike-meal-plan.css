@@ -1,0 +1,308 @@
+.mike-meal-plan {
+  min-width: 0;
+  width: 100%;
+  color: var(--mike-text);
+  overflow-wrap: anywhere;
+}
+
+.mmp-header,
+.mmp-header-actions,
+.mmp-dayhead,
+.mmp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mmp-header,
+.mmp-dayhead {
+  justify-content: space-between;
+}
+
+.mmp-header h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.mike-meal-plan button,
+.mmp-sheet button,
+.mmp-sheet select {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 8px 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mike-meal-plan button:disabled,
+.mmp-sheet button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mike-meal-plan .mmp-icon-button,
+.mmp-sheet .mmp-icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+}
+
+.mmp-prev svg {
+  transform: rotate(180deg);
+}
+
+.mike-meal-plan .mmp-preferences,
+.mmp-sheet .mmp-preferences {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.mike-meal-plan .mmp-grocery,
+.mike-meal-plan .mmp-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--mike-text);
+  color: var(--mike-canvas);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-meal-plan .mmp-grocery {
+  padding-inline: 16px;
+}
+
+.mmp-week {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--mike-rule);
+  text-align: center;
+}
+
+.mmp-week div,
+.mmp-dayhead > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.mmp-week span,
+.mmp-dayhead time,
+.mmp-mealcopy small,
+.mmp-mealcopy span,
+.mmp-controls p,
+.mmp-recipe span {
+  color: var(--mike-text-2);
+  font-size: 0.875rem;
+}
+
+.mmp-controls {
+  display: grid;
+  gap: 12px;
+  margin-block: 16px;
+  padding: 20px 16px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+  background: var(--mike-surface);
+  text-align: center;
+}
+
+.mmp-controls h3,
+.mmp-controls p,
+.mmp-dayhead h3,
+.mmp-sheet h3 {
+  margin: 0;
+}
+
+.mmp-days {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.mike-meal-plan .mmp-days button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-weight: 650;
+}
+
+.mmp-days span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 999px;
+}
+
+.mmp-days button[aria-pressed="true"] span {
+  background: var(--mike-text);
+  color: var(--mike-canvas);
+}
+
+.mike-meal-plan .mmp-primary {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 20px;
+}
+
+.mmp-day {
+  min-width: 0;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--mike-rule);
+}
+
+.mmp-dayhead {
+  min-height: 56px;
+}
+
+.mmp-dayhead h3 {
+  font-size: 1rem;
+}
+
+.mmp-fit {
+  color: var(--mike-text-2);
+  font-size: 0.875rem;
+}
+
+.mmp-fit.is-on-target,
+.mmp-fit.is-over {
+  font-weight: 650;
+}
+
+.mmp-fit.is-on-target {
+  color: color-mix(in srgb, #14805A 48%, var(--mike-text));
+}
+
+.mmp-fit.is-over {
+  color: color-mix(in srgb, #B86D0B 48%, var(--mike-text));
+}
+
+.mike-meal-plan .mmp-actions button {
+  background: var(--mike-quiet);
+}
+
+.mike-meal-plan .mmp-actions .mmp-tell-mike {
+  background: color-mix(in srgb, var(--mike-coral) 12%, var(--mike-quiet));
+}
+
+.mmp-meal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin-block-start: 8px;
+  padding: 12px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 16px;
+  background: var(--mike-surface);
+}
+
+.mmp-meal-summary {
+  display: flex;
+  flex: 1 1 180px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mmp-meal img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.mmp-mealcopy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mmp-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: min(calc(100% - 32px), 560px);
+  max-height: 80dvh;
+  margin: 0 auto;
+  padding: 24px 16px max(24px, env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px 20px 0 0;
+  background: var(--mike-canvas);
+  color: var(--mike-text);
+}
+
+.mmp-sheet::backdrop {
+  background: rgb(0 0 0 / 0.48);
+}
+
+.mmp-sheet header,
+.mmp-check,
+.mmp-cadence {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mmp-sheet header {
+  justify-content: space-between;
+  margin-block-end: 12px;
+}
+
+.mmp-check,
+.mmp-cadence {
+  flex-wrap: wrap;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--mike-rule);
+}
+
+.mmp-check {
+  cursor: pointer;
+}
+
+.mmp-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--mike-text);
+}
+
+.mmp-sheet select {
+  max-width: 100%;
+  border-color: var(--mike-rule);
+  background: var(--mike-surface);
+}
+
+.mmp-sheet .mmp-recipe {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  border-block-end-color: var(--mike-rule);
+  border-radius: 0;
+  text-align: start;
+}
+
+.mike-meal-plan button:focus-visible,
+.mmp-sheet :is(button, input, select):focus-visible {
+  outline: 2px solid var(--mike-text);
+  outline-offset: 4px;
+}

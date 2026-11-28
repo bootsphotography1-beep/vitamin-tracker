@@ -23,11 +23,15 @@ import { MealIcon } from "./ui/MealIcon";
 import { SwipeableFoodRow } from "./SwipeableFoodRow";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { DiaryLogButton, LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
+import { useMikeCustomizationOptional } from "../state/MikeCustomizationContext";
+import { GemIcon } from "./MikeWardrobeScreen";
+import "../styles/mike-phase2-navigation.css";
 
 /** The diary starts with the swipeable total-logged nutrient summary and
  *  collapsible meal groups with live macro subtotals beneath it. */
 export function DiaryScreen() {
   const { state, dispatch } = useAppState();
+  const customization = useMikeCustomizationOptional();
   const getFood = useFoodResolver(state.customFoods);
   const { profile } = useNutritionProfile();
   const date = state.selectedDate;
@@ -54,7 +58,20 @@ export function DiaryScreen() {
     <>
       <h1 className="mike-page-title" tabIndex={-1}>Diary</h1>
       <DateNav />
-      <TrackingStreaks />
+      <TrackingStreaks
+        headerAction={customization ? (
+          <button
+            type="button"
+            className="mike-diary-gems"
+            data-testid="diary-gem-pill"
+            aria-label={`${customization.state.gems} gems. Open Mike’s Wardrobe`}
+            onClick={() => dispatch({ type: "navigate", view: "preferences", openWardrobe: true })}
+          >
+            <GemIcon />
+            {customization.state.gems}
+          </button>
+        ) : undefined}
+      />
       <DiaryLogButton />
       <FoodLogResumeCard />
       <ResumeCard />

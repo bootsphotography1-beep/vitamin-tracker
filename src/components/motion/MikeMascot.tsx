@@ -1,5 +1,7 @@
 import { useId, type CSSProperties } from "react";
 import { normalizeMikePose, type MikePose } from "./motionModel";
+import { useMikeAppearanceOptional } from "../../state/MikeCustomizationContext";
+import { findMikeTheme, type MikeAppearance } from "../../lib/mikeCustomization";
 
 export interface MikeMascotProps {
   /* Expressions */
@@ -33,6 +35,7 @@ export interface MikeMascotProps {
   variant?: "stage" | "wordmark";
   reactionKey?: number;
   attentive?: boolean;
+  appearanceOverride?: Partial<MikeAppearance>;
 }
 
 export const MIKE_LEFT_HIP = { x: 237, y: 376 };
@@ -51,11 +54,22 @@ export function MikeMascot({
   variant,
   reactionKey,
   attentive,
+  appearanceOverride,
 }: MikeMascotProps) {
+  const baseAppearance = useMikeAppearanceOptional();
+  const appearance = { ...baseAppearance, ...appearanceOverride };
+  const theme = findMikeTheme(appearance.themeId);
   const svgId = useId();
   const resolvedVariant = variant ?? (size < 120 ? "wordmark" : "stage");
   const mood = normalizeMikePose(pose);
-  const glassesStroke = resolvedVariant === "wordmark" ? 9 : 7;
+  const brass = appearance.glassesId === "gold-rim";
+  const shades = appearance.glassesId === "shades";
+  const square = appearance.glassesId === "square";
+  const goldenSprout = appearance.accessoryId === "golden-leaf";
+  const glassesStroke = brass ? 5 : resolvedVariant === "wordmark" ? 9 : 7;
+  const frameColor = brass ? "#C97A16" : "#102B3F";
+  const sproutDark = goldenSprout ? "#D98A1C" : theme.sproutDark;
+  const sproutLight = goldenSprout ? "#F7C45F" : theme.sproutLight;
 
   let viewBox = "93 45 370 426";
   if (resolvedVariant === "wordmark") viewBox = "121 49 310 412";
@@ -130,20 +144,51 @@ export function MikeMascot({
         </g>
         {/* 5. body */}
         <g className="mike-body" data-mike-part="body">
-          <path data-mike-part="body-left" d="M144 347 V220 C144 155 182 118 233 118 C254 118 269 125 280 137 Q282 139 284 137 C298 124 318 118 341 118 C394 118 419 159 419 218 V349 C437 372 423 397 400 397 C374 397 360 375 370 346 C380 319 370 279 345 279 C321 279 311 308 321 334 C336 372 322 399 296 402 C290 403 284 403 279 402 C248 401 229 400 216 376 C206 358 205 340 212 322 C222 298 211 279 191 279 C170 279 163 300 172 324 C184 357 165 380 143 380 C121 380 112 354 144 347 Z" fill="#31DEB6" />
-          <path data-mike-part="body-right" d="M284 137 C298 124 318 118 341 118 C394 118 419 159 419 218 V349 C437 372 423 397 400 397 C374 397 360 375 370 346 C380 319 370 279 345 279 C321 279 311 308 321 334 C336 372 322 399 296 402 C290 403 284 403 279 402 C258 400 246 374 253 347 V220 C253 187 263 158 284 137 Z" fill="#AFF36A" />
+          <path data-mike-part="body-left" d="M144 347 V220 C144 155 182 118 233 118 C254 118 269 125 280 137 Q282 139 284 137 C298 124 318 118 341 118 C394 118 419 159 419 218 V349 C437 372 423 397 400 397 C374 397 360 375 370 346 C380 319 370 279 345 279 C321 279 311 308 321 334 C336 372 322 399 296 402 C290 403 284 403 279 402 C248 401 229 400 216 376 C206 358 205 340 212 322 C222 298 211 279 191 279 C170 279 163 300 172 324 C184 357 165 380 143 380 C121 380 112 354 144 347 Z" fill={theme.bodyLeft} />
+          <path data-mike-part="body-right" d="M284 137 C298 124 318 118 341 118 C394 118 419 159 419 218 V349 C437 372 423 397 400 397 C374 397 360 375 370 346 C380 319 370 279 345 279 C321 279 311 308 321 334 C336 372 322 399 296 402 C290 403 284 403 279 402 C258 400 246 374 253 347 V220 C253 187 263 158 284 137 Z" fill={theme.bodyRight} />
         </g>
         {/* 6. sprout */}
-        <g key={mood === "thumbs-up" ? `sp-${reactionKey ?? 0}` : "sp-idle"} className="mike-sprout" data-mike-part="sprout">
-          <path d="M339 126 Q343 97 324 78" fill="none" stroke="#26824D" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M332 104 C306 101 294 81 299 57 C323 58 343 77 332 104 Z" fill="#38A95B" />
-          <path d="M340 112 C344 89 364 73 389 78 C389 100 367 114 340 112 Z" fill="#69C94B" />
-        </g>
+        {appearance.accessoryId !== "chef-hat" ? (
+          <g key={mood === "thumbs-up" ? `sp-${reactionKey ?? 0}` : "sp-idle"} className="mike-sprout" data-mike-part="sprout">
+            <path d="M339 126 Q343 97 324 78" fill="none" stroke={sproutDark} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M332 104 C306 101 294 81 299 57 C323 58 343 77 332 104 Z" fill={sproutDark} />
+            <path d="M340 112 C344 89 364 73 389 78 C389 100 367 114 340 112 Z" fill={sproutLight} />
+          </g>
+        ) : null}
         {/* 7. glasses */}
-        <g className="mike-glasses" data-mike-part="glasses">
-          <path d="M193 218 L185 212 M367 218 L378 212 M263 220 Q280 208 296 220" fill="none" stroke="#102B3F" strokeWidth={glassesStroke} strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M198 220 a33 31 0 1 0 66 0 a33 31 0 1 0 -66 0 Z" fill="#FFFDF2" stroke="#102B3F" strokeWidth={glassesStroke} strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M297 220 a33 31 0 1 0 66 0 a33 31 0 1 0 -66 0 Z" fill="#FFFDF2" stroke="#102B3F" strokeWidth={glassesStroke} strokeLinecap="round" strokeLinejoin="round" />
+        <g className="mike-glasses" data-mike-part="glasses" data-mike-glasses={appearance.glassesId}>
+          <path d="M193 218 L185 212 M367 218 L378 212 M263 220 Q280 208 296 220" fill="none" stroke={frameColor} strokeWidth={glassesStroke} strokeLinecap="round" strokeLinejoin="round" />
+          <g fill={shades ? "#173A4A" : "#FFFDF2"} stroke={frameColor} strokeWidth={glassesStroke}>
+            {square ? (
+              <>
+                <rect x="198" y="191" width="66" height="58" rx="12" />
+                <rect x="297" y="191" width="66" height="58" rx="12" />
+              </>
+            ) : (
+              <>
+                <ellipse cx="231" cy="220" rx="33" ry="31" />
+                <ellipse cx="330" cy="220" rx="33" ry="31" />
+              </>
+            )}
+          </g>
+          {shades ? (
+            <path d="m214 217 15-15m83 15 15-15" fill="none" stroke="#AFF0DA" strokeWidth={4} strokeLinecap="round" />
+          ) : null}
+        </g>
+        {/* 7b. accessory */}
+        <g className="mike-accessory" data-mike-part="accessory" data-mike-accessory={appearance.accessoryId}>
+          {appearance.accessoryId === "headband" ? (
+            <>
+              <path d="M153 176 Q281 150 411 176" fill="none" stroke="#D94632" strokeWidth={16} strokeLinecap="round" />
+              <path d="M153 174 Q281 148 411 174" fill="none" stroke="#FFFDF2" strokeWidth={4} strokeLinecap="round" />
+            </>
+          ) : null}
+          {appearance.accessoryId === "chef-hat" && (
+            <g fill="#FFFDF2" stroke="#102B3F" strokeWidth={4} strokeLinejoin="round">
+              <path d="M251 122 246 103C219 100 216 69 240 63C250 61 261 65 266 70C273 49 308 51 314 73C349 61 363 102 332 107L327 122Z" />
+              <path d="M251 121h76l-3 14h-70z" />
+            </g>
+          )}
         </g>
         {/* 8. cheeks */}
         <g className="mike-cheeks" data-mike-part="cheeks">
@@ -151,25 +196,25 @@ export function MikeMascot({
           <path d="M334 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86" />
         </g>
         {/* 9. eyes */}
-        <g className="mike-eyes mike-eyes--open" data-mike-part="eyes">
+        <g className="mike-eyes mike-eyes--open" data-mike-part="eyes" visibility={shades ? "hidden" : undefined}>
           <path d="M220 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F" />
           <path d="M230.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2" />
           <path d="M318 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F" />
           <path d="M328.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2" />
         </g>
-        <g className="mike-eyes mike-eyes--happy" data-mike-part="eyes-happy">
+        <g className="mike-eyes mike-eyes--happy" data-mike-part="eyes-happy" visibility={shades ? "hidden" : undefined}>
           <path d="M218 225 Q231 208 244 225" fill="none" stroke="#102B3F" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
           <path d="M316 225 Q329 208 342 225" fill="none" stroke="#102B3F" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
         </g>
-        <g className="mike-eyes mike-eyes--chill" data-mike-part="eyes-chill">
+        <g className="mike-eyes mike-eyes--chill" data-mike-part="eyes-chill" visibility={shades ? "hidden" : undefined}>
           <path d="M221 224 a10 8 0 1 0 20 0 a10 8 0 1 0 -20 0 Z" fill="#102B3F" />
           <path d="M319 224 a10 8 0 1 0 20 0 a10 8 0 1 0 -20 0 Z" fill="#102B3F" />
         </g>
-        <g className="mike-eyelids mike-eyelids--chill" data-mike-part="eyelids">
+        <g className="mike-eyelids mike-eyelids--chill" data-mike-part="eyelids" visibility={shades ? "hidden" : undefined}>
           <path d="M215 220 Q231 218 247 220" fill="none" stroke="#102B3F" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
           <path d="M313 220 Q329 218 345 220" fill="none" stroke="#102B3F" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
         </g>
-        <g className="mike-eyelids mike-eyelids--blink" data-mike-part="eyelids-blink">
+        <g className="mike-eyelids mike-eyelids--blink" data-mike-part="eyelids-blink" visibility={shades ? "hidden" : undefined}>
           <path d="M215 224 Q231 227 247 224" fill="none" stroke="#102B3F" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
           <path d="M313 224 Q329 227 345 224" fill="none" stroke="#102B3F" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
         </g>

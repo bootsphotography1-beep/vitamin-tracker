@@ -72,7 +72,7 @@ function zoneSignature(): string {
  *  injected into the algorithm, so the numbers follow the device's local
  *  calendar, and the counters always describe TODAY even when an older
  *  diary day is being browsed. */
-export function TrackingStreaks() {
+export function TrackingStreaks({ headerAction }: { headerAction?: React.ReactNode } = {}) {
   const { state } = useAppState();
   const preview = useContext(RoutePreviewContext);
   const entries = state.diary;
@@ -270,56 +270,59 @@ export function TrackingStreaks() {
       aria-label="Current streaks across all diary days"
       data-testid="tracking-streaks"
     >
-      <div className="mike-streaks-hero" role="group" aria-label="Current streaks">
-        {activeRewardPill ? <span key={activeRewardPill.id} className="mike-streaks-card-gloss" aria-hidden="true" /> : null}
-        <div className={`mike-streak-flame${activeFlame ? " is-lit" : ""}`} aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M12.3 2.6c.4 2.7-1.2 4.5-2.5 5.9-1.2 1.3-2.3 2.6-2.3 4.8 0 2.9 2.2 5.3 5 5.3 3 0 5.4-2.4 5.4-5.6 0-2.6-1.4-4.7-2.6-6.2-.2 1.4-1 2.2-1.8 2.6.5-2.1.4-4.7-1.2-6.8Z"
-              fill={activeFlame ? "currentColor" : "none"}
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinejoin="round"
-            />
-            {activeFlame ? (
+      <div className={`mike-diary-streak-row${headerAction ? " has-gems" : ""}`}>
+        <div className="mike-streaks-hero" role="group" aria-label="Current streaks">
+          {activeRewardPill ? <span key={activeRewardPill.id} className="mike-streaks-card-gloss" aria-hidden="true" /> : null}
+          <div className={`mike-streak-flame${activeFlame ? " is-lit" : ""}`} aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
               <path
-                d="M12.3 11.4c-.9 1.1-1.6 1.9-1.6 3.1a1.8 1.8 0 0 0 3.6 0c0-1.1-.7-2.1-2-3.1Z"
-                fill="#FFF4CC"
+                d="M12.3 2.6c.4 2.7-1.2 4.5-2.5 5.9-1.2 1.3-2.3 2.6-2.3 4.8 0 2.9 2.2 5.3 5 5.3 3 0 5.4-2.4 5.4-5.6 0-2.6-1.4-4.7-2.6-6.2-.2 1.4-1 2.2-1.8 2.6.5-2.1.4-4.7-1.2-6.8Z"
+                fill={activeFlame ? "currentColor" : "none"}
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinejoin="round"
               />
-            ) : null}
-          </svg>
-          <MikeElectricAura variant="ring" active={activeFlame} />
+              {activeFlame ? (
+                <path
+                  d="M12.3 11.4c-.9 1.1-1.6 1.9-1.6 3.1a1.8 1.8 0 0 0 3.6 0c0-1.1-.7-2.1-2-3.1Z"
+                  fill="#FFF4CC"
+                />
+              ) : null}
+            </svg>
+            <MikeElectricAura variant="ring" active={activeFlame} />
+          </div>
+          <dl className="mike-streaks-card">
+            <div className="mike-streak">
+              <dt className="mike-streak-label">{streaks.days === 1 ? "Day in a row" : "Days in a row"}</dt>
+              <dd
+                key={activePulse?.days ? activePulse.id : "days"}
+                className={`mike-streak-value${activePulse?.days ? " mike-streak-pulse" : ""}`}
+                data-testid="streak-days"
+              >
+                {streaks.days}
+              </dd>
+            </div>
+            <div className="mike-streak">
+              <dt className="mike-streak-label">{streaks.meals === 1 ? "Meal in a row" : "Meals in a row"}</dt>
+              <dd
+                key={activePulse?.meals ? activePulse.id : "meals"}
+                className={`mike-streak-value${activePulse?.meals ? " mike-streak-pulse" : ""}`}
+                data-testid="streak-meals"
+              >
+                {streaks.meals}
+              </dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            className="mike-streaks-hero-trigger"
+            aria-label="View streak progress"
+            onClick={() => setCommitOpen(true)}
+          >
+            <span className="sr-only">View streak progress</span>
+          </button>
         </div>
-        <dl className="mike-streaks-card">
-          <div className="mike-streak">
-            <dt className="mike-streak-label">{streaks.days === 1 ? "Day in a row" : "Days in a row"}</dt>
-            <dd
-              key={activePulse?.days ? activePulse.id : "days"}
-              className={`mike-streak-value${activePulse?.days ? " mike-streak-pulse" : ""}`}
-              data-testid="streak-days"
-            >
-              {streaks.days}
-            </dd>
-          </div>
-          <div className="mike-streak">
-            <dt className="mike-streak-label">{streaks.meals === 1 ? "Meal in a row" : "Meals in a row"}</dt>
-            <dd
-              key={activePulse?.meals ? activePulse.id : "meals"}
-              className={`mike-streak-value${activePulse?.meals ? " mike-streak-pulse" : ""}`}
-              data-testid="streak-meals"
-            >
-              {streaks.meals}
-            </dd>
-          </div>
-        </dl>
-        <button
-          type="button"
-          className="mike-streaks-hero-trigger"
-          aria-label="View streak progress"
-          onClick={() => setCommitOpen(true)}
-        >
-          <span className="sr-only">View streak progress</span>
-        </button>
+        {headerAction}
       </div>
 
       {activeFlame ? (

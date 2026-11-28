@@ -17,6 +17,14 @@ import { NutritionProfileEditor } from "./nutrition-setup/NutritionProfileEditor
 import { AppleHealthPanel } from "./nutrition-setup/AppleHealthPanel";
 import { formatHeight, formatWeight, loadUnitSystem } from "./nutrition-setup/units";
 import { SlideStackView } from "./motion/SlideStackView";
+import { MikeWardrobeScreen } from "./MikeWardrobeScreen";
+import { useMikeCustomizationOptional } from "../state/MikeCustomizationContext";
+import { findMikeTheme, weeklyPlanGoalReceipt } from "../lib/mikeCustomization";
+import { useFoodResolver } from "../lib/foods";
+import { todayKey } from "../lib/dates";
+import { computeTotals } from "../lib/nutrition";
+import { getTrackingStreaks } from "../lib/trackingStreaks";
+import { getWeekStartKey } from "../lib/weeklyMealPlan";
 
 type DietOption = { id: DietPattern; label: string };
 
@@ -42,7 +50,9 @@ export function PreferencesScreen() {
   const { state, dispatch } = useAppState();
   const auth = useAuth();
   const firstMeal = useFirstMeal();
-  const { profile, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
+  const customization = useMikeCustomizationOptional();
+  const { profile, targets, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
+  const getFood = useFoodResolver(state.customFoods);
   const [showReference, setShowReference] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showHealth, setShowHealth] = useState(false);
@@ -63,8 +73,15 @@ export function PreferencesScreen() {
     dispatch({ type: "toast", toast: { kind: "success", message: "Preferences saved" } });
   };
 
-  const subKey = showReference ? "reference" : showProfile ? "profile" : showHealth ? "health" : "root";
+  const subKey = state.mikeWardrobeOpen ? "wardrobe" : showReference ? "reference" : showProfile ? "profile" : showHealth ? "health" : "root";
+  const today = todayKey();
+  const nextWeek = getWeekStartKey(1);
+  const nextWeekReceipt = weeklyPlanGoalReceipt(nextWeek);
+  const goalWeek = nextWeekReceipt && customization?.state.awardedReceipts.includes(nextWeekReceipt)
+    ? nextWeek
+    : getWeekStartKey(0);
   const closeSub = () => {
+    if (state.mikeWardrobeOpen) dispatch({ type: "closeMikeWardrobe" });
     setShowReference(false);
     setShowProfile(false);
     setShowHealth(false);
@@ -72,7 +89,16 @@ export function PreferencesScreen() {
 
   return (
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
-      {showReference ? (
+      {state.mikeWardrobeOpen ? (
+        <MikeWardrobeScreen onBack={closeSub} goalsInput={{
+          diary: state.diary,
+          todayKey: today,
+          targets,
+          weekStartKey: goalWeek,
+          currentDayStreak: getTrackingStreaks(state.diary, new Date()).days,
+          totals: computeTotals(state.diary.filter((entry) => entry.date === today && !entry.id.startsWith("demo-")), getFood).totals,
+        }} />
+      ) : showReference ? (
         <ReferenceSettings
           profile={profile}
           onSave={update}
@@ -90,6 +116,20 @@ export function PreferencesScreen() {
       ) : (
         <>
           <h1 className="sr-only">Settings</h1>
+
+          {customization ? (
+            <section className="settings-group" aria-labelledby="you-mike">
+              <h2 id="you-mike">Mike &amp; Goals</h2>
+              <SettingsRow
+                title="Customize Mike & Gems"
+                detail={`${customization.state.gems} gems · ${findMikeTheme(customization.state.appearance.themeId).label} look`}
+                icon="spark"
+                testId="open-mike-wardrobe"
+                actionLabel="Customize Mike & Gems"
+                onClick={() => dispatch({ type: "navigate", view: "preferences", openWardrobe: true })}
+              />
+            </section>
+          ) : null}
 
           <section className="settings-group" aria-labelledby="you-nutrition">
             <h2 id="you-nutrition">Nutrition</h2>

@@ -21,7 +21,7 @@ import {
   type AskMikeRecipesReply,
   type MikeRecipeSuggestion,
 } from "./mikeRecipeAssistant";
-import type { DayTotals } from "./nutrition";
+import type { DayTotals, MealSlot } from "./nutrition";
 import type { NutritionTargets } from "./nutritionTargets";
 import { matchesPreferences } from "./recommendations";
 
@@ -30,6 +30,16 @@ export interface MikeChatContext {
   totals: DayTotals["totals"];
   targets: NutritionTargets | null;
   lowNutrients: readonly NutrientId[];
+  weeklyPlanDay?: {
+    dateKey: string;
+    dayLabel: string;
+    targetKcal: number;
+    plannedKcal: number;
+    remainingKcal: number;
+    mealSlot?: MealSlot;
+    replaceTitle?: string;
+    replaceKcal?: number;
+  };
 }
 
 type ChatParams = AskMikeRecipesParams & { context: MikeChatContext; previousRecipeIds?: readonly string[] };
@@ -388,6 +398,22 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   const id = nutrientFromPrompt(prompt) ?? (!modeSwitched && isFollowUp ? nutrientFromPrompt(lastPrompt) : undefined);
   const preferences = applyRequestPreferences(params, !modeSwitched && isFollowUp ? `${lastPrompt} ${prompt}` : prompt);
   const { diet, exclusions } = preferences;
+
+  if (context.weeklyPlanDay) {
+    const day = context.weeklyPlanDay;
+    if (/\b(?:left|remaining|to go)\b/i.test(prompt) && !RECIPE_REQUEST.test(prompt) && !FOOD_DESIRE.test(prompt)) {
+      return textReply(`${day.dayLabel} has ${day.plannedKcal.toLocaleString()} of ${day.targetKcal.toLocaleString()} kcal planned. ${day.remainingKcal < 0 ? `That’s ${Math.abs(day.remainingKcal).toLocaleString()} kcal over the target.` : `There are ${day.remainingKcal.toLocaleString()} kcal left.`}`);
+    }
+    const refine = lastPrompt && (REFINE_RECIPE.test(prompt) || TERSE_FOLLOW_UP.test(prompt));
+    const recipePrompt = refine ? `${lastPrompt}. ${prompt}` : prompt;
+    const response = await askMikeForRecipes({
+      ...params,
+      ...applyRequestPreferences(params, recipePrompt),
+      prompt: recipePrompt,
+      preferFreshRecipeIds: refine ? params.previousRecipeIds : undefined,
+    });
+    return { ...response, thoughts: [...thoughts, ...(response.thoughts ?? [])], thinkingMs: performance.now() - startedAt };
+  }
 
   // A terse follow-up ("?", "why?", "try again") is about the answer Mike
   // just gave — UNLESS the person just switched food modes, in which case it

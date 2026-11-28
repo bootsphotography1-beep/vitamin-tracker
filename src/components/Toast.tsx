@@ -87,6 +87,11 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
             {toast.removal?.actionLabel ?? "Restore entry"}
           </button>
         ) : null}
+        {toast.undoIds?.length ? (
+          <button type="button" className="toast-action" onClick={() => dispatch({ type: "undoToast" })}>
+            Undo
+          </button>
+        ) : null}
         {(toast.kind === "error" || toast.sticky) && !isRemoval ? (
           <button type="button" className="toast-action" onClick={retry}>
             Try again
