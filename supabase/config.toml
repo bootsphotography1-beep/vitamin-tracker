@@ -73,3 +73,9 @@ enabled = false
 
 [analytics]
 enabled = false
+
+[functions.mike-chat]
+# mike-chat verifies Supabase user JWTs internally via /auth/v1/user (compatible
+# with both legacy HS256 and modern asymmetric ES256 tokens) and supports
+# publishable-key + per-IP rate-limited guest access when MIKE_AI_ALLOW_GUEST=true.
+verify_jwt = false

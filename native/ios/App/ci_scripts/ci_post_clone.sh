@@ -69,6 +69,14 @@ cd "$REPO_ROOT/native"
 npm ci
 
 # --- 4. Build web bundle ---
+# Public client configuration defaults for TestFlight builds (zero secrets:
+# MIKE_AI_API_KEY lives exclusively in Supabase Edge Function secrets).
+# Xcode Cloud Workflow Environment Variables always take precedence when set.
+export VITE_SUPABASE_URL="${VITE_SUPABASE_URL:-https://ojnrfctypjfnvhslguuu.supabase.co}"
+export VITE_SUPABASE_ANON_KEY="${VITE_SUPABASE_ANON_KEY:-sb_publishable_zQ8opqbeZqcyrUqQx32wKA_STQwqEw0}"
+export VITE_RECIPE_AI_URL="${VITE_RECIPE_AI_URL:-https://ojnrfctypjfnvhslguuu.supabase.co/functions/v1/mike-chat}"
+export VITE_RECIPE_AI_ALLOW_GUEST="${VITE_RECIPE_AI_ALLOW_GUEST:-true}"
+
 npm run bundle:build
 
 # --- 5. Verify web bundle (fail-closed) ---

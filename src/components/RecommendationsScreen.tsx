@@ -60,7 +60,7 @@ export function RecommendationsScreen() {
     <>
       <h1 className="sr-only" tabIndex={-1}>Eat Better</h1>
       <MealIdeasSection profile={profile} getChatContext={getChatContext} />
-      <div className="mike-eat-links" aria-label="Eat Better resources">
+      <div className="mike-eat-links" role="group" aria-label="Eat Better resources">
         <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "education" })}>Vitamin guide</button>
         <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "dailyPlan" })}>Today’s plan</button>
       </div>

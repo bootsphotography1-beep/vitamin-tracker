@@ -12,7 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { FOOD_MAP } from "../data/foods";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
-import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
 import type { EvaluatedMealRecipe } from "../lib/mealRecipes";
 import {
@@ -42,6 +42,7 @@ import type { NutritionProfile } from "../lib/nutrientReference";
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { trackEvent } from "../lib/analytics";
+import { resolveReference } from "./reference/referenceState";
 import { Button } from "./ui/Button";
 import { FieldIcon } from "./ui/FieldIcon";
 import { MikeSelect } from "./ui/MikeSelect";
@@ -86,6 +87,7 @@ const STARTER_PROMPTS = [
 ] as const;
 
 const CHAT_ANCHOR_GAP = 12;
+const RECIPE_AMOUNT_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 function RecipeThumbnail({ src }: { src: string }) {
   const [imageFailed, setImageFailed] = useState(false);
@@ -115,11 +117,15 @@ function primaryIngredientOf(ingredients: readonly string[]): string {
   return cleaned || raw;
 }
 
-/** One compact, expandable recipe card inside an "Ask Mike" reply. Handles
- * USDA-verified curated meals (1-tap logging), live web recipes, and safe
- * on-device Apple Intelligence drafts (never presented as USDA nutrition). */
+function recipeAmount(amount: number | undefined, unit: Unit): string {
+  if (amount == null) return "—";
+  return `${RECIPE_AMOUNT_FORMAT.format(unit === "kcal" ? Math.round(amount) : amount)} ${unit}`;
+}
+
+/** A chat recipe card with nutrient values only when the source reports them. */
 function RecipeSuggestionCard({
   suggestion,
+  profile,
   expanded,
   justLogged,
   featured,
@@ -128,6 +134,7 @@ function RecipeSuggestionCard({
   onFindInDiary,
 }: {
   suggestion: MikeRecipeSuggestion;
+  profile: NutritionProfile;
   expanded: boolean;
   justLogged: boolean;
   featured: boolean;
@@ -135,142 +142,145 @@ function RecipeSuggestionCard({
   onLog: (item: EvaluatedMealRecipe) => void;
   onFindInDiary: (query: string) => void;
 }) {
-  const curated = suggestion.kind === "curated";
-  const ai = suggestion.kind === "ai";
-  const id = curated ? suggestion.evaluated.recipe.id : suggestion.id;
-  const title = curated ? suggestion.evaluated.recipe.title : suggestion.title;
-  const imageSrc = curated ? suggestion.evaluated.recipe.image : suggestion.kind === "online" ? suggestion.image : "";
-  const ingredients = curated
-    ? suggestion.evaluated.recipe.ingredients.map((ing) => ing.display)
+  const curated = suggestion.kind === "curated" ? suggestion.evaluated : undefined;
+  const online = suggestion.kind === "online" ? suggestion : undefined;
+  const recipe = suggestion.kind === "curated" ? suggestion.evaluated.recipe : suggestion;
+  const ingredients = suggestion.kind === "curated"
+    ? suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display)
     : suggestion.ingredients;
-  const steps = curated ? suggestion.evaluated.recipe.steps : suggestion.steps;
-  const mealLabel = curated ? labelMeal(suggestion.evaluated.recipe.meal) : ai ? "Mike's idea" : "Web recipe";
-  const minutes = curated ? suggestion.evaluated.recipe.prepMinutes : suggestion.prepMinutes;
+  const mealLabel = curated ? labelMeal(curated.recipe.meal) : online ? "Web recipe" : "Mike's idea";
+  const calories = curated?.kcal ?? online?.estimatedCalories;
+  const protein = curated?.protein ?? online?.proteinGrams;
+  const carbs = curated?.carbohydrates ?? online?.carbGrams;
+  const fat = curated?.totalFat ?? online?.fatGrams;
+  const fiber = curated?.fiber ?? online?.fiberGrams;
+  const estimated = online != null && online.nutritionBasis !== "usda-myplate" && calories != null;
+  const calorieLabel = `${estimated ? "≈ " : ""}${recipeAmount(calories, "kcal")}`;
+  const macros = [
+    { label: "Calories", value: calorieLabel },
+    { label: "Protein", value: recipeAmount(protein, "g") },
+    { label: "Carbs", value: recipeAmount(carbs, "g") },
+    { label: "Fat", value: recipeAmount(fat, "g") },
+    { label: "Fiber", value: recipeAmount(fiber, "g") },
+  ];
+  const micros = curated?.highlights ?? online?.micronutrients ?? [];
+  const sourceNote = online ? [
+    online.sourceName,
+    online.nutritionBasis === "usda-myplate" ? "Per serving" : undefined,
+    estimated ? "Source estimate per serving" : undefined,
+    macros.some(({ value }) => value === "—") ? "— means not reported" : undefined,
+  ].filter(Boolean).join(" · ") : undefined;
+  const cardKind = curated ? "curated" : online ? "online" : "ai";
 
   return (
     <article
       className={`mike-suggestion-card${featured ? " is-featured" : ""}${expanded ? " is-expanded" : ""}`}
-      data-testid={curated ? `curated-recipe-${id}` : ai ? `ai-recipe-${id}` : `online-recipe-${id}`}
+      data-testid={`${cardKind}-recipe-${recipe.id}`}
     >
-      <button
-        type="button"
-        className="mike-suggestion-trigger"
-        aria-expanded={expanded}
-        onClick={onToggle}
-      >
-        <RecipeThumbnail src={imageSrc} />
+      <button type="button" className="mike-suggestion-trigger" aria-expanded={expanded} onClick={onToggle}>
+        <RecipeThumbnail src={curated?.recipe.image ?? online?.image ?? ""} />
         <span className="mike-suggestion-body">
-          <span className="mike-recipe-name">{title}</span>
+          <span className="mike-recipe-name">{recipe.title}</span>
           <span className="mike-suggestion-meta">
             {featured ? <span className="mike-pick">Mike’s pick · </span> : null}
-            {mealLabel}{minutes == null ? "" : ` · ${minutes} min`}
+            {mealLabel}{recipe.prepMinutes == null ? "" : ` · ${recipe.prepMinutes} min`}
           </span>
-          {curated ? (
+          {calories != null || protein != null ? (
             <span className="mike-recipe-macros">
-              <span>{suggestion.evaluated.kcal} kcal</span>
-              <span aria-hidden="true">·</span>
-              <span>{suggestion.evaluated.protein} g protein</span>
-              <span aria-hidden="true">·</span>
-              <span>{suggestion.evaluated.carbohydrates} g carbs</span>
-              <span aria-hidden="true">·</span>
-              <span>{suggestion.evaluated.fiber} g fiber</span>
-            </span>
-          ) : suggestion.kind === "online" && suggestion.estimatedCalories != null ? (
-            // A web source's own estimate — never presented as USDA nutrition.
-            <span className="mike-recipe-macros">
-              <span>≈ {suggestion.estimatedCalories} kcal per serving</span>
-              <span aria-hidden="true">·</span>
-              <span>source estimate</span>
+              {calories != null ? <span>{calorieLabel}{curated ? "" : " per serving"}</span> : null}
+              {protein != null ? <span>{recipeAmount(protein, "g")} protein</span> : null}
+              {curated ? <><span>{recipeAmount(carbs, "g")} carbs</span><span>{recipeAmount(fiber, "g")} fiber</span></> : null}
+              {estimated ? <span>source estimate</span> : null}
             </span>
           ) : null}
         </span>
-        <span className="mike-suggestion-chevron">
-          <FieldIcon name="arrow" size={18} />
-        </span>
+        <span className="mike-suggestion-chevron"><FieldIcon name="arrow" size={18} /></span>
       </button>
       {expanded ? (
         <div className="mike-recipe-details">
-          {curated && suggestion.evaluated.highlights.length > 0 ? (
-            <div className="mike-recipe-block">
-              <h5 className="mike-recipe-subheading">Standout nutrients</h5>
-              <ul className="mike-recipe-micros">
-                {suggestion.evaluated.highlights.map(({ id, pctOfReference }) => (
-                  <li key={id} className="mike-recipe-micro-tag">{shortNutrientLabel(id)} {pctOfReference}%</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <div className="mike-recipe-block">
-            <h5 className="mike-recipe-subheading">Ingredients</h5>
-            <ul className="mike-recipe-ingredients">
-              {ingredients.map((ing, idx) => (
-                <li key={`${idx}-${ing}`}>{ing}</li>
-              ))}
-            </ul>
+          <dl className="mike-recipe-macros-grid" data-testid="recipe-macros-grid">
+            {macros.map(({ label, value }) => (
+              <div key={label} className="mike-recipe-macro-cell">
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {sourceNote ? <p className="mike-recipe-footnote">{sourceNote}</p> : null}
+          <div className="mike-recipe-block" data-testid="recipe-micros-section">
+            {micros.length ? (
+              <>
+                <h5 className="mike-recipe-subheading">Micronutrients</h5>
+                <ul className="mike-recipe-micros">
+                  {micros.map(({ id, amount, pctOfReference }) => {
+                    const reference = curated ? resolveReference(id, profile).kind ?? "DV" : "DV";
+                    return (
+                      <li key={id} className="mike-recipe-micro-tag">
+                        {shortNutrientLabel(id)} {recipeAmount(amount, NUTRIENT_MAP[id].unit)}
+                        {pctOfReference == null ? "" : ` · ${pctOfReference}% ${reference}`}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : <p className="mike-recipe-footnote">Micronutrients not reported by this source.</p>}
           </div>
-          <div className="mike-recipe-block">
-            <h5 className="mike-recipe-subheading">{curated ? "How to make it" : "Cooking steps"}</h5>
-            <ol className="mike-recipe-steps">
-              {steps.map((step, idx) => (
-                <li key={`${idx}-${step}`}>{step}</li>
-              ))}
-            </ol>
-          </div>
-          {suggestion.kind === "online" ? (
-            <p className="mike-recipe-footnote">
-              {suggestion.sourceName}
-              {suggestion.estimatedCalories != null
-                ? " · source estimate per serving"
-                : " · calorie estimate unavailable"}
-            </p>
-          ) : null}
-          {curated ? (
-            <div className="mike-recipe-actions">
+          <div className="mike-recipe-actions" data-testid="recipe-link-actions">
+            {curated ? (
               <Button
                 variant={justLogged ? "secondary" : "primary"}
-                data-testid={`suggestion-log-${id}`}
-                onClick={() => onLog(suggestion.evaluated)}
+                data-testid={`suggestion-log-${recipe.id}`}
+                onClick={() => onLog(curated)}
               >
-                {justLogged
-                  ? `Logged to ${labelMeal(suggestion.evaluated.recipe.meal)} · Log again`
-                  : `Log meal to ${labelMeal(suggestion.evaluated.recipe.meal)}`}
+                {justLogged ? `Logged to ${mealLabel} · Log again` : `Log meal to ${mealLabel}`}
               </Button>
-            </div>
-          ) : (
-            <div className="mike-recipe-actions">
-              <button
-                type="button"
-                className="mike-recipe-find"
-                data-testid={`suggestion-find-${id}`}
-                onClick={() => onFindInDiary(primaryIngredientOf(ingredients))}
-              >
-                Find ingredients in Diary
-              </button>
-              {suggestion.kind === "online" && suggestion.sourceUrl ? (
-                <a
-                  className="mike-recipe-source"
-                  href={suggestion.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+            ) : (
+              <>
+                {online?.sourceUrl ? (
+                  <a
+                    className="mike-recipe-source"
+                    data-testid={`suggestion-link-${recipe.id}`}
+                    href={online.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open recipe <span aria-hidden="true">↗</span>
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  className="mike-recipe-find"
+                  data-testid={`suggestion-find-${recipe.id}`}
+                  onClick={() => onFindInDiary(primaryIngredientOf(ingredients))}
                 >
-                  View source recipe <span aria-hidden="true">↗</span>
-                </a>
-              ) : null}
-              {ai ? (
-                <p className="mike-ai-recipe-footnote">
-                  Search ingredients in Diary to log exact USDA nutrition.
-                </p>
-              ) : null}
-            </div>
-          )}
+                  Find ingredients in Diary
+                </button>
+              </>
+            )}
+            {!online ? (
+              <details className="mike-recipe-steps-disclosure">
+                <summary>View recipe steps</summary>
+                <div className="mike-recipe-block">
+                  <h5 className="mike-recipe-subheading">Ingredients</h5>
+                  <ul className="mike-recipe-ingredients">
+                    {ingredients.map((ingredient, index) => <li key={`${index}-${ingredient}`}>{ingredient}</li>)}
+                  </ul>
+                </div>
+                <div className="mike-recipe-block">
+                  <h5 className="mike-recipe-subheading">How to make it</h5>
+                  <ol className="mike-recipe-steps">
+                    {recipe.steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}
+                  </ol>
+                </div>
+              </details>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </article>
   );
 }
 
-/** The cards of one Mike turn: filtered by the current "looking for" AND
- *  re-checked fail-closed against the diet and exclusions of right now. */
 function cardsForMessage(
   message: MikeChatMessage,
   lookingFor: string,
@@ -286,6 +296,7 @@ function cardsForMessage(
 }
 
 interface ChatStreamProps {
+  profile: NutritionProfile;
   messages: MikeChatMessage[];
   lookingFor: string;
   diet: DietPattern;
@@ -303,6 +314,7 @@ interface ChatStreamProps {
 }
 
 function ChatStream({
+  profile,
   messages,
   lookingFor,
   diet,
@@ -357,7 +369,7 @@ function ChatStream({
               {message.text}
             </div>
             {cards.length > 0 ? (
-              <div className="mike-ask-suggestions" aria-label="Matching meal ideas">
+              <div className="mike-ask-suggestions" role="group" aria-label="Matching meal ideas">
                 {cards.map((suggestion, index) => {
                   const suggestionId =
                     suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id;
@@ -366,6 +378,7 @@ function ChatStream({
                     <RecipeSuggestionCard
                       key={expandKey}
                       suggestion={suggestion}
+                      profile={profile}
                       featured={index === 0}
                       expanded={expandedId === expandKey}
                       justLogged={loggedIds.has(expandKey)}
@@ -767,6 +780,8 @@ function AskMikeRecipesPanel({
           suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id,
         ),
       );
+      const latestMikeTurn = liveMessages.filter((message) => message.role === "mike").at(-1);
+      const previousSuggestions = latestMikeTurn ? cardsForMessage(latestMikeTurn, lookingForRef.current, diet, exclusions) : [];
 
       appendMessage({ id: nextId("u"), role: "user", text: prompt });
 
@@ -780,6 +795,7 @@ function AskMikeRecipesPanel({
         focusNutrients: context.lowNutrients,
         history,
         previousRecipeIds,
+        previousSuggestions,
         signal: controller.signal,
         context,
         lookingFor: lookingForRef.current,
@@ -1005,6 +1021,7 @@ function AskMikeRecipesPanel({
 
   const chatStream = (
     <ChatStream
+      profile={profile}
       messages={liveMessages}
       lookingFor={lookingFor}
       diet={diet}

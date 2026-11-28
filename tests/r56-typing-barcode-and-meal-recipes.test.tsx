@@ -217,11 +217,14 @@ describe("R56 · Preference-tailored delicious high-nutrient meal suggestions", 
       const tofuDinner = chat.querySelector('[data-testid="curated-recipe-crispy-lemon-garlic-tofu-broccoli-bowl"]');
       expect(tofuDinner).not.toBeNull();
 
-      // Expand recipe to view ingredients & cooking steps
+      // Nutrition is visible on expansion. Recipe steps remain a separate disclosure.
       const trigger = tofuDinner!.querySelector<HTMLButtonElement>("button.mike-suggestion-trigger")!;
       act(() => trigger.click());
-      expect(tofuDinner!.textContent).toContain("Ingredients");
-      expect(tofuDinner!.textContent).toContain("How to make it");
+      expect(tofuDinner!.querySelector('[data-testid="recipe-macros-grid"]')?.textContent).toMatch(/Calories.*Protein.*Carbs.*Fat.*Fiber/);
+      expect(tofuDinner!.querySelector('[data-testid="recipe-micros-section"]')?.textContent).toContain("% DV");
+      const steps = tofuDinner!.querySelector<HTMLDetailsElement>("details.mike-recipe-steps-disclosure")!;
+      expect(steps.open).toBe(false);
+      expect(steps.querySelector("summary")?.textContent).toBe("View recipe steps");
 
       // One-tap log meal into Diary
       const logBtn = tofuDinner!.querySelector<HTMLButtonElement>(
@@ -709,7 +712,7 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
 
   it("renders Mike’s recipe drafts without model branding and carries recent conversation", async () => {
     const plugin = installAppleIntelligence();
-    mockThemealDb();
+    mockThemealDb([]);
     const mounted = mount(withProviders(createElement(RecommendationsScreen)));
     try {
       await settle(4);
@@ -720,7 +723,7 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
       const input = panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
       const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
       act(() => {
-        setter.call(input, "High-protein dinner");
+        setter.call(input, "Dinner idea with tofu");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
       const chat = document.querySelector('[data-testid="mike-chat-fullscreen"]')!;
@@ -737,9 +740,9 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
       expect(card.textContent).toContain("15 min");
 
       act(() => card.querySelector<HTMLButtonElement>("button.mike-suggestion-trigger")!.click());
-      expect(card.textContent).toContain("Ingredients");
-      expect(card.textContent).toContain("Cooking steps");
-      expect(card.textContent).toContain("Search ingredients in Diary");
+      expect(card.querySelector('[data-testid="recipe-macros-grid"]')?.textContent).toContain("Calories—");
+      expect(card.querySelector<HTMLDetailsElement>("details.mike-recipe-steps-disclosure")?.open).toBe(false);
+      expect(card.textContent).toContain("Find ingredients in Diary");
       expect(chat.textContent).not.toMatch(/Apple Intelligence|on-device/i);
 
       act(() => {
@@ -755,7 +758,7 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
 
       expect(plugin.generateRecipeReply).toHaveBeenCalledTimes(2);
       expect(plugin.generateRecipeReply.mock.calls[1]?.[0]?.history).toEqual([
-        { role: "user", text: "High-protein dinner" },
+        { role: "user", text: "Dinner idea with tofu" },
         { role: "mike", text: AI_REPLY },
       ]);
     } finally {
@@ -1000,7 +1003,8 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
 
     const reply = await askMikeForRecipes({ prompt: "High-protein dinner", diet: "none", exclusions: [] });
     expect(fetchSpy.mock.calls.some(([input]) => String(input).includes("filter.php?c=Chicken"))).toBe(true);
-    expect(reply.suggestions.some((s) => s.kind === "online" && s.title === "Lemon Herb Chicken")).toBe(true);
+    expect(reply.suggestions.length).toBeGreaterThanOrEqual(2);
+    expect(reply.suggestions.every((item) => item.kind === "curated" && item.evaluated.protein >= 20)).toBe(true);
   });
 
   it("Age 18+ · typed age input validates 18..120 bounds and allows clearing", () => {
@@ -1066,6 +1070,15 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
       const cancel = chat.querySelector<HTMLButtonElement>('[data-testid="ask-mike-cancel"]')!;
       expect(cancel).not.toBeNull();
       expect(cancel.textContent).toContain("Stop");
+      const thoughtToggle = chat.querySelector<HTMLButtonElement>('[data-testid="mike-brain-thoughts-toggle"]')!;
+      expect(thoughtToggle.getAttribute("aria-expanded")).toBe("false");
+      expect(thoughtToggle.querySelectorAll(".mike-brain-thought-latest")).toHaveLength(1);
+      expect(chat.querySelector(".mike-brain-thoughts-all")).toBeNull();
+      act(() => thoughtToggle.click());
+      expect(thoughtToggle.getAttribute("aria-expanded")).toBe("true");
+      expect(chat.querySelectorAll(".mike-brain-thoughts-all li").length).toBeGreaterThan(1);
+      act(() => thoughtToggle.click());
+      expect(chat.querySelector(".mike-brain-thoughts-all")).toBeNull();
 
       await act(async () => {
         cancel.click();

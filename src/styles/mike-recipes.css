@@ -541,12 +541,40 @@
   font-variant-numeric: tabular-nums;
 }
 
+.mike-recipe-macros-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(3.8rem, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-recipe-macro-cell {
+  min-width: 0;
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--mike-quiet);
+  overflow-wrap: anywhere;
+}
+
+.mike-recipe-macro-cell dt {
+  color: var(--mike-text-2);
+  font-size: 0.75rem;
+}
+
+.mike-recipe-macro-cell dd {
+  margin: 2px 0 0;
+  color: var(--mike-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
 .mike-recipe-details {
   padding: 0 16px 16px;
   border-top: 1px solid var(--mike-rule);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .mike-recipe-block {
@@ -587,6 +615,19 @@
 
 .mike-recipe-seasonings strong {
   color: var(--mike-text);
+}
+
+.mike-recipe-details > .mike-recipe-block {
+  padding-top: 0;
+}
+
+.mike-recipe-steps-disclosure summary {
+  min-height: 44px;
+  padding: 12px 2px;
+  color: var(--mike-focus);
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .mike-recipe-actions {
@@ -690,44 +731,43 @@
   list-style: none;
 }
 
-.mike-recipe-find {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  border: 1.5px solid var(--mike-coral-border);
-  background: var(--mike-coral-soft);
-  color: var(--mike-focus);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  text-align: center;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 90ms var(--mike-ease), filter 140ms ease;
-}
-
-.mike-recipe-find:active {
-  transform: scale(0.98);
-}
-
+.mike-recipe-find,
 .mike-recipe-source {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-width: 44px;
   min-height: 44px;
   padding: 8px 12px;
   border-radius: 12px;
-  border: 1.5px solid var(--mike-coral-border);
-  background: var(--mike-coral-soft);
-  color: var(--mike-focus);
-  font-size: 13px;
+  font-family: inherit;
+  font-size: 0.875rem;
   font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
   text-decoration: none;
   overflow-wrap: anywhere;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms var(--mike-ease);
+}
+
+.mike-recipe-find {
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-quiet);
+  color: var(--mike-text);
+}
+
+.mike-recipe-source {
+  border: 1px solid var(--mike-mint);
+  background: var(--mike-mint);
+  color: var(--mike-mint-ink);
+}
+
+.mike-recipe-find:active,
+.mike-recipe-source:active {
+  transform: scale(0.98);
 }
 
 /* ── Focus & reduced motion ───────────────────────────────────────────────── */
@@ -741,6 +781,10 @@
 .mike-ask-chip:focus-visible,
 .mike-ask-submit:focus-visible,
 .mike-ask-cancel:focus-visible,
+.mike-brain-thoughts-toggle:focus-visible,
+.mike-brain-thoughts-all:focus-visible,
+.mike-recipe-source:focus-visible,
+.mike-recipe-steps-disclosure summary:focus-visible,
 .mike-recipe-find:focus-visible {
   outline: 2px solid var(--mike-focus);
   outline-offset: 2px;
@@ -753,6 +797,7 @@
   .mike-ask-chip,
   .mike-ask-submit,
   .mike-ask-cancel,
+  .mike-recipe-source,
   .mike-recipe-find {
     transition: none;
   }
@@ -819,9 +864,9 @@
 
 /* Brain popup */
 .mike-brain-popup {
-  align-self: flex-start;
+  align-self: stretch;
   max-width: 100%;
-  padding: 12px;
+  padding: 10px;
   border-radius: 16px;
   background: var(--mike-surface);
   border: 1px solid var(--mike-rule);
@@ -829,11 +874,11 @@
   animation: mike-brain-popup 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.mike-brain-popup-inner {
+.mike-brain-thought-row {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px;
+  align-items: center;
+  gap: 6px;
 }
 
 .mike-brain-rings {
@@ -860,17 +905,72 @@
   animation-delay: 440ms;
 }
 
-.mike-brain-thoughts {
-  align-self: center;
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--mike-text-2);
+.mike-brain-thoughts-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mike-text);
+  cursor: pointer;
+  font: inherit;
   font-size: 0.875rem;
   line-height: 1.4;
+  text-align: left;
+}
+
+.mike-brain-thought-latest {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.mike-brain-thought-count {
+  color: var(--mike-text-2);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-brain-thought-chevron {
+  width: 7px;
+  height: 7px;
+  margin-inline: 2px;
+  border: solid var(--mike-text-2);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform 160ms var(--mike-ease);
+}
+
+.mike-brain-thoughts-toggle[aria-expanded="true"] .mike-brain-thought-chevron {
+  transform: rotate(45deg);
+}
+
+.mike-brain-thoughts-all {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 8px 8px 0 20px;
+  border-top: 1px solid var(--mike-rule);
+  max-height: min(7.5rem, 22vh);
+  overflow: auto;
+  color: var(--mike-text-2);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mike-brain-thought-enter,
+.mike-brain-thoughts-all {
+  animation: mike-brain-thought-enter 320ms var(--mike-ease) both;
+}
+
+@keyframes mike-brain-thought-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes mike-brain-popup {
@@ -1540,9 +1640,12 @@ html.kb-open .mike-chat-content .mike-chat-compose-band {
   .mike-thought-list li,
   .mike-ask-suggestions,
   .mike-brain-popup,
+  .mike-brain-thought-enter,
+  .mike-brain-thoughts-all,
   .mike-brain-pulse,
   .mike-brain-ring { animation: none; }
 
   .mike-suggestion-chevron,
+  .mike-brain-thought-chevron,
   .mike-thoughts-details summary::after { transition: none; }
 }

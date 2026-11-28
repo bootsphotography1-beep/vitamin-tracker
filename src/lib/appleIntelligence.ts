@@ -20,6 +20,7 @@
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import type { NutrientId } from "../data/nutrients";
 import type { MikeChatContext } from "./mikeChat";
+import type { RecipeCandidate } from "./mikeRecipeAssistant";
 import type { MealSlot } from "./nutrition";
 
 export const APPLE_INTELLIGENCE_PLUGIN_NAME = "MikeFoundationModels";
@@ -76,6 +77,7 @@ export interface GenerateAppleIntelligenceRecipeReplyParams {
   focusNutrients: readonly NutrientId[];
   history?: readonly AppleIntelligenceHistoryTurn[];
   context?: MikeChatContext;
+  candidateRecipes?: readonly RecipeCandidate[];
   signal?: AbortSignal;
 }
 
@@ -452,7 +454,7 @@ function requestNativeCancellation(bridge: PluginBridge): void {
 export async function generateAppleIntelligenceRecipeReply(
   params: GenerateAppleIntelligenceRecipeReplyParams,
 ): Promise<AppleIntelligenceRecipeResult | null> {
-  const { prompt, diet, exclusions, focusNutrients, history, context, signal } = params;
+  const { prompt, diet, exclusions, focusNutrients, history, context, candidateRecipes, signal } = params;
   if (signal?.aborted) throw abortError();
   const cap = capacitorGlobal();
   if (!cap || !isNativeIos(cap)) return null;
@@ -470,6 +472,7 @@ export async function generateAppleIntelligenceRecipeReply(
       .filter((turn) => turn.text.length > 0)
       .slice(-HISTORY_MAX_TURNS),
   };
+  if (candidateRecipes?.length) options.candidateRecipes = candidateRecipes.slice(0, 8);
   if (context) {
     const macroIds = ["energy", "protein", "carbohydrates", "totalFat"] as const;
     options.context = {

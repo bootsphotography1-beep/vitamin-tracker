@@ -1,3 +1,5 @@
+import { useId, useState } from "react";
+
 export function MikeBrainIcon({ size = 28 }: { size?: number }) {
   return (
     <svg
@@ -26,30 +28,58 @@ export function MikeBrainThinking({
   thoughts: string[];
   onCancel: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const latest = thoughts[thoughts.length - 1] ?? "Thinking…";
+
   return (
     <div className="mike-brain-popup mike-ask-thinking" data-testid="mike-brain-thinking">
       <div className="mike-brain-popup-inner">
-        <span className="mike-brain-rings" aria-hidden="true">
-          <span className="mike-brain-ring mike-brain-ring--outer" />
-          <span className="mike-brain-ring mike-brain-ring--inner" />
-          <span className="mike-brain-pulse">
-            <MikeBrainIcon size={28} />
+        <span className="sr-only">Thinking</span>
+        <div className="mike-brain-thought-row">
+          <span className="mike-brain-rings" aria-hidden="true">
+            <span className="mike-brain-ring mike-brain-ring--outer" />
+            <span className="mike-brain-ring mike-brain-ring--inner" />
+            <span className="mike-brain-pulse">
+              <MikeBrainIcon />
+            </span>
           </span>
-        </span>
-        <ul className="mike-brain-thoughts" aria-label="Mike’s progress" aria-live="polite" aria-relevant="additions">
-          {thoughts.length === 0 ? <li>Thinking…</li> : <li className="sr-only">Thinking</li>}
-          {thoughts.map((thought, i) => (
-            <li key={`${i}:${thought}`}>{thought}</li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          className="mike-ask-cancel"
-          data-testid="ask-mike-cancel"
-          onClick={onCancel}
-        >
-          Stop
-        </button>
+          <button
+            type="button"
+            className="mike-brain-thoughts-toggle"
+            data-testid="mike-brain-thoughts-toggle"
+            aria-expanded={expanded}
+            aria-controls={expanded ? listId : undefined}
+            onClick={() => setExpanded((previous) => !previous)}
+          >
+            <span
+              key={thoughts.length}
+              className="mike-brain-thought-latest mike-brain-thought-enter"
+            >
+              {latest}
+            </span>
+            {thoughts.length > 1 ? (
+              <span className="mike-brain-thought-count" aria-hidden="true">{thoughts.length}</span>
+            ) : null}
+            <span className="mike-brain-thought-chevron" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="mike-ask-cancel"
+            data-testid="ask-mike-cancel"
+            onClick={onCancel}
+          >
+            Stop
+          </button>
+        </div>
+        {expanded ? (
+          <ul className="mike-brain-thoughts-all" id={listId} aria-label="Mike’s progress" tabIndex={0}>
+            {thoughts.map((thought, i) => (
+              <li key={i}>{thought}</li>
+            ))}
+          </ul>
+        ) : null}
+        <span className="sr-only" aria-live="polite" aria-atomic="true">{latest}</span>
       </div>
     </div>
   );

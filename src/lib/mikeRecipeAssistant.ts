@@ -14,9 +14,11 @@ import {
   type AppleIntelligenceHistoryTurn,
   type AppleIntelligenceRecipeResult,
 } from "./appleIntelligence";
-import { suggestMealRecipes, type EvaluatedMealRecipe } from "./mealRecipes";
+import { matchesRecipePreferences, suggestMealRecipes, type EvaluatedMealRecipe } from "./mealRecipes";
+import type { MikeChatContext } from "./mikeChat";
 import type { NutritionProfile } from "./nutrientReference";
 import type { MealSlot } from "./nutrition";
+import { readStoredSession, readSupabaseConfig } from "./supabaseAuth";
 
 /**
  * Interactive "Ask Mike" recipe finder — 100% free ($0/month) by default!
@@ -57,7 +59,43 @@ export interface DiscoveredOnlineRecipe {
   /** Calories the SOURCE estimated. Never USDA-verified. */
   estimatedCalories?: number;
   /** Where the calorie number came from. Web sources are always estimates. */
-  nutritionBasis?: "source-estimate";
+  nutritionBasis?: "source-estimate" | "usda-myplate";
+  /** Exact grams of protein the SOURCE published. Never inferred. */
+  proteinGrams?: number;
+  /** Exact grams of carbohydrate the SOURCE published. Never inferred. */
+  carbGrams?: number;
+  /** Exact grams of total fat the SOURCE published. Never inferred. */
+  fatGrams?: number;
+  /** Exact grams of dietary fiber the SOURCE published. Never inferred. */
+  fiberGrams?: number;
+  /** Vitamins and minerals the SOURCE published, with their own units. */
+  micronutrients?: Array<{
+    id: NutrientId;
+    label: string;
+    amount: number;
+    unit: string;
+    pctOfReference?: number;
+  }>;
+}
+
+/**
+ * The one shape every provider (on-device model, cloud proxy) is allowed to
+ * see about a recipe card.
+ *
+ * It is a PROJECTION of a card that already cleared the fail-closed dietary
+ * and allergen filters and the numeric budgets — never a free-form recipe
+ * object — so a provider can only ever talk about dishes Mike is actually
+ * showing.
+ */
+export interface RecipeCandidate {
+  id: string;
+  title: string;
+  calories?: number;
+  proteinGrams?: number;
+  carbGrams?: number;
+  fatGrams?: number;
+  fiberGrams?: number;
+  prepMinutes?: number;
 }
 
 export interface CuratedRecipeSuggestion {
@@ -103,6 +141,16 @@ export interface AskMikeRecipesParams {
   /** Last few conversation turns, so follow-up questions carry context. */
   history?: readonly AppleIntelligenceHistoryTurn[];
   excludeRecipeIds?: readonly string[];
+  /**
+   * The cards Mike showed in the latest preceding turn.
+   *
+   * A coaching follow-up ("?", "why?", "try again") uses these to explain
+   * the ACTUAL picks instead of searching again. An EMPTY array is a
+   * meaningful value: it says "Mike showed nothing last time".
+   */
+  previousSuggestions?: readonly MikeRecipeSuggestion[];
+  /** Today's diary context, shared with the on-device model and the cloud. */
+  context?: MikeChatContext;
   signal?: AbortSignal;
   lookingFor?: string;
   onThought?: (thought: string) => void;
@@ -120,6 +168,7 @@ interface CapacitorHttpRequestOpts {
   data?: unknown;
   connectTimeout?: number;
   readTimeout?: number;
+  disableRedirects?: boolean;
 }
 
 type NativeHttpInvoker = (options: CapacitorHttpRequestOpts) => Promise<CapacitorHttpResponse>;
@@ -193,22 +242,39 @@ function isTransientFetchError(err: unknown): boolean {
   return TRANSIENT_STATUS.has(status);
 }
 
+interface FetchJsonOptions {
+  method?: "GET" | "POST";
+  body?: unknown;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  /** Extra request headers (e.g. the anon key and the user's own JWT). */
+  headers?: Record<string, string>;
+  /** Redirect policy for the web fetch. `manual` never follows a redirect. */
+  redirect?: "follow" | "manual" | "error";
+}
+
 async function fetchJsonOnce<T>(
   url: string,
-  options: { method?: "GET" | "POST"; body?: unknown; signal?: AbortSignal; timeoutMs?: number },
+  options: FetchJsonOptions,
 ): Promise<T> {
-  const { method = "GET", body, signal, timeoutMs = 6500 } = options;
+  const { method = "GET", body, signal, timeoutMs = 6500, headers, redirect } = options;
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  const requestHeaders: Record<string, string> = {
+    ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+    Accept: "application/json",
+    ...(headers ?? {}),
+  };
   const nativeHttp = getNativeCapacitorHttp();
   if (nativeHttp) {
     const resp = await raceWithAbort(
       nativeHttp({
         method,
         url,
-        headers: body !== undefined ? { "Content-Type": "application/json", Accept: "application/json" } : { Accept: "application/json" },
+        headers: requestHeaders,
         ...(body !== undefined ? { data: body } : {}),
         connectTimeout: timeoutMs,
         readTimeout: timeoutMs,
+        ...(redirect === "manual" || redirect === "error" ? { disableRedirects: true } : {}),
       }),
       signal,
     );
@@ -229,8 +295,9 @@ async function fetchJsonOnce<T>(
   try {
     const res = await fetch(url, {
       method,
-      headers: body !== undefined ? { "Content-Type": "application/json", Accept: "application/json" } : { Accept: "application/json" },
+      headers: requestHeaders,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(redirect ? { redirect } : {}),
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -251,26 +318,41 @@ async function fetchJsonOnce<T>(
  */
 async function fetchJson<T>(
   url: string,
-  options: { method?: "GET" | "POST"; body?: unknown; signal?: AbortSignal; timeoutMs?: number } = {},
+  options: FetchJsonOptions = {},
 ): Promise<T> {
   const { method = "GET", body, signal, timeoutMs = 6500 } = options;
   try {
-    return await fetchJsonOnce<T>(url, { method, body, signal, timeoutMs });
+    return await fetchJsonOnce<T>(url, { method, body, signal, timeoutMs, headers: options.headers, redirect: options.redirect });
   } catch (err) {
     if (method !== "GET") throw err;
     if (signal?.aborted) throw err;
     if (!isTransientFetchError(err)) throw err;
-    return await fetchJsonOnce<T>(url, { method, body, signal, timeoutMs });
+    return await fetchJsonOnce<T>(url, { method, body, signal, timeoutMs, headers: options.headers, redirect: options.redirect });
   }
 }
 
 function configuredRecipeAiUrl(): string | null {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  const fromVite = env?.VITE_RECIPE_AI_URL?.trim();
+  // Static `import.meta.env.VITE_*` property access is required so Vite
+  // inlines the public endpoint URL into production web & Capacitor bundles.
+  const fromVite =
+    typeof import.meta !== "undefined" && import.meta.env
+      ? (import.meta.env.VITE_RECIPE_AI_URL as string | undefined)?.trim()
+      : undefined;
   if (fromVite) return fromVite;
   const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
   const fromProc = proc?.env?.VITE_RECIPE_AI_URL?.trim();
   return fromProc || null;
+}
+
+function guestCloudAllowed(): boolean {
+  const fromVite =
+    typeof import.meta !== "undefined" && import.meta.env
+      ? (import.meta.env.VITE_RECIPE_AI_ALLOW_GUEST as string | undefined)?.trim().toLowerCase()
+      : undefined;
+  if (fromVite === "true") return true;
+  if (fromVite === "false") return false;
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+  return proc?.env?.VITE_RECIPE_AI_ALLOW_GUEST?.trim().toLowerCase() === "true";
 }
 
 interface ParsedIntent extends NumericClauses {
@@ -291,6 +373,8 @@ interface ParsedIntent extends NumericClauses {
   requestedNutrients: NutrientId[];
   keywords: string[];
   searchTerms: string[];
+  /** Conversational filler recognised in the prompt ("things", "cook", …). */
+  casualTerms: string[];
   cuisineTerm?: string;
 
 }
@@ -390,6 +474,50 @@ const FILLER_TOKENS = new Set([
   "best", "great", "solid", "hearty", "filling", "light", "fresh", "warm", "cold", "hot",
   "sweet", "savory", "savoury",
 ]);
+
+/**
+ * Conversational filler: how people actually talk about food when they are
+ * not naming a dish, an ingredient or a constraint.
+ *
+ * "Give me some good breakfast THINGS that are quick to COOK" must still read
+ * as "breakfast, quick, around 500 calories" — never as an ingredient search
+ * for "things" or "cook". Every word here describes the REQUEST, never the
+ * food, so it is dropped before a keyword or a search term is built.
+ *
+ * A deliberate ingredient ("oats", "tofu", "salmon") is never in this list,
+ * so a real ingredient is never lost.
+ */
+const CONVERSATIONAL_FILLER_TOKENS = new Set([
+  // Nouns that stand in for a dish.
+  "thing", "things", "stuff",
+  // Cooking verbs (the request, not an ingredient).
+  "cook", "cooking", "cooked", "bake", "baking",
+  "prep", "prepping", "prepare", "ready", "grab", "whip", "throw", "together",
+  // Portion / quantity talk.
+  "packed", "loaded", "lots", "lot", "plenty", "ton", "tons",
+  "few", "couple", "several",
+  // Planning talk.
+  "menu", "plan", "plate", "plates", "pick", "picks", "choice", "choices", "list",
+  // Where and when the food is eaten.
+  "gym", "workout", "office", "home", "work", "day", "days", "week", "time",
+  // Degree and quantity adverbs.
+  "bit", "little", "much", "many", "way", "ways",
+  // Grammatical glue.
+  "going", "using", "use", "used", "got", "left", "still", "even", "also", "plus",
+  "pretty", "quite", "too", "well", "then", "now", "right", "here", "there",
+  "where", "when", "they", "them", "their", "this", "these", "those",
+  "into", "onto", "after", "before", "during", "because", "since",
+  // Judgement words.
+  "proper", "decent", "clean", "real", "actual",
+]);
+
+/**
+ * Tokens that are known to be non-ingredient / conversational.
+ *
+ * Used by the zero-result broadening: only these may ever be dropped from a
+ * search, never a deliberate ingredient and never an explicit cap.
+ */
+const SOFT_DESCRIPTORS = new Set(["delightful", "dependable", "tasting", "convenient", "wholesome"]);
 
 /** A style word that also opens a real ingredient name ("sweet potato",
  *  "hot sauce") stays, so the ingredient is never lost. */
@@ -576,12 +704,19 @@ const MEALDB_CATEGORY_BY_CUE: ReadonlyArray<[RegExp, string]> = [
  *
  * Bare numbers ("500") and filler words ("while", "around", "cals",
  * "best", "hearty") are removed too: they describe the request, never an
- * ingredient worth searching a recipe database for.
+ * ingredient worth searching a recipe database for. The same is true for
+ * everyday conversational filler ("things", "stuff", "cook", "prepped",
+ * "packed", "gym", "tonight") — it describes HOW the person is talking, never
+ * WHAT to cook, so it never becomes a keyword or a search term.
  */
-function tokenizePrompt(lower: string): string[] {
+function tokenizePromptDetailed(lower: string): { keywords: string[]; casual: string[] } {
   const positiveOnly = lower.replace(PROMPT_EXCLUSION_CLAUSE_RE, " ");
   const rawTokens = positiveOnly.replace(/[^a-z0-9\s-]/g, " ").split(/\s+/).filter(Boolean);
   const out: string[] = [];
+  const casual: string[] = [];
+  const noteCasual = (token: string) => {
+    if (!casual.includes(token)) casual.push(token);
+  };
   for (let index = 0; index < rawTokens.length; index++) {
     const raw = rawTokens[index];
     if (raw.length < 3) continue;
@@ -590,6 +725,12 @@ function tokenizePrompt(lower: string): string[] {
     if (MODIFIER_TOKENS.has(raw)) continue;
     if (UNIT_TOKENS.has(raw)) continue;
     if (BARE_NUMBER_RE.test(raw)) continue;
+    if (CONVERSATIONAL_FILLER_TOKENS.has(raw)) {
+      // Conversational filler is remembered (so a zero-result search knows it
+      // may broaden) but never becomes a keyword or a search term.
+      noteCasual(raw);
+      continue;
+    }
     if (FILLER_TOKENS.has(raw)) {
       // "sweet potato" / "hot sauce": a style word that opens a real
       // ingredient name stays, so the ingredient is never lost.
@@ -605,6 +746,10 @@ function tokenizePrompt(lower: string): string[] {
         if (MODIFIER_TOKENS.has(part)) continue;
         if (UNIT_TOKENS.has(part)) continue;
         if (FILLER_TOKENS.has(part)) continue;
+        if (CONVERSATIONAL_FILLER_TOKENS.has(part)) {
+          noteCasual(part);
+          continue;
+        }
         if (DURATION_TOKEN_RE.test(part)) continue;
         if (MEASUREMENT_TOKEN_RE.test(part)) continue;
         out.push(part);
@@ -614,7 +759,12 @@ function tokenizePrompt(lower: string): string[] {
     if (STOP_WORDS.has(raw)) continue;
     out.push(raw);
   }
-  return out;
+  return { keywords: out, casual };
+}
+
+/** Just the deliberate tokens of a prompt. */
+function tokenizePrompt(lower: string): string[] {
+  return tokenizePromptDetailed(lower).keywords;
 }
 
 export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
@@ -654,7 +804,7 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
   if (/\b(zinc)\b/.test(lower)) requestedNutrients.push("zinc");
   if (highFiber) requestedNutrients.push("fiber");
 
-  const tokens = tokenizePrompt(rest);
+  const { keywords: tokens, casual: casualTerms } = tokenizePromptDetailed(rest);
 
   const cuisineTerm = MEALDB_CUISINES.find((c) => tokens.includes(c));
   const keywords = Array.from(new Set(tokens));
@@ -681,6 +831,7 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
     requestedNutrients,
     keywords,
     searchTerms,
+    casualTerms,
     cuisineTerm,
     ...clauses,
   };
@@ -839,6 +990,7 @@ interface MealDbMeal {
   strInstructions?: string;
   strMealThumb?: string;
   strSource?: string;
+  strYoutube?: string;
   [key: string]: unknown;
 }
 
@@ -869,7 +1021,17 @@ function parseMealDbRecord(meal: MealDbMeal): DiscoveredOnlineRecipe | null {
       ? rawSteps
       : ["Prepare and cook the listed ingredients until tender and nicely seasoned, then serve warm."];
 
-  const sourceUrl = meal.strSource?.trim();
+  // The direct link to the recipe: the publisher's own page first, the
+  // video second, and TheMealDB's own recipe page as the last resort — so a
+  // card always leads somewhere real.
+  const publisher = (meal.strSource ?? "").trim();
+  const video = (meal.strYoutube ?? "").trim();
+  const sourceUrl =
+    publisher && /^https?:\/\//i.test(publisher)
+      ? publisher
+      : video && /^https?:\/\//i.test(video)
+        ? video
+        : `https://www.themealdb.com/meal/${encodeURIComponent(id)}`;
   return {
     kind: "online",
     id: `themealdb-${id}`,
@@ -879,7 +1041,7 @@ function parseMealDbRecord(meal: MealDbMeal): DiscoveredOnlineRecipe | null {
     area: meal.strArea?.trim() || undefined,
     ingredients,
     steps,
-    sourceUrl: sourceUrl && /^https?:\/\//i.test(sourceUrl) ? sourceUrl : undefined,
+    sourceUrl,
     sourceName: "TheMealDB",
   };
 }
@@ -1243,6 +1405,419 @@ async function searchDummyJson(
     )));
 }
 
+/* ── USDA MyPlate Kitchen (myplate.food) ──────────────────────────────────── */
+
+const MYPLATE_BASE = "https://myplate.food/api/v1";
+const MYPLATE_SOURCE_NAME = "USDA MyPlate Kitchen";
+/** How many list rows are opened in full for ONE request. */
+const MYPLATE_DETAIL_LIMIT = 5;
+type MyPlateBudget = { details: number; onDetails: () => void };
+
+interface MyPlateListItem {
+  slug?: string;
+  name?: string;
+  description?: string;
+  category?: string | null;
+  food_groups?: string[] | null;
+  calories?: number | null;
+  image_url?: string | null;
+  recipe_url?: string | null;
+  [key: string]: unknown;
+}
+
+interface MyPlateListResponse {
+  results?: MyPlateListItem[] | null;
+  count?: number;
+  total?: number;
+}
+
+interface MyPlateIngredient {
+  text?: string;
+  note?: string | null;
+}
+
+interface MyPlateNutritionRow {
+  name?: string;
+  key?: string;
+  amount?: number | null;
+  unit?: string | null;
+  group?: string | null;
+}
+
+interface MyPlateDetail {
+  slug?: string;
+  name?: string;
+  description?: string;
+  category?: string | null;
+  ingredients?: MyPlateIngredient[] | null;
+  directions?: string | string[] | null;
+  notes?: string | null;
+  nutrition?: MyPlateNutritionRow[] | null;
+  image_url?: string | null;
+  recipe_url?: string | null;
+  prep_time?: number | null;
+  total_time?: number | null;
+  [key: string]: unknown;
+}
+
+/**
+ * MyPlate nutrition keys → our nutrient registry.
+ *
+ * Only the identifiers the source actually publishes are mapped; a key we do
+ * not recognise is ignored rather than guessed.
+ */
+const MYPLATE_NUTRIENT_IDS: Readonly<Record<string, NutrientId>> = {
+  calcium: "calcium",
+  phosphorus: "phosphorus",
+  magnesium: "magnesium",
+  iron: "iron",
+  zinc: "zinc",
+  potassium: "potassium",
+  sodium: "sodium",
+  copper: "copper",
+  manganese: "manganese",
+  selenium: "selenium",
+  iodine: "iodine",
+  fluoride: "fluoride",
+  chloride: "chloride",
+  molybdenum: "molybdenum",
+  chromium: "chromium",
+  vitamin_a: "vitaminA",
+  vitamin_c: "vitaminC",
+  vitamin_d: "vitaminD",
+  vitamin_e: "vitaminE",
+  vitamin_k: "vitaminK",
+  thiamin: "thiamin",
+  riboflavin: "riboflavin",
+  niacin: "niacin",
+  vitamin_b6: "vitaminB6",
+  folate: "folateDfe",
+  vitamin_b12: "vitaminB12",
+  pantothenic_acid: "pantothenicAcid",
+  biotin: "biotin",
+  choline: "choline",
+};
+
+/**
+ * Whether a source unit may be read as the canonical unit of a nutrient.
+ *
+ * Only a COMPATIBLE unit is accepted; a mismatched one is dropped, never
+ * converted. MyPlate publishes selenium in milligrams while selenium is
+ * carried in micrograms, so a "6 mg" selenium row is a 1000x error if it is
+ * converted — it is therefore dropped. The same rule protects Vitamin A
+ * (µg RAE) and folate (µg DFE), whose forms are never interchangeable with a
+ * plain "mcg".
+ */
+function unitIsCompatible(canonical: string, source: string | null | undefined): boolean {
+  const s = (source ?? "").trim().toLowerCase().replace(/\./g, "");
+  const c = canonical.trim().toLowerCase();
+  if (!s) return false;
+  if (s === c) return true;
+  if (c === "g") return s === "g" || s === "gram" || s === "grams";
+  if (c === "mg") return s === "mg" || s === "milligram" || s === "milligrams";
+  if (c === "mcg") {
+    return s === "mcg" || s === "ug" || s === "µg" || s === "microgram" || s === "micrograms";
+  }
+  if (c === "kcal") return s === "kcal" || s === "cal" || s === "calorie" || s === "calories";
+  if (c === "mcg rae") return s === "mcg rae" || s === "ug rae" || s === "µg rae";
+  if (c === "mcg dfe") return s === "mcg dfe" || s === "ug dfe" || s === "µg dfe";
+  return false;
+}
+
+/**
+ * Split a MyPlate direction string into readable steps.
+ *
+ * The live API returns ONE long prose string, so it is split on sentence
+ * boundaries (never on a decimal point) and on line breaks.
+ */
+function splitMyPlateDirections(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let current = "";
+    for (let index = 0; index < trimmed.length; index += 1) {
+      const char = trimmed[index];
+      current += char;
+      if (char !== "." && char !== "!" && char !== "?") continue;
+      // A sentence ends here only when a new capitalised word follows; a
+      // decimal ("1.5 cups") is never a sentence end.
+      const next = trimmed.slice(index + 1).match(/^\s+([A-Za-z])/);
+      if (!next) continue;
+      const step = current.trim();
+      if (step) out.push(step);
+      current = "";
+    }
+    const tail = current.trim();
+    if (tail) out.push(tail);
+  }
+  return out.filter((step) => step.length >= 8);
+}
+
+function parseMyPlateDirections(directions: unknown): string[] {
+  if (Array.isArray(directions)) {
+    return directions
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter((item) => item.length >= 8);
+  }
+  if (typeof directions === "string") return splitMyPlateDirections(directions);
+  return [];
+}
+
+/**
+ * Map one MyPlate detail payload onto our own online-recipe shape.
+ *
+ * Every number is the SOURCE's own published number: calories come from the
+ * `total_calories` nutrition row, the macros from their own rows, and the
+ * vitamins and minerals from rows whose unit is compatible with our
+ * registry. A row that is missing, unitless where a unit is required, or
+ * published in a mismatched unit is simply absent — never estimated.
+ */
+function parseMyPlateDetail(
+  detail: MyPlateDetail,
+  listItem: MyPlateListItem | undefined,
+): DiscoveredOnlineRecipe | null {
+  const title = (detail.name ?? listItem?.name ?? "").trim();
+  const slug = (detail.slug ?? listItem?.slug ?? "").trim();
+  if (!title || !slug) return null;
+
+  const ingredients: string[] = [];
+  for (const raw of Array.isArray(detail.ingredients) ? detail.ingredients : []) {
+    if (!raw || typeof raw.text !== "string") continue;
+    const text = raw.text.trim();
+    if (!text) continue;
+    const note = typeof raw.note === "string" ? raw.note.trim() : "";
+    ingredients.push(note ? `${text} (${note})` : text);
+  }
+  if (ingredients.length === 0) return null;
+
+  const steps = parseMyPlateDirections(detail.directions);
+  if (steps.length === 0) return null;
+
+  let estimatedCalories: number | undefined;
+  let proteinGrams: number | undefined;
+  let carbGrams: number | undefined;
+  let fatGrams: number | undefined;
+  let fiberGrams: number | undefined;
+  const micronutrients: NonNullable<DiscoveredOnlineRecipe["micronutrients"]> = [];
+
+  for (const row of Array.isArray(detail.nutrition) ? detail.nutrition : []) {
+    if (!row || typeof row !== "object") continue;
+    const key = typeof row.key === "string" ? row.key.trim().toLowerCase() : "";
+    const amount = typeof row.amount === "number" && Number.isFinite(row.amount) ? row.amount : undefined;
+    if (!key || amount == null) continue;
+
+    if (key === "total_calories") {
+      // The calories row carries no unit.
+      if (!row.unit && estimatedCalories == null) estimatedCalories = amount;
+      continue;
+    }
+    if (key === "protein") {
+      if (unitIsCompatible("g", row.unit) && proteinGrams == null) proteinGrams = amount;
+      continue;
+    }
+    if (key === "carbohydrates") {
+      if (unitIsCompatible("g", row.unit) && carbGrams == null) carbGrams = amount;
+      continue;
+    }
+    if (key === "total_fat") {
+      if (unitIsCompatible("g", row.unit) && fatGrams == null) fatGrams = amount;
+      continue;
+    }
+    if (key === "dietary_fiber") {
+      if (unitIsCompatible("g", row.unit) && fiberGrams == null) fiberGrams = amount;
+      continue;
+    }
+    const nutrientId = MYPLATE_NUTRIENT_IDS[key];
+    if (!nutrientId) continue;
+    const def = NUTRIENT_MAP[nutrientId];
+    if (!unitIsCompatible(def.unit, row.unit)) continue;
+    const dailyValue = def.dailyValue;
+    const pct =
+      dailyValue && dailyValue > 0 && !def.referenceFormNote
+        ? Math.round((amount / dailyValue) * 100)
+        : undefined;
+    micronutrients.push({
+      id: nutrientId,
+      label: def.label,
+      amount,
+      unit: def.unit,
+      ...(pct != null ? { pctOfReference: pct } : {}),
+    });
+  }
+
+  // The list row carries the number and the category when the detail does
+  // not — a fallback, never an invention.
+  if (estimatedCalories == null && typeof listItem?.calories === "number" && Number.isFinite(listItem.calories)) {
+    estimatedCalories = listItem.calories;
+  }
+  const category =
+    (typeof detail.category === "string" && detail.category.trim()) ||
+    (typeof listItem?.category === "string" && listItem.category.trim()) ||
+    "Recipe";
+
+  // The live detail has no prep_time / total_time, so the time stays
+  // UNKNOWN. Speed is never inferred from the wording of the directions.
+  const reportedPrep =
+    typeof detail.prep_time === "number" && Number.isFinite(detail.prep_time) && detail.prep_time > 0
+      ? detail.prep_time
+      : typeof detail.total_time === "number" && Number.isFinite(detail.total_time) && detail.total_time > 0
+        ? detail.total_time
+        : undefined;
+
+  const image = typeof detail.image_url === "string" && /^https?:\/\//i.test(detail.image_url.trim())
+    ? detail.image_url.trim()
+    : typeof listItem?.image_url === "string" && /^https?:\/\//i.test(listItem.image_url.trim())
+      ? listItem.image_url.trim()
+      : "";
+  const sourceUrl = typeof detail.recipe_url === "string" && /^https?:\/\//i.test(detail.recipe_url.trim())
+    ? detail.recipe_url.trim()
+    : typeof listItem?.recipe_url === "string" && /^https?:\/\//i.test(listItem.recipe_url.trim())
+      ? listItem.recipe_url.trim()
+      : undefined;
+
+  return {
+    kind: "online",
+    id: `myplate-${slug}`,
+    title,
+    image,
+    category,
+    ingredients,
+    steps,
+    ...(sourceUrl ? { sourceUrl } : {}),
+    sourceName: MYPLATE_SOURCE_NAME,
+    ...(reportedPrep != null ? { prepMinutes: reportedPrep } : {}),
+    nutritionBasis: "usda-myplate",
+    ...(estimatedCalories != null ? { estimatedCalories } : {}),
+    ...(proteinGrams != null ? { proteinGrams } : {}),
+    ...(carbGrams != null ? { carbGrams } : {}),
+    ...(fatGrams != null ? { fatGrams } : {}),
+    ...(fiberGrams != null ? { fiberGrams } : {}),
+    ...(micronutrients.length > 0 ? { micronutrients } : {}),
+  };
+}
+
+// Cache source facts only. Each caller screens these details against its own preferences.
+const myPlateCache = new Map<string, DiscoveredOnlineRecipe>();
+
+export function clearMyPlateCache(): void {
+  myPlateCache.clear();
+}
+
+async function hydrateMyPlateItem(item: MyPlateListItem, budget: MyPlateBudget, signal?: AbortSignal) {
+  const slug = item.slug;
+  if (!slug) return null;
+  const cached = myPlateCache.get(slug);
+  if (cached) return cached;
+  if (budget.details <= 0) return null;
+  budget.details -= 1;
+  const detail = await fetchJsonOnce<MyPlateDetail>(`${MYPLATE_BASE}/recipes/${encodeURIComponent(slug)}`, { signal });
+  signal?.throwIfAborted();
+  const parsed = parseMyPlateDetail(detail, item);
+  if (parsed) myPlateCache.set(slug, parsed);
+  return parsed;
+}
+
+/** How well a MyPlate list row matches the request (slot, protein, keywords). */
+function myPlateItemScore(item: MyPlateListItem, intent: ParsedIntent): number {
+  const name = (item.name ?? "").toLowerCase();
+  const description = (item.description ?? "").toLowerCase();
+  const haystack = `${name} ${description}`;
+  let score = 0;
+  if (intent.mealSlot === "breakfast" && (item.category ?? "").toLowerCase() === "breakfast") score += 40;
+  const groups = Array.isArray(item.food_groups)
+    ? item.food_groups.map((group) => String(group).toLowerCase())
+    : [];
+  if (intent.highProtein && groups.includes("protein-foods")) score += 30;
+  for (const keyword of intent.keywords) {
+    if (haystack.includes(keyword)) score += 25;
+  }
+  return score;
+}
+
+/** The rows worth opening in full: calorie proximity first, then slot/keywords. */
+function prioritizeMyPlateItems(
+  items: readonly MyPlateListItem[],
+  intent: ParsedIntent,
+): MyPlateListItem[] {
+  const target = intent.targetCalories;
+  return [...items]
+    .map((item) => ({
+      item,
+      score: myPlateItemScore(item, intent),
+      distance:
+        target != null
+          ? calorieDistance(typeof item.calories === "number" ? item.calories : undefined, target)
+          : 0,
+    }))
+    .sort((a, b) => {
+      if (target != null && a.distance !== b.distance) return a.distance - b.distance;
+      if (b.score !== a.score) return b.score - a.score;
+      return (a.item.name ?? "").localeCompare(b.item.name ?? "");
+    })
+    .slice(0, MYPLATE_DETAIL_LIMIT)
+    .map((entry) => entry.item);
+}
+
+/**
+ * Look up USDA MyPlate Kitchen recipes.
+ *
+ * The list query is scoped to the request (breakfast category, protein food
+ * group, a hard calorie cap, an ingredient word) and the rows that survive
+ * are opened one by one so the real ingredients and directions can be put
+ * through the SAME fail-closed preference filter as every other source.
+ */
+async function searchMyPlate(
+  intent: ParsedIntent,
+  diet: DietPattern,
+  exclusions: readonly ExclusionTag[],
+  budget: MyPlateBudget,
+  signal?: AbortSignal,
+  termsOverride?: readonly string[],
+): Promise<DiscoveredOnlineRecipe[]> {
+  const params = new URLSearchParams();
+  params.set("limit", "12");
+  if (intent.mealSlot === "breakfast") params.set("category", "Breakfast");
+  if (intent.highProtein) params.set("food_group", "protein-foods");
+  if (intent.maxCalories != null) params.set("max_calories", String(Math.round(intent.maxCalories)));
+  const terms = (termsOverride ?? intent.searchTerms).filter(Boolean).slice(0, 1);
+  if (terms.length > 0) params.set("q", terms[0]);
+
+  const list = await fetchJson<MyPlateListResponse>(`${MYPLATE_BASE}/recipes?${params.toString()}`, { signal });
+  const items = Array.isArray(list?.results) ? list.results : [];
+  if (items.length === 0) return [];
+
+  const candidates = prioritizeMyPlateItems(items, intent).filter((item) => typeof item.slug === "string" && item.slug);
+  if (candidates.length === 0) return [];
+
+  budget.onDetails();
+  const details = await Promise.allSettled(candidates.map((item) => hydrateMyPlateItem(item, budget, signal)));
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  const out: DiscoveredOnlineRecipe[] = [];
+  for (const result of details) {
+    if (result.status === "rejected") {
+      if (isAbortError(result.reason)) throw result.reason;
+      continue;
+    }
+    const parsed = result.value;
+    if (
+      parsed &&
+      onlineRecipeMatchesPreferences(
+        parsed.title,
+        parsed.category,
+        parsed.ingredients,
+        diet,
+        exclusions,
+        parsed.steps,
+      )
+    ) {
+      out.push(parsed);
+    }
+  }
+  return out;
+}
+
 /**
  * Protein-rich ingredients we may look up, narrowed by the person's diet
  * and exclusions so we never search for something they must not eat.
@@ -1474,11 +2049,11 @@ function buildSafeSummary(
   exclusions: readonly ExclusionTag[],
 ): string {
   const titles = suggestions
-    .slice(0, 3)
-    .map((item) => (item.kind === "curated" ? item.evaluated.recipe.title : item.title));
+    .slice(0, 2)
+    .map(describeRecipePick);
   const head =
     titles.length > 0
-      ? `Here ${titles.length === 1 ? "is one option that clears" : `are ${titles.length} options that clear`} your filters: ${titles.join(", ")}.`
+      ? `Here ${titles.length === 1 ? "is one option that clears" : `are ${titles.length} options that clear`} your filters: ${titles.join(" and ")}.`
       : "I could not find anything that clears all of your current filters right now.";
   return `${head}${buildPrefNote(diet, exclusions)}`;
 }
@@ -1490,18 +2065,25 @@ function buildSafeSummary(
  * its calories, protein and carbohydrates are exact USDA values. A web
  * recipe is never given a macro it did not publish.
  */
+function describeRecipePick(suggestion: MikeRecipeSuggestion): string {
+  const title = suggestionTitle(suggestion);
+  if (!isVerifiedSuggestion(suggestion)) return title;
+  const calories = suggestionCalories(suggestion);
+  const protein = suggestionProteinGrams(suggestion);
+  const carbs = suggestionCarbGrams(suggestion);
+  const prep = suggestionPrepMinutes(suggestion);
+  const numbers = [
+    calories == null ? "" : `${Math.round(calories)} kcal`,
+    protein == null ? "" : `${Math.round(protein * 10) / 10} g protein`,
+    carbs == null ? "" : `${Math.round(carbs * 10) / 10} g carbs`,
+    Number.isFinite(prep) ? `${prep} min` : "",
+  ].filter(Boolean);
+  return numbers.length ? `${title} (${numbers.join(", ")})` : title;
+}
+
 function buildStandoutLine(suggestions: readonly MikeRecipeSuggestion[]): string {
-  const curated = suggestions
-    .filter((item): item is CuratedRecipeSuggestion => item.kind === "curated")
-    .slice(0, 2);
-  if (curated.length === 0) return "";
-  const named = curated.map(
-    (item) =>
-      `${item.evaluated.recipe.title} (${item.evaluated.kcal} kcal, ${item.evaluated.protein} g protein, ${item.evaluated.carbohydrates} g carbs)`,
-  );
-  return curated.length === 1
-    ? ` My pick: ${named[0]}.`
-    : ` My picks: ${named.join(" and ")}.`;
+  const picks = suggestions.slice(0, 2).map(describeRecipePick);
+  return picks.length ? ` ${picks.length === 1 ? "My pick is" : "My picks are"} ${picks.join(" and ")}.` : "";
 }
 
 /**
@@ -1530,20 +2112,27 @@ function finalizeAiReply(
   suggestions: MikeRecipeSuggestion[],
   diet: DietPattern,
   exclusions: readonly ExclusionTag[],
+  rejectedTitles: readonly string[] = [],
 ): string {
   const prefNote = buildPrefNote(diet, exclusions);
   const reply = rawReply?.trim().replace(/^(?:on[- ]device|apple intelligence)\s*(?:recipe |meal )?idea\s*:\s*/i, "") ?? "";
   if (reply.length === 0) {
     return `Here are fresh recipe ideas tailored to your request and preferences.${prefNote}`;
   }
-  if (/apple intelligence|on[- ]device/i.test(reply) || UNVERIFIED_NUTRITION.test(reply) ||
+  if (/apple intelligence|on[- ]device/i.test(reply) ||
       textViolatesPreferences(reply, diet, exclusions)) {
     return buildSafeSummary(suggestions, diet, exclusions);
   }
-  if (prefNote && !mentionsPreferences(reply)) {
-    return `${reply}${prefNote}`;
+  // The prose may only talk about the cards Mike is showing. When in doubt
+  // the local, grounded summary is used instead.
+  const grounded = groundProviderReply(reply, suggestions, rejectedTitles);
+  if (grounded == null) {
+    return buildSafeSummary(suggestions, diet, exclusions);
   }
-  return reply;
+  if (prefNote && !mentionsPreferences(grounded)) {
+    return `${grounded}${prefNote}`;
+  }
+  return grounded;
 }
 
 /** Merge two online result lists, keeping the first occurrence of each recipe. */
@@ -1565,10 +2154,13 @@ async function searchLiveRecipes(
   intent: ParsedIntent,
   diet: DietPattern,
   exclusions: readonly ExclusionTag[],
+  myPlateBudget: MyPlateBudget,
   signal?: AbortSignal,
   termsOverride?: readonly string[],
 ) {
   const results = await Promise.allSettled([
+    // USDA MyPlate Kitchen leads: it publishes real calories and macros.
+    searchMyPlate(intent, diet, exclusions, myPlateBudget, signal, termsOverride),
     searchTheMealDb(intent, diet, exclusions, signal, termsOverride),
     searchDummyJson(intent, diet, exclusions, signal, termsOverride),
   ]);
@@ -1576,8 +2168,8 @@ async function searchLiveRecipes(
   for (const result of results) {
     if (result.status === "rejected" && isAbortError(result.reason)) throw result.reason;
   }
-  const [mealDb, dummy] = results.map((result) => result.status === "fulfilled" ? result.value : []);
-  const recipes: DiscoveredOnlineRecipe[] = [];
+  const [myPlate, mealDb, dummy] = results.map((result) => result.status === "fulfilled" ? result.value : []);
+  const recipes: DiscoveredOnlineRecipe[] = [...myPlate];
   for (let index = 0; index < Math.max(mealDb.length, dummy.length); index++) {
     if (mealDb[index]) recipes.push(mealDb[index]);
     if (dummy[index]) recipes.push(dummy[index]);
@@ -1662,15 +2254,115 @@ function suggestionCalories(suggestion: MikeRecipeSuggestion): number | undefine
 }
 
 /**
- * Grams of protein — curated meals only.
+ * Grams of protein — curated meals and sources that publish their own grams.
  *
  * A web recipe's protein is NEVER inferred from its ingredient list: a
  * generic ingredient says nothing about grams, so those recipes simply
- * carry no protein number.
+ * carry no protein number. A source that publishes real grams (USDA MyPlate
+ * Kitchen) is used as-is.
  */
 function suggestionProteinGrams(suggestion: MikeRecipeSuggestion): number | undefined {
   if (suggestion.kind === "curated") return suggestion.evaluated.protein;
+  if (suggestion.kind === "online") return suggestion.proteinGrams;
   return undefined;
+}
+
+/** Grams of carbohydrate, when the source publishes them. */
+function suggestionCarbGrams(suggestion: MikeRecipeSuggestion): number | undefined {
+  if (suggestion.kind === "curated") return suggestion.evaluated.carbohydrates;
+  if (suggestion.kind === "online") return suggestion.carbGrams;
+  return undefined;
+}
+
+/** Grams of total fat, when the source publishes them. */
+function suggestionFatGrams(suggestion: MikeRecipeSuggestion): number | undefined {
+  if (suggestion.kind === "curated") return suggestion.evaluated.totalFat;
+  if (suggestion.kind === "online") return suggestion.fatGrams;
+  return undefined;
+}
+
+/** Grams of dietary fiber, when the source publishes them. */
+function suggestionFiberGrams(suggestion: MikeRecipeSuggestion): number | undefined {
+  if (suggestion.kind === "curated") return suggestion.evaluated.fiber;
+  if (suggestion.kind === "online") return suggestion.fiberGrams;
+  return undefined;
+}
+
+/**
+ * The grams of protein a "high protein" request demands.
+ *
+ * A breakfast or a snack needs 15 g; a lunch or a dinner needs 20 g.
+ */
+function proteinFloorForSlot(slot: MealSlot | undefined): number {
+  if (slot === "lunch" || slot === "dinner") return 20;
+  return 15;
+}
+
+/** The meal slot a card belongs to, when it is knowable. */
+function suggestionMealSlot(suggestion: MikeRecipeSuggestion): MealSlot | undefined {
+  if (suggestion.kind === "curated") return suggestion.evaluated.recipe.meal;
+  if (suggestion.kind === "ai") return suggestion.mealSlot;
+  if (suggestion.mealSlots && suggestion.mealSlots.length > 0) return suggestion.mealSlots[0];
+  const category = suggestion.category.toLowerCase();
+  if (category === "breakfast") return "breakfast";
+  if (category === "lunch") return "lunch";
+  if (category === "dinner") return "dinner";
+  if (["snack", "snacks", "miscellaneous", "starter", "side"].includes(category)) return "snacks";
+  return undefined;
+}
+
+/** Grams of protein per 100 kcal — how dense a card is in protein. */
+function proteinDensity(recipe: DiscoveredOnlineRecipe): number {
+  const protein = recipe.proteinGrams;
+  const calories = recipe.estimatedCalories;
+  if (protein == null || calories == null || calories <= 0) return 0;
+  return (protein / calories) * 100;
+}
+
+/**
+ * Order the live cards and apply the protein-verification rule.
+ *
+ * A live card that PUBLISHES its protein is verified: it has to actually
+ * reach the protein floor for its slot, and it always leads. A live card
+ * that publishes no protein at all is unknown: it may still show, but it
+ * never leads, and once two verified cards exist it steps aside entirely.
+ * A card that says how long it takes is preferred over one whose time is
+ * unknown — an unknown time is never treated as "quick".
+ */
+function orderOnlineRecipes(
+  recipes: readonly DiscoveredOnlineRecipe[],
+  intent: ParsedIntent,
+): DiscoveredOnlineRecipe[] {
+  const verified: DiscoveredOnlineRecipe[] = [];
+  const unknown: DiscoveredOnlineRecipe[] = [];
+  for (const recipe of recipes) {
+    const protein = recipe.proteinGrams;
+    if (protein == null) {
+      unknown.push(recipe);
+      continue;
+    }
+    verified.push(recipe);
+  }
+  const kept = intent.highProtein && verified.length >= 2 ? verified : [...verified, ...unknown];
+  const target = intent.targetCalories;
+  return [...kept].sort((a, b) => {
+    const aVerified = a.proteinGrams != null ? 1 : 0;
+    const bVerified = b.proteinGrams != null ? 1 : 0;
+    if (aVerified !== bVerified) return bVerified - aVerified;
+    if (target != null) {
+      const distance =
+        calorieDistance(a.estimatedCalories, target) - calorieDistance(b.estimatedCalories, target);
+      if (distance !== 0) return distance;
+    }
+    if (intent.quickOnly) {
+      const aQuick = a.prepMinutes != null && a.prepMinutes <= 15 ? 1 : 0;
+      const bQuick = b.prepMinutes != null && b.prepMinutes <= 15 ? 1 : 0;
+      if (aQuick !== bQuick) return bQuick - aQuick;
+    }
+    const density = proteinDensity(b) - proteinDensity(a);
+    if (density !== 0) return density;
+    return (a.prepMinutes ?? Infinity) - (b.prepMinutes ?? Infinity);
+  });
 }
 
 /** How far a recipe sits from the requested calorie target. */
@@ -1701,7 +2393,11 @@ function calorieTolerance(target: number, relaxed: boolean): number {
   return relaxed ? 220 : Math.min(150, Math.max(75, Math.round(target * 0.25)));
 }
 
-export function recipeMatchesLookingFor(suggestion: MikeRecipeSuggestion, lookingFor?: string): boolean {
+export function recipeMatchesLookingFor(
+  suggestion: MikeRecipeSuggestion,
+  lookingFor?: string,
+  slotHint?: MealSlot,
+): boolean {
   if (!lookingFor || lookingFor === "anything") return true;
   const meal = LOOKING_FOR_MEAL[lookingFor];
   if (meal) {
@@ -1723,8 +2419,12 @@ export function recipeMatchesLookingFor(suggestion: MikeRecipeSuggestion, lookin
   }
   if (lookingFor === "high protein") {
     if (suggestion.kind === "curated") {
-      const minProtein = suggestion.evaluated.recipe.meal === "breakfast" || suggestion.evaluated.recipe.meal === "snacks" ? 15 : 20;
-      return suggestion.evaluated.protein >= minProtein;
+      return suggestion.evaluated.protein >= proteinFloorForSlot(suggestion.evaluated.recipe.meal);
+    }
+    if (suggestion.kind === "online" && suggestion.proteinGrams != null) {
+      // The source published its own grams, so the card is held to the floor
+      // instead of being excused by a word in its title.
+      return suggestion.proteinGrams >= proteinFloorForSlot(slotHint ?? suggestionMealSlot(suggestion));
     }
     const text = `${suggestionTitle(suggestion)} ${suggestion.kind === "online" ? suggestion.category : ""} ${suggestion.ingredients.join(" ")}`;
     return PROTEIN_RICH_RE.test(text);
@@ -1753,11 +2453,18 @@ function recipeMatchesIntent(
   } else if (intent.quickOnly) {
     const limit = options?.relaxQuickTo20 ? 20 : 15;
     if (prep !== Infinity && prep > limit) return false;
-    if (suggestion.kind === "online" && SLOW_COOK_RE.test(`${suggestion.title} ${suggestion.steps.join(" ")}`)) {
+    // A USDA MyPlate Kitchen recipe publishes no timing at all, so its
+    // directions are never read as a promise about speed. An unknown time
+    // simply means "not known to be quick", never "slow".
+    if (
+      suggestion.kind === "online" &&
+      suggestion.nutritionBasis !== "usda-myplate" &&
+      SLOW_COOK_RE.test(`${suggestion.title} ${suggestion.steps.join(" ")}`)
+    ) {
       return false;
     }
   }
-  if (intent.highProtein && !recipeMatchesLookingFor(suggestion, "high protein")) return false;
+  if (intent.highProtein && !recipeMatchesLookingFor(suggestion, "high protein", intent.mealSlot)) return false;
   if (intent.highFiber && suggestion.kind === "curated" && suggestion.evaluated.fiber < 6) return false;
   if (
     suggestion.kind === "curated" &&
@@ -1784,11 +2491,10 @@ function recipeMatchesIntent(
   ) {
     return false;
   }
-  // Carbohydrate and fat budgets. Only a curated (USDA-verified) meal reports
-  // these grams, so a web or on-device recipe cannot be checked and fails
-  // closed — Mike never presents an unverified meal as "under 100 carbs".
-  const carbohydrates =
-    suggestion.kind === "curated" ? suggestion.evaluated.carbohydrates : undefined;
+  // Carbohydrate and fat budgets. A recipe that publishes no carb/fat
+  // grams cannot be checked and fails closed — Mike never presents an
+  // unverified meal as "under 100 carbs".
+  const carbohydrates = suggestionCarbGrams(suggestion);
   if (
     intent.maxCarbs != null &&
     (carbohydrates == null ||
@@ -1805,7 +2511,7 @@ function recipeMatchesIntent(
   ) {
     return false;
   }
-  const totalFat = suggestion.kind === "curated" ? suggestion.evaluated.totalFat : undefined;
+  const totalFat = suggestionFatGrams(suggestion);
   if (
     intent.maxFat != null &&
     (totalFat == null ||
@@ -1909,9 +2615,282 @@ function buildCalorieNote(intent: ParsedIntent): string {
   return "";
 }
 
+/* ── Grounding provider prose to the cards Mike shows ──────────────────────── */
+
+const GROUNDED_KCAL_RE = /(\d+(?:\.\d+)?)\s*(?:kcals?|calories?)\b/gi;
+const GROUNDED_MACRO_RE = /(\d+(?:\.\d+)?)\s*(?:g|grams?)?\s*(?:of\s+)?(protein|carbs?|carbohydrates?|fat|fiber|fibre)\b/gi;
+const GROUNDED_TIME_RE = /(\d+(?:\.\d+)?)\s*[-–]?\s*(?:minutes?|mins?)\b/gi;
+const SPECIFIC_DISH_RE = /\b(?:omelett?es?|omelets?|pancakes?|salmon|tacos?|smoothies?|oatmeal|parfaits?|bowls?|pastas?|chicken|frittatas?|waffles?|porridge|sandwich(?:es)?|burgers?|toasts?|wraps?|salads?|soups?|stews?|curr(?:y|ies)|tofu|tuna|quiche|burritos?|noodles?)\b/gi;
+
+function dishWord(word: string): string {
+  return word.toLowerCase().replace(/omelettes?/, "omelet").replace(/sandwiches$/, "sandwich").replace(/s$/, "");
+}
+
+function replyMatchesShownCards(reply: string, suggestions: readonly MikeRecipeSuggestion[]): boolean {
+  const titles = suggestions.map(suggestionTitle).join(" ");
+  const shown = new Set(Array.from(titles.matchAll(SPECIFIC_DISH_RE), ([word]) => dishWord(word)));
+  return Array.from(reply.matchAll(SPECIFIC_DISH_RE), ([word]) => dishWord(word)).every((word) => shown.has(word));
+}
+
+function numbersClose(candidates: readonly number[], value: number): boolean {
+  return candidates.some((candidate) => Math.abs(candidate - value) <= 0.6);
+}
+
+/**
+ * Keep provider prose only when it talks about the cards Mike is showing.
+ *
+ * A provider may mention the cards, their real published numbers and their
+ * real timings — nothing else. A dish we did NOT show, or a number that
+ * belongs to no card, means the prose cannot be trusted, so `null` is
+ * returned and the caller falls back to the local grounded summary.
+ */
+export function groundProviderReply(
+  reply: string,
+  suggestions: readonly MikeRecipeSuggestion[],
+  rejectedTitles: readonly string[] = [],
+): string | null {
+  const text = reply.trim();
+  if (!text) return null;
+  // When cards are shown, prose may only talk about those cards. For general
+  // coaching Q&A with no cards, still verify nutrition numbers and safety.
+  if (suggestions.length > 0 && !replyMatchesShownCards(text, suggestions)) return null;
+  const lower = text.toLowerCase();
+  for (const title of rejectedTitles) {
+    const needle = title.trim().toLowerCase();
+    if (needle.length >= 4 && lower.includes(needle)) return null;
+  }
+  const calories = suggestions.map(suggestionCalories).filter((value): value is number => value != null);
+  const protein = suggestions.map(suggestionProteinGrams).filter((value): value is number => value != null);
+  const carbs = suggestions.map(suggestionCarbGrams).filter((value): value is number => value != null);
+  const fat = suggestions.map(suggestionFatGrams).filter((value): value is number => value != null);
+  const fiber = suggestions.map(suggestionFiberGrams).filter((value): value is number => value != null);
+  const prep = suggestions.map(suggestionPrepMinutes).filter((value) => Number.isFinite(value));
+  for (const match of text.matchAll(GROUNDED_KCAL_RE)) {
+    if (!numbersClose(calories, Number(match[1]))) return null;
+  }
+  for (const match of text.matchAll(GROUNDED_MACRO_RE)) {
+    const value = Number(match[1]);
+    const unit = (match[2] ?? "").toLowerCase();
+    const pool = unit.startsWith("protein")
+      ? protein
+      : unit.startsWith("carb")
+        ? carbs
+        : unit.startsWith("fat")
+          ? fat
+          : fiber;
+    if (!numbersClose(pool, value)) return null;
+  }
+  for (const match of text.matchAll(GROUNDED_TIME_RE)) {
+    if (!numbersClose(prep, Number(match[1]))) return null;
+  }
+  if (UNVERIFIED_NUTRITION.test(text.replace(GROUNDED_KCAL_RE, "").replace(GROUNDED_MACRO_RE, ""))) return null;
+  return text;
+}
+
+/** The stable id of a card — the same id every provider sees. */
+function suggestionId(suggestion: MikeRecipeSuggestion): string {
+  return suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id;
+}
+
+/**
+ * The projection of the cards a provider is allowed to see.
+ *
+ * Only cards that already cleared the fail-closed dietary, allergen and
+ * numeric filters are projected, and only their published numbers travel.
+ */
+function toRecipeCandidates(suggestions: readonly MikeRecipeSuggestion[]): RecipeCandidate[] {
+  const out: RecipeCandidate[] = [];
+  for (const suggestion of suggestions) {
+    const candidate: RecipeCandidate = {
+      id: suggestionId(suggestion),
+      title: suggestionTitle(suggestion),
+    };
+    const calories = suggestionCalories(suggestion);
+    if (calories != null) candidate.calories = calories;
+    const protein = suggestionProteinGrams(suggestion);
+    if (protein != null) candidate.proteinGrams = protein;
+    const carbs = suggestionCarbGrams(suggestion);
+    if (carbs != null) candidate.carbGrams = carbs;
+    const fat = suggestionFatGrams(suggestion);
+    if (fat != null) candidate.fatGrams = fat;
+    const fiber = suggestionFiberGrams(suggestion);
+    if (fiber != null) candidate.fiberGrams = fiber;
+    const prep = suggestionPrepMinutes(suggestion);
+    if (Number.isFinite(prep)) candidate.prepMinutes = prep;
+    out.push(candidate);
+  }
+  return out;
+}
+
+/** True when the card carries numbers Mike can stand behind (USDA-backed). */
+function isVerifiedSuggestion(suggestion: MikeRecipeSuggestion): boolean {
+  if (suggestion.kind === "curated") return true;
+  if (suggestion.kind === "online") return suggestion.nutritionBasis === "usda-myplate";
+  return false;
+}
+
+/** Merge two candidate lists, keeping the first card of each id. */
+function mergeCandidates(
+  first: readonly RecipeCandidate[],
+  second: readonly RecipeCandidate[],
+  limit = 8,
+): RecipeCandidate[] {
+  const seen = new Set<string>();
+  const out: RecipeCandidate[] = [];
+  for (const candidate of [...first, ...second]) {
+    if (seen.has(candidate.id)) continue;
+    seen.add(candidate.id);
+    out.push(candidate);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function prioritizeMatched(
+  suggestions: MikeRecipeSuggestion[], intent: ParsedIntent, verifiedFirst = false,
+): MikeRecipeSuggestion[] {
+  const unique = distinctRecipes(suggestions);
+  const hasProtein = (recipe: MikeRecipeSuggestion) => suggestionProteinGrams(recipe) != null;
+  const verifiedProtein = unique.filter(hasProtein);
+  const candidates = intent.highProtein && verifiedProtein.length >= 2 ? verifiedProtein : unique;
+  const quickLimit = intent.maxPrepMinutes ?? 20;
+  const knownQuick = (recipe: MikeRecipeSuggestion) => suggestionPrepMinutes(recipe) <= quickLimit;
+  const density = (recipe: MikeRecipeSuggestion) => {
+    const calories = suggestionCalories(recipe);
+    return calories && calories > 0 ? (suggestionProteinGrams(recipe) ?? 0) / calories : 0;
+  };
+  return candidates.sort((a, b) => {
+    if (intent.highProtein && hasProtein(a) !== hasProtein(b)) return Number(hasProtein(b)) - Number(hasProtein(a));
+    if (intent.quickOnly && knownQuick(a) !== knownQuick(b)) return Number(knownQuick(b)) - Number(knownQuick(a));
+    if (verifiedFirst && isVerifiedSuggestion(a) !== isVerifiedSuggestion(b)) {
+      return Number(isVerifiedSuggestion(b)) - Number(isVerifiedSuggestion(a));
+    }
+    if (intent.targetCalories != null) {
+      const distance = calorieDistance(suggestionCalories(a), intent.targetCalories) -
+        calorieDistance(suggestionCalories(b), intent.targetCalories);
+      if (distance) return distance;
+    }
+    return intent.highProtein ? density(b) - density(a) : 0;
+  });
+}
+
+/** The first-party Supabase Edge route Mike may talk to with a user token. */
+const SUPABASE_CHAT_PATH = "/functions/v1/mike-chat";
+
+interface CloudRoute {
+  url: string;
+  headers?: Record<string, string>;
+}
+
+function cloudRoute(): CloudRoute | null {
+  const url = configuredRecipeAiUrl();
+  if (!url) return null;
+  const config = readSupabaseConfig();
+  if (!config.configured || url !== `${config.url}${SUPABASE_CHAT_PATH}`) return { url };
+
+  const session = readStoredSession();
+  if (session && !session.accessToken.startsWith("local-") && session.expiresAt > Date.now()) {
+    return { url, headers: { apikey: config.anonKey, Authorization: `Bearer ${session.accessToken}` } };
+  }
+  if (guestCloudAllowed()) {
+    return { url, headers: { apikey: config.anonKey } };
+  }
+  return null;
+}
+
+function suggestionAllowed(suggestion: MikeRecipeSuggestion, diet: DietPattern, exclusions: readonly ExclusionTag[]): boolean {
+  if (suggestion.kind === "curated") return matchesRecipePreferences(suggestion.evaluated.recipe, diet, exclusions);
+  return onlineRecipeMatchesPreferences(
+    suggestion.title,
+    suggestion.kind === "online" ? suggestion.category : suggestion.mealSlot ?? "Recipe",
+    suggestion.ingredients, diet, exclusions, suggestion.steps,
+  );
+}
+
+async function requestRecipeProxy(
+  route: CloudRoute,
+  params: Pick<AskMikeRecipesParams, "prompt" | "diet" | "exclusions" | "focusNutrients" | "context" | "history" | "signal">,
+  suggestions: readonly MikeRecipeSuggestion[],
+) {
+  const { prompt, diet, exclusions, focusNutrients, context, history, signal } = params;
+  const candidateRecipes = toRecipeCandidates(suggestions.filter((suggestion) =>
+    isVerifiedSuggestion(suggestion) && suggestionAllowed(suggestion, diet, exclusions),
+  ).slice(0, 8));
+  try {
+    const result = await fetchJson<unknown>(route.url, {
+      method: "POST",
+      body: {
+        prompt,
+        history: (history ?? []).slice(-8).map(({ role, text }) => ({ role, text: text.slice(0, 1000) })),
+        diet,
+        exclusions,
+        focusNutrients: focusNutrients ?? [],
+        context: {
+          foodNames: [...new Set(context?.foodNames ?? [])].slice(0, 12),
+          totals: Object.fromEntries(
+            (["energy", "protein", "carbohydrates", "totalFat"] as const)
+              .map((id) => [id, context?.totals[id]] as const).filter(([, total]) => total?.sum != null),
+          ),
+          targets: context?.targets ?? null,
+          lowNutrients: context?.lowNutrients ?? [],
+        },
+        candidateRecipes,
+      },
+      headers: route.headers,
+      redirect: route.headers ? "manual" : undefined,
+      signal,
+      timeoutMs: 9000,
+    });
+    signal?.throwIfAborted();
+    if (!result || typeof result !== "object" || Array.isArray(result)) return null;
+    const data = result as { reply?: unknown; searchTerms?: unknown; wantsRecipes?: unknown; recipes?: unknown };
+    return {
+      reply: typeof data.reply === "string" ? data.reply.trim().slice(0, 2000) : "",
+      searchTerms: Array.isArray(data.searchTerms) ? sanitizeSearchTerms(data.searchTerms.filter((term) => typeof term === "string")) : [],
+      wantsRecipes: data.wantsRecipes,
+      // Existing custom proxies may still return drafts. The first-party route only uses screened cards.
+      recipes: !route.headers && Array.isArray(data.recipes) ? data.recipes : [],
+    };
+  } catch (error) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    if (isAbortError(error)) throw error;
+    return null;
+  }
+}
+
+export async function askMikeCloudCoach(
+  params: AskMikeRecipesParams,
+  options: { requirePreviousCard?: boolean } = {},
+): Promise<string | null> {
+  const route = cloudRoute();
+  if (!route) return null;
+  const previous = (params.previousSuggestions ?? []).filter((suggestion) =>
+    isVerifiedSuggestion(suggestion) && suggestionAllowed(suggestion, params.diet, params.exclusions),
+  );
+  const response = await requestRecipeProxy(route, params, previous);
+  if (!response?.reply || response.wantsRecipes === true ||
+      /apple intelligence|on[- ]device/i.test(response.reply) ||
+      textViolatesPreferences(response.reply, params.diet, params.exclusions) ||
+      (options.requirePreviousCard && previous.length > 0 && !previous.some((suggestion) => response.reply.toLowerCase().includes(suggestionTitle(suggestion).toLowerCase())))) {
+    return null;
+  }
+  return groundProviderReply(response.reply, previous);
+}
+
+/**
+ * Zero-result broadening.
+ *
+ * When NOTHING matched — no USDA meal and no live recipe — Mike makes ONE
+ * wider attempt. Only conversational filler may be dropped; a deliberate
+ * ingredient and an explicit cap are never discarded, and the exclusion
+ * guard still runs on everything the wider attempt finds.
+ */
 export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<AskMikeRecipesReply> {
   const startedAt = performance.now();
-  const { prompt, diet, exclusions, profile = {}, focusNutrients = [], signal, history, excludeRecipeIds = [], lookingFor, onThought } = params;
+  const {
+    prompt, diet, exclusions, profile = {}, focusNutrients = [], signal, history,
+    excludeRecipeIds = [], lookingFor, onThought, context, previousSuggestions,
+  } = params;
   const thoughts: string[] = [];
   const report = (thought: string) => {
     signal?.throwIfAborted();
@@ -1919,7 +2898,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     onThought?.(thought);
   };
   const seen = new Set(excludeRecipeIds);
-  const isNew = (recipe: MikeRecipeSuggestion) => !seen.has(recipe.kind === "curated" ? recipe.evaluated.recipe.id : recipe.id);
+  const isNew = (recipe: MikeRecipeSuggestion) => !seen.has(suggestionId(recipe));
   const trimmed = prompt.trim();
   const requested = applyFollowUpContext(parseRecipeIntent(trimmed), trimmed, history);
   const selectedMeal = lookingFor ? LOOKING_FOR_MEAL[lookingFor] : undefined;
@@ -1980,14 +2959,18 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     online: DiscoveredOnlineRecipe[],
     matchIntent: ParsedIntent,
     rankingIntent = matchIntent,
+    tolerance = strictTolerance,
   ) => {
-    // A hard macro-gram budget can only be honoured by verified meals, so
-    // Mike answers with MORE USDA meals (up to four) instead of two.
+    // A hard macro-gram budget can only be honoured by a meal that publishes
+    // the grams, so Mike answers with MORE verified meals (up to four).
     const curatedLimit = hasHardMacroConstraint(matchIntent) ? 4 : 2;
-    let options: { relaxQuickTo20?: boolean; calorieTolerance?: number } = { calorieTolerance: strictTolerance };
+    let options: { relaxQuickTo20?: boolean; calorieTolerance?: number } = { calorieTolerance: tolerance };
     const select = () => ({
       curated: rankCuratedSuggestions(pool, rankingIntent, (item) => matches(item, matchIntent, options), curatedLimit),
-      online: online.filter((item) => matches(item, matchIntent, options)),
+      online: orderOnlineRecipes(
+        online.filter((item) => matches(item, matchIntent, options)),
+        matchIntent,
+      ),
     });
     let found = select();
     if (found.curated.length === 0 && matchIntent.quickOnly && matchIntent.maxPrepMinutes == null) {
@@ -2004,35 +2987,70 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
         found = select();
       }
     }
-    const target = matchIntent.targetCalories;
-    if (target != null) {
-      found.online.sort((a, b) =>
-        calorieDistance(a.estimatedCalories, target) - calorieDistance(b.estimatedCalories, target),
-      );
-    }
     return { ...found, options };
   };
 
-  let aiAvailable = false;
-  try {
-    aiAvailable = (await checkAppleIntelligenceAvailability({ signal })).available;
-  } catch (err) {
-    if (isAbortError(err)) throw err;
-  }
+  let checkingMyPlate = false;
+  const myPlateBudget = {
+    details: MYPLATE_DETAIL_LIMIT,
+    onDetails: () => {
+      if (checkingMyPlate) return;
+      checkingMyPlate = true;
+      report("Checking recipe ingredients and nutrition…");
+    },
+  };
+  const route = cloudRoute();
+  const previousVerified = (previousSuggestions ?? []).filter((suggestion) =>
+    isVerifiedSuggestion(suggestion) && suggestionAllowed(suggestion, diet, exclusions),
+  );
+  const requestApple = async () => {
+    const { available } = await checkAppleIntelligenceAvailability({ signal });
+    if (!available) return null;
+    return generateAppleIntelligenceRecipeReply({
+      prompt: trimmed, diet, exclusions, focusNutrients: combinedFocus, history, context, signal,
+      candidateRecipes: mergeCandidates(toRecipeCandidates(rankedCurated), toRecipeCandidates(previousVerified)),
+    });
+  };
 
-  report(`Searching online recipes in TheMealDB and DummyJSON for ${describeOnlineQuery(intent, intent.searchTerms)}${describeKcalGoal(intent)}…`);
-  const [live, ai] = await Promise.all([
-    searchLiveRecipes(intent, diet, exclusions, signal),
-    aiAvailable ? generateAppleIntelligenceRecipeReply({
-      prompt: trimmed, diet, exclusions, focusNutrients: combinedFocus, history, signal,
-    }).catch((err: unknown) => {
-      if (isAbortError(err)) throw err;
-      return null;
-    }) : Promise.resolve(null),
+  report(`Searching online recipes for ${describeOnlineQuery(intent, intent.searchTerms)}${describeKcalGoal(intent)}…`);
+  const [live, onDevice] = await Promise.all([
+    searchLiveRecipes(intent, diet, exclusions, myPlateBudget, signal),
+    route ? Promise.resolve(null) : requestApple(),
   ]);
   let onlineRecipes = live.recipes;
   let onlineError = live.offline;
 
+  if (route) {
+    let match = chooseMatches(curatedPool, onlineRecipes, intent);
+    const screened = prioritizeMatched([...match.curated, ...match.online], intent, true);
+    report("Preparing a reply from matching recipes…");
+    const cloud = await requestRecipeProxy(route, {
+      prompt: trimmed, diet, exclusions, focusNutrients: combinedFocus, history, context, signal,
+    }, screened);
+    if (cloud?.reply || cloud?.recipes.length) {
+      const extraTerms = cloud.searchTerms.filter((term) => !intent.searchTerms.includes(term) &&
+        !textViolatesPreferences(term, diet, exclusions));
+      if (cloud.wantsRecipes !== false && extraTerms.length) {
+        const extra = await searchLiveRecipes(intent, diet, exclusions, myPlateBudget, signal, extraTerms);
+        onlineError = onlineError && extra.offline;
+        onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
+        match = chooseMatches(curatedPool, onlineRecipes, intent);
+      }
+      const drafts = cloud.recipes
+        .map(sanitizeCloudRecipe)
+        .filter((recipe): recipe is DiscoveredOnlineRecipe => recipe != null)
+        .filter((recipe) => matches(recipe, intent, match.options) && suggestionAllowed(recipe, diet, exclusions) &&
+          ![recipe.title, ...recipe.steps].some((part) => UNVERIFIED_NUTRITION.test(part)));
+      const suggestions = prioritizeMatched([...match.curated, ...match.online, ...drafts], intent, true).slice(0, 4);
+      report(describeKeptStage(intent, suggestions.length));
+      return finish({
+        reply: suggestions.length ? finalizeAiReply(cloud.reply, suggestions, diet, exclusions) : buildSafeSummary([], diet, exclusions),
+        suggestions, searchedOnline: true, onlineError, usedCloudAi: true,
+      });
+    }
+  }
+
+  const ai = route ? await requestApple() : onDevice;
   if (ai) {
     const aiIntent = mergeAppleIntent(intent, ai);
     // Only look up again when Apple produced search terms we have NOT tried
@@ -2040,7 +3058,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     const broadSlot = intent.mealSlot != null && intent.keywords.length === 0 && !intent.mealSlotInherited;
     const newTerms = broadSlot ? [] : sanitizeSearchTerms(ai.searchTerms).filter((term) => !intent.searchTerms.includes(term));
     if (newTerms.length > 0) {
-      const extra = await searchLiveRecipes(aiIntent, diet, exclusions, signal, newTerms);
+      const extra = await searchLiveRecipes(aiIntent, diet, exclusions, myPlateBudget, signal, newTerms);
       onlineError = onlineError && extra.offline;
       onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
     }
@@ -2078,120 +3096,50 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
         ? draft
         : null;
 
-    const suggestions: MikeRecipeSuggestion[] = [];
-    if (safeDraft) {
-      // The person's own meal slot always wins over the model's guess.
-      const slot = safeDraft.mealSlot ?? ai.mealSlot ?? aiIntent.mealSlot;
-      suggestions.push({
-        kind: "ai",
-        id: aiRecipeId(safeDraft.title),
-        title: safeDraft.title,
-        prepMinutes: safeDraft.prepMinutes,
-        ...(slot ? { mealSlot: slot } : {}),
-        ingredients: safeDraft.ingredients,
-        steps: safeDraft.steps,
-        sourceName: "Apple Intelligence",
-      });
+    const draftCard: GeneratedAiRecipe | undefined = safeDraft ? {
+      kind: "ai",
+      id: aiRecipeId(safeDraft.title),
+      title: safeDraft.title,
+      prepMinutes: safeDraft.prepMinutes,
+      mealSlot: safeDraft.mealSlot ?? ai.mealSlot ?? aiIntent.mealSlot,
+      ingredients: safeDraft.ingredients,
+      steps: safeDraft.steps,
+      sourceName: "Apple Intelligence",
+    } : undefined;
+    const primary = prioritizeMatched([...selected.curated, ...selected.online], matchIntent, true);
+    if (draftCard && primary.length < 4 && !matchIntent.highProtein && matches(draftCard, matchIntent, selected.options)) {
+      primary.push(draftCard);
     }
-    if (!hardMacro) suggestions.push(...selected.online.slice(0, 2));
-    suggestions.push(...selected.curated);
-    const target = matchIntent.targetCalories;
-    if (target != null) {
-      suggestions.sort((a, b) => calorieDistance(suggestionCalories(a), target) - calorieDistance(suggestionCalories(b), target));
-    }
-
-    // The on-device prose is checked with the SAME fail-closed detector: if it
-    // mentions something the person must not eat, it is replaced by a clean
-    // summary of the cards that actually cleared the filters.
-    const newSuggestions = distinctRecipes(
-      suggestions.filter((item) => matches(item, matchIntent, selected.options)),
-    ).slice(0, 4);
+    const newSuggestions = distinctRecipes(primary).slice(0, 4);
+    const rejectedTitles = draft && !safeDraft ? [draft.title] : [];
     const reply = seen.size > 0 && newSuggestions.length === 0
       ? "I’m out of new matches for that request. Try another ingredient or meal."
-      : newSuggestions.length < suggestions.length || newSuggestions.length === 0
+      : newSuggestions.length === 0
         ? buildSafeSummary(newSuggestions, diet, exclusions)
-        : finalizeAiReply(ai.reply, newSuggestions, diet, exclusions);
+        : finalizeAiReply(ai.reply, newSuggestions, diet, exclusions, rejectedTitles);
     report(describeKeptStage(intent, newSuggestions.length));
     return finish({ reply, suggestions: newSuggestions, searchedOnline: true, onlineError, usedAppleIntelligence: true });
   }
 
-  // Optional free-tier cloud LLM proxy (e.g. Cloudflare Worker / Supabase Edge Function -> Gemini Flash / Groq)
-  const cloudUrl = configuredRecipeAiUrl();
-  if (cloudUrl) {
-    try {
-      report("Looking up more recipe ideas…");
-      const cloudResp: unknown = await fetchJson<unknown>(cloudUrl, {
-        method: "POST",
-        body: { prompt: trimmed, diet, exclusions, focusNutrients: combinedFocus },
-        signal,
-        timeoutMs: 9000,
-      });
-      const cloudData =
-        typeof cloudResp === "object" && cloudResp !== null && !Array.isArray(cloudResp)
-          ? (cloudResp as { reply?: unknown; recipes?: unknown })
-          : null;
-      const replyStr = typeof cloudData?.reply === "string" ? cloudData.reply : "";
-      const rawRecipes = Array.isArray(cloudData?.recipes) ? cloudData.recipes : [];
-      const safeOnline = rawRecipes
-        .map((raw, index) => sanitizeCloudRecipe(raw, index))
-        .filter((r): r is DiscoveredOnlineRecipe => r !== null)
-        .filter(isNew)
-        .filter((r) => ![r.title, ...r.steps].some((part) => UNVERIFIED_NUTRITION.test(part)))
-        .filter((r) =>
-          onlineRecipeMatchesPreferences(r.title, r.category, r.ingredients, diet, exclusions, r.steps),
-        );
-      if (replyStr || safeOnline.length > 0) {
-        const hardMacro = hasHardMacroConstraint(intent);
-        const cloudSuggestions: MikeRecipeSuggestion[] = [
-          ...(hardMacro ? [] : safeOnline.slice(0, 3)),
-          ...(hardMacro
-            ? []
-            : onlineRecipes.filter((item) => matches(item, intent, { calorieTolerance: strictTolerance })).slice(0, 2)),
-          ...rankedCurated.slice(0, hardMacro ? 4 : 1),
-        ];
-        const suggestions = distinctRecipes(
-          cloudSuggestions.filter((item) =>
-            matches(item, intent, { calorieTolerance: strictTolerance }),
-          ),
-        ).slice(0, 4);
-        report("Checked those recipes against your request and preferences…");
-        return finish({
-          reply: suggestions.length < cloudSuggestions.length || suggestions.length === 0
-            ? buildSafeSummary(suggestions, diet, exclusions)
-            : finalizeAiReply(replyStr, suggestions, diet, exclusions),
-          suggestions, searchedOnline: true, usedCloudAi: true,
-        });
-      }
-    } catch (err) {
-      if (isAbortError(err)) throw err;
-      // Gracefully fall through to free on-device NLU + live TheMealDB search
-    }
-  }
-
-  const { online: shownOnline, curated: shownCurated } = chooseMatches(curatedPool, onlineRecipes, intent);
-
-  // A hard macro-gram budget can only be honoured by USDA-verified meals, so
-  // the unverified web recipes step aside and Mike offers MORE verified meals
-  // (up to four) instead of two.
+  let match = chooseMatches(curatedPool, onlineRecipes, intent);
   const hardMacro = hasHardMacroConstraint(intent);
-  // Prefer fresh online results alongside USDA-verified matches (up to 4 cards total)
-  const onlineCards = hardMacro ? [] : shownOnline.slice(0, 2);
-  const curatedCards = shownCurated.slice(0, hardMacro ? 4 : 2);
-  const blended: MikeRecipeSuggestion[] =
-    intent.keywords.length > 0 && onlineCards.length > 0
-      ? [...onlineCards, ...curatedCards]
-      : [...curatedCards, ...onlineCards];
-  // With a stated target the closest match leads, and the curated/web blend
-  // is kept intact.
-  const suggestions: MikeRecipeSuggestion[] =
-    intent.targetCalories != null
-      ? [...blended].sort(
-          (a, b) =>
-            calorieDistance(suggestionCalories(a), intent.targetCalories!) -
-            calorieDistance(suggestionCalories(b), intent.targetCalories!),
-        )
-      : blended;
-  const matchesForReply = distinctRecipes(suggestions);
+  const softWords = intent.keywords.filter((word) => SOFT_DESCRIPTORS.has(word) && !textViolatesPreferences(word, diet, exclusions));
+  if (!match.curated.length && !match.online.length && softWords.length) {
+    const keywords = intent.keywords.filter((keyword) => !softWords.includes(keyword));
+    const wider = { ...intent, keywords, searchTerms: keywords.slice(0, 2) };
+    report(`Broadening the search past “${softWords.slice(0, 2).join("”, “")}”…`);
+    const extra = await searchLiveRecipes(wider, diet, exclusions, myPlateBudget, signal);
+    onlineError = onlineError && extra.offline;
+    onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
+    match = chooseMatches(curatedPool, onlineRecipes, wider);
+  }
+  const online = intent.highProtein ? match.online : match.online.slice(0, 2);
+  const candidates = intent.keywords.length && !hardMacro
+    ? [...online, ...match.curated]
+    : [...match.curated, ...online];
+  const suggestions = prioritizeMatched(candidates, intent);
+
+  const matchesForReply = distinctRecipes(suggestions.slice(0, 4));
   const onlineCount = matchesForReply.filter((item) => item.kind === "online").length;
   const curatedCount = matchesForReply.length - onlineCount;
 
@@ -2221,7 +3169,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     reply = seen.size > 0
       ? "I’m out of new matches for that request. Try another ingredient or meal."
       : onlineError
-      ? `I couldn't reach online recipes right now and didn't find a match for "${displayLabel}" under your current preferences. Try asking for an ingredient like "tofu", "oats", or "sweet potato".`
+      ? `I couldn't reach online recipes right now and didn't find a match for "${displayLabel}" under your current preferences. Try a different ingredient or meal.`
       : `I searched online and my USDA library for "${displayLabel}", but nothing matched your request and food preferences${describeCalorieGoal(intent, true)}.${prefNote} Try another ingredient or cuisine!`;
   } else if (onlineCount > 0 && curatedCount > 0) {
     reply = `Nice — I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} plus ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} you can log in one tap.${standoutLine}${calorieNote}${quickNote}${nutrientNote}${macroNote}${prefNote}`;

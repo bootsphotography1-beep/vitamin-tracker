@@ -2,6 +2,7 @@ import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { FOODS } from "../data/foods";
 import { MICRONUTRIENT_EDUCATION } from "../data/micronutrientEducation";
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import { EXCLUSION_LABELS } from "./allergens";
 import {
   checkAppleIntelligenceAvailability,
   generateAppleIntelligenceRecipeReply,
@@ -9,11 +10,13 @@ import {
 } from "./appleIntelligence";
 import { formatNumber } from "./format";
 import {
+  askMikeCloudCoach,
   askMikeForRecipes,
   textViolatesPreferences,
   UNVERIFIED_NUTRITION,
   type AskMikeRecipesParams,
   type AskMikeRecipesReply,
+  type MikeRecipeSuggestion,
 } from "./mikeRecipeAssistant";
 import type { DayTotals } from "./nutrition";
 import type { NutritionTargets } from "./nutritionTargets";
@@ -269,6 +272,52 @@ export function isMikeRecipeRequest(
   return false;
 }
 
+/**
+ * A follow-up that only makes sense with the previous turn in hand.
+ *
+ * "?", "why?", "try again" and "seriously?" carry no request of their own:
+ * they ask about the answer Mike just gave.
+ */
+const TERSE_FOLLOW_UP = /^(?:\?{1,2}|huh\?|what\?|why\?|try again|none\?|seriously\?|really\?|so\?)\s*$/i;
+
+/**
+ * The cards Mike showed, with the numbers that can actually be stated.
+ *
+ * A curated meal carries its exact USDA calories, protein and carbohydrates;
+ * a live recipe carries only the numbers its own source published.
+ */
+function describeSuggestions(suggestions: readonly MikeRecipeSuggestion[]): string {
+  return suggestions
+    .slice(0, 3)
+    .map((suggestion) => {
+      if (suggestion.kind === "curated") {
+        const { evaluated } = suggestion;
+        return `${evaluated.recipe.title} (${evaluated.kcal} kcal, ${evaluated.protein} g protein, ${evaluated.carbohydrates} g carbs, ${evaluated.recipe.prepMinutes} min)`;
+      }
+      const bits = [
+        suggestion.kind === "online" && suggestion.estimatedCalories != null
+          ? `${suggestion.estimatedCalories} kcal`
+          : null,
+        suggestion.kind === "online" && suggestion.proteinGrams != null
+          ? `${suggestion.proteinGrams} g protein`
+          : null,
+        suggestion.prepMinutes != null ? `${suggestion.prepMinutes} min` : null,
+      ].filter((bit): bit is string => Boolean(bit));
+      return bits.length > 0 ? `${suggestion.title} (${bits.join(", ")})` : suggestion.title;
+    })
+    .join(" and ");
+}
+
+/** What is still in force, so a retry never silently drops a rule. */
+function constraintSummary(diet: DietPattern, exclusions: readonly ExclusionTag[]): string {
+  const parts: string[] = [];
+  if (diet !== "none") parts.push(diet);
+  if (exclusions.length > 0) {
+    parts.push(`${exclusions.map((tag) => (EXCLUSION_LABELS[tag] ?? tag).toLowerCase()).join("/")}-free`);
+  }
+  return parts.length > 0 ? `Your ${parts.join(", ")} preferences` : "Your current filters";
+}
+
 export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> {
   const { context, history, signal } = params;
   const startedAt = performance.now();
@@ -277,8 +326,9 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
     thoughts.push(thought);
     params.onThought?.(thought);
   };
-  const textReply = (reply: string, usedAppleIntelligence = false): AskMikeRecipesReply => ({
-    reply, suggestions: [], searchedOnline: false, usedAppleIntelligence, thoughts, thinkingMs: performance.now() - startedAt,
+  const textReply = (reply: string, source?: "apple" | "cloud"): AskMikeRecipesReply => ({
+    reply, suggestions: [], searchedOnline: false, usedAppleIntelligence: source === "apple",
+    usedCloudAi: source === "cloud", thoughts, thinkingMs: performance.now() - startedAt,
   });
   report("Reading your message…");
   signal?.throwIfAborted();
@@ -295,6 +345,55 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   const id = nutrientFromPrompt(prompt) ?? (isFollowUp ? nutrientFromPrompt(lastPrompt) : undefined);
   const preferences = applyRequestPreferences(params, isFollowUp ? `${lastPrompt} ${prompt}` : prompt);
   const { diet, exclusions } = preferences;
+
+  // A terse follow-up ("?", "why?", "try again") is about the answer Mike
+  // just gave. The cards of the latest preceding Mike turn come from the
+  // shared component, so the reply explains the ACTUAL picks instead of
+  // guessing — and when nothing was found, the previous meal request is
+  // retried with every rule still in force.
+  const priorSuggestions = params.previousSuggestions;
+  if (TERSE_FOLLOW_UP.test(prompt)) {
+    const prior = priorSuggestions ?? [];
+    const previousWasMeal = requestsMealIdeas(lastPrompt);
+    if (prior.length > 0 || previousWasMeal) {
+      if (prior.length > 0) {
+        report("Recalling the meals I just showed…");
+        const cloud = await askMikeCloudCoach(
+          { ...params, prompt, ...preferences },
+          { requirePreviousCard: true },
+        );
+        if (cloud) return textReply(cloud, "cloud");
+        return textReply(
+          `Here’s what I found: ${describeSuggestions(prior)}. Want them quicker, higher in protein, or under a different calorie cap?`,
+        );
+      }
+      if (lastPrompt && previousWasMeal) {
+        report("Retrying that meal request…");
+        const response = await askMikeForRecipes({
+          ...params,
+          prompt: lastPrompt,
+          displayPrompt: lastPrompt,
+          excludeRecipeIds: [],
+          ...applyRequestPreferences(params, lastPrompt),
+        });
+        const retry = {
+          ...response,
+          thoughts: [...thoughts, ...(response.thoughts ?? [])],
+          thinkingMs: performance.now() - startedAt,
+        };
+        if (retry.suggestions.length > 0) return retry;
+        // Still nothing: the rules that are in force are named, so the
+        // person knows what is holding the search back.
+        return {
+          ...retry,
+          reply: `${retry.reply} ${constraintSummary(diet, exclusions)} are still in force.`,
+        };
+      }
+      return textReply(
+        `${constraintSummary(diet, exclusions)} are still in force. Name a meal or an ingredient and I’ll look again.`,
+      );
+    }
+  }
 
   if (GAP_REQUEST.test(prompt)) {
     report(`Checking nutrient gaps in today’s diary (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
@@ -358,6 +457,9 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
     return { ...response, thoughts: [...thoughts, ...(response.thoughts ?? [])], thinkingMs: performance.now() - startedAt };
   }
 
+  const cloud = await askMikeCloudCoach({ ...params, prompt, previousSuggestions: [], ...preferences });
+  if (cloud) return textReply(cloud, "cloud");
+
   const available = await checkAppleIntelligenceAvailability({ signal });
   if (available.available) {
     report("Preparing a reply…");
@@ -371,7 +473,7 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
         !textViolatesPreferences(native.reply, diet, exclusions) &&
         !UNVERIFIED_NUTRITION.test(native.reply) &&
         !/apple intelligence|on[- ]device/i.test(native.reply)) {
-      return textReply(native.reply, true);
+      return textReply(native.reply, "apple");
     }
   }
   if (/\b(?:cook|bake|roast|prepare|season|prep|food)\b/i.test(prompt)) {

@@ -1,6 +1,6 @@
 import { MEAL_RECIPES } from "../data/mealRecipes";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
-import type { NutrientId } from "../data/nutrients";
+import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { evaluateMealRecipe, matchesRecipePreferences } from "./mealRecipes";
 import {
   onlineRecipeMatchesPreferences,
@@ -23,6 +23,14 @@ export interface PersistedCuratedSuggestion {
   recipeId: string;
 }
 
+export interface PersistedOnlineMicro {
+  id: NutrientId;
+  label: string;
+  amount: number;
+  unit: string;
+  pctOfReference?: number;
+}
+
 export interface PersistedOnlineSuggestion {
   kind: "online";
   id: string;
@@ -34,6 +42,12 @@ export interface PersistedOnlineSuggestion {
   mealSlots?: MealSlot[];
   prepMinutes?: number;
   estimatedCalories?: number;
+  proteinGrams?: number;
+  carbGrams?: number;
+  fatGrams?: number;
+  fiberGrams?: number;
+  micronutrients?: PersistedOnlineMicro[];
+  nutritionBasis?: "source-estimate" | "usda-myplate";
   image?: string;
   sourceUrl?: string;
   sourceName?: string;
@@ -96,7 +110,17 @@ function isMealSlot(value: unknown): value is MealSlot {
 }
 
 function isWebUrl(value: unknown): boolean {
-  return typeof value === "string" && /^https?:\/\//i.test(value);
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function isOptionalAmount(value: unknown): boolean {
+  return value === undefined || (typeof value === "number" && Number.isFinite(value) && value >= 0);
 }
 
 function isPersistedSuggestion(value: unknown): value is PersistedSuggestion {
@@ -104,16 +128,33 @@ function isPersistedSuggestion(value: unknown): value is PersistedSuggestion {
   if (value.kind === "curated") return typeof value.recipeId === "string";
   if (typeof value.id !== "string" || typeof value.title !== "string" ||
       !isTextList(value.ingredients) || !isTextList(value.steps) ||
-      (value.prepMinutes !== undefined && !Number.isFinite(value.prepMinutes))) return false;
+      !isOptionalAmount(value.prepMinutes)) return false;
   if (value.kind === "ai") return value.mealSlot === undefined || isMealSlot(value.mealSlot);
   if (value.kind !== "online") return false;
+  const macrosOk = [value.estimatedCalories, value.proteinGrams, value.carbGrams, value.fatGrams, value.fiberGrams]
+    .every(isOptionalAmount);
+  const microsOk =
+    value.micronutrients === undefined ||
+    (Array.isArray(value.micronutrients) &&
+      value.micronutrients.every((m) => {
+        if (!isRecord(m)) return false;
+        if (typeof m.id !== "string" || !Object.hasOwn(NUTRIENT_MAP, m.id)) return false;
+        if (typeof m.label !== "string") return false;
+        if (typeof m.amount !== "number" || !isOptionalAmount(m.amount)) return false;
+        if (typeof m.unit !== "string" || m.unit !== NUTRIENT_MAP[m.id as NutrientId].unit) return false;
+        return isOptionalAmount(m.pctOfReference);
+      }));
+  const basisOk =
+    value.nutritionBasis === undefined ||
+    value.nutritionBasis === "source-estimate" ||
+    value.nutritionBasis === "usda-myplate";
   return (value.image === undefined || value.image === "" || isWebUrl(value.image)) &&
     (value.sourceUrl === undefined || isWebUrl(value.sourceUrl)) &&
     (value.category === undefined || typeof value.category === "string") &&
     (value.area === undefined || typeof value.area === "string") &&
     (value.sourceName === undefined || typeof value.sourceName === "string") &&
-    (value.estimatedCalories === undefined || Number.isFinite(value.estimatedCalories)) &&
-    (value.mealSlots === undefined || (Array.isArray(value.mealSlots) && value.mealSlots.every(isMealSlot)));
+    (value.mealSlots === undefined || (Array.isArray(value.mealSlots) && value.mealSlots.every(isMealSlot))) &&
+    macrosOk && microsOk && basisOk;
 }
 
 function readMessage(value: unknown): PersistedChatMessage | null {
@@ -285,11 +326,16 @@ function rehydrateSuggestions(
         mealSlots: s.mealSlots ? [...s.mealSlots] : undefined,
         ingredients: [...s.ingredients],
         steps: [...s.steps],
-        sourceUrl: s.sourceUrl,
+        sourceUrl: s.sourceUrl ?? fallbackSavedMealDbUrl(s.id),
         sourceName: s.sourceName ?? "Web recipe",
         prepMinutes: s.prepMinutes,
         estimatedCalories: s.estimatedCalories,
-        nutritionBasis: "source-estimate",
+        proteinGrams: s.proteinGrams,
+        carbGrams: s.carbGrams,
+        fatGrams: s.fatGrams,
+        fiberGrams: s.fiberGrams,
+        micronutrients: s.micronutrients ? s.micronutrients.map((m) => ({ ...m })) : undefined,
+        nutritionBasis: s.nutritionBasis ?? "source-estimate",
       });
       continue;
     }
@@ -310,6 +356,11 @@ function rehydrateSuggestions(
   return out;
 }
 
+function fallbackSavedMealDbUrl(id: string): string | undefined {
+  const mealId = /^themealdb-(\d+)$/.exec(id)?.[1];
+  return mealId ? `https://www.themealdb.com/meal/${mealId}` : undefined;
+}
+
 /** Reduce a live suggestion to the compact form that is safe to store. */
 export function serializeSuggestion(suggestion: MikeRecipeSuggestion): PersistedSuggestion | null {
   if (!suggestion) return null;
@@ -328,6 +379,12 @@ export function serializeSuggestion(suggestion: MikeRecipeSuggestion): Persisted
       mealSlots: suggestion.mealSlots ? [...suggestion.mealSlots] : undefined,
       prepMinutes: suggestion.prepMinutes,
       estimatedCalories: suggestion.estimatedCalories,
+      proteinGrams: suggestion.proteinGrams,
+      carbGrams: suggestion.carbGrams,
+      fatGrams: suggestion.fatGrams,
+      fiberGrams: suggestion.fiberGrams,
+      micronutrients: suggestion.micronutrients?.map((micro) => ({ ...micro })),
+      nutritionBasis: suggestion.nutritionBasis,
       image: suggestion.image,
       sourceUrl: suggestion.sourceUrl,
       sourceName: suggestion.sourceName,

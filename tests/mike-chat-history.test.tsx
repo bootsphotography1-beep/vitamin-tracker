@@ -7,6 +7,7 @@ import {
   saveActiveSessionId,
   loadActiveSessionId,
   rehydrateSessionMessages,
+  serializeSuggestion,
   MIKE_CHAT_HISTORY_KEY,
 } from "../src/lib/mikeChatHistory";
 import { cleanProfile } from "../src/lib/nutrientReference";
@@ -73,5 +74,34 @@ describe("mike chat history", () => {
     expect(filtered.suggestions).toHaveLength(0);
     expect(filtered.text).toContain("are hidden");
     expect(filtered.text).not.toContain("peanut butter");
+  });
+
+  it("round-trips reported MyPlate nutrition and checks the saved ingredients against new exclusions", () => {
+    const session = createSession();
+    const recipe = {
+      kind: "online" as const,
+      id: "myplate-breakfast-bruschetta",
+      title: "Avocado Breakfast Bruschetta",
+      category: "Breakfast",
+      image: "",
+      ingredients: ["hard-boiled egg", "avocado", "whole-grain toast"],
+      steps: ["Toast the bread and top with egg and avocado."],
+      sourceName: "USDA MyPlate Kitchen",
+      sourceUrl: "https://myplate.food/recipes/avocado-breakfast-bruschetta",
+      nutritionBasis: "usda-myplate" as const,
+      estimatedCalories: 396.55,
+      proteinGrams: 17.37,
+      carbGrams: 54.48,
+      fatGrams: 12.93,
+      fiberGrams: 7.44,
+      micronutrients: [{ id: "calcium" as const, label: "Calcium", amount: 125, unit: "mg", pctOfReference: 10 }],
+    };
+    session.messages.push({ id: "m1", role: "mike", text: "Try the breakfast bruschetta.", suggestions: [serializeSuggestion(recipe)!] });
+    saveSessions([session]);
+
+    const [saved] = loadSessions();
+    const profile = cleanProfile(null);
+    expect(rehydrateSessionMessages(saved, profile, "none", [])[0].suggestions?.[0]).toMatchObject(recipe);
+    expect(rehydrateSessionMessages(saved, profile, "vegan", [])[0].suggestions).toEqual([]);
   });
 });

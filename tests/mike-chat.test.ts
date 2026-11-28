@@ -18,6 +18,7 @@ const context: MikeChatContext = {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("Mike conversation", () => {
@@ -414,5 +415,148 @@ describe("Mike conversation", () => {
     });
     const result = await askMike({ prompt: "Do you enjoy cooking?", context, diet: "vegan", exclusions: ["peanuts"] });
     expect(result.reply).not.toMatch(/42 g|500/);
+  });
+
+  /* ── R5 Slice A · terse follow-ups use the turn that came before ────────── */
+
+  it("explains the meals it just showed when the person sends a terse follow-up", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true, json: async () => ({ meals: [] }),
+    } as Response);
+    const first = await askMike({
+      prompt: "Breakfast high protein and fast", context, diet: "none", exclusions: [],
+    });
+    expect(first.suggestions.length).toBeGreaterThan(0);
+    const shownTitle = first.suggestions[0]!.kind === "curated"
+      ? first.suggestions[0]!.evaluated.recipe.title
+      : first.suggestions[0]!.title;
+
+    const followUp = await askMike({
+      prompt: "?",
+      context,
+      diet: "none",
+      exclusions: [],
+      previousSuggestions: first.suggestions,
+      history: [
+        { role: "user", text: "Breakfast high protein and fast" },
+        { role: "mike", text: first.reply },
+      ],
+    });
+    // The real picks, their real numbers and their real timing.
+    expect(followUp.suggestions).toEqual([]);
+    expect(followUp.reply).toContain(shownTitle);
+    expect(followUp.reply).toMatch(/kcal/);
+    expect(followUp.reply).toMatch(/g protein/);
+    // And a way to refine them.
+    expect(followUp.reply).toMatch(/quicker|higher in protein|calorie cap/i);
+  });
+
+  it("sends a terse follow-up, context and the shown verified cards to the configured coach", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ results: [], meals: [], recipes: [] }));
+    const first = await askMike({ prompt: "Breakfast high protein and fast", context, diet: "none", exclusions: [] });
+    const shown = first.suggestions.find((item) => item.kind === "curated")!;
+    const title = shown.evaluated.recipe.title;
+    const history = [{ role: "user", text: "Breakfast high protein and fast" }, { role: "mike", text: first.reply }] as const;
+
+    vi.stubEnv("VITE_RECIPE_AI_URL", "https://example.com/recipe-coach");
+    const proxy = vi.mocked(fetch).mockImplementation(async (_url, init) => {
+      const sent = JSON.parse(String(init?.body));
+      expect(sent).toMatchObject({ prompt: "?", history, context: { foodNames: context.foodNames } });
+      expect(sent.candidateRecipes).toContainEqual(expect.objectContaining({ title, proteinGrams: shown.evaluated.protein }));
+      return Response.json({ reply: `I picked ${title} for your morning.`, wantsRecipes: false });
+    });
+    proxy.mockClear();
+    const followUp = await askMike({ prompt: "?", context, diet: "none", exclusions: [], history, previousSuggestions: first.suggestions });
+    expect(proxy).toHaveBeenCalledTimes(1);
+    expect(followUp.usedCloudAi).toBe(true);
+    expect(followUp.reply).toContain(title);
+    expect(followUp.suggestions).toEqual([]);
+  });
+
+  it("retries the previous meal request when the last turn found nothing", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true, json: async () => ({ meals: [] }),
+    } as Response);
+    const followUp = await askMike({
+      prompt: "try again",
+      context,
+      diet: "none",
+      exclusions: [],
+      previousSuggestions: [],
+      history: [{ role: "user", text: "Breakfast high protein and fast" }],
+    });
+    expect(followUp.searchedOnline).toBe(true);
+    expect(followUp.suggestions.length).toBeGreaterThan(0);
+  });
+
+  it("uses the history alone for a terse follow-up when no cards are wired", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true, json: async () => ({ meals: [] }),
+    } as Response);
+    const followUp = await askMike({
+      prompt: "??",
+      context,
+      diet: "none",
+      exclusions: [],
+      history: [{ role: "user", text: "Breakfast high protein and fast" }],
+    });
+    expect(followUp.searchedOnline).toBe(true);
+    expect(followUp.suggestions.length).toBeGreaterThan(0);
+  });
+
+  it("keeps a terse follow-up about the diary on the diary path", async () => {
+    const followUp = await askMike({
+      prompt: "why?",
+      context,
+      diet: "none",
+      exclusions: [],
+      history: [{ role: "user", text: "How am I doing today?" }],
+    });
+    expect(followUp.suggestions).toEqual([]);
+    expect(followUp.reply).toMatch(/Calories[\s\S]*Protein/);
+  });
+
+  it("explains the active constraints when a terse follow-up still finds nothing", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true, json: async () => ({ meals: [] }),
+    } as Response);
+    const followUp = await askMike({
+      prompt: "huh?",
+      context,
+      diet: "vegan",
+      exclusions: ["dairy"],
+      previousSuggestions: [],
+      history: [{ role: "user", text: "Breakfast high protein and fast under 40 cals" }],
+    });
+    expect(followUp.suggestions).toEqual([]);
+    expect(followUp.reply).toMatch(/vegan[\s\S]*dairy-free/i);
+    expect(followUp.reply).toMatch(/still in force/i);
+  });
+
+  it("routes general open-ended coaching questions to the cloud coach even after earlier recipe cards", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ results: [], meals: [], recipes: [] }));
+    const first = await askMike({ prompt: "Breakfast high protein and fast", context, diet: "none", exclusions: [] });
+    expect(first.suggestions.length).toBeGreaterThan(0);
+
+    vi.stubEnv("VITE_RECIPE_AI_URL", "https://example.com/recipe-coach");
+    const proxy = vi.mocked(fetch).mockImplementation(async () =>
+      Response.json({
+        reply: "Consistency comes from repeating two simple staples you actually enjoy each weekday.",
+        wantsRecipes: false,
+      }),
+    );
+    proxy.mockClear();
+    const coaching = await askMike({
+      prompt: "How do I stay consistent with healthy habits during a busy workweek?",
+      context,
+      diet: "none",
+      exclusions: [],
+      previousSuggestions: first.suggestions,
+      history: [{ role: "user", text: "Breakfast high protein and fast" }],
+    });
+    expect(proxy).toHaveBeenCalledTimes(1);
+    expect(coaching.usedCloudAi).toBe(true);
+    expect(coaching.reply).toContain("repeating two simple staples");
+    expect(coaching.suggestions).toEqual([]);
   });
 });
