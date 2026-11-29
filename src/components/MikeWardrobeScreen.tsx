@@ -8,6 +8,7 @@ import {
   MIKE_THEMES,
   MIKE_GLASSES,
   MIKE_ACCESSORIES,
+  MIKE_OUTFITS,
   DEFAULT_MIKE_APPEARANCE,
   findMikeTheme,
   getMikeGoals,
@@ -26,8 +27,9 @@ export function GemIcon({ size = 16 }: { size?: number }) {
 
 const TABS = [
   { id: "themes", label: "Themes", items: MIKE_THEMES, key: "themeId" },
+  { id: "outfits", label: "Outfits", items: MIKE_OUTFITS, key: "outfitId" },
   { id: "glasses", label: "Glasses", items: MIKE_GLASSES, key: "glassesId" },
-  { id: "accessories", label: "Accessories", items: MIKE_ACCESSORIES, key: "accessoryId" },
+  { id: "accessories", label: "Hats", items: MIKE_ACCESSORIES, key: "accessoryId" },
 ] as const;
 
 export function MikeWardrobeScreen({
@@ -45,8 +47,10 @@ export function MikeWardrobeScreen({
   const tabsId = useId();
   const { items, key } = TABS[tabIndex];
   const goals = getMikeGoals({ ...goalsInput, awardedReceipts: ctx?.state.awardedReceipts });
+  const outfitLabel = MIKE_OUTFITS.find(({ id }) => id === appearance.outfitId)?.label;
   const look = [
     findMikeTheme(appearance.themeId).label,
+    outfitLabel !== "Classic Bare" ? outfitLabel : null,
     MIKE_GLASSES.find(({ id }) => id === appearance.glassesId)?.label,
     MIKE_ACCESSORIES.find(({ id }) => id === appearance.accessoryId)?.label,
   ].filter(Boolean).join(" · ");
@@ -67,20 +71,49 @@ export function MikeWardrobeScreen({
         <button type="button" className="mike-wardrobe-back" onClick={onBack} aria-label="Back" data-testid="wardrobe-back">
           <FieldIcon name="arrow" size={20} />
         </button>
-        <h1>Mike’s Wardrobe</h1>
+        <h1>Wardrobe</h1>
         <span className="mike-wardrobe-gem-pill" data-testid="wardrobe-gem-balance" aria-label={`${gems} gems`}>
           <GemIcon /> {gems}
         </span>
       </header>
 
       <div className="mike-wardrobe-stage">
-        <MikeMascot size={120} pose="smile" />
+        <div className="mike-wardrobe-halo"><MikeMascot size={128} pose="smile" /></div>
         <p className="mike-wardrobe-look">{look}</p>
-        <p>Earn gems by logging meals, hitting protein targets, and building streaks.</p>
+        <p>Earn gems through steady tracking to unlock looks.</p>
       </div>
 
-      <section className="mike-goals-list" data-testid="mike-goals-list" aria-label="Mike’s Goals">
-        <h2>Mike’s Goals</h2>
+      <div ref={tabsRef} className="mike-wardrobe-tabs" role="tablist" aria-label="Cosmetics" onKeyDown={navigateTabs}>
+        {TABS.map(({ id, label }, index) => (
+          <button type="button" role="tab" key={id} id={`${tabsId}-${id}`}
+            aria-selected={index === tabIndex} aria-controls={`${tabsId}-panel`}
+            tabIndex={index === tabIndex ? 0 : -1}
+            onClick={() => setTabIndex(index)} data-testid={`wardrobe-tab-${id}`}
+          >{label}</button>
+        ))}
+      </div>
+
+      <div className="mike-cosmetic-grid" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${TABS[tabIndex].id}`}>
+        {items.map((item) => {
+          const equipped = appearance[key] === item.id;
+          const unlocked = item.cost === 0 || ctx?.state.unlockedIds.includes(item.id);
+          const label = equipped ? "Equipped" : unlocked ? "Equip" : `Unlock · ${item.cost} gems`;
+          const override = { [key]: item.id };
+          return (
+            <article key={item.id} className={`mike-cosmetic-card${equipped ? " is-equipped" : ""}`} data-testid={`cosmetic-card-${item.id}`}>
+              <MikeMascot size={64} pose="smile" appearanceOverride={override} />
+              <h3>{item.label}</h3>
+              <button type="button" className={`mike-cosmetic-action${equipped ? " is-equipped" : ""}`} disabled={equipped || !ctx || (!unlocked && gems < item.cost)}
+                aria-label={`${label} · ${item.label}`}
+                onClick={() => unlocked ? ctx?.equipCosmetic(item.id) : ctx?.unlockCosmetic(item.id)}
+              >{label}</button>
+            </article>
+          );
+        })}
+      </div>
+
+      <section className="mike-goals-list" data-testid="mike-goals-list" aria-label="Earn Gems">
+        <div className="mike-goals-heading"><h2>Earn Gems</h2><span>{goals.filter((goal) => goal.earned).length} / 6 earned</span></div>
         {goals.map(({ id, title, earned, gems: reward, current, required, unit }) => {
           const measured = current != null && required != null;
           const progress = measured ? Math.min(current / required, 1) : 0;
@@ -105,34 +138,6 @@ export function MikeWardrobeScreen({
           );
         })}
       </section>
-
-      <div ref={tabsRef} className="mike-wardrobe-tabs" role="tablist" aria-label="Cosmetics" onKeyDown={navigateTabs}>
-        {TABS.map(({ id, label }, index) => (
-          <button type="button" role="tab" key={id} id={`${tabsId}-${id}`}
-            aria-selected={index === tabIndex} aria-controls={`${tabsId}-panel`}
-            tabIndex={index === tabIndex ? 0 : -1}
-            onClick={() => setTabIndex(index)} data-testid={`wardrobe-tab-${id}`}
-          >{label}</button>
-        ))}
-      </div>
-
-      <div className="mike-cosmetic-grid" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${TABS[tabIndex].id}`}>
-        {items.map((item) => {
-          const equipped = appearance[key] === item.id;
-          const unlocked = item.cost === 0 || ctx?.state.unlockedIds.includes(item.id);
-          const label = equipped ? "Equipped" : unlocked ? "Equip" : `Unlock · ${item.cost} gems`;
-          return (
-            <article key={item.id} className="mike-cosmetic-card" data-testid={`cosmetic-card-${item.id}`}>
-              <MikeMascot size={48} pose="smile" appearanceOverride={{ [key]: item.id }} />
-              <h3>{item.label}</h3>
-              <button type="button" className="mike-cosmetic-action" disabled={equipped || !ctx || (!unlocked && gems < item.cost)}
-                aria-label={`${label} · ${item.label}`}
-                onClick={() => unlocked ? ctx?.equipCosmetic(item.id) : ctx?.unlockCosmetic(item.id)}
-              >{label}</button>
-            </article>
-          );
-        })}
-      </div>
     </div>
   );
 }

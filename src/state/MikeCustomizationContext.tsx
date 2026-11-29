@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   DEFAULT_MIKE_APPEARANCE,
   MIKE_STARTER_THEMES,
@@ -7,6 +7,7 @@ import {
   saveState,
   setMikeCosmetic,
   weeklyPlanGoalReceipt,
+  applyMikeThemeToDocument,
   type EvaluateGoalsInput,
   type MikeCustomizationState,
   type MikeThemeId,
@@ -27,10 +28,14 @@ const MikeCustomizationContext = createContext<MikeCustomizationApi | null>(null
 export function MikeCustomizationProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(loadState);
   const latest = useRef(state);
+  useLayoutEffect(() => {
+    if (state.onboardingCustomized) applyMikeThemeToDocument(state.appearance.themeId);
+  }, [state.onboardingCustomized, state.appearance.themeId]);
   const update = useCallback((transform: (previous: MikeCustomizationState) => MikeCustomizationState) => {
     const next = transform(latest.current);
     if (next === latest.current) return;
     latest.current = next;
+    if (next.onboardingCustomized) applyMikeThemeToDocument(next.appearance.themeId);
     saveState(next);
     setState(next);
   }, []);

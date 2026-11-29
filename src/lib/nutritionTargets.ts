@@ -69,6 +69,37 @@ export const GOAL_DELTA_MAX_KG = 90;
 /** The change the goal ruler starts on: 4.5 kg (about 10 lb). */
 export const GOAL_DELTA_DEFAULT_KG = 4.5;
 
+/** Goal pace (Alma-inspired calorie orb) constants. */
+export const GOAL_PACE_MIN_KG = 0.15;
+export const GOAL_PACE_MAX_KG = 1.0;
+export const GOAL_PACE_STEP_KG = 0.05;
+export const GOAL_PACE_DEFAULT_CUT_KG = 0.45;
+export const GOAL_PACE_DEFAULT_GAIN_KG = 0.25;
+export type GoalPaceBand = "gentle" | "recommended" | "ambitious";
+
+export function goalPaceBand(goal: "cut" | "gain", paceKgPerWeek: number): GoalPaceBand {
+  if (goal === "cut") {
+    if (paceKgPerWeek < 0.25) return "gentle";
+    if (paceKgPerWeek <= 0.65) return "recommended";
+    return "ambitious";
+  }
+  if (paceKgPerWeek < 0.15) return "gentle";
+  if (paceKgPerWeek <= 0.4) return "recommended";
+  return "ambitious";
+}
+
+export function estimateGoalTimeline(
+  magnitudeKg: number,
+  paceKgPerWeek: number,
+  fromDate: Date = new Date(),
+): { weeks: number; targetDate: Date; formattedDate: string } {
+  const weeks = Math.max(1, Math.ceil(Math.abs(magnitudeKg) / Math.max(0.1, paceKgPerWeek)));
+  const targetDate = new Date(fromDate.getTime());
+  targetDate.setDate(targetDate.getDate() + weeks * 7);
+  const formattedDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(targetDate);
+  return { weeks, targetDate, formattedDate };
+}
+
 /** The size of the change the ruler offers: 1–50 lb, or 0.5–25 kg. */
 export const GOAL_MIN_KG = 0.5;
 export const GOAL_MAX_KG = 25;
@@ -237,14 +268,34 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
   // a goal the published estimate stays exactly as it was.
   const goal: WeightGoal = profile.goal ?? "maintain";
   const split = MACRO_SPLITS[goal] ?? MACRO_SPLITS.maintain;
-  const adjustment = goalAdjustmentKcal(goal, profile.goalDeltaKg ?? GOAL_DELTA_DEFAULT_KG);
 
   let energy = maintenance;
-  if (goal === "cut") {
-    const cut = Math.round((maintenance - adjustment) / 50) * 50;
-    energy = Math.max(cut, calorieFloorFor(sex));
-  } else if (goal === "gain") {
-    energy = Math.round((maintenance + adjustment) / 50) * 50;
+  if (goal !== "maintain" && profile.goalPaceKgPerWeek != null) {
+    const pace = Math.min(
+      GOAL_PACE_MAX_KG,
+      Math.max(
+        GOAL_PACE_MIN_KG,
+        Number.isFinite(profile.goalPaceKgPerWeek)
+          ? profile.goalPaceKgPerWeek
+          : goal === "cut"
+            ? GOAL_PACE_DEFAULT_CUT_KG
+            : GOAL_PACE_DEFAULT_GAIN_KG,
+      ),
+    );
+    const paceKcalDelta = Math.round((pace * 7700) / 7);
+    if (goal === "cut") {
+      energy = Math.max(Math.round((maintenance - paceKcalDelta) / 50) * 50, calorieFloorFor(sex));
+    } else if (goal === "gain") {
+      energy = Math.round((maintenance + Math.min(600, Math.max(150, paceKcalDelta))) / 50) * 50;
+    }
+  } else {
+    const adjustment = goalAdjustmentKcal(goal, profile.goalDeltaKg ?? GOAL_DELTA_DEFAULT_KG);
+    if (goal === "cut") {
+      const cut = Math.round((maintenance - adjustment) / 50) * 50;
+      energy = Math.max(cut, calorieFloorFor(sex));
+    } else if (goal === "gain") {
+      energy = Math.round((maintenance + adjustment) / 50) * 50;
+    }
   }
   if (!Number.isFinite(energy) || energy <= 0) return null;
 

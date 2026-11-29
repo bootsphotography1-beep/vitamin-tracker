@@ -1,9 +1,15 @@
 .mike-diary-streak-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
   width: 100%;
   max-width: 390px;
   gap: 8px;
+}
+
+html[data-mike-large-text] .mike-diary-streak-row {
+  flex-wrap: wrap;
 }
 
 .mike-diary-streak-row.has-gems .mike-streaks-hero {
@@ -27,7 +33,12 @@
   font: inherit;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+html[data-mike-large-text] .mike-diary-gems {
+  white-space: normal;
 }
 
 .mike-eat-modes {

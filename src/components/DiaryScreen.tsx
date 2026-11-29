@@ -55,9 +55,11 @@ export function DiaryScreen() {
   };
 
   return (
-    <>
-      <h1 className="mike-page-title" tabIndex={-1}>Diary</h1>
-      <DateNav />
+    <div className="mike-diary-stack">
+      <div className="mike-diary-head">
+        <h1 className="mike-page-title" tabIndex={-1}>Diary</h1>
+        <DateNav />
+      </div>
       <TrackingStreaks
         headerAction={customization ? (
           <button
@@ -142,7 +144,7 @@ export function DiaryScreen() {
 
       <DayCompletion entries={entries} energy={totals.totals.energy} />
       {entries.length === 0 ? <EmptyState /> : null}
-    </>
+    </div>
   );
 }
 

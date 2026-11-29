@@ -71,7 +71,7 @@ export function DiaryNutrientPreview({
   // never shows a negative number or a wordy sign-off.
   const overLabel = "Over";
   const progress = consumed === null ? 0 : Math.min(100, consumed / targets.energy * 100);
-  const arcColor = isOver ? "var(--mike-coral)" : "var(--mike-teal)";
+  const arcColor = isOver ? "var(--mike-coral)" : "var(--mike-arc-accent, var(--mike-teal))";
   const isConsumed = mode === "consumed";
 
   const goToSlide = (next: number) => {

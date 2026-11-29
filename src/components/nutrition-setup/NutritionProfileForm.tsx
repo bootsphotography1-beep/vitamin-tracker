@@ -109,6 +109,7 @@ function profileFromDraft(draft: Draft, profile: NutritionProfile): NutritionPro
     activity: ACTIVITY_OPTIONS.find((option) => option.id === draft.activity)?.id,
     goal: keepGoal ? draft.goal : undefined,
     goalDeltaKg: keepGoal ? clampGoalDeltaKg(draft.goalDeltaKg) : undefined,
+    goalPaceKgPerWeek: keepGoal ? profile.goalPaceKgPerWeek : undefined,
   };
 }
 

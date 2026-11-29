@@ -14,6 +14,8 @@ import {
   AGE_MIN,
   GOAL_DELTA_MAX_KG,
   GOAL_DELTA_MIN_KG,
+  GOAL_PACE_MAX_KG,
+  GOAL_PACE_MIN_KG,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
   WEIGHT_MAX_KG,
@@ -71,6 +73,8 @@ export interface NutritionProfile {
   /** Opt-in signed target change in kilograms (a cut is negative, a gain
    *  positive), clamped to −90…90 kg. */
   goalDeltaKg?: number;
+  /** Opt-in goal pace in kg per week for the Alma-style calorie orb. */
+  goalPaceKgPerWeek?: number;
   /** Opt-in source of the activity level: "sync" when Apple Health derives
    *  it, "manual" when the person picked it themselves. */
   activitySource?: "sync" | "manual";
@@ -284,6 +288,14 @@ export function cleanProfile(raw: unknown): NutritionProfile {
   if (goalDeltaKg != null) {
     profile.goalDeltaKg = round(
       Math.min(GOAL_DELTA_MAX_KG, Math.max(GOAL_DELTA_MIN_KG, goalDeltaKg)),
+      2,
+    );
+  }
+
+  const goalPaceKgPerWeek = parseStoredNumber(v.goalPaceKgPerWeek);
+  if (goalPaceKgPerWeek != null) {
+    profile.goalPaceKgPerWeek = round(
+      Math.min(GOAL_PACE_MAX_KG, Math.max(GOAL_PACE_MIN_KG, goalPaceKgPerWeek)),
       2,
     );
   }

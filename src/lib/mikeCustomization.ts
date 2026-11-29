@@ -14,6 +14,7 @@ export type MikeThemeId =
 export type MikeGlassesId = "round" | "square" | "shades" | "gold-rim";
 
 export type MikeAccessoryId = "sprout" | "headband" | "chef-hat" | "golden-leaf";
+export type MikeOutfitId = "none" | "apron" | "scarf" | "hoodie" | "jersey" | "overalls";
 
 export interface MikeTheme {
   id: MikeThemeId;
@@ -157,12 +158,14 @@ export function sanitizeMikeThemeId(raw: unknown): MikeThemeId {
 /** Mike's complete look: his colourway, his frames and what he wears. */
 export interface MikeAppearance {
   themeId: MikeThemeId;
+  outfitId: MikeOutfitId;
   glassesId: MikeGlassesId;
   accessoryId: MikeAccessoryId;
 }
 
 export const DEFAULT_MIKE_APPEARANCE: MikeAppearance = {
   themeId: "classic",
+  outfitId: "none",
   glassesId: "round",
   accessoryId: "sprout",
 };
@@ -179,6 +182,15 @@ const MIKE_ACCESSORIES = [
   { id: "headband", label: "Track Headband", cost: 50 },
   { id: "chef-hat", label: "Chef Toque", cost: 65 },
   { id: "golden-leaf", label: "Golden Sprout", cost: 120 },
+] as const;
+
+export const MIKE_OUTFITS = [
+  { id: "none", label: "Classic Bare", cost: 0 },
+  { id: "apron", label: "Chef Apron", cost: 55 },
+  { id: "scarf", label: "Cozy Scarf", cost: 60 },
+  { id: "hoodie", label: "Cozy Hoodie", cost: 75 },
+  { id: "jersey", label: "Track Jersey", cost: 85 },
+  { id: "overalls", label: "Farmer Overalls", cost: 110 },
 ] as const;
 
 export { MIKE_GLASSES, MIKE_ACCESSORIES };
@@ -218,7 +230,7 @@ export function sanitizeState(value: unknown): MikeCustomizationState {
   const possible = record(value);
   const stored = possible.version === 1 ? possible : {};
   const appearance = record(stored.appearance);
-  const cosmetics = [...MIKE_THEMES, ...MIKE_GLASSES, ...MIKE_ACCESSORIES];
+  const cosmetics = [...MIKE_THEMES, ...MIKE_GLASSES, ...MIKE_ACCESSORIES, ...MIKE_OUTFITS];
   const unlockedIds = Array.isArray(stored.unlockedIds)
     ? [...new Set(stored.unlockedIds.filter((id): id is string => cosmetics.some((item) => item.id === id && item.cost > 0)))]
     : [];
@@ -229,6 +241,7 @@ export function sanitizeState(value: unknown): MikeCustomizationState {
     version: 1,
     appearance: {
       themeId: allowed(MIKE_THEMES, appearance.themeId) ?? DEFAULT_MIKE_APPEARANCE.themeId,
+      outfitId: allowed(MIKE_OUTFITS, appearance.outfitId) ?? DEFAULT_MIKE_APPEARANCE.outfitId,
       glassesId: allowed(MIKE_GLASSES, appearance.glassesId) ?? DEFAULT_MIKE_APPEARANCE.glassesId,
       accessoryId: allowed(MIKE_ACCESSORIES, appearance.accessoryId) ?? DEFAULT_MIKE_APPEARANCE.accessoryId,
     },
@@ -260,7 +273,8 @@ export function setMikeCosmetic(state: MikeCustomizationState, id: string, unloc
   const theme = MIKE_THEMES.find((item) => item.id === id);
   const glasses = MIKE_GLASSES.find((item) => item.id === id);
   const accessory = MIKE_ACCESSORIES.find((item) => item.id === id);
-  const cosmetic = theme ?? glasses ?? accessory;
+  const outfit = MIKE_OUTFITS.find((item) => item.id === id);
+  const cosmetic = theme ?? glasses ?? accessory ?? outfit;
   if (!cosmetic) return state;
   const locked = cosmetic.cost > 0 && !state.unlockedIds.includes(id);
   if (unlock ? !locked || state.gems < cosmetic.cost : locked) return state;
@@ -270,10 +284,32 @@ export function setMikeCosmetic(state: MikeCustomizationState, id: string, unloc
     unlockedIds: locked ? [...state.unlockedIds, id] : state.unlockedIds,
     appearance: {
       themeId: theme?.id ?? state.appearance.themeId,
+      outfitId: outfit?.id ?? state.appearance.outfitId,
       glassesId: glasses?.id ?? state.appearance.glassesId,
       accessoryId: accessory?.id ?? state.appearance.accessoryId,
     },
+    onboardingCustomized: theme ? true : state.onboardingCustomized,
   };
+}
+
+export function applyMikeThemeToDocument(themeId: MikeThemeId | null): void {
+  if (typeof document === "undefined") return;
+  if (themeId) document.documentElement.dataset.mikeTheme = sanitizeMikeThemeId(themeId);
+  else delete document.documentElement.dataset.mikeTheme;
+}
+
+export function applyStoredMikeTheme(): MikeThemeId | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(MIKE_CUSTOMIZATION_STORAGE_KEY) ?? "null");
+    if (parsed?.version === 1 && parsed?.onboardingCustomized === true) {
+      const themeId = sanitizeMikeThemeId(parsed.appearance?.themeId);
+      applyMikeThemeToDocument(themeId);
+      return themeId;
+    }
+  } catch { /* Storage may be unavailable or malformed. */ }
+  applyMikeThemeToDocument(null);
+  return null;
 }
 
 export interface EvaluateGoalsInput {

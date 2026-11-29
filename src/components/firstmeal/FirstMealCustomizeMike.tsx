@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { trackEvent } from "../../lib/analytics";
 import { MikeMascot } from "../motion/MikeMascot";
 import { useMikeCustomizationOptional } from "../../state/MikeCustomizationContext";
@@ -55,6 +55,24 @@ export function FirstMealCustomizeMike({ onBack, onNext }: FirstMealCustomizeMik
   const customization = useMikeCustomizationOptional();
   const starters = useMemo(orderedStarters, []);
   const pillRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const priorTheme = useRef<string | undefined>(undefined);
+  const previewStarted = useRef(false);
+  const committed = useRef(false);
+  const previewTheme = (id: ThemeId) => {
+    if (typeof document === "undefined") return;
+    if (!previewStarted.current) {
+      priorTheme.current = document.documentElement.dataset.mikeTheme;
+      previewStarted.current = true;
+    }
+    document.documentElement.dataset.mikeTheme = id;
+  };
+  const restorePreview = () => {
+    if (!previewStarted.current || committed.current || typeof document === "undefined") return;
+    if (priorTheme.current === undefined) delete document.documentElement.dataset.mikeTheme;
+    else document.documentElement.dataset.mikeTheme = priorTheme.current;
+    previewStarted.current = false;
+  };
+  useEffect(() => () => restorePreview(), []);
 
   const [selected, setSelected] = useState<ThemeId>(() => {
     const stored = customization?.state.appearance.themeId
@@ -71,6 +89,7 @@ export function FirstMealCustomizeMike({ onBack, onNext }: FirstMealCustomizeMik
 
   const choose = (theme: StarterTheme) => {
     setSelected(theme.id as ThemeId);
+    previewTheme(theme.id as ThemeId);
     trackEvent("onboarding_step_completed", {
       step: "customize_mike",
       skipped: false,
@@ -88,10 +107,13 @@ export function FirstMealCustomizeMike({ onBack, onNext }: FirstMealCustomizeMik
     const next = (index + step + starters.length) % starters.length;
     const nextTheme = starters[next];
     setSelected(nextTheme.id as ThemeId);
+    previewTheme(nextTheme.id as ThemeId);
     pillRefs.current[next]?.focus();
   };
 
   const advance = () => {
+    previewTheme(selected as ThemeId);
+    committed.current = true;
     if (customization) customization.customizeOnboarding(selected as ThemeId);
     else writeOnboardingCustomization(selected as ThemeId);
     onNext();
@@ -105,7 +127,7 @@ export function FirstMealCustomizeMike({ onBack, onNext }: FirstMealCustomizeMik
           className="fm2-back"
           aria-label="Back"
           data-testid="fm-customize-back"
-          onClick={onBack}
+          onClick={() => { restorePreview(); onBack(); }}
         >
           <svg
             aria-hidden="true"
@@ -136,8 +158,8 @@ export function FirstMealCustomizeMike({ onBack, onNext }: FirstMealCustomizeMik
       </div>
 
       <div className="fm2-customize-head">
-        <h1 className="fm2-customize-title">Choose Mike’s look</h1>
-        <p className="fm2-subtitle">Pick a style to start. Earn gems by tracking to unlock more.</p>
+        <h1 className="fm2-customize-title">Choose Mike’s look &amp; theme</h1>
+        <p className="fm2-subtitle">Your app theme matches Mike. Earn gems by tracking to unlock outfits &amp; more.</p>
       </div>
 
       <div className="fm2-stage" style={themeVars(selectedTheme)}>

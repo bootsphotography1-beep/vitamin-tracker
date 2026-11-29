@@ -1,0 +1,192 @@
+import { useState } from "react";
+import { groupThousands } from "../../lib/format";
+import { round } from "../../lib/nutrition";
+import {
+  GOAL_PACE_MAX_KG,
+  GOAL_PACE_MIN_KG,
+  GOAL_PACE_STEP_KG,
+  goalPaceBand,
+  estimateGoalTimeline,
+  type GoalPaceBand as GoalPaceBandType,
+} from "../../lib/nutritionTargets";
+import { KG_PER_LB, kgToLb, type UnitSystem } from "./units";
+import "../../styles/mike-nutrition-setup.css";
+
+export interface GoalPacePanelProps {
+  goal: "cut" | "gain";
+  units: UnitSystem;
+  magnitudeKg: number;
+  paceKgPerWeek: number;
+  onPaceChange: (paceKgPerWeek: number) => void;
+  calories: number | null;
+  sex?: "female" | "male";
+  fromDate?: Date;
+}
+
+function formatMagnitude(magnitudeKg: number, units: UnitSystem): string {
+  if (units === "imperial") return `${Math.round(kgToLb(magnitudeKg))} lb`;
+  const value = round(magnitudeKg, 2);
+  return `${Number.isInteger(value) ? value : value} kg`;
+}
+
+function formatWeekly(paceKgPerWeek: number, units: UnitSystem, goal: "cut" | "gain"): string {
+  const sign = goal === "cut" ? "−" : "+";
+  if (units === "imperial") {
+    const lb = round(paceKgPerWeek / KG_PER_LB, 1);
+    return `${sign}${lb} lb`;
+  }
+  const kg = round(paceKgPerWeek, 2);
+  return `${sign}${kg} kg`;
+}
+
+function badgeLabel(band: GoalPaceBandType): string {
+  if (band === "gentle") return "Gentle pace";
+  if (band === "ambitious") return "Ambitious pace";
+  return "Recommended rate";
+}
+
+export function GoalPacePanel({
+  goal,
+  units,
+  magnitudeKg,
+  paceKgPerWeek,
+  onPaceChange,
+  calories,
+  sex,
+  fromDate,
+}: GoalPacePanelProps) {
+  const [showHow, setShowHow] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  const timeline = estimateGoalTimeline(magnitudeKg, paceKgPerWeek, fromDate ?? new Date());
+  const band = goalPaceBand(goal, paceKgPerWeek);
+  const badge = badgeLabel(band);
+
+  const min = GOAL_PACE_MIN_KG;
+  const max = GOAL_PACE_MAX_KG;
+  const pct = Math.min(100, Math.max(0, ((paceKgPerWeek - min) / (max - min)) * 100));
+
+  const rawPaceKcal = Math.round((paceKgPerWeek * 7700) / 7);
+  const paceDeltaText =
+    goal === "cut"
+      ? `Daily pace adjustment: −${rawPaceKcal} kcal/day`
+      : `Daily pace adjustment: +${Math.min(600, Math.max(150, rawPaceKcal))} kcal/day`;
+
+  // Recommended zone
+  const zoneMin = goal === "cut" ? 0.25 : 0.15;
+  const zoneMax = goal === "cut" ? 0.65 : 0.4;
+  const zoneLeft = ((zoneMin - min) / (max - min)) * 100;
+  const zoneWidth = ((zoneMax - zoneMin) / (max - min)) * 100;
+
+  const formattedMagnitude = formatMagnitude(magnitudeKg, units);
+
+  return (
+    <section className="ns-pace-panel" data-testid="ns-goal-pace-panel">
+      <h2 className="ns-pace-prompt">
+        How quickly do you want to {goal === "cut" ? "lose" : "gain"} {formattedMagnitude}?
+      </h2>
+
+      <div className="ns-pace-orb">
+        <div className="ns-pace-orb-inner">
+          <span className="ns-pace-calories" data-testid="ns-goal-pace-calories">
+            {calories != null ? groupThousands(calories) : "—"}
+          </span>
+          <span className="ns-pace-orb-label">
+            {calories != null ? "calories per day" : "Set details for calories"}
+          </span>
+        </div>
+      </div>
+
+      {calories == null ? (
+        <p className="ns-pace-delta" data-testid="ns-goal-pace-delta">
+          {paceDeltaText}
+        </p>
+      ) : null}
+
+      <button
+        type="button"
+        className="text-link ns-pace-how"
+        data-testid="ns-goal-pace-how"
+        aria-expanded={showHow}
+        aria-controls="ns-goal-pace-how-body"
+        onClick={() => setShowHow((v) => !v)}
+      >
+        ⓘ How this is calculated
+      </button>
+      {showHow ? (
+        <p id="ns-goal-pace-how-body" className="ns-pace-how-body">
+          Mike estimates your maintenance energy with Mifflin–St Jeor, then applies
+          ~7,700 kcal per kg of pace across the week. A cut never falls below{" "}
+          {sex === "male" ? 1500 : 1200} kcal (1,200 kcal female / 1,500 kcal male minimum).
+        </p>
+      ) : null}
+
+      <div className="ns-pace-summary">
+        <div className="ns-pace-stat">
+          <p className="ns-pace-stat-label">Weekly change</p>
+          <p className="ns-pace-stat-value" data-testid="ns-goal-pace-weekly">{formatWeekly(paceKgPerWeek, units, goal)}</p>
+        </div>
+        <div className="ns-pace-divider" aria-hidden="true" />
+        <div className="ns-pace-stat">
+          <p className="ns-pace-stat-label">Target date</p>
+          <p className="ns-pace-stat-value" data-testid="ns-goal-pace-date">{timeline.formattedDate}</p>
+        </div>
+      </div>
+
+      <div className="ns-pace-slider-wrap">
+        <span
+          className="ns-pace-badge"
+          data-testid="ns-goal-pace-badge"
+          style={{ left: `${pct}%`, transform: `translateX(-${pct}%)` }}
+        >
+          {badge}
+        </span>
+        <div className="ns-pace-slider-row">
+          <div className="ns-pace-track" aria-hidden="true">
+            <div
+              className="ns-pace-zone"
+              style={{ left: `${zoneLeft}%`, width: `${zoneWidth}%` }}
+            />
+          </div>
+          <input
+            type="range"
+            className="ns-pace-slider"
+            data-testid="ns-goal-pace-slider"
+            min={GOAL_PACE_MIN_KG}
+            max={GOAL_PACE_MAX_KG}
+            step={GOAL_PACE_STEP_KG}
+            value={paceKgPerWeek}
+            aria-label="Weekly weight change pace"
+            onChange={(e) => onPaceChange(Number(e.target.value))}
+          />
+        </div>
+        <div className="ns-pace-scale">
+          <span>Slower</span>
+          <span>Faster</span>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="ns-pace-advanced"
+        data-testid="ns-goal-pace-advanced"
+        aria-expanded={showAdvanced}
+        aria-controls="ns-goal-pace-advanced-body"
+        onClick={() => setShowAdvanced((v) => !v)}
+      >
+        <span>Advanced settings</span>
+        <span aria-hidden="true">{showAdvanced ? "−" : "+"}</span>
+      </button>
+      {showAdvanced ? (
+        <div id="ns-goal-pace-advanced-body" className="ns-pace-advanced-body">
+          <p>
+            {goal === "cut"
+              ? "Protein 25% · Carbs 45% · Fat 30%"
+              : "Protein 25% · Carbs 50% · Fat 25%"}
+          </p>
+          <p>1,200 kcal (female) / 1,500 kcal (male) minimum</p>
+        </div>
+      ) : null}
+    </section>
+  );
+}

@@ -64,25 +64,20 @@ afterEach(() => {
 });
 
 describe("Weekly Meal Plan", () => {
-  it("keeps Ask Mike first and persists grocery checks separately for each week", () => {
+  it("keeps Ask Mike first, omits any shopping cart control, and generates This Week and Next Week independently", () => {
     const host = mount(<RecommendationsScreen />);
     expect(host.querySelector('[data-testid="eat-better-tab-chat"]')?.getAttribute("aria-selected")).toBe("true");
     expect(host.querySelector('[data-testid="weekly-meal-plan"]')).toBeNull();
     click("eat-better-tab-plan", host);
+    expect(host.querySelector('[data-testid="meal-plan-grocery-btn"]')).toBeNull();
     click("meal-plan-generate-btn", host);
-    click("meal-plan-grocery-btn", host);
-    const dialog = document.querySelector<HTMLDialogElement>("dialog.mmp-sheet")!;
-    expect(dialog.open).toBe(true);
-    const first = dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    act(() => first.click());
-    expect(first.checked).toBe(true);
-    expect(Object.keys(loadWeeklyMealPlanState().checkedGroceries).every((key) => key.startsWith(getWeekStartKey(0)))).toBe(true);
+    const thisWeek = loadWeeklyMealPlanState().weeks[getWeekStartKey(0)] ?? [];
+    expect(thisWeek.some((day) => day.meals.length > 0)).toBe(true);
 
-    act(() => dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
     click("meal-plan-next-week", host);
     click("meal-plan-generate-btn", host);
-    click("meal-plan-grocery-btn", host);
-    expect(document.querySelector('dialog.mmp-sheet input:checked')).toBeNull();
+    const nextWeek = loadWeeklyMealPlanState().weeks[getWeekStartKey(1)] ?? [];
+    expect(nextWeek.some((day) => day.meals.length > 0)).toBe(true);
   });
 
   it("keeps planner chat in a chosen day, swaps a verified meal, and logs it with Undo", async () => {

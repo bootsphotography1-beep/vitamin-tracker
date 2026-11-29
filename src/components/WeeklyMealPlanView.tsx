@@ -9,7 +9,6 @@ import type { EvaluatedMealRecipe } from "../lib/mealRecipes";
 import {
   PLAN_WEEKDAYS,
   buildEmptyWeek,
-  computeWeeklyGroceryList,
   dayCalorieFit,
   filterEvaluatedRecipes,
   getWeekStartKey,
@@ -26,7 +25,7 @@ interface Props {
   onLogMeal(recipe: EvaluatedMealRecipe, dateKey: string): void;
 }
 
-type Sheet = "schedule" | "grocery" | { day: PlannedDay };
+type Sheet = "schedule" | { day: PlannedDay };
 const SUNDAY_FIRST = [6, 0, 1, 2, 3, 4, 5] as const;
 const SHORT_DATE = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
@@ -75,11 +74,10 @@ export function WeeklyMealPlanView({ onAskMike, onOpenPreferences, onLogMeal }: 
   const weekStartKey = getWeekStartKey(offset);
   const weekEndKey = addDays(weekStartKey, 6);
   const storedDays = planner?.state.weeks[weekStartKey];
-  const groceries = useMemo(() => computeWeeklyGroceryList(storedDays ?? []), [storedDays]);
   const recipes = useMemo(() => filterEvaluatedRecipes(diet, exclusions, profile), [diet, exclusions, profile]);
   if (!planner) return null;
 
-  const { schedule, checkedGroceries } = planner.state;
+  const { schedule } = planner.state;
   const targetKcal = targets?.energy ?? 2000;
   const plannedDays = storedDays ?? buildEmptyWeek(weekStartKey, schedule.preferredDays);
   const hasMeals = plannedDays.some(({ meals }) => meals.length > 0);
@@ -88,7 +86,6 @@ export function WeeklyMealPlanView({ onAskMike, onOpenPreferences, onLogMeal }: 
     setNotice(null);
   };
   const closeSheet = () => setSheet(null);
-  const groceryKey = (foodId: string) => `${weekStartKey}|${foodId}`;
 
   return (
     <section className="mike-meal-plan" data-testid="weekly-meal-plan">
@@ -98,17 +95,6 @@ export function WeeklyMealPlanView({ onAskMike, onOpenPreferences, onLogMeal }: 
           <button type="button" className="mmp-preferences" data-testid="meal-plan-preferences-btn"
             onClick={() => setSheet("schedule")}
           >Preferences</button>
-          <button type="button" className="mmp-grocery" data-testid="meal-plan-grocery-btn"
-            aria-label={`Weekly grocery list, ${groceries.totalCount} ingredients`} onClick={() => setSheet("grocery")}
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
-              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-            >
-              <path d="M3 4h2l2.5 11h11L21 7H6" />
-              <circle cx="9" cy="20" r="1" /><circle cx="18" cy="20" r="1" />
-            </svg>
-            {groceries.totalCount}
-          </button>
         </div>
       </header>
 
@@ -161,22 +147,26 @@ export function WeeklyMealPlanView({ onAskMike, onOpenPreferences, onLogMeal }: 
         return (
           <article key={day.dateKey} className="mmp-day" data-testid={`meal-plan-day-${day.dateKey}`}>
             <div className="mmp-dayhead">
-              <div>
-                <h3>{day.label}</h3>
-                <time dateTime={day.dateKey}>{shortDate(day.dateKey)}</time>
+              <div className="mmp-dayhead-top">
+                <div className="mmp-dayhead-title">
+                  <h3>{day.label}</h3>
+                  <time dateTime={day.dateKey}>{shortDate(day.dateKey)}</time>
+                </div>
+                <button type="button" className="mmp-add-btn" data-testid={`meal-plan-add-${day.dateKey}`}
+                  onClick={() => setSheet({ day })}
+                >+ Add</button>
+              </div>
+              <div className="mmp-dayhead-meta">
                 {day.meals.length > 0 ? (
                   <small className={`mmp-fit is-${fit.status}`}>
                     {fit.plannedKcal.toLocaleString()} / {targetKcal.toLocaleString()} kcal · {fit.protein} g protein
                   </small>
-                ) : null}
-              </div>
-              <div className="mmp-actions">
+                ) : (
+                  <small className="mmp-fit">No meals planned</small>
+                )}
                 <button type="button" className="mmp-tell-mike" data-testid={`meal-plan-ask-mike-${day.dateKey}`}
                   onClick={() => onAskMike(selection)}
                 >Tell Mike</button>
-                <button type="button" data-testid={`meal-plan-add-${day.dateKey}`}
-                  onClick={() => setSheet({ day })}
-                >+ Add</button>
               </div>
             </div>
             {day.meals.map((meal) => {
@@ -233,23 +223,6 @@ export function WeeklyMealPlanView({ onAskMike, onOpenPreferences, onLogMeal }: 
           <button type="button" className="mmp-preferences" onClick={() => { closeSheet(); onOpenPreferences(); }}>
             Edit eating preferences in You
           </button>
-        </PlannerSheet>
-      ) : null}
-
-      {sheet === "grocery" ? (
-        <PlannerSheet title="Weekly Grocery List" onClose={closeSheet}>
-          {groceries.items.length === 0 ? <p>Add meals to see the ingredients for this week.</p> : null}
-          {groceries.items.map(({ foodId, label, grams }) => (
-            <label key={foodId} className="mmp-check">
-              <input type="checkbox" checked={Boolean(checkedGroceries[groceryKey(foodId)])}
-                onChange={({ target }) => planner.setGroceryChecked(groceryKey(foodId), target.checked)}
-              />
-              <span>{label} · {grams.toLocaleString(undefined, { maximumFractionDigits: 2 })} g</span>
-            </label>
-          ))}
-          {groceries.items.length > 0 ? (
-            <button type="button" className="mmp-preferences" onClick={() => planner.clearGroceryChecks(weekStartKey)}>Clear checks</button>
-          ) : null}
         </PlannerSheet>
       ) : null}
 

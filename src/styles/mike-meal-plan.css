@@ -1,13 +1,29 @@
 .mike-meal-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
   min-width: 0;
   width: 100%;
   color: var(--mike-text);
   overflow-wrap: anywhere;
 }
 
-.mmp-header,
-.mmp-header-actions,
-.mmp-dayhead,
+.mmp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.mmp-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex: none;
+}
+
 .mmp-actions {
   display: flex;
   flex-wrap: wrap;
@@ -15,14 +31,43 @@
   gap: 8px;
 }
 
-.mmp-header,
 .mmp-dayhead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mmp-dayhead-top,
+.mmp-dayhead-meta {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.mmp-dayhead-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
 }
 
 .mmp-header h2 {
   margin: 0;
   font-size: 1.5rem;
+  min-width: 0;
+}
+
+html[data-mike-large-text] .mmp-header,
+html[data-mike-large-text] .mmp-header-actions,
+html[data-mike-large-text] .mmp-dayhead-top,
+html[data-mike-large-text] .mmp-dayhead-meta {
+  flex-wrap: wrap;
+}
+
+html[data-mike-large-text] .mmp-header-actions {
+  flex: 0 1 auto;
 }
 
 .mike-meal-plan button,
@@ -63,20 +108,28 @@
   text-underline-offset: 4px;
 }
 
-.mike-meal-plan .mmp-grocery,
+.mike-meal-plan .mmp-header-actions .mmp-preferences {
+  background: var(--mike-quiet);
+  border-color: var(--mike-rule);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .mike-meal-plan .mmp-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: var(--mike-text);
-  color: var(--mike-canvas);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  background: var(--mike-coral-cta);
+  color: var(--mike-coral-ink);
 }
 
-.mike-meal-plan .mmp-grocery {
-  padding-inline: 16px;
+html[data-mike-large-text] .mike-meal-plan .mmp-header-actions .mmp-preferences {
+  white-space: normal;
 }
 
 .mmp-week {
@@ -89,8 +142,7 @@
   text-align: center;
 }
 
-.mmp-week div,
-.mmp-dayhead > div:first-child {
+.mmp-week div {
   display: grid;
   gap: 4px;
 }
@@ -108,7 +160,6 @@
 .mmp-controls {
   display: grid;
   gap: 12px;
-  margin-block: 16px;
   padding: 20px 16px;
   border: 1px solid var(--mike-rule);
   border-radius: 20px;
@@ -148,8 +199,9 @@
 }
 
 .mmp-days button[aria-pressed="true"] span {
-  background: var(--mike-text);
-  color: var(--mike-canvas);
+  background: var(--mike-coral-cta);
+  color: var(--mike-coral-ink);
+  border-color: var(--mike-coral-cta);
 }
 
 .mike-meal-plan .mmp-primary {
@@ -160,12 +212,8 @@
 
 .mmp-day {
   min-width: 0;
-  padding: 16px 0;
+  padding: 0 0 24px;
   border-bottom: 1px solid var(--mike-rule);
-}
-
-.mmp-dayhead {
-  min-height: 56px;
 }
 
 .mmp-dayhead h3 {
@@ -175,6 +223,7 @@
 .mmp-fit {
   color: var(--mike-text-2);
   font-size: 0.875rem;
+  min-width: 0;
 }
 
 .mmp-fit.is-on-target,
@@ -190,12 +239,24 @@
   color: color-mix(in srgb, #B86D0B 48%, var(--mike-text));
 }
 
-.mike-meal-plan .mmp-actions button {
+.mike-meal-plan .mmp-actions button:not(.mmp-icon-button),
+.mike-meal-plan .mmp-add-btn {
   background: var(--mike-quiet);
+  padding: 8px 16px;
+  white-space: nowrap;
 }
 
-.mike-meal-plan .mmp-actions .mmp-tell-mike {
+.mike-meal-plan .mmp-tell-mike {
   background: color-mix(in srgb, var(--mike-coral) 12%, var(--mike-quiet));
+  padding: 8px 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+
+html[data-mike-large-text] .mike-meal-plan .mmp-add-btn,
+html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
+  white-space: normal;
 }
 
 .mmp-meal {
@@ -283,7 +344,7 @@
 .mmp-check input {
   width: 20px;
   height: 20px;
-  accent-color: var(--mike-text);
+  accent-color: var(--mike-coral-cta);
 }
 
 .mmp-sheet select {
@@ -303,6 +364,6 @@
 
 .mike-meal-plan button:focus-visible,
 .mmp-sheet :is(button, input, select):focus-visible {
-  outline: 2px solid var(--mike-text);
+  outline: 2px solid var(--mike-focus);
   outline-offset: 4px;
 }

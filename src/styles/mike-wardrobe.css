@@ -1,103 +1,84 @@
 .mike-wardrobe {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
   padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.mike-wardrobe-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-}
-.mike-wardrobe-back {
-  min-width: 44px;
-  min-height: 44px;
-  border-radius: 12px;
-  border: 1px solid var(--mike-rule, #d8d8d4);
-  background: var(--mike-surface, #ffffff);
-  color: var(--mike-text, #102b3f);
-}
-.mike-wardrobe-gem-pill {
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--mike-quiet, #f2f2ef);
-  color: var(--mike-text, #102b3f);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.mike-wardrobe-stage {
-  padding: 24px;
-  border-radius: 20px;
-  background: var(--mike-surface, #ffffff);
-  border: 1px solid var(--mike-rule, #d8d8d4);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-.mike-goals-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.mike-goal-row {
-  padding: 16px;
-  gap: 12px;
-  border-radius: 16px;
-  background: var(--mike-surface, #ffffff);
-  border: 1px solid var(--mike-rule, #d8d8d4);
-  display: flex;
-  align-items: center;
-}
-.mike-cosmetic-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-}
-.mike-cosmetic-card {
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--mike-surface, #ffffff);
-  border: 1px solid var(--mike-rule, #d8d8d4);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-.mike-cosmetic-action {
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 12px;
-  border: 1px solid var(--mike-rule, #d8d8d4);
-  background: var(--mike-quiet, #f2f2ef);
-  color: var(--mike-text, #102b3f);
-}
-@media (prefers-reduced-motion: reduce) {
-  .mike-wardrobe * {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-.mike-wardrobe {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .mike-wardrobe-header {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+}
+
+html[data-mike-large-text] .mike-wardrobe-header {
   flex-wrap: wrap;
 }
 
 .mike-wardrobe-header h1 {
-  flex: 1 1 128px;
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font: 500 1.5rem/1.15 var(--font-display, Georgia, serif);
+  white-space: nowrap;
+}
+
+html[data-mike-large-text] .mike-wardrobe-header h1 {
+  white-space: normal;
+}
+
+.mike-wardrobe-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--mike-rule, #d8d8d4);
+  border-radius: 12px;
+  background: var(--mike-surface, #fff);
+  color: var(--mike-text, #102b3f);
+  cursor: pointer;
 }
 
 .mike-wardrobe-back svg {
   transform: rotate(180deg);
+}
+
+.mike-wardrobe-gem-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--mike-quiet, #f2f2ef);
+  color: var(--mike-text);
+  white-space: nowrap;
+}
+
+.mike-wardrobe-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+  background: radial-gradient(ellipse at center, var(--mike-coral-soft) 0%, var(--mike-surface) 72%);
+}
+
+.mike-wardrobe-halo {
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--mike-coral-soft), transparent 72%);
 }
 
 .mike-wardrobe-stage p,
@@ -113,15 +94,133 @@
   font-weight: 650;
 }
 
-.mike-goals-list h2,
-.mike-goal-info h3,
+.mike-wardrobe-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--mike-quiet);
+}
+
+html[data-mike-large-text] .mike-wardrobe-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mike-wardrobe-tabs button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--mike-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mike-wardrobe-tabs button[aria-selected="true"] {
+  background: var(--mike-coral-cta);
+  color: var(--mike-coral-ink);
+}
+
+.mike-cosmetic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.mike-cosmetic-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+  background: var(--mike-surface);
+  text-align: center;
+}
+
+.mike-cosmetic-card.is-equipped {
+  padding: 16px;
+  border: 2px solid var(--mike-coral-cta);
+}
+
 .mike-cosmetic-card h3 {
+  flex: 1;
   margin: 0;
+  font-size: 1rem;
+}
+
+.mike-cosmetic-action {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--mike-coral-cta);
+  border-radius: 999px;
+  background: var(--mike-coral-soft);
+  color: var(--mike-coral-cta);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mike-cosmetic-action.is-equipped {
+  background: var(--mike-coral-cta);
+  color: var(--mike-coral-ink);
+  border-color: var(--mike-coral-cta);
+  opacity: 1;
+  font-weight: 650;
+  cursor: default;
+}
+
+.mike-cosmetic-action:disabled:not(.is-equipped) {
+  background: var(--mike-quiet);
+  color: var(--mike-text-2);
+  border-color: var(--mike-rule);
+  opacity: 1;
+  cursor: default;
+}
+
+.mike-goals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 0;
+}
+
+.mike-goals-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.mike-goals-heading h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.mike-goals-heading span {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--mike-coral-soft);
+  color: var(--mike-coral-cta);
+  font-size: 0.875rem;
+  white-space: nowrap;
 }
 
 .mike-goal-row {
+  display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 16px;
+  background: var(--mike-surface);
 }
 
 .mike-goal-info {
@@ -131,8 +230,8 @@
   gap: 8px;
 }
 
-.mike-goal-info h3,
-.mike-cosmetic-card h3 {
+.mike-goal-info h3 {
+  margin: 0;
   font-size: 1rem;
 }
 
@@ -146,10 +245,12 @@
   background: var(--mike-quiet);
   color: var(--mike-text);
   font-size: 0.875rem;
+  white-space: nowrap;
 }
 
 .mike-goal-badge.is-earned {
-  background: color-mix(in srgb, #14805A 16%, var(--mike-surface));
+  background: var(--mike-coral-soft);
+  color: var(--mike-coral-cta);
 }
 
 .mike-goal-progress {
@@ -163,57 +264,33 @@
   display: block;
   height: 100%;
   transform-origin: left;
-  background: #14805A;
-}
-
-.mike-wardrobe-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 16px;
-  background: var(--mike-quiet);
-}
-
-.mike-wardrobe-tabs button {
-  flex: 1 1 auto;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--mike-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.mike-wardrobe-tabs button[aria-selected="true"] {
-  background: var(--mike-text);
-  color: var(--mike-canvas);
-}
-
-.mike-cosmetic-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
-}
-
-.mike-cosmetic-card {
-  min-width: 0;
-  text-align: center;
-}
-
-.mike-cosmetic-card h3 {
-  flex: 1;
-}
-
-.mike-cosmetic-action {
-  min-width: 44px;
-  max-width: 100%;
-  padding-inline: 8px;
-  font: inherit;
+  background: var(--mike-coral-cta);
 }
 
 .mike-wardrobe button:focus-visible {
-  outline: 2px solid var(--mike-text);
+  outline: 2px solid var(--mike-focus);
   outline-offset: 4px;
+}
+
+@media (max-width: 360px) {
+  .mike-wardrobe {
+    padding: 16px 8px;
+  }
+
+  .mike-wardrobe-tabs button {
+    padding: 0 4px;
+    font-size: 0.875rem;
+  }
+
+  .mike-cosmetic-card,
+  .mike-cosmetic-card.is-equipped {
+    padding: 16px 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-wardrobe * {
+    transition: none !important;
+    animation: none !important;
+  }
 }

@@ -48,4 +48,5 @@ if (!hasWorkingStorage) {
 beforeEach(() => {
   const w = (globalThis as { window?: { localStorage?: Storage } }).window;
   w?.localStorage?.clear();
+  if (typeof document !== "undefined") delete document.documentElement.dataset.mikeTheme;
 });

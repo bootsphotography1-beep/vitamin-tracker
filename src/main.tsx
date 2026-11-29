@@ -8,10 +8,13 @@ import "@fontsource/newsreader/latin-400.css";
 import "@fontsource/newsreader/latin-400-italic.css";
 import "./styles/global.css";
 import "./styles/mike-ios-redesign.css";
+import "./styles/mike-themes.css";
+import { applyStoredMikeTheme } from "./lib/mikeCustomization";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import type { AppBootstrapProps } from "./AppBootstrap";
 import { initAnalytics, trackEvent } from "./lib/analytics";
 
+applyStoredMikeTheme();
 initAnalytics();
 
 type WelcomeAction = "get-started" | "sign-in";

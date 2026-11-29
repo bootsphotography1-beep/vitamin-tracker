@@ -41,7 +41,7 @@ describe("Mike customization", () => {
       unlockedIds: ["shades", "unknown", "shades"],
       awardedReceipts: ["goal:first-meal", "goal:first-meal", "goal:full-day:2026-02-31", "goal:weekly-plan:2026-01-01"],
     });
-    expect(state.appearance).toEqual({ themeId: "ember", glassesId: "shades", accessoryId: "sprout" });
+    expect(state.appearance).toEqual({ themeId: "ember", outfitId: "none", glassesId: "shades", accessoryId: "sprout" });
     expect(state.gems).toBe(0);
     expect(state.unlockedIds).toEqual(["shades"]);
     expect(state.awardedReceipts).toEqual(["goal:first-meal"]);

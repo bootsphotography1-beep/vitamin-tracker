@@ -8,6 +8,8 @@ import {
   AGE_MAX,
   AGE_MIN,
   GOAL_DELTA_DEFAULT_KG,
+  GOAL_PACE_DEFAULT_CUT_KG,
+  GOAL_PACE_DEFAULT_GAIN_KG,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
   WEIGHT_MAX_KG,
@@ -41,6 +43,7 @@ import { Time12hField } from "../Time12hField";
 import { AppleHealthPanel } from "./AppleHealthPanel";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
 import { WeightGoalWheel } from "./WeightGoalWheel";
+import { GoalPacePanel } from "./GoalPacePanel";
 import {
   KG_PER_LB,
   cmToFeetInches,
@@ -242,6 +245,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     if (stored != null && stored !== 0) return clampGoalDeltaKg(stored);
     return goalDeltaKg(profile.goal ?? "maintain", GOAL_DELTA_DEFAULT_KG);
   });
+  const [goalPace, setGoalPace] = useState<number>(() => profile.goalPaceKgPerWeek ?? ((profile.goal ?? "maintain") === "gain" ? GOAL_PACE_DEFAULT_GAIN_KG : GOAL_PACE_DEFAULT_CUT_KG));
 
   // The activity step: where the level comes from.
   const [activitySource, setActivitySource] = useState<"sync" | "manual" | null>(
@@ -391,6 +395,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       activity: profile.activity,
       goal: includeGoal ? (keepGoal ? goal : undefined) : profile.goal,
       goalDeltaKg: includeGoal ? (keepGoal ? clampGoalDeltaKg(goalDelta) : undefined) : profile.goalDeltaKg,
+      goalPaceKgPerWeek: includeGoal ? (keepGoal ? goalPace : undefined) : profile.goalPaceKgPerWeek,
     };
   };
 
@@ -421,6 +426,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     }
     const magnitude = goalMagnitudeKg() || GOAL_DELTA_DEFAULT_KG;
     setGoalDelta(goalDeltaKg(next, magnitude));
+    if (next !== goal) {
+      setGoalPace(next === "gain" ? GOAL_PACE_DEFAULT_GAIN_KG : GOAL_PACE_DEFAULT_CUT_KG);
+    }
   };
 
   /** The size of the change, as the ruler reports it. */
@@ -813,6 +821,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     ...previewProfile,
     goal: goal === "maintain" ? undefined : goal,
     goalDeltaKg: goal === "maintain" ? undefined : signedGoalDeltaKg(),
+    goalPaceKgPerWeek: goal === "maintain" ? undefined : goalPace,
   };
   const goalTargets = estimateNutritionTargets(goalProfile);
   /** The weight the goal aims at, when the person told us their weight. */
@@ -1267,6 +1276,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                   onChange={setGoalMagnitudeKg}
                   calories={goalTargets?.energy ?? null}
                   caloriesLabel={goal === "cut" ? "Cut target" : "Gain target"}
+                />
+                <GoalPacePanel
+                  goal={goal}
+                  units={units}
+                  magnitudeKg={goalMagnitudeKg()}
+                  paceKgPerWeek={goalPace}
+                  onPaceChange={setGoalPace}
+                  calories={goalTargets?.energy ?? null}
+                  sex={sex === "female" || sex === "male" ? sex : undefined}
                 />
               </div>
             )}
