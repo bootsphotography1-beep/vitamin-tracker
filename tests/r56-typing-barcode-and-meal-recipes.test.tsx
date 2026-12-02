@@ -468,7 +468,7 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
     try {
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
       const input = panel.querySelector<HTMLTextAreaElement>('[aria-label="Talk to Mike"]')!;
-      expect(input.placeholder).toBe("Talk to Mike about meals, nutrition, or recipes…");
+      expect(input.placeholder).toBe("Tell Mike what you ate, or ask a question…");
       const setValue = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
       act(() => {
         setValue.call(input, "How much protein did I eat today?");

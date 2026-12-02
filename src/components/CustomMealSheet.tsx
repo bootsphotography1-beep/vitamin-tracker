@@ -19,6 +19,8 @@ export interface CustomMealSheetProps {
   meal: MealSlot;
   date: string;
   editingQuick?: { entry: DiaryEntry; food: CustomFood } | null;
+  initialStep?: BuilderStep;
+  initialQuickName?: string;
   onClose: () => void;
 }
 
@@ -35,7 +37,15 @@ function parseNonNeg(raw: string): number | null {
 /** Custom meal sheet offering two fast paths for any meal slot:
  *  - Step 2A: Combine multiple ingredients (with optional recipe saving)
  *  - Step 2B: Quick P/C/F macro log (also reopened when tapping a Quick row) */
-export function CustomMealSheet({ open, meal, date, editingQuick = null, onClose }: CustomMealSheetProps) {
+export function CustomMealSheet({
+  open,
+  meal,
+  date,
+  editingQuick = null,
+  initialStep = "choose",
+  initialQuickName = "",
+  onClose,
+}: CustomMealSheetProps) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const [step, setStep] = useState<BuilderStep>("choose");
@@ -82,20 +92,20 @@ export function CustomMealSheet({ open, meal, date, editingQuick = null, onClose
       return;
     }
 
-    setStep("choose");
+    setStep(initialStep);
     setMealName("");
     setIngredients([]);
     setServings(1);
     setSaveRecipe(false);
     setPickingIngredient(false);
     setSearchQuery("");
-    setQuickName("");
+    setQuickName(initialStep === "quick" ? initialQuickName : "");
     setProteinText("");
     setCarbsText("");
     setFatText("");
     setCalorieOverride(null);
     setQuickError(null);
-  }, [open, editingQuick, meal, date]);
+  }, [open, editingQuick, meal, date, initialStep, initialQuickName]);
 
   useEffect(() => {
     if (!open || !pickingIngredient || catalogFoods) return;

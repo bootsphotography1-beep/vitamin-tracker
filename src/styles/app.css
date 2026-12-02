@@ -18001,5 +18001,341 @@ html[data-mike-large-text] .mike-nt-skip {
   background: var(--mike-sunken);
 }
 
+/* Phase 4 · WS9: Voice-first Talk to Mike composer + VoiceFoodLogCard */
+.mike-ask-form > .mike-ask-input {
+  padding-right: 12px;
+}
+
+.mike-chat-composer-actions--compact {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mike-ask-form .mike-chat-composer-actions--compact {
+  align-self: flex-end;
+  flex: none;
+}
+
+.mike-chat-fs-composer.is-listening,
+.mike-ask-form.is-listening {
+  border: 2px solid var(--mike-ink);
+  border-radius: var(--mike-radius-18);
+}
+
+.mike-ask-input.is-listening {
+  color: var(--mike-ink-2);
+}
+
+.mike-mic-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  cursor: pointer;
+}
+
+.mike-mic-btn.is-listening {
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+}
+
+.mike-mic-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--mike-cta);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes mike-mic-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.35;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+.mike-mic-btn.is-listening .mike-mic-ring {
+  animation: mike-mic-pulse 1.2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-mic-btn.is-listening .mike-mic-ring {
+    animation: none;
+    display: none;
+  }
+}
+
+.mike-voice-listen-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mike-voice-stop-btn {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mike-voice-cancel-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  background: transparent;
+  color: var(--mike-ink-2);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mike-voice-error {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--mike-validation);
+}
+
+.mike-voice-card {
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--mike-rule);
+  border-radius: var(--mike-radius-18);
+  background: var(--mike-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mike-voice-card.is-logged {
+  padding: 12px 14px;
+}
+
+.mike-voice-logged-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mike-voice-logged-check {
+  color: var(--mike-accent-text);
+  display: inline-flex;
+}
+
+.mike-voice-logged-text {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.mike-voice-meals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mike-voice-meal-pill {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--mike-radius-pill);
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mike-voice-meal-pill.is-selected {
+  background: var(--mike-ink);
+  color: var(--mike-on-cta);
+  border-color: var(--mike-ink);
+}
+
+.mike-voice-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mike-voice-item {
+  padding-top: 10px;
+  border-top: 1px solid var(--mike-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mike-voice-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.mike-voice-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mike-voice-checkbox {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  margin-top: 1px;
+  accent-color: var(--mike-ink);
+  cursor: pointer;
+}
+
+.mike-voice-row-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mike-voice-row-title-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mike-voice-row-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.mike-voice-row-name.is-muted {
+  color: var(--mike-ink-3);
+  font-weight: 500;
+}
+
+.mike-voice-row-kcal {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mike-voice-row-meta {
+  font-size: 12px;
+  color: var(--mike-ink-3);
+}
+
+.mike-voice-row-controls,
+.mike-voice-unmatched-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 34px;
+}
+
+.mike-voice-unmatched-actions {
+  justify-content: flex-start;
+}
+
+.mike-voice-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mike-voice-step-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mike-voice-step-val {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-voice-quiet-btn {
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  min-height: 32px;
+  color: var(--mike-accent-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mike-voice-swap-picker {
+  padding-left: 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mike-voice-swap-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--mike-rule);
+  border-radius: var(--mike-radius-12);
+  overflow: hidden;
+  background: var(--mike-sunken);
+}
+
+.mike-voice-swap-option {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-top: 1px solid var(--mike-rule);
+  background: transparent;
+  color: var(--mike-ink);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.mike-voice-swap-list li:first-child .mike-voice-swap-option {
+  border-top: 0;
+}
+
+
 
 

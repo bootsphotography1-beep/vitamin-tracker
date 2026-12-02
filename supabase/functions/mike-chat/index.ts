@@ -9,6 +9,7 @@ import {
   normalizeBarcodeSubmitPayload,
   normalizeLabelOcrRequest,
 } from "./labelOcr.ts";
+import { normalizeVoiceLogRequest, parseVoiceLogUtterance } from "./foodLogParser.ts";
 import { analyzeMealPhoto, normalizeVisionRequest } from "./vision.ts";
 import { normalizeRecipeRequest, searchVerifiedRecipes } from "./recipes.ts";
 
@@ -1222,7 +1223,7 @@ export async function handleRequest(request: Request, options: HandlerOptions): 
   }
 
   const kind = (parsed as { kind?: unknown }).kind;
-  if (kind === "vision" || kind === "recipes" || kind === "label_ocr") {
+  if (kind === "vision" || kind === "recipes" || kind === "label_ocr" || kind === "voice_log") {
     return handleGeminiMode(kind, parsed as Record<string, unknown>, request, env, fetchImpl, options.pageFetch, cors);
   }
   if (raw.length > MAX_BODY_BYTES) {
@@ -1373,7 +1374,7 @@ async function handleBarcodeSubmit(
 }
 
 async function handleGeminiMode(
-  kind: "vision" | "recipes" | "label_ocr",
+  kind: "vision" | "recipes" | "label_ocr" | "voice_log",
   record: Record<string, unknown>,
   request: Request,
   env: Env,
@@ -1386,7 +1387,9 @@ async function handleGeminiMode(
       ? normalizeVisionRequest(record)
       : kind === "label_ocr"
         ? normalizeLabelOcrRequest(record)
-        : normalizeRecipeRequest(record);
+        : kind === "voice_log"
+          ? normalizeVoiceLogRequest(record)
+          : normalizeRecipeRequest(record);
   if ("error" in input) return jsonResponse(400, { error: "bad_request", message: input.error }, cors);
 
   const auth = await authenticate(request, env, fetchImpl);
@@ -1400,7 +1403,10 @@ async function handleGeminiMode(
       cors,
     );
   }
-  const modelOverride = envGet(env, kind === "recipes" ? "MIKE_RECIPE_MODEL" : "MIKE_VISION_MODEL");
+  const modelOverride = envGet(
+    env,
+    kind === "recipes" ? "MIKE_RECIPE_MODEL" : kind === "voice_log" ? "MIKE_AI_MODEL" : "MIKE_VISION_MODEL",
+  );
   const call: GeminiCall = {
     apiKey: config.apiKey,
     model: modelOverride && MODEL_ID_PATTERN.test(modelOverride) ? modelOverride : config.model,
@@ -1416,6 +1422,10 @@ async function handleGeminiMode(
     if (kind === "label_ocr") {
       const label = await extractNutritionLabel(call, input as Parameters<typeof extractNutritionLabel>[1]);
       return jsonResponse(200, { label }, cors);
+    }
+    if (kind === "voice_log") {
+      const parsed = await parseVoiceLogUtterance(call, input as Parameters<typeof parseVoiceLogUtterance>[1]);
+      return jsonResponse(200, parsed, cors);
     }
     const result = await searchVerifiedRecipes(
       call,

@@ -15,6 +15,7 @@ import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
 import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
+import type { MealSlot } from "../lib/nutrition";
 import {
   FOOD_MODE_OPTIONS,
   didFoodModeSwitch,
@@ -38,8 +39,20 @@ import {
   type MikeChatMessage,
   type MikeChatSession,
   type PersistedChatMessage,
+  type PersistedVoiceLog,
 } from "../lib/mikeChatHistory";
 import type { NutritionProfile } from "../lib/nutrientReference";
+import { loadedCatalogFoods } from "../data/catalogAccess";
+import {
+  isLikelyFoodLogUtterance,
+  parseAndResolveVoiceLog,
+} from "../lib/voiceFoodLog";
+import {
+  SpeechCaptureError,
+  startSpeechCapture,
+  type SpeechCaptureSession,
+} from "../lib/nativeSpeech";
+import { VoiceFoodLogCard } from "./VoiceFoodLogCard";
 
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
@@ -82,23 +95,15 @@ function shortNutrientLabel(id: NutrientId): string {
 
 const LOOKING_FOR_OPTIONS = [...FOOD_MODE_OPTIONS];
 
-const RECIPE_STARTER_PROMPTS = [
-  { label: "Find a high-protein dinner", text: "Suggest a high-protein dinner", icon: "target" },
-  { label: "Make a quick breakfast", text: "Find a quick breakfast around 500 calories", icon: "sunrise" },
-  { label: "Get more iron from meals", text: "Suggest meals with more iron", icon: "leaf" },
-  { label: "How do I use a food scale?", text: FOOD_SCALE_PROMPT, icon: "scale" },
-] as const;
-
-/** While recipe suggestions are switched off, Mike opens as a coach. */
-const COACH_STARTER_PROMPTS = [
-  { label: "What am I low on today?", text: "What am I low on today?", icon: "leaf" },
-  { label: "Why do I feel tired?", text: "Why might I feel tired today?", icon: "moon" },
-  { label: "How do I get more iron?", text: "How can I get more iron?", icon: "heart" },
+const VOICE_FIRST_STARTER_PROMPTS = [
+  { label: "Log my breakfast", text: "Log my breakfast", icon: "sunrise" },
+  { label: "I had chicken, rice and broccoli", text: "I had chicken, rice and broccoli", icon: "leaf" },
+  { label: "What am I low on today?", text: "What am I low on today?", icon: "heart" },
   { label: "How do I use a food scale?", text: FOOD_SCALE_PROMPT, icon: "scale" },
 ] as const;
 
 function starterPrompts() {
-  return mikeRecipesEnabled() ? RECIPE_STARTER_PROMPTS : COACH_STARTER_PROMPTS;
+  return VOICE_FIRST_STARTER_PROMPTS;
 }
 
 const CHAT_ANCHOR_GAP = 12;
@@ -399,7 +404,8 @@ interface ChatStreamProps {
   streamRef: React.RefObject<HTMLDivElement>;
   onToggleCard: (key: string) => void;
   onLog: (item: EvaluatedMealRecipe, key: string) => void;
-  onFindInDiary: (query: string) => void;
+  onUpdateVoiceLog: (messageId: string, nextVoiceLog: PersistedVoiceLog) => void;
+  onFindInDiary: (query: string, meal?: MealSlot) => void;
   onCancel: () => void;
   plan: PlanChatActions | undefined;
 }
@@ -417,6 +423,7 @@ function ChatStream({
   streamRef,
   onToggleCard,
   onLog,
+  onUpdateVoiceLog,
   onFindInDiary,
   onCancel,
   plan,
@@ -473,6 +480,13 @@ function ChatStream({
               <span className="sr-only">{message.role === "mike" ? "Mike: " : "You: "}</span>
               {message.text}
             </div>
+            {message.role === "mike" && message.voiceLog ? (
+              <VoiceFoodLogCard
+                voiceLog={message.voiceLog}
+                onUpdate={(next) => onUpdateVoiceLog(message.id, next)}
+                onSearchQuery={(query, meal) => onFindInDiary(query, meal)}
+              />
+            ) : null}
             {cards.length > 0 ? (
               <div className="mike-ask-suggestions" role="group" aria-label="Matching meal ideas">
                 {cards.map((suggestion, index) => {
@@ -522,11 +536,15 @@ interface ChatComposerProps {
   className: string;
   input: string;
   busy: boolean;
+  listening?: boolean;
   placeholder?: string;
   inputRef?: React.RefObject<HTMLTextAreaElement>;
   onChange: (value: string) => void;
   onSubmit: () => void;
   onFocus?: () => void;
+  onMicStart?: () => void;
+  onMicStop?: () => void;
+  onMicCancel?: () => void;
   children?: ReactNode;
 }
 
@@ -534,24 +552,71 @@ function ChatComposer({
   className,
   input,
   busy,
+  listening = false,
   placeholder,
   inputRef,
   onChange,
   onSubmit,
   onFocus,
+  onMicStart,
+  onMicStop,
+  onMicCancel,
   children,
 }: ChatComposerProps) {
+  const formClass = listening ? `${className} is-listening` : className;
+  const actionButtons = (
+    <>
+      <button
+        type="button"
+        className={`mike-mic-btn${listening ? " is-listening" : ""}`}
+        data-testid="mike-voice-mic"
+        aria-label={listening ? "Listening" : "Speak to Mike"}
+        aria-pressed={listening}
+        disabled={busy && !listening}
+        onClick={() => {
+          if (listening) onMicStop?.();
+          else onMicStart?.();
+        }}
+      >
+        <span className="mike-mic-ring" aria-hidden="true" />
+        <FieldIcon name="mic" size={18} />
+      </button>
+      {listening ? (
+        <div className="mike-voice-listen-actions">
+          <button
+            type="button"
+            className="mike-voice-cancel-btn"
+            data-testid="mike-voice-cancel"
+            onClick={() => onMicCancel?.()}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="mike-voice-stop-btn"
+            data-testid="mike-voice-stop"
+            onClick={() => onMicStop?.()}
+          >
+            Stop
+          </button>
+        </div>
+      ) : (
+        <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
+          <FieldIcon name="arrowUp" size={18} />
+        </button>
+      )}
+    </>
+  );
+
   return (
-    <form className={className} onSubmit={(event) => {
+    <form className={formClass} onSubmit={(event) => {
       event.preventDefault();
-      onSubmit();
+      if (!listening) onSubmit();
     }}>
       <textarea
         aria-label="Talk to Mike"
-        className="mike-ask-input"
-        placeholder={placeholder ?? (!mikeRecipesEnabled()
-          ? "Ask Mike about your day, a nutrient, or how you feel…"
-          : children ? "Ask Mike about a meal…" : "Talk to Mike about meals, nutrition, or recipes…")}
+        className={`mike-ask-input${listening ? " is-listening" : ""}`}
+        placeholder={placeholder ?? "Tell Mike what you ate, or ask a question…"}
         value={input}
         rows={2}
         enterKeyHint="send"
@@ -560,7 +625,7 @@ function ChatComposer({
         onChange={(event) => onChange(event.target.value)}
         onFocus={onFocus}
         onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          if (listening || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
           event.preventDefault();
           onSubmit();
         }}
@@ -568,14 +633,12 @@ function ChatComposer({
       {children ? (
         <div className="mike-chat-composer-actions">
           {children}
-          <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
-            <FieldIcon name="arrowUp" size={18} />
-          </button>
+          {actionButtons}
         </div>
       ) : (
-        <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
-          <FieldIcon name="arrowUp" size={18} />
-        </button>
+        <div className="mike-chat-composer-actions mike-chat-composer-actions--compact">
+          {actionButtons}
+        </div>
       )}
     </form>
   );
@@ -690,6 +753,8 @@ function AskMikeRecipesPanel({
   });
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speechError, setSpeechError] = useState<string | null>(null);
   const [loadingRecipes, setLoadingRecipes] = useState(false);
   const [thoughts, setThoughts] = useState<string[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -712,6 +777,7 @@ function AskMikeRecipesPanel({
   const historyDrawerId = useId();
 
   const abortRef = useRef<AbortController | null>(null);
+  const speechRef = useRef<SpeechCaptureSession | null>(null);
   const aliveRef = useRef(true);
   const streamRef = useRef<HTMLDivElement>(null);
   const anchoredStreamRef = useRef<HTMLElement | null>(null);
@@ -740,6 +806,8 @@ function AskMikeRecipesPanel({
       aliveRef.current = false;
       abortRef.current?.abort();
       abortRef.current = null;
+      void speechRef.current?.cancel();
+      speechRef.current = null;
     };
   }, []);
 
@@ -891,6 +959,7 @@ function AskMikeRecipesPanel({
       setBusy(true);
       setThoughts([]);
       setInput("");
+      setSpeechError(null);
 
       const activeLookingFor = lookingForRef.current;
       // Recent turns supply context for follow-up questions, tagged with their food mode.
@@ -915,64 +984,128 @@ function AskMikeRecipesPanel({
       appendMessage({ id: nextId("u"), role: "user", text: prompt, lookingFor: activeLookingFor });
       recordChatSent();
 
-      setLoadingRecipes(Boolean(plan) || isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched));
-      const context = getChatContext();
-      askMike({
-        prompt,
-        diet,
-        exclusions,
-        profile,
-        focusNutrients: context.lowNutrients,
-        history,
-        previousRecipeIds,
-        previousSuggestions,
-        signal: controller.signal,
-        context,
-        lookingFor: activeLookingFor,
-        previousLookingFor,
-        modeSwitched,
-        onThought: (thought) => {
-          if (aliveRef.current && !controller.signal.aborted && abortRef.current === controller) {
-            setThoughts((current) => [...current, thought]);
-          }
-        },
-      })
-        .then((reply) => {
-          if (!aliveRef.current || controller.signal.aborted) return;
-          appendMessage({
-            id: nextId("m"),
-            role: "mike",
-            text: reply.reply,
-            lookingFor: activeLookingFor,
-            suggestions: serializeSuggestions(reply.suggestions),
-            thoughts: reply.thoughts,
-            thinkingMs: reply.thinkingMs,
-          });
-          trackEvent("recipe_assistant_asked", {
-            used_apple_intelligence: Boolean(reply.usedAppleIntelligence),
-            searched_online: reply.searchedOnline,
-            suggestion_count: reply.suggestions.length,
-            diet,
-          });
-        })
-        .catch((err: unknown) => {
-          if (!aliveRef.current || controller.signal.aborted) return;
-          if (err instanceof DOMException && err.name === "AbortError") return;
-          appendMessage({
-            id: nextId("e"),
-            role: "mike",
-            text: "I couldn't finish that reply. Try again.",
-          });
-        })
-        .finally(() => {
-          if (abortRef.current === controller) {
-            abortRef.current = null;
-            if (aliveRef.current) {
-              setBusy(false);
-              setLoadingRecipes(false);
+      const dispatchAskMike = () => {
+        setLoadingRecipes(Boolean(plan) || isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched));
+        const context = getChatContext();
+        askMike({
+          prompt,
+          diet,
+          exclusions,
+          profile,
+          focusNutrients: context.lowNutrients,
+          history,
+          previousRecipeIds,
+          previousSuggestions,
+          signal: controller.signal,
+          context,
+          lookingFor: activeLookingFor,
+          previousLookingFor,
+          modeSwitched,
+          onThought: (thought) => {
+            if (aliveRef.current && !controller.signal.aborted && abortRef.current === controller) {
+              setThoughts((current) => [...current, thought]);
             }
+          },
+        })
+          .then((reply) => {
+            if (!aliveRef.current || controller.signal.aborted) return;
+            appendMessage({
+              id: nextId("m"),
+              role: "mike",
+              text: reply.reply,
+              lookingFor: activeLookingFor,
+              suggestions: serializeSuggestions(reply.suggestions),
+              thoughts: reply.thoughts,
+              thinkingMs: reply.thinkingMs,
+            });
+            trackEvent("recipe_assistant_asked", {
+              used_apple_intelligence: Boolean(reply.usedAppleIntelligence),
+              searched_online: reply.searchedOnline,
+              suggestion_count: reply.suggestions.length,
+              diet,
+            });
+          })
+          .catch((err: unknown) => {
+            if (!aliveRef.current || controller.signal.aborted) return;
+            if (err instanceof DOMException && err.name === "AbortError") return;
+            appendMessage({
+              id: nextId("e"),
+              role: "mike",
+              text: "I couldn't finish that reply. Try again.",
+            });
+          })
+          .finally(() => {
+            if (abortRef.current === controller) {
+              abortRef.current = null;
+              if (aliveRef.current) {
+                setBusy(false);
+                setLoadingRecipes(false);
+              }
+            }
+          });
+      };
+
+      const explicitLogVerb =
+        /^(?:log\b|record\b|add\b|track\b|(?:i|we)\s+(?:just\s+)?(?:had|ate|drank|finished)\b|just\s+(?:had|ate|drank)\b)/i.test(prompt);
+      const wantsRecipes = isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched);
+
+      if (!plan && (explicitLogVerb || (!wantsRecipes && isLikelyFoodLogUtterance(prompt)))) {
+        const startedAt = performance.now();
+        setLoadingRecipes(false);
+        setThoughts(["Matching foods to your diary database…"]);
+        void (async () => {
+          try {
+            const voicePlan = await parseAndResolveVoiceLog(prompt, {
+              customFoods: state.customFoods,
+              ...(loadedCatalogFoods() ? { catalogFoods: loadedCatalogFoods() } : {}),
+              signal: controller.signal,
+            });
+            if (!aliveRef.current || controller.signal.aborted) return;
+            if (voicePlan.intent !== "log_food") {
+              dispatchAskMike();
+              return;
+            }
+            const voiceLog: PersistedVoiceLog | undefined =
+              voicePlan.items.length > 0
+                ? {
+                    mealSlot: voicePlan.mealSlot,
+                    items: voicePlan.items.map((item) => ({
+                      id: item.id,
+                      spoken: item.spoken,
+                      query: item.query,
+                      quantity: item.quantity,
+                      unit: item.unit,
+                      unitGrams: item.unitGrams,
+                      grams: item.grams,
+                      checked: item.checked,
+                      ...(item.food ? { foodId: item.food.id, foodName: item.food.name } : {}),
+                      ...(item.sourceLabel ? { sourceLabel: item.sourceLabel } : {}),
+                    })),
+                  }
+                : undefined;
+            appendMessage({
+              id: nextId("m"),
+              role: "mike",
+              text: voicePlan.reply,
+              lookingFor: activeLookingFor,
+              ...(voiceLog ? { voiceLog } : {}),
+              thoughts: ["Matched spoken foods against verified USDA and your saved foods."],
+              thinkingMs: performance.now() - startedAt,
+            });
+            if (abortRef.current === controller) {
+              abortRef.current = null;
+              if (aliveRef.current) setBusy(false);
+            }
+          } catch (err: unknown) {
+            if (!aliveRef.current || controller.signal.aborted) return;
+            if (err instanceof DOMException && err.name === "AbortError") return;
+            dispatchAskMike();
           }
-        });
+        })();
+        return;
+      }
+
+      dispatchAskMike();
     },
     [
       appendMessage,
@@ -983,6 +1116,7 @@ function AskMikeRecipesPanel({
       nextId,
       plan,
       profile,
+      state.customFoods,
     ],
   );
 
@@ -1143,15 +1277,106 @@ function AskMikeRecipesPanel({
   const handleInputChange = useCallback(
     (value: string) => {
       setInput(value);
+      if (speechError) setSpeechError(null);
       if (!chatOpen) openFullScreen("chat");
     },
-    [chatOpen, openFullScreen],
+    [chatOpen, openFullScreen, speechError],
+  );
+
+  const startVoiceCapture = useCallback(async () => {
+    if (listening || busy) return;
+    if (!chatOpen) openFullScreen("chat");
+    setSpeechError(null);
+    haptic("light");
+    setListening(true);
+    try {
+      const session = await startSpeechCapture({
+        onPartial: (transcript) => {
+          if (aliveRef.current) setInput(transcript);
+        },
+        onError: (msg) => {
+          if (aliveRef.current) {
+            setSpeechError(msg);
+            setListening(false);
+          }
+        },
+      });
+      if (!aliveRef.current) {
+        await session.cancel();
+        return;
+      }
+      speechRef.current = session;
+    } catch (error) {
+      if (!aliveRef.current) return;
+      setListening(false);
+      const message =
+        error instanceof SpeechCaptureError || error instanceof Error
+          ? error.message
+          : "Voice dictation isn’t available right now — type what you ate instead.";
+      setSpeechError(message);
+    }
+  }, [busy, chatOpen, listening, openFullScreen]);
+
+  const stopVoiceCapture = useCallback(async () => {
+    haptic("light");
+    const active = speechRef.current;
+    speechRef.current = null;
+    setListening(false);
+    let captured = input;
+    if (active) {
+      try {
+        const finalText = await active.stop();
+        if (finalText.trim()) captured = finalText;
+      } catch {
+        // keep partial input
+      }
+    }
+    const clean = captured.trim();
+    if (clean) {
+      runQuery(clean);
+    } else {
+      requestAnimationFrame(focusComposer);
+    }
+  }, [focusComposer, input, runQuery]);
+
+  const cancelVoiceCapture = useCallback(async () => {
+    const active = speechRef.current;
+    speechRef.current = null;
+    setListening(false);
+    setSpeechError(null);
+    setInput("");
+    if (active) {
+      try {
+        await active.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    requestAnimationFrame(focusComposer);
+  }, [focusComposer]);
+
+  const updateMessageVoiceLog = useCallback(
+    (messageId: string, nextVoiceLog: PersistedVoiceLog) => {
+      const base = activeSessionRef.current;
+      if (!base) return;
+      const next: MikeChatSession = {
+        ...base,
+        updatedAt: Date.now(),
+        messages: base.messages.map((msg) =>
+          msg.id === messageId ? { ...msg, voiceLog: nextVoiceLog } : msg,
+        ),
+      };
+      activeSessionRef.current = next;
+      setActiveSession(next);
+      setSessions((previous) => mergeSession(previous, next));
+    },
+    [mergeSession],
   );
 
   const findInDiary = useCallback(
-    (query: string) => {
+    (query: string, meal?: MealSlot) => {
       dispatch({ type: "closeMikeChat" });
-      dispatch({ type: "openSearch" });
+      dispatch({ type: "openSearch", ...(meal ? { meal } : {}) });
       dispatch({ type: "setSearchQuery", query });
     },
     [dispatch],
@@ -1195,6 +1420,7 @@ function AskMikeRecipesPanel({
       streamRef={streamRef}
       onToggleCard={toggleCard}
       onLog={handleLog}
+      onUpdateVoiceLog={updateMessageVoiceLog}
       onFindInDiary={findInDiary}
       plan={plan}
       onCancel={() => {
@@ -1273,8 +1499,12 @@ function AskMikeRecipesPanel({
               className="mike-ask-form"
               input={input}
               busy={busy}
+              listening={listening}
               onChange={handleInputChange}
               onSubmit={handleSubmit}
+              onMicStart={() => void startVoiceCapture()}
+              onMicStop={() => void stopVoiceCapture()}
+              onMicCancel={() => void cancelVoiceCapture()}
               onFocus={() => {
                 if (!chatOpen) openFullScreen("chat");
               }}
@@ -1351,14 +1581,27 @@ function AskMikeRecipesPanel({
 
                 <div className="mike-chat-compose-band">
                   {chatOpen ? <Toast /> : null}
+                  {speechError ? (
+                    <p className="mike-voice-error" role="status" data-testid="mike-voice-error">
+                      {speechError}
+                    </p>
+                  ) : null}
                   <ChatComposer
                     className="mike-chat-fs-composer"
                     input={input}
                     busy={busy}
-                    placeholder={mikeRecipesEnabled() ? foodModePromptHint(lookingFor) : "Ask Mike about your day…"}
+                    listening={listening}
+                    placeholder={
+                      mikeRecipesEnabled() && lookingFor !== "anything"
+                        ? foodModePromptHint(lookingFor)
+                        : "Tell Mike what you ate, or ask a question…"
+                    }
                     inputRef={fullscreenInputRef}
                     onChange={handleInputChange}
                     onSubmit={handleSubmit}
+                    onMicStart={() => void startVoiceCapture()}
+                    onMicStop={() => void stopVoiceCapture()}
+                    onMicCancel={() => void cancelVoiceCapture()}
                   >
                     {mikeRecipesEnabled() ? <MikeSelect
                       id={fullscreenLookingForId}

@@ -73,6 +73,27 @@ export type PersistedSuggestion =
   | PersistedOnlineSuggestion
   | PersistedAiSuggestion;
 
+export interface PersistedVoiceLogItem {
+  id: string;
+  spoken: string;
+  query: string;
+  quantity: number;
+  unit: string;
+  unitGrams: number;
+  grams: number;
+  checked: boolean;
+  foodId?: string;
+  foodName?: string;
+  sourceLabel?: string;
+}
+
+export interface PersistedVoiceLog {
+  mealSlot: MealSlot;
+  loggedMeal?: MealSlot;
+  loggedEntryIds?: string[];
+  items: PersistedVoiceLogItem[];
+}
+
 /** A message exactly as it is written to localStorage. */
 export interface PersistedChatMessage {
   id: string;
@@ -80,6 +101,7 @@ export interface PersistedChatMessage {
   text: string;
   lookingFor?: string;
   suggestions?: PersistedSuggestion[];
+  voiceLog?: PersistedVoiceLog;
   thoughts?: string[];
   thinkingMs?: number;
 }
@@ -91,6 +113,7 @@ export interface MikeChatMessage {
   text: string;
   lookingFor?: string;
   suggestions?: MikeRecipeSuggestion[];
+  voiceLog?: PersistedVoiceLog;
   thoughts?: string[];
   thinkingMs?: number;
 }
@@ -166,9 +189,58 @@ function isPersistedSuggestion(value: unknown): value is PersistedSuggestion {
     macrosOk && microsOk && basisOk;
 }
 
+function sanitizeVoiceLog(value: unknown): PersistedVoiceLog | undefined {
+  if (!isRecord(value) || !isMealSlot(value.mealSlot) || !Array.isArray(value.items)) return undefined;
+  const items: PersistedVoiceLogItem[] = [];
+  for (const raw of value.items) {
+    if (!isRecord(raw)) continue;
+    if (
+      typeof raw.id !== "string" ||
+      typeof raw.spoken !== "string" ||
+      typeof raw.query !== "string" ||
+      typeof raw.unit !== "string" ||
+      typeof raw.quantity !== "number" ||
+      !Number.isFinite(raw.quantity) ||
+      raw.quantity <= 0 ||
+      typeof raw.unitGrams !== "number" ||
+      !Number.isFinite(raw.unitGrams) ||
+      raw.unitGrams <= 0 ||
+      typeof raw.grams !== "number" ||
+      !Number.isFinite(raw.grams) ||
+      raw.grams <= 0 ||
+      typeof raw.checked !== "boolean"
+    ) {
+      continue;
+    }
+    items.push({
+      id: raw.id,
+      spoken: raw.spoken,
+      query: raw.query,
+      quantity: raw.quantity,
+      unit: raw.unit,
+      unitGrams: raw.unitGrams,
+      grams: raw.grams,
+      checked: raw.checked,
+      ...(typeof raw.foodId === "string" && raw.foodId ? { foodId: raw.foodId } : {}),
+      ...(typeof raw.foodName === "string" && raw.foodName ? { foodName: raw.foodName } : {}),
+      ...(typeof raw.sourceLabel === "string" && raw.sourceLabel ? { sourceLabel: raw.sourceLabel } : {}),
+    });
+  }
+  if (items.length === 0) return undefined;
+  return {
+    mealSlot: value.mealSlot,
+    ...(isMealSlot(value.loggedMeal) ? { loggedMeal: value.loggedMeal } : {}),
+    ...(isTextList(value.loggedEntryIds) && value.loggedEntryIds.length > 0
+      ? { loggedEntryIds: value.loggedEntryIds }
+      : {}),
+    items,
+  };
+}
+
 function readMessage(value: unknown): PersistedChatMessage | null {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.text !== "string" ||
       (value.role !== "user" && value.role !== "mike")) return null;
+  const voiceLog = sanitizeVoiceLog(value.voiceLog);
   return {
     id: value.id,
     text: value.text,
@@ -177,6 +249,7 @@ function readMessage(value: unknown): PersistedChatMessage | null {
       ? { lookingFor: value.lookingFor.trim() }
       : {}),
     suggestions: Array.isArray(value.suggestions) ? value.suggestions.filter(isPersistedSuggestion) : undefined,
+    ...(voiceLog ? { voiceLog } : {}),
     thoughts: isTextList(value.thoughts) ? value.thoughts : undefined,
     thinkingMs: typeof value.thinkingMs === "number" && Number.isFinite(value.thinkingMs) ? value.thinkingMs : undefined,
   };

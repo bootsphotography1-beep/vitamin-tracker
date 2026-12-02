@@ -32,6 +32,10 @@
 	<string>Mike reads your active energy, resting energy, and workouts from Apple Health to show daily calories out and summarize recent activity.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Mike optionally saves your logged meals (dietary calories, protein, carbohydrates, and fat) to Apple Health when you turn on Save meals to Apple Health.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mike listens through the microphone when you tap Talk so you can log meals or ask nutrition questions by voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Mike turns your spoken meals into text using Apple speech recognition so you can check portions before logging.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
