@@ -1,0 +1,52 @@
+import { beforeEach } from "vitest";
+
+/** happy-dom in this vitest setup does not ship a working localStorage.
+ *  Install a spec-compatible in-memory polyfill so storage.ts behaves as in
+ *  a browser, and reset it between tests for isolation. */
+
+class MemoryStorage implements Storage {
+  private map = new Map<string, string>();
+  get length(): number {
+    return this.map.size;
+  }
+  clear(): void {
+    this.map.clear();
+  }
+  getItem(key: string): string | null {
+    return this.map.has(key) ? this.map.get(key)! : null;
+  }
+  key(index: number): string | null {
+    return Array.from(this.map.keys())[index] ?? null;
+  }
+  removeItem(key: string): void {
+    this.map.delete(key);
+  }
+  setItem(key: string, value: string): void {
+    this.map.set(key, String(value));
+  }
+}
+
+const hasWorkingStorage = (() => {
+  try {
+    const w = (globalThis as { window?: { localStorage?: Storage } }).window;
+    if (!w?.localStorage) return false;
+    w.localStorage.setItem("__probe__", "1");
+    w.localStorage.removeItem("__probe__");
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+if (!hasWorkingStorage) {
+  const storage = new MemoryStorage();
+  // happy-dom populates globalThis with window globals, so one definition
+  // serves both `globalThis.localStorage` and `window.localStorage`.
+  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true, writable: true });
+}
+
+beforeEach(() => {
+  const w = (globalThis as { window?: { localStorage?: Storage } }).window;
+  w?.localStorage?.clear();
+  if (typeof document !== "undefined") delete document.documentElement.dataset.mikeTheme;
+});

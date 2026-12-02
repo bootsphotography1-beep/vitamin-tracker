@@ -1,0 +1,31 @@
+import type { CapturedBarcode } from "./barcodeCapture";
+
+interface NativeBarcodePlugin {
+  startScan(): Promise<({ status: "matched" } & CapturedBarcode) | { status: "cancelled" | "unavailable" }>;
+  cancelScan(): Promise<void>;
+}
+
+type NativeWindow = Window & {
+  Capacitor?: {
+    getPlatform?: () => string;
+    Plugins?: { MikeBarcode?: NativeBarcodePlugin };
+  };
+};
+
+export function nativeBarcodePlugin(): NativeBarcodePlugin | undefined {
+  const capacitor = (window as NativeWindow).Capacitor;
+  return capacitor?.getPlatform?.() === "ios" ? capacitor.Plugins?.MikeBarcode : undefined;
+}
+
+export async function scanWithNativeCamera(plugin: NativeBarcodePlugin, signal: AbortSignal) {
+  const cancel = () => { void plugin.cancelScan().catch(() => undefined); };
+  signal.throwIfAborted();
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const result = await plugin.startScan();
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
+}

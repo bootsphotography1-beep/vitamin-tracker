@@ -1,0 +1,674 @@
+import Foundation
+import HealthKit
+import Capacitor
+
+/// Mike — Apple Health bridge (read energy/workouts + optional meal nutrition write).
+///
+/// Design: `docs/design/mike-personalized-nutrition/README.md` ("Apple Health").
+/// Web contract: `src/lib/appleHealth.ts`.
+///
+/// Methods (Capacitor promises):
+///   - `availability()`      -> `{ available: boolean }`
+///   - `requestAccess()`     -> void
+///   - `activeEnergy({date})`-> `{ kilocalories: number | null }`
+///   - `restingEnergy({date})` -> `{ kilocalories: number | null }`
+///   - `workoutSummary({days})` -> `{ status, days, workoutCount, totalMinutes,
+///                                 workoutsPerWeek, avgDailyActiveKcal, lastWorkoutIso }`
+///   - `saveFoodEntry({syncIdentifier, syncVersion, foodName, timestampIso,
+///                     kilocalories?, proteinGrams?, carbsGrams?, fatGrams?})`
+///                           -> `{ saved: boolean, syncIdentifier: string, syncVersion: number }`
+///   - `deleteFoodEntry({syncIdentifier})` -> `{ deleted: boolean }`
+///
+/// Rules this file keeps, on purpose:
+///   * READ + OPTIONAL MEAL WRITE. Read access covers active energy, resting
+///     (basal) energy, and workouts. Write access covers only the four dietary
+///     quantity types (`dietaryEnergyConsumed`, `dietaryProtein`,
+///     `dietaryCarbohydrates`, `dietaryFatTotal`) used inside `HKCorrelation(.food)`
+///     meals when the person enables meal syncing.
+///   * A COMPLETED AUTHORIZATION REQUEST IS NOT PROOF OF ACCESS. HealthKit
+///     never discloses a read denial, so the request resolving only means the
+///     sheet finished. The first real read decides what the person sees.
+///   * NO READABLE SAMPLES -> `null`; A MEASURED ZERO -> `0`. These are two
+///     different states and the plugin keeps them apart.
+///   * UNKNOWN MEAL NUTRIENTS ARE OMITTED, NEVER WRITTEN AS `0`.
+///   * NOTHING IS CACHED AND NOTHING IS LOGGED.
+@objc(MikeHealthPlugin)
+public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "MikeHealthPlugin"
+    public let jsName = "MikeHealth"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "availability", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "activeEnergy", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restingEnergy", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "workoutSummary", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "saveFoodEntry", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "deleteFoodEntry", returnType: CAPPluginReturnPromise)
+    ]
+
+    /// The HealthKit types this app reads or optionally writes.
+    private static let energyTypeIdentifier = HKQuantityTypeIdentifier.activeEnergyBurned
+    private static let restingEnergyTypeIdentifier = HKQuantityTypeIdentifier.basalEnergyBurned
+    private static let energyUnit = HKUnit.kilocalorie()
+
+    private struct DietaryNutrientSpec {
+        let paramKey: String
+        let identifier: HKQuantityTypeIdentifier
+        let unit: HKUnit
+        let syncSuffix: String
+    }
+
+    private static let dietaryNutrientSpecs: [DietaryNutrientSpec] = [
+        DietaryNutrientSpec(
+            paramKey: "kilocalories",
+            identifier: .dietaryEnergyConsumed,
+            unit: .kilocalorie(),
+            syncSuffix: "energy"
+        ),
+        DietaryNutrientSpec(
+            paramKey: "proteinGrams",
+            identifier: .dietaryProtein,
+            unit: .gram(),
+            syncSuffix: "protein"
+        ),
+        DietaryNutrientSpec(
+            paramKey: "carbsGrams",
+            identifier: .dietaryCarbohydrates,
+            unit: .gram(),
+            syncSuffix: "carbs"
+        ),
+        DietaryNutrientSpec(
+            paramKey: "fatGrams",
+            identifier: .dietaryFatTotal,
+            unit: .gram(),
+            syncSuffix: "fat"
+        )
+    ]
+
+    private let healthStore = HKHealthStore()
+
+    // MARK: - Methods
+
+    @objc func availability(_ call: CAPPluginCall) {
+        call.resolve(["available": HKHealthStore.isHealthDataAvailable()])
+    }
+
+    @objc func requestAccess(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.reject("Apple Health is not available on this device.", "UNAVAILABLE")
+            return
+        }
+        guard
+            let activeEnergyType = HKQuantityType.quantityType(forIdentifier: MikeHealthPlugin.energyTypeIdentifier),
+            let restingEnergyType = HKQuantityType.quantityType(forIdentifier: MikeHealthPlugin.restingEnergyTypeIdentifier)
+        else {
+            call.reject("Energy types are not available on this device.", "UNAVAILABLE")
+            return
+        }
+
+        let dietaryShareTypes: [HKQuantityType] = MikeHealthPlugin.dietaryNutrientSpecs.compactMap {
+            HKQuantityType.quantityType(forIdentifier: $0.identifier)
+        }
+        guard dietaryShareTypes.count == MikeHealthPlugin.dietaryNutrientSpecs.count else {
+            call.reject("Dietary nutrition types are not available on this device.", "UNAVAILABLE")
+            return
+        }
+
+        let workoutType = HKObjectType.workoutType()
+        let typesToShare = Set<HKSampleType>(dietaryShareTypes)
+        let typesToRead = Set<HKObjectType>([activeEnergyType, restingEnergyType, workoutType])
+
+        healthStore.requestAuthorization(toShare: typesToShare, read: typesToRead) { _, error in
+            if let error = error {
+                call.reject("Apple Health could not complete the authorization request.", "AUTHORIZATION_FAILED", error)
+                return
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func activeEnergy(_ call: CAPPluginCall) {
+        readCumulativeDayEnergy(call, identifier: MikeHealthPlugin.energyTypeIdentifier)
+    }
+
+    @objc func restingEnergy(_ call: CAPPluginCall) {
+        readCumulativeDayEnergy(call, identifier: MikeHealthPlugin.restingEnergyTypeIdentifier)
+    }
+
+    private func readCumulativeDayEnergy(_ call: CAPPluginCall, identifier: HKQuantityTypeIdentifier) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.resolve(["kilocalories": NSNull()])
+            return
+        }
+        guard let dateKey = call.getString("date") else {
+            call.reject("A local day key (YYYY-MM-DD) is required.", "INVALID_DATE")
+            return
+        }
+        guard let day = MikeHealthPlugin.localDay(from: dateKey) else {
+            call.reject("The date must be a real local day written as YYYY-MM-DD.", "INVALID_DATE")
+            return
+        }
+        guard let energyType = HKQuantityType.quantityType(forIdentifier: identifier) else {
+            call.resolve(["kilocalories": NSNull()])
+            return
+        }
+
+        let predicate = HKQuery.predicateForSamples(withStart: day.start, end: day.end, options: .strictStartDate)
+        let query = HKStatisticsQuery(
+            quantityType: energyType,
+            quantitySamplePredicate: predicate,
+            options: .cumulativeSum
+        ) { _, statistics, error in
+            if let error = error {
+                let failure = error as NSError
+                if failure.domain == HKErrorDomain && failure.code == HKError.Code.errorNoData.rawValue {
+                    call.resolve(["kilocalories": NSNull()])
+                    return
+                }
+                call.reject("Apple Health could not be read.", "READ_FAILED", error)
+                return
+            }
+            guard let quantity = statistics?.sumQuantity() else {
+                call.resolve(["kilocalories": NSNull()])
+                return
+            }
+            call.resolve(["kilocalories": quantity.doubleValue(for: MikeHealthPlugin.energyUnit)])
+        }
+        healthStore.execute(query)
+    }
+
+    @objc func workoutSummary(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.resolve(MikeHealthPlugin.unavailablePayload(days: 0))
+            return
+        }
+        let rawDays = call.getInt("days") ?? 14
+        let days = min(max(rawDays, 1), 60)
+
+        let calendar = Calendar.current
+        let now = Date()
+        guard let start = calendar.date(byAdding: .day, value: -days, to: now) else {
+            call.resolve(MikeHealthPlugin.unavailablePayload(days: days))
+            return
+        }
+        let periodStart = calendar.startOfDay(for: start)
+        let periodEnd = now
+
+        guard let energyType = HKQuantityType.quantityType(forIdentifier: MikeHealthPlugin.energyTypeIdentifier) else {
+            call.resolve(MikeHealthPlugin.unavailablePayload(days: days))
+            return
+        }
+        let workoutType = HKObjectType.workoutType()
+
+        let predicate = HKQuery.predicateForSamples(withStart: periodStart, end: periodEnd, options: .strictStartDate)
+
+        var workoutCount = 0
+        var totalMinutes = 0.0
+        var lastWorkoutDate: Date?
+        var workoutsError: Error?
+        var energyDaysReporting = 0
+        var energyTotalKcal = 0.0
+        var energyError: Error?
+
+        let group = DispatchGroup()
+
+        // Workouts
+        group.enter()
+        let workoutQuery = HKSampleQuery(
+            sampleType: workoutType,
+            predicate: predicate,
+            limit: HKObjectQueryNoLimit,
+            sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]
+        ) { _, samples, error in
+            if let error = error {
+                workoutsError = error
+                group.leave()
+                return
+            }
+            let workouts = (samples as? [HKWorkout]) ?? []
+            workoutCount = workouts.count
+            totalMinutes = workouts.reduce(0.0) { $0 + $1.duration / 60.0 }
+            lastWorkoutDate = workouts.first?.startDate
+            group.leave()
+        }
+        healthStore.execute(workoutQuery)
+
+        // Active energy per day via statistics collection.
+        group.enter()
+        let anchorDate = calendar.startOfDay(for: periodStart)
+        let interval = DateComponents(day: 1)
+        let energyQuery = HKStatisticsCollectionQuery(
+            quantityType: energyType,
+            quantitySamplePredicate: predicate,
+            options: .cumulativeSum,
+            anchorDate: anchorDate,
+            intervalComponents: interval
+        )
+        energyQuery.initialResultsHandler = { _, collection, error in
+            if let error = error {
+                energyError = error
+                group.leave()
+                return
+            }
+            guard let collection = collection else {
+                group.leave()
+                return
+            }
+            collection.enumerateStatistics(from: periodStart, to: periodEnd) { statistics, _ in
+                if let quantity = statistics.sumQuantity() {
+                    energyDaysReporting += 1
+                    energyTotalKcal += quantity.doubleValue(for: MikeHealthPlugin.energyUnit)
+                }
+            }
+            group.leave()
+        }
+        healthStore.execute(energyQuery)
+
+        group.notify(queue: .main) {
+            // Workout access is required. Energy can be omitted when HealthKit
+            // only allows the person to share their workouts.
+            if let error = (workoutsError ?? (workoutCount == 0 ? energyError : nil)) as NSError? {
+                if error.domain == HKErrorDomain, error.code == HKError.Code.errorAuthorizationDenied.rawValue {
+                    call.resolve(MikeHealthPlugin.deniedPayload(days: days))
+                } else {
+                    call.resolve(MikeHealthPlugin.unavailablePayload(days: days))
+                }
+                return
+            }
+
+            let workoutsPerWeek = days > 0 ? Double(workoutCount) * 7.0 / Double(days) : 0.0
+            let avgKcal: Any = energyDaysReporting > 0
+                ? (energyTotalKcal / Double(energyDaysReporting))
+                : NSNull()
+
+            let hasAny = workoutCount > 0 || energyDaysReporting > 0
+            let status = hasAny ? "ready" : "no_data"
+
+            let lastIso: Any = lastWorkoutDate.map { MikeHealthPlugin.isoString($0) } ?? NSNull()
+
+            call.resolve([
+                "status": status,
+                "days": days,
+                "workoutCount": workoutCount,
+                "totalMinutes": totalMinutes,
+                "workoutsPerWeek": workoutsPerWeek,
+                "avgDailyActiveKcal": avgKcal,
+                "lastWorkoutIso": lastIso
+            ])
+        }
+    }
+
+    @objc func saveFoodEntry(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.reject("Apple Health is not available on this device.", "UNAVAILABLE")
+            return
+        }
+        guard
+            let syncIdentifier = call.getString("syncIdentifier"),
+            !syncIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            call.reject("A non-empty syncIdentifier is required.", "INVALID_ARGUMENT")
+            return
+        }
+        guard let syncVersion = call.getInt("syncVersion"), syncVersion >= 1 else {
+            call.reject("syncVersion must be an integer >= 1.", "INVALID_ARGUMENT")
+            return
+        }
+        guard
+            let rawFoodName = call.getString("foodName"),
+            !rawFoodName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            call.reject("A non-empty foodName is required.", "INVALID_ARGUMENT")
+            return
+        }
+        let foodName = rawFoodName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard
+            let timestampIso = call.getString("timestampIso"),
+            let sampleDate = MikeHealthPlugin.parseIsoDate(timestampIso)
+        else {
+            call.reject("A valid ISO-8601 timestampIso is required.", "INVALID_ARGUMENT")
+            return
+        }
+        guard let foodType = HKObjectType.correlationType(forIdentifier: .food) else {
+            call.reject("Food correlation type is not available on this device.", "UNAVAILABLE")
+            return
+        }
+
+        var samples = Set<HKSample>()
+        var writtenNutrientSuffixes = Set<String>()
+        for spec in MikeHealthPlugin.dietaryNutrientSpecs {
+            guard
+                let value = call.getDouble(spec.paramKey),
+                value.isFinite,
+                value >= 0,
+                let quantityType = HKQuantityType.quantityType(forIdentifier: spec.identifier)
+            else {
+                continue
+            }
+            let sampleMetadata: [String: Any] = [
+                HKMetadataKeyFoodType: foodName,
+                HKMetadataKeySyncIdentifier: "\(syncIdentifier):\(spec.syncSuffix)",
+                HKMetadataKeySyncVersion: NSNumber(value: syncVersion)
+            ]
+            let sample = HKQuantitySample(
+                type: quantityType,
+                quantity: HKQuantity(unit: spec.unit, doubleValue: value),
+                start: sampleDate,
+                end: sampleDate,
+                metadata: sampleMetadata
+            )
+            samples.insert(sample)
+            writtenNutrientSuffixes.insert(spec.syncSuffix)
+        }
+
+        // An entry with no supported, measured nutrients has nothing to
+        // write. Keep any prior sync intact; absence is not a measured zero.
+        if samples.isEmpty {
+            call.resolve([
+                "saved": false,
+                "syncIdentifier": syncIdentifier,
+                "syncVersion": syncVersion
+            ])
+            return
+        }
+
+        let authorizedSamples = Set(samples.filter {
+            healthStore.authorizationStatus(for: $0.sampleType) == .sharingAuthorized
+        })
+        if !samples.isEmpty && authorizedSamples.isEmpty {
+            // Do not delete a previously synced meal when access has since
+            // been revoked. HealthKit deliberately hides read authorization,
+            // but its share status is available for our own writes.
+            call.resolve([
+                "saved": false,
+                "syncIdentifier": syncIdentifier,
+                "syncVersion": syncVersion
+            ])
+            return
+        }
+
+        let correlationMetadata: [String: Any] = [
+            HKMetadataKeyFoodType: foodName,
+            HKMetadataKeySyncIdentifier: syncIdentifier,
+            HKMetadataKeySyncVersion: NSNumber(value: syncVersion)
+        ]
+        let correlation = HKCorrelation(
+            type: foodType,
+            start: sampleDate,
+            end: sampleDate,
+            objects: authorizedSamples,
+            metadata: correlationMetadata
+        )
+        self.healthStore.save(correlation) { success, saveError in
+            if let saveError = saveError {
+                call.reject("Apple Health could not save the meal.", "WRITE_FAILED", saveError)
+                return
+            }
+            guard success else {
+                call.reject("Apple Health could not save the meal.", "WRITE_FAILED")
+                return
+            }
+
+            // HealthKit replaces objects carrying the same sync identifier
+            // when the incoming sync version is newer. For nutrients omitted
+            // from this successful replacement, remove only their exact
+            // app-owned IDs; this cannot match any newly written nutrient.
+            self.deleteOmittedFoodNutrients(
+                syncIdentifier: syncIdentifier,
+                syncVersion: syncVersion,
+                writtenSuffixes: writtenNutrientSuffixes
+            ) { cleanupError in
+                if let cleanupError = cleanupError {
+                    call.reject("Apple Health saved the meal but could not remove omitted nutrient samples.", "CLEANUP_FAILED", cleanupError)
+                    return
+                }
+                call.resolve([
+                    "saved": true,
+                    "syncIdentifier": syncIdentifier,
+                    "syncVersion": syncVersion
+                ])
+            }
+        }
+    }
+
+    @objc func deleteFoodEntry(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.reject("Apple Health is not available on this device.", "UNAVAILABLE")
+            return
+        }
+        guard
+            let syncIdentifier = call.getString("syncIdentifier"),
+            !syncIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            call.reject("A non-empty syncIdentifier is required.", "INVALID_ARGUMENT")
+            return
+        }
+
+        deleteExistingFoodObjects(syncIdentifier: syncIdentifier) { deletedCount, deleteError in
+            if let deleteError = deleteError {
+                call.reject("Apple Health could not delete the meal.", "DELETE_FAILED", deleteError)
+                return
+            }
+            call.resolve(["deleted": deletedCount > 0])
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func deleteExistingFoodObjects(
+        syncIdentifier: String,
+        completion: @escaping (Int, Error?) -> Void
+    ) {
+        let group = DispatchGroup()
+        let syncQueue = DispatchQueue(label: "com.bootsphotography.mike.healthkit.food-delete")
+        var totalDeleted = 0
+        var firstError: Error?
+
+        func isIgnoredDeleteError(_ error: Error, allowAuthErrors: Bool) -> Bool {
+            let nsError = error as NSError
+            guard nsError.domain == HKErrorDomain else { return false }
+            if nsError.code == HKError.Code.errorNoData.rawValue {
+                return true
+            }
+            if allowAuthErrors && (
+                nsError.code == HKError.Code.errorAuthorizationNotDetermined.rawValue ||
+                nsError.code == HKError.Code.errorAuthorizationDenied.rawValue
+            ) {
+                return true
+            }
+            return false
+        }
+
+        func handleDeleteResult(
+            success: Bool,
+            deletedCount: Int,
+            error: Error?,
+            allowAuthErrors: Bool
+        ) {
+            if let error = error {
+                if !isIgnoredDeleteError(error, allowAuthErrors: allowAuthErrors) {
+                    syncQueue.sync {
+                        if firstError == nil {
+                            firstError = error
+                        }
+                    }
+                }
+                return
+            }
+            if success {
+                syncQueue.sync {
+                    totalDeleted += deletedCount
+                }
+            }
+        }
+
+        if let foodType = HKObjectType.correlationType(forIdentifier: .food) {
+            let correlationPredicate = HKQuery.predicateForObjects(
+                withMetadataKey: HKMetadataKeySyncIdentifier,
+                allowedValues: [syncIdentifier]
+            )
+            group.enter()
+            healthStore.deleteObjects(of: foodType, predicate: correlationPredicate) { success, deletedCount, error in
+                defer { group.leave() }
+                handleDeleteResult(
+                    success: success,
+                    deletedCount: deletedCount,
+                    error: error,
+                    allowAuthErrors: true
+                )
+            }
+        }
+
+        for spec in MikeHealthPlugin.dietaryNutrientSpecs {
+            guard
+                let quantityType = HKQuantityType.quantityType(forIdentifier: spec.identifier),
+                healthStore.authorizationStatus(for: quantityType) == .sharingAuthorized
+            else {
+                continue
+            }
+            let samplePredicate = HKQuery.predicateForObjects(
+                withMetadataKey: HKMetadataKeySyncIdentifier,
+                allowedValues: ["\(syncIdentifier):\(spec.syncSuffix)"]
+            )
+            group.enter()
+            healthStore.deleteObjects(of: quantityType, predicate: samplePredicate) { success, deletedCount, error in
+                defer { group.leave() }
+                handleDeleteResult(
+                    success: success,
+                    deletedCount: deletedCount,
+                    error: error,
+                    allowAuthErrors: false
+                )
+            }
+        }
+
+        group.notify(queue: .main) {
+            let (deleted, error): (Int, Error?) = syncQueue.sync {
+                (totalDeleted, firstError)
+            }
+            completion(deleted, error)
+        }
+    }
+
+    private func deleteOmittedFoodNutrients(
+        syncIdentifier: String,
+        syncVersion: Int,
+        writtenSuffixes: Set<String>,
+        completion: @escaping (Error?) -> Void
+    ) {
+        let omittedSpecs = MikeHealthPlugin.dietaryNutrientSpecs.filter {
+            !writtenSuffixes.contains($0.syncSuffix)
+        }
+        guard !omittedSpecs.isEmpty else {
+            completion(nil)
+            return
+        }
+
+        let group = DispatchGroup()
+        let syncQueue = DispatchQueue(label: "com.bootsphotography.mike.healthkit.food-omitted-cleanup")
+        var firstError: Error?
+        for spec in omittedSpecs {
+            guard
+                let quantityType = HKQuantityType.quantityType(forIdentifier: spec.identifier),
+                healthStore.authorizationStatus(for: quantityType) == .sharingAuthorized
+            else {
+                continue
+            }
+            let identifierPredicate = HKQuery.predicateForObjects(
+                withMetadataKey: HKMetadataKeySyncIdentifier,
+                allowedValues: ["\(syncIdentifier):\(spec.syncSuffix)"]
+            )
+            let olderVersionPredicate = HKQuery.predicateForObjects(
+                withMetadataKey: HKMetadataKeySyncVersion,
+                operatorType: .lessThan,
+                value: NSNumber(value: syncVersion)
+            )
+            let predicate = NSCompoundPredicate(
+                andPredicateWithSubpredicates: [identifierPredicate, olderVersionPredicate]
+            )
+            group.enter()
+            healthStore.deleteObjects(of: quantityType, predicate: predicate) { _, _, error in
+                defer { group.leave() }
+                guard let error = error else { return }
+                let nsError = error as NSError
+                if nsError.domain == HKErrorDomain && nsError.code == HKError.Code.errorNoData.rawValue {
+                    return
+                }
+                syncQueue.sync {
+                    if firstError == nil { firstError = error }
+                }
+            }
+        }
+        group.notify(queue: .main) {
+            completion(syncQueue.sync { firstError })
+        }
+    }
+
+    private static func parseIsoDate(_ value: String) -> Date? {
+        let withFractional = ISO8601DateFormatter()
+        withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFractional.date(from: value) {
+            return date
+        }
+        let standard = ISO8601DateFormatter()
+        standard.formatOptions = [.withInternetDateTime]
+        return standard.date(from: value)
+    }
+
+    private static func isoString(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+
+    private static func unavailablePayload(days: Int) -> [String: Any] {
+        return [
+            "status": "unavailable",
+            "days": days,
+            "workoutCount": 0,
+            "totalMinutes": 0.0,
+            "workoutsPerWeek": 0.0,
+            "avgDailyActiveKcal": NSNull(),
+            "lastWorkoutIso": NSNull()
+        ]
+    }
+
+    private static func deniedPayload(days: Int) -> [String: Any] {
+        return [
+            "status": "denied",
+            "days": days,
+            "workoutCount": 0,
+            "totalMinutes": 0.0,
+            "workoutsPerWeek": 0.0,
+            "avgDailyActiveKcal": NSNull(),
+            "lastWorkoutIso": NSNull()
+        ]
+    }
+
+    // MARK: - Date handling (unchanged)
+
+    private static func localDay(from key: String) -> DateInterval? {
+        let parts = key.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return nil }
+        guard parts[0].count == 4, parts[1].count == 2, parts[2].count == 2 else { return nil }
+        guard parts.allSatisfy({ $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+        guard let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) else { return nil }
+        guard year > 0, (1...12).contains(month), (1...31).contains(day) else { return nil }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        components.hour = 12
+
+        guard let resolved = calendar.date(from: components) else { return nil }
+        let roundTrip = calendar.dateComponents([.year, .month, .day], from: resolved)
+        guard roundTrip.year == year, roundTrip.month == month, roundTrip.day == day else { return nil }
+
+        return calendar.dateInterval(of: .day, for: resolved)
+    }
+}

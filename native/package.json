@@ -1,0 +1,26 @@
+{
+  "name": "bloom-native",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Bloom iOS shell — Capacitor wrapper around the settled v5 web bundle. Stage-1 scaffold; the web bundle is still a placeholder.",
+  "scripts": {
+    "assets:icon": "node scripts/rasterize-icon.mjs",
+    "bundle:build": "bash scripts/build-web-bundle.sh bundle",
+    "bundle:placeholder": "bash scripts/build-web-bundle.sh placeholder",
+    "bundle:verify": "bash scripts/build-web-bundle.sh verify",
+    "cap:add:ios": "cap add ios",
+    "cap:open:ios": "cap open ios",
+    "cap:sync:ios": "cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.2",
+    "@capacitor/haptics": "8.0.2",
+    "@capacitor/ios": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

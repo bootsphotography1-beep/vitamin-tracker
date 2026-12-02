@@ -1,0 +1,7 @@
+{
+  // Cloudflare Pages configuration for the standalone Mike TestFlight beta landing page (`landing/`).
+  // Kept separate from the root Vite app (`dist/`) and Capacitor iOS build (`native/`).
+  "name": "mike-beta",
+  "compatibility_date": "2026-12-01",
+  "pages_build_output_dir": "./landing"
+}

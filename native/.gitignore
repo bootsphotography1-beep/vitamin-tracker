@@ -1,0 +1,41 @@
+# Native iOS shell (Capacitor) — generated and local-only paths
+node_modules/
+web/
+artifacts/
+ios/App/App/public/
+ios/App/capacitor-cordova-ios-plugins/
+ios/capacitor-cordova-ios-plugins/
+
+# Build products / exports
+DerivedData/
+build/
+exports/
+*.ipa
+*.dSYM.zip
+*.xcarchive/
+
+# CocoaPods (local integration)
+ios/App/Pods/
+ios/Podfile.lock
+ios/Pods/
+
+# Swift Package Manager
+# NOTE: ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+# is intentionally COMMITTED — it pins capacitor-swift-pm to an exact version.
+
+# Signing material and secrets — never commit
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+!.env.example
+secrets/
+*.key
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+.DS_Store

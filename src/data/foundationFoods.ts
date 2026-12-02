@@ -1,0 +1,78 @@
+import type { Food } from "./foodTypes";
+
+/** USDA FoodData Central Foundation Foods, October 29, 2026 release.
+ * Each entry uses its own FDC record. Energy is sourced from nutrient 957
+ * (Atwater general factors). Other fields use matching USDA nutrient numbers.
+ */
+export const FOUNDATION_FOODS: Food[] = [
+  {
+    id: "usda-1999630",
+    fdcId: 1999630,
+    name: "Soy milk, unsweetened, plain, shelf stable",
+    source: "usda",
+    per100g: {
+      protein: 3.55,
+      totalFat: 2.12,
+      carbohydrates: 1.29,
+      fiber: 0,
+      vitaminA: 58.2,
+      vitaminD: 0.681,
+      vitaminE: 0.156,
+      thiamin: 0.063,
+      riboflavin: 0.084,
+      niacin: 0.236,
+      vitaminB6: 0.055,
+      vitaminB12: 0.393,
+      biotin: 3.34,
+      calcium: 101,
+      phosphorus: 68.6,
+      magnesium: 21.5,
+      iron: 0.542,
+      zinc: 0.312,
+      potassium: 158,
+      sodium: 34.3,
+      copper: 0.108,
+      manganese: 0.208,
+      selenium: 1.94,
+      iodine: 0,
+      molybdenum: 58.4,
+      energy: 38.5,
+    },
+    servings: [
+      { label: "100 g", grams: 100 },
+    ],
+  },
+  {
+    id: "usda-2346384",
+    fdcId: 2346384,
+    name: "Cottage cheese, full fat, large or small curd",
+    source: "usda",
+    per100g: {
+      protein: 11.6,
+      totalFat: 4.22,
+      carbohydrates: 4.6,
+      vitaminK: 0.2,
+      thiamin: 0.052,
+      niacin: 0.138,
+      vitaminB6: 0.047,
+      vitaminB12: 0.662,
+      biotin: 2.28,
+      calcium: 88.3,
+      phosphorus: 154,
+      magnesium: 9.19,
+      iron: 0,
+      zinc: 0.454,
+      potassium: 124,
+      sodium: 350,
+      copper: 0,
+      manganese: 0,
+      iodine: 45.7,
+      energy: 103,
+    },
+    servings: [
+      { label: "Serving (110 g)", grams: 110 },
+      { label: "100 g", grams: 100 },
+    ],
+    tags: ["dairy"],
+  },
+];

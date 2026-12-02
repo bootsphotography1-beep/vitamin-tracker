@@ -1,0 +1,605 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { FOODS, FOOD_MAP } from "../src/data/foods";
+import { CONSENT_VERSION } from "../src/data/planVersions";
+import { computeVersions, type PlanInput } from "../src/lib/mealPlan";
+import { computeTotals } from "../src/lib/nutrition";
+import {
+  CommitGate,
+  NO_SELECTION,
+  buildLogEntries,
+  defaultSelection,
+  mealShortcuts,
+  quickLogActionLabel,
+  quickLogTabIsEmpty,
+  rankRecentByMeal,
+  recentShortcuts,
+  resolveSelection,
+  savedShortcuts,
+  type QuickLogSelection,
+} from "../src/lib/quickLog";
+import { STORAGE_KEY, loadState, type DiaryEntry, type SavedPortion } from "../src/lib/storage";
+import { initialAppState, reducer } from "../src/state/AppStateContext";
+
+const getFood = (id: string) => FOOD_MAP[id];
+
+const OATS = "usda-173904"; // 379 kcal / 100 g
+const BANANA = "usda-173944";
+const RICE = "usda-169704";
+
+let refs = 0;
+/** Injected id factory: deterministic, and never equal to a source id. */
+const makeId = (i: number) => `new-${++refs}-${i}`;
+
+function entry(over: Partial<DiaryEntry> & { id: string }): DiaryEntry {
+  return {
+    date: "2026-11-16",
+    foodId: OATS,
+    grams: 40,
+    name: "Rolled oats, dry",
+    meal: "breakfast",
+    addedAt: 1,
+    ...over,
+  };
+}
+
+function logOats(diary: DiaryEntry[], sel: QuickLogSelection, over: Partial<Parameters<typeof buildLogEntries>[0]> = {}) {
+  return buildLogEntries({
+    selection: sel,
+    date: "2026-11-16",
+    meal: "breakfast",
+    now: 1_700_000_000_000,
+    makeId,
+    diary,
+    savedPortions: [],
+    getFood,
+    ...over,
+  });
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  refs = 0;
+});
+
+describe("recent shortcuts are derived from real history", () => {
+  const diary: DiaryEntry[] = [
+    entry({ id: "a", foodId: OATS, grams: 40, addedAt: 10 }),
+    entry({ id: "b", foodId: OATS, grams: 40, addedAt: 30 }),
+    entry({ id: "c", foodId: BANANA, grams: 118, addedAt: 20, name: "Banana", meal: "snacks" }),
+    entry({ id: "d", foodId: RICE, grams: 0, addedAt: 40, name: "Brown rice" }),
+  ];
+
+  it("is newest first and keeps the newest real source entry", () => {
+    const list = recentShortcuts(diary, getFood);
+    expect(list.map((s) => s.foodId)).toEqual([OATS, BANANA]);
+    expect(list[0].sourceEntryId).toBe("b");
+    expect(list[0].sourceDate).toBe("2026-11-16");
+    expect(list[0].sourceMeal).toBe("breakfast");
+    expect(list[0].grams).toBe(40);
+  });
+
+  it("dedupes by food+grams instead of listing the same portion twice", () => {
+    const list = recentShortcuts(diary, getFood);
+    expect(list.filter((s) => s.foodId === OATS)).toHaveLength(1);
+  });
+
+  it("drops rows whose grams are not a positive finite portion", () => {
+    expect(recentShortcuts(diary, getFood).some((s) => s.foodId === RICE)).toBe(false);
+  });
+
+  it("an empty account yields nothing and no preselection is invented", () => {
+    expect(recentShortcuts([], getFood)).toEqual([]);
+    expect(defaultSelection([], getFood)).toEqual(NO_SELECTION);
+  });
+
+  it("keeps the row but marks it unavailable when the food no longer resolves", () => {
+    const gone = [{ ...entry({ id: "gone", foodId: "custom-removed", name: "Old potion" }) }];
+    const list = recentShortcuts(gone, getFood);
+    expect(list).toHaveLength(1);
+    expect(list[0].food).toBeUndefined();
+    expect(defaultSelection(gone, getFood)).toEqual(NO_SELECTION);
+  });
+});
+
+describe("saved portions", () => {
+  it("pins a food + grams and survives a storage round-trip", () => {
+    const state = initialAppState();
+    const portion: SavedPortion = {
+      id: "saved-1",
+      foodId: OATS,
+      grams: 40,
+      name: "Rolled oats, dry",
+      savedAt: 5,
+    };
+    const saved = reducer(state, { type: "saveSavedPortion", portion });
+    expect(saved.savedPortions).toHaveLength(1);
+    expect(saved.storageError).toBeNull();
+    // Reload: the same portion is read back from bloom:v1.
+    const reloaded = loadState();
+    expect(reloaded.state.savedPortions).toEqual([portion]);
+    expect(reloaded.state.diary).toEqual([]);
+  });
+
+  it("removing a saved portion never touches a diary entry", () => {
+    const state = initialAppState();
+    state.diary = [entry({ id: "kept" })];
+    const withPortion = reducer(state, {
+      type: "saveSavedPortion",
+      portion: { id: "saved-1", foodId: OATS, grams: 40, name: "Rolled oats, dry", savedAt: 5 },
+    });
+    const removed = reducer(withPortion, { type: "removeSavedPortion", id: "saved-1" });
+    expect(removed.savedPortions).toEqual([]);
+    expect(removed.diary).toEqual([entry({ id: "kept" })]);
+  });
+
+  it("the same food and amount is one shortcut, not two", () => {
+    const state = initialAppState();
+    const first = reducer(state, {
+      type: "saveSavedPortion",
+      portion: { id: "saved-1", foodId: OATS, grams: 40, name: "Rolled oats, dry", savedAt: 5 },
+    });
+    const second = reducer(first, {
+      type: "saveSavedPortion",
+      portion: { id: "saved-2", foodId: OATS, grams: 40, name: "Rolled oats, dry", savedAt: 6 },
+    });
+    expect(second.savedPortions).toHaveLength(1);
+    expect(second.savedPortions[0].id).toBe("saved-2");
+  });
+
+  it("saving the same food at a new gram amount replaces the previous saved portion and updates active Quick Log selection", () => {
+    const state = initialAppState();
+    const first = reducer(state, {
+      type: "saveSavedPortion",
+      portion: { id: "saved-1", foodId: OATS, grams: 40, name: "Rolled oats, dry", savedAt: 5 },
+    });
+    const selected = reducer(first, {
+      type: "selectQuickLog",
+      selection: { kind: "saved", savedId: "saved-1" },
+    });
+    const second = reducer(selected, {
+      type: "saveSavedPortion",
+      portion: { id: "saved-2", foodId: OATS, grams: 60, name: "Rolled oats, dry", savedAt: 6 },
+    });
+    expect(second.savedPortions).toHaveLength(1);
+    expect(second.savedPortions[0].grams).toBe(60);
+    expect(second.quickLog.selection).toEqual({ kind: "saved", savedId: "saved-2" });
+  });
+
+  it("savedShortcuts resolves the live food and flags removed ones", () => {
+    const portions: SavedPortion[] = [
+      { id: "p1", foodId: OATS, grams: 40, name: "Rolled oats, dry", savedAt: 1 },
+      { id: "p2", foodId: "custom-removed", grams: 250, name: "Gone", savedAt: 2 },
+    ];
+    const list = savedShortcuts(portions, getFood);
+    // Newest saved first; the removed food stays listed but unavailable.
+    expect(list.map((s) => Boolean(s.food))).toEqual([false, true]);
+  });
+});
+
+describe("destination is explicit", () => {
+  it("logs to the selected historical date and meal, never to today", () => {
+    const diary = [entry({ id: "src", date: "2026-11-10", grams: 40 })];
+    const result = logOats(diary, { kind: "recent", foodId: OATS, grams: 40 }, {
+      date: "2026-11-12",
+      meal: "dinner",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.entries).toHaveLength(1);
+    expect(result.entries[0].date).toBe("2026-11-12");
+    expect(result.entries[0].meal).toBe("dinner");
+    expect(result.entries[0].grams).toBe(40);
+  });
+
+  it("rejects an unusable date or meal instead of guessing one", () => {
+    const bad = logOats([], { kind: "recent", foodId: OATS, grams: 40 }, { date: "17/11/2026" });
+    expect(bad).toEqual({ ok: false, error: "Choose a day to log to." });
+    const badMeal = logOats([], { kind: "recent", foodId: OATS, grams: 40 }, { meal: "brunch" as never });
+    expect(badMeal).toEqual({ ok: false, error: "Choose a meal to log to." });
+  });
+
+  it("the action label names the real target meal", () => {
+    const resolved = resolveSelection({ kind: "recent", foodId: OATS, grams: 40 }, {
+      diary: [entry({ id: "x" })],
+      savedPortions: [],
+      getFood,
+      meal: "lunch",
+    });
+    expect(quickLogActionLabel({ kind: "recent", foodId: OATS, grams: 40 }, resolved, "lunch").label).toBe(
+      "Log to lunch",
+    );
+    expect(quickLogActionLabel(NO_SELECTION, resolved, "lunch")).toMatchObject({
+      label: "Choose a food or meal",
+      opensSearch: false,
+      disabled: true,
+    });
+  });
+});
+
+describe("commit validates before anything is written", () => {
+  it("nothing selected is not a log", () => {
+    expect(logOats([], NO_SELECTION)).toEqual({ ok: false, error: "Choose a food or a meal first." });
+  });
+
+  it("a missing food is unavailable, not reconstructed with invented nutrition", () => {
+    const gone = [entry({ id: "gone", foodId: "custom-removed", name: "Old potion" })];
+    const result = logOats(gone, { kind: "recent", foodId: "custom-removed", grams: 40 });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain("no longer available");
+  });
+
+  it("non-positive or non-finite grams never reach the diary", () => {
+    const diary = [entry({ id: "bad", grams: 0 })];
+    expect(logOats(diary, { kind: "recent", foodId: OATS, grams: 0 }).ok).toBe(false);
+    const nan = [entry({ id: "bad2", grams: Number.NaN })];
+    expect(logOats(nan, { kind: "recent", foodId: OATS, grams: Number.NaN }).ok).toBe(false);
+  });
+
+  it("a saved portion that was removed in another tab cannot be logged", () => {
+    const result = buildLogEntries({
+      selection: { kind: "saved", savedId: "gone" },
+      date: "2026-11-16",
+      meal: "breakfast",
+      now: 1,
+      makeId,
+      diary: [],
+      savedPortions: [],
+      getFood,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(/no longer in your diary/);
+  });
+
+  it("a stored snapshot label is replaced by the canonical food name", () => {
+    const diary = [entry({ id: "old", foodId: OATS, grams: 40, name: "Renamed oats", qualifier: "stale" })];
+    const result = logOats(diary, { kind: "recent", foodId: OATS, grams: 40 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.entries[0].name).toBe(FOOD_MAP[OATS].name);
+    expect(result.entries[0].id).not.toBe("old");
+  });
+});
+
+describe("repeating a real meal is one atomic batch", () => {
+  const diary: DiaryEntry[] = [
+    entry({ id: "b1", foodId: OATS, grams: 40, meal: "breakfast", date: "2026-11-15", addedAt: 1 }),
+    entry({ id: "b2", foodId: BANANA, grams: 118, meal: "breakfast", date: "2026-11-15", name: "Banana", addedAt: 2 }),
+  ];
+
+  it("only non-empty groups are offered, labelled with their source", () => {
+    const groups = mealShortcuts(diary, getFood);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ date: "2026-11-15", meal: "breakfast", available: true });
+    expect(groups[0].items.map((i) => i.grams)).toEqual([40, 118]);
+  });
+
+  it("creates fresh ids on the destination and leaves the source untouched", () => {
+    const before = JSON.stringify(diary);
+    const result = logOats(diary, { kind: "meal", date: "2026-11-15", meal: "breakfast" }, {
+      date: "2026-11-16",
+      meal: "lunch",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.entries).toHaveLength(2);
+    const sourceIds = diary.map((e) => e.id);
+    for (const created of result.entries) {
+      expect(sourceIds).not.toContain(created.id);
+      expect(created.date).toBe("2026-11-16");
+      expect(created.meal).toBe("lunch");
+    }
+    expect(JSON.stringify(diary)).toBe(before);
+  });
+
+  it("one unavailable item stops the whole batch", () => {
+    const broken = [...diary, entry({ id: "b3", foodId: "custom-removed", name: "Gone", grams: 10, date: "2026-11-15" })];
+    const result = logOats(broken, { kind: "meal", date: "2026-11-15", meal: "breakfast" });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(/no longer available/);
+  });
+});
+
+describe("adding and undoing through the reducer", () => {
+  it("a single add is one durable save with a real Undo row", () => {
+    const state = initialAppState();
+    state.quickLog = { open: true, tab: "recent", meal: "breakfast", selection: { kind: "recent", foodId: OATS, grams: 40 } };
+    state.diary = [entry({ id: "old-same-food", grams: 40 })];
+    const result = logOats(state.diary, state.quickLog.selection);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const saved = reducer(state, { type: "saveEntry", entry: result.entries[0] });
+    expect(saved.diary).toHaveLength(2);
+    expect(saved.quickLog.open).toBe(false);
+    expect(saved.portion).toBeNull();
+    expect(saved.lastLog?.ids).toEqual([result.entries[0].id]);
+    expect(saved.toast).toBeNull();
+
+    const undone = reducer(saved, { type: "undoLastLog" });
+    // Undo removes the new row only; the historical row with the same food
+    // and portion is still there.
+    expect(undone.diary.map((e) => e.id)).toEqual(["old-same-food"]);
+  });
+
+  it("a whole batch repeats, then undoes as one unit", () => {
+    const state = initialAppState();
+    const source = [
+      entry({ id: "s1", date: "2026-11-15", addedAt: 1 }),
+      entry({ id: "s2", foodId: BANANA, name: "Banana", grams: 118, date: "2026-11-15", addedAt: 2 }),
+    ];
+    state.diary = source;
+    const result = logOats(source, { kind: "meal", date: "2026-11-15", meal: "breakfast" }, {
+      date: "2026-11-16",
+      meal: "snacks",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const saved = reducer(state, { type: "saveEntries", entries: result.entries });
+    expect(saved.diary).toHaveLength(4);
+    expect(saved.lastLog?.ids).toHaveLength(2);
+    expect(saved.lastLog?.label).toBe("Added to Snacks");
+
+    const undone = reducer(saved, { type: "undoLastLog" });
+    expect(undone.diary.map((e) => e.id)).toEqual(["s1", "s2"]);
+    expect(undone.lastLog).toBeNull();
+  });
+
+  it("undo of one add never removes an identical pre-existing row (undoToast regression)", () => {
+    const state = initialAppState();
+    state.diary = [entry({ id: "existing", grams: 40 })];
+    const added = entry({ id: "fresh", grams: 40 });
+    const saved = reducer(state, { type: "saveEntry", entry: added });
+    // The toast path is still the documented undo contract for an add.
+    const withToast = { ...saved, toast: { kind: "success" as const, message: "Added to Breakfast", undoIds: ["fresh"] } };
+    const undone = reducer(withToast, { type: "undoToast" });
+    expect(undone.diary.map((e) => e.id)).toEqual(["existing"]);
+    expect(undone.toast).toBeNull();
+  });
+
+  it("undoToast removes exactly the batch ids it reported", () => {
+    const state = initialAppState();
+    state.diary = [
+      entry({ id: "keep", addedAt: 1 }),
+      entry({ id: "new-1", addedAt: 2 }),
+      entry({ id: "new-2", addedAt: 3 }),
+    ];
+    const withToast = { ...state, toast: { kind: "success" as const, message: "Added to Lunch", undoIds: ["new-1", "new-2"] } };
+    const undone = reducer(withToast, { type: "undoToast" });
+    expect(undone.diary.map((e) => e.id)).toEqual(["keep"]);
+  });
+
+  it("still restores a deleted entry (removal undo is preserved)", () => {
+    const state = initialAppState();
+    const removed = entry({ id: "gone" });
+    state.diary = [removed];
+    const deletion = reducer(state, { type: "removeEntry", entryId: "gone" });
+    expect(deletion.diary).toEqual([]);
+    expect(deletion.toast?.undoEntry?.id).toBe("gone");
+    const restored = reducer(deletion, { type: "undoToast" });
+    expect(restored.diary.map((e) => e.id)).toEqual(["gone"]);
+  });
+});
+
+describe("a failed save is a failure, not a success", () => {
+  it("keeps the selection and the diary untouched, and reports via the sticky treatment", () => {
+    const state = initialAppState();
+    state.quickLog = { open: true, tab: "recent", meal: "lunch", selection: { kind: "recent", foodId: OATS, grams: 40 } };
+    const next = entry({ id: "fresh", meal: "lunch" });
+
+    const original = window.localStorage.setItem;
+    window.localStorage.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    try {
+      const after = reducer(state, { type: "saveEntry", entry: next });
+      expect(after.diary).toEqual([]);
+      expect(after.quickLog.open).toBe(true);
+      expect(after.quickLog.selection).toEqual({ kind: "recent", foodId: OATS, grams: 40 });
+      expect(after.lastLog).toBeNull();
+      expect(after.toast).toMatchObject({ kind: "error", sticky: true });
+      // No navigational lie and no lost draft.
+      expect(after.selectedDate).toBe(state.selectedDate);
+    } finally {
+      window.localStorage.setItem = original;
+    }
+  });
+});
+
+describe("rapid duplicate activation", () => {
+  it("the gate admits one commit until it is released", () => {
+    const gate = new CommitGate();
+    expect(gate.enter()).toBe(true);
+    expect(gate.enter()).toBe(false);
+    expect(gate.enter()).toBe(false);
+    expect(gate.busy).toBe(true);
+    gate.release();
+    expect(gate.enter()).toBe(true);
+  });
+
+  it("a rejected commit releases the gate so the draft can be retried", () => {
+    const gate = new CommitGate();
+    expect(gate.enter()).toBe(true);
+    gate.release();
+    expect(gate.enter()).toBe(true);
+  });
+});
+
+describe("empty tabs route to search instead of a dead end", () => {
+  const empty = {
+    diary: [] as DiaryEntry[],
+    savedPortions: [] as SavedPortion[],
+    getFood,
+    excludeDate: "2026-11-16",
+    excludeMeal: "breakfast" as const,
+  };
+
+  it("every tab reports empty for a brand-new account", () => {
+    expect(quickLogTabIsEmpty({ ...empty, tab: "recent" })).toBe(true);
+    expect(quickLogTabIsEmpty({ ...empty, tab: "saved" })).toBe(true);
+    expect(quickLogTabIsEmpty({ ...empty, tab: "meals" })).toBe(true);
+  });
+
+  it("a tab with real content is not empty, and the destination meal is excluded", () => {
+    const diary = [entry({ id: "a4", meal: "breakfast", date: "2026-11-16" })];
+    expect(quickLogTabIsEmpty({ ...empty, tab: "recent", diary })).toBe(false);
+    expect(quickLogTabIsEmpty({ ...empty, tab: "meals", diary })).toBe(true);
+    expect(quickLogTabIsEmpty({ ...empty, tab: "meals", diary, excludeDate: "2026-11-15" })).toBe(false);
+  });
+});
+
+describe("totals and reminder plans follow the diary", () => {
+  it("grams scale the nutrients that are actually logged", () => {
+    const total = computeTotals([{ foodId: OATS, grams: 80, meal: "breakfast" }], getFood);
+    const per100 = FOOD_MAP[OATS].per100g.energy;
+    expect(per100).not.toBeNull();
+    expect(total.totals.energy.sum).toBeCloseTo((per100 as number) * 0.8, 6);
+  });
+
+  it("an add and its undo change the plan's diary revision back", () => {
+    const base: PlanInput = {
+      now: new Date("2026-11-16T13:00:00.000Z"),
+      localDate: "2026-11-16",
+      schedule: null,
+      consent: { version: CONSENT_VERSION, granted: true, grantedAt: 1, revokedAt: null },
+      preferences: { leadMinutes: 60 },
+      diet: "none",
+      exclusions: [],
+      diary: [],
+      foods: FOODS,
+      ledger: {},
+      paused: false,
+      planRevision: 1,
+    };
+    const empty = computeVersions(base).diaryRevision;
+
+    const state = initialAppState();
+    const added = reducer(state, { type: "saveEntry", entry: entry({ id: "plan-add" }) });
+    const afterAdd = computeVersions({ ...base, diary: added.diary }).diaryRevision;
+    expect(afterAdd).not.toBe(empty);
+
+    const undone = reducer(added, { type: "undoLastLog" });
+    const afterUndo = computeVersions({ ...base, diary: undone.diary }).diaryRevision;
+    expect(afterUndo).toBe(empty);
+  });
+});
+
+describe("the visible selection always matches the commit", () => {
+  const diary = [
+    entry({ id: "d1", foodId: OATS, grams: 40, meal: "breakfast", addedAt: 3 }),
+    entry({ id: "d2", foodId: BANANA, grams: 118, meal: "snacks", date: "2026-11-15", addedAt: 2 }),
+  ];
+  const savedPortions: SavedPortion[] = [
+    { id: "s1", foodId: RICE, grams: 150, name: "Brown rice, cooked", savedAt: 5 },
+  ];
+
+  function open(state: ReturnType<typeof initialAppState>) {
+    return reducer(state, { type: "openQuickLog" });
+  }
+
+  it("switching to the Saved tab selects the visible saved portion, not a hidden recent row", () => {
+    const state = reducer(
+      { ...initialAppState(), diary, savedPortions },
+      { type: "openQuickLog" },
+    );
+    // The Recent tab preselects a recent row.
+    expect(state.quickLog.selection.kind).toBe("recent");
+
+    const saved = reducer(state, { type: "setQuickLogTab", tab: "saved" });
+    expect(saved.quickLog.tab).toBe("saved");
+    expect(saved.quickLog.selection).toEqual({ kind: "saved", savedId: "s1" });
+
+    // The commit resolves the SAME row the list shows.
+    const resolved = resolveSelection(saved.quickLog.selection, {
+      diary: saved.diary,
+      savedPortions: saved.savedPortions,
+      getFood,
+      meal: saved.quickLog.meal,
+    });
+    expect(resolved.items.map((i) => i.foodId)).toEqual([RICE]);
+    expect(resolved.summary).toContain("Brown rice");
+    const action = quickLogActionLabel(saved.quickLog.selection, resolved, saved.quickLog.meal);
+    expect(action.label).toBe("Log to breakfast");
+    expect(action.disabled).toBe(false);
+  });
+
+  it("switching to the Meals tab selects a visible meal group, not the old recent row", () => {
+    const state = reducer(
+      {
+        ...initialAppState(),
+        diary: [
+          entry({ id: "m1", foodId: OATS, grams: 40, meal: "breakfast", date: "2026-11-15", addedAt: 1 }),
+          entry({ id: "m2", foodId: BANANA, grams: 118, meal: "breakfast", date: "2026-11-15", addedAt: 2 }),
+        ],
+      },
+      { type: "openQuickLog" },
+    );
+    const meals = reducer(state, { type: "setQuickLogTab", tab: "meals" });
+    expect(meals.quickLog.tab).toBe("meals");
+    expect(meals.quickLog.selection).toEqual({ kind: "meal", date: "2026-11-15", meal: "breakfast" });
+    const resolved = resolveSelection(meals.quickLog.selection, {
+      diary: meals.diary,
+      savedPortions: meals.savedPortions,
+      getFood,
+      meal: meals.quickLog.meal,
+    });
+    expect(resolved.items).toHaveLength(2);
+    expect(quickLogActionLabel(meals.quickLog.selection, resolved, meals.quickLog.meal).label).toBe(
+      "Log meal to breakfast",
+    );
+  });
+
+  it("a populated tab with no usable shortcut clears the selection instead of faking an empty list", () => {
+    const state = reducer(
+      { ...initialAppState(), diary: [], savedPortions: [] },
+      { type: "openQuickLog" },
+    );
+    const saved = reducer(state, { type: "setQuickLogTab", tab: "saved" });
+    expect(saved.quickLog.selection).toEqual(NO_SELECTION);
+    // The tab is genuinely empty, so the large route out is Search foods.
+    expect(
+      quickLogTabIsEmpty({
+        tab: "saved",
+        diary: saved.diary,
+        savedPortions: saved.savedPortions,
+        getFood,
+        excludeDate: saved.selectedDate,
+        excludeMeal: saved.quickLog.meal,
+      }),
+    ).toBe(true);
+  });
+
+  it("an explicitly picked meal wins over the inferred one and stays frozen", () => {
+    let state = reducer(initialAppState(), { type: "openQuickLog", meal: "lunch" });
+    expect(state.quickLog.meal).toBe("lunch");
+
+    // A hand-picked meal is explicit.
+    state = reducer(state, { type: "setQuickLogMeal", meal: "dinner" });
+    expect(state.quickLog.meal).toBe("dinner");
+    expect(state.quickLog.mealExplicit).toBe(true);
+
+    // Re-opening with a different suggestion keeps the explicit choice.
+    state = reducer(state, { type: "openQuickLog", meal: "breakfast" });
+    expect(state.quickLog.meal).toBe("dinner");
+  });
+
+  it("ranking puts the matching meal first without hiding the alternatives", () => {
+    const items = recentShortcuts(diary, getFood);
+    const ranked = rankRecentByMeal(items, "breakfast");
+    expect(ranked.map((i) => i.foodId)).toEqual([OATS, BANANA]);
+    expect(ranked).toHaveLength(items.length);
+
+    const other = rankRecentByMeal(items, "snacks");
+    expect(other.map((i) => i.foodId)).toEqual([BANANA, OATS]);
+    expect(other).toHaveLength(items.length);
+  });
+
+  it("the default selection is a row that is visible in the ranked list", () => {
+    const items = rankRecentByMeal(recentShortcuts(diary, getFood), "snacks");
+    const selection = defaultSelection(diary, getFood, "snacks");
+    expect(selection).toEqual({ kind: "recent", foodId: items[0].foodId, grams: items[0].grams });
+  });
+});

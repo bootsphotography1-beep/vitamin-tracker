@@ -1,0 +1,113 @@
+.mike-help-screen .screen-head {
+  min-width: 0;
+  gap: var(--mike-space-12, 12px);
+}
+
+.mike-help-screen .screen-head .mike-page-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#help-food-scale,
+#help-measuring-tools {
+  scroll-margin-top: var(--mike-space-12, 12px);
+}
+
+.mike-help-section-title[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.mike-help-section-title[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--mike-focus, var(--mike-coral));
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.mike-guide-video-link {
+  display: flex;
+  align-items: center;
+  gap: var(--mike-space-12, 12px);
+  width: 100%;
+  min-height: 48px;
+  margin-top: var(--mike-space-12, 12px);
+  padding: var(--mike-space-12, 12px) var(--mike-space-18, 18px);
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+  border-radius: 16px;
+  color: var(--mike-text);
+  text-decoration: none;
+  box-sizing: border-box;
+  transition:
+    transform var(--mike-duration-press, 90ms) var(--mike-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    background-color var(--mike-duration-press, 90ms) var(--mike-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    border-color var(--mike-duration-press, 90ms) var(--mike-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.mike-guide-video-link:hover {
+  background: var(--mike-quiet);
+  border-color: var(--mike-coral);
+}
+
+.mike-guide-video-link:active {
+  transform: scale(0.985);
+}
+
+.mike-guide-video-link:focus-visible {
+  outline: 2px solid var(--mike-focus, var(--mike-coral));
+  outline-offset: 2px;
+}
+
+.mike-guide-video-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--mike-accent-soft, var(--mike-coral-soft));
+  color: var(--mike-focus);
+}
+
+.mike-guide-video-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mike-guide-video-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--mike-text);
+  overflow-wrap: anywhere;
+}
+
+.mike-guide-video-meta {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-text-2);
+  overflow-wrap: anywhere;
+}
+
+.mike-guide-video-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--mike-text-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-guide-video-link {
+    transition: none;
+  }
+
+  .mike-guide-video-link:active {
+    transform: none;
+  }
+}

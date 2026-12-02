@@ -1,0 +1,728 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { SigninScreen } from "../src/components/SigninScreen";
+import { onAnalyticsEvent, resetAnalyticsForTests, type AnalyticsRecord } from "../src/lib/analytics";
+import {
+  codeChallengeS256,
+  createCodeVerifier,
+  isNativeIOS,
+  MIKE_AUTH_PLUGIN_NAME,
+  nativeAuthPlugin,
+  randomNonce,
+  sha256Hex,
+  type MikeAuthPlugin,
+} from "../src/lib/nativeAuth";
+import {
+  AUTH_SESSION_KEY,
+  exchangePkceCode,
+  nativeOAuthUrl,
+  oauthUrl,
+  parseNativeOAuthCallback,
+  readStoredSession,
+  signInWithAppleIdToken,
+} from "../src/lib/supabaseAuth";
+import { AppStateProvider } from "../src/state/AppStateContext";
+import { AuthProvider, useAuth } from "../src/state/AuthContext";
+
+const SUPABASE_URL = "https://lunogrxfxqgvblyarchc.supabase.co";
+const SUPABASE_KEY = "sb_publishable_testkey123456";
+
+function renderInto(node: ReactNode): { host: HTMLElement; root: Root; unmount: () => void } {
+  const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const previous = environment.IS_REACT_ACT_ENVIRONMENT;
+  environment.IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => root.render(node));
+  return {
+    host,
+    root,
+    unmount: () => {
+      act(() => root.unmount());
+      host.remove();
+      environment.IS_REACT_ACT_ENVIRONMENT = previous;
+    },
+  };
+}
+
+function withProviders(node: ReactNode): ReactNode {
+  return createElement(AuthProvider, null, createElement(AppStateProvider, null, node));
+}
+
+function AuthProbe() {
+  const auth = useAuth();
+  return createElement(
+    "p",
+    { "data-testid": "auth-probe" },
+    JSON.stringify({
+      status: auth.status,
+      user: auth.user,
+      busy: auth.busy,
+      error: auth.error,
+    }),
+  );
+}
+
+function readAuthProbe(host: HTMLElement): {
+  status: string;
+  user: { id: string; email: string } | null;
+  busy: boolean;
+  error: string | null;
+} {
+  const raw = host.querySelector('[data-testid="auth-probe"]')?.textContent ?? "{}";
+  return JSON.parse(raw);
+}
+
+function buttonByText(host: HTMLElement, label: string): HTMLButtonElement {
+  const button = Array.from(host.querySelectorAll("button")).find(
+    (el) => (el.textContent ?? "").trim() === label,
+  );
+  if (!button) throw new Error(`Missing button: ${label}`);
+  return button as HTMLButtonElement;
+}
+
+function installCapacitor(options: { platform?: string; plugin?: MikeAuthPlugin | null }): void {
+  const w = window as unknown as { Capacitor?: unknown };
+  const cap: Record<string, unknown> = {
+    Plugins: options.plugin ? { [MIKE_AUTH_PLUGIN_NAME]: options.plugin } : {},
+  };
+  if (options.platform !== undefined) cap.getPlatform = () => options.platform;
+  w.Capacitor = cap;
+}
+
+function removeCapacitor(): void {
+  delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flushUi(predicate: () => boolean): Promise<void> {
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(predicate()).toBe(true);
+  });
+}
+
+let mounted: ReturnType<typeof renderInto> | null = null;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  removeCapacitor();
+  resetAnalyticsForTests();
+  vi.stubEnv("VITE_SUPABASE_URL", SUPABASE_URL);
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", SUPABASE_KEY);
+});
+
+afterEach(() => {
+  mounted?.unmount();
+  mounted = null;
+  removeCapacitor();
+  resetAnalyticsForTests();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("nativeAuth crypto, PKCE, and Capacitor bridge", () => {
+  it("matches known SHA-256 vectors", async () => {
+    await expect(sha256Hex("")).resolves.toBe(
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    );
+    await expect(sha256Hex("abc")).resolves.toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+  });
+
+  it("matches the RFC 7636 Appendix B PKCE S256 test vector", async () => {
+    const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    await expect(codeChallengeS256(verifier)).resolves.toBe(
+      "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    );
+  });
+
+  it("generates 32-byte hex nonces and valid 43-128 unreserved PKCE verifiers", () => {
+    const n1 = randomNonce();
+    const n2 = randomNonce();
+    expect(n1).toMatch(/^[0-9a-f]{64}$/);
+    expect(n2).toMatch(/^[0-9a-f]{64}$/);
+    expect(n1).not.toBe(n2);
+
+    const v1 = createCodeVerifier();
+    const v2 = createCodeVerifier();
+    expect(v1).toMatch(/^[A-Za-z0-9\-._~]{43,128}$/);
+    expect(v2).toMatch(/^[A-Za-z0-9\-._~]{43,128}$/);
+    expect(v1).not.toBe(v2);
+  });
+
+  it("exposes MikeAuth only on native iOS via window.Capacitor", () => {
+    const fakePlugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => ({ canceled: true })),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+
+    expect(isNativeIOS()).toBe(false);
+    expect(nativeAuthPlugin()).toBeNull();
+
+    installCapacitor({ platform: "web", plugin: fakePlugin });
+    expect(isNativeIOS()).toBe(false);
+    expect(nativeAuthPlugin()).toBeNull();
+
+    installCapacitor({ platform: "android", plugin: fakePlugin });
+    expect(isNativeIOS()).toBe(false);
+    expect(nativeAuthPlugin()).toBeNull();
+
+    installCapacitor({ platform: "ios", plugin: fakePlugin });
+    expect(isNativeIOS()).toBe(true);
+    expect(nativeAuthPlugin()).toBe(fakePlugin);
+  });
+});
+
+describe("supabaseAuth native OAuth URLs, callback parser, and token exchanges", () => {
+  it("builds nativeOAuthUrl with mike://auth-callback and PKCE S256 params", () => {
+    const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    const built = nativeOAuthUrl("google", challenge);
+    expect(built).toBe(
+      `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=mike%3A%2F%2Fauth-callback&code_challenge=${challenge}&code_challenge_method=s256`,
+    );
+
+    vi.stubEnv("VITE_SUPABASE_URL", "");
+    expect(nativeOAuthUrl("google", challenge)).toBeNull();
+  });
+
+  it("parses callback codes and handles errors in query or fragment", () => {
+    expect(parseNativeOAuthCallback("mike://auth-callback?code=abc-123&state=xyz")).toEqual({
+      ok: true,
+      code: "abc-123",
+    });
+
+    expect(
+      parseNativeOAuthCallback(
+        "mike://auth-callback?error=access_denied&error_description=User+canceled+access",
+      ),
+    ).toEqual({
+      ok: false,
+      error: "access_denied",
+      errorDescription: "User canceled access",
+    });
+
+    expect(
+      parseNativeOAuthCallback(
+        "mike://auth-callback#error=server_error&error_description=Provider%20unavailable",
+      ),
+    ).toEqual({
+      ok: false,
+      error: "server_error",
+      errorDescription: "Provider unavailable",
+    });
+
+    expect(parseNativeOAuthCallback("mike://auth-callback")).toEqual({
+      ok: false,
+      error: "missing_code",
+    });
+
+    expect(parseNativeOAuthCallback("https://example.com/auth?code=abc")).toEqual({
+      ok: false,
+      error: "invalid_callback",
+    });
+  });
+
+  it("posts the exact id_token body and stores the session", async () => {
+    const calls: Array<{ url: string; method?: string; body?: string; headers?: Record<string, string> }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({
+          url: String(input),
+          method: init?.method,
+          body: typeof init?.body === "string" ? init.body : undefined,
+          headers: init?.headers as Record<string, string>,
+        });
+        return new Response(
+          JSON.stringify({
+            access_token: "access-apple-1",
+            refresh_token: "refresh-apple-1",
+            expires_in: 3600,
+            user: { id: "user-apple-1", email: "apple@example.test" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+
+    const outcome = await signInWithAppleIdToken("apple-id-token-jwt", "raw-nonce-hex");
+    expect(outcome.ok).toBe(true);
+    expect(outcome.session?.user).toEqual({ id: "user-apple-1", email: "apple@example.test" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(`${SUPABASE_URL}/auth/v1/token?grant_type=id_token`);
+    expect(calls[0].method).toBe("POST");
+    expect(calls[0].headers?.apikey).toBe(SUPABASE_KEY);
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      provider: "apple",
+      id_token: "apple-id-token-jwt",
+      nonce: "raw-nonce-hex",
+    });
+    expect(readStoredSession()?.accessToken).toBe("access-apple-1");
+  });
+
+  it("posts the exact pkce body and stores the session", async () => {
+    const calls: Array<{ url: string; method?: string; body?: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({
+          url: String(input),
+          method: init?.method,
+          body: typeof init?.body === "string" ? init.body : undefined,
+        });
+        return new Response(
+          JSON.stringify({
+            access_token: "access-google-1",
+            refresh_token: "refresh-google-1",
+            expires_in: 3600,
+            user: { id: "user-google-1", email: "google@example.test" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+
+    const outcome = await exchangePkceCode("code-999", "verifier-abc");
+    expect(outcome.ok).toBe(true);
+    expect(outcome.session?.user).toEqual({ id: "user-google-1", email: "google@example.test" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(`${SUPABASE_URL}/auth/v1/token?grant_type=pkce`);
+    expect(calls[0].method).toBe("POST");
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      auth_code: "code-999",
+      code_verifier: "verifier-abc",
+    });
+    expect(readStoredSession()?.accessToken).toBe("access-google-1");
+  });
+});
+
+describe("SigninScreen + AuthContext OAuth integration", () => {
+  it("completes native Apple Sign-In, sets busy during sheet, tracks PII-free analytics, and finishes onboarding", async () => {
+    const events: AnalyticsRecord[] = [];
+    const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+
+    const deferred = createDeferred<Awaited<ReturnType<MikeAuthPlugin["signInWithApple"]>>>();
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(() => deferred.promise),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    const fetchCalls: Array<{ url: string; body?: Record<string, unknown> }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+        fetchCalls.push({ url, body });
+        if (url.includes("/auth/v1/user")) {
+          return new Response(JSON.stringify({ id: "apple-uid-1", email: "hidden@privaterelay.appleid.com" }), {
+            status: 200,
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            access_token: "apple-access-jwt",
+            refresh_token: "apple-refresh-1",
+            expires_in: 3600,
+            user: { id: "apple-uid-1", email: "hidden@privaterelay.appleid.com" },
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    const onSuccess = vi.fn();
+    mounted = renderInto(
+      withProviders(
+        createElement("div", null, createElement(SigninScreen, { onboarding: true, onSuccess }), createElement(AuthProbe)),
+      ),
+    );
+
+    const appleBtn = buttonByText(mounted.host, "Continue with Apple");
+    const googleBtn = buttonByText(mounted.host, "Continue with Google");
+
+    await act(async () => {
+      appleBtn.click();
+    });
+    await flushUi(() => (plugin.signInWithApple as ReturnType<typeof vi.fn>).mock.calls.length === 1);
+
+    expect(readAuthProbe(mounted.host).busy).toBe(true);
+    expect(appleBtn.disabled).toBe(true);
+    expect(googleBtn.disabled).toBe(true);
+    expect(plugin.signInWithApple).toHaveBeenCalledOnce();
+    const sentHashedNonce = (plugin.signInWithApple as ReturnType<typeof vi.fn>).mock.calls[0][0].nonce as string;
+    expect(sentHashedNonce).toMatch(/^[0-9a-f]{64}$/);
+
+    await act(async () => {
+      deferred.resolve({
+        identityToken: "apple.id.jwt",
+        authorizationCode: "apple-auth-code",
+        user: "001122.appleuser",
+        email: "hidden@privaterelay.appleid.com",
+        givenName: "Ada",
+        familyName: "Lovelace",
+      });
+    });
+    await flushUi(() => !readAuthProbe(mounted!.host).busy);
+
+    expect(readAuthProbe(mounted.host).busy).toBe(false);
+    expect(readAuthProbe(mounted.host).status).toBe("authenticated");
+    expect(readAuthProbe(mounted.host).error).toBeNull();
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(window.localStorage.getItem(AUTH_SESSION_KEY)).toContain("apple-access-jwt");
+
+    const tokenCall = fetchCalls.find((c) => c.url.includes("/auth/v1/token?grant_type=id_token"));
+    expect(tokenCall?.body?.provider).toBe("apple");
+    expect(tokenCall?.body?.id_token).toBe("apple.id.jwt");
+    const rawNonce = String(tokenCall?.body?.nonce ?? "");
+    expect(rawNonce).toMatch(/^[0-9a-f]{64}$/);
+    expect(rawNonce).not.toBe(sentHashedNonce);
+    await expect(sha256Hex(rawNonce)).resolves.toBe(sentHashedNonce);
+
+    const oauthEvents = events.filter((e) => e.event.startsWith("auth_oauth_"));
+    expect(oauthEvents.map((e) => e.event)).toEqual(["auth_oauth_started", "auth_oauth_succeeded"]);
+    for (const ev of oauthEvents) {
+      expect(ev.properties.provider).toBe("apple");
+      expect(ev.properties.platform).toBe("ios");
+    }
+    const serialized = JSON.stringify(oauthEvents);
+    expect(serialized).not.toContain("privaterelay");
+    expect(serialized).not.toContain("apple.id.jwt");
+    expect(serialized).not.toContain("Ada");
+    expect(serialized).not.toContain("Lovelace");
+    unsubscribe();
+  });
+
+  it("handles native Apple cancel with no error and no session", async () => {
+    const events: AnalyticsRecord[] = [];
+    const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => ({ canceled: true })),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const onSuccess = vi.fn();
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen, { onSuccess }), createElement(AuthProbe))),
+    );
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => (plugin.signInWithApple as ReturnType<typeof vi.fn>).mock.calls.length === 1 && !readAuthProbe(mounted!.host).busy);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(readStoredSession()).toBeNull();
+    expect(readAuthProbe(mounted.host)).toEqual({
+      status: "guest",
+      user: null,
+      busy: false,
+      error: null,
+    });
+    expect(mounted.host.querySelector('[role="alert"]')).toBeNull();
+    expect(events.filter((e) => e.event.startsWith("auth_oauth_")).map((e) => e.event)).toEqual([
+      "auth_oauth_started",
+      "auth_oauth_canceled",
+    ]);
+    unsubscribe();
+  });
+
+  it("shows Mike's Apple failure message when native Apple sign-in rejects", async () => {
+    const events: AnalyticsRecord[] = [];
+    const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        throw new Error("Authorization failed");
+      }),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
+    );
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    expect(readStoredSession()).toBeNull();
+    expect(readAuthProbe(mounted.host).busy).toBe(false);
+    expect(mounted.host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Couldn't sign in with Apple. Try again or use email.",
+    );
+    expect(events.filter((e) => e.event.startsWith("auth_oauth_")).map((e) => e.event)).toEqual([
+      "auth_oauth_started",
+      "auth_oauth_failed",
+    ]);
+    unsubscribe();
+  });
+
+  it("points to Settings when iOS reports no Apple Account (APPLE_ACCOUNT_UNAVAILABLE)", async () => {
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        throw Object.assign(new Error("Sign in with Apple isn't available on this device."), { code: "APPLE_ACCOUNT_UNAVAILABLE" });
+      }),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
+    );
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    expect(readStoredSession()).toBeNull();
+    expect(mounted.host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Couldn't sign in with Apple. Check you're signed in to Apple in Settings, or use email.",
+    );
+  });
+
+  it("opens only one native sheet when the button is tapped twice in the same tick", async () => {
+    let finish: (value: { canceled: true }) => void = () => {};
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(() => new Promise<{ canceled: true }>((resolve) => { finish = resolve; })),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
+    );
+
+    await act(async () => {
+      const button = buttonByText(mounted!.host, "Continue with Apple");
+      button.click();
+      button.click();
+    });
+    await act(async () => {
+      finish({ canceled: true });
+    });
+    await flushUi(() => !readAuthProbe(mounted!.host).busy);
+
+    expect(plugin.signInWithApple).toHaveBeenCalledTimes(1);
+    expect(mounted.host.querySelector('[role="alert"]')).toBeNull();
+    expect(readAuthProbe(mounted.host).busy).toBe(false);
+  });
+
+  it("shows Mike's Apple failure message when Supabase rejects id_token exchange", async () => {
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => ({
+        identityToken: "apple.id.jwt",
+        authorizationCode: "apple-code",
+        user: "apple-user-1",
+      })),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ msg: "Unsupported provider: provider is not enabled" }), { status: 400 }),
+      ),
+    );
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
+    );
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    expect(readStoredSession()).toBeNull();
+    expect(mounted.host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Couldn't sign in with Apple. Try again or use email.",
+    );
+  });
+
+  it("completes native Google PKCE flow via ASWebAuthenticationSession", async () => {
+    const events: AnalyticsRecord[] = [];
+    const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+
+    const deferred = createDeferred<Awaited<ReturnType<MikeAuthPlugin["startWebAuth"]>>>();
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => ({ canceled: true })),
+      startWebAuth: vi.fn(() => deferred.promise),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    const fetchCalls: Array<{ url: string; body?: Record<string, unknown> }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+        fetchCalls.push({ url, body });
+        if (url.includes("/auth/v1/user")) {
+          return new Response(JSON.stringify({ id: "google-uid-1", email: "user@gmail.com" }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            access_token: "google-access-jwt",
+            refresh_token: "google-refresh-1",
+            expires_in: 3600,
+            user: { id: "google-uid-1", email: "user@gmail.com" },
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    const onSuccess = vi.fn();
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen, { onSuccess }), createElement(AuthProbe))),
+    );
+
+    const googleBtn = buttonByText(mounted.host, "Continue with Google");
+    await act(async () => {
+      googleBtn.click();
+    });
+    await flushUi(() => (plugin.startWebAuth as ReturnType<typeof vi.fn>).mock.calls.length === 1);
+
+    expect(readAuthProbe(mounted.host).busy).toBe(true);
+    expect(plugin.startWebAuth).toHaveBeenCalledOnce();
+    const startArg = (plugin.startWebAuth as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+      url: string;
+      callbackScheme: string;
+    };
+    expect(startArg.callbackScheme).toBe("mike");
+    const authorize = new URL(startArg.url);
+    expect(authorize.origin).toBe(SUPABASE_URL);
+    expect(authorize.pathname).toBe("/auth/v1/authorize");
+    expect(authorize.searchParams.get("provider")).toBe("google");
+    expect(authorize.searchParams.get("redirect_to")).toBe("mike://auth-callback");
+    expect(authorize.searchParams.get("code_challenge_method")).toBe("s256");
+    const sentChallenge = authorize.searchParams.get("code_challenge") ?? "";
+    expect(sentChallenge.length).toBeGreaterThan(20);
+
+    await act(async () => {
+      deferred.resolve({ callbackUrl: "mike://auth-callback?code=google-pkce-code-42" });
+    });
+    await flushUi(() => !readAuthProbe(mounted!.host).busy);
+
+    expect(readAuthProbe(mounted.host).busy).toBe(false);
+    expect(readAuthProbe(mounted.host).status).toBe("authenticated");
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(readStoredSession()?.accessToken).toBe("google-access-jwt");
+
+    const pkceCall = fetchCalls.find((c) => c.url.includes("/auth/v1/token?grant_type=pkce"));
+    expect(pkceCall?.body?.auth_code).toBe("google-pkce-code-42");
+    const verifier = String(pkceCall?.body?.code_verifier ?? "");
+    expect(verifier).toMatch(/^[A-Za-z0-9\-._~]{43,128}$/);
+    await expect(codeChallengeS256(verifier)).resolves.toBe(sentChallenge);
+
+    const oauthEvents = events.filter((e) => e.event.startsWith("auth_oauth_"));
+    expect(oauthEvents.map((e) => e.event)).toEqual(["auth_oauth_started", "auth_oauth_succeeded"]);
+    const serialized = JSON.stringify(oauthEvents);
+    expect(serialized).not.toContain("user@gmail.com");
+    expect(serialized).not.toContain("google-access-jwt");
+    unsubscribe();
+  });
+
+  it("handles Google callback error and native cancel cleanly", async () => {
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => ({ canceled: true })),
+      startWebAuth: vi
+        .fn()
+        .mockResolvedValueOnce({
+          callbackUrl: "mike://auth-callback?error=access_denied&error_description=User+denied",
+        })
+        .mockResolvedValueOnce({ canceled: true }),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
+    );
+
+    // 1. Callback error shows Google error message and makes no token request.
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Google").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(readStoredSession()).toBeNull();
+    expect(mounted.host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Couldn't sign in with Google. Try again or use email.",
+    );
+
+    // 2. Subsequent cancel clears prior error and leaves no error and no session.
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Google").click();
+    });
+    await flushUi(() => (plugin.startWebAuth as ReturnType<typeof vi.fn>).mock.calls.length === 2 && !readAuthProbe(mounted!.host).busy);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(readStoredSession()).toBeNull();
+    expect(mounted.host.querySelector('[role="alert"]')).toBeNull();
+    expect(readAuthProbe(mounted.host).error).toBeNull();
+  });
+
+  it("keeps the existing web window.location.assign(oauthUrl) redirect when window.Capacitor is absent", async () => {
+    removeCapacitor();
+    const assignSpy = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: {
+        ...originalLocation,
+        origin: originalLocation.origin,
+        pathname: originalLocation.pathname,
+        assign: assignSpy,
+      },
+    });
+
+    try {
+      mounted = renderInto(withProviders(createElement(SigninScreen)));
+
+      await act(async () => {
+        buttonByText(mounted!.host, "Continue with Apple").click();
+      });
+      expect(assignSpy).toHaveBeenCalledWith(oauthUrl("apple"));
+
+      await act(async () => {
+        buttonByText(mounted!.host, "Continue with Google").click();
+      });
+      expect(assignSpy).toHaveBeenCalledWith(oauthUrl("google"));
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
+});

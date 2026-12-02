@@ -1,0 +1,206 @@
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildDashboardInsights } from "../src/lib/dashboardInsights";
+import { computeTotals, type NutrientTotal } from "../src/lib/nutrition";
+import { BodyTiles, DiaryNutrientPreview, mikeTipText, PinnedSummary } from "../src/components/DiaryNutrientPreview";
+import {
+  buildCaloriesLeft,
+  buildMacroColumns,
+  buildMicronutrientScore,
+  MICRONUTRIENT_RING_SEGMENTS,
+  SCORE_NUTRIENT_IDS,
+  scoreDeltaText,
+  selectDiaryTargets,
+} from "../src/components/diaryNutrientPreviewModel";
+import { DashboardInsights } from "../src/components/DashboardInsights";
+import { NUTRIENT_MAP, type NutrientId } from "../src/data/nutrients";
+import type { DiaryEntry } from "../src/lib/storage";
+import type { Food } from "../src/data/foodTypes";
+
+const date = "2026-11-18";
+const entry: DiaryEntry = { id: "real-1", foodId: "food", date, meal: "lunch", grams: 100, name: "Food", addedAt: 0 };
+const unknownFood: Food = { id: "food", name: "Food", source: "label", servings: [], per100g: {} };
+const reported: Food = { ...unknownFood, per100g: { energy: 656, protein: 42.5, totalFat: 20, carbohydrates: 85 } };
+let cleanup: (() => void) | undefined;
+
+function mount(node: ReactNode) {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => root.render(node));
+  cleanup = () => { act(() => root.unmount()); host.remove(); };
+  return host;
+}
+
+/** The Today hero for a day's entries, built the way DiaryScreen builds it. */
+function hero(entries: DiaryEntry[], food: Food, previousWeekScore: number | null = null, onSeeAll = vi.fn()) {
+  const { totals } = computeTotals(entries, () => food);
+  const profile = {};
+  const hasEntries = entries.length > 0;
+  const targets = selectDiaryTargets(profile);
+  const score = buildMicronutrientScore(totals, profile, hasEntries);
+  return (
+    <DiaryNutrientPreview
+      score={score}
+      deltaText={scoreDeltaText(score.score, previousWeekScore)}
+      calories={buildCaloriesLeft(totals, targets.energy, hasEntries)}
+      macros={buildMacroColumns(totals, targets, hasEntries)}
+      hasEntries={hasEntries}
+      onSeeAll={onSeeAll}
+    />
+  );
+}
+
+function totalsFor(values: Partial<Record<NutrientId, number>>): Record<NutrientId, NutrientTotal> {
+  const out = {} as Record<NutrientId, NutrientTotal>;
+  for (const id of Object.keys(NUTRIENT_MAP) as NutrientId[]) {
+    const value = values[id];
+    out[id] = { id, label: NUTRIENT_MAP[id].label, unit: NUTRIENT_MAP[id].unit, sum: value ?? null, complete: true };
+  }
+  return out;
+}
+
+beforeEach(() => vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true));
+afterEach(() => {
+  cleanup?.();
+  cleanup = undefined;
+  vi.unstubAllGlobals();
+});
+
+describe("Today hero and calories block", () => {
+  it("shows calories left and the three macro columns from real totals", () => {
+    const host = mount(hero([entry], reported));
+    expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("1,344");
+    expect(host.querySelector('[data-macro="protein"]')?.textContent).toContain("42.5 / 50 g");
+    expect(host.querySelector('[data-macro="carbohydrates"]')?.textContent).toContain("85 / 275 g");
+    expect(host.querySelector('[data-macro="totalFat"]')?.textContent).toContain("20 / 78 g");
+  });
+
+  it("says over when the day passes the calorie target", () => {
+    const host = mount(hero([entry], { ...reported, per100g: { ...reported.per100g, energy: 2140 } }));
+    expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("140");
+    expect(host.querySelector(".mike-today-kicker")?.textContent).toBe("Calories over");
+  });
+
+  it("keeps unreported energy and macros as an em dash", () => {
+    const host = mount(hero([entry], unknownFood));
+    expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("—");
+    expect(host.querySelector('[data-macro="protein"] .mike-macro-value')?.textContent).toBe("— / 50 g");
+  });
+
+  it("starts an empty day at the full calorie target with no score", () => {
+    const host = mount(hero([], unknownFood));
+    expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("2,000");
+    expect(host.querySelector('[data-macro="protein"] .mike-macro-value')?.textContent).toBe("0 / 50 g");
+    expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("—");
+    expect(host.querySelector('[data-testid="score-delta"]')).toBeNull();
+    expect(host.querySelector('[data-testid="score-low"]')?.textContent).toContain("Low today —");
+  });
+
+  it("draws the canonical 28-segment ring from the shared score", () => {
+    const host = mount(hero([entry], reported));
+    expect(MICRONUTRIENT_RING_SEGMENTS).toBe(28);
+    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
+    expect(host.querySelectorAll("[data-segment]")).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
+  });
+
+  it("never reports an empty day's segments as low", () => {
+    const host = mount(hero([], unknownFood));
+    expect(host.querySelectorAll('[data-segment="low"]')).toHaveLength(0);
+    expect(host.querySelectorAll('[data-segment="unknown"]')).toHaveLength(SCORE_NUTRIENT_IDS.length);
+  });
+
+  it("does not invent low nutrients for a food that reports no micronutrients", () => {
+    const host = mount(hero([entry], reported));
+    expect(host.querySelectorAll('[data-segment="low"]')).toHaveLength(0);
+    expect(host.querySelector('[data-testid="score-low"]')?.textContent).toContain("none measured");
+  });
+});
+
+describe("micronutrient score", () => {
+  it("counts a reached nutrient as covered and a measured zero as low", () => {
+    const score = buildMicronutrientScore(totalsFor({ vitaminC: 1000, vitaminD: 0 }), {}, true);
+    expect(score.segments.find((s) => s.id === "vitaminC")?.state).toBe("covered");
+    expect(score.segments.find((s) => s.id === "vitaminD")?.state).toBe("low");
+    expect(score.lowLabels).toContain("Vitamin D");
+    expect(score.covered).toBeGreaterThanOrEqual(1);
+    expect(score.score).not.toBeNull();
+  });
+
+  it("uses the registry's segment count, never sodium", () => {
+    const score = buildMicronutrientScore(totalsFor({}), {}, true);
+    expect(SCORE_NUTRIENT_IDS).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
+    expect(score.total).toBe(SCORE_NUTRIENT_IDS.length);
+    expect(score.segments.some((s) => s.id === "sodium")).toBe(false);
+    expect(score.vitamins.total + score.minerals.total).toBe(score.total);
+  });
+
+  it("shows the change against last week only when last week has data", () => {
+    expect(scoreDeltaText(72, 66)).toBe("+6 vs last week");
+    expect(scoreDeltaText(60, 66)).toBe("−6 vs last week");
+    expect(scoreDeltaText(72, null)).toBe("—");
+    const host = mount(hero([entry], reported, 66));
+    expect(host.querySelector('[data-testid="score-delta"]')?.textContent).toBe("−66 vs last week");
+  });
+});
+
+describe("pinned summary and Mike tip", () => {
+  it("renders a solid pinned bar that becomes visible on scroll", () => {
+    const { totals } = computeTotals([entry], () => reported);
+    const targets = selectDiaryTargets({});
+    const score = buildMicronutrientScore(totals, {}, true);
+    const calories = buildCaloriesLeft(totals, targets.energy, true);
+    const macros = buildMacroColumns(totals, targets, true);
+    const hidden = mount(<PinnedSummary visible={false} score={score} calories={calories} macros={macros} />);
+    expect(hidden.querySelector('[data-testid="pinned-summary"]')?.className).not.toContain("is-visible");
+    cleanup?.();
+    const shown = mount(<PinnedSummary visible score={score} calories={calories} macros={macros} />);
+    expect(shown.querySelector('[data-testid="pinned-summary"]')?.className).toContain("is-visible");
+    expect(shown.querySelector(".mike-pin-kcal")?.textContent).toBe("1,344 kcal left");
+  });
+
+  it("writes Mike's tip from measured lows only", () => {
+    const empty = buildMicronutrientScore(totalsFor({}), {}, false);
+    expect(mikeTipText(empty, false)).toMatch(/Log a meal/);
+    const low = buildMicronutrientScore(totalsFor({ vitaminD: 0 }), {}, true);
+    expect(mikeTipText(low, true)).toContain("Still low on Vitamin D");
+    const none = buildMicronutrientScore(totalsFor({ vitaminC: 1000 }), {}, true);
+    expect(mikeTipText(none, true)).toMatch(/Nothing measured is low/);
+  });
+});
+
+describe("body tiles", () => {
+  it("offers Apple Health once and never shows a fabricated number", () => {
+    const onConnect = vi.fn();
+    const host = mount(<BodyTiles appleHealthConnected={false} onConnect={onConnect} />);
+    expect(host.querySelectorAll(".mike-tile-value")).toHaveLength(0);
+    const buttons = host.querySelectorAll<HTMLButtonElement>(".mike-tile-connect");
+    expect(buttons).toHaveLength(1);
+    act(() => buttons[0].click());
+    expect(onConnect).toHaveBeenCalledOnce();
+  });
+
+  it("shows a dash, not a number, once connected", () => {
+    const host = mount(<BodyTiles appleHealthConnected onConnect={vi.fn()} />);
+    const values = [...host.querySelectorAll(".mike-tile-value")].map((node) => node.textContent);
+    expect(values).toEqual(["—", "—"]);
+  });
+});
+
+describe("dashboard insights", () => {
+  it("plots a single real point, draws the target, and opens both destinations", () => {
+    const navigateNutrients = vi.fn();
+    const navigatePreferences = vi.fn();
+    const model = buildDashboardInsights([entry], () => reported, date);
+    const host = mount(<DashboardInsights model={model} targetKcal={2_000} weightText="Add weight"
+      onNavigateNutrients={navigateNutrients} onNavigatePreferences={navigatePreferences} />);
+    expect(host.querySelectorAll("circle[data-date]")).toHaveLength(1);
+    expect(host.querySelectorAll("rect")).toHaveLength(3);
+    expect(host.querySelector('[data-testid="dashboard-energy-target-line"]')?.getAttribute("d")).toBe("M8 10h208");
+    const [nutrition, energy] = host.querySelectorAll<HTMLButtonElement>(".mike-insight-card");
+    act(() => { nutrition.click(); energy.click(); });
+    expect(navigateNutrients).toHaveBeenCalledOnce();
+    expect(navigatePreferences).toHaveBeenCalledOnce();
+  });
+});

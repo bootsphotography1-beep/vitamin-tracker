@@ -1,0 +1,53 @@
+import type { NutrientId } from "./nutrients";
+
+/** Nutrient amounts per 100 g. Missing values are `null` (unknown), never 0. */
+export type NutrientRecord = Partial<Record<NutrientId, number>>;
+
+export interface Serving {
+  label: string;
+  grams: number;
+}
+
+export type DietPattern = "none" | "vegetarian" | "vegan";
+
+/** Which official nutrition dataset a record came from. */
+export type FoodDataset = "sr-legacy" | "foundation" | "fndds" | "branded" | "openfoodfacts";
+
+/** Foods a preference filter can exclude. Only these explicit tags exist.
+ *  "meat" is an internal tag (never shown in the UI exclusion chips) used by
+ *  the vegetarian/vegan pattern filters. */
+export type ExclusionTag = "dairy" | "eggs" | "fish" | "peanuts" | "treeNuts" | "gluten" | "meat";
+
+export interface Food {
+  /** Stable id, e.g. "usda-173904" or "custom-<uuid>" */
+  id: string;
+  name: string;
+  /** USDA FoodData Central ID, or undefined for custom foods. */
+  fdcId?: number;
+  /** Data provenance: "usda" (SR Legacy) or "label" (user-entered). */
+  source: "usda" | "label";
+  /** Which official USDA release the record came from. Absent = unknown. */
+  dataset?: FoodDataset;
+  /** Brand on a branded label record, e.g. "Signature Farms". */
+  brand?: string;
+  /** Company behind a branded label record, e.g. "Safeway, Inc.". */
+  brandOwner?: string | null;
+  /** The verbatim USDA description, kept next to a readable `name`. */
+  description?: string;
+  /** Label ingredients, branded records only. */
+  ingredients?: string | null;
+  /** Barcode on a branded label record. */
+  gtinUpc?: string | null;
+  /** USDA publication date of the record. */
+  publicationDate?: string | null;
+  /** Short qualifier shown under the name, e.g. "dry", "plain, low-fat". */
+  qualifier?: string;
+  /** Nutrient amounts per 100 g. */
+  per100g: NutrientRecord;
+  /** Defined servings from the source (household measures). */
+  servings: Serving[];
+  /** Explicit preference tags. Absent = no claim (never guess). */
+  tags?: ExclusionTag[];
+  /** Is it a user-created custom food? */
+  custom?: boolean;
+}

@@ -1,0 +1,384 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { labelMeal, useAppState } from "../state/AppStateContext";
+import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
+import { formatNumber } from "../lib/format";
+import { sourceLineFor } from "../data/catalogAccess";
+import type { NutrientId } from "../data/nutrients";
+import { useFoodResolver, mealOf } from "../lib/foods";
+import { WeekStrip } from "./DateNav";
+import type { DiaryEntry } from "../lib/storage";
+import { DiaryNutrientPreview, PinnedSummary, MikeTip, BodyTiles, mikeTipText } from "./DiaryNutrientPreview";
+import {
+  averageScore,
+  buildCaloriesLeft,
+  buildMacroColumns,
+  buildMicronutrientScore,
+  scoreDeltaText,
+  selectDiaryTargets,
+} from "./diaryNutrientPreviewModel";
+import { useNutritionProfile } from "./reference/useNutritionProfile";
+import { clearTabScroll } from "./AppShell";
+import { ResumeCard } from "./firstmeal/ResumeCard";
+import { FoodLogResumeCard } from "./FoodLogDraft";
+import { GettingStartedChecklist } from "./GettingStartedChecklist";
+import { DayCompletion } from "./DayCompletion";
+import { FieldIcon } from "./ui/FieldIcon";
+import { SwipeableFoodRow } from "./SwipeableFoodRow";
+import { EM_DASH } from "./macroTotalsModel";
+import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
+import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
+import { addDays, relativeLabel } from "../lib/dates";
+import { foodPhotoFor } from "../lib/foodPhotos";
+import { haptic } from "../lib/haptics";
+import {
+  isAppleHealthEnabled,
+  requestAppleHealthAccess,
+  setAppleHealthEnabled,
+} from "../lib/appleHealth";
+
+/** Today v3: an open canvas of hairline-separated sections. The header carries
+ *  the streak pill (no reward badges), a week strip, the
+ *  micronutrient hero, calories left with macro columns, Mike's tip, the body
+ *  tiles, and meal rows with food photos. Unknown is always the em dash. */
+export function DiaryScreen() {
+  const { state, dispatch } = useAppState();
+  const getFood = useFoodResolver(state.customFoods);
+  const { profile } = useNutritionProfile();
+  const date = state.selectedDate;
+  const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
+  const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
+  const hasEntries = entries.length > 0;
+  const targets = selectDiaryTargets(profile);
+  const score = useMemo(
+    () => buildMicronutrientScore(totals.totals, profile, hasEntries),
+    [totals, profile, hasEntries],
+  );
+  const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries);
+  const macros = buildMacroColumns(totals.totals, targets, hasEntries);
+  const previousWeekScore = useMemo(() => {
+    const scoreOn = (key: string) => {
+      const dayEntries = state.diary.filter((entry) => entry.date === key);
+      if (dayEntries.length === 0) return null;
+      return buildMicronutrientScore(computeTotals(dayEntries, getFood).totals, profile, true).score;
+    };
+    return averageScore(Array.from({ length: 7 }, (_, index) => scoreOn(addDays(date, -(index + 1)))));
+  }, [state.diary, getFood, profile, date]);
+  const deltaText = scoreDeltaText(score.score, previousWeekScore);
+  const dayMicros = entries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0);
+  const receipt = state.firstMeal?.receipt;
+  const savedMeal = receipt && !receipt.undone && receipt.date === date
+    ? entries.find((entry) => receipt.entryIds.includes(entry.id))?.meal
+    : null;
+
+  const heroRef = useRef<HTMLElement | null>(null);
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    const node = heroRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([change]) => setPinned(!change.isIntersecting), { threshold: 0 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
+  const connectHealth = () => {
+    haptic("light");
+    requestAppleHealthAccess()
+      .then(() => setAppleHealthEnabled(true))
+      .catch(() => undefined)
+      .finally(() => setHealthOn(isAppleHealthEnabled()));
+  };
+
+  const viewMeal = (meal: MealSlot) => {
+    const heading = document.getElementById(`diary-meal-${meal}`);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  };
+
+  return (
+    <div className="mike-diary-stack mike-today" data-testid="today-screen">
+      <PinnedSummary visible={pinned} score={score} calories={calories} macros={macros} />
+      <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
+
+      <header className="mike-today-head">
+        <div className="mike-today-heading">
+          <p className="mike-today-date">{formatDayLabel(date)}</p>
+          <p className="mike-today-title" aria-hidden="true">{relativeLabel(date)}</p>
+        </div>
+      </header>
+
+      <WeekStrip />
+
+      <FoodLogResumeCard />
+      <ResumeCard />
+      <GettingStartedChecklist />
+
+      <DiaryNutrientPreview
+        score={score}
+        deltaText={deltaText}
+        calories={calories}
+        macros={macros}
+        hasEntries={hasEntries}
+        heroRef={heroRef}
+        onSeeAll={() => {
+          clearTabScroll("nutrients");
+          dispatch({ type: "navigate", view: "nutrients" });
+        }}
+      />
+
+      <MikeTip
+        text={mikeTipText(score, hasEntries)}
+        expression={score.lowLabels.length > 0 ? "curious" : "happy"}
+      />
+
+      <BodyTiles appleHealthConnected={healthOn} onConnect={connectHealth} />
+
+      {savedMeal ? (
+        <div className="diary-saved-actions">
+          <button type="button" className="text-link diary-meal-jump" onClick={() => viewMeal(savedMeal)}>
+            View logged {labelMeal(savedMeal).toLowerCase()}
+            <span aria-hidden="true">↓</span>
+          </button>
+          <SavedMealUndo />
+        </div>
+      ) : null}
+
+      <section className="mike-today-section mike-today-meals" aria-labelledby="mike-today-meals-title">
+        <div className="mike-today-row">
+          <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
+          <span className="mike-today-meta" data-testid="today-meals-total">
+            {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
+            {dayMicros > 0 ? <span className="mike-today-meta-accent">{` · +${dayMicros} micros`}</span> : null}
+          </span>
+        </div>
+        <div className="diary-meals" data-testid="today-meals">
+          {MEALS.map((m) => (
+            <MealGroup key={m.id} meal={m.id} label={m.label} entries={mealOf(entries, m.id)} />
+          ))}
+        </div>
+      </section>
+
+      <LastAdditionRecovery />
+
+      <DayCompletion entries={entries} energy={totals.totals.energy} />
+    </div>
+  );
+}
+
+/** "Monday, Nov 30" for the selected day. */
+function formatDayLabel(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** How many micronutrients one logged entry reports above zero. Unreported
+ *  amounts are not counted. */
+function entryMicros(entry: DiaryEntry, getFood: ReturnType<typeof useFoodResolver>): number {
+  const food = getFood(entry.foodId);
+  if (!food) return 0;
+  return countReportedMicros(scaleFood(food, entry.grams));
+}
+
+function countReportedMicros(values: Record<NutrientId, number | null>): number {
+  return MICRONUTRIENT_PROGRESS_IDS.filter((id) => {
+    const value = values[id];
+    return value != null && value > 0;
+  }).length;
+}
+
+export function EmptyState() {
+  return (
+    <p className="mike-today-empty-hint" data-testid="today-empty-hint">
+      Tap + next to any meal to add food.
+    </p>
+  );
+}
+
+export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: string; entries: DiaryEntry[] }) {
+  const { state, dispatch } = useAppState();
+  const getFood = useFoodResolver(state.customFoods);
+  const isEmpty = entries.length === 0;
+  const [collapsed, setCollapsed] = useState(isEmpty);
+  const prevEmpty = useRef(isEmpty);
+  useEffect(() => {
+    if (prevEmpty.current && !isEmpty) setCollapsed(false);
+    else if (!prevEmpty.current && isEmpty) setCollapsed(true);
+    prevEmpty.current = isEmpty;
+  }, [isEmpty]);
+
+  const subtotalText = useMemo(() => {
+    if (entries.length === 0) return null;
+    const energy = computeTotals(entries, getFood).totals.energy.sum;
+    return energy == null ? null : `${formatNumber(energy, "kcal")} kcal`;
+  }, [entries, getFood]);
+
+  const listId = useId();
+
+  return (
+    <section
+      aria-label={label}
+      className={`mike-meal${isEmpty ? " mike-meal--empty" : ""}${collapsed ? " is-collapsed" : ""}`}
+      data-meal={meal}
+    >
+      <div className="mike-meal-head">
+        <button
+          type="button"
+          className="mike-meal-lead"
+          aria-expanded={isEmpty ? undefined : !collapsed}
+          aria-controls={isEmpty ? undefined : listId}
+          onClick={() => {
+            if (isEmpty) {
+              haptic("light");
+              dispatch({ type: "openSearch", meal });
+            } else setCollapsed((v) => !v);
+          }}
+        >
+          <span className="mike-meal-name">
+            <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</span>
+            {subtotalText ? (
+              <span className="mike-meal-subtotal" data-testid={`meal-subtotal-${meal}`}>
+                {subtotalText}
+              </span>
+            ) : null}
+          </span>
+          {isEmpty ? null : (
+            <svg
+              className={`mike-chevron${collapsed ? " is-collapsed" : ""}`}
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 15l6-6 6 6" />
+            </svg>
+          )}
+        </button>
+        <button
+          type="button"
+          className="mike-meal-add"
+          aria-label={`Add food to ${label}`}
+          onClick={() => {
+            haptic("light");
+            dispatch({ type: "openSearch", meal });
+          }}
+        >
+          <FieldIcon name="plus" size={18} />
+        </button>
+      </div>
+      <div
+        id={listId}
+        className="mike-meal-collapse"
+        data-collapsed={collapsed ? "true" : "false"}
+        aria-hidden={collapsed}
+      >
+        <div className="mike-meal-collapse-inner">
+          {!isEmpty ? (
+            <FoodList
+              entries={entries}
+              tabHidden={collapsed}
+              onEdit={(entry) =>
+                dispatch({
+                  type: "openPortion",
+                  target: { foodId: entry.foodId, meal: entry.meal, entryId: entry.id, presetGrams: entry.grams },
+                })
+              }
+            />
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The food photo when one is bundled, otherwise a neutral leaf glyph. Never a
+ *  coloured dot. */
+function FoodThumb({ photo }: { photo: string | null }) {
+  if (photo) return <img className="mike-food-thumb" src={photo} alt="" loading="lazy" />;
+  return (
+    <span className="mike-food-thumb is-glyph" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 19c0-7 5-12 14-13-1 9-6 14-13 14Z" />
+        <path d="M5 19 12 12" />
+      </svg>
+    </span>
+  );
+}
+
+function FoodList({
+  entries,
+  tabHidden,
+  onEdit,
+}: {
+  entries: DiaryEntry[];
+  tabHidden?: boolean;
+  onEdit: (entry: DiaryEntry) => void;
+}) {
+  const { state, dispatch } = useAppState();
+  const getFood = useFoodResolver(state.customFoods);
+  const rowPrefix = useId();
+  const [openRowId, setOpenRowId] = useState<string | null>(null);
+  return (
+    <div className="mike-meal-rows">
+      {entries.map((e, i) => {
+        const food = getFood(e.foodId);
+        const kcal = food ? scaleFood(food, e.grams).energy : null;
+        const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
+        const micros = entryMicros(e, getFood);
+        const energyId = `${rowPrefix}-${e.id}-energy`;
+        return (
+          <div key={e.id}>
+            {i > 0 && <hr className="mike-rule" />}
+            <SwipeableFoodRow
+              entryId={e.id}
+              entryName={e.name}
+              isOpen={openRowId === e.id}
+              onOpenChange={(nextOpen) => setOpenRowId(nextOpen ? e.id : openRowId === e.id ? null : openRowId)}
+              onDelete={() => {
+                setOpenRowId((cur) => (cur === e.id ? null : cur));
+                dispatch({ type: "removeEntry", entryId: e.id });
+              }}
+              tabHidden={tabHidden}
+            >
+              <button
+                type="button"
+                className="mike-food-row"
+                tabIndex={tabHidden ? -1 : undefined}
+                aria-label={`${e.name} ${portionText(e)}`}
+                aria-describedby={energyId}
+                onClick={() => onEdit(e)}
+              >
+                <FoodThumb photo={foodPhotoFor({ id: e.foodId, name: e.name })} />
+                <span className="mike-food-identity">
+                  <span className="mike-food-name">{e.name}</span>
+                  <span className="mike-food-portion-sub">{portionText(e)}</span>
+                </span>
+                <span className="mike-food-measures">
+                  <span className="mike-food-energy-main" id={energyId}>
+                    <span className="mike-food-energy-val">{energyLabel}</span>
+                    {kcal != null ? <span className="mike-food-energy-unit">kcal</span> : null}
+                    {food ? <span className="ms-sr-only"> {sourceLineFor(food)}</span> : null}
+                  </span>
+                  {micros > 0 ? <span className="mike-food-micros">+{micros} micros</span> : null}
+                </span>
+              </button>
+            </SwipeableFoodRow>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The logged gram weight. */
+function portionText(e: DiaryEntry): string {
+  return `${Math.round(e.grams * 10) / 10} g`;
+}

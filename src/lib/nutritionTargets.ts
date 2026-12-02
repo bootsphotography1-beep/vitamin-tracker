@@ -1,0 +1,436 @@
+import type { NutrientId } from "../data/nutrients";
+import type { AgeBand } from "../data/driTables";
+import { round, type DayTotals, type NutrientTotal } from "./nutrition";
+import type { NutritionProfile } from "./nutrientReference";
+
+/** Personalized nutrition (design: docs/design/mike-personalized-nutrition).
+ *
+ *  Everything in this module is a GENERAL SUGGESTION for a healthy adult.
+ *  It is never a medical assessment, and it never replaces the published
+ *  reference values in `nutrientReference.ts` — the general FDA Daily Values
+ *  and the published DRI table stay independent of the energy profile.
+ *
+ *  Two rules shape the whole module:
+ *   1. Unknown is null, never zero. A suggestion needs ALL FIVE inputs
+ *      (age, height, weight, activity, sex); anything missing or out of
+ *      range produces `null`, not a guess.
+ *   2. A share is only shown when the split is COMPLETE. A partial macro
+ *      split is blank, because a third of a number is not a share. */
+
+/** The activity levels the setup offers, in the design's order. */
+export type ActivityLevel = "sedentary" | "light" | "moderate" | "very-active";
+
+export const ACTIVITY_OPTIONS: { id: ActivityLevel; label: string }[] = [
+  { id: "sedentary", label: "Mostly sitting" },
+  { id: "light", label: "Lightly active" },
+  { id: "moderate", label: "Moderately active" },
+  { id: "very-active", label: "Very active" },
+];
+
+/** The approximate activity multipliers used for the maintenance estimate. */
+export const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
+  sedentary: 1.2,
+  light: 1.375,
+  moderate: 1.55,
+  "very-active": 1.725,
+};
+
+/** The sentence shown on setup and next to any suggested intake. */
+export const NUTRITION_ESTIMATE_NOTICE =
+  "These estimates are general suggestions and are not intended for medical assessment.";
+
+/* ── The weight goal ─────────────────────────────────────────────────────────
+ * A goal is OPTIONAL: an absent goal means "maintain", and that keeps the
+ * published maintenance estimate exactly as it was before goals existed.
+ *
+ * A goal moves the daily energy in one direction only:
+ *   - cut   takes a deficit off the maintenance estimate,
+ *   - gain  adds a surplus to it,
+ *   - maintain leaves it alone.
+ *
+ * The size of the change scales the adjustment smoothly, and a cut never
+ * falls under the published daily floor (1,200 kcal for women, 1,500 kcal
+ * for men). The numbers below are general suggestions for a healthy adult,
+ * never a medical assessment. */
+
+/** What the person wants the weight to do. */
+export type WeightGoal = "cut" | "maintain" | "gain";
+
+export const WEIGHT_GOALS: ReadonlyArray<{ id: WeightGoal; label: string; hint: string }> = [
+  { id: "cut", label: "Cut", hint: "Lose weight · steady daily deficit" },
+  { id: "maintain", label: "Maintain", hint: "Keep your current weight" },
+  { id: "gain", label: "Gain", hint: "Build weight · lean daily surplus" },
+];
+
+/** The signed target change, in kilograms. A cut is negative, a gain positive. */
+export const GOAL_DELTA_MIN_KG = -90;
+export const GOAL_DELTA_MAX_KG = 90;
+
+/** The change the goal ruler starts on: 4.5 kg (about 10 lb). */
+export const GOAL_DELTA_DEFAULT_KG = 4.5;
+
+/** Goal pace (Alma-inspired calorie orb) constants. */
+export const GOAL_PACE_MIN_KG = 0.15;
+export const GOAL_PACE_MAX_KG = 1.0;
+export const GOAL_PACE_STEP_KG = 0.05;
+export const GOAL_PACE_DEFAULT_CUT_KG = 0.45;
+export const GOAL_PACE_DEFAULT_GAIN_KG = 0.25;
+export type GoalPaceBand = "gentle" | "recommended" | "ambitious";
+
+export function goalPaceBand(goal: "cut" | "gain", paceKgPerWeek: number): GoalPaceBand {
+  if (goal === "cut") {
+    if (paceKgPerWeek < 0.25) return "gentle";
+    if (paceKgPerWeek <= 0.65) return "recommended";
+    return "ambitious";
+  }
+  if (paceKgPerWeek < 0.15) return "gentle";
+  if (paceKgPerWeek <= 0.4) return "recommended";
+  return "ambitious";
+}
+
+export function estimateGoalTimeline(
+  magnitudeKg: number,
+  paceKgPerWeek: number,
+  fromDate: Date = new Date(),
+): { weeks: number; targetDate: Date; formattedDate: string } {
+  const weeks = Math.max(1, Math.ceil(Math.abs(magnitudeKg) / Math.max(0.1, paceKgPerWeek)));
+  const targetDate = new Date(fromDate.getTime());
+  targetDate.setDate(targetDate.getDate() + weeks * 7);
+  const formattedDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(targetDate);
+  return { weeks, targetDate, formattedDate };
+}
+
+/** The size of the change the ruler offers: 1–50 lb, or 0.5–25 kg. */
+export const GOAL_MIN_KG = 0.5;
+export const GOAL_MAX_KG = 25;
+export const GOAL_MIN_LB = 1;
+export const GOAL_MAX_LB = 50;
+
+/** The daily energy a cut takes off the maintenance estimate. */
+export const CUT_DEFICIT_MIN_KCAL = 300;
+export const CUT_DEFICIT_MAX_KCAL = 500;
+
+/** The daily energy a gain adds to the maintenance estimate. */
+export const GAIN_SURPLUS_MIN_KCAL = 250;
+export const GAIN_SURPLUS_MAX_KCAL = 400;
+
+/** The daily energy a cut never falls under, by the published sex table. */
+export const CALORIE_FLOOR_FEMALE = 1200;
+export const CALORIE_FLOOR_MALE = 1500;
+
+/** The macro split each goal uses, as a share of the suggested energy. */
+export interface MacroSplit {
+  protein: number;
+  carbohydrates: number;
+  totalFat: number;
+}
+
+export const MACRO_SPLITS: Record<WeightGoal, MacroSplit> = {
+  /** The published general adult split — unchanged for anyone who keeps it. */
+  maintain: { protein: 0.2, carbohydrates: 0.5, totalFat: 0.3 },
+  /** A cut keeps the protein share up and trims the carbohydrate share. */
+  cut: { protein: 0.25, carbohydrates: 0.45, totalFat: 0.3 },
+  /** A gain leans on carbohydrate and trims the fat share. */
+  gain: { protein: 0.25, carbohydrates: 0.5, totalFat: 0.25 },
+};
+
+/** Clamp a signed goal change into the supported range. */
+export function clampGoalDeltaKg(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const clamped = Math.min(GOAL_DELTA_MAX_KG, Math.max(GOAL_DELTA_MIN_KG, value));
+  return round(clamped, 2);
+}
+
+/** The signed change a goal and a size of change add up to. */
+export function goalDeltaKg(goal: WeightGoal, magnitudeKg: number): number {
+  const magnitude = Math.abs(magnitudeKg);
+  if (goal === "cut") return -clampGoalDeltaKg(magnitude);
+  if (goal === "gain") return clampGoalDeltaKg(magnitude);
+  return 0;
+}
+
+/** The daily energy floor a cut may not go under. */
+export function calorieFloorFor(sex: "female" | "male"): number {
+  return sex === "male" ? CALORIE_FLOOR_MALE : CALORIE_FLOOR_FEMALE;
+}
+
+/** Smoothstep: a continuous, monotonic ease between 0 and 1. */
+function smoothstep(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t));
+  return clamped * clamped * (3 - 2 * clamped);
+}
+
+/** The daily energy a goal moves, scaled smoothly by the size of the change.
+ *
+ *  The scale is anchored on the default change (4.5 kg): that size sits in
+ *  the middle of the range (a 400 kcal deficit, a 325 kcal surplus), twice
+ *  that size reaches the strongest adjustment, and anything smaller eases
+ *  down to the gentlest one. The result is always inside the published
+ *  bounds, and it never jumps: a slightly bigger change always asks for a
+ *  slightly bigger adjustment. */
+export function goalAdjustmentKcal(goal: WeightGoal, deltaKg: number): number {
+  if (goal === "maintain") return 0;
+  const magnitude = Math.abs(deltaKg);
+  const eased = smoothstep(magnitude / (GOAL_DELTA_DEFAULT_KG * 2));
+  if (goal === "cut") {
+    const deficit = CUT_DEFICIT_MIN_KCAL + (CUT_DEFICIT_MAX_KCAL - CUT_DEFICIT_MIN_KCAL) * eased;
+    return round(deficit, 5);
+  }
+  const surplus = GAIN_SURPLUS_MIN_KCAL + (GAIN_SURPLUS_MAX_KCAL - GAIN_SURPLUS_MIN_KCAL) * eased;
+  return round(surplus, 5);
+}
+
+/* ── Input bounds ───────────────────────────────────────────────────────────
+ * The adult profile is supported for 19–120 years; the height and weight
+ * ranges are the plausible adult span the form accepts. The bounds live
+ * here, next to the math that uses them; `nutrientReference.ts` imports
+ * them so the storage rules and the form agree on one set of numbers. */
+
+export const AGE_MIN = 18;
+export const AGE_MAX = 120;
+export const HEIGHT_MIN_CM = 80;
+export const HEIGHT_MAX_CM = 250;
+export const WEIGHT_MIN_KG = 25;
+export const WEIGHT_MAX_KG = 350;
+
+export const AGE_MESSAGE = `Age must be a whole number of years between ${AGE_MIN} and ${AGE_MAX}.`;
+export const HEIGHT_MESSAGE = `Height must be between ${HEIGHT_MIN_CM} and ${HEIGHT_MAX_CM} cm.`;
+export const WEIGHT_MESSAGE = `Weight must be between ${WEIGHT_MIN_KG} and ${WEIGHT_MAX_KG} kg.`;
+
+/** The published DRI band an exact age falls in, or null when the age is
+ *  outside the supported 18–120 range (or is not a whole year). Age 18 maps
+ *  to the published 14–18 DRI band (e.g. 1,300 mg calcium, 1,250 mg phosphorus). */
+export function ageBandForAge(age: number): AgeBand | null {
+  if (typeof age !== "number" || !Number.isFinite(age) || !Number.isInteger(age)) return null;
+  if (age < AGE_MIN || age > AGE_MAX) return null;
+  if (age === 18) return "14-18";
+  if (age <= 30) return "19-30";
+  if (age <= 50) return "31-50";
+  if (age <= 70) return "51-70";
+  return "71+";
+}
+
+/** The suggested daily targets, or null when the profile cannot produce
+ *  an honest suggestion.
+ *
+ *  A profile with no goal (or the "maintain" goal) gets the published
+ *  maintenance estimate and the 20/50/30 split, exactly as before goals
+ *  existed. A "cut" or a "gain" moves the energy by the adjustment its size
+ *  of change asks for, and a cut never drops under the daily floor. */
+export interface NutritionTargets {
+  /** Suggested maintenance energy in kcal, rounded to the nearest 50. */
+  energy: number;
+  /** Suggested grams of protein (20% of energy at 4 kcal/g). */
+  protein: number;
+  /** Suggested grams of carbohydrate (50% of energy at 4 kcal/g). */
+  carbohydrates: number;
+  /** Suggested grams of total fat (30% of energy at 9 kcal/g). */
+  totalFat: number;
+}
+
+/** The Mifflin–St Jeor resting estimate, before the activity multiplier. */
+export function basalEnergy(profile: {
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  sex: "female" | "male";
+}): number {
+  const { age, heightCm, weightKg, sex } = profile;
+  return 10 * weightKg + 6.25 * heightCm - 5 * age + (sex === "male" ? 5 : -161);
+}
+
+/** The maintenance suggestion for a profile, or null.
+ *
+ *  All five inputs are required: an exact adult age, a height, a weight,
+ *  an activity level and the published sex table. The result is only
+ *  returned when every input is inside its bounds and every derived number
+ *  is positive and finite — otherwise the honest answer is "no suggestion". */
+export function estimateNutritionTargets(profile: NutritionProfile): NutritionTargets | null {
+  const { age, heightCm, weightKg, activity, sex } = profile;
+
+  if (typeof age !== "number" || !Number.isInteger(age) || age < AGE_MIN || age > AGE_MAX) return null;
+  if (typeof heightCm !== "number" || !Number.isFinite(heightCm) || heightCm < HEIGHT_MIN_CM || heightCm > HEIGHT_MAX_CM) {
+    return null;
+  }
+  if (typeof weightKg !== "number" || !Number.isFinite(weightKg) || weightKg < WEIGHT_MIN_KG || weightKg > WEIGHT_MAX_KG) {
+    return null;
+  }
+  if (!activity || !ACTIVITY_OPTIONS.some((option) => option.id === activity)) return null;
+  if (sex !== "female" && sex !== "male") return null;
+
+  const basal = basalEnergy({ age, heightCm, weightKg, sex });
+  if (!Number.isFinite(basal) || basal <= 0) return null;
+
+  const maintenance = Math.round((basal * ACTIVITY_MULTIPLIERS[activity]) / 50) * 50;
+  if (!Number.isFinite(maintenance) || maintenance <= 0) return null;
+
+  // The goal moves the maintenance estimate in one direction only. Without
+  // a goal the published estimate stays exactly as it was.
+  const goal: WeightGoal = profile.goal ?? "maintain";
+  const split = MACRO_SPLITS[goal] ?? MACRO_SPLITS.maintain;
+
+  let energy = maintenance;
+  if (goal !== "maintain" && profile.goalPaceKgPerWeek != null) {
+    const pace = Math.min(
+      GOAL_PACE_MAX_KG,
+      Math.max(
+        GOAL_PACE_MIN_KG,
+        Number.isFinite(profile.goalPaceKgPerWeek)
+          ? profile.goalPaceKgPerWeek
+          : goal === "cut"
+            ? GOAL_PACE_DEFAULT_CUT_KG
+            : GOAL_PACE_DEFAULT_GAIN_KG,
+      ),
+    );
+    const paceKcalDelta = Math.round((pace * 7700) / 7);
+    if (goal === "cut") {
+      energy = Math.max(Math.round((maintenance - paceKcalDelta) / 50) * 50, calorieFloorFor(sex));
+    } else if (goal === "gain") {
+      energy = Math.round((maintenance + Math.min(600, Math.max(150, paceKcalDelta))) / 50) * 50;
+    }
+  } else {
+    const adjustment = goalAdjustmentKcal(goal, profile.goalDeltaKg ?? GOAL_DELTA_DEFAULT_KG);
+    if (goal === "cut") {
+      const cut = Math.round((maintenance - adjustment) / 50) * 50;
+      energy = Math.max(cut, calorieFloorFor(sex));
+    } else if (goal === "gain") {
+      energy = Math.round((maintenance + adjustment) / 50) * 50;
+    }
+  }
+  if (!Number.isFinite(energy) || energy <= 0) return null;
+
+  // The general adult split: 20% protein, 50% carbohydrate, 30% fat. These
+  // percentages sit inside the adult Acceptable Macronutrient Distribution
+  // Ranges. The grams are exact; the display layer rounds them.
+  const protein = (energy * split.protein) / 4;
+  const carbohydrates = (energy * split.carbohydrates) / 4;
+  const totalFat = (energy * split.totalFat) / 9;
+  if (![protein, carbohydrates, totalFat].every((value) => Number.isFinite(value) && value > 0)) {
+    return null;
+  }
+
+  return { energy, protein, carbohydrates, totalFat };
+}
+
+/** The three macros of the share, in percent of the logged macro energy. */
+export interface MacroEnergyShares {
+  protein: number;
+  carbohydrates: number;
+  totalFat: number;
+}
+
+const MACRO_KCAL_PER_GRAM = { protein: 4, carbohydrates: 4, totalFat: 9 } as const;
+const SHARE_MACROS = ["protein", "carbohydrates", "totalFat"] as const;
+
+function isDayTotals(totals: DayTotals | Record<NutrientId, NutrientTotal>): totals is DayTotals {
+  return typeof (totals as DayTotals).totals === "object" && (totals as DayTotals).totals !== null;
+}
+
+/** The logged macro split as percentages of the logged macro energy.
+ *
+ *  The share comes from the REPORTED GRAMS (× 4/4/9) and is independent of
+ *  the energy total the diary reports: those are different numbers and the
+ *  share must not be derived from a total that can disagree with them.
+ *
+ *  A split is only complete when every macro is known for every logged
+ *  food. When one macro is partial or unknown, the share is blank — a
+ *  third of a number is not a share. */
+export function macroEnergyShares(
+  totals: DayTotals | Record<NutrientId, NutrientTotal>,
+): MacroEnergyShares | null {
+  if (!totals || typeof totals !== "object") return null;
+  const byId = isDayTotals(totals) ? totals.totals : (totals as Record<NutrientId, NutrientTotal>);
+
+  const kcal: Record<"protein" | "carbohydrates" | "totalFat", number> = {
+    protein: 0,
+    carbohydrates: 0,
+    totalFat: 0,
+  };
+
+  for (const id of SHARE_MACROS) {
+    const total = byId[id];
+    if (!total) return null;
+    if (total.sum == null || !Number.isFinite(total.sum) || total.sum < 0) return null;
+    if (!total.complete) return null; // a partial split has no honest share
+    kcal[id] = total.sum * MACRO_KCAL_PER_GRAM[id];
+  }
+
+  const totalKcal = kcal.protein + kcal.carbohydrates + kcal.totalFat;
+  if (!Number.isFinite(totalKcal) || totalKcal <= 0) return null;
+
+  // The percentages are UNROUNDED: the chart geometry must be exact, and
+  // the display layer rounds the labels.
+  return {
+    protein: (kcal.protein / totalKcal) * 100,
+    carbohydrates: (kcal.carbohydrates / totalKcal) * 100,
+    totalFat: (kcal.totalFat / totalKcal) * 100,
+  };
+}
+
+/* ── Validation ─────────────────────────────────────────────────────────────
+ * The optional fields are optional: a blank field is valid and simply
+ * stays absent. A field that is filled in but impossible is an error the
+ * form can explain, and the message always states the valid bounds. */
+
+export type NutritionFieldName = "age" | "heightCm" | "weightKg";
+
+export interface NutritionFieldError {
+  field: NutritionFieldName;
+  message: string;
+}
+
+export interface NutritionValidation {
+  valid: boolean;
+  errors: NutritionFieldError[];
+}
+
+export interface NutritionProfileInput {
+  age?: number | string | null;
+  heightCm?: number | string | null;
+  weightKg?: number | string | null;
+}
+
+type ParsedField =
+  | { kind: "blank" }
+  | { kind: "number"; value: number }
+  | { kind: "invalid" };
+
+function parseField(value: unknown): ParsedField {
+  if (value === null || value === undefined) return { kind: "blank" };
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return { kind: "blank" };
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? { kind: "number", value: parsed } : { kind: "invalid" };
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? { kind: "number", value } : { kind: "invalid" };
+  }
+  return { kind: "invalid" };
+}
+
+/** Validate the optional numbers of the profile.
+ *
+ *  Blank is valid (the field is optional and stays absent). Filled in but
+ *  out of bounds — or not a whole-year age — is an error carrying the valid
+ *  bounds so the form can explain itself. */
+export function validateNutritionProfile(values: NutritionProfileInput): NutritionValidation {
+  const errors: NutritionFieldError[] = [];
+
+  const age = parseField(values?.age);
+  if (age.kind === "invalid" || (age.kind === "number" && (!Number.isInteger(age.value) || age.value < AGE_MIN || age.value > AGE_MAX))) {
+    errors.push({ field: "age", message: AGE_MESSAGE });
+  }
+
+  const height = parseField(values?.heightCm);
+  if (height.kind === "invalid" || (height.kind === "number" && (height.value < HEIGHT_MIN_CM || height.value > HEIGHT_MAX_CM))) {
+    errors.push({ field: "heightCm", message: HEIGHT_MESSAGE });
+  }
+
+  const weight = parseField(values?.weightKg);
+  if (weight.kind === "invalid" || (weight.kind === "number" && (weight.value < WEIGHT_MIN_KG || weight.value > WEIGHT_MAX_KG))) {
+    errors.push({ field: "weightKg", message: WEIGHT_MESSAGE });
+  }
+
+  return { valid: errors.length === 0, errors };
+}

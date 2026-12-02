@@ -1,0 +1,22 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+
+# Local agent skills & hooks (never commit to GitHub)
+.agents/
+.codex/
+skills-lock.json
+
+# Env files and secrets — never commit real values; .env.example (placeholders only) stays committable
+.env
+.env.*
+!.env.example
+*.p8
+*.key
+supabase/.temp/
+supabase/functions/secret.env
+.wrangler/

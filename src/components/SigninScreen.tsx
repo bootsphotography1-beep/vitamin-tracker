@@ -1,0 +1,283 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useAuth } from "../state/AuthContext";
+import { useAppState } from "../state/AppStateContext";
+import { Button } from "./ui/Button";
+import { InputField } from "./ui/InputField";
+import { FieldIcon } from "./ui/FieldIcon";
+import { MikeWordmark } from "./motion/MikeWordmark";
+import { trackEvent } from "../lib/analytics";
+import { haptic } from "../lib/haptics";
+import { isNativeIOS } from "../lib/nativeAuth";
+
+type Mode = "signup" | "signin";
+
+function AppleBrandMark() {
+  return (
+    <svg className="oauth-brand-mark" width="16" height="16" viewBox="0 0 17 20" fill="currentColor" aria-hidden="true">
+      <path d="M13.68 10.6c-.02-2.06 1.68-3.05 1.76-3.1-.96-1.4-2.46-1.59-2.99-1.61-1.26-.13-2.48.75-3.12.75-.65 0-1.64-.73-2.7-.71-1.39.02-2.67.81-3.38 2.05-1.45 2.5-.37 6.2 1.03 8.23.69 1 1.51 2.11 2.59 2.07 1.04-.04 1.43-.67 2.69-.67 1.25 0 1.61.67 2.71.65 1.12-.02 1.83-1.02 2.51-2.02.8-1.16 1.12-2.29 1.14-2.35-.03-.01-2.22-.85-2.24-3.29ZM11.62 4.35c.57-.7.96-1.66.85-2.63-.82.03-1.83.55-2.42 1.24-.52.61-.98 1.59-.86 2.53.92.07 1.86-.47 2.43-1.14Z" />
+    </svg>
+  );
+}
+
+function GoogleBrandMark() {
+  return (
+    <svg className="oauth-brand-mark" width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z" />
+      <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18Z" />
+      <path fill="#FBBC05" d="M3.97 10.71A5.4 5.4 0 0 1 3.69 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.04l3.01-2.33Z" />
+      <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58Z" />
+    </svg>
+  );
+}
+
+export interface SigninScreenProps {
+  initialMode?: Mode;
+  onModeChange?: (mode: Mode) => void;
+  onBack?: () => void;
+  /** Called on a real, successful sign-up/sign-in with a session. */
+  onSuccess?: () => void;
+  heading?: string;
+  subtitle?: string;
+  hideBack?: boolean;
+  /** Quiet context line, e.g. the meal already waiting in the diary. */
+  summaryNote?: string;
+  onboarding?: boolean;
+  /** @deprecated Guest access is gone. Retained so older callers still compile. */
+  onContinueAsGuest?: () => void;
+}
+
+/** Account access. Sign-up/sign-in always work: hosted GoTrue when the public
+ *  config is present, a real persisted on-device account otherwise. There is
+ *  no guest path and no dead OAuth button — social options only appear when
+ *  they can actually complete. */
+export function SigninScreen(props: SigninScreenProps = {}) {
+  const { initialMode = "signup", onModeChange, onBack, onSuccess, heading, subtitle, hideBack, summaryNote, onboarding } = props;
+  const { dispatch } = useAppState();
+  const auth = useAuth();
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
+  const [verifyCode, setVerifyCode] = useState("");
+  const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
+  const verifyHeading = useRef<HTMLHeadingElement>(null);
+  const modes = useRef<Record<Mode, HTMLButtonElement | null>>({ signup: null, signin: null });
+  const id = useId();
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (verifyEmail) verifyHeading.current?.focus();
+  }, [verifyEmail]);
+
+  const complete = () => {
+    if (mode === "signup") haptic("medium");
+    if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "succeeded" });
+    if (onSuccess) onSuccess();
+    else dispatch({ type: "navigate", view: "diary" });
+  };
+
+  const back = () => (onBack ? onBack() : dispatch({ type: "navigate", view: "preferences" }));
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setLocalError(null);
+    auth.clearError();
+    const outcome = mode === "signup"
+      ? await auth.signUpWithEmail(email, password)
+      : await auth.signInWithEmail(email, password);
+    if (!outcome.ok) {
+      if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "failed" });
+      setLocalError(outcome.message);
+      return;
+    }
+    if (outcome.needsConfirmation) {
+      if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "needs_confirmation" });
+      setVerifyEmail(email.trim());
+      setPassword("");
+      setVerifyCode("");
+      setVerifyFeedback(null);
+      return;
+    }
+    if (outcome.session) complete();
+  };
+
+  const startOAuth = async (provider: "apple" | "google") => {
+    if (auth.busy) return;
+    setLocalError(null);
+    auth.clearError();
+    if (!isNativeIOS()) {
+      const url = auth.oauthUrl(provider);
+      if (!url) return;
+      trackEvent("auth_oauth_started", { provider, platform: "web" });
+      window.location.assign(url);
+      return;
+    }
+    const outcome = await auth.signInWithOAuth(provider);
+    if (outcome.canceled) return;
+    if (!outcome.ok) {
+      setLocalError(outcome.message);
+      return;
+    }
+    if (outcome.session) complete();
+  };
+
+  const shownError = localError ?? auth.error;
+
+  const chooseMode = (next: Mode) => {
+    setMode(next);
+    onModeChange?.(next);
+    setLocalError(null);
+    setVerifyEmail(null);
+    setVerifyCode("");
+    setVerifyFeedback(null);
+    auth.clearError();
+  };
+
+  const verify = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!verifyEmail || auth.busy) return;
+    setLocalError(null);
+    setVerifyFeedback(null);
+    const outcome = await auth.verifyEmailOtp(verifyEmail, verifyCode);
+    if (outcome.session) complete();
+    else if (outcome.ok) {
+      chooseMode("signin");
+      setVerifyFeedback(outcome.message);
+    }
+  };
+
+  const resend = async () => {
+    if (!verifyEmail || auth.busy) return;
+    setLocalError(null);
+    setVerifyFeedback(null);
+    const outcome = await auth.resendVerificationEmail(verifyEmail);
+    if (outcome.ok) setVerifyFeedback(outcome.message);
+  };
+
+  return (
+    <div className={onboarding ? "signin fm-inner signin-onboarding" : "signin"}>
+      {onboarding ? (
+        <div className="fm-top">
+          <button type="button" className="fm-back" onClick={back}>Back</button>
+          <MikeWordmark size={28} />
+        </div>
+      ) : null}
+      {verifyEmail ? (
+        <>
+          <div className="screen-head">
+            <h1 ref={verifyHeading} className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>Verify your email</h1>
+          </div>
+          <section className="signin-account" data-testid="signin-verify-email">
+            <p className="card-body">We sent a link to <strong>{verifyEmail}</strong>. Open the link or enter the code from your email.</p>
+            <form onSubmit={verify}>
+              <InputField
+                label="Verification code"
+                type="text"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                value={verifyCode}
+                disabled={auth.busy}
+                onChange={(event) => setVerifyCode(event.target.value)}
+              />
+              {shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
+              {verifyFeedback ? <p className="card-body" role="status">{verifyFeedback}</p> : null}
+              <Button type="submit" data-testid="signin-verify-submit" disabled={auth.busy || !verifyCode.trim()}>Verify email</Button>
+              <Button type="button" variant="secondary" data-testid="signin-resend-email" disabled={auth.busy} onClick={resend}>Resend verification email</Button>
+              <button type="button" className="text-link" data-testid="signin-back-to-signin" disabled={auth.busy} onClick={() => chooseMode("signin")}>
+                Back to sign in
+              </button>
+            </form>
+          </section>
+        </>
+      ) : (
+        <>
+          <div className="screen-head">
+            <h1 className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{heading ?? (mode === "signup" ? "Create your account" : "Sign in")}</h1>
+            {!onboarding && !hideBack ? <button type="button" className="text-link" onClick={back}>Back</button> : null}
+          </div>
+          {(mode === "signin" || onboarding) && subtitle ? <p className="screen-sub">{subtitle}</p> : null}
+          {summaryNote ? (
+            <p className="signin-receipt">
+              <FieldIcon name="check" size={19} />
+              <span>{summaryNote}</span>
+            </p>
+          ) : null}
+
+          <section className="signin-account" data-testid="signin-account-card">
+            <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
+              {(["signup", "signin"] as const).map((option) => (
+                <button
+                  key={option}
+                  ref={(element) => { modes.current[option] = element; }}
+                  id={`${id}-${option}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === option}
+                  aria-controls={`${id}-panel`}
+                  tabIndex={mode === option ? 0 : -1}
+                  className={`mike-segmented-btn${mode === option ? " is-selected" : ""}`}
+                  onClick={() => chooseMode(option)}
+                  onKeyDown={(event) => {
+                    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                    event.preventDefault();
+                    const next = event.key === "Home" ? "signup" : event.key === "End" ? "signin" : option === "signup" ? "signin" : "signup";
+                    chooseMode(next);
+                    modes.current[next]?.focus();
+                  }}
+                >
+                  {option === "signup" ? "Sign up" : "Sign in"}
+                </button>
+              ))}
+            </div>
+
+            <form id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${mode}`} onSubmit={submit} noValidate>
+              <InputField
+                label="Email address"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                disabled={auth.busy}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+              <InputField
+                label="Password"
+                type="password"
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                placeholder={mode === "signup" ? "At least 8 characters" : undefined}
+                value={password}
+                disabled={auth.busy}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              {shownError ? (
+                <p className="field-error" role="alert">{shownError}</p>
+              ) : null}
+              {verifyFeedback ? <p className="card-body" role="status">{verifyFeedback}</p> : null}
+              <Button type="submit" disabled={auth.busy}>
+                {auth.busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}
+              </Button>
+            </form>
+          </section>
+
+          {auth.configured ? (
+            <div className="signin-providers">
+                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => void startOAuth("apple")}>
+                  <AppleBrandMark />
+                  Continue with Apple
+                </Button>
+                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => void startOAuth("google")}>
+                  <GoogleBrandMark />
+                  Continue with Google
+                </Button>
+            </div>
+          ) : null}
+        </>
+      )}
+
+    </div>
+  );
+}

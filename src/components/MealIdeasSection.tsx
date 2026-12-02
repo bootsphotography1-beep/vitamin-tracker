@@ -1,0 +1,1460 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { FOOD_MAP } from "../data/foods";
+import type { DietPattern, ExclusionTag } from "../data/foodTypes";
+import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
+import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
+import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
+import {
+  FOOD_MODE_OPTIONS,
+  didFoodModeSwitch,
+  foodModePromptHint,
+} from "../lib/foodModes";
+import { type MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
+import { askMike, isMikeRecipeRequest, type MikeChatContext } from "../lib/mikeChat";
+import {
+  MAX_CHAT_MESSAGES,
+  MAX_CHAT_SESSIONS,
+  autoTitleFromPrompt,
+  createSession,
+  formatChatTimestamp,
+  loadActiveSessionId,
+  loadSessions,
+  rehydrateSessionMessages,
+  saveActiveSessionId,
+  saveSessions,
+  serializeSuggestions,
+  suggestionPassesPreferences,
+  type MikeChatMessage,
+  type MikeChatSession,
+  type PersistedChatMessage,
+} from "../lib/mikeChatHistory";
+import type { NutritionProfile } from "../lib/nutrientReference";
+
+import type { DiaryEntry } from "../lib/storage";
+import { labelMeal, useAppState } from "../state/AppStateContext";
+import { trackEvent } from "../lib/analytics";
+import { firstFoodPhoto } from "../lib/foodPhotos";
+import { haptic } from "../lib/haptics";
+import { recipeVerdict, recordRecipeFeedback, type TasteVerdict } from "../lib/recipeTaste";
+import { mikeRecipesEnabled } from "../lib/mikeFeatures";
+import { resolveReference } from "./reference/referenceState";
+import { Button } from "./ui/Button";
+import { FieldIcon } from "./ui/FieldIcon";
+import { MikeSelect } from "./ui/MikeSelect";
+import { Toast } from "./Toast";
+import { MikeMascot } from "./motion/MikeMascot";
+import { MikeBrainThinking, MikeBrainIcon } from "./motion/MikeBrainThinking";
+import { useReducedMotion } from "./motion/useReducedMotion";
+import { recordChatSent } from "../lib/gettingStartedModel";
+
+interface PlanChatActions {
+  day: NonNullable<MikeChatContext["weeklyPlanDay"]>;
+  onAdd: (item: EvaluatedMealRecipe, cravingNote?: string) => void;
+  onDone: () => void;
+}
+
+const SHORT_NUTRIENT_NAME: Partial<Record<NutrientId, string>> = {
+  vitaminA: "Vit A",
+  vitaminC: "Vit C",
+  vitaminD: "Vit D",
+  vitaminE: "Vit E",
+  vitaminK: "Vit K",
+  vitaminB6: "Vit B6",
+  vitaminB12: "Vit B12",
+  folateDfe: "Folate",
+  riboflavin: "Vit B2",
+};
+
+function shortNutrientLabel(id: NutrientId): string {
+  return SHORT_NUTRIENT_NAME[id] ?? NUTRIENT_MAP[id].label;
+}
+
+const LOOKING_FOR_OPTIONS = [...FOOD_MODE_OPTIONS];
+
+const RECIPE_STARTER_PROMPTS = [
+  { label: "Find a high-protein dinner", text: "Suggest a high-protein dinner", icon: "target" },
+  { label: "Make a quick breakfast", text: "Find a quick breakfast around 500 calories", icon: "sunrise" },
+  { label: "Get more iron from meals", text: "Suggest meals with more iron", icon: "leaf" },
+] as const;
+
+/** While recipe suggestions are switched off, Mike opens as a coach. */
+const COACH_STARTER_PROMPTS = [
+  { label: "What am I low on today?", text: "What am I low on today?", icon: "leaf" },
+  { label: "Why do I feel tired?", text: "Why might I feel tired today?", icon: "moon" },
+  { label: "How do I get more iron?", text: "How can I get more iron?", icon: "heart" },
+] as const;
+
+function starterPrompts() {
+  return mikeRecipesEnabled() ? RECIPE_STARTER_PROMPTS : COACH_STARTER_PROMPTS;
+}
+
+const CHAT_ANCHOR_GAP = 12;
+const RECIPE_AMOUNT_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+/** Neutral fallback for a food with no photo. Never a coloured dot. */
+function FoodGlyph({ className }: { className: string }) {
+  return (
+    <span className={`${className} mike-food-glyph`} aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+        <circle cx={12} cy={12} r={8.5} />
+        <circle cx={12} cy={12} r={4.5} />
+      </svg>
+    </span>
+  );
+}
+
+function RecipeThumbnail({ src }: { src: string | null }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => setImageFailed(false), [src]);
+  if (!src || imageFailed) return <FoodGlyph className="mike-suggestion-thumb" />;
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className="mike-suggestion-thumb"
+      onError={() => setImageFailed(true)}
+    />
+  );
+}
+
+/** Reduce an ingredient line ("200 g firm tofu") to a searchable food name
+ *  for the Diary search box — no measuring units or quantities. */
+function primaryIngredientOf(ingredients: readonly string[]): string {
+  const raw = ingredients.find((line) => line.trim())?.trim() ?? "";
+  const cleaned = raw
+    .replace(/^[^a-z0-9]+/i, "")
+    .replace(/^\d+(?:[./]\d+)?\s*(?:g|kg|ml|l|oz|lb|cups?|tbsp|tsp|cloves?|cans?|slices?|pieces?)?\s*/i, "")
+    .replace(/^(?:of|about|a|an|the)\s+/i, "")
+    .trim();
+  return cleaned || raw;
+}
+
+function recipeAmount(amount: number | undefined, unit: Unit): string {
+  if (amount == null) return "—";
+  return `${RECIPE_AMOUNT_FORMAT.format(unit === "kcal" ? Math.round(amount) : amount)} ${unit}`;
+}
+
+/** A chat recipe card with nutrient values only when the source reports them. */
+function RecipeSuggestionCard({
+  suggestion,
+  profile,
+  expanded,
+  justLogged,
+  featured,
+  onToggle,
+  onLog,
+  onFindInDiary,
+  planAction,
+}: {
+  suggestion: MikeRecipeSuggestion;
+  profile: NutritionProfile;
+  expanded: boolean;
+  justLogged: boolean;
+  featured: boolean;
+  onToggle: () => void;
+  onLog: (item: EvaluatedMealRecipe) => void;
+  onFindInDiary: (query: string) => void;
+  planAction?: { label: string; onAdd: (item: EvaluatedMealRecipe) => void };
+}) {
+  const curated = suggestion.kind === "curated" ? suggestion.evaluated : undefined;
+  const online = suggestion.kind === "online" ? suggestion : undefined;
+  const recipe = suggestion.kind === "curated" ? suggestion.evaluated.recipe : suggestion;
+  const [verdict, setVerdict] = useState<TasteVerdict | null>(() => recipeVerdict(recipe.id));
+  const giveFeedback = (next: TasteVerdict) => {
+    haptic("selection");
+    const ingredientsForTaste = suggestion.kind === "curated"
+      ? suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display)
+      : suggestion.ingredients;
+    recordRecipeFeedback({ id: recipe.id, title: recipe.title, ingredients: ingredientsForTaste }, next);
+    setVerdict(next);
+  };
+  const ingredients = suggestion.kind === "curated"
+    ? suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display)
+    : suggestion.ingredients;
+  const mealLabel = curated
+    ? labelMeal(curated.recipe.meal)
+    : online
+      ? online.rating != null ? `${online.rating.toFixed(1)}★ · ${online.sourceName}` : online.sourceName
+      : "Mike's idea";
+  const calories = curated?.kcal ?? online?.estimatedCalories;
+  const protein = curated?.protein ?? online?.proteinGrams;
+  const carbs = curated?.carbohydrates ?? online?.carbGrams;
+  const fat = curated?.totalFat ?? online?.fatGrams;
+  const fiber = curated?.fiber ?? online?.fiberGrams;
+  const calculated = online?.nutritionBasis === "calculated";
+  const calorieLabel = `${calculated ? "≈ " : ""}${recipeAmount(calories, "kcal")}`;
+  const macros = [
+    { label: "Calories", value: calorieLabel },
+    { label: "Protein", value: recipeAmount(protein, "g") },
+    { label: "Carbs", value: recipeAmount(carbs, "g") },
+    { label: "Fat", value: recipeAmount(fat, "g") },
+    { label: "Fiber", value: recipeAmount(fiber, "g") },
+  ];
+  const micros = curated?.highlights ?? online?.micronutrients ?? [];
+  const sourceNote = online ? [
+    online.sourceName,
+    online.rating != null && online.ratingCount != null
+      ? `${online.rating.toFixed(1)}★ (${online.ratingCount.toLocaleString("en-US")})`
+      : undefined,
+    online.nutritionBasis === "published" ? "Per serving, from the recipe" : undefined,
+    calculated ? "Per serving, calculated from USDA" : undefined,
+  ].filter(Boolean).join(" · ") : undefined;
+  const cardKind = curated ? "curated" : online ? "online" : "ai";
+  const recipePhoto = curated?.recipe.image || online?.image || firstFoodPhoto([recipe.title, ...ingredients]);
+
+  if (verdict === "dislike") {
+    return (
+      <article className="mike-suggestion-card is-dismissed" data-testid={`${cardKind}-recipe-${recipe.id}`}>
+        <p className="mike-taste-dismissed">
+          Got it, fewer like {recipe.title}.
+          <button type="button" className="text-link" onClick={() => giveFeedback("like")}>Undo</button>
+        </p>
+      </article>
+    );
+  }
+
+  return (
+    <article
+      className={`mike-suggestion-card${featured ? " is-featured" : ""}${expanded ? " is-expanded" : ""}`}
+      data-testid={`${cardKind}-recipe-${recipe.id}`}
+    >
+      <button type="button" className="mike-suggestion-trigger" aria-expanded={expanded} onClick={onToggle}>
+        <RecipeThumbnail src={recipePhoto || null} />
+        <span className="mike-suggestion-body">
+          <span className="mike-recipe-name">{recipe.title}</span>
+          <span className="mike-suggestion-meta">
+            {featured ? <span className="mike-pick">Mike’s pick · </span> : null}
+            {mealLabel}{recipe.prepMinutes == null ? "" : ` · ${recipe.prepMinutes} min`}
+          </span>
+          {calories != null || protein != null ? (
+            <span className="mike-recipe-macros">
+              {calories != null ? <span>{calorieLabel}{curated ? "" : " per serving"}</span> : null}
+              {protein != null ? <span>{recipeAmount(protein, "g")} protein</span> : null}
+              {curated ? <><span>{recipeAmount(carbs, "g")} carbs</span><span>{recipeAmount(fiber, "g")} fiber</span></> : null}
+              {calculated ? <span>calculated</span> : null}
+            </span>
+          ) : null}
+        </span>
+        <span className="mike-suggestion-chevron"><FieldIcon name="arrow" size={18} /></span>
+      </button>
+      <div className="mike-taste-bar" role="group" aria-label={`Your take on ${recipe.title}`}>
+        <button
+          type="button"
+          className={`mike-taste-btn${verdict === "like" ? " is-on" : ""}`}
+          aria-pressed={verdict === "like"}
+          data-testid={`recipe-like-${recipe.id}`}
+          onClick={() => giveFeedback("like")}
+        >
+          <FieldIcon name="heart" size={16} filled={verdict === "like"} />
+          {verdict === "like" ? "Liked" : "Like"}
+        </button>
+        <button
+          type="button"
+          className="mike-taste-btn"
+          data-testid={`recipe-dislike-${recipe.id}`}
+          onClick={() => giveFeedback("dislike")}
+        >
+          Not for me
+        </button>
+      </div>
+      {curated && planAction ? (
+        <div className="mike-suggestion-plan-action">
+          <Button
+            type="button"
+            variant="secondary"
+            data-testid={`suggestion-add-to-plan-${recipe.id}`}
+            onClick={() => planAction.onAdd(curated)}
+          >
+            {planAction.label}
+          </Button>
+          <Button
+            type="button"
+            variant={justLogged ? "secondary" : "primary"}
+            data-testid={`suggestion-log-${recipe.id}`}
+            onClick={() => onLog(curated)}
+          >
+            {justLogged ? "Logged · Log again" : "Log meal"}
+          </Button>
+        </div>
+      ) : null}
+      {expanded ? (
+        <div className="mike-recipe-details">
+          <dl className="mike-recipe-macros-grid" data-testid="recipe-macros-grid">
+            {macros.map(({ label, value }) => (
+              <div key={label} className="mike-recipe-macro-cell">
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {sourceNote ? <p className="mike-recipe-footnote">{sourceNote}</p> : null}
+          <div className="mike-recipe-block" data-testid="recipe-micros-section">
+            {micros.length ? (
+              <>
+                <h5 className="mike-recipe-subheading">Micronutrients</h5>
+                <ul className="mike-recipe-micros">
+                  {micros.map(({ id, amount, pctOfReference }) => {
+                    const reference = curated ? resolveReference(id, profile).kind ?? "DV" : "DV";
+                    return (
+                      <li key={id} className="mike-recipe-micro-tag">
+                        {shortNutrientLabel(id)} {recipeAmount(amount, NUTRIENT_MAP[id].unit)}
+                        {pctOfReference == null ? "" : ` · ${pctOfReference}% ${reference}`}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : <p className="mike-recipe-footnote">Micronutrients not reported by this source.</p>}
+          </div>
+          <div className="mike-recipe-actions" data-testid="recipe-link-actions">
+            {curated ? !planAction && (
+              <Button
+                variant={justLogged ? "secondary" : "primary"}
+                data-testid={`suggestion-log-${recipe.id}`}
+                onClick={() => onLog(curated)}
+              >
+                {justLogged ? `Logged to ${mealLabel} · Log again` : `Log meal to ${mealLabel}`}
+              </Button>
+            ) : (
+              <>
+                {online?.sourceUrl ? (
+                  <a
+                    className="mike-recipe-source"
+                    data-testid={`suggestion-link-${recipe.id}`}
+                    href={online.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open recipe <span aria-hidden="true">↗</span>
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  className="mike-recipe-find"
+                  data-testid={`suggestion-find-${recipe.id}`}
+                  onClick={() => onFindInDiary(primaryIngredientOf(ingredients))}
+                >
+                  Find foods to log
+                </button>
+              </>
+            )}
+            {!online ? (
+              <details className="mike-recipe-steps-disclosure">
+                <summary>View recipe steps</summary>
+                <div className="mike-recipe-block">
+                  <h5 className="mike-recipe-subheading">Ingredients</h5>
+                  <ul className="mike-recipe-ingredients">
+                    {ingredients.map((ingredient, index) => <li key={`${index}-${ingredient}`}>{ingredient}</li>)}
+                  </ul>
+                </div>
+                <div className="mike-recipe-block">
+                  <h5 className="mike-recipe-subheading">How to make it</h5>
+                  <ol className="mike-recipe-steps">
+                    {recipe.steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}
+                  </ol>
+                </div>
+              </details>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+function cardsForMessage(
+  message: MikeChatMessage,
+  diet: DietPattern,
+  exclusions: readonly ExclusionTag[],
+): MikeRecipeSuggestion[] {
+  if (!message.suggestions || message.suggestions.length === 0) return [];
+  return message.suggestions.filter((suggestion) => suggestionPassesPreferences(suggestion, diet, exclusions));
+}
+
+interface ChatStreamProps {
+  profile: NutritionProfile;
+  messages: MikeChatMessage[];
+  diet: DietPattern;
+  exclusions: readonly ExclusionTag[];
+  expandedId: string | null;
+  loggedIds: ReadonlySet<string>;
+  busy: boolean;
+  loadingRecipes: boolean;
+  thoughts: string[];
+  streamRef: React.RefObject<HTMLDivElement>;
+  onToggleCard: (key: string) => void;
+  onLog: (item: EvaluatedMealRecipe, key: string) => void;
+  onFindInDiary: (query: string) => void;
+  onCancel: () => void;
+  plan: PlanChatActions | undefined;
+}
+
+function ChatStream({
+  profile,
+  messages,
+  diet,
+  exclusions,
+  expandedId,
+  loggedIds,
+  busy,
+  loadingRecipes,
+  thoughts,
+  streamRef,
+  onToggleCard,
+  onLog,
+  onFindInDiary,
+  onCancel,
+  plan,
+}: ChatStreamProps) {
+  return (
+    <div
+      ref={streamRef}
+      className="mike-ask-thread"
+      role="log"
+      aria-label="Conversation with Mike"
+    >
+      {messages.length === 0 && !busy ? (
+        <div className="mike-chat-intro">
+          {mikeRecipesEnabled() ? (
+            <>
+              <h2>What sounds good?</h2>
+              <p>Find a meal that fits your day.</p>
+            </>
+          ) : (
+            <>
+              <h2>What's on your mind?</h2>
+              <p>Ask about your day, a nutrient, or how you feel.</p>
+            </>
+          )}
+        </div>
+      ) : null}
+      {messages.map((message, messageIndex) => {
+        const cards = message.role === "mike"
+          ? cardsForMessage(message, diet, exclusions).filter((suggestion) => !plan || suggestion.kind === "curated")
+          : [];
+        const cravingNote = plan
+          ? messages.slice(0, messageIndex).reverse().find((turn) => turn.role === "user")?.text
+          : undefined;
+        return (
+          <div key={message.id} className={`mike-ask-msg mike-ask-msg--${message.role}`}>
+            {message.role === "mike" && message.thoughts?.length ? (
+              <details className="mike-thoughts-details">
+                <summary data-testid="mike-thoughts-toggle">
+                  <MikeBrainIcon size={16} />
+                  {message.thinkingMs != null
+                    ? message.thinkingMs < 100
+                      ? "Thought for <0.1s"
+                      : `Thought for ${(message.thinkingMs / 1000).toFixed(1)}s`
+                    : "Mike’s thoughts"}
+                </summary>
+                <ul className="mike-thought-list">
+                  {message.thoughts.map((thought, index) => (
+                    <li key={`${index}:${thought}`}>{thought}</li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+            <div className="mike-ask-bubble">
+              <span className="sr-only">{message.role === "mike" ? "Mike: " : "You: "}</span>
+              {message.text}
+            </div>
+            {cards.length > 0 ? (
+              <div className="mike-ask-suggestions" role="group" aria-label="Matching meal ideas">
+                {cards.map((suggestion, index) => {
+                  const suggestionId =
+                    suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id;
+                  const expandKey = `${message.id}:${suggestionId}`;
+                  return (
+                    <RecipeSuggestionCard
+                      key={expandKey}
+                      suggestion={suggestion}
+                      profile={profile}
+                      featured={index === 0}
+                      expanded={expandedId === expandKey}
+                      justLogged={loggedIds.has(expandKey)}
+                      onToggle={() => onToggleCard(expandKey)}
+                      onLog={(item) => onLog(item, expandKey)}
+                      onFindInDiary={onFindInDiary}
+                      planAction={plan ? {
+                        label: plan.day.replaceTitle ? `Swap into ${plan.day.dayLabel}` : `Add to ${plan.day.dayLabel} plan`,
+                        onAdd: (item) => plan.onAdd(item, cravingNote),
+                      } : undefined}
+                    />
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+      {busy ? <MikeBrainThinking thoughts={thoughts} onCancel={onCancel} /> : null}
+      {busy && loadingRecipes ? (
+        <div className="eat-better-skeletons" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="eat-better-skeleton" data-testid="eat-better-skeleton">
+              <div className="eat-better-skeleton-photo" />
+              <div className="eat-better-skeleton-title" />
+              <div className="eat-better-skeleton-pills" />
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+interface ChatComposerProps {
+  className: string;
+  input: string;
+  busy: boolean;
+  placeholder?: string;
+  inputRef?: React.RefObject<HTMLTextAreaElement>;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  onFocus?: () => void;
+  children?: ReactNode;
+}
+
+function ChatComposer({
+  className,
+  input,
+  busy,
+  placeholder,
+  inputRef,
+  onChange,
+  onSubmit,
+  onFocus,
+  children,
+}: ChatComposerProps) {
+  return (
+    <form className={className} onSubmit={(event) => {
+      event.preventDefault();
+      onSubmit();
+    }}>
+      <textarea
+        aria-label="Talk to Mike"
+        className="mike-ask-input"
+        placeholder={placeholder ?? (!mikeRecipesEnabled()
+          ? "Ask Mike about your day, a nutrient, or how you feel…"
+          : children ? "Ask Mike about a meal…" : "Talk to Mike about meals, nutrition, or recipes…")}
+        value={input}
+        rows={2}
+        enterKeyHint="send"
+        maxLength={600}
+        ref={inputRef}
+        onChange={(event) => onChange(event.target.value)}
+        onFocus={onFocus}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          onSubmit();
+        }}
+      />
+      {children ? (
+        <div className="mike-chat-composer-actions">
+          {children}
+          <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
+            <FieldIcon name="arrowUp" size={18} />
+          </button>
+        </div>
+      ) : (
+        <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
+          <FieldIcon name="arrowUp" size={18} />
+        </button>
+      )}
+    </form>
+  );
+}
+
+interface HistoryDrawerProps {
+  id: string;
+  sessions: MikeChatSession[];
+  activeId: string | null;
+  onOpen: (session: MikeChatSession) => void;
+  onDelete: (id: string) => void;
+  onNew: () => void;
+  onClose: () => void;
+}
+
+function HistoryDrawer({ id, sessions, activeId, onOpen, onDelete, onNew, onClose }: HistoryDrawerProps) {
+  const visible = sessions.filter((session) => session.messages.length > 0);
+  return (
+    <>
+      <div className="mike-chat-drawer-scrim" onClick={onClose} aria-hidden="true" />
+      <aside
+        id={id}
+        className="mike-chat-history-drawer"
+        data-testid="mike-chat-history-drawer"
+        aria-label="Saved chats"
+      >
+        <div className="mike-chat-drawer-head">
+          <h2 className="mike-chat-drawer-title">Saved chats</h2>
+          <button
+            type="button"
+            className="mike-chat-drawer-new"
+            data-testid="mike-chat-drawer-new"
+            onClick={onNew}
+          >
+            New chat
+          </button>
+          <button
+            type="button"
+            className="mike-chat-drawer-close"
+            aria-label="Close chat history"
+            data-testid="mike-chat-drawer-close"
+            onClick={onClose}
+          >
+            <FieldIcon name="close" size={20} />
+          </button>
+        </div>
+        {visible.length === 0 ? (
+          <p className="mike-chat-drawer-empty">No saved chats yet.</p>
+        ) : (
+          <ul className="mike-chat-drawer-list">
+            {visible.map((session) => (
+              <li
+                key={session.id}
+                className={`mike-chat-drawer-row${session.id === activeId ? " is-active" : ""}`}
+              >
+                <button
+                  type="button"
+                  className="mike-chat-drawer-item"
+                  data-testid={`mike-chat-session-${session.id}`}
+                  aria-current={session.id === activeId || undefined}
+                  onClick={() => onOpen(session)}
+                >
+                  <span className="mike-chat-drawer-item-title">{session.title}</span>
+                  <span className="mike-chat-drawer-item-meta">
+                    {session.messages.length} message{session.messages.length === 1 ? "" : "s"} ·{" "}
+                    {formatChatTimestamp(session.updatedAt)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="mike-chat-drawer-delete"
+                  aria-label={`Delete chat ${session.title}`}
+                  data-testid={`mike-chat-delete-${session.id}`}
+                  onClick={() => onDelete(session.id)}
+                >
+                  <FieldIcon name="trash" size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
+    </>
+  );
+}
+
+function AskMikeRecipesPanel({
+  diet,
+  exclusions,
+  profile,
+  getChatContext,
+  onLogRecipe,
+  plan,
+}: {
+  diet: DietPattern;
+  exclusions: readonly ExclusionTag[];
+  profile: NutritionProfile;
+  getChatContext: () => MikeChatContext;
+  onLogRecipe: (item: EvaluatedMealRecipe) => string[];
+  plan?: PlanChatActions;
+}) {
+  const { state, dispatch } = useAppState();
+  const reducedMotion = useReducedMotion();
+  const chatOpen = state.mikeChatOpen;
+
+  const [sessions, setSessions] = useState<MikeChatSession[]>(() => loadSessions());
+  const [activeSession, setActiveSession] = useState<MikeChatSession | null>(() => {
+    const id = loadActiveSessionId();
+    if (!id) return null;
+    const found = loadSessions().find((session) => session.id === id);
+    return found && found.messages.length > 0 ? found : null;
+  });
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loadingRecipes, setLoadingRecipes] = useState(false);
+  const [thoughts, setThoughts] = useState<string[]>([]);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  // One set per chat turn: a "Logged" state must never leak into another turn.
+  const [loggedEntries, setLoggedEntries] = useState<Record<string, string[]>>({});
+  const loggedIds = useMemo(() => {
+    const diaryIds = new Set(state.diary.map(({ id }) => id));
+    return new Set(Object.entries(loggedEntries)
+      .filter(([, ids]) => ids.length > 0 && ids.every((id) => diaryIds.has(id)))
+      .map(([key]) => key));
+  }, [loggedEntries, state.diary]);
+  const [lookingFor, setLookingFor] = useState<string>(activeSession?.lookingFor ?? "anything");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [overlayMounted, setOverlayMounted] = useState(false);
+  const [overlayPhase, setOverlayPhase] = useState<"entering" | "exiting" | null>(null);
+  const showOverlay = chatOpen || overlayMounted;
+
+  const restingLookingForId = useId();
+  const fullscreenLookingForId = useId();
+  const historyDrawerId = useId();
+
+  const abortRef = useRef<AbortController | null>(null);
+  const aliveRef = useRef(true);
+  const streamRef = useRef<HTMLDivElement>(null);
+  const anchoredStreamRef = useRef<HTMLElement | null>(null);
+  const appliedScrollRef = useRef(0);
+  const overlayRef = useRef<HTMLDialogElement>(null);
+  const fullscreenInputRef = useRef<HTMLTextAreaElement>(null);
+  const restingHistoryRef = useRef<HTMLButtonElement>(null);
+  const resumeRef = useRef<HTMLButtonElement>(null);
+  const activeSessionRef = useRef<MikeChatSession | null>(activeSession);
+  const lastSavedSessionsRef = useRef(sessions);
+  const lookingForRef = useRef<string>(lookingFor);
+  const openIntentRef = useRef<"chat" | "history">("chat");
+  const restoreFocusRef = useRef(false);
+
+  useEffect(() => {
+    activeSessionRef.current = activeSession;
+  }, [activeSession]);
+
+  useEffect(() => {
+    lookingForRef.current = lookingFor;
+  }, [lookingFor]);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (lastSavedSessionsRef.current === sessions) return;
+    lastSavedSessionsRef.current = sessions;
+    saveSessions(sessions);
+  }, [sessions]);
+
+  /* The live conversation is always derived from the stored session, so a
+   * diet or allergy change re-filters every saved chat fail-closed without
+   * ever losing the original cards. */
+  const liveMessages = useMemo<MikeChatMessage[]>(() => {
+    if (!activeSession) return [];
+    let focus: NutrientId[] = [];
+    try {
+      focus = [...getChatContext().lowNutrients];
+    } catch {
+      focus = [];
+    }
+    return rehydrateSessionMessages(activeSession, profile, diet, exclusions, focus);
+  }, [activeSession, profile, diet, exclusions, getChatContext]);
+
+  // Follow progress and replies until the person scrolls back to an earlier turn.
+  useLayoutEffect(() => {
+    if (!chatOpen) return;
+    const stream = streamRef.current;
+    if (!stream) return;
+    if (anchoredStreamRef.current !== stream) {
+      anchoredStreamRef.current = stream;
+      appliedScrollRef.current = stream.scrollTop;
+    }
+    const latest = busy ? stream.querySelector(".mike-brain-popup") : stream.lastElementChild;
+    if (!(latest instanceof HTMLElement) || stream.scrollTop < appliedScrollRef.current - CHAT_ANCHOR_GAP) return;
+    // The positioned stream owns this offset, which stays stable during the popup animation.
+    const maxScroll = stream.scrollHeight - stream.clientHeight;
+    stream.scrollTop = Math.max(0, Math.min(maxScroll, latest.offsetTop - CHAT_ANCHOR_GAP));
+    appliedScrollRef.current = stream.scrollTop;
+  }, [chatOpen, activeSession?.messages, busy, thoughts]);
+
+  /* Enter / exit phases of the full-screen overlay. */
+  useLayoutEffect(() => {
+    if (chatOpen) {
+      setOverlayMounted(true);
+      if (reducedMotion) {
+        setOverlayPhase(null);
+        return;
+      }
+      setOverlayPhase("entering");
+      const timer = window.setTimeout(() => setOverlayPhase(null), 480);
+      return () => window.clearTimeout(timer);
+    }
+    if (!overlayMounted) return;
+    setDrawerOpen(false);
+    if (reducedMotion) {
+      setOverlayMounted(false);
+      setOverlayPhase(null);
+      return;
+    }
+    setOverlayPhase("exiting");
+    const timer = window.setTimeout(() => {
+      setOverlayMounted(false);
+      setOverlayPhase(null);
+    }, 380);
+    return () => window.clearTimeout(timer);
+  }, [chatOpen, overlayMounted, reducedMotion]);
+
+  const focusComposer = useCallback(() => {
+    const el = fullscreenInputRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!chatOpen) return;
+    const app = document.getElementById("root");
+    app?.setAttribute("inert", "");
+    if (openIntentRef.current === "chat") focusComposer();
+    return () => app?.removeAttribute("inert");
+  }, [chatOpen, focusComposer]);
+
+  useLayoutEffect(() => {
+    if (chatOpen && drawerOpen) {
+      overlayRef.current?.querySelector<HTMLElement>(".mike-chat-drawer-close")?.focus({ preventScroll: true });
+    }
+  }, [chatOpen, drawerOpen]);
+
+  useLayoutEffect(() => {
+    if (showOverlay || !restoreFocusRef.current) return;
+    restoreFocusRef.current = false;
+    const target = openIntentRef.current === "chat" ? resumeRef.current ?? restingHistoryRef.current : restingHistoryRef.current;
+    target?.focus({ preventScroll: true });
+  }, [showOverlay]);
+
+  const nextId = useCallback(
+    (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    [],
+  );
+
+  const mergeSession = useCallback(
+    (previous: MikeChatSession[], session: MikeChatSession): MikeChatSession[] =>
+      [session, ...previous.filter((entry) => entry.id !== session.id)]
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, MAX_CHAT_SESSIONS),
+    [],
+  );
+
+  /** Append one turn to the active chat and persist it. */
+  const appendMessage = useCallback(
+    (message: PersistedChatMessage) => {
+      const base = activeSessionRef.current ?? createSession(lookingForRef.current);
+      const title =
+        base.messages.length === 0 && message.role === "user"
+          ? autoTitleFromPrompt(message.text)
+          : base.title;
+      const next: MikeChatSession = {
+        ...base,
+        title,
+        updatedAt: Date.now(),
+        messages: [...base.messages, message].slice(-MAX_CHAT_MESSAGES),
+      };
+      activeSessionRef.current = next;
+      setActiveSession(next);
+      saveActiveSessionId(next.id);
+      setSessions((previous) => mergeSession(previous, next));
+    },
+    [mergeSession],
+  );
+
+  const runQuery = useCallback(
+    (raw: string) => {
+      const prompt = raw.trim();
+      if (!prompt) return;
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+      appliedScrollRef.current = 0;
+
+      /* A new turn re-engages the chat's own scrolling: whatever the person
+       * did with the thread before sending is their business again. */
+      appliedScrollRef.current = streamRef.current?.scrollTop ?? 0;
+
+      setBusy(true);
+      setThoughts([]);
+      setInput("");
+
+      const activeLookingFor = lookingForRef.current;
+      // Recent turns supply context for follow-up questions, tagged with their food mode.
+      const history: AppleIntelligenceHistoryTurn[] = liveMessages
+        .slice(-12)
+        .map((message) => ({
+          role: message.role,
+          text: message.text,
+          ...(message.lookingFor ? { lookingFor: message.lookingFor } : {}),
+        }));
+      const previousLookingFor = [...liveMessages].reverse().find((message) => message.lookingFor)?.lookingFor;
+      const modeSwitched = didFoodModeSwitch(activeLookingFor, previousLookingFor);
+      const previousRecipeIds = liveMessages.flatMap(({ suggestions }) =>
+        (suggestions ?? []).map((suggestion) =>
+          suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id,
+        ),
+      );
+      const latestMikeTurn = liveMessages.filter((message) => message.role === "mike").at(-1);
+      const previousSuggestions =
+        modeSwitched || !latestMikeTurn ? [] : cardsForMessage(latestMikeTurn, diet, exclusions);
+
+      appendMessage({ id: nextId("u"), role: "user", text: prompt, lookingFor: activeLookingFor });
+      recordChatSent();
+
+      setLoadingRecipes(Boolean(plan) || isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched));
+      const context = getChatContext();
+      askMike({
+        prompt,
+        diet,
+        exclusions,
+        profile,
+        focusNutrients: context.lowNutrients,
+        history,
+        previousRecipeIds,
+        previousSuggestions,
+        signal: controller.signal,
+        context,
+        lookingFor: activeLookingFor,
+        previousLookingFor,
+        modeSwitched,
+        onThought: (thought) => {
+          if (aliveRef.current && !controller.signal.aborted && abortRef.current === controller) {
+            setThoughts((current) => [...current, thought]);
+          }
+        },
+      })
+        .then((reply) => {
+          if (!aliveRef.current || controller.signal.aborted) return;
+          appendMessage({
+            id: nextId("m"),
+            role: "mike",
+            text: reply.reply,
+            lookingFor: activeLookingFor,
+            suggestions: serializeSuggestions(reply.suggestions),
+            thoughts: reply.thoughts,
+            thinkingMs: reply.thinkingMs,
+          });
+          trackEvent("recipe_assistant_asked", {
+            used_apple_intelligence: Boolean(reply.usedAppleIntelligence),
+            searched_online: reply.searchedOnline,
+            suggestion_count: reply.suggestions.length,
+            diet,
+          });
+        })
+        .catch((err: unknown) => {
+          if (!aliveRef.current || controller.signal.aborted) return;
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          appendMessage({
+            id: nextId("e"),
+            role: "mike",
+            text: "I couldn't finish that reply. Try again.",
+          });
+        })
+        .finally(() => {
+          if (abortRef.current === controller) {
+            abortRef.current = null;
+            if (aliveRef.current) {
+              setBusy(false);
+              setLoadingRecipes(false);
+            }
+          }
+        });
+    },
+    [
+      appendMessage,
+      diet,
+      exclusions,
+      getChatContext,
+      liveMessages,
+      nextId,
+      plan,
+      profile,
+    ],
+  );
+
+  const handleSubmit = useCallback(() => {
+    if (!busy) runQuery(input);
+  }, [busy, input, runQuery]);
+
+  /** Stop an in-flight search immediately and hand the composer back. */
+  const cancelQuery = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setBusy(false);
+    setLoadingRecipes(false);
+    setThoughts([]);
+  }, []);
+
+  const openFullScreen = useCallback(
+    (intent: "chat" | "history" = "chat") => {
+      openIntentRef.current = intent;
+      if (intent === "history") setDrawerOpen(true);
+      dispatch({ type: "openMikeChat" });
+    },
+    [dispatch],
+  );
+
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    requestAnimationFrame(() => {
+      overlayRef.current?.querySelector<HTMLElement>(".mike-chat-fs-btn")?.focus({ preventScroll: true });
+    });
+  };
+
+  const closeChat = () => {
+    restoreFocusRef.current = true;
+    dispatch({ type: "closeMikeChat" });
+    plan?.onDone();
+  };
+
+  const handleOverlayKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
+    if (event.defaultPrevented) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (drawerOpen) closeDrawer();
+      else closeChat();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const overlay = event.currentTarget;
+    const scope = drawerOpen ? overlay.querySelector(".mike-chat-history-drawer") : overlay;
+    const focusable = Array.from(scope?.querySelectorAll<HTMLElement>(
+      "button:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex='0']",
+    ) ?? []).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !scope?.contains(active))) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && (active === last || !scope?.contains(active))) {
+      event.preventDefault();
+      first?.focus();
+    }
+  };
+
+  /** Start a fresh chat; every previous chat stays saved. */
+  const startNewChat = useCallback(() => {
+    cancelQuery();
+    const session = createSession(lookingForRef.current);
+    activeSessionRef.current = session;
+    setActiveSession(session);
+    setInput("");
+    setExpandedId(null);
+    setLoggedEntries({});
+    saveActiveSessionId(session.id);
+    setDrawerOpen(false);
+    requestAnimationFrame(focusComposer);
+  }, [cancelQuery, focusComposer]);
+
+  const activePlanDate = plan?.day.dateKey;
+  useLayoutEffect(() => {
+    if (!activePlanDate) return;
+    setLookingFor("anything");
+    lookingForRef.current = "anything";
+    startNewChat();
+  }, [activePlanDate, startNewChat]);
+
+  /** Open a saved chat again, restoring its filter and its recipe cards. */
+  const openSavedChat = useCallback(
+    (session: MikeChatSession) => {
+      cancelQuery();
+      appliedScrollRef.current = 0;
+      activeSessionRef.current = session;
+      setActiveSession(session);
+      setLookingFor(session.lookingFor);
+      lookingForRef.current = session.lookingFor;
+      setInput("");
+      setExpandedId(null);
+      setLoggedEntries({});
+      saveActiveSessionId(session.id);
+      setDrawerOpen(false);
+      requestAnimationFrame(focusComposer);
+    },
+    [cancelQuery, focusComposer],
+  );
+
+  const deleteSavedChat = useCallback(
+    (id: string) => {
+      overlayRef.current?.querySelector<HTMLElement>(".mike-chat-drawer-close")?.focus({ preventScroll: true });
+      const remaining = sessions.filter((session) => session.id !== id);
+      setSessions(remaining);
+      if (activeSessionRef.current?.id !== id) return;
+      cancelQuery();
+      appliedScrollRef.current = 0;
+      const next = remaining.find((session) => session.messages.length > 0) ?? null;
+      activeSessionRef.current = next;
+      setActiveSession(next);
+      const nextLookingFor = next?.lookingFor ?? "anything";
+      setLookingFor(nextLookingFor);
+      lookingForRef.current = nextLookingFor;
+      setInput("");
+      setExpandedId(null);
+      setLoggedEntries({});
+      saveActiveSessionId(next?.id ?? null);
+    },
+    [cancelQuery, sessions],
+  );
+
+  const handleLookingForChange = useCallback(
+    (value: string) => {
+      setLookingFor(value);
+      lookingForRef.current = value;
+      const base = activeSessionRef.current;
+      if (!base) return;
+      // Preserve the prior mode on any legacy untagged messages before switching
+      // `session.lookingFor`, so the next turn always detects the mode switch.
+      const messages =
+        base.lookingFor !== value && base.messages.some((message) => !message.lookingFor)
+          ? base.messages.map((message) => (message.lookingFor ? message : { ...message, lookingFor: base.lookingFor }))
+          : base.messages;
+      const next: MikeChatSession = { ...base, lookingFor: value, messages, updatedAt: Date.now() };
+      activeSessionRef.current = next;
+      setActiveSession(next);
+      if (next.messages.length) setSessions((previous) => mergeSession(previous, next));
+    },
+    [mergeSession],
+  );
+
+  const handleInputChange = useCallback(
+    (value: string) => {
+      setInput(value);
+      if (!chatOpen) openFullScreen("chat");
+    },
+    [chatOpen, openFullScreen],
+  );
+
+  const findInDiary = useCallback(
+    (query: string) => {
+      dispatch({ type: "closeMikeChat" });
+      dispatch({ type: "openSearch" });
+      dispatch({ type: "setSearchQuery", query });
+    },
+    [dispatch],
+  );
+
+  const handleLog = useCallback(
+    (item: EvaluatedMealRecipe, key: string) => {
+      const ids = onLogRecipe(item);
+      if (ids.length > 0) {
+        haptic("success");
+        setLoggedEntries((previous) => ({ ...previous, [key]: ids }));
+      }
+    },
+    [onLogRecipe],
+  );
+
+  const toggleCard = useCallback((key: string) => {
+    setExpandedId((current) => (current === key ? null : key));
+  }, []);
+
+  const savedCount = useMemo(
+    () => sessions.filter((session) => session.messages.length > 0).length,
+    [sessions],
+  );
+
+  const resumeSession = activeSession && activeSession.messages.length > 0 ? activeSession : null;
+  const chatTitle = resumeSession?.title ?? "Talk to Mike";
+  const emptyChat = !busy && liveMessages.length === 0;
+
+  const chatStream = (
+    <ChatStream
+      profile={profile}
+      messages={liveMessages}
+      diet={diet}
+      exclusions={exclusions}
+      expandedId={expandedId}
+      loggedIds={loggedIds}
+      busy={busy}
+      loadingRecipes={loadingRecipes}
+      thoughts={thoughts}
+      streamRef={streamRef}
+      onToggleCard={toggleCard}
+      onLog={handleLog}
+      onFindInDiary={findInDiary}
+      plan={plan}
+      onCancel={() => {
+        cancelQuery();
+        focusComposer();
+      }}
+    />
+  );
+
+  return (
+    <>
+      <section className="card mike-ask-card" data-testid="ask-mike-recipes" aria-label="Talk to Mike">
+        {showOverlay ? (
+          /* The full-screen overlay owns the conversation while it is open. */
+          <div className="mike-ask-collapsed" aria-hidden="true">
+            <span className="mike-ask-mascot">
+              <MikeMascot size={38} variant="stage" pose="smile" />
+            </span>
+            <span className="mike-ask-title">Talk to Mike</span>
+          </div>
+        ) : (
+          <>
+            <div className="mike-ask-head">
+              <span className="mike-ask-mascot" aria-hidden="true">
+                <MikeMascot size={38} variant="stage" pose="smile" />
+              </span>
+              <h3 className="mike-ask-title">Talk to Mike</h3>
+              <button
+                type="button"
+                ref={restingHistoryRef}
+                className="mike-ask-chats"
+                data-testid="mike-chat-history-toggle"
+                onClick={() => openFullScreen("history")}
+              >
+                Chats{savedCount > 0 ? ` (${savedCount})` : ""}
+              </button>
+            </div>
+
+            {mikeRecipesEnabled() ? (
+            <div className="mike-ask-looking-for">
+              <label htmlFor={restingLookingForId}>What are you looking for?</label>
+              <MikeSelect
+                id={restingLookingForId}
+                testId="eat-better-looking-for"
+                ariaLabel="What are you looking for?"
+                value={lookingFor}
+                onChange={handleLookingForChange}
+                options={LOOKING_FOR_OPTIONS}
+              />
+            </div>
+            ) : null}
+
+            {resumeSession ? (
+              <button
+                type="button"
+                ref={resumeRef}
+                className="mike-chat-resume"
+                data-testid="mike-chat-continue"
+                onClick={() => openFullScreen("chat")}
+              >
+                <span className="mike-chat-resume-title">{resumeSession.title}</span>
+                <span className="mike-chat-resume-meta">
+                  {resumeSession.messages.length} message
+                  {resumeSession.messages.length === 1 ? "" : "s"}
+                </span>
+                <span className="mike-chat-resume-cta">Continue chat</span>
+              </button>
+            ) : (
+              <div className="mike-ask-thread" role="log" aria-label="Conversation with Mike">
+                <div className="mike-ask-msg mike-ask-msg--mike">
+                </div>
+              </div>
+            )}
+
+            <ChatComposer
+              className="mike-ask-form"
+              input={input}
+              busy={busy}
+              onChange={handleInputChange}
+              onSubmit={handleSubmit}
+              onFocus={() => {
+                if (!chatOpen) openFullScreen("chat");
+              }}
+            />
+          </>
+        )}
+      </section>
+
+      {showOverlay
+        ? createPortal(
+            <dialog
+              open
+              ref={overlayRef}
+              className={`mike-chat-fullscreen${overlayPhase ? ` is-${overlayPhase}` : ""}`}
+              data-testid="mike-chat-fullscreen"
+              aria-modal="true"
+              aria-label="Mike chat"
+              {...(!chatOpen ? { inert: "" } : {})}
+              aria-hidden={!chatOpen || undefined}
+              onKeyDown={handleOverlayKeyDown}
+            >
+              <div className={`mike-chat-content${emptyChat ? " is-empty" : ""}`} {...(drawerOpen ? { inert: "" } : {})}>
+                <header className="mike-chat-fs-header">
+                  <div className="mike-chat-fs-left">
+                    {!plan ? <button
+                      type="button"
+                      className="mike-chat-fs-btn"
+                      data-testid="mike-chat-history-toggle"
+                      aria-expanded={drawerOpen}
+                      aria-controls={drawerOpen ? historyDrawerId : undefined}
+                      onClick={() => setDrawerOpen(true)}
+                    >
+                      <FieldIcon name="history" size={18} />
+                      Chats{savedCount > 0 ? ` (${savedCount})` : ""}
+                    </button> : null}
+                    <button
+                      type="button"
+                      className="mike-chat-fs-btn mike-chat-fs-new"
+                      data-testid="mike-chat-new"
+                      aria-label="New chat"
+                      onClick={startNewChat}
+                    >
+                      <FieldIcon name="plus" size={20} />
+                    </button>
+                  </div>
+                  <div className="mike-chat-fs-title">
+                    <span className="mike-chat-fs-mascot" aria-hidden="true">
+                      <MikeMascot size={30} variant="stage" pose="smile" />
+                    </span>
+                    <span className="mike-chat-fs-title-text">{chatTitle}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="mike-chat-fs-close"
+                    aria-label="Close Mike chat"
+                    data-testid="mike-chat-close"
+                    onClick={closeChat}
+                  >
+                    <FieldIcon name="close" size={20} />
+                  </button>
+                </header>
+
+                {plan ? (
+                  <div className="mike-chat-plan-banner" data-testid="mike-chat-plan-banner">
+                    <span>
+                      Adapting {plan.day.dayLabel} · {plan.day.plannedKcal.toLocaleString()} / {plan.day.targetKcal.toLocaleString()} kcal
+                      {" "}({Math.abs(plan.day.remainingKcal).toLocaleString()} kcal {plan.day.remainingKcal < 0 ? "over" : "left"})
+                    </span>
+                    <button type="button" onClick={closeChat}>Done</button>
+                  </div>
+                ) : null}
+
+                {chatStream}
+
+                <div className="mike-chat-compose-band">
+                  {chatOpen ? <Toast /> : null}
+                  <ChatComposer
+                    className="mike-chat-fs-composer"
+                    input={input}
+                    busy={busy}
+                    placeholder={mikeRecipesEnabled() ? foodModePromptHint(lookingFor) : "Ask Mike about your day…"}
+                    inputRef={fullscreenInputRef}
+                    onChange={handleInputChange}
+                    onSubmit={handleSubmit}
+                  >
+                    {mikeRecipesEnabled() ? <MikeSelect
+                      id={fullscreenLookingForId}
+                      testId="eat-better-looking-for"
+                      ariaLabel="What are you looking for?"
+                      value={lookingFor}
+                      onChange={handleLookingForChange}
+                      options={LOOKING_FOR_OPTIONS}
+                      compact
+                    /> : null}
+                  </ChatComposer>
+                </div>
+
+                {emptyChat ? (
+                  <ul className="mike-chat-prompts" aria-label="Starter prompts">
+                    {starterPrompts().map(({ label, text, icon }) => (
+                      <li key={text}>
+                        <button type="button" onClick={() => {
+                          setInput(text);
+                          focusComposer();
+                        }}>
+                          <FieldIcon name={icon} size={18} />
+                          {label}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+
+              {drawerOpen ? (
+                <HistoryDrawer
+                  id={historyDrawerId}
+                  sessions={sessions}
+                  activeId={activeSession?.id ?? null}
+                  onOpen={openSavedChat}
+                  onDelete={deleteSavedChat}
+                  onNew={startNewChat}
+                  onClose={closeDrawer}
+                />
+              ) : null}
+            </dialog>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
+export function MealIdeasSection({
+  profile,
+  getChatContext,
+  plan,
+}: {
+  profile: NutritionProfile;
+  getChatContext: () => MikeChatContext;
+  plan?: PlanChatActions;
+}) {
+  const { state } = useAppState();
+  const logRecipe = useLogRecipe();
+
+  return (
+    <div className="mike-recipes-section" data-testid="meal-ideas-section">
+      <AskMikeRecipesPanel
+        diet={state.preferences.diet}
+        exclusions={state.preferences.exclusions}
+        profile={profile}
+        getChatContext={getChatContext}
+        onLogRecipe={(item) => logRecipe(item, plan?.day.dateKey)}
+        plan={plan}
+      />
+    </div>
+  );
+}
+
+export function useLogRecipe() {
+  const { state, dispatch } = useAppState();
+  const { diet, exclusions } = state.preferences;
+  return useCallback((item: EvaluatedMealRecipe, dateKey = state.selectedDate) => {
+    if (!matchesRecipePreferences(item.recipe, diet, exclusions)) return [];
+    const now = Date.now();
+    const entries: DiaryEntry[] = [];
+    item.recipe.ingredients.forEach((ing, idx) => {
+      const food = FOOD_MAP[ing.foodId];
+      if (!food) return;
+      entries.push({
+        id: `entry-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        date: dateKey,
+        foodId: food.id,
+        grams: ing.grams,
+        name: food.name,
+        qualifier: food.qualifier,
+        meal: item.recipe.meal,
+        addedAt: now + idx,
+      });
+    });
+    if (entries.length === 0) return [];
+    dispatch({
+      type: "saveEntries",
+      entries,
+      successMessage: `Logged ${item.recipe.title} to ${labelMeal(item.recipe.meal)}`,
+    });
+    trackEvent("recipe_meal_logged", {
+      recipe_id: item.recipe.id,
+      meal_slot: item.recipe.meal,
+      diet,
+      ingredient_count: entries.length,
+    });
+    return entries.map(({ id }) => id);
+  }, [diet, dispatch, exclusions, state.selectedDate]);
+}

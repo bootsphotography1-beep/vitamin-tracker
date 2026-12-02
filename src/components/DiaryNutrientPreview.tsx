@@ -1,0 +1,250 @@
+import type { CSSProperties, Ref } from "react";
+import { MikeFigure, type MikeFigureExpression } from "./motion/MikeFigure";
+import {
+  type CaloriesLeftModel,
+  MICRONUTRIENT_RING_SEGMENTS,
+  type MacroColumnModel,
+  type MicronutrientScore,
+  type MicronutrientSegment,
+} from "./diaryNutrientPreviewModel";
+import { EM_DASH } from "./macroTotalsModel";
+
+/** Today v3: the micronutrient hero, calories-left with three macro columns,
+ *  the pinned summary, Mike's tip and the body-data tiles. Presentational:
+ *  every number arrives already computed from the diary model, and an unknown
+ *  amount is always the em dash. */
+
+const RING_SIZE = 174;
+const RING_CENTER = RING_SIZE / 2;
+const RING_RADIUS = 76;
+const SEGMENT_GAP_DEG = 3;
+
+function polar(degrees: number): { x: number; y: number } {
+  const radians = (degrees * Math.PI) / 180;
+  return {
+    x: RING_CENTER + RING_RADIUS * Math.cos(radians),
+    y: RING_CENTER + RING_RADIUS * Math.sin(radians),
+  };
+}
+
+/** The clockwise arc of segment `index` out of `count`, starting at 12 o'clock. */
+export function segmentPath(index: number, count: number): string {
+  const step = 360 / count;
+  const start = -90 + index * step + SEGMENT_GAP_DEG / 2;
+  const end = start + step - SEGMENT_GAP_DEG;
+  const from = polar(start);
+  const to = polar(end);
+  return `M${from.x.toFixed(2)} ${from.y.toFixed(2)} A${RING_RADIUS} ${RING_RADIUS} 0 0 1 ${to.x.toFixed(2)} ${to.y.toFixed(2)}`;
+}
+
+function MicronutrientRing({ segments }: { segments: MicronutrientSegment[] }) {
+  return (
+    <svg className="mike-score-ring" viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
+      {segments.map((segment, index) => (
+        <path
+          key={segment.id}
+          d={segmentPath(index, MICRONUTRIENT_RING_SEGMENTS)}
+          className={`mike-score-seg is-${segment.state}`}
+          data-segment={segment.state}
+          style={{ "--seg-index": index } as CSSProperties}
+        />
+      ))}
+    </svg>
+  );
+}
+
+function SubScore({ label, covered, total }: { label: string; covered: number; total: number }) {
+  const fill = total > 0 ? covered / total : 0;
+  return (
+    <div className="mike-score-sub" data-group={label.toLowerCase()}>
+      <div className="mike-score-sub-head">
+        <span>{label}</span>
+        <strong>{covered} / {total}</strong>
+      </div>
+      <span className="mike-score-sub-track" aria-hidden="true">
+        <span className="mike-score-sub-fill" style={{ transform: `scaleX(${fill})` }} />
+      </span>
+    </div>
+  );
+}
+
+const MACRO_COLOR: Record<MacroColumnModel["id"], string> = {
+  protein: "var(--mike-protein)",
+  carbohydrates: "var(--mike-carbs)",
+  totalFat: "var(--mike-fat)",
+};
+
+export interface DiaryNutrientPreviewProps {
+  score: MicronutrientScore;
+  deltaText: string;
+  calories: CaloriesLeftModel;
+  macros: MacroColumnModel[];
+  hasEntries: boolean;
+  heroRef?: Ref<HTMLElement>;
+  onSeeAll: () => void;
+}
+
+/** The hero score and the calories-left block. */
+export function DiaryNutrientPreview({
+  score, deltaText, calories, macros, hasEntries, heroRef, onSeeAll,
+}: DiaryNutrientPreviewProps) {
+  const lowText = score.lowLabels.length === 0
+    ? (hasEntries ? "none measured" : EM_DASH)
+    : score.lowLabels.slice(0, 3).join(", ");
+  return (
+    <>
+      <section className="mike-today-section mike-today-hero" data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
+        <div className="mike-today-row">
+          <h2 id="mike-today-score-title" className="mike-today-section-title">Micronutrient score</h2>
+          {deltaText === EM_DASH ? null : (
+            <span className="mike-today-delta" data-testid="score-delta">{deltaText}</span>
+          )}
+        </div>
+        <div className="mike-score-stage">
+          <MicronutrientRing segments={score.segments} />
+          <div className="mike-score-center">
+            <span className="mike-score-number" data-testid="score-number">{score.score ?? EM_DASH}</span>
+            <span className="mike-score-of">of 100</span>
+          </div>
+        </div>
+        <p className="mike-score-caption">
+          {hasEntries
+            ? `${score.covered} of ${score.total} covered`
+            : "Log food to see your score"}
+        </p>
+        <div className="mike-score-groups">
+          <SubScore label="Vitamins" covered={score.vitamins.covered} total={score.vitamins.total} />
+          <SubScore label="Minerals" covered={score.minerals.covered} total={score.minerals.total} />
+        </div>
+        <button type="button" className="mike-score-low" onClick={onSeeAll} data-testid="score-low">
+          <span className="mike-score-low-text"><span className="mike-score-low-label">Low today</span> {lowText}</span>
+          <span className="mike-score-low-chevron" aria-hidden="true">›</span>
+        </button>
+      </section>
+
+      <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros">
+        <div className="mike-today-row">
+          <span className="mike-today-kicker">{calories.isOver ? "Calories over" : "Calories left"}</span>
+        </div>
+        <div className="mike-kcal-row">
+          <p className="mike-kcal-left">
+            <span className="mike-kcal-number" data-testid="kcal-left">{calories.leftText}</span>
+          </p>
+          <p className="mike-today-meta mike-kcal-meta">
+            <span>{calories.eatenText}</span>
+            <span>{calories.targetText}</span>
+          </p>
+        </div>
+        <span className="mike-kcal-track" aria-hidden="true">
+          <span className="mike-kcal-fill" style={{ transform: `scaleX(${calories.fill})` }} />
+        </span>
+        <div className="mike-macro-columns">
+          {macros.map((macro) => (
+            <div key={macro.id} className="mike-macro" data-macro={macro.id}>
+              <span className="mike-macro-label">{macro.label}</span>
+              <strong className="mike-macro-value">{macro.valueText} / {macro.targetText}</strong>
+              <span className="mike-macro-track" aria-hidden="true">
+                <span className="mike-macro-fill" style={{ transform: `scaleX(${macro.fill})`, background: MACRO_COLOR[macro.id] }} />
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+/** The solid pinned summary shown once the hero scrolls away. Decorative: the
+ *  hero carries the same numbers for assistive tech. */
+export function PinnedSummary({
+  visible, score, calories, macros,
+}: {
+  visible: boolean;
+  score: MicronutrientScore;
+  calories: CaloriesLeftModel;
+  macros: MacroColumnModel[];
+}) {
+  const arc = score.score == null ? 0 : score.score / 100;
+  return (
+    <div className="mike-today-pin" aria-hidden="true">
+      <div className={`mike-today-pin-bar${visible ? " is-visible" : ""}`} data-testid="pinned-summary">
+        <svg className="mike-pin-ring" viewBox="0 0 36 36" focusable="false">
+          <circle className="mike-pin-ring-track" cx="18" cy="18" r="15" />
+          <circle
+            className="mike-pin-ring-fill"
+            cx="18"
+            cy="18"
+            r="15"
+            pathLength={100}
+            strokeDasharray={`${Math.round(arc * 100)} 100`}
+          />
+        </svg>
+        <span className="mike-pin-micros">{score.score ?? EM_DASH}</span>
+        <span className="mike-pin-kcal">{calories.leftText} {calories.isOver ? "kcal over" : "kcal left"}</span>
+        <span className="mike-pin-macros">
+          {macros.map((macro) => (
+            <span key={macro.id} className="mike-pin-macro">
+              <span className="mike-pin-macro-track">
+                <span className="mike-pin-macro-fill" style={{ transform: `scaleX(${macro.fill})`, background: MACRO_COLOR[macro.id] }} />
+              </span>
+            </span>
+          ))}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Mike's one line for Today. Only says what the measured numbers support. */
+export function mikeTipText(score: MicronutrientScore, hasEntries: boolean): string {
+  if (!hasEntries) return "Log a meal and I’ll show what’s missing.";
+  if (score.lowLabels.length > 0) {
+    return `Still low on ${score.lowLabels.slice(0, 2).join(" and ")}.`;
+  }
+  return "Nothing measured is low. Nice.";
+}
+
+export function MikeTip({ text, expression }: { text: string; expression: MikeFigureExpression }) {
+  return (
+    <section className="mike-today-section mike-today-tip" aria-label="Mike tip">
+      <MikeFigure expression={expression} size={66} />
+      <div className="mike-tip-body">
+        <p className="mike-tip-name">Mike</p>
+        <p className="mike-tip-text">{text}</p>
+      </div>
+    </section>
+  );
+}
+
+/** Sleep and weight. Apple Health has no sleep or weight reader yet, so this
+ *  is one quiet connect row until it does; connected, each tile shows a dash. */
+export function BodyTiles({ appleHealthConnected, onConnect }: { appleHealthConnected: boolean; onConnect: () => void }) {
+  if (!appleHealthConnected) {
+    return (
+      <section className="mike-today-section mike-today-health" aria-label="Sleep and weight">
+        <span className="mike-health-copy">
+          <span className="mike-today-section-title">Sleep &amp; weight</span>
+          <span className="mike-today-kicker">Tunes your targets</span>
+        </span>
+        <button type="button" className="mike-tile-connect" onClick={onConnect}>
+          Connect Health
+        </button>
+      </section>
+    );
+  }
+  const tiles = [
+    { id: "sleep", label: "Sleep" },
+    { id: "weight", label: "Weight" },
+  ];
+  return (
+    <section className="mike-today-tiles" aria-label="Sleep and weight">
+      {tiles.map((tile) => (
+        <div key={tile.id} className="mike-today-tile" data-tile={tile.id}>
+          <span className="mike-today-kicker">{tile.label}</span>
+          <strong className="mike-tile-value">{EM_DASH}</strong>
+          <span className="mike-tile-caption">No data yet</span>
+        </div>
+      ))}
+    </section>
+  );
+}
