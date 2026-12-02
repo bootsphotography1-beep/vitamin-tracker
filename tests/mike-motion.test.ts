@@ -259,18 +259,18 @@ describe("the mascot artwork", () => {
     }
   });
 
-  it("paints the opaque mint / lime body halves inside one editable body group", () => {
+  it("paints one M-shaped body that blends the mint and lime theme colours", () => {
     const { host, unmount } = renderInto(createElement(MikeMascot, { size: 400 }));
     const body = host.querySelector('[data-mike-part="body"]');
     expect(body).not.toBeNull();
+    const shapes = body!.querySelectorAll('[data-mike-part="body-shape"]');
+    expect(shapes).toHaveLength(1);
     const left = body!.querySelector('[data-mike-part="body-left"]');
     const right = body!.querySelector('[data-mike-part="body-right"]');
-    expect(left).not.toBeNull();
-    expect(right).not.toBeNull();
-    const fills = (root: Element) => [root, ...Array.from(root.querySelectorAll("*"))]
-      .map((el) => el.getAttribute("fill"));
-    expect(fills(left!)).toContain("#31DEB6");
-    expect(fills(right!)).toContain("#AFF36A");
+    expect(left?.getAttribute("stop-color")).toBe("#31DEB6");
+    expect(right?.getAttribute("stop-color")).toBe("#AFF36A");
+    const gradient = left!.closest("linearGradient")!;
+    expect(shapes[0].getAttribute("fill")).toBe(`url(#${gradient.id})`);
     unmount();
   });
 

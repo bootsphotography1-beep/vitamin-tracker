@@ -37,7 +37,7 @@
         </scene>
     </scenes>
     <resources>
-        <image name="LaunchMark" width="201" height="206"/>
+        <image name="LaunchMark" width="96" height="96"/>
         <namedColor name="LaunchCanvas">
             <color red="0.9647058823529412" green="0.9647058823529412" blue="0.9568627450980393" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>

@@ -17347,13 +17347,13 @@ html[data-mike-large-text] .mike-nt-skip {
 
 .mike-mascot .mike-leg-left {
   transform-box: view-box;
-  transform-origin: 237px 376px;
+  transform-origin: 268px 370px;
   transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
 }
 
 .mike-mascot .mike-leg-right {
   transform-box: view-box;
-  transform-origin: 301px 376px;
+  transform-origin: 294px 370px;
   transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
 }
 

@@ -60,6 +60,7 @@ export function MikeMascot({
   const appearance = { ...baseAppearance, ...appearanceOverride };
   const theme = findMikeTheme(appearance.themeId);
   const svgId = useId();
+  const bodyGradientId = `mike-body-${svgId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const resolvedVariant = variant ?? (size < 120 ? "wordmark" : "stage");
   const mood = normalizeMikePose(pose);
   const glassesStroke = resolvedVariant === "wordmark" ? 9 : 7;
@@ -102,14 +103,14 @@ export function MikeMascot({
         {/* 1. legs */}
         <g className="mike-legs" data-mike-part="legs">
           <g className="mike-leg mike-leg-left" data-mike-part="left-leg">
-            <path d="M237 376 Q235 403 232 430" fill="none" stroke={LIMB} strokeWidth={17} strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M249 425 Q237 417 224 421 Q202 425 200 442 Q200 455 217 456 H251 Q264 456 264 444 Q263 433 249 425 Z" fill={LIMB} />
-            <path d="M212 443 H250" fill="none" stroke={SOLE} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M268 368 Q262 400 248 430" fill="none" stroke={LIMB} strokeWidth={17} strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M265 425 Q253 417 240 421 Q218 425 216 442 Q216 455 233 456 H267 Q280 456 280 444 Q279 433 265 425 Z" fill={LIMB} />
+            <path d="M228 443 H266" fill="none" stroke={SOLE} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
           </g>
           <g className="mike-leg mike-leg-right" data-mike-part="right-leg">
-            <path d="M301 376 Q303 403 306 430" fill="none" stroke={LIMB} strokeWidth={17} strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M289 425 Q301 417 314 421 Q336 425 338 442 Q338 455 321 456 H287 Q274 456 274 444 Q275 433 289 425 Z" fill={LIMB} />
-            <path d="M288 443 H326" fill="none" stroke={SOLE} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M294 368 Q300 400 314 430" fill="none" stroke={LIMB} strokeWidth={17} strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M297 425 Q309 417 322 421 Q344 425 346 442 Q346 455 329 456 H295 Q282 456 282 444 Q283 433 297 425 Z" fill={LIMB} />
+            <path d="M296 443 H334" fill="none" stroke={SOLE} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
           </g>
         </g>
         {/* 2. left arm */}
@@ -140,8 +141,15 @@ export function MikeMascot({
         </g>
         {/* 5. body */}
         <g className="mike-body" data-mike-part="body">
-          <path data-mike-part="body-left" d="M144 347 V220 C144 155 182 118 233 118 C254 118 269 125 280 137 Q282 139 284 137 C298 124 318 118 341 118 C394 118 419 159 419 218 V349 C437 372 423 397 400 397 C374 397 360 375 370 346 C380 319 370 279 345 279 C321 279 311 308 321 334 C336 372 322 399 296 402 C290 403 284 403 279 402 C248 401 229 400 216 376 C206 358 205 340 212 322 C222 298 211 279 191 279 C170 279 163 300 172 324 C184 357 165 380 143 380 C121 380 112 354 144 347 Z" fill={theme.bodyLeft} />
-          <path data-mike-part="body-right" d="M284 137 C298 124 318 118 341 118 C394 118 419 159 419 218 V349 C437 372 423 397 400 397 C374 397 360 375 370 346 C380 319 370 279 345 279 C321 279 311 308 321 334 C336 372 322 399 296 402 C290 403 284 403 279 402 C258 400 246 374 253 347 V220 C253 187 263 158 284 137 Z" fill={theme.bodyRight} />
+          {/* One M-shaped silhouette: three even legs, two rounded arches, and
+              the theme's two body colours blended left to right. */}
+          <defs>
+            <linearGradient id={bodyGradientId} gradientUnits="userSpaceOnUse" x1="144" y1="0" x2="419" y2="0">
+              <stop data-mike-part="body-left" offset="0" stopColor={theme.bodyLeft} />
+              <stop data-mike-part="body-right" offset="1" stopColor={theme.bodyRight} />
+            </linearGradient>
+          </defs>
+          <path data-mike-part="body-shape" d="M144 357 V215 C144 152 180 118 226 118 C252 118 270 127 281 142 C292 127 310 118 336 118 C382 118 419 152 419 215 V357 A31 31 0 0 1 357 357 V319 A23.5 23.5 0 0 0 310 319 V355 A29 29 0 0 1 252 355 V319 A23 23 0 0 0 206 319 V357 A31 31 0 0 1 144 357 Z" fill={`url(#${bodyGradientId})`} />
         </g>
         {/* 6. sprout */}
         <g key={mood === "thumbs-up" ? `sp-${reactionKey ?? 0}` : "sp-idle"} className="mike-sprout" data-mike-part="sprout">
