@@ -35,9 +35,9 @@ import {
   TAP_SLOP_PX,
   type RowTapState,
 } from "../lib/keyboardViewport";
+import { CompactMacros } from "./CompactMacroLine";
 
 const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).BarcodeScan);
-const FoodPhotoEstimator = deferredScreen(async () => (await import("./FoodPhotoEstimator")).FoodPhotoEstimator);
 
 /** The draft destination of the search surface.
  *
@@ -94,18 +94,10 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
       setScannerOpen(true);
     }
   }, [autoScan, dispatch]);
-  const [estimatorOpen, setEstimatorOpen] = useState(false);
-  // "Photo" in the log sheet opens search with the meal-photo estimator up.
-  const autoPhoto = !draft && state.search.open && state.search.autoPhoto;
-  useEffect(() => {
-    if (!autoPhoto) return;
-    dispatch({ type: "consumeSearchAutoPhoto" });
-    setEstimatorOpen(true);
-  }, [autoPhoto, dispatch]);
   const query = draft ? draft.query : state.search.query;
   const tab = draft ? "all" : state.search.tab;
   const hasQuery = query.trim().length > 0;
-  const needsCatalog = (hasQuery && tab === "all") || estimatorOpen;
+  const needsCatalog = hasQuery && tab === "all";
   const [catalogFoods, setCatalogFoods] = useState(loadedCatalogFoods);
   const [catalogError, setCatalogError] = useState(false);
   const [catalogRetry, setCatalogRetry] = useState(0);
@@ -498,91 +490,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         ) : null}
       </div>
 
-      <button
-        type="button"
-        className="photo-estimate-trigger search-secondary"
-        data-testid="search-photo-estimate"
-        onPointerDown={FoodPhotoEstimator.preload}
-        onFocus={FoodPhotoEstimator.preload}
-        onClick={() => setEstimatorOpen(true)}
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-          <circle cx="12" cy="13" r="4" />
-        </svg>
-        <span>Snap meal photo · AI estimate</span>
-      </button>
-
       <DeferredScreen>
-      {estimatorOpen && catalogFoods ? <FoodPhotoEstimator
-        open={estimatorOpen}
-        mealLabel={mealTitle(draft?.meal ?? destinationMeal)}
-        foods={all}
-        diet={state.preferences.diet}
-        exclusions={state.preferences.exclusions}
-        onClose={() => setEstimatorOpen(false)}
-        onLogMany={draft && !draft.onQuickAdd ? undefined : (items) => {
-          setEstimatorOpen(false);
-          items.forEach(({ food, grams }, index) => {
-            if (draft?.onQuickAdd) {
-              draft.onQuickAdd(food, grams);
-              return;
-            }
-            dispatch({
-              type: "saveEntry",
-              entry: {
-                id: `entry-${Date.now().toString(36)}-${index}-${Math.random().toString(36).slice(2, 7)}`,
-                date: targetDate,
-                foodId: food.id,
-                grams,
-                name: food.name,
-                qualifier: food.qualifier,
-                meal: destinationMeal,
-                addedAt: Date.now() + index,
-              },
-              ...(state.activeFoodLogDraftId ? { draftId: state.activeFoodLogDraftId } : {}),
-            });
-          });
-        }}
-        onDirectLog={(food, estimatedGrams) => {
-          setEstimatorOpen(false);
-          if (draft?.onQuickAdd) {
-            draft.onQuickAdd(food, estimatedGrams);
-            return;
-          }
-          if (draft) {
-            draft.onSelect(food);
-            return;
-          }
-          dispatch({
-            type: "saveEntry",
-            entry: {
-              id: `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-              date: targetDate,
-              foodId: food.id,
-              grams: estimatedGrams,
-              name: food.name,
-              qualifier: food.qualifier,
-              meal: destinationMeal,
-              addedAt: Date.now(),
-            },
-            ...(state.activeFoodLogDraftId ? { draftId: state.activeFoodLogDraftId } : {}),
-          });
-        }}
-        onApplyEstimate={(food, estimatedGrams) => {
-          setEstimatorOpen(false);
-          if (draft) {
-            draft.onSelect(food);
-            return;
-          }
-          dispatch({
-            type: "openPortion",
-            target: { foodId: food.id, meal: destinationMeal, presetGrams: estimatedGrams },
-            continueDraft: false,
-          });
-        }}
-      /> : null}
-
       {scannerOpen ? (
         <BarcodeScan
           onClose={closeScanner}
@@ -675,7 +583,11 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
                 {matchingExclusions(f).length > 0 ? (
                   <span className="food-allergen-pill">Contains {matchingExclusions(f).join(", ")}</span>
                 ) : null}
-                <span className="food-sub">{sourceLineFor(f)}</span>
+                <span className="food-sub">
+                  <span>{sourceLineFor(f)} · per 100 g</span>
+                  <span className="mike-sub-dot" aria-hidden="true">·</span>
+                  <CompactMacros per100g={f.per100g} grams={100} />
+                </span>
                 {usual ? (
                   <span className="search-usual-why">{usualExplanation(query, usual.count)}</span>
                 ) : null}

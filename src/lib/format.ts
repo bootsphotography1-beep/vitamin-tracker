@@ -66,3 +66,39 @@ export function sourceUrl(f: { source: string; fdcId?: number }): string | null 
 export function nutrientLabel(id: NutrientId): string {
   return NUTRIENT_MAP[id].label;
 }
+
+/** Local clock time for a logged entry (`8:12 AM` / locale short time). */
+export function formatLogTime(addedAt: number | null | undefined): string {
+  if (addedAt == null || !Number.isFinite(addedAt) || addedAt <= 0) return "";
+  const date = new Date(addedAt);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/** Format a local timestamp as `HH:mm` for `<input type="time">`. */
+export function timestampToTimeInput(addedAt: number | null | undefined): string {
+  if (addedAt == null || !Number.isFinite(addedAt) || addedAt <= 0) return "";
+  const date = new Date(addedAt);
+  if (Number.isNaN(date.getTime())) return "";
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+/** Apply an `HH:mm` string onto `dateKey` (`YYYY-MM-DD`), falling back to `baseMs` date. */
+export function applyTimeInputToDate(baseMs: number, dateKey: string, hhmm: string): number {
+  const match = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+  if (!match) return baseMs;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return baseMs;
+  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (dateParts) {
+    const next = new Date(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]), hours, minutes, 0, 0);
+    if (!Number.isNaN(next.getTime())) return next.getTime();
+  }
+  const fallback = new Date(baseMs);
+  if (Number.isNaN(fallback.getTime())) return baseMs;
+  fallback.setHours(hours, minutes, 0, 0);
+  return fallback.getTime();
+}

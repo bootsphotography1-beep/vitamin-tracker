@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
-import { formatNumber } from "../lib/format";
+import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
+import { CompactMacros } from "./CompactMacroLine";
 import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { WeekStrip } from "./DateNav";
@@ -334,6 +335,7 @@ function FoodList({
         const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
         const micros = entryMicros(e, getFood);
         const energyId = `${rowPrefix}-${e.id}-energy`;
+        const timeLabel = formatLogTime(e.addedAt);
         return (
           <div key={e.id}>
             {i > 0 && <hr className="mike-rule" />}
@@ -352,14 +354,21 @@ function FoodList({
                 type="button"
                 className="mike-food-row"
                 tabIndex={tabHidden ? -1 : undefined}
-                aria-label={`${e.name} ${portionText(e)}`}
+                aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}, ${portionText(e)}`}
                 aria-describedby={energyId}
                 onClick={() => onEdit(e)}
               >
                 <FoodThumb photo={foodPhotoFor({ id: e.foodId, name: e.name })} />
                 <span className="mike-food-identity">
-                  <span className="mike-food-name">{e.name}</span>
-                  <span className="mike-food-portion-sub">{portionText(e)}</span>
+                  <span className="mike-food-name-line">
+                    <span className="mike-food-name">{e.name}</span>
+                    {timeLabel ? <span className="mike-food-time">{timeLabel}</span> : null}
+                  </span>
+                  <span className="mike-food-portion-sub">
+                    <span>{portionText(e)}</span>
+                    <span className="mike-sub-dot" aria-hidden="true">·</span>
+                    <CompactMacros per100g={food?.per100g} grams={e.grams} />
+                  </span>
                 </span>
                 <span className="mike-food-measures">
                   <span className="mike-food-energy-main" id={energyId}>

@@ -3,19 +3,18 @@ import { initialAppState, reducer } from "../src/state/AppStateContext";
 import { appCss, cssSection } from "./cssSection";
 
 describe("log sheet tools open directly", () => {
-  it("Photo opens search with the meal-photo estimator requested, once", () => {
-    const opened = reducer(initialAppState(), { type: "openSearch", autoPhoto: true });
+  it("Scan opens search with barcode scanner requested, once", () => {
+    const opened = reducer(initialAppState(), { type: "openSearch", autoScan: true });
     expect(opened.search.open).toBe(true);
-    expect(opened.search.autoPhoto).toBe(true);
-    const consumed = reducer(opened, { type: "consumeSearchAutoPhoto" });
-    expect(consumed.search.autoPhoto).toBeUndefined();
-    expect(reducer(consumed, { type: "consumeSearchAutoPhoto" })).toBe(consumed);
+    expect(opened.search.autoScan).toBe(true);
+    const consumed = reducer(opened, { type: "consumeSearchAutoScan" });
+    expect(consumed.search.autoScan).toBeUndefined();
+    expect(reducer(consumed, { type: "consumeSearchAutoScan" })).toBe(consumed);
   });
 
-  it("closing search drops a pending photo or scan request", () => {
-    const opened = reducer(initialAppState(), { type: "openSearch", autoPhoto: true, autoScan: true });
+  it("closing search drops a pending scan request", () => {
+    const opened = reducer(initialAppState(), { type: "openSearch", autoScan: true });
     const closed = reducer(opened, { type: "closeSearch" });
-    expect(closed.search.autoPhoto).toBeUndefined();
     expect(closed.search.autoScan).toBeUndefined();
   });
 });

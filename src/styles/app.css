@@ -9058,7 +9058,7 @@ html[data-mike-large-text] .mike-diary-streak-row {
 
 .ql-log-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 18px;
 }
@@ -17206,3 +17206,145 @@ html[data-mike-large-text] .mike-nt-skip {
     animation: mike-pop-in 360ms var(--mike-ease-pop) both;
   }
 }
+
+/* §37 review-integrations ================================================== */
+
+/* ---- WS 1: Optional onboarding sign-up & skip-for-now -------------------- */
+.fm-result-account-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.fm-optional-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--mike-ink-2);
+  text-align: center;
+}
+
+.signin-skip-wrap {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.signin-skip-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--mike-ink-2);
+  text-align: center;
+}
+
+/* ---- WS 2 & 3: Diary timestamps + compact P · C · F macro lines ---------- */
+.mike-food-name-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mike-food-time {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--mike-ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mike-food-portion-sub,
+.food-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  row-gap: 2px;
+}
+
+.mike-sub-dot {
+  color: var(--mike-ink-3);
+}
+
+.mike-food-macros-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-compact-macro {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.mike-macro-key {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mike-macro-key.is-protein { color: var(--mike-protein); }
+.mike-macro-key.is-carbohydrates { color: var(--mike-carbs); }
+.mike-macro-key.is-total-fat { color: var(--mike-fat); }
+
+.mike-macro-val {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- WS 3: Editable Time logged row in PortionScreen --------------------- */
+.mike-time-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  flex-wrap: wrap;
+}
+
+.mike-time-input {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--mike-radius-12);
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- WS 4: Daily streak opt-out switches & modal opt-out link ------------ */
+.mike-more-list-card .settings-row.settings-row--child,
+.settings-row--child {
+  padding-left: 12px;
+}
+
+.mike-streak-commit-optout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+

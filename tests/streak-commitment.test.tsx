@@ -6,6 +6,7 @@ import { RoutePreviewContext } from "../src/components/motion/RouteBlend";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { defaultState, STORAGE_KEY, type DiaryEntry } from "../src/lib/storage";
 import { addDays, todayKey } from "../src/lib/dates";
+import { isStreakPopupsEnabled, setStreakPopupsEnabled, setStreaksVisible } from "../src/lib/streakPreferences";
 
 let cleanup: (() => void) | undefined;
 
@@ -35,11 +36,15 @@ function close() {
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 afterEach(() => {
   cleanup?.();
   cleanup = undefined;
+  setStreaksVisible(true);
+  setStreakPopupsEnabled(true);
   window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -78,9 +83,19 @@ describe("streak commitment", () => {
     act(() => trigger.click());
     expect(document.activeElement).toBe(modal());
     act(() => modal()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true })));
-    expect(document.activeElement?.getAttribute("data-testid")).toBe("streak-commit-btn");
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("streak-commit-optout");
     act(() => modal()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(modal()).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("lets the user turn off future streak pop-ups from the commitment modal", () => {
+    const { container } = mount();
+    const trigger = container.querySelector<HTMLButtonElement>(".mike-streaks-hero-trigger")!;
+    act(() => trigger.click());
+    expect(modal()).not.toBeNull();
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="streak-commit-optout"]')?.click());
+    expect(modal()).toBeNull();
+    expect(isStreakPopupsEnabled()).toBe(false);
   });
 });

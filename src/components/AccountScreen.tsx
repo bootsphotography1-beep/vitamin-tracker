@@ -35,7 +35,7 @@ export function AccountScreen() {
       ) : (
         <section className="card info-card" data-testid="account-guest">
           <p className="strong">Sign up / Sign in</p>
-          <p className="card-body">Create an account or sign in to use Mike on this device.</p>
+          <p className="card-body">Everything already saves privately on this device. Create a free account or sign in anytime.</p>
           <Button onClick={() => dispatch({ type: "navigate", view: "signin" })}>
             Sign up / Sign in
           </Button>

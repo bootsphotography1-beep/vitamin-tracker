@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useAppState, labelMeal } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
+import { CompactMacros } from "./CompactMacroLine";
 import { MEALS, type MealSlot } from "../lib/nutrition";
 import { addDays, formatShort, isFuture, relativeLabel } from "../lib/dates";
 import {
@@ -193,7 +194,8 @@ function LogSearchField() {
 }
 
 /** Scan opens search with the barcode scanner up, Photo opens it with the
- *  meal-photo estimator up. Ask Mike closes the sheet and opens the chat. */
+/** Big one-tap shortcuts for logging. Scan jumps right into the camera barcode
+ *  reader when available. Ask Mike closes the sheet and opens the chat. */
 function LogActions() {
   const { dispatch } = useAppState();
   return (
@@ -208,17 +210,6 @@ function LogActions() {
       >
         <FieldIcon name="scan" size={22} />
         <span>Scan</span>
-      </button>
-      <button
-        type="button"
-        className="ql-log-action"
-        onClick={() => {
-          haptic("light");
-          dispatch({ type: "openSearch", autoPhoto: true });
-        }}
-      >
-        <FieldIcon name="camera" size={22} />
-        <span>Photo</span>
       </button>
       <button
         type="button"
@@ -270,7 +261,9 @@ function LogUsuals({ getFood }: { getFood: (id: string) => Food | undefined }) {
             <span className="food-content">
               <span className="food-name">{name}</span>
               <span className="food-sub">
-                {formatGrams(usual.grams)} g · logged {usual.count}×
+                <span>{formatGrams(usual.grams)} g · logged {usual.count}×</span>
+                <span className="mike-sub-dot" aria-hidden="true">·</span>
+                <CompactMacros per100g={usual.food?.per100g} grams={usual.grams} />
               </span>
             </span>
             {kcalLine(usual.food, usual.grams)}
@@ -412,8 +405,16 @@ function RecentRow({ item }: { item: RecentShortcut }) {
         <span className="food-content">
           <span className="food-name">{item.food?.name ?? item.name}</span>
           <span className="food-sub">
-            {formatGrams(item.grams)} g
-            {unavailable ? " · no longer available" : ""}
+            <span>
+              {formatGrams(item.grams)} g
+              {unavailable ? " · no longer available" : ""}
+            </span>
+            {!unavailable ? (
+              <>
+                <span className="mike-sub-dot" aria-hidden="true">·</span>
+                <CompactMacros per100g={item.food?.per100g} grams={item.grams} />
+              </>
+            ) : null}
           </span>
         </span>
         {kcalLine(item.food, item.grams)}
@@ -502,8 +503,16 @@ function SavedRow({ item }: { item: SavedShortcut }) {
         <span className="food-content">
           <span className="food-name">{item.food?.name ?? item.portion.name}</span>
           <span className="food-sub">
-            {formatGrams(item.portion.grams)} g · saved portion
-            {unavailable ? " · no longer available" : ""}
+            <span>
+              {formatGrams(item.portion.grams)} g · saved portion
+              {unavailable ? " · no longer available" : ""}
+            </span>
+            {!unavailable ? (
+              <>
+                <span className="mike-sub-dot" aria-hidden="true">·</span>
+                <CompactMacros per100g={item.food?.per100g} grams={item.portion.grams} />
+              </>
+            ) : null}
           </span>
         </span>
         {kcalLine(item.food, item.portion.grams)}

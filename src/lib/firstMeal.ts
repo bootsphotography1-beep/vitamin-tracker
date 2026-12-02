@@ -108,6 +108,8 @@ export interface FirstMealOnboarding {
   /** True once the first meal was saved (activation). */
   finished: boolean;
   startedAt: number;
+  /** User explicitly skipped optional sign-up during onboarding. */
+  skippedAccount?: boolean;
 }
 
 export interface FirstMealReceiptRow {
@@ -263,6 +265,11 @@ export function setDraftStep(fm: FirstMealState, step: "add-food" | "review"): F
  *  dismissible "Finish logging your meal" re-entry. */
 export function deferOnboarding(fm: FirstMealState, now: number): FirstMealState {
   return { ...fm, onboarding: { ...fm.onboarding, deferred: true }, draft: fm.draft ? { ...fm.draft, updatedAt: now } : null };
+}
+
+/** Remember that the user skipped optional sign-up during onboarding. */
+export function markSkippedAccount(fm: FirstMealState): FirstMealState {
+  return { ...fm, onboarding: { ...fm.onboarding, skippedAccount: true } };
 }
 
 /** Resume a deferred walkthrough (the dismissible entry point). Returns
@@ -871,6 +878,7 @@ function sanitizeOnboarding(raw: unknown): FirstMealOnboarding | null {
     deferred: Boolean(o.deferred),
     finished: Boolean(o.finished),
     startedAt: typeof o.startedAt === "number" && Number.isFinite(o.startedAt) ? o.startedAt : 0,
+    ...(o.skippedAccount === true ? { skippedAccount: true } : {}),
   };
 }
 

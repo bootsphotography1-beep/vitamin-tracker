@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MikeWordmark } from "./motion/MikeWordmark";
 import type {
   CSSProperties,
@@ -14,6 +14,11 @@ import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
 import { FieldIcon } from "./ui/FieldIcon";
 import { TrackingStreaks } from "./TrackingStreaks";
+import {
+  STREAKS_VISIBLE_KEY,
+  STREAK_PREFS_EVENT,
+  isStreaksVisible,
+} from "../lib/streakPreferences";
 import {
   DOCK_TAP_SLOP_PX,
   clampPillX,
@@ -140,7 +145,7 @@ export function AppHeader({
         ) : null}
       </div>
       <div className="mike-header-stats">
-        <TrackingStreaks compact />
+        <HeaderStreaks />
         <button
           type="button"
           className="mike-header-avatar"
@@ -157,6 +162,27 @@ export function AppHeader({
       </div>
     </header>
   );
+}
+
+/** Header streak counter, hidden completely when the user turns streaks off in Settings. */
+function HeaderStreaks() {
+  const [visible, setVisible] = useState(isStreaksVisible);
+
+  useEffect(() => {
+    const sync = () => setVisible(isStreaksVisible());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === STREAKS_VISIBLE_KEY) sync();
+    };
+    window.addEventListener(STREAK_PREFS_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(STREAK_PREFS_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  if (!visible) return null;
+  return <TrackingStreaks compact />;
 }
 
 /** The single accessible content panel. A dock tap fades in the new contents. */

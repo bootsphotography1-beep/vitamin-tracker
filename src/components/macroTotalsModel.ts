@@ -86,6 +86,53 @@ export function macroSlug(id: MacroId): "protein" | "carbohydrates" | "total-fat
   return id === "totalFat" ? "total-fat" : id;
 }
 
+const COMPACT_MACRO_META: Record<MacroId, { letter: "P" | "C" | "F"; label: "Protein" | "Carbs" | "Fat" }> = {
+  protein: { letter: "P", label: "Protein" },
+  carbohydrates: { letter: "C", label: "Carbs" },
+  totalFat: { letter: "F", label: "Fat" },
+};
+
+export interface CompactMacroSegment {
+  id: MacroId;
+  slug: "protein" | "carbohydrates" | "total-fat";
+  letter: "P" | "C" | "F";
+  label: "Protein" | "Carbs" | "Fat";
+  valueText: string;
+  grams: number | null;
+}
+
+/** Compact macro amount for list rows: `< 10` shows up to 1 decimal (`6.4g`),
+ *  `>= 10` or whole numbers omit decimals (`7g`, `12g`), null stays `"—"`. */
+export function formatCompactMacroValue(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return EM_DASH;
+  const rounded1 = Math.round(value * 10) / 10;
+  if (Math.abs(rounded1) < 10 && Math.round(rounded1) !== rounded1) {
+    return `${rounded1.toFixed(1)}g`;
+  }
+  return `${Math.round(rounded1)}g`;
+}
+
+/** Build ordered `P · C · F` compact segments scaled from per-100 g values. */
+export function buildCompactMacros(
+  per100g: Partial<Record<NutrientId, number | null>> | null | undefined,
+  grams: number,
+): CompactMacroSegment[] {
+  const validGrams = Number.isFinite(grams) && grams >= 0;
+  return MACRO_IDS.map((id) => {
+    const raw = validGrams ? per100g?.[id] : undefined;
+    const scaled = typeof raw === "number" && Number.isFinite(raw) ? (raw * grams) / 100 : null;
+    const meta = COMPACT_MACRO_META[id];
+    return {
+      id,
+      slug: macroSlug(id),
+      letter: meta.letter,
+      label: meta.label,
+      valueText: formatCompactMacroValue(scaled),
+      grams: scaled,
+    };
+  });
+}
+
 export const MACRO_LABELS: Partial<Record<NutrientId, string>> = {
   protein: "Protein",
   carbohydrates: "Carbs",

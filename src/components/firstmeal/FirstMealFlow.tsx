@@ -274,10 +274,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     }
     setExitError(null);
     trackEvent("onboarding_discarded", { step, from_you: fromYou });
-    if (!fromYou && auth.status !== "authenticated") {
-      // Required sign-up: discarding an onboarding draft returns to the
-      // onboarding account step instead of bypassing into guest mode.
-      openAccount("signup");
+    setScreen("none");
+    if (!fromYou) {
+      deferExit();
     }
   };
 
@@ -380,6 +379,29 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     }
     setExitError(null);
     dispatch({ type: "navigate", view: "diary" });
+  };
+
+  /** Skip optional sign-up during onboarding and land cleanly in Diary. */
+  const skipAccountToDiary = (): string | null => {
+    const outcome = api.skipAccount();
+    if (!outcome.ok) {
+      setExitError(outcome.error);
+      return outcome.error;
+    }
+    const result = api.result();
+    if (!fromYou) markPostOnboardingHelpPending();
+    trackEvent("onboarding_completed", {
+      had_first_meal: Boolean(result),
+      did_save_profile: profileSaved,
+      auth_mode: "guest_skipped",
+      from_you: fromYou,
+    });
+    if (shouldShowJourney) {
+      transitionOnboarding("forward", () => setScreen("journey"));
+      return null;
+    }
+    completeFirstRun();
+    return null;
   };
 
   /** The meal is already durable in `bloom:v1`. Account creation only closes
@@ -533,6 +555,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             onboarding
             onBack={() => transitionOnboarding("back", () => setScreen("none"))}
             onSuccess={finishAccount}
+            onContinueAsGuest={() => {
+              void skipAccountToDiary();
+            }}
           />
         ) : step === "welcome" ? (
           <FirstMealWelcome
@@ -604,7 +629,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             }}
             onSeeNutrients={() => leaveResult("nutrients")}
             onJumpToMeal={() => leaveResult("diary", true)}
-            onCreateAccount={() => openAccount("signup")}
+            onCreateAccount={fromYou ? undefined : () => openAccount("signup")}
+            onSkipAccount={fromYou ? undefined : skipAccountToDiary}
           />
         ) : api.step === "review" ? (
           <FirstMealReview

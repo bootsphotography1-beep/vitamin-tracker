@@ -3,6 +3,14 @@ import { createPortal } from "react-dom";
 import { rewardMatches, useAppState, type LogReward } from "../state/AppStateContext";
 import { todayKey } from "../lib/dates";
 import { changedCounters, getStreakWeekStrip, getTrackingStreaks, nextStreakBoundary } from "../lib/trackingStreaks";
+import {
+  STREAKS_VISIBLE_KEY,
+  STREAK_POPUPS_KEY,
+  STREAK_PREFS_EVENT,
+  isStreakPopupsEnabled,
+  isStreaksVisible,
+  setStreakPopupsEnabled,
+} from "../lib/streakPreferences";
 import { StreakCommitmentModal } from "./StreakCommitmentModal";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 
@@ -75,8 +83,26 @@ export function TrackingStreaks({
 }: {
   compact?: boolean;
 } = {}) {
-  const { state } = useAppState();
+  const { state, dispatch } = useAppState();
   const preview = useContext(RoutePreviewContext);
+  const [streaksVisible, setStreaksVisibleState] = useState(isStreaksVisible);
+  const [popupsEnabled, setPopupsEnabledState] = useState(isStreakPopupsEnabled);
+
+  useEffect(() => {
+    const sync = () => {
+      setStreaksVisibleState(isStreaksVisible());
+      setPopupsEnabledState(isStreakPopupsEnabled());
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === STREAKS_VISIBLE_KEY || event.key === STREAK_POPUPS_KEY) sync();
+    };
+    window.addEventListener(STREAK_PREFS_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(STREAK_PREFS_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
   const entries = state.diary;
   const reward = state.logReward;
 
@@ -186,7 +212,7 @@ export function TrackingStreaks({
       // Auto-open the Streak Commitment sheet at most once per local day,
       // only when a fresh real save grew the day streak and we are not in a
       // route preview.
-      if (changed.days && !preview) {
+      if (changed.days && !preview && streaksVisible && popupsEnabled) {
         const today = todayKey();
         if (readCommittedDate() !== today) {
           writeCommittedDate(today);
@@ -194,7 +220,17 @@ export function TrackingStreaks({
         }
       }
     }
-  }, [preview, reward, initialReward, entries]);
+  }, [preview, reward, initialReward, entries, streaksVisible, popupsEnabled]);
+
+  const disablePopups = useCallback(() => {
+    setStreakPopupsEnabled(false);
+    setPopupsEnabledState(false);
+    setCommitOpen(false);
+    dispatch({
+      type: "toast",
+      toast: { kind: "info", message: "Streak pop-ups off. Turn them back on in Settings." },
+    });
+  }, [dispatch]);
 
   useEffect(() => {
     if (!pulse) return;
@@ -266,6 +302,10 @@ export function TrackingStreaks({
   const activeFlame = streaks.days > 0 || streaks.meals > 0;
   const viewingOtherDay = state.selectedDate !== todayKey();
 
+  if (!streaksVisible) {
+    return null;
+  }
+
   if (compact) {
     return (
       <>
@@ -305,6 +345,7 @@ export function TrackingStreaks({
           meals={streaks.meals}
           strip={weekStrip}
           onClose={() => setCommitOpen(false)}
+          onDisablePopups={disablePopups}
         />
       </>
     );
@@ -446,6 +487,7 @@ export function TrackingStreaks({
         meals={streaks.meals}
         strip={weekStrip}
         onClose={() => setCommitOpen(false)}
+        onDisablePopups={disablePopups}
       />
     </section>
   );

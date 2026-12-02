@@ -25,9 +25,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Mike uses the camera while you scan a barcode or photograph a meal to estimate portions on your device with Apple Vision. No photos or camera images leave your device.</string>
+	<string>Mike uses the camera when you scan a barcode or photograph a nutrition label.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Mike lets you pick a meal photo from your library to estimate portions on your device with Apple Vision. Photos stay on your device.</string>
+	<string>Mike lets you choose a nutrition label photo from your library when adding a packaged food.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Mike reads your active energy, resting energy, and workouts from Apple Health to show daily calories out and summarize recent activity.</string>
 	<key>NSHealthUpdateUsageDescription</key>

@@ -20,6 +20,7 @@ import type { Food } from "../data/foodTypes";
 import { sourceLineFor } from "../data/catalogAccess";
 import { matchingExclusionLabels } from "../lib/allergens";
 import { formatShort } from "../lib/dates";
+import { applyTimeInputToDate, timestampToTimeInput } from "../lib/format";
 import { newFoodLogDraftId, type FoodLogDraft } from "../lib/foodLogDraft";
 import { haptic } from "../lib/haptics";
 import { foodPhotoFor } from "../lib/foodPhotos";
@@ -234,6 +235,8 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   const [servingLabel, setServingLabel] = useState(initialServingLabel);
   const [meal, setMeal] = useState<MealSlot>(existing?.meal ?? target?.meal ?? "breakfast");
   const date = existing?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate);
+  const initialTimeInput = existing ? timestampToTimeInput(existing.addedAt) : "";
+  const [timeInput, setTimeInput] = useState(initialTimeInput);
   const discardDialog = useRef<HTMLDialogElement>(null);
   const discardTitle = useId();
 
@@ -462,7 +465,11 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
       name: food.name,
       qualifier: food.qualifier,
       meal,
-      addedAt: existing?.addedAt ?? Date.now(),
+      addedAt: existing
+        ? (timeInput && timeInput !== initialTimeInput
+          ? applyTimeInputToDate(existing.addedAt, date, timeInput)
+          : existing.addedAt)
+        : Date.now(),
     };
     dispatch({
       type: "saveEntry",
@@ -591,7 +598,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
             className="mike-close-btn food-detail-close"
             aria-label="Close"
             onClick={() => {
-              if (existing && (grams !== existing.grams || meal !== existing.meal)) {
+              if (existing && (grams !== existing.grams || meal !== existing.meal || timeInput !== initialTimeInput)) {
                 discardDialog.current?.showModal();
                 return;
               }
@@ -697,7 +704,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
           </div>
         </div>
 
-        {draft ? null : (
+        {draft ? null : (<>
           <div className="portion-form-row">
             <div className="field">
               <label className="field-label" htmlFor="portion-meal" id="portion-meal-label">
@@ -717,7 +724,24 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
               />
             </div>
           </div>
-        )}
+          {existing ? (
+            <div className="portion-form-row">
+              <div className="mike-time-field">
+                <label className="field-label" htmlFor="portion-time-logged">
+                  Time logged
+                </label>
+                <input
+                  id="portion-time-logged"
+                  type="time"
+                  className="mike-time-input"
+                  data-testid="portion-time-input"
+                  value={timeInput}
+                  onChange={(e) => setTimeInput(e.target.value)}
+                />
+              </div>
+            </div>
+          ) : null}
+        </>)}
       </div>
 
       {state.foodLogDraftError ? (

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { CustomFood } from "../lib/storage";
@@ -29,13 +28,11 @@ const LABEL_FIELDS: { id: keyof CustomFood["perServing"]; placeholder: string }[
  *  Blank values are stored as null — unknown — never as zero. */
 export function CustomFoodScreen({
   fromFirstMeal = false,
-  onSignIn,
 }: {
   fromFirstMeal?: boolean;
   onSignIn?: () => void;
 } = {}) {
   const { state, dispatch } = useAppState();
-  const auth = useAuth();
   const draft = state.customDraft ?? { name: "", servingGrams: "", servingUnitId: "g", values: {} };
   const servingUnitId = draft.servingUnitId ?? "g";
   const [errors, setErrors] = useState<{ name?: string; serving?: string }>({});
@@ -88,43 +85,6 @@ export function CustomFoodScreen({
     };
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });
   };
-
-  // Creating a custom food needs an account. There is one honest way forward:
-  // create one or sign in. On-device accounts work in unconfigured builds too.
-  if (auth.status !== "authenticated") {
-    return (
-      <section className="card info-card" data-testid="custom-food-auth-gate">
-        <div className="screen-head">
-          <h1 className="heading" tabIndex={-1}>Sign up to create custom foods</h1>
-          <button
-            type="button"
-            className="mike-close-btn"
-            aria-label="Close"
-            onClick={() => dispatch({ type: "closeCustom" })}
-          >
-            <FieldIcon name="close" size={18} />
-          </button>
-        </div>
-        <p className="card-body">
-          Create an account to save your own custom nutrition labels.
-        </p>
-        <p className="card-body">Your food labels are stored on this device.</p>
-        <Button
-          data-testid="custom-food-go-signup"
-          onClick={() => {
-            if (onSignIn) {
-              onSignIn();
-              return;
-            }
-            dispatch({ type: "closeCustom" });
-            dispatch({ type: "navigate", view: "signin" });
-          }}
-        >
-          Sign up or sign in
-        </Button>
-      </section>
-    );
-  }
 
   return (
     <>
@@ -206,7 +166,7 @@ export function CustomFoodScreen({
       </p>
 
       <Button onClick={save}>Save custom food</Button>
-      <p className="micro-note">Nutrition label · entered by you</p>
+      <p className="micro-note">Saved privately on this device. Sign in anytime to sync.</p>
     </>
   );
 }

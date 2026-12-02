@@ -42,7 +42,7 @@ export interface SigninScreenProps {
   /** Quiet context line, e.g. the meal already waiting in the diary. */
   summaryNote?: string;
   onboarding?: boolean;
-  /** @deprecated Guest access is gone. Retained so older callers still compile. */
+  /** Optional skip-for-now path during onboarding. */
   onContinueAsGuest?: () => void;
 }
 
@@ -51,7 +51,18 @@ export interface SigninScreenProps {
  *  no guest path and no dead OAuth button — social options only appear when
  *  they can actually complete. */
 export function SigninScreen(props: SigninScreenProps = {}) {
-  const { initialMode = "signup", onModeChange, onBack, onSuccess, heading, subtitle, hideBack, summaryNote, onboarding } = props;
+  const {
+    initialMode = "signup",
+    onModeChange,
+    onBack,
+    onSuccess,
+    onContinueAsGuest,
+    heading,
+    subtitle,
+    hideBack,
+    summaryNote,
+    onboarding,
+  } = props;
   const { dispatch } = useAppState();
   const auth = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -273,6 +284,22 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                   <GoogleBrandMark />
                   Continue with Google
                 </Button>
+            </div>
+          ) : null}
+
+          {onContinueAsGuest ? (
+            <div className="signin-skip-wrap">
+              <button
+                type="button"
+                className="mike-button mike-button-full mike-button-quiet signin-skip-btn"
+                data-testid="signin-skip-account"
+                onClick={onContinueAsGuest}
+              >
+                Skip for now
+              </button>
+              <p className="signin-skip-note">
+                Signing up is optional. You can use Mike privately on this device and create an account anytime in Settings.
+              </p>
             </div>
           ) : null}
         </>

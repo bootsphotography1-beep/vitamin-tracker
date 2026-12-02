@@ -40,12 +40,6 @@ const FAQ_ITEMS: readonly FaqItem[] = [
       "Tap the barcode icon in Add food to scan with your camera or enter digits manually, and Mike checks USDA FoodData Central and Open Food Facts for matches.",
   },
   {
-    id: "photo",
-    question: "How does Snap meal photo work?",
-    answer:
-      "On iOS, Mike isolates your food on-device with Apple Vision and estimates portion weight for you to confirm or adjust before logging — photos stay on your device.",
-  },
-  {
     id: "delete",
     question: "How do I edit or remove a logged food?",
     answer:

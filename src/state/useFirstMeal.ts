@@ -13,6 +13,7 @@ import {
   discardDraft,
   findDuplicateRows,
   isStaleDraft,
+  markSkippedAccount,
   removeDraftRow,
   replayOnboarding,
   resolveStaleDate,
@@ -92,6 +93,8 @@ export interface FirstMealApi {
   setStep(step: "add-food" | "review"): WriteOutcome;
   /** "Do this later" — diary; a remaining draft stays resumable. */
   defer(): WriteOutcome;
+  /** Mark optional onboarding sign-up as skipped. */
+  skipAccount(): WriteOutcome;
   /** The dismissible "Finish logging your meal" re-entry. */
   resumeDraft(): WriteOutcome;
   /** EXPLICIT draft discard. */
@@ -227,6 +230,7 @@ export function useFirstMeal(): FirstMealApi {
       const now = Date.now();
       return deferOnboarding(fm ?? beginWalkthrough(null, now), now);
     }),
+    skipAccount: () => apply((fm) => markSkippedAccount(fm ?? beginWalkthrough(null, Date.now()))),
     resumeDraft: () => apply((fm) => (fm ? resumeOnboarding(fm) : null)),
     discard: () => apply((fm) => (fm ? discardDraft(fm) : null)),
     // Reopen an ACTIVE draft directly; only a draftless tour starts fresh.

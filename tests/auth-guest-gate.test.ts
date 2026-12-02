@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CustomFoodScreen } from "../src/components/CustomFoodScreen";
@@ -161,20 +161,14 @@ describe("on-device account sign-up and sign-in", () => {
   });
 });
 
-describe("Custom Food account gate", () => {
-  it("prompts signed-out users to sign up or sign in without a guest bypass", () => {
+describe("Custom Food local access", () => {
+  it("renders the label-entry form for signed-out guests and reassures local privacy", () => {
     render(withProviders(createElement("div", null, createElement(CustomFoodScreen), createElement(StateProbe))));
-    const gate = mounted!.host.querySelector('[data-testid="custom-food-auth-gate"]');
-    expect(gate).not.toBeNull();
-    const gateText = gate!.textContent ?? "";
-    expect(gateText).toContain("Sign up to create custom foods");
-    expect(gateText).toContain("Sign up or sign in");
-    expect(gateText).not.toContain("Continue as guest");
-    expect(mounted!.host.querySelector("#custom-energy")).toBeNull();
-
-    click(mounted!.host, '[data-testid="custom-food-go-signup"]');
-    expect(captured!.view).toBe("signin");
-    expect(captured!.customOpen).toBe(false);
+    expect(mounted!.host.querySelector('[data-testid="custom-food-auth-gate"]')).toBeNull();
+    expect(text(mounted!.host, ".screen-head h1")).toBe("Create a food");
+    expect(mounted!.host.querySelector("#custom-energy")).not.toBeNull();
+    expect(buttonByText(mounted!.host, "Save custom food")).toBeTruthy();
+    expect(mounted!.host.textContent).toContain("Saved privately on this device. Sign in anytime to sync.");
   });
 
   it("renders the full label-entry form when authenticated", () => {
@@ -195,15 +189,21 @@ describe("Custom Food account gate", () => {
   });
 });
 
-describe("Sign-in screen (required account, zero dead OAuth)", () => {
-  it("removes Continue as guest, enables email sign-up, and omits unconfigured OAuth buttons", () => {
+describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
+  it("shows Skip for now only when onContinueAsGuest is supplied, and omits unconfigured OAuth buttons", () => {
     render(withProviders(createElement("div", null, createElement(SigninScreen), createElement(StateProbe))));
-    expect(mounted!.host.querySelector('[data-testid="signin-continue-guest"]')).toBeNull();
+    expect(mounted!.host.querySelector('[data-testid="signin-skip-account"]')).toBeNull();
     const body = mounted!.host.textContent ?? "";
     expect(body).not.toMatch(/continue as guest/i);
     expect(body).not.toMatch(/Continue with Apple/i);
     expect(body).not.toMatch(/Continue with Google/i);
     expect(buttonByText(mounted!.host, "Create account").disabled).toBe(false);
+
+    const onSkip = vi.fn();
+    render(withProviders(createElement(SigninScreen, { onboarding: true, onContinueAsGuest: onSkip })));
+    click(mounted!.host, '[data-testid="signin-skip-account"]');
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    expect(mounted!.host.textContent).toContain("Signing up is optional.");
   });
 });
 

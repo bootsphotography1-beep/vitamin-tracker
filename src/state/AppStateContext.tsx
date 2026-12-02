@@ -121,7 +121,7 @@ export interface AppState {
   selectedDate: string;
   portion: PortionTarget | null;
   /** Search screen state */
-  search: { open: boolean; query: string; tab: "all" | "my"; meal?: MealSlot; autoScan?: boolean; autoPhoto?: boolean };
+  search: { open: boolean; query: string; tab: "all" | "my"; meal?: MealSlot; autoScan?: boolean };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
   customDraft: {
@@ -232,9 +232,8 @@ export type Action =
   | { type: "setDate"; date: string }
   | { type: "openPortion"; target: PortionTarget; /** SearchScreen continuing the same checkpointed session. */ continueDraft?: boolean }
   | { type: "closePortion" }
-  | { type: "openSearch"; meal?: MealSlot; autoScan?: boolean; autoPhoto?: boolean }
+  | { type: "openSearch"; meal?: MealSlot; autoScan?: boolean }
   | { type: "consumeSearchAutoScan" }
-  | { type: "consumeSearchAutoPhoto" }
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
   | { type: "setSearchTab"; tab: "all" | "my" }
@@ -473,7 +472,6 @@ export function reducer(state: AppState, action: Action): AppState {
           tab: "all",
           meal: action.meal ?? (state.quickLog.open ? state.quickLog.meal : undefined),
           ...(action.autoScan ? { autoScan: true } : {}),
-          ...(action.autoPhoto ? { autoPhoto: true } : {}),
         },
         portion: null,
         mikeChatOpen: false,
@@ -483,11 +481,9 @@ export function reducer(state: AppState, action: Action): AppState {
         foodLogDraftError: null,
       };
     case "closeSearch":
-      return { ...state, search: { ...state.search, open: false, autoScan: undefined, autoPhoto: undefined } };
+      return { ...state, search: { ...state.search, open: false, autoScan: undefined } };
     case "consumeSearchAutoScan":
       return state.search.autoScan ? { ...state, search: { ...state.search, autoScan: undefined } } : state;
-    case "consumeSearchAutoPhoto":
-      return state.search.autoPhoto ? { ...state, search: { ...state.search, autoPhoto: undefined } } : state;
     case "setSearchQuery":
       return { ...state, search: { ...state.search, query: action.query } };
     case "setSearchTab":

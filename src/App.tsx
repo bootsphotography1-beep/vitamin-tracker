@@ -4,7 +4,6 @@ import { AppStateProvider, rewardMatches, useAppState, type View } from "./state
 import { ReminderProvider } from "./state/ReminderContext";
 import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
-import { useAuth } from "./state/AuthContext";
 import {
   AppHeader,
   BottomActionLayer,
@@ -187,7 +186,6 @@ function FirstMealHost({
 }) {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
-  const { status } = useAuth();
   const pendingDeepLink = useRef<{ meal?: unknown } | null>(null);
   const handleDeepLink = useCallback((meal: unknown) => {
     const slot = meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined;
@@ -202,16 +200,8 @@ function FirstMealHost({
     rewardMatches(state.logReward, api.firstMeal.receipt?.entryIds ?? []);
   const pendingSavedResult = api.step === "result" &&
     api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
-  const requiresAccount = status === "guest" && pendingSavedResult;
-  // The resumed account flow owns the saved result until the journey ends.
-  // Auth can commit before SigninScreen invokes its completion callback.
-  const resumedAccount = useRef(requiresAccount);
-  useLayoutEffect(() => {
-    if (requiresAccount || !pendingSavedResult) resumedAccount.current = requiresAccount;
-  }, [pendingSavedResult, requiresAccount]);
-  const needsAccount = pendingSavedResult && (requiresAccount || resumedAccount.current);
   const showsFlow = (kind === "first-run" && firstLaunch.current) ||
-    kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || needsAccount;
+    kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || pendingSavedResult;
   const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
   const wasShowingFlow = useRef(showsFlow);
 
