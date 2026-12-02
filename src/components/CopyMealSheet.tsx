@@ -141,11 +141,10 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
       meal: targetMeal,
       addedAt: now + idx,
     }));
-    const countLabel = `${copied.length} item${copied.length === 1 ? "" : "s"}`;
     dispatch({
       type: "saveEntries",
       entries: copied,
-      successMessage: `Copied ${countLabel} to ${labelMeal(targetMeal)}`,
+      // The standard "Added to …" card (with Undo) confirms this; no second toast.
     });
     onClose();
   };

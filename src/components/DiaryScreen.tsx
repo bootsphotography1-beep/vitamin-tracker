@@ -377,11 +377,10 @@ export function MealGroup({
       meal,
       addedAt: now + idx,
     }));
-    const countLabel = `${copied.length} item${copied.length === 1 ? "" : "s"}`;
     dispatch({
       type: "saveEntries",
       entries: copied,
-      successMessage: `Repeated yesterday’s ${label.toLowerCase()} (${countLabel})`,
+      // The standard "Added to …" card (with Undo) confirms this; no second toast.
     });
     setMenuOpen(false);
   };
