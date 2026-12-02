@@ -217,7 +217,7 @@ export function sanitizeProfile(raw: unknown): NutritionProfile | null {
 }
 
 const ACTIVITY_IDS = new Set(ACTIVITY_OPTIONS.map((option) => option.id));
-const GOAL_IDS = new Set<string>(["cut", "maintain", "gain"]);
+const GOAL_IDS = new Set<string>(["cut", "maintain", "gain", "track-only"]);
 const ACTIVITY_SOURCE_IDS = new Set<string>(["sync", "manual"]);
 
 function parseStoredNumber(value: unknown): number | null {
@@ -282,22 +282,23 @@ export function cleanProfile(raw: unknown): NutritionProfile {
 
   if (typeof v.goal === "string" && GOAL_IDS.has(v.goal)) profile.goal = v.goal as WeightGoal;
 
-  // The signed goal change is clamped, not dropped: a bigger number is
-  // still a number the person can see and correct.
-  const goalDeltaKg = parseStoredNumber(v.goalDeltaKg);
-  if (goalDeltaKg != null) {
-    profile.goalDeltaKg = round(
-      Math.min(GOAL_DELTA_MAX_KG, Math.max(GOAL_DELTA_MIN_KG, goalDeltaKg)),
-      2,
-    );
-  }
+  // Track-only has no weight delta or pace target.
+  if (profile.goal !== "track-only") {
+    const goalDeltaKg = parseStoredNumber(v.goalDeltaKg);
+    if (goalDeltaKg != null) {
+      profile.goalDeltaKg = round(
+        Math.min(GOAL_DELTA_MAX_KG, Math.max(GOAL_DELTA_MIN_KG, goalDeltaKg)),
+        2,
+      );
+    }
 
-  const goalPaceKgPerWeek = parseStoredNumber(v.goalPaceKgPerWeek);
-  if (goalPaceKgPerWeek != null) {
-    profile.goalPaceKgPerWeek = round(
-      Math.min(GOAL_PACE_MAX_KG, Math.max(GOAL_PACE_MIN_KG, goalPaceKgPerWeek)),
-      2,
-    );
+    const goalPaceKgPerWeek = parseStoredNumber(v.goalPaceKgPerWeek);
+    if (goalPaceKgPerWeek != null) {
+      profile.goalPaceKgPerWeek = round(
+        Math.min(GOAL_PACE_MAX_KG, Math.max(GOAL_PACE_MIN_KG, goalPaceKgPerWeek)),
+        2,
+      );
+    }
   }
 
   if (typeof v.activitySource === "string" && ACTIVITY_SOURCE_IDS.has(v.activitySource)) {

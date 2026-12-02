@@ -1,5 +1,5 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
-import type { CustomFood, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
+import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
 import { STORAGE_KEY, defaultState, hasDinnerLog, loadState, readCompletedDays, readFoodLogDrafts, readRawState, saveState, withFoodLogDrafts } from "../lib/storage";
 import { isValidKey } from "../lib/dates";
 import type { MealSlot } from "../lib/nutrition";
@@ -114,6 +114,7 @@ export interface AppState {
   dayRewardDismissals: number;
   dayCompletionError: { date: string; message: string } | null;
   customFoods: CustomFood[];
+  customRecipes: CustomRecipe[];
   savedPortions: SavedPortion[];
   preferences: Preferences;
   demo: boolean;
@@ -170,6 +171,8 @@ export interface ToastState {
   undoIds?: string[];
   /** A removed entry snapshot, so Undo can restore it. */
   undoEntry?: DiaryEntry;
+  /** Multiple removed entries (e.g. Clear meal), restored together on Undo. */
+  undoEntries?: DiaryEntry[];
   /** A removed first-meal batch: its Undo restores the receipt and these
    *  exact current row snapshots in one durable write. */
   restoreRemoved?: { draftId: string; rows: DiaryEntry[] };
@@ -190,6 +193,7 @@ export const initialAppState = (): AppState => {
   return {
     ...defaultState(),
     ...loaded.state,
+    customRecipes: loaded.state.customRecipes ?? [],
     completedDays: loaded.state.completedDays ?? [],
     dayRewardDate: null,
     dayRewardDismissals: 0,
@@ -252,6 +256,11 @@ export type Action =
   | { type: "dismissSaveConfirmation"; id: string }
   | { type: "dismissToast" }
   | { type: "saveCustomFood"; food: CustomFood; fromFirstMeal?: boolean }
+  | { type: "updateCustomFood"; food: CustomFood; entryId?: string; entryName?: string }
+  | { type: "saveQuickMacroEntry"; food: CustomFood; entry: DiaryEntry; successMessage?: string }
+  | { type: "saveCustomRecipe"; recipe: CustomRecipe }
+  | { type: "removeCustomRecipe"; id: string }
+  | { type: "clearMealEntries"; date: string; meal: MealSlot }
   | { type: "setCustomDraft"; draft: AppState["customDraft"] }
   | { type: "setPreferences"; preferences: Preferences }
   | { type: "toast"; toast: ToastState | null }
@@ -311,6 +320,7 @@ function persisted(state: AppState): PersistedState {
     version: 1,
     diary: state.diary,
     customFoods: state.customFoods,
+    ...(state.customRecipes.length ? { customRecipes: state.customRecipes } : {}),
     preferences: state.preferences,
     demo: state.demo,
     savedPortions: state.savedPortions,
@@ -713,6 +723,15 @@ export function reducer(state: AppState, action: Action): AppState {
         }
         return next;
       }
+      if (toast.undoEntries && toast.undoEntries.length > 0) {
+        const existingIds = new Set(state.diary.map((e) => e.id));
+        const toRestore = toast.undoEntries.filter((e) => !existingIds.has(e.id));
+        const next = withSave(state, { diary: sortedDiary([...state.diary, ...toRestore]), toast: null });
+        if (next.storageError) {
+          return { ...state, toast: { ...toast, restoreError: next.storageError } };
+        }
+        return next;
+      }
       return withSave(state, { toast: null });
     }
     case "undoLastLog": {
@@ -748,6 +767,71 @@ export function reducer(state: AppState, action: Action): AppState {
         // Land back in search with My foods selected so the new food is findable.
         search: { open: !action.fromFirstMeal, query: "", tab: "my", meal: state.search.meal },
         toast: { kind: "success", message: "Saved to My foods" },
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "updateCustomFood": {
+      const exists = state.customFoods.some((c) => c.id === action.food.id);
+      const customFoods = exists
+        ? state.customFoods.map((c) => (c.id === action.food.id ? action.food : c))
+        : [...state.customFoods, action.food];
+      const diary = action.entryId && action.entryName
+        ? state.diary.map((e) => (e.id === action.entryId ? { ...e, name: action.entryName! } : e))
+        : state.diary;
+      const next = withSave(state, {
+        customFoods,
+        diary,
+        toast: { kind: "info", message: "Saved changes" },
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "saveQuickMacroEntry": {
+      const customFoods = [...state.customFoods.filter((c) => c.id !== action.food.id), action.food];
+      const diary = sortedDiary([...state.diary.filter((e) => e.id !== action.entry.id), action.entry]);
+      const next = withSave(state, {
+        customFoods,
+        diary,
+        search: { ...state.search, open: false },
+        quickLog: { ...state.quickLog, open: false },
+        lastLog: { ids: [action.entry.id], label: `Added to ${labelMeal(action.entry.meal)}` },
+        toast: {
+          kind: "success",
+          message: action.successMessage ?? `Logged to ${labelMeal(action.entry.meal)}`,
+          undoIds: [action.entry.id],
+        },
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "saveCustomRecipe": {
+      const customRecipes = [...state.customRecipes.filter((r) => r.id !== action.recipe.id), action.recipe];
+      const next = withSave(state, { customRecipes });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "removeCustomRecipe": {
+      const next = withSave(state, {
+        customRecipes: state.customRecipes.filter((r) => r.id !== action.id),
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "clearMealEntries": {
+      const removed = state.diary.filter((e) => e.date === action.date && e.meal === action.meal);
+      if (removed.length === 0) return state;
+      const removedIds = removed.map((e) => e.id);
+      const countLabel = `${removed.length} item${removed.length === 1 ? "" : "s"}`;
+      const mealName = labelMeal(action.meal).toLowerCase();
+      const next = withSave(state, {
+        diary: removeIds(state.diary, removedIds),
+        logReward: withoutReward(state, removedIds),
+        toast: {
+          kind: "info",
+          message: `Cleared ${mealName}`,
+          undoEntries: removed,
+          removal: {
+            title: `Cleared ${mealName}`,
+            detail: countLabel,
+            actionLabel: "Undo",
+          },
+        },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }

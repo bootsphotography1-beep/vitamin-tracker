@@ -1,0 +1,632 @@
+import { useEffect, useMemo, useState } from "react";
+import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
+import { FOODS } from "../data/foods";
+import type { Food } from "../data/foodTypes";
+import { NUTRIENTS, type NutrientId } from "../data/nutrients";
+import { customToFood, useFoodResolver } from "../lib/foods";
+import { formatNumber } from "../lib/format";
+import { haptic } from "../lib/haptics";
+import { computeTotals, scaleFood, type MealSlot } from "../lib/nutrition";
+import { filterFoods } from "../lib/search";
+import type { CustomFood, CustomRecipe, CustomRecipeIngredient, DiaryEntry } from "../lib/storage";
+import { labelMeal, useAppState } from "../state/AppStateContext";
+import { CompactMacros } from "./CompactMacroLine";
+import { FieldIcon } from "./ui/FieldIcon";
+import { InputField } from "./ui/InputField";
+
+export interface CustomMealSheetProps {
+  open: boolean;
+  meal: MealSlot;
+  date: string;
+  editingQuick?: { entry: DiaryEntry; food: CustomFood } | null;
+  onClose: () => void;
+}
+
+type BuilderStep = "choose" | "ingredients" | "quick";
+
+function parseNonNeg(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return num;
+}
+
+/** Custom meal sheet offering two fast paths for any meal slot:
+ *  - Step 2A: Combine multiple ingredients (with optional recipe saving)
+ *  - Step 2B: Quick P/C/F macro log (also reopened when tapping a Quick row) */
+export function CustomMealSheet({ open, meal, date, editingQuick = null, onClose }: CustomMealSheetProps) {
+  const { state, dispatch } = useAppState();
+  const getFood = useFoodResolver(state.customFoods);
+  const [step, setStep] = useState<BuilderStep>("choose");
+
+  // Step 2A (Ingredients) state
+  const [mealName, setMealName] = useState("");
+  const [ingredients, setIngredients] = useState<CustomRecipeIngredient[]>([]);
+  const [servings, setServings] = useState(1);
+  const [saveRecipe, setSaveRecipe] = useState(false);
+  const [pickingIngredient, setPickingIngredient] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [catalogFoods, setCatalogFoods] = useState(loadedCatalogFoods);
+
+  // Step 2B (Quick P/C/F) state
+  const [quickName, setQuickName] = useState("");
+  const [proteinText, setProteinText] = useState("");
+  const [carbsText, setCarbsText] = useState("");
+  const [fatText, setFatText] = useState("");
+  const [calorieOverride, setCalorieOverride] = useState<string | null>(null);
+  const [quickError, setQuickError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    if (editingQuick) {
+      const { food } = editingQuick;
+      const p = food.perServing.protein;
+      const c = food.perServing.carbohydrates;
+      const f = food.perServing.totalFat;
+      const e = food.perServing.energy;
+      setStep("quick");
+      setQuickName(food.name);
+      setProteinText(p != null ? String(p) : "");
+      setCarbsText(c != null ? String(c) : "");
+      setFatText(f != null ? String(f) : "");
+      const computedAuto = p != null || c != null || f != null
+        ? Math.round((p ?? 0) * 4 + (c ?? 0) * 4 + (f ?? 0) * 9)
+        : null;
+      if (e != null && e !== computedAuto) {
+        setCalorieOverride(String(e));
+      } else {
+        setCalorieOverride(null);
+      }
+      setQuickError(null);
+      return;
+    }
+
+    setStep("choose");
+    setMealName("");
+    setIngredients([]);
+    setServings(1);
+    setSaveRecipe(false);
+    setPickingIngredient(false);
+    setSearchQuery("");
+    setQuickName("");
+    setProteinText("");
+    setCarbsText("");
+    setFatText("");
+    setCalorieOverride(null);
+    setQuickError(null);
+  }, [open, editingQuick, meal, date]);
+
+  useEffect(() => {
+    if (!open || !pickingIngredient || catalogFoods) return;
+    let active = true;
+    void loadCatalog()
+      .then((loaded) => {
+        if (active) setCatalogFoods(loaded);
+      })
+      .catch(() => {
+        // Keep base curated + custom foods if catalog fetch fails.
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, pickingIngredient, catalogFoods]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  const searchableFoods = useMemo<Food[]>(() => {
+    const custom = state.customFoods.filter((c) => !c.quickMacro).map(customToFood);
+    return [...custom, ...(catalogFoods ?? FOODS)];
+  }, [state.customFoods, catalogFoods]);
+
+  const searchResults = useMemo(
+    () => filterFoods(searchableFoods, searchQuery, "all").slice(0, 12),
+    [searchableFoods, searchQuery],
+  );
+
+  // Totals for ingredients per 1 serving
+  const perServingSummary = useMemo(() => {
+    if (ingredients.length === 0) {
+      return { kcal: null as number | null, per100g: {} as Partial<Record<NutrientId, number | null>>, micros: 0 };
+    }
+    const scaledLikes = ingredients.map((ing, i) => ({
+      id: `ing-${i}`,
+      date,
+      foodId: ing.foodId,
+      grams: ing.grams / servings,
+      name: ing.name,
+      meal,
+      addedAt: 0,
+    }));
+    const computed = computeTotals(scaledLikes, getFood);
+    const per100g: Partial<Record<NutrientId, number | null>> = {
+      protein: computed.totals.protein.sum,
+      carbohydrates: computed.totals.carbohydrates.sum,
+      totalFat: computed.totals.totalFat.sum,
+    };
+    const coveredMicros = NUTRIENTS.filter(
+      (n) => !["energy", "protein", "carbohydrates", "totalFat"].includes(n.id) && computed.totals[n.id]?.sum != null,
+    ).length;
+    return {
+      kcal: computed.totals.energy.sum,
+      per100g,
+      micros: coveredMicros,
+    };
+  }, [ingredients, servings, date, meal, getFood]);
+
+  const parsedP = parseNonNeg(proteinText);
+  const parsedC = parseNonNeg(carbsText);
+  const parsedF = parseNonNeg(fatText);
+  const hasAnyMacro = parsedP != null || parsedC != null || parsedF != null;
+  const autoKcal = hasAnyMacro
+    ? Math.round((parsedP ?? 0) * 4 + (parsedC ?? 0) * 4 + (parsedF ?? 0) * 9)
+    : null;
+  const displayedCalorieValue = calorieOverride !== null ? calorieOverride : (autoKcal != null ? String(autoKcal) : "");
+  const isAutoCalories = calorieOverride === null;
+
+  if (!open) return null;
+
+  const addIngredient = (food: Food) => {
+    const defaultGrams = food.servings[0]?.grams && food.servings[0].grams > 0 ? food.servings[0].grams : 100;
+    setIngredients((prev) => [...prev, { foodId: food.id, name: food.name, grams: defaultGrams }]);
+    setPickingIngredient(false);
+    setSearchQuery("");
+  };
+
+  const updateIngredientGrams = (idx: number, raw: string) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) return;
+    setIngredients((prev) => prev.map((item, i) => (i === idx ? { ...item, grams: n } : item)));
+  };
+
+  const applySavedRecipe = (recipe: CustomRecipe) => {
+    setMealName(recipe.name);
+    setServings(recipe.servings);
+    setIngredients(recipe.ingredients);
+  };
+
+  const handleLogIngredients = () => {
+    const validIngredients = ingredients.filter((ing) => ing.grams > 0);
+    if (validIngredients.length === 0) return;
+    haptic("light");
+    const now = Date.now();
+    if (saveRecipe) {
+      dispatch({
+        type: "saveCustomRecipe",
+        recipe: {
+          id: `recipe-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          name: mealName.trim() || `Custom ${labelMeal(meal).toLowerCase()}`,
+          servings,
+          ingredients: validIngredients,
+          createdAt: now,
+        },
+      });
+    }
+    const entries: DiaryEntry[] = validIngredients.map((ing, idx) => ({
+      id: `entry-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      date,
+      foodId: ing.foodId,
+      grams: Math.max(0.1, Math.round((ing.grams / servings) * 10) / 10),
+      name: ing.name,
+      meal,
+      addedAt: now + idx,
+    }));
+    dispatch({
+      type: "saveEntries",
+      entries,
+      successMessage: `Logged ${entries.length} item${entries.length === 1 ? "" : "s"} to ${labelMeal(meal)}`,
+    });
+    onClose();
+  };
+
+  const handleLogQuick = () => {
+    const parsedCal = calorieOverride !== null ? parseNonNeg(calorieOverride) : autoKcal;
+    if (!hasAnyMacro && parsedCal == null) {
+      setQuickError("Enter protein, carbs, fat, or calories.");
+      return;
+    }
+    haptic("light");
+    const label = quickName.trim() || `Quick ${labelMeal(meal).toLowerCase()}`;
+    const perServing: CustomFood["perServing"] = {
+      energy: parsedCal,
+      protein: parsedP,
+      carbohydrates: parsedC,
+      totalFat: parsedF,
+    };
+
+    if (editingQuick) {
+      const updatedFood: CustomFood = {
+        ...editingQuick.food,
+        name: label,
+        quickMacro: true,
+        servingGrams: 100,
+        servingLabel: "1 serving",
+        perServing,
+      };
+      dispatch({
+        type: "updateCustomFood",
+        food: updatedFood,
+        entryId: editingQuick.entry.id,
+        entryName: label,
+      });
+      onClose();
+      return;
+    }
+
+    const now = Date.now();
+    const foodId = `quick-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const food: CustomFood = {
+      id: foodId,
+      name: label,
+      servingGrams: 100,
+      servingLabel: "1 serving",
+      quickMacro: true,
+      perServing,
+      createdAt: now,
+    };
+    const entry: DiaryEntry = {
+      id: `entry-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      date,
+      foodId,
+      grams: 100,
+      name: label,
+      meal,
+      addedAt: now,
+    };
+    dispatch({
+      type: "saveQuickMacroEntry",
+      food,
+      entry,
+      successMessage: `Logged ${label} to ${labelMeal(meal)}`,
+    });
+    onClose();
+  };
+
+  const mealLabel = labelMeal(meal);
+
+  return (
+    <div
+      className="mike-add-sheet-backdrop"
+      role="presentation"
+      data-testid="custom-meal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="mike-add-sheet mike-custom-meal-sheet is-entering"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Add custom meal to ${mealLabel}`}
+        data-testid="custom-meal-sheet"
+      >
+        <div className="mike-add-sheet-grab-bar" aria-hidden="true" />
+        <div className="mike-sheet-head">
+          {step !== "choose" && !editingQuick ? (
+            <button
+              type="button"
+              className="mike-sheet-back"
+              onClick={() => setStep("choose")}
+            >
+              Back
+            </button>
+          ) : null}
+          <h2 className="mike-sheet-title">
+            {editingQuick
+              ? "Edit quick macros"
+              : step === "choose"
+                ? `Add custom meal to ${mealLabel}`
+                : step === "ingredients"
+                  ? "Build meal from ingredients"
+                  : `Quick ${mealLabel.toLowerCase()}`}
+          </h2>
+          <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
+            <FieldIcon name="close" size={18} />
+          </button>
+        </div>
+
+        {step === "choose" ? (
+          <div className="mike-add-sheet-body mike-custom-choice-body">
+            <button
+              type="button"
+              className="mike-choice-card"
+              data-testid="custom-meal-choose-ingredients"
+              onClick={() => setStep("ingredients")}
+            >
+              <span className="mike-choice-icon" aria-hidden="true">
+                <FieldIcon name="leaf" size={20} />
+              </span>
+              <span className="mike-choice-copy">
+                <strong>Add all ingredients</strong>
+                <span>Search and combine foods into one meal. Save it for next time if you like.</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="mike-choice-card"
+              data-testid="custom-meal-choose-quick"
+              onClick={() => setStep("quick")}
+            >
+              <span className="mike-choice-icon" aria-hidden="true">
+                <FieldIcon name="target" size={20} />
+              </span>
+              <span className="mike-choice-copy">
+                <strong>Just enter protein, carbs &amp; fat</strong>
+                <span>Quick log when you already know the numbers.</span>
+              </span>
+            </button>
+          </div>
+        ) : step === "ingredients" ? (
+          <>
+            <div className="mike-add-sheet-scroll mike-custom-scroll">
+              {state.customRecipes.length > 0 ? (
+                <div className="mike-saved-recipes">
+                  <p className="mike-copy-day-label">Saved meals</p>
+                  <div className="mike-saved-recipe-chips">
+                    {state.customRecipes.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        className="mike-recipe-chip"
+                        onClick={() => applySavedRecipe(r)}
+                      >
+                        {r.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <InputField
+                label="Meal name"
+                placeholder="e.g. Oats & berries bowl"
+                value={mealName}
+                onChange={(e) => setMealName(e.target.value)}
+              />
+
+              <div className="mike-ing-list">
+                {ingredients.map((ing, idx) => {
+                  const food = getFood(ing.foodId);
+                  const kcal = food ? scaleFood(food, ing.grams).energy : null;
+                  return (
+                    <div key={`${ing.foodId}-${idx}`} className="mike-ing-row">
+                      <span className="mike-ing-name">{ing.name}</span>
+                      <div className="mike-ing-controls">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={1}
+                          className="mike-ing-grams"
+                          aria-label={`Grams of ${ing.name}`}
+                          value={ing.grams}
+                          onChange={(e) => updateIngredientGrams(idx, e.target.value)}
+                        />
+                        <span className="mike-ing-unit">g</span>
+                        <span className="mike-ing-kcal">
+                          {kcal != null ? `${formatNumber(kcal, "kcal")} kcal` : "—"}
+                        </span>
+                        <button
+                          type="button"
+                          className="mike-ing-remove"
+                          aria-label={`Remove ${ing.name}`}
+                          onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          <FieldIcon name="close" size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {pickingIngredient ? (
+                <div className="mike-ing-picker" data-testid="custom-meal-ing-picker">
+                  <input
+                    type="search"
+                    className="mike-ing-search"
+                    placeholder="Search foods…"
+                    aria-label="Search ingredient"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                  <div className="mike-ing-results">
+                    {searchResults.map((food) => (
+                      <button
+                        key={food.id}
+                        type="button"
+                        className="mike-ing-result"
+                        data-testid={`ing-pick-${food.id}`}
+                        onClick={() => addIngredient(food)}
+                      >
+                        <span>{food.name}</span>
+                        <span>
+                          {food.per100g.energy != null ? `${Math.round(food.per100g.energy)} kcal` : "—"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="mike-button mike-button-quiet mike-button-full"
+                  data-testid="custom-meal-add-ingredient"
+                  onClick={() => setPickingIngredient(true)}
+                >
+                  + Add ingredient
+                </button>
+              )}
+
+              <div className="mike-ing-totals">
+                <div className="mike-ing-totals-head">
+                  <strong className="mike-ing-total-kcal">
+                    {perServingSummary.kcal != null ? `${formatNumber(perServingSummary.kcal, "kcal")} kcal` : "— kcal"}
+                  </strong>
+                  <span className="mike-ing-total-micros">
+                    +{perServingSummary.micros} micros{servings > 1 ? " · per serving" : ""}
+                  </span>
+                </div>
+                <CompactMacros per100g={perServingSummary.per100g} grams={100} />
+              </div>
+
+              <div className="mike-servings-row">
+                <span className="field-label">Servings</span>
+                <div className="mike-stepper-inline">
+                  <button
+                    type="button"
+                    className="portion-step"
+                    aria-label="Fewer servings"
+                    onClick={() => setServings((s) => Math.max(1, s - 1))}
+                  >
+                    −
+                  </button>
+                  <span className="mike-stepper-val" data-testid="custom-meal-servings">{servings}</span>
+                  <button
+                    type="button"
+                    className="portion-step"
+                    aria-label="More servings"
+                    onClick={() => setServings((s) => s + 1)}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={saveRecipe}
+                className="settings-row"
+                data-testid="custom-meal-save-recipe"
+                onClick={() => setSaveRecipe((v) => !v)}
+              >
+                <span className="settings-row-copy">
+                  <strong>Save to My meals</strong>
+                  <span>Reuse these ingredients quickly next time</span>
+                </span>
+                <span className="settings-row-state" data-on={saveRecipe ? "true" : undefined} aria-hidden="true">
+                  {saveRecipe ? "On" : "Off"}
+                </span>
+              </button>
+            </div>
+
+            <div className="mike-add-sheet-footer">
+              <button
+                type="button"
+                className="mike-button mike-button-full"
+                data-testid="custom-meal-log-ingredients"
+                disabled={ingredients.filter((i) => i.grams > 0).length === 0}
+                onClick={handleLogIngredients}
+              >
+                Log to {mealLabel}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mike-add-sheet-scroll mike-custom-scroll">
+              <InputField
+                label="Meal name (optional)"
+                placeholder={`Quick ${mealLabel.toLowerCase()}`}
+                data-testid="quick-macro-name"
+                value={quickName}
+                onChange={(e) => setQuickName(e.target.value)}
+              />
+
+              <div className="mike-quick-macro-grid">
+                <label className="mike-quick-macro-field">
+                  <span className="mike-quick-macro-label is-protein">Protein g</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    placeholder="—"
+                    data-testid="quick-macro-protein"
+                    value={proteinText}
+                    onChange={(e) => {
+                      setQuickError(null);
+                      setProteinText(e.target.value);
+                    }}
+                  />
+                </label>
+                <label className="mike-quick-macro-field">
+                  <span className="mike-quick-macro-label is-carbohydrates">Carbs g</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    placeholder="—"
+                    data-testid="quick-macro-carbs"
+                    value={carbsText}
+                    onChange={(e) => {
+                      setQuickError(null);
+                      setCarbsText(e.target.value);
+                    }}
+                  />
+                </label>
+                <label className="mike-quick-macro-field">
+                  <span className="mike-quick-macro-label is-total-fat">Fat g</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    placeholder="—"
+                    data-testid="quick-macro-fat"
+                    value={fatText}
+                    onChange={(e) => {
+                      setQuickError(null);
+                      setFatText(e.target.value);
+                    }}
+                  />
+                </label>
+              </div>
+
+              <label className="mike-quick-kcal-field">
+                <span className="mike-quick-kcal-label-row">
+                  <span className="field-label">Calories</span>
+                  {isAutoCalories && autoKcal != null ? (
+                    <span className="mike-auto-chip" data-testid="quick-macro-auto-chip">auto</span>
+                  ) : null}
+                </span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  placeholder="—"
+                  data-testid="quick-macro-kcal"
+                  value={displayedCalorieValue}
+                  onChange={(e) => {
+                    setQuickError(null);
+                    const next = e.target.value;
+                    setCalorieOverride(next === "" ? null : next);
+                  }}
+                />
+              </label>
+
+              <p className="mike-quick-honesty">Vitamins and minerals stay unrecorded (—).</p>
+              {quickError ? <p className="field-error" role="alert">{quickError}</p> : null}
+            </div>
+
+            <div className="mike-add-sheet-footer">
+              <button
+                type="button"
+                className="mike-button mike-button-full"
+                data-testid="quick-macro-submit"
+                onClick={handleLogQuick}
+              >
+                {editingQuick ? "Save changes" : `Log to ${mealLabel}`}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

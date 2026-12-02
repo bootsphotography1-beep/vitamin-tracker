@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { groupThousands } from "../../lib/format";
+import { haptic } from "../../lib/haptics";
 import { round } from "../../lib/nutrition";
+import { cue } from "../../lib/sfx";
 import {
   GOAL_PACE_MAX_KG,
   GOAL_PACE_MIN_KG,
@@ -56,6 +58,11 @@ export function GoalPacePanel({
 }: GoalPacePanelProps) {
   const [showHow, setShowHow] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const lastTickValueRef = useRef(paceKgPerWeek);
+
+  useEffect(() => {
+    lastTickValueRef.current = paceKgPerWeek;
+  }, [paceKgPerWeek, goal]);
 
   const timeline = estimateGoalTimeline(magnitudeKg, paceKgPerWeek, fromDate ?? new Date());
   const band = goalPaceBand(goal, paceKgPerWeek);
@@ -156,7 +163,19 @@ export function GoalPacePanel({
             step={GOAL_PACE_STEP_KG}
             value={paceKgPerWeek}
             aria-label="Weekly weight change pace"
-            onChange={(e) => onPaceChange(Number(e.target.value))}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              const prev = lastTickValueRef.current;
+              if (next !== prev) {
+                const prevInZone = prev >= zoneMin && prev <= zoneMax;
+                const nextInZone = next >= zoneMin && next <= zoneMax;
+                if (prevInZone !== nextInZone) haptic("light");
+                haptic("selection");
+                cue("tick", { haptics: false });
+                lastTickValueRef.current = next;
+              }
+              onPaceChange(next);
+            }}
           />
         </div>
         <div className="ns-pace-scale">

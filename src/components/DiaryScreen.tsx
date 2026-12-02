@@ -4,10 +4,12 @@ import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
 import { CompactMacros } from "./CompactMacroLine";
+import { CopyMealSheet } from "./CopyMealSheet";
+import { CustomMealSheet } from "./CustomMealSheet";
 import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { WeekStrip } from "./DateNav";
-import type { DiaryEntry } from "../lib/storage";
+import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { DiaryNutrientPreview, PinnedSummary, MikeTip, BodyTiles, mikeTipText } from "./DiaryNutrientPreview";
 import {
   averageScore,
@@ -28,7 +30,7 @@ import { SwipeableFoodRow } from "./SwipeableFoodRow";
 import { EM_DASH } from "./macroTotalsModel";
 import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
 import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
-import { addDays, relativeLabel } from "../lib/dates";
+import { addDays, relativeLabel, todayKey } from "../lib/dates";
 import { foodPhotoFor } from "../lib/foodPhotos";
 import { haptic } from "../lib/haptics";
 import {
@@ -50,12 +52,13 @@ export function DiaryScreen() {
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
   const hasEntries = entries.length > 0;
   const targets = selectDiaryTargets(profile);
+  const trackOnly = profile.goal === "track-only";
   const score = useMemo(
     () => buildMicronutrientScore(totals.totals, profile, hasEntries),
     [totals, profile, hasEntries],
   );
-  const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries);
-  const macros = buildMacroColumns(totals.totals, targets, hasEntries);
+  const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries, trackOnly);
+  const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly);
   const previousWeekScore = useMemo(() => {
     const scoreOn = (key: string) => {
       const dayEntries = state.diary.filter((entry) => entry.date === key);
@@ -154,7 +157,7 @@ export function DiaryScreen() {
         </div>
         <div className="diary-meals" data-testid="today-meals">
           {MEALS.map((m) => (
-            <MealGroup key={m.id} meal={m.id} label={m.label} entries={mealOf(entries, m.id)} />
+            <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealOf(entries, m.id)} />
           ))}
         </div>
       </section>
@@ -199,11 +202,26 @@ export function EmptyState() {
   );
 }
 
-export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: string; entries: DiaryEntry[] }) {
+export function MealGroup({
+  meal,
+  label,
+  date,
+  entries,
+}: {
+  meal: MealSlot;
+  label: string;
+  date?: string;
+  entries: DiaryEntry[];
+}) {
   const { state, dispatch } = useAppState();
+  const activeDate = date ?? state.selectedDate ?? todayKey();
   const getFood = useFoodResolver(state.customFoods);
   const isEmpty = entries.length === 0;
   const [collapsed, setCollapsed] = useState(isEmpty);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [customMealOpen, setCustomMealOpen] = useState(false);
+  const [editingQuick, setEditingQuick] = useState<{ entry: DiaryEntry; food: CustomFood } | null>(null);
   const prevEmpty = useRef(isEmpty);
   useEffect(() => {
     if (prevEmpty.current && !isEmpty) setCollapsed(false);
@@ -211,11 +229,54 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
     prevEmpty.current = isEmpty;
   }, [isEmpty]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
+
   const subtotalText = useMemo(() => {
     if (entries.length === 0) return null;
     const energy = computeTotals(entries, getFood).totals.energy.sum;
     return energy == null ? null : `${formatNumber(energy, "kcal")} kcal`;
   }, [entries, getFood]);
+
+  const yesterdayEntries = useMemo(() => {
+    const yesterday = addDays(activeDate, -1);
+    return mealOf(state.diary.filter((e) => e.date === yesterday), meal);
+  }, [state.diary, activeDate, meal]);
+
+  const yesterdayKcalText = useMemo(() => {
+    if (yesterdayEntries.length === 0) return null;
+    const energy = computeTotals(yesterdayEntries, getFood).totals.energy.sum;
+    return energy == null ? "—" : `${formatNumber(energy, "kcal")} kcal`;
+  }, [yesterdayEntries, getFood]);
+
+  const repeatYesterday = () => {
+    if (yesterdayEntries.length === 0) return;
+    haptic("light");
+    const now = Date.now();
+    const copied: DiaryEntry[] = yesterdayEntries.map((src, idx) => ({
+      id: `entry-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      date: activeDate,
+      foodId: src.foodId,
+      grams: src.grams,
+      name: src.name,
+      qualifier: src.qualifier,
+      meal,
+      addedAt: now + idx,
+    }));
+    const countLabel = `${copied.length} item${copied.length === 1 ? "" : "s"}`;
+    dispatch({
+      type: "saveEntries",
+      entries: copied,
+      successMessage: `Repeated yesterday’s ${label.toLowerCase()} (${countLabel})`,
+    });
+    setMenuOpen(false);
+  };
 
   const listId = useId();
 
@@ -265,6 +326,19 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
         </button>
         <button
           type="button"
+          className="mike-meal-more"
+          data-testid={`meal-more-${meal}`}
+          aria-label={`More options for ${label}`}
+          aria-haspopup="menu"
+          onClick={() => {
+            haptic("light");
+            setMenuOpen(true);
+          }}
+        >
+          <FieldIcon name="more" size={20} />
+        </button>
+        <button
+          type="button"
           className="mike-meal-add"
           aria-label={`Add food to ${label}`}
           onClick={() => {
@@ -292,10 +366,125 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
                   target: { foodId: entry.foodId, meal: entry.meal, entryId: entry.id, presetGrams: entry.grams },
                 })
               }
+              onEditQuick={(entry, customFood) => {
+                setEditingQuick({ entry, food: customFood });
+                setCustomMealOpen(true);
+              }}
             />
           ) : null}
         </div>
       </div>
+
+      {menuOpen ? (
+        <div
+          className="mike-add-sheet-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMenuOpen(false);
+          }}
+        >
+          <div
+            className="mike-add-sheet mike-meal-menu-sheet is-entering"
+            role="menu"
+            aria-label={`${label} options`}
+            data-testid={`meal-menu-sheet-${meal}`}
+          >
+            <div className="mike-add-sheet-grab-bar" aria-hidden="true" />
+            <div className="mike-sheet-head">
+              <h2 className="mike-sheet-title">{label}</h2>
+              <button type="button" className="mike-close-btn" aria-label="Close" onClick={() => setMenuOpen(false)}>
+                <FieldIcon name="close" size={18} />
+              </button>
+            </div>
+            <div className="mike-meal-menu-list">
+              {yesterdayEntries.length > 0 ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="mike-meal-menu-row"
+                  data-testid={`meal-menu-repeat-${meal}`}
+                  onClick={repeatYesterday}
+                >
+                  <span className="mike-meal-menu-icon" aria-hidden="true"><FieldIcon name="history" size={18} /></span>
+                  <span className="mike-meal-menu-copy">
+                    <strong>Repeat yesterday’s {label.toLowerCase()}</strong>
+                    <span>
+                      {yesterdayEntries.length} item{yesterdayEntries.length === 1 ? "" : "s"} · {yesterdayKcalText}
+                    </span>
+                  </span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                role="menuitem"
+                className="mike-meal-menu-row"
+                data-testid={`meal-menu-copy-${meal}`}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setCopyOpen(true);
+                }}
+              >
+                <span className="mike-meal-menu-icon" aria-hidden="true"><FieldIcon name="copy" size={18} /></span>
+                <span className="mike-meal-menu-copy">
+                  <strong>Copy from another day…</strong>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="mike-meal-menu-row"
+                data-testid={`meal-menu-custom-${meal}`}
+                onClick={() => {
+                  setEditingQuick(null);
+                  setMenuOpen(false);
+                  setCustomMealOpen(true);
+                }}
+              >
+                <span className="mike-meal-menu-icon" aria-hidden="true"><FieldIcon name="plus" size={18} /></span>
+                <span className="mike-meal-menu-copy">
+                  <strong>Add custom meal…</strong>
+                </span>
+              </button>
+              {entries.length > 0 ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="mike-meal-menu-row is-destructive"
+                  data-testid={`meal-menu-clear-${meal}`}
+                  onClick={() => {
+                    haptic("light");
+                    dispatch({ type: "clearMealEntries", date: activeDate, meal });
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span className="mike-meal-menu-icon" aria-hidden="true"><FieldIcon name="trash" size={18} /></span>
+                  <span className="mike-meal-menu-copy">
+                    <strong>Clear {label.toLowerCase()}</strong>
+                  </span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <CopyMealSheet
+        open={copyOpen}
+        targetDate={activeDate}
+        targetMeal={meal}
+        onClose={() => setCopyOpen(false)}
+      />
+
+      <CustomMealSheet
+        open={customMealOpen}
+        meal={meal}
+        date={activeDate}
+        editingQuick={editingQuick}
+        onClose={() => {
+          setCustomMealOpen(false);
+          setEditingQuick(null);
+        }}
+      />
     </section>
   );
 }
@@ -318,10 +507,12 @@ function FoodList({
   entries,
   tabHidden,
   onEdit,
+  onEditQuick,
 }: {
   entries: DiaryEntry[];
   tabHidden?: boolean;
   onEdit: (entry: DiaryEntry) => void;
+  onEditQuick?: (entry: DiaryEntry, food: CustomFood) => void;
 }) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
@@ -330,6 +521,8 @@ function FoodList({
   return (
     <div className="mike-meal-rows">
       {entries.map((e, i) => {
+        const rawCustom = state.customFoods.find((c) => c.id === e.foodId);
+        const isQuick = Boolean(rawCustom?.quickMacro);
         const food = getFood(e.foodId);
         const kcal = food ? scaleFood(food, e.grams).energy : null;
         const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
@@ -356,16 +549,23 @@ function FoodList({
                 tabIndex={tabHidden ? -1 : undefined}
                 aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}, ${portionText(e)}`}
                 aria-describedby={energyId}
-                onClick={() => onEdit(e)}
+                onClick={() => {
+                  if (isQuick && rawCustom && onEditQuick) {
+                    onEditQuick(e, rawCustom);
+                  } else {
+                    onEdit(e);
+                  }
+                }}
               >
                 <FoodThumb photo={foodPhotoFor({ id: e.foodId, name: e.name })} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>
+                    {isQuick ? <span className="mike-quick-tag">Quick</span> : null}
                     {timeLabel ? <span className="mike-food-time">{timeLabel}</span> : null}
                   </span>
                   <span className="mike-food-portion-sub">
-                    <span>{portionText(e)}</span>
+                    <span>{isQuick ? "Quick macros" : portionText(e)}</span>
                     <span className="mike-sub-dot" aria-hidden="true">·</span>
                     <CompactMacros per100g={food?.per100g} grams={e.grams} />
                   </span>

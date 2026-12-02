@@ -17348,3 +17348,552 @@ html[data-mike-large-text] .mike-nt-skip {
   cursor: pointer;
 }
 
+/* ---- WS 6: Meal ••• menu, CopyMealSheet, CustomMealSheet, Quick tag ------ */
+.mike-meal-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  background: transparent;
+  color: var(--mike-ink-2);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mike-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 18px 12px;
+}
+
+.mike-sheet-title {
+  margin: 0;
+  flex: 1;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--mike-ink);
+}
+
+.mike-sheet-back {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-accent-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mike-meal-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 18px 24px;
+}
+
+.mike-meal-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mike-meal-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--mike-radius-12);
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  flex-shrink: 0;
+}
+
+.mike-meal-menu-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mike-meal-menu-copy strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.mike-meal-menu-copy span {
+  font-size: 13px;
+  color: var(--mike-ink-2);
+}
+
+.mike-meal-menu-row.is-destructive .mike-meal-menu-copy strong,
+.mike-meal-menu-row.is-destructive .mike-meal-menu-icon {
+  color: var(--mike-validation);
+}
+
+.mike-segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin: 0 18px 12px;
+  border-radius: var(--mike-radius-12);
+  background: var(--mike-sunken);
+}
+
+.mike-segmented-btn {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mike-segmented-btn.is-active {
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+}
+
+.mike-copy-meal-scroll,
+.mike-custom-scroll {
+  padding: 0 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mike-sheet-empty {
+  margin: 18px 0;
+  font-size: 14px;
+  color: var(--mike-ink-2);
+  text-align: center;
+}
+
+.mike-copy-day-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mike-copy-day-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mike-ink-2);
+}
+
+.mike-copy-meal-card {
+  border: 1px solid var(--mike-rule);
+  border-radius: var(--mike-radius-18);
+  background: var(--mike-surface);
+  padding: 12px 14px;
+}
+
+.mike-copy-meal-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-copy-meal-card-head strong {
+  font-size: 15px;
+  color: var(--mike-ink);
+}
+
+.mike-copy-item-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mike-checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1.5px solid var(--mike-rule);
+  background: var(--mike-surface);
+  color: var(--mike-on-cta);
+  flex-shrink: 0;
+}
+
+.mike-checkbox.is-checked {
+  border-color: var(--mike-cta);
+  background: var(--mike-cta);
+}
+
+.mike-copy-item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mike-copy-item-name {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--mike-ink);
+}
+
+.mike-copy-item-sub {
+  font-size: 13px;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-copy-item-kcal {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mike-custom-choice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 18px 24px;
+}
+
+.mike-choice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--mike-rule);
+  border-radius: var(--mike-radius-18);
+  background: var(--mike-surface);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mike-choice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--mike-radius-12);
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  flex-shrink: 0;
+}
+
+.mike-choice-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mike-choice-copy strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.mike-choice-copy span {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mike-ink-2);
+}
+
+.mike-saved-recipe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mike-recipe-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--mike-radius-pill);
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mike-ing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mike-ing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--mike-radius-12);
+  background: var(--mike-sunken);
+}
+
+.mike-ing-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mike-ink);
+  flex: 1;
+  min-width: 120px;
+}
+
+.mike-ing-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mike-ing-grams {
+  width: 68px;
+  min-height: 38px;
+  padding: 4px 8px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 8px;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-ing-unit,
+.mike-ing-kcal {
+  font-size: 13px;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-ing-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-ink-2);
+  cursor: pointer;
+}
+
+.mike-ing-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--mike-rule);
+  border-radius: var(--mike-radius-12);
+}
+
+.mike-ing-search {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 10px;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  font: inherit;
+}
+
+.mike-ing-results {
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.mike-ing-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--mike-rule);
+  background: transparent;
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mike-ing-totals {
+  padding: 12px;
+  border-radius: var(--mike-radius-12);
+  background: var(--mike-sunken);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mike-ing-totals-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.mike-ing-total-kcal {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-ing-total-micros {
+  font-size: 13px;
+  color: var(--mike-ink-2);
+}
+
+.mike-servings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.mike-stepper-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mike-stepper-val {
+  min-width: 28px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-quick-macro-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mike-quick-macro-field,
+.mike-quick-kcal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mike-quick-macro-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mike-quick-macro-label.is-protein { color: var(--mike-protein); }
+.mike-quick-macro-label.is-carbohydrates { color: var(--mike-carbs); }
+.mike-quick-macro-label.is-total-fat { color: var(--mike-fat); }
+
+.mike-quick-macro-field input,
+.mike-quick-kcal-field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--mike-rule);
+  border-radius: var(--mike-radius-12);
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-quick-kcal-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mike-auto-chip {
+  padding: 2px 8px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mike-quick-honesty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--mike-ink-3);
+}
+
+.mike-quick-tag {
+  padding: 2px 8px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ---- WS 7: Track-only goal card & Today hero unit ----------------------- */
+.ns-track-only-note {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: var(--mike-radius-18);
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ns-track-only-note p {
+  margin: 0;
+}
+
+.mike-kcal-today-unit {
+  margin-left: 6px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+

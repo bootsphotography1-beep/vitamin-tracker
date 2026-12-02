@@ -1,0 +1,256 @@
+import { useEffect, useMemo, useState } from "react";
+import { relativeLabel } from "../lib/dates";
+import { useFoodResolver } from "../lib/foods";
+import { formatNumber } from "../lib/format";
+import { haptic } from "../lib/haptics";
+import { MEALS, computeTotals, scaleFood, type MealSlot } from "../lib/nutrition";
+import type { DiaryEntry } from "../lib/storage";
+import { labelMeal, useAppState } from "../state/AppStateContext";
+import { FieldIcon } from "./ui/FieldIcon";
+
+export interface CopyMealSheetProps {
+  open: boolean;
+  targetDate: string;
+  targetMeal: MealSlot;
+  onClose: () => void;
+}
+
+interface MealBatchGroup {
+  key: string;
+  date: string;
+  meal: MealSlot;
+  entries: DiaryEntry[];
+  totalKcal: number | null;
+}
+
+function formatDayGroupHeader(dateKey: string): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!parts) return dateKey;
+  const date = new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+  return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
+/** Bottom sheet for copying logged meals from any prior day (same meal or any meal)
+ *  with per-item checkboxes into the selected day and meal slot. */
+export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMealSheetProps) {
+  const { state, dispatch } = useAppState();
+  const getFood = useFoodResolver(state.customFoods);
+  const [filterMode, setFilterMode] = useState<"same" | "all">("same");
+  const [uncheckedIds, setUncheckedIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!open) return;
+    setFilterMode("same");
+    setUncheckedIds(new Set());
+  }, [open, targetDate, targetMeal]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  const groupsByDay = useMemo(() => {
+    const bucket = new Map<string, MealBatchGroup>();
+    for (const entry of state.diary) {
+      if (entry.date === targetDate && entry.meal === targetMeal) continue;
+      if (filterMode === "same" && entry.meal !== targetMeal) continue;
+      const key = `${entry.date}|${entry.meal}`;
+      const existing = bucket.get(key);
+      if (existing) {
+        existing.entries.push(entry);
+      } else {
+        bucket.set(key, { key, date: entry.date, meal: entry.meal, entries: [entry], totalKcal: null });
+      }
+    }
+
+    const groups = [...bucket.values()].map((g) => ({
+      ...g,
+      totalKcal: computeTotals(g.entries, getFood).totals.energy.sum,
+    }));
+
+    groups.sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      return MEALS.findIndex((m) => m.id === a.meal) - MEALS.findIndex((m) => m.id === b.meal);
+    });
+
+    const days: Array<{ date: string; label: string; meals: MealBatchGroup[] }> = [];
+    for (const g of groups) {
+      const last = days[days.length - 1];
+      if (last && last.date === g.date) {
+        last.meals.push(g);
+      } else {
+        days.push({ date: g.date, label: formatDayGroupHeader(g.date), meals: [g] });
+      }
+    }
+    return days;
+  }, [state.diary, targetDate, targetMeal, filterMode, getFood]);
+
+  const visibleEntries = useMemo(
+    () => groupsByDay.flatMap((d) => d.meals.flatMap((m) => m.entries)),
+    [groupsByDay],
+  );
+
+  const selectedEntries = useMemo(
+    () => visibleEntries.filter((e) => !uncheckedIds.has(e.id)),
+    [visibleEntries, uncheckedIds],
+  );
+
+  if (!open) return null;
+
+  const toggleItem = (id: string) => {
+    haptic("selection");
+    setUncheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleCopy = () => {
+    if (selectedEntries.length === 0) return;
+    haptic("light");
+    const now = Date.now();
+    const copied: DiaryEntry[] = selectedEntries.map((src, idx) => ({
+      id: `entry-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      date: targetDate,
+      foodId: src.foodId,
+      grams: src.grams,
+      name: src.name,
+      qualifier: src.qualifier,
+      meal: targetMeal,
+      addedAt: now + idx,
+    }));
+    const countLabel = `${copied.length} item${copied.length === 1 ? "" : "s"}`;
+    dispatch({
+      type: "saveEntries",
+      entries: copied,
+      successMessage: `Copied ${countLabel} to ${labelMeal(targetMeal)}`,
+    });
+    onClose();
+  };
+
+  const destDateLabel = relativeLabel(targetDate) || targetDate;
+  const count = selectedEntries.length;
+
+  return (
+    <div
+      className="mike-add-sheet-backdrop"
+      role="presentation"
+      data-testid="copy-meal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="mike-add-sheet mike-copy-meal-sheet is-entering"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Copy items to ${labelMeal(targetMeal)}`}
+        data-testid="copy-meal-sheet"
+      >
+        <div className="mike-add-sheet-grab-bar" aria-hidden="true" />
+        <div className="mike-sheet-head">
+          <h2 className="mike-sheet-title">Copy to {labelMeal(targetMeal)}</h2>
+          <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
+            <FieldIcon name="close" size={18} />
+          </button>
+        </div>
+
+        <div className="mike-segmented" role="tablist" aria-label="Filter meals">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filterMode === "same"}
+            className={`mike-segmented-btn${filterMode === "same" ? " is-active" : ""}`}
+            data-testid="copy-meal-filter-same"
+            onClick={() => setFilterMode("same")}
+          >
+            Same meal
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filterMode === "all"}
+            className={`mike-segmented-btn${filterMode === "all" ? " is-active" : ""}`}
+            data-testid="copy-meal-filter-all"
+            onClick={() => setFilterMode("all")}
+          >
+            All meals
+          </button>
+        </div>
+
+        <div className="mike-add-sheet-scroll mike-copy-meal-scroll">
+          {groupsByDay.length === 0 ? (
+            <p className="mike-sheet-empty">
+              {filterMode === "same"
+                ? `No previous ${labelMeal(targetMeal).toLowerCase()} logs yet. Switch to All meals to copy from another meal.`
+                : "No other meals logged yet."}
+            </p>
+          ) : (
+            groupsByDay.map((day) => (
+              <div key={day.date} className="mike-copy-day-group">
+                <p className="mike-copy-day-label">{day.label}</p>
+                {day.meals.map((batch) => (
+                  <section key={batch.key} className="mike-copy-meal-card">
+                    <div className="mike-copy-meal-card-head">
+                      <strong>{labelMeal(batch.meal)}</strong>
+                      <span>
+                        {batch.totalKcal != null ? `${formatNumber(batch.totalKcal, "kcal")} kcal` : "— kcal"}
+                      </span>
+                    </div>
+                    <div className="mike-copy-meal-items">
+                      {batch.entries.map((item) => {
+                        const checked = !uncheckedIds.has(item.id);
+                        const food = getFood(item.foodId);
+                        const kcal = food ? scaleFood(food, item.grams).energy : null;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="checkbox"
+                            aria-checked={checked}
+                            className={`mike-copy-item-row${checked ? " is-checked" : ""}`}
+                            data-testid={`copy-item-${item.id}`}
+                            onClick={() => toggleItem(item.id)}
+                          >
+                            <span className={`mike-checkbox${checked ? " is-checked" : ""}`} aria-hidden="true">
+                              {checked ? <FieldIcon name="check" size={14} /> : null}
+                            </span>
+                            <span className="mike-copy-item-info">
+                              <span className="mike-copy-item-name">{item.name}</span>
+                              <span className="mike-copy-item-sub">{Math.round(item.grams * 10) / 10} g</span>
+                            </span>
+                            <span className="mike-copy-item-kcal">
+                              {kcal != null ? `${formatNumber(kcal, "kcal")} kcal` : "—"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="mike-add-sheet-footer">
+          <button
+            type="button"
+            className="mike-button mike-button-full"
+            data-testid="copy-meal-confirm"
+            disabled={count === 0}
+            onClick={handleCopy}
+          >
+            Copy {count} item{count === 1 ? "" : "s"} to {labelMeal(targetMeal)} · {destDateLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

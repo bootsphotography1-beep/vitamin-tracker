@@ -200,7 +200,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   };
 
   const custom = useMemo<Food[]>(
-    () => state.customFoods.map(customToFood),
+    () => state.customFoods.filter((c) => !c.quickMacro).map(customToFood),
     [state.customFoods],
   );
   const getFood = useFoodResolver(state.customFoods);

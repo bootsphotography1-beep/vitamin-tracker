@@ -1,0 +1,331 @@
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider } from "../src/state/AuthContext";
+import { AppStateProvider } from "../src/state/AppStateContext";
+import { DiaryScreen } from "../src/components/DiaryScreen";
+import { Toast } from "../src/components/Toast";
+import { GoalPacePanel } from "../src/components/nutrition-setup/GoalPacePanel";
+import { WeightGoalWheel } from "../src/components/nutrition-setup/WeightGoalWheel";
+import { buildCaloriesLeft, buildMacroColumns } from "../src/components/diaryNutrientPreviewModel";
+import { estimateNutritionTargets, WEIGHT_GOALS } from "../src/lib/nutritionTargets";
+import { cleanProfile, saveProfile } from "../src/lib/nutrientReference";
+import * as haptics from "../src/lib/haptics";
+import * as sfx from "../src/lib/sfx";
+import { addDays, todayKey } from "../src/lib/dates";
+import { computeTotals } from "../src/lib/nutrition";
+import { getFoodResolver } from "../src/lib/foods";
+import { STORAGE_KEY, defaultState, loadState, sanitizeCustomRecipes, type PersistedState } from "../src/lib/storage";
+
+let mounted: { root: Root; host: HTMLElement } | undefined;
+
+function mount(node: ReactNode) {
+  mounted?.root.unmount();
+  document.body.innerHTML = "";
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => {
+    root.render(node);
+  });
+  mounted = { root, host };
+  return host;
+}
+
+function Providers({ children }: { children: ReactNode }) {
+  return createElement(AuthProvider, null, createElement(AppStateProvider, null, children));
+}
+
+function finishedState(overrides: Partial<PersistedState> = {}): PersistedState {
+  return {
+    ...defaultState(),
+    firstMeal: {
+      onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
+      draft: null,
+      receipt: null,
+    },
+    ...overrides,
+  };
+}
+
+function click(el: Element | null) {
+  expect(el).not.toBeNull();
+  act(() => {
+    el!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
+function changeInput(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  window.localStorage.clear();
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q.includes("prefers-reduced-motion"),
+    media: q,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }));
+});
+
+afterEach(() => {
+  act(() => {
+    mounted?.root.unmount();
+  });
+  mounted = undefined;
+  window.localStorage.clear();
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, CustomMealSheet, and Clear Undo", () => {
+  it("sanitizes CustomRecipe safely while keeping legacy bloom:v1 payloads compatible", () => {
+    expect(sanitizeCustomRecipes(undefined)).toEqual([]);
+    const recipes = sanitizeCustomRecipes([
+      { id: "r1", name: "Power bowl", servings: 2, ingredients: [{ foodId: "apple", grams: 150, name: "Apple" }], createdAt: 10 },
+      { id: "", name: "Bad", servings: 1, ingredients: [{ foodId: "apple", grams: 10, name: "Apple" }] },
+    ]);
+    expect(recipes).toHaveLength(1);
+    expect(recipes[0].name).toBe("Power bowl");
+  });
+
+  it("repeats yesterday's meal and clears meal with batch Undo", () => {
+    const today = todayKey();
+    const yesterday = addDays(today, -1);
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(
+        finishedState({
+          customFoods: [
+            {
+              id: "c-oats",
+              name: "Rolled oats",
+              servingGrams: 100,
+              servingLabel: "100 g",
+              perServing: { energy: 380, protein: 13, carbohydrates: 68, totalFat: 6.5 },
+            },
+          ],
+          diary: [
+            {
+              id: "y-1",
+              date: yesterday,
+              foodId: "c-oats",
+              grams: 50,
+              name: "Rolled oats",
+              meal: "breakfast",
+              addedAt: Date.now() - 86_400_000,
+            },
+          ],
+        }),
+      ),
+    );
+
+    const host = mount(createElement(Providers, null, createElement("div", null, createElement(DiaryScreen), createElement(Toast))));
+    click(host.querySelector('[data-testid="meal-more-breakfast"]'));
+    const repeatBtn = host.querySelector('[data-testid="meal-menu-repeat-breakfast"]');
+    expect(repeatBtn?.textContent).toContain("Repeat yesterday");
+    expect(repeatBtn?.textContent).toContain("1 item · 190 kcal");
+
+    click(repeatBtn);
+    expect(loadState().state.diary.filter((e) => e.date === today && e.meal === "breakfast")).toHaveLength(1);
+
+    // Now clear breakfast and verify Undo restores the entry
+    click(host.querySelector('[data-testid="meal-more-breakfast"]'));
+    click(host.querySelector('[data-testid="meal-menu-clear-breakfast"]'));
+    expect(loadState().state.diary.filter((e) => e.date === today && e.meal === "breakfast")).toHaveLength(0);
+
+    click(host.querySelector('[data-testid="toast-restore"]'));
+    expect(loadState().state.diary.filter((e) => e.date === today && e.meal === "breakfast")).toHaveLength(1);
+  });
+
+  it("copies checked items from another day via CopyMealSheet", () => {
+    const today = todayKey();
+    const older = addDays(today, -3);
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(
+        finishedState({
+          diary: [
+            { id: "old-1", date: older, foodId: "usda-173944", grams: 118, name: "Banana", meal: "lunch", addedAt: 100 },
+            { id: "old-2", date: older, foodId: "apple", grams: 150, name: "Apple", meal: "lunch", addedAt: 101 },
+          ],
+        }),
+      ),
+    );
+
+    const host = mount(createElement(Providers, null, createElement(DiaryScreen)));
+    click(host.querySelector('[data-testid="meal-more-lunch"]'));
+    click(host.querySelector('[data-testid="meal-menu-copy-lunch"]'));
+
+    expect(host.querySelector('[data-testid="copy-meal-sheet"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="copy-meal-confirm"]')?.textContent).toContain("Copy 2 items to Lunch");
+
+    // Uncheck Apple -> confirm drops to 1 item
+    click(host.querySelector('[data-testid="copy-item-old-2"]'));
+    expect(host.querySelector('[data-testid="copy-meal-confirm"]')?.textContent).toContain("Copy 1 item to Lunch");
+
+    click(host.querySelector('[data-testid="copy-meal-confirm"]'));
+    const copiedToday = loadState().state.diary.filter((e) => e.date === today && e.meal === "lunch");
+    expect(copiedToday).toHaveLength(1);
+    expect(copiedToday[0].name).toBe("Banana");
+  });
+
+  it("logs and edits Quick P/C/F with auto calories (4P + 4C + 9F) and honest null micros", () => {
+    const today = todayKey();
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(finishedState()));
+
+    const host = mount(createElement(Providers, null, createElement(DiaryScreen)));
+    click(host.querySelector('[data-testid="meal-more-dinner"]'));
+    click(host.querySelector('[data-testid="meal-menu-custom-dinner"]'));
+    click(host.querySelector('[data-testid="custom-meal-choose-quick"]'));
+
+    changeInput(host.querySelector('[data-testid="quick-macro-protein"]')!, "30");
+    changeInput(host.querySelector('[data-testid="quick-macro-carbs"]')!, "40");
+    changeInput(host.querySelector('[data-testid="quick-macro-fat"]')!, "10");
+
+    // 4*30 + 4*40 + 9*10 = 120 + 160 + 90 = 370
+    const kcalInput = host.querySelector<HTMLInputElement>('[data-testid="quick-macro-kcal"]')!;
+    expect(kcalInput.value).toBe("370");
+    expect(host.querySelector('[data-testid="quick-macro-auto-chip"]')).not.toBeNull();
+    expect(host.textContent).toContain("Vitamins and minerals stay unrecorded (—).");
+
+    click(host.querySelector('[data-testid="quick-macro-submit"]'));
+    const savedState = loadState().state;
+    const dinnerEntry = savedState.diary.find((e) => e.date === today && e.meal === "dinner")!;
+    expect(dinnerEntry).toBeTruthy();
+    const quickFood = savedState.customFoods.find((c) => c.id === dinnerEntry.foodId)!;
+    expect(quickFood.quickMacro).toBe(true);
+    expect(quickFood.perServing.energy).toBe(370);
+    expect(quickFood.perServing.vitaminC ?? null).toBeNull();
+
+    // Tapping the Quick row in Diary reopens Step 2B and updates in place
+    expect(host.querySelector(".mike-quick-tag")?.textContent).toBe("Quick");
+    click(host.querySelector('[data-meal="dinner"] .mike-food-row'));
+    const editKcal = host.querySelector<HTMLInputElement>('[data-testid="quick-macro-kcal"]')!;
+    expect(editKcal.value).toBe("370");
+    changeInput(editKcal, "420");
+    expect(host.querySelector('[data-testid="quick-macro-auto-chip"]')).toBeNull();
+    click(host.querySelector('[data-testid="quick-macro-submit"]'));
+    expect(loadState().state.customFoods.find((c) => c.id === quickFood.id)?.perServing.energy).toBe(420);
+  });
+
+  it("builds a multi-ingredient custom meal divided by servings and optionally saves recipe", () => {
+    const today = todayKey();
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(finishedState()));
+
+    const host = mount(createElement(Providers, null, createElement(DiaryScreen)));
+    click(host.querySelector('[data-testid="meal-more-snacks"]'));
+    click(host.querySelector('[data-testid="meal-menu-custom-snacks"]'));
+    click(host.querySelector('[data-testid="custom-meal-choose-ingredients"]'));
+
+    changeInput(host.querySelector<HTMLInputElement>('input[placeholder="e.g. Oats & berries bowl"]')!, "Trail Mix");
+    click(host.querySelector('[data-testid="custom-meal-add-ingredient"]'));
+    changeInput(host.querySelector<HTMLInputElement>('[aria-label="Search ingredient"]')!, "banana");
+    const pickBtn = host.querySelector<HTMLButtonElement>('[data-testid^="ing-pick-"]');
+    expect(pickBtn).not.toBeNull();
+    click(pickBtn);
+
+    // Increase servings to 2 and toggle Save to My meals
+    click(host.querySelector('[aria-label="More servings"]'));
+    expect(host.querySelector('[data-testid="custom-meal-servings"]')?.textContent).toBe("2");
+    click(host.querySelector('[data-testid="custom-meal-save-recipe"]'));
+    click(host.querySelector('[data-testid="custom-meal-log-ingredients"]'));
+
+    const saved = loadState().state;
+    expect(saved.customRecipes).toHaveLength(1);
+    expect(saved.customRecipes?.[0].name).toBe("Trail Mix");
+    const snackEntries = saved.diary.filter((e) => e.date === today && e.meal === "snacks");
+    expect(snackEntries).toHaveLength(1);
+  });
+});
+
+describe("Phase 2 WS 7: Track-only goal and slider haptic ticks", () => {
+  it("supports track-only in WEIGHT_GOALS, cleanProfile, estimateNutritionTargets, and Today hero", () => {
+    expect(WEIGHT_GOALS.some((g) => g.id === "track-only")).toBe(true);
+    const cleaned = cleanProfile({
+      version: 1,
+      goal: "track-only",
+      age: 30,
+      sex: "female",
+      heightCm: 165,
+      weightKg: 62,
+      activity: "moderate",
+      goalDeltaKg: -5,
+      goalPaceKgPerWeek: 0.5,
+    });
+    expect(cleaned.goal).toBe("track-only");
+    expect(cleaned.goalDeltaKg).toBeUndefined();
+    expect(cleaned.goalPaceKgPerWeek).toBeUndefined();
+    expect(estimateNutritionTargets(cleaned)).toBeNull();
+
+    const getFood = getFoodResolver([]);
+    const entries = [{ id: "e1", date: todayKey(), foodId: "usda-173944", grams: 118, name: "Banana", meal: "breakfast" as const, addedAt: 1 }];
+    const totals = computeTotals(entries, getFood).totals;
+    const calories = buildCaloriesLeft(totals, 2000, true, true);
+    expect(calories.trackOnly).toBe(true);
+    expect(calories.targetText).toBe("");
+
+    saveProfile({ version: 1, goal: "track-only" });
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(finishedState({ diary: entries })));
+    const host = mount(createElement(Providers, null, createElement(DiaryScreen)));
+    expect(host.querySelector(".mike-today-calories .mike-today-kicker")?.textContent).toBe("Calories today");
+    expect(host.querySelector(".mike-kcal-track")).toBeNull();
+    expect(host.querySelector(".mike-macro-track")).toBeNull();
+  });
+
+  it("fires distinct haptic ticks on GoalPacePanel and WeightGoalWheel without double-firing", () => {
+    const hapticSpy = vi.spyOn(haptics, "haptic").mockImplementation(() => {});
+    const cueSpy = vi.spyOn(sfx, "cue").mockImplementation(() => {});
+
+    const onPaceChange = vi.fn();
+    const host = mount(
+      createElement(GoalPacePanel, {
+        goal: "cut",
+        units: "metric",
+        magnitudeKg: 5,
+        paceKgPerWeek: 0.5,
+        onPaceChange,
+        calories: 1800,
+      }),
+    );
+
+    const slider = host.querySelector<HTMLInputElement>('[data-testid="ns-goal-pace-slider"]')!;
+    changeInput(slider, "0.55");
+    expect(hapticSpy).toHaveBeenCalledWith("selection");
+    expect(cueSpy).toHaveBeenCalledWith("tick", { haptics: false });
+
+    const callsAfterFirst = hapticSpy.mock.calls.length;
+    changeInput(slider, "0.55");
+    expect(hapticSpy.mock.calls.length).toBe(callsAfterFirst);
+
+    // WeightGoalWheel ticks directly via haptic("selection") + cue("tick", { haptics: false })
+    hapticSpy.mockClear();
+    const wheelHost = mount(
+      createElement(WeightGoalWheel, {
+        goal: "cut",
+        units: "metric",
+        magnitudeKg: 5,
+        currentWeightKg: 75,
+        onChange: vi.fn(),
+        calories: 1800,
+      }),
+    );
+    const ruler = wheelHost.querySelector('[role="slider"]')!;
+    act(() => {
+      ruler.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    expect(hapticSpy).toHaveBeenCalledWith("selection");
+  });
+});

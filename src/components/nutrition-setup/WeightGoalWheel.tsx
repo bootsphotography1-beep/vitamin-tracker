@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { groupThousands } from "../../lib/format";
+import { haptic } from "../../lib/haptics";
 import { round } from "../../lib/nutrition";
 import { cue } from "../../lib/sfx";
 import { useReducedMotion } from "../motion/useReducedMotion";
@@ -135,7 +136,10 @@ export function WeightGoalWheel({
     (next: number, options?: { scroll?: boolean }) => {
       const clamped = Math.max(0, Math.min(ruler.values.length - 1, next));
       // Each step on the ruler ticks, with a selection haptic on the tick.
-      if (clamped !== indexRef.current) cue("tick");
+      if (clamped !== indexRef.current) {
+        haptic("selection");
+        cue("tick", { haptics: false });
+      }
       indexRef.current = clamped;
       setIndex(clamped);
       const value = ruler.values[clamped];
@@ -204,12 +208,17 @@ export function WeightGoalWheel({
     }
   }, []);
 
-  const onPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingRef.current) return;
-    const track = trackRef.current;
-    if (!track) return;
-    track.scrollLeft = dragStart.current.scroll - (event.clientX - dragStart.current.x);
-  }, []);
+  const onPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!draggingRef.current) return;
+      const track = trackRef.current;
+      if (!track) return;
+      track.scrollLeft = dragStart.current.scroll - (event.clientX - dragStart.current.x);
+      const next = Math.round(track.scrollLeft / TICK_PX);
+      if (next !== indexRef.current) applyIndex(next, { scroll: false });
+    },
+    [applyIndex],
+  );
 
   const endDrag = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {

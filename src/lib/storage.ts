@@ -24,6 +24,8 @@ export interface CustomFood {
   /** Grams per label serving. */
   servingGrams: number;
   servingLabel: string;
+  /** True for fast macro-only quick logs so Search & My foods don't clutter. */
+  quickMacro?: boolean;
   /** Amounts PER SERVING as entered (null = left blank = unknown). */
   perServing: {
     energy?: number | null;
@@ -60,10 +62,25 @@ export interface SavedPortion {
   savedAt: number;
 }
 
+export interface CustomRecipeIngredient {
+  foodId: string;
+  grams: number;
+  name: string;
+}
+
+export interface CustomRecipe {
+  id: string;
+  name: string;
+  servings: number;
+  ingredients: CustomRecipeIngredient[];
+  createdAt: number;
+}
+
 export interface PersistedState {
   version: 1;
   diary: DiaryEntry[];
   customFoods: CustomFood[];
+  customRecipes?: CustomRecipe[];
   preferences: Preferences;
   demo: boolean;
   /** Local dates explicitly marked complete, while they still have a dinner log. */
@@ -148,10 +165,12 @@ function sanitize(s: PersistedState): PersistedState {
   const firstMeal = sanitizeFirstMeal(s.firstMeal);
   const foodLogDrafts = readFoodLogDrafts(s);
   const completedDays = readCompletedDays(s.completedDays, diary);
+  const customRecipes = sanitizeCustomRecipes(s.customRecipes);
   return {
     version: 1,
     diary,
     customFoods,
+    ...(customRecipes.length ? { customRecipes } : {}),
     preferences,
     demo: Boolean(s.demo),
     savedPortions,
@@ -159,6 +178,36 @@ function sanitize(s: PersistedState): PersistedState {
     ...(firstMeal ? { firstMeal } : {}),
     ...(foodLogDrafts.length ? { foodLogDrafts, foodLogDraft: foodLogDrafts[0] } : {}),
   };
+}
+
+export function sanitizeCustomRecipes(raw: unknown): CustomRecipe[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CustomRecipe[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== "object") continue;
+    const item = r as Partial<CustomRecipe>;
+    if (typeof item.id !== "string" || !item.id || typeof item.name !== "string" || !item.name.trim()) continue;
+    const servings = typeof item.servings === "number" && Number.isFinite(item.servings) && item.servings > 0 ? item.servings : 1;
+    const ingredients = (Array.isArray(item.ingredients) ? item.ingredients : []).filter(
+      (ing): ing is CustomRecipeIngredient =>
+        !!ing &&
+        typeof ing.foodId === "string" &&
+        ing.foodId.length > 0 &&
+        typeof ing.name === "string" &&
+        typeof ing.grams === "number" &&
+        Number.isFinite(ing.grams) &&
+        ing.grams > 0,
+    );
+    if (ingredients.length === 0) continue;
+    out.push({
+      id: item.id,
+      name: item.name.trim(),
+      servings,
+      ingredients,
+      createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
+    });
+  }
+  return out;
 }
 
 export function hasDinnerLog(diary: DiaryEntry[], date: string): boolean {

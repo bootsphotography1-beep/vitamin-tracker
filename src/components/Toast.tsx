@@ -17,7 +17,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
   // which the only way back for the user's food disappears.
   useEffect(() => {
     setRestoreError(null);
-    if (!toast || toast.sticky || toast.restoreRemoved || toast.undoEntry || toast.removal) return;
+    if (!toast || toast.sticky || toast.restoreRemoved || toast.undoEntry || toast.undoEntries?.length || toast.removal) return;
     const timer = window.setTimeout(() => dispatch({ type: "dismissToast" }), 5000);
     return () => window.clearTimeout(timer);
   }, [toast, dispatch]);
@@ -58,7 +58,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
     }
   };
 
-  const isRemoval = !!(toast.restoreRemoved || toast.undoEntry || toast.removal);
+  const isRemoval = !!(toast.restoreRemoved || toast.undoEntry || toast.undoEntries?.length || toast.removal);
   return (
     <div
       className={`toast toast-${toast.kind}${isRemoval ? " toast-removal" : ""}${inline ? " toast-inline" : hasActions ? " toast-above-actions" : ""}`}
@@ -85,6 +85,15 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
             onClick={restoreEntryRow}
           >
             {toast.removal?.actionLabel ?? "Restore entry"}
+          </button>
+        ) : toast.undoEntries?.length ? (
+          <button
+            type="button"
+            className="toast-action"
+            data-testid="toast-restore"
+            onClick={() => dispatch({ type: "undoToast" })}
+          >
+            {toast.removal?.actionLabel ?? "Undo"}
           </button>
         ) : null}
         {toast.undoIds?.length ? (

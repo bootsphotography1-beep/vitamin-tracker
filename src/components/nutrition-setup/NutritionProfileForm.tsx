@@ -74,7 +74,7 @@ function draftFrom(profile: NutritionProfile): Draft {
   const goal: WeightGoal = profile.goal ?? "maintain";
   const storedDelta = profile.goalDeltaKg;
   const delta =
-    goal === "maintain"
+    goal === "maintain" || goal === "track-only"
       ? 0
       : storedDelta != null && storedDelta !== 0
         ? clampGoalDeltaKg(storedDelta)
@@ -99,6 +99,7 @@ function numberOrUndefined(raw: string): number | undefined {
 
 function profileFromDraft(draft: Draft, profile: NutritionProfile): NutritionProfile {
   const keepGoal = draft.goal !== "maintain";
+  const hasDeltaGoal = draft.goal === "cut" || draft.goal === "gain";
   return {
     ...profile,
     sex: draft.sex === "female" || draft.sex === "male" ? draft.sex : undefined,
@@ -107,8 +108,8 @@ function profileFromDraft(draft: Draft, profile: NutritionProfile): NutritionPro
     weightKg: numberOrUndefined(draft.weightKg),
     activity: ACTIVITY_OPTIONS.find((option) => option.id === draft.activity)?.id,
     goal: keepGoal ? draft.goal : undefined,
-    goalDeltaKg: keepGoal ? clampGoalDeltaKg(draft.goalDeltaKg) : undefined,
-    goalPaceKgPerWeek: keepGoal ? profile.goalPaceKgPerWeek : undefined,
+    goalDeltaKg: hasDeltaGoal ? clampGoalDeltaKg(draft.goalDeltaKg) : undefined,
+    goalPaceKgPerWeek: hasDeltaGoal ? profile.goalPaceKgPerWeek : undefined,
   };
 }
 
@@ -167,7 +168,7 @@ export function NutritionProfileForm({
   const chooseGoal = (next: WeightGoal) => {
     setDirty(true);
     setDraft((prev) => {
-      if (next === "maintain") return { ...prev, goal: next, goalDeltaKg: 0 };
+      if (next === "maintain" || next === "track-only") return { ...prev, goal: next, goalDeltaKg: 0 };
       const magnitude = Math.abs(prev.goalDeltaKg) || GOAL_DELTA_DEFAULT_KG;
       return { ...prev, goal: next, goalDeltaKg: goalDeltaKg(next, magnitude) };
     });
@@ -466,7 +467,7 @@ export function NutritionProfileForm({
               );
             })}
           </div>
-          {draft.goal !== "maintain" ? (
+          {draft.goal === "cut" || draft.goal === "gain" ? (
             <div className="ns-wheel-reveal" key={draft.goal}>
               <WeightGoalWheel
                 goal={draft.goal}
@@ -477,6 +478,12 @@ export function NutritionProfileForm({
                 calories={preview?.energy ?? null}
                 caloriesLabel={draft.goal === "cut" ? "Cut target" : "Gain target"}
               />
+            </div>
+          ) : draft.goal === "track-only" ? (
+            <div className="ns-track-only-note" data-testid="ns-profile-track-only-note">
+              <p>
+                Mike will show what you’ve eaten and your vitamin and mineral coverage, without a calorie target.
+              </p>
             </div>
           ) : null}
         </div>

@@ -124,28 +124,45 @@ export function DiaryNutrientPreview({
 
       <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros">
         <div className="mike-today-row">
-          <span className="mike-today-kicker">{calories.isOver ? "Calories over" : "Calories left"}</span>
+          <span className="mike-today-kicker">
+            {calories.trackOnly ? "Calories today" : calories.isOver ? "Calories over" : "Calories left"}
+          </span>
         </div>
         <div className="mike-kcal-row">
           <p className="mike-kcal-left">
             <span className="mike-kcal-number" data-testid="kcal-left">{calories.leftText}</span>
+            {calories.trackOnly && calories.leftText !== EM_DASH ? (
+              <span className="mike-kcal-today-unit">kcal</span>
+            ) : null}
           </p>
-          <p className="mike-today-meta mike-kcal-meta">
-            <span>{calories.eatenText}</span>
-            <span>{calories.targetText}</span>
-          </p>
+          {calories.trackOnly ? null : (
+            <p className="mike-today-meta mike-kcal-meta">
+              <span>{calories.eatenText}</span>
+              <span>{calories.targetText}</span>
+            </p>
+          )}
         </div>
-        <span className="mike-kcal-track" aria-hidden="true">
-          <span className="mike-kcal-fill" style={{ transform: `scaleX(${calories.fill})` }} />
-        </span>
+        {calories.trackOnly ? null : (
+          <span className="mike-kcal-track" aria-hidden="true">
+            <span className="mike-kcal-fill" style={{ transform: `scaleX(${calories.fill})` }} />
+          </span>
+        )}
         <div className="mike-macro-columns">
           {macros.map((macro) => (
             <div key={macro.id} className="mike-macro" data-macro={macro.id}>
               <span className="mike-macro-label">{macro.label}</span>
-              <strong className="mike-macro-value">{macro.valueText} / {macro.targetText}</strong>
-              <span className="mike-macro-track" aria-hidden="true">
-                <span className="mike-macro-fill" style={{ transform: `scaleX(${macro.fill})`, background: MACRO_COLOR[macro.id] }} />
-              </span>
+              {macro.trackOnly || calories.trackOnly ? (
+                <strong className="mike-macro-value">
+                  {macro.valueText === EM_DASH ? EM_DASH : `${macro.valueText} g`}
+                </strong>
+              ) : (
+                <>
+                  <strong className="mike-macro-value">{macro.valueText} / {macro.targetText}</strong>
+                  <span className="mike-macro-track" aria-hidden="true">
+                    <span className="mike-macro-fill" style={{ transform: `scaleX(${macro.fill})`, background: MACRO_COLOR[macro.id] }} />
+                  </span>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -180,16 +197,22 @@ export function PinnedSummary({
           />
         </svg>
         <span className="mike-pin-micros">{score.score ?? EM_DASH}</span>
-        <span className="mike-pin-kcal">{calories.leftText} {calories.isOver ? "kcal over" : "kcal left"}</span>
-        <span className="mike-pin-macros">
-          {macros.map((macro) => (
-            <span key={macro.id} className="mike-pin-macro">
-              <span className="mike-pin-macro-track">
-                <span className="mike-pin-macro-fill" style={{ transform: `scaleX(${macro.fill})`, background: MACRO_COLOR[macro.id] }} />
-              </span>
-            </span>
-          ))}
+        <span className="mike-pin-kcal">
+          {calories.trackOnly
+            ? `${calories.leftText} kcal`
+            : `${calories.leftText} ${calories.isOver ? "kcal over" : "kcal left"}`}
         </span>
+        {calories.trackOnly ? null : (
+          <span className="mike-pin-macros">
+            {macros.map((macro) => (
+              <span key={macro.id} className="mike-pin-macro">
+                <span className="mike-pin-macro-track">
+                  <span className="mike-pin-macro-fill" style={{ transform: `scaleX(${macro.fill})`, background: MACRO_COLOR[macro.id] }} />
+                </span>
+              </span>
+            ))}
+          </span>
+        )}
       </div>
     </div>
   );

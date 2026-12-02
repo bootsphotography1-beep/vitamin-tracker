@@ -54,12 +54,13 @@ export const NUTRITION_ESTIMATE_NOTICE =
  * never a medical assessment. */
 
 /** What the person wants the weight to do. */
-export type WeightGoal = "cut" | "maintain" | "gain";
+export type WeightGoal = "cut" | "maintain" | "gain" | "track-only";
 
 export const WEIGHT_GOALS: ReadonlyArray<{ id: WeightGoal; label: string; hint: string }> = [
   { id: "cut", label: "Cut", hint: "Lose weight · steady daily deficit" },
   { id: "maintain", label: "Maintain", hint: "Keep your current weight" },
   { id: "gain", label: "Gain", hint: "Build weight · lean daily surplus" },
+  { id: "track-only", label: "Track only", hint: "Log food and nutrients, no calorie or weight target." },
 ];
 
 /** The signed target change, in kilograms. A cut is negative, a gain positive. */
@@ -128,6 +129,8 @@ export interface MacroSplit {
 export const MACRO_SPLITS: Record<WeightGoal, MacroSplit> = {
   /** The published general adult split — unchanged for anyone who keeps it. */
   maintain: { protein: 0.2, carbohydrates: 0.5, totalFat: 0.3 },
+  /** Track-only omits calorie budgets; keeps neutral fallback split when referenced. */
+  "track-only": { protein: 0.2, carbohydrates: 0.5, totalFat: 0.3 },
   /** A cut keeps the protein share up and trims the carbohydrate share. */
   cut: { protein: 0.25, carbohydrates: 0.45, totalFat: 0.3 },
   /** A gain leans on carbohydrate and trims the fat share. */
@@ -246,6 +249,7 @@ export function basalEnergy(profile: {
  *  returned when every input is inside its bounds and every derived number
  *  is positive and finite — otherwise the honest answer is "no suggestion". */
 export function estimateNutritionTargets(profile: NutritionProfile): NutritionTargets | null {
+  if (profile.goal === "track-only") return null;
   const { age, heightCm, weightKg, activity, sex } = profile;
 
   if (typeof age !== "number" || !Number.isInteger(age) || age < AGE_MIN || age > AGE_MAX) return null;

@@ -185,6 +185,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   // signed in kilograms; the ruler works on its size.
   const [goal, setGoal] = useState<WeightGoal>(() => profile.goal ?? "maintain");
   const [goalDelta, setGoalDelta] = useState<number>(() => {
+    if (profile.goal === "track-only") return 0;
     const stored = profile.goalDeltaKg;
     if (stored != null && stored !== 0) return clampGoalDeltaKg(stored);
     return goalDeltaKg(profile.goal ?? "maintain", GOAL_DELTA_DEFAULT_KG);
@@ -304,6 +305,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     const validHeight = h != null && Number.isFinite(h) ? h : undefined;
     const validWeight = w != null && Number.isFinite(w) ? w : undefined;
     const keepGoal = goal !== "maintain";
+    const hasDeltaGoal = goal === "cut" || goal === "gain";
     return {
       ...profile,
       age: parseOptionalNumber(age),
@@ -312,8 +314,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       weightKg: validWeight,
       activity: profile.activity,
       goal: includeGoal ? (keepGoal ? goal : undefined) : profile.goal,
-      goalDeltaKg: includeGoal ? (keepGoal ? clampGoalDeltaKg(goalDelta) : undefined) : profile.goalDeltaKg,
-      goalPaceKgPerWeek: includeGoal ? (keepGoal ? goalPace : undefined) : profile.goalPaceKgPerWeek,
+      goalDeltaKg: includeGoal ? (hasDeltaGoal ? clampGoalDeltaKg(goalDelta) : undefined) : profile.goalDeltaKg,
+      goalPaceKgPerWeek: includeGoal ? (hasDeltaGoal ? goalPace : undefined) : profile.goalPaceKgPerWeek,
     };
   };
 
@@ -343,7 +345,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
    *  sign always follows the direction of the goal. */
   const chooseGoal = (next: WeightGoal) => {
     setGoal(next);
-    if (next === "maintain") {
+    if (next === "maintain" || next === "track-only") {
       setGoalDelta(0);
       return;
     }
@@ -665,11 +667,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       : null;
 
   /** The live target for the goal that is chosen right now. */
+  const hasDeltaGoal = goal === "cut" || goal === "gain";
   const goalProfile: NutritionProfile = {
     ...previewProfile,
     goal: goal === "maintain" ? undefined : goal,
-    goalDeltaKg: goal === "maintain" ? undefined : signedGoalDeltaKg(),
-    goalPaceKgPerWeek: goal === "maintain" ? undefined : goalPace,
+    goalDeltaKg: hasDeltaGoal ? signedGoalDeltaKg() : undefined,
+    goalPaceKgPerWeek: hasDeltaGoal ? goalPace : undefined,
   };
   const goalTargets = estimateNutritionTargets(goalProfile);
   /** The weight the goal aims at, when the person told us their weight. */
@@ -1100,6 +1103,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               <p className="ns-note" data-testid="ns-goal-maintain-note">
                 Mike keeps your daily energy where it is.
               </p>
+            ) : goal === "track-only" ? (
+              <div className="ns-track-only-note" data-testid="ns-goal-track-only-note">
+                <p>
+                  Mike will show what you’ve eaten and your vitamin and mineral coverage, without a calorie target.
+                </p>
+              </div>
             ) : (
               <div className="ns-wheel-reveal" key={goal}>
                 <WeightGoalWheel
@@ -1123,7 +1132,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </div>
             )}
 
-            {goal !== "maintain" && !goalTargets ? (
+            {(goal === "cut" || goal === "gain") && !goalTargets ? (
               <p className="ns-note">
                 Add your age, height, weight and activity level and Mike can put a number on it.
               </p>

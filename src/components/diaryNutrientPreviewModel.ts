@@ -310,24 +310,37 @@ export function scoreDeltaText(score: number | null, previous: number | null): s
 }
 
 export interface CaloriesLeftModel {
-  /** "560", the kcal left, or an em dash when energy is unknown. */
+  /** "560", the kcal left, or eaten kcal when trackOnly, or an em dash when energy is unknown. */
   leftText: string;
   /** "1,640 eaten" or an em dash. */
   eatenText: string;
-  /** "2,200 target". */
+  /** "2,200 target" (empty in track-only mode). */
   targetText: string;
   isOver: boolean;
   /** 0..1 of the calorie target already eaten, clamped for the bar. */
   fill: number;
+  /** True when goal === "track-only" (no calorie target or budget bar). */
+  trackOnly?: boolean;
 }
 
 export function buildCaloriesLeft(
   totals: Record<NutrientId, NutrientTotal>,
   targetKcal: number,
   hasEntries: boolean,
+  trackOnly = false,
 ): CaloriesLeftModel {
   const energy = hasEntries ? totals.energy?.sum : 0;
   const known = energy != null && Number.isFinite(energy);
+  if (trackOnly) {
+    return {
+      leftText: known ? formatGroupedInteger(energy) : EM_DASH,
+      eatenText: known ? `${formatGroupedInteger(energy)} eaten` : `${EM_DASH} eaten`,
+      targetText: "",
+      isOver: false,
+      fill: 0,
+      trackOnly: true,
+    };
+  }
   const left = known ? targetKcal - energy : null;
   return {
     leftText: left == null ? EM_DASH : formatGroupedInteger(Math.abs(left)),
@@ -335,6 +348,7 @@ export function buildCaloriesLeft(
     targetText: `${formatGroupedInteger(targetKcal)} target`,
     isOver: left != null && left < 0,
     fill: known && targetKcal > 0 ? Math.min(1, Math.max(0, energy / targetKcal)) : 0,
+    trackOnly: false,
   };
 }
 
@@ -346,6 +360,7 @@ export interface MacroColumnModel {
   /** "150 g" target. */
   targetText: string;
   fill: number;
+  trackOnly?: boolean;
 }
 
 const MACRO_COLUMN_LABELS: Array<[MacroColumnModel["id"], string]> = [
@@ -358,6 +373,7 @@ export function buildMacroColumns(
   totals: Record<NutrientId, NutrientTotal>,
   targets: NutritionTargets,
   hasEntries: boolean,
+  trackOnly = false,
 ): MacroColumnModel[] {
   return MACRO_COLUMN_LABELS.map(([id, label]) => {
     const amount = hasEntries ? totals[id]?.sum : 0;
@@ -367,8 +383,9 @@ export function buildMacroColumns(
       id,
       label,
       valueText: known ? formatAmountWithUnit(amount, "g").replace(/ g$/, "") : EM_DASH,
-      targetText: `${formatAmountWithUnit(goal, "g")}`,
-      fill: known && goal > 0 ? Math.min(1, Math.max(0, amount / goal)) : 0,
+      targetText: trackOnly ? "" : `${formatAmountWithUnit(goal, "g")}`,
+      fill: !trackOnly && known && goal > 0 ? Math.min(1, Math.max(0, amount / goal)) : 0,
+      trackOnly,
     };
   });
 }
