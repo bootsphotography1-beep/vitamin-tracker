@@ -146,11 +146,11 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
       meal: voiceLog.mealSlot,
       addedAt: now + idx,
     }));
-    const mealName = labelMeal(voiceLog.mealSlot);
+    // The card itself turns into "Logged to …" with Undo, and Today shows the
+    // standard "Added to …" card, so no extra toast.
     dispatch({
       type: "saveEntries",
       entries,
-      successMessage: `Logged ${entries.length} item${entries.length === 1 ? "" : "s"} to ${mealName}`,
     });
     haptic("success");
     onUpdate({
