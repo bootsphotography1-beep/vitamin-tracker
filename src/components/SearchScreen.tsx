@@ -493,8 +493,14 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
       <DeferredScreen>
       {scannerOpen ? (
         <BarcodeScan
+          customFoods={state.customFoods}
           onClose={closeScanner}
           onSelect={(food) => { setScannerOpen(false); selectFood(food); }}
+          onCreateWithDraft={(customDraft) => {
+            setScannerOpen(false);
+            if (draft) draft.onCreateCustom();
+            else dispatch({ type: "openCustom", draft: customDraft });
+          }}
           onCreate={() => {
             setScannerOpen(false);
             if (draft) draft.onCreateCustom();

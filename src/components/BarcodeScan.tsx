@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { Food } from "../data/foodTypes";
 import { startBarcodeCapture, type CapturedBarcode } from "../lib/barcodeCapture";
 import { lookupBarcode, rememberBarcodeFood } from "../lib/barcodeLookup";
+import { analyzeNutritionLabelPhoto, cloudLabelOcrAvailable, type CustomFoodDraft } from "../lib/labelOcr";
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
+import type { CustomFood } from "../lib/storage";
 import { sourceLineFor } from "../data/catalogAccess";
 import { FieldIcon } from "./ui/FieldIcon";
 import { MikeSelect } from "./ui/MikeSelect";
@@ -15,36 +17,63 @@ const TITLES: Record<ScanPage, string> = {
   "no-camera": "Use the barcode number",
   checking: "Checking barcode…",
   match: "Confirm the food",
-  "not-found": "No exact match",
+  "not-found": "We don’t have this barcode yet",
   unavailable: "Barcode lookup unavailable",
 };
 
-export function BarcodeScan({ onClose, onSelect, onCreate }: {
+export function BarcodeScan({
+  onClose,
+  onSelect,
+  onCreate,
+  onCreateWithDraft,
+  customFoods,
+  ocrAnalyzer = analyzeNutritionLabelPhoto,
+}: {
   onClose: () => void;
   onSelect: (food: Food) => void;
   onCreate: () => void;
+  onCreateWithDraft?: (draft: CustomFoodDraft) => void;
+  customFoods?: CustomFood[];
+  ocrAnalyzer?: (source: string | Blob, gtinUpc?: string, signal?: AbortSignal) => Promise<CustomFoodDraft>;
 }) {
   const [page, setPage] = useState<ScanPage>("camera");
   const [digits, setDigits] = useState("");
   const [shortFormat, setShortFormat] = useState<"ean8" | "upc_e" | "">("");
   const [error, setError] = useState("");
   const [foods, setFoods] = useState<Food[]>([]);
+  const [ocrReading, setOcrReading] = useState(false);
+  const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null);
+  const [ocrError, setOcrError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const lookup = useRef<AbortController | null>(null);
   const camera = useRef<AbortController | null>(null);
+  const ocrAbort = useRef<AbortController | null>(null);
   const isShortCode = /^[0-9]{8}$/.test(digits.replace(/[\s-]/g, ""));
 
   useEffect(() => {
     dialog.current?.showModal();
-    return () => lookup.current?.abort();
+    return () => {
+      lookup.current?.abort();
+      ocrAbort.current?.abort();
+    };
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (ocrPreviewUrl && ocrPreviewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(ocrPreviewUrl);
+      }
+    };
+  }, [ocrPreviewUrl]);
 
   const close = useCallback((afterClose = onClose) => {
     camera.current?.abort();
     lookup.current?.abort();
+    ocrAbort.current?.abort();
     dialog.current?.close();
     afterClose();
   }, [onClose]);
@@ -61,8 +90,10 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
     setDigits(code.digits);
     setShortFormat(code.format === "ean8" || code.format === "upc_e" ? code.format : "");
     setError("");
+    setOcrError("");
+    setOcrReading(false);
     setPage("checking");
-    void lookupBarcode(code.digits, code.format, request.signal).then((result) => {
+    void lookupBarcode(code.digits, code.format, request.signal, { customFoods }).then((result) => {
       if (request.signal.aborted) return;
       if (result.status === "match") {
         setFoods(result.foods);
@@ -74,7 +105,59 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
     }).catch(() => {
       if (!request.signal.aborted) setPage("unavailable");
     });
-  }, []);
+  }, [customFoods]);
+
+  const handleLabelPhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!cloudLabelOcrAvailable() && ocrAnalyzer === analyzeNutritionLabelPhoto) {
+      setOcrError("Nutrition label reading needs a cloud connection. Enter the label manually below.");
+      return;
+    }
+    ocrAbort.current?.abort();
+    const controller = new AbortController();
+    ocrAbort.current = controller;
+    setOcrError("");
+    setOcrReading(true);
+    try {
+      const preview = typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
+      if (preview) setOcrPreviewUrl(preview);
+    } catch {
+      setOcrPreviewUrl(null);
+    }
+    try {
+      const draft = await ocrAnalyzer(file, digits, controller.signal);
+      if (controller.signal.aborted) return;
+      setOcrReading(false);
+      if (onCreateWithDraft) {
+        close(() => onCreateWithDraft(draft));
+      } else {
+        close(onCreate);
+      }
+    } catch {
+      if (controller.signal.aborted) return;
+      setOcrReading(false);
+      setOcrError("Couldn’t read that label photo. Retake in bright light or enter the numbers manually.");
+    }
+  };
+
+  const openManualWithBarcode = () => {
+    const clean = digits.replace(/\D/g, "");
+    if (onCreateWithDraft && clean) {
+      close(() =>
+        onCreateWithDraft({
+          name: "",
+          gtinUpc: clean,
+          submitToDb: true,
+          servingGrams: "",
+          values: {},
+        }),
+      );
+      return;
+    }
+    close(onCreate);
+  };
 
   useEffect(() => {
     if (page !== "camera" || !video.current) return;
@@ -225,16 +308,70 @@ export function BarcodeScan({ onClose, onSelect, onCreate }: {
             <button type="button" className="mike-button mike-button-full" onClick={() => show("manual")}>Enter barcode manually</button>
             <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => close()}>Search foods</button>
           </>
+        ) : page === "not-found" ? (
+          <div className="mike-barcode-not-found" data-testid="barcode-not-found">
+            {digits ? <p className="barcode-digits mike-barcode-pill">{digits}</p> : null}
+            {ocrReading ? (
+              <div className="mike-label-reading" role="status" data-testid="barcode-ocr-reading">
+                <div className="mike-scan-line-wrap">
+                  {ocrPreviewUrl ? (
+                    <img src={ocrPreviewUrl} alt="Nutrition label preview" className="mike-label-preview-img" />
+                  ) : (
+                    <div className="mike-label-preview-placeholder" aria-hidden="true" />
+                  )}
+                  <span className="mike-scan-line" aria-hidden="true" />
+                </div>
+                <p className="fm-body">Reading the label…</p>
+              </div>
+            ) : (
+              <>
+                <p className="fm-body">
+                  Take a photo of the Nutrition Facts label and Mike will fill it in for you.
+                </p>
+                {ocrError ? <p className="fm-error" role="alert">{ocrError}</p> : null}
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="sr-only"
+                  data-testid="barcode-label-photo-input"
+                  onChange={handleLabelPhotoChange}
+                />
+                <button
+                  type="button"
+                  className="mike-button mike-button-full"
+                  data-testid="barcode-take-label-photo"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <FieldIcon name="camera" size={18} />
+                  <span>Take photo of nutrition label</span>
+                </button>
+                <button
+                  type="button"
+                  className="mike-button mike-button-full mike-button-quiet"
+                  data-testid="barcode-enter-manual-label"
+                  onClick={openManualWithBarcode}
+                >
+                  Enter label manually
+                </button>
+                <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => close()}>
+                  Search foods
+                </button>
+                <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => show("camera")}>
+                  Scan again
+                </button>
+              </>
+            )}
+          </div>
         ) : (
           <>
             <p className="fm-body">
-              {page === "not-found"
-                ? "Try the code again, search by name, or use the nutrition label to create a food."
-                : "Try again later, search by name, or use the nutrition label to create a food."}
+              Try again later, search by name, or use the nutrition label to create a food.
             </p>
             <button type="button" className="mike-button mike-button-full" onClick={() => close()}>Search foods</button>
             <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => show("manual")}>Enter barcode again</button>
-            <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => close(onCreate)}>Create a private food</button>
+            <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={openManualWithBarcode}>Create a private food</button>
           </>
         )}
       </div>

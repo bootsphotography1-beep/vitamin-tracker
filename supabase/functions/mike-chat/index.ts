@@ -4,6 +4,11 @@
  *  nutrition). */
 
 import { GeminiTimeoutError, type GeminiCall } from "./gemini.ts";
+import {
+  extractNutritionLabel,
+  normalizeBarcodeSubmitPayload,
+  normalizeLabelOcrRequest,
+} from "./labelOcr.ts";
 import { analyzeMealPhoto, normalizeVisionRequest } from "./vision.ts";
 import { normalizeRecipeRequest, searchVerifiedRecipes } from "./recipes.ts";
 
@@ -118,6 +123,7 @@ const ENV_KEYS = [
   "SUPABASE_URL",
   "SUPABASE_ANON_KEY",
   "SUPABASE_PUBLISHABLE_KEYS",
+  "SUPABASE_SERVICE_ROLE_KEY",
 ] as const;
 
 /** Provider defaults. `MIKE_AI_MODEL` overrides the model per provider. */
@@ -978,6 +984,7 @@ interface AuthOutcome {
   status: number;
   error: string;
   message: string;
+  userId?: string;
 }
 
 const DEFAULT_GUEST_LIMIT = 20;
@@ -1147,7 +1154,7 @@ export async function authenticate(
         message: "Your session expired — sign in again to use Mike's cloud coach.",
       };
     }
-    return { ok: true, status: 200, error: "", message: "" };
+    return { ok: true, status: 200, error: "", message: "", userId };
   } catch {
     return {
       ok: false,
@@ -1215,7 +1222,7 @@ export async function handleRequest(request: Request, options: HandlerOptions): 
   }
 
   const kind = (parsed as { kind?: unknown }).kind;
-  if (kind === "vision" || kind === "recipes") {
+  if (kind === "vision" || kind === "recipes" || kind === "label_ocr") {
     return handleGeminiMode(kind, parsed as Record<string, unknown>, request, env, fetchImpl, options.pageFetch, cors);
   }
   if (raw.length > MAX_BODY_BYTES) {
@@ -1224,6 +1231,9 @@ export async function handleRequest(request: Request, options: HandlerOptions): 
       { error: "payload_too_large", message: "That request was too large." },
       cors,
     );
+  }
+  if (kind === "barcode_submit") {
+    return handleBarcodeSubmit(parsed as Record<string, unknown>, request, env, fetchImpl, cors);
   }
 
   const body = normalizeRequestBody(parsed);
@@ -1299,8 +1309,71 @@ export async function handleRequest(request: Request, options: HandlerOptions): 
 /* Gemini modes: photo scan and verified recipes                               */
 /* -------------------------------------------------------------------------- */
 
+async function handleBarcodeSubmit(
+  record: Record<string, unknown>,
+  request: Request,
+  env: Env,
+  fetchImpl: FetchLike,
+  cors: Record<string, string>,
+): Promise<Response> {
+  const payload = normalizeBarcodeSubmitPayload(record);
+  if ("error" in payload) {
+    return jsonResponse(400, { error: "bad_request", message: payload.error }, cors);
+  }
+  const auth = await authenticate(request, env, fetchImpl);
+  if (!auth.ok) {
+    return jsonResponse(auth.status, { error: auth.error, message: auth.message }, cors);
+  }
+  const supabaseUrl = envGet(env, "SUPABASE_URL")?.replace(/\/+$/, "");
+  const serviceKey = envGet(env, "SUPABASE_SERVICE_ROLE_KEY");
+  const publicKey = supabasePublicKey(env);
+  const bearerHeader = request.headers.get("authorization") ?? "";
+  const callerBearer = bearerHeader.toLowerCase().startsWith("bearer ") ? bearerHeader.slice(7).trim() : "";
+  const apiKey = serviceKey || publicKey;
+  if (!supabaseUrl || !apiKey) {
+    return jsonResponse(
+      503,
+      { error: "not_configured", message: "Community barcode submission storage isn't configured." },
+      cors,
+    );
+  }
+  const authToken = serviceKey || (callerBearer || publicKey || "");
+  try {
+    const { response } = await fetchWithTimeout(
+      fetchImpl,
+      `${supabaseUrl}/rest/v1/barcode_label_submissions`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          apikey: apiKey,
+          authorization: `Bearer ${authToken}`,
+          prefer: "return=representation",
+        },
+        body: JSON.stringify({
+          gtin_upc: payload.gtinUpc,
+          submitted_by: auth.userId ?? null,
+          name: payload.name,
+          brand: payload.brand,
+          serving_grams: payload.servingGrams,
+          serving_label: payload.servingLabel,
+          per_serving: payload.perServing,
+          ocr_metadata: payload.ocrMetadata,
+        }),
+      },
+      AUTH_TIMEOUT_MS,
+    );
+    if (!response.ok) {
+      return jsonResponse(502, { error: "submission_failed", message: "Could not queue barcode submission." }, cors);
+    }
+    return jsonResponse(201, { ok: true }, cors);
+  } catch {
+    return jsonResponse(502, { error: "submission_failed", message: "Could not queue barcode submission." }, cors);
+  }
+}
+
 async function handleGeminiMode(
-  kind: "vision" | "recipes",
+  kind: "vision" | "recipes" | "label_ocr",
   record: Record<string, unknown>,
   request: Request,
   env: Env,
@@ -1308,7 +1381,12 @@ async function handleGeminiMode(
   pageFetch: FetchLike | undefined,
   cors: Record<string, string>,
 ): Promise<Response> {
-  const input = kind === "vision" ? normalizeVisionRequest(record) : normalizeRecipeRequest(record);
+  const input =
+    kind === "vision"
+      ? normalizeVisionRequest(record)
+      : kind === "label_ocr"
+        ? normalizeLabelOcrRequest(record)
+        : normalizeRecipeRequest(record);
   if ("error" in input) return jsonResponse(400, { error: "bad_request", message: input.error }, cors);
 
   const auth = await authenticate(request, env, fetchImpl);
@@ -1322,7 +1400,7 @@ async function handleGeminiMode(
       cors,
     );
   }
-  const modelOverride = envGet(env, kind === "vision" ? "MIKE_VISION_MODEL" : "MIKE_RECIPE_MODEL");
+  const modelOverride = envGet(env, kind === "recipes" ? "MIKE_RECIPE_MODEL" : "MIKE_VISION_MODEL");
   const call: GeminiCall = {
     apiKey: config.apiKey,
     model: modelOverride && MODEL_ID_PATTERN.test(modelOverride) ? modelOverride : config.model,
@@ -1334,6 +1412,10 @@ async function handleGeminiMode(
     if (kind === "vision") {
       const items = await analyzeMealPhoto(call, input as Parameters<typeof analyzeMealPhoto>[1]);
       return jsonResponse(200, { items }, cors);
+    }
+    if (kind === "label_ocr") {
+      const label = await extractNutritionLabel(call, input as Parameters<typeof extractNutritionLabel>[1]);
+      return jsonResponse(200, { label }, cors);
     }
     const result = await searchVerifiedRecipes(
       call,

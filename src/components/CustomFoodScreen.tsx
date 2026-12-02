@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import { submitBarcodeLabel } from "../lib/labelOcr";
 import type { CustomFood } from "../lib/storage";
 import { Button } from "./ui/Button";
 import { FieldIcon } from "./ui/FieldIcon";
@@ -18,6 +19,9 @@ const LABEL_FIELDS: { id: keyof CustomFood["perServing"]; placeholder: string }[
   { id: "calcium", placeholder: "mg" },
   { id: "iron", placeholder: "mg" },
   { id: "magnesium", placeholder: "mg" },
+  { id: "potassium", placeholder: "mg" },
+  { id: "sodium", placeholder: "mg" },
+  { id: "vitaminA", placeholder: "mcg" },
   { id: "vitaminC", placeholder: "mg" },
   { id: "vitaminD", placeholder: "mcg" },
   { id: "vitaminB12", placeholder: "mcg" },
@@ -78,12 +82,18 @@ export function CustomFoodScreen({
     const food: CustomFood = {
       id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       name,
+      ...(draft.brand?.trim() ? { brand: draft.brand.trim() } : {}),
+      ...(draft.gtinUpc?.trim() ? { gtinUpc: draft.gtinUpc.trim() } : {}),
+      ...(draft.sourceLabelPhotoScanned ? { sourceLabelPhotoScanned: true } : {}),
       servingGrams,
       servingLabel: servingUnitId === "g" ? "1 serving" : `${servingInput} ${selectedUnit.shortLabel}`,
       perServing,
       createdAt: Date.now(),
     };
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });
+    if (food.gtinUpc && draft.submitToDb !== false) {
+      void submitBarcodeLabel(food, { warnings: draft.ocrWarnings });
+    }
   };
 
   return (
@@ -101,6 +111,20 @@ export function CustomFoodScreen({
       </div>
       <p className="screen-sub">Use the nutrition label.</p>
 
+      {draft.ocrWarnings && draft.ocrWarnings.length > 0 ? (
+        <div className="mike-ocr-warnings-banner" role="status" data-testid="custom-food-ocr-warnings">
+          {draft.ocrWarnings.map((warning, idx) => (
+            <p key={idx}>{warning}</p>
+          ))}
+        </div>
+      ) : null}
+
+      {draft.gtinUpc ? (
+        <div className="mike-custom-meta-bar">
+          <span className="barcode-digits mike-barcode-pill" data-testid="custom-food-gtin">{draft.gtinUpc}</span>
+        </div>
+      ) : null}
+
       <InputField
         label="Food name"
         placeholder="My fortified oat drink"
@@ -109,6 +133,16 @@ export function CustomFoodScreen({
         onChange={(e) => dispatch({ type: "setCustomDraft", draft: { ...draft, name: e.target.value } })}
         autoComplete="off"
       />
+
+      {(draft.gtinUpc || draft.brand !== undefined) ? (
+        <InputField
+          label="Brand (optional)"
+          placeholder="e.g. Trader Joe’s"
+          value={draft.brand ?? ""}
+          onChange={(e) => dispatch({ type: "setCustomDraft", draft: { ...draft, brand: e.target.value } })}
+          autoComplete="off"
+        />
+      ) : null}
 
       <div className="amount-grid">
         <InputField
@@ -164,6 +198,30 @@ export function CustomFoodScreen({
       <p className="micro-note">
         Energy uses kcal. Protein, carbs, fat, and fiber use grams. Folate uses mcg DFE.
       </p>
+
+      {draft.gtinUpc ? (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={draft.submitToDb !== false}
+          className="settings-row mike-submit-db-switch"
+          data-testid="custom-food-submit-db"
+          onClick={() =>
+            dispatch({
+              type: "setCustomDraft",
+              draft: { ...draft, submitToDb: draft.submitToDb === false },
+            })
+          }
+        >
+          <span className="settings-row-copy">
+            <strong>Help improve Mike’s barcode database</strong>
+            <span>Your label numbers (never your diary) are reviewed before anyone else sees them.</span>
+          </span>
+          <span className="settings-row-state" data-on={draft.submitToDb !== false ? "true" : undefined} aria-hidden="true">
+            {draft.submitToDb !== false ? "On" : "Off"}
+          </span>
+        </button>
+      ) : null}
 
       <Button onClick={save}>Save custom food</Button>
       <p className="micro-note">Saved privately on this device. Sign in anytime to sync.</p>

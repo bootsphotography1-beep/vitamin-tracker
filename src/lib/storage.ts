@@ -21,6 +21,9 @@ export interface DiaryEntry {
 export interface CustomFood {
   id: string;
   name: string;
+  brand?: string;
+  gtinUpc?: string;
+  sourceLabelPhotoScanned?: boolean;
   /** Grams per label serving. */
   servingGrams: number;
   servingLabel: string;
@@ -36,6 +39,9 @@ export interface CustomFood {
     calcium?: number | null;
     iron?: number | null;
     magnesium?: number | null;
+    potassium?: number | null;
+    sodium?: number | null;
+    vitaminA?: number | null;
     vitaminC?: number | null;
     vitaminD?: number | null;
     vitaminB12?: number | null;

@@ -127,6 +127,11 @@ export interface AppState {
   customOpen: boolean;
   customDraft: {
     name: string;
+    brand?: string;
+    gtinUpc?: string;
+    ocrWarnings?: string[];
+    sourceLabelPhotoScanned?: boolean;
+    submitToDb?: boolean;
     servingGrams: string;
     servingUnitId?: string;
     values: Record<string, string>;
@@ -241,7 +246,7 @@ export type Action =
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
   | { type: "setSearchTab"; tab: "all" | "my" }
-  | { type: "openCustom" }
+  | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }
   | { type: "saveEntries"; entries: DiaryEntry[]; successMessage?: string }
@@ -581,7 +586,7 @@ export function reducer(state: AppState, action: Action): AppState {
         portion: null,
         customOpen: true,
         mikeChatOpen: false,
-        customDraft: state.customDraft ?? { name: "", servingGrams: "", values: {} },
+        customDraft: action.draft ?? state.customDraft ?? { name: "", servingGrams: "", values: {} },
       };
     case "closeCustom":
       return { ...state, customOpen: false };

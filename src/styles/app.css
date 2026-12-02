@@ -17896,4 +17896,110 @@ html[data-mike-large-text] .mike-nt-skip {
   color: var(--mike-ink-2);
 }
 
+/* ---- WS 8: Barcode not-found, Label OCR reading state, Custom warnings ---- */
+.mike-barcode-not-found {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mike-barcode-pill {
+  display: inline-block;
+  align-self: flex-start;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-sunken);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--mike-ink);
+}
+
+.mike-label-reading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.mike-scan-line-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 240px;
+  min-height: 140px;
+  border-radius: var(--mike-radius-18);
+  overflow: hidden;
+  background: var(--mike-sunken);
+  border: 1px solid var(--mike-rule);
+}
+
+.mike-label-preview-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 220px;
+  object-fit: cover;
+}
+
+.mike-label-preview-placeholder {
+  width: 100%;
+  height: 160px;
+  background: var(--mike-sunken);
+}
+
+.mike-scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--mike-ink);
+  animation: mike-label-scan 1.6s var(--mike-ease-standard) infinite;
+}
+
+@keyframes mike-label-scan {
+  0% { transform: translateY(8px); }
+  50% { transform: translateY(140px); }
+  100% { transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-scan-line {
+    animation: none;
+    top: 50%;
+  }
+}
+
+.mike-ocr-warnings-banner {
+  margin-bottom: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--mike-carbs-soft);
+  color: var(--mike-ink);
+  font-size: 13px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mike-ocr-warnings-banner p {
+  margin: 0;
+}
+
+.mike-custom-meta-bar {
+  margin-bottom: 12px;
+}
+
+.mike-submit-db-switch {
+  margin-bottom: 12px;
+  border-bottom: 0;
+  border-radius: var(--mike-radius-12);
+  padding: 12px;
+  background: var(--mike-sunken);
+}
+
+
 

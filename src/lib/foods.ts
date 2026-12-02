@@ -16,6 +16,8 @@ export function customToFood(c: CustomFood): Food {
   return {
     id: c.id,
     name: c.name,
+    ...(c.brand ? { brand: c.brand } : {}),
+    ...(c.gtinUpc ? { gtinUpc: c.gtinUpc } : {}),
     source: "label",
     per100g: per100,
     servings: [{ label: `${c.servingLabel} (${c.servingGrams} g)`, grams: c.servingGrams }, { label: "100 g", grams: 100 }],

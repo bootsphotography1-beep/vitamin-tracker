@@ -1,0 +1,145 @@
+import { CUSTOM_FOOD_UNITS } from "./portionUnits";
+import { downscalePhoto } from "./geminiVision";
+import { cloudRoute, fetchJson } from "./mikeRecipeAssistant";
+import type { CustomFood } from "./storage";
+import type { AppState } from "../state/AppStateContext";
+
+export interface LabelOcrResponsePayload {
+  name?: string | null;
+  brand?: string | null;
+  servingAmount?: number | null;
+  servingUnit?: string | null;
+  servingGrams?: number | null;
+  perServing?: Record<string, number | null | undefined> | null;
+  convertedFromDv?: string[] | null;
+  confidence?: number | null;
+  warnings?: string[] | null;
+}
+
+export type CustomFoodDraft = NonNullable<AppState["customDraft"]>;
+
+const CUSTOM_UNIT_BY_ID = new Map(CUSTOM_FOOD_UNITS.map((u) => [u.id, u]));
+
+function mapServingUnitId(unit: string | null | undefined): string {
+  if (!unit) return "g";
+  const lower = unit.toLowerCase();
+  if (CUSTOM_UNIT_BY_ID.has(lower)) return lower;
+  return "g";
+}
+
+/** Turn a Gemini label_ocr response into an editable CustomFoodScreen draft.
+ *  Preserves explicit 0 while leaving unknown/null fields completely blank. */
+export function parseLabelOcrToCustomDraft(
+  payload: LabelOcrResponsePayload,
+  gtinUpc?: string,
+  submitDefault = true,
+): CustomFoodDraft {
+  const warnings: string[] = [];
+  if (Array.isArray(payload.warnings)) {
+    for (const w of payload.warnings) {
+      if (typeof w === "string" && w.trim()) warnings.push(w.trim());
+    }
+  }
+  if (Array.isArray(payload.convertedFromDv) && payload.convertedFromDv.length > 0) {
+    warnings.push("Some % Daily Value rows were converted to mg/mcg — check before saving.");
+  }
+
+  const rawUnit = typeof payload.servingUnit === "string" ? payload.servingUnit.trim().toLowerCase() : "";
+  const unitId = mapServingUnitId(rawUnit);
+  let servingGramsText = "";
+  if (typeof payload.servingGrams === "number" && Number.isFinite(payload.servingGrams) && payload.servingGrams > 0) {
+    if (unitId === "g" || unitId === "ml") {
+      servingGramsText = String(payload.servingGrams);
+    } else if (typeof payload.servingAmount === "number" && Number.isFinite(payload.servingAmount) && payload.servingAmount > 0) {
+      servingGramsText = String(payload.servingAmount);
+    } else {
+      servingGramsText = String(payload.servingGrams);
+    }
+  } else if (
+    (rawUnit === "g" || rawUnit === "ml") &&
+    typeof payload.servingAmount === "number" &&
+    Number.isFinite(payload.servingAmount) &&
+    payload.servingAmount > 0
+  ) {
+    servingGramsText = String(payload.servingAmount);
+  } else {
+    warnings.unshift("Serving weight wasn’t printed. Check it before saving.");
+  }
+
+  const values: Record<string, string> = {};
+  const rawPer = payload.perServing ?? {};
+  for (const [key, val] of Object.entries(rawPer)) {
+    if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+      values[key] = String(val);
+    }
+  }
+
+  const cleanCode = gtinUpc ? gtinUpc.replace(/\D/g, "") : "";
+  return {
+    name: typeof payload.name === "string" ? payload.name.trim() : "",
+    ...(typeof payload.brand === "string" && payload.brand.trim() ? { brand: payload.brand.trim() } : {}),
+    ...(cleanCode ? { gtinUpc: cleanCode } : {}),
+    ...(warnings.length ? { ocrWarnings: [...new Set(warnings)] } : {}),
+    sourceLabelPhotoScanned: true,
+    submitToDb: submitDefault,
+    servingGrams: servingGramsText,
+    servingUnitId: unitId === "ml" || (unitId !== "g" && typeof payload.servingGrams !== "number") ? unitId : "g",
+    values,
+  };
+}
+
+export function cloudLabelOcrAvailable(): boolean {
+  return cloudRoute() != null;
+}
+
+export async function analyzeNutritionLabelPhoto(
+  source: string | Blob,
+  gtinUpc?: string,
+  signal?: AbortSignal,
+): Promise<CustomFoodDraft> {
+  const route = cloudRoute();
+  if (!route) throw new Error("not_configured");
+  const image = await downscalePhoto(source);
+  const res = await fetchJson<{ label?: LabelOcrResponsePayload }>(route.url, {
+    method: "POST",
+    body: { kind: "label_ocr", image, ...(gtinUpc ? { gtinUpc } : {}) },
+    ...(route.headers ? { headers: route.headers } : {}),
+    signal,
+    timeoutMs: 25_000,
+  });
+  return parseLabelOcrToCustomDraft(res.label ?? {}, gtinUpc);
+}
+
+/** Non-blocking best-effort submission to Mike's barcode curation queue.
+ *  Never blocks or fails the local custom food save. */
+export async function submitBarcodeLabel(
+  food: CustomFood,
+  options: { warnings?: string[] } = {},
+): Promise<boolean> {
+  if (!food.gtinUpc) return false;
+  const route = cloudRoute();
+  if (!route) return false;
+  try {
+    await fetchJson<{ ok?: boolean }>(route.url, {
+      method: "POST",
+      body: {
+        kind: "barcode_submit",
+        gtinUpc: food.gtinUpc,
+        name: food.name,
+        brand: food.brand ?? null,
+        servingGrams: food.servingGrams,
+        servingLabel: food.servingLabel,
+        perServing: food.perServing,
+        ocrMetadata: {
+          sourceLabelPhotoScanned: Boolean(food.sourceLabelPhotoScanned),
+          ...(options.warnings?.length ? { warnings: options.warnings } : {}),
+        },
+      },
+      ...(route.headers ? { headers: route.headers } : {}),
+      timeoutMs: 10_000,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -29,7 +29,9 @@ import {
   type BarcodeFormat,
   type ProductBarcode,
 } from "../../backend/food-data/gtin";
+import { customToFood } from "./foods";
 import { lookupBarcodeOnline } from "./onlineFoodSearch";
+import type { CustomFood } from "./storage";
 
 export type { BarcodeFormat };
 
@@ -200,18 +202,75 @@ export function clearRememberedFoods(): void {
 
 // ── Lookup ───────────────────────────────────────────────────────────────────
 
+function readEnvVar(key: string): string | undefined {
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  let value = env?.[key];
+  if (!value) {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    value = proc?.env?.[key];
+  }
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
 function configuredUrl(): string | null {
   // Read at call time (not module load) so configuration is observable after
   // startup and testable. The key is NEVER taken from here — only the URL.
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  let value = env?.VITE_BARCODE_LOOKUP_URL;
-  // Node/SSR and test runners may expose VITE_* on process.env instead of on
-  // import.meta.env; accept either. No key is ever read here.
-  if (!value) {
-    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-    value = proc?.env?.VITE_BARCODE_LOOKUP_URL;
+  return readEnvVar("VITE_BARCODE_LOOKUP_URL") ?? null;
+}
+
+function configuredVerifiedConfig(): { endpoint: string; headers?: Record<string, string> } | null {
+  const explicit = readEnvVar("VITE_BARCODE_VERIFIED_URL");
+  if (explicit) return { endpoint: explicit };
+  const supabaseUrl = readEnvVar("VITE_SUPABASE_URL");
+  const supabaseKey = readEnvVar("VITE_SUPABASE_ANON_KEY") ?? readEnvVar("VITE_SUPABASE_PUBLISHABLE_KEY");
+  if (!supabaseUrl || !supabaseKey) return null;
+  return {
+    endpoint: `${supabaseUrl.replace(/\/+$/, "")}/rest/v1/verified_barcode_foods`,
+    headers: {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+      Accept: "application/json",
+    },
+  };
+}
+
+function sanitizeVerifiedRow(row: unknown, scan: ProductBarcode): Food | null {
+  if (!row || typeof row !== "object") return null;
+  const r = row as Record<string, unknown>;
+  const gtin = typeof r.gtin_upc === "string" ? r.gtin_upc : typeof r.gtinUpc === "string" ? r.gtinUpc : "";
+  if (!gtin || !matchesProductBarcode(scan, gtin)) return null;
+  return sanitizeBarcodeFood({
+    id: typeof r.id === "string" && r.id ? `verified-${r.id}` : `verified-${gtin}`,
+    name: r.name,
+    brand: typeof r.brand === "string" ? r.brand : undefined,
+    gtinUpc: gtin,
+    source: "label",
+    per100g: r.per_100g ?? r.per100g,
+    servings: r.servings,
+  });
+}
+
+async function lookupVerifiedBarcodeFood(scan: ProductBarcode, signal?: AbortSignal): Promise<Food[]> {
+  const cfg = configuredVerifiedConfig();
+  if (!cfg) return [];
+  try {
+    const candidates = [...new Set([scan.searchTerm, scan.scanned].filter(Boolean))];
+    const url = new URL(cfg.endpoint, typeof location !== "undefined" ? location.href : undefined);
+    url.searchParams.set("select", "id,gtin_upc,name,brand,per_100g,servings");
+    url.searchParams.set("gtin_upc", `in.(${candidates.join(",")})`);
+    url.searchParams.set("limit", "5");
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: cfg.headers ?? { accept: "application/json" },
+      signal,
+    });
+    if (!response.ok) return [];
+    const payload = await response.json();
+    if (!Array.isArray(payload)) return [];
+    return distinctFoods(payload.map((row) => sanitizeVerifiedRow(row, scan)).filter((f): f is Food => f !== null));
+  } catch {
+    return [];
   }
-  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 function distinctFoods(foods: Food[]): Food[] {
@@ -224,23 +283,31 @@ function distinctFoods(foods: Food[]): Food[] {
 }
 
 /**
- * Look up a scanned barcode. `raw` is the exact scanned string; leading zeros
- * are preserved by the shared GTIN validator. `format` may be declared (it is
- * required for 8-digit codes). `signal` aborts the network request.
+ * Look up a scanned barcode. Priority order:
+ * 1. User's on-device custom foods carrying `gtinUpc` (100% offline).
+ * 2. Bundled USDA branded catalogue + durable on-device remembered cache.
+ * 3. Shared Supabase `verified_barcode_foods` table (verified submissions).
+ * 4. Configured barcode proxy URL or online USDA FDC + Open Food Facts.
  */
 export async function lookupBarcode(
   raw: string,
   format?: BarcodeFormat,
   signal?: AbortSignal,
+  options?: { customFoods?: CustomFood[] },
 ): Promise<BarcodeResult> {
   const scan = canonicalizeProductBarcode(raw, format ? { format } : {});
   if (!scan.ok) {
     return { status: "invalid", reason: scan.reason, message: scan.message };
   }
 
-  // Bundled USDA branded foods (and previously remembered scans) need no
-  // network write. Their ids are already resolvable by getFoodResolver.
+  // 1. User's own local custom foods matching this GTIN/UPC work 100% offline.
   const localMatches: Food[] = [];
+  for (const cf of options?.customFoods ?? []) {
+    if (cf.gtinUpc && matchesProductBarcode(scan, cf.gtinUpc)) {
+      localMatches.push(customToFood(cf));
+    }
+  }
+  // 2. Bundled USDA branded foods & previously remembered scans.
   for (const food of BRANDED_FOODS) {
     if (food.gtinUpc && matchesProductBarcode(scan, food.gtinUpc)) localMatches.push(food);
   }
@@ -253,6 +320,15 @@ export async function lookupBarcode(
 
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return { status: "unavailable", message: "barcode lookup is unavailable offline" };
+  }
+
+  // 3. Shared verified community database (Supabase).
+  const verifiedFoods = await lookupVerifiedBarcodeFood(scan, signal);
+  if (signal?.aborted) {
+    return { status: "unavailable", message: "barcode lookup cancelled" };
+  }
+  if (verifiedFoods.length > 0) {
+    return { status: "match", foods: verifiedFoods };
   }
 
   const base = configuredUrl();
