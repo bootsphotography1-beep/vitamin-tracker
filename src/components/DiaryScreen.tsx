@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatLogTime, formatNumber } from "../lib/format";
@@ -6,6 +6,7 @@ import { sourceLineFor } from "../data/catalogAccess";
 import { CompactMacros } from "./CompactMacroLine";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { CustomMealSheet } from "./CustomMealSheet";
+import { WeightLogSheet } from "./WeightLogSheet";
 import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { WeekStrip } from "./DateNav";
@@ -34,7 +35,21 @@ import { addDays, relativeLabel, todayKey } from "../lib/dates";
 import { foodPhotoFor } from "../lib/foodPhotos";
 import { haptic } from "../lib/haptics";
 import {
+  BODY_METRICS_EVENT,
+  computeWeightTrend,
+  DAY_CONTEXT_OPTIONS,
+  getDayContextTags,
+  loadManualWeightLog,
+  mergeWeightSeries,
+  toggleDayContextTag,
+  type DayContextTag,
+  type HealthWeightSample,
+  type ManualWeightEntry,
+} from "../lib/bodyMetrics";
+import {
   isAppleHealthEnabled,
+  readAppleHealthSleep,
+  readAppleHealthWeightHistory,
   requestAppleHealthAccess,
   setAppleHealthEnabled,
 } from "../lib/appleHealth";
@@ -85,6 +100,53 @@ export function DiaryScreen() {
   }, []);
 
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
+  const [manualWeights, setManualWeights] = useState<ManualWeightEntry[]>(() => loadManualWeightLog());
+  const [healthWeights, setHealthWeights] = useState<HealthWeightSample[]>([]);
+  const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
+  const [dayContextTags, setDayContextTags] = useState<DayContextTag[]>(() => getDayContextTags(date));
+  const [weightSheetOpen, setWeightSheetOpen] = useState(false);
+
+  const refreshLocalBodyMetrics = useCallback(() => {
+    setManualWeights(loadManualWeightLog());
+    setDayContextTags(getDayContextTags(date));
+  }, [date]);
+
+  useEffect(() => {
+    refreshLocalBodyMetrics();
+    const onMetricsChange = () => refreshLocalBodyMetrics();
+    window.addEventListener(BODY_METRICS_EVENT, onMetricsChange);
+    return () => window.removeEventListener(BODY_METRICS_EVENT, onMetricsChange);
+  }, [refreshLocalBodyMetrics]);
+
+  useEffect(() => {
+    if (!healthOn) {
+      setHealthWeights([]);
+      setSleepMinutes(null);
+      return;
+    }
+    let active = true;
+    void Promise.all([
+      readAppleHealthWeightHistory(30),
+      readAppleHealthSleep(date),
+    ]).then(([weights, mins]) => {
+      if (!active) return;
+      setHealthWeights(weights);
+      setSleepMinutes(mins);
+    });
+    return () => {
+      active = false;
+    };
+  }, [healthOn, date]);
+
+  const mergedWeights = useMemo(
+    () => mergeWeightSeries(healthWeights, manualWeights),
+    [healthWeights, manualWeights],
+  );
+  const weightTrend = useMemo(
+    () => computeWeightTrend(mergedWeights, date),
+    [mergedWeights, date],
+  );
+
   const connectHealth = () => {
     haptic("light");
     requestAppleHealthAccess()
@@ -135,7 +197,47 @@ export function DiaryScreen() {
         expression={score.lowLabels.length > 0 ? "curious" : "happy"}
       />
 
-      <BodyTiles appleHealthConnected={healthOn} onConnect={connectHealth} />
+      <BodyTiles
+        appleHealthConnected={healthOn}
+        onConnect={connectHealth}
+        sleepMinutes={sleepMinutes}
+        latestWeightKg={weightTrend?.latestKg ?? null}
+        weightAvg7dKg={weightTrend?.avg7dKg ?? null}
+        onOpenWeightLog={() => setWeightSheetOpen(true)}
+      />
+
+      <section className="mike-day-context" aria-label="Today was" data-testid="day-context-section">
+        <span className="mike-day-context-label">Today was…</span>
+        <div className="mike-day-context-chips" role="group" aria-label="Day context">
+          {DAY_CONTEXT_OPTIONS.map((opt) => {
+            const active = dayContextTags.includes(opt.id);
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                className={`mike-context-chip${active ? " is-selected" : ""}`}
+                aria-pressed={active}
+                data-testid={`day-context-${opt.id}`}
+                onClick={() => {
+                  haptic("selection");
+                  setDayContextTags(toggleDayContextTag(date, opt.id));
+                }}
+              >
+                {active ? <FieldIcon name="check" size={14} /> : null}
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <WeightLogSheet
+        open={weightSheetOpen}
+        date={date}
+        series={mergedWeights}
+        onClose={() => setWeightSheetOpen(false)}
+        onSaved={refreshLocalBodyMetrics}
+      />
 
       {savedMeal ? (
         <div className="diary-saved-actions">

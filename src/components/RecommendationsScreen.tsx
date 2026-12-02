@@ -1,6 +1,7 @@
 import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useFoodResolver, customToFood } from "../lib/foods";
+import { getDayContextTags } from "../lib/bodyMetrics";
 import { todayKey } from "../lib/dates";
 import { computeTotals } from "../lib/nutrition";
 import type { MikeChatContext } from "../lib/mikeChat";
@@ -89,6 +90,7 @@ export function RecommendationsScreen() {
       totals: computeTotals(todayEntries, getFood).totals,
       targets,
       lowNutrients: todayRecs.additions.map((addition) => addition.focusNutrient),
+      dayContext: getDayContextTags(today),
       weeklyPlanDay,
     };
   }, [date, entries, getFood, recs, state.customFoods, state.diary, state.preferences, targets, weeklyPlanDay]);

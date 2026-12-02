@@ -64,6 +64,10 @@ interface MikeHealthPlugin {
   restingEnergy?(options: { date: string }): Promise<MikeHealthActiveEnergy>;
   /** Present only in a build whose native plugin reports the workouts. */
   workoutSummary?(options: { days: number }): Promise<unknown>;
+  bodyWeightHistory?(options: { days: number }): Promise<{
+    samples?: Array<{ date?: unknown; kg?: unknown; recordedAtIso?: unknown }>;
+  }>;
+  sleepDuration?(options: { date: string }): Promise<{ minutes?: unknown }>;
   saveFoodEntry?(options: MikeHealthFoodEntryPayload): Promise<{
     saved: boolean;
     syncIdentifier: string;
@@ -937,5 +941,61 @@ export async function deleteAppleHealthMealEntry(entryId: string): Promise<Apple
   } catch {
     setLastWriteError(MEAL_DELETE_ERROR_MESSAGE);
     return { deleted: false, error: MEAL_DELETE_ERROR_MESSAGE };
+  }
+}
+
+export interface AppleHealthWeightSample {
+  date: string;
+  kg: number;
+  recordedAtIso: string;
+}
+
+/** Read body mass history from Apple Health over the last `days` (default 30).
+ *  Returns [] cleanly outside native iOS or when no data / unsupported. */
+export async function readAppleHealthWeightHistory(days = 30): Promise<AppleHealthWeightSample[]> {
+  if (!isAppleHealthEnabled()) return [];
+  const plugin = nativePlugin();
+  if (!plugin || typeof plugin.bodyWeightHistory !== "function") return [];
+  try {
+    const raw = await plugin.bodyWeightHistory({ days });
+    const list = Array.isArray(raw?.samples) ? raw.samples : [];
+    const out: AppleHealthWeightSample[] = [];
+    for (const item of list) {
+      if (
+        item &&
+        typeof item.date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(item.date) &&
+        typeof item.kg === "number" &&
+        Number.isFinite(item.kg) &&
+        item.kg > 15
+      ) {
+        out.push({
+          date: item.date,
+          kg: item.kg,
+          recordedAtIso:
+            typeof item.recordedAtIso === "string" && item.recordedAtIso
+              ? item.recordedAtIso
+              : `${item.date}T12:00:00.000Z`,
+        });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Read overnight asleep minutes from Apple Health for `date` (18:00 prior day -> 14:00).
+ *  Returns null outside iOS or when no asleep samples exist. */
+export async function readAppleHealthSleep(date: string): Promise<number | null> {
+  if (!isAppleHealthEnabled()) return null;
+  const plugin = nativePlugin();
+  if (!plugin || typeof plugin.sleepDuration !== "function") return null;
+  try {
+    const raw = await plugin.sleepDuration({ date });
+    const mins = raw?.minutes;
+    return typeof mins === "number" && Number.isFinite(mins) && mins > 0 ? Math.round(mins) : null;
+  } catch {
+    return null;
   }
 }

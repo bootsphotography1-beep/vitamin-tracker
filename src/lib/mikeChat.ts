@@ -26,6 +26,7 @@ import {
 } from "./mikeRecipeAssistant";
 import type { DayTotals, MealSlot } from "./nutrition";
 import type { NutritionTargets } from "./nutritionTargets";
+import type { DayContextTag } from "./bodyMetrics";
 import { matchesPreferences } from "./recommendations";
 
 export interface MikeChatContext {
@@ -33,6 +34,7 @@ export interface MikeChatContext {
   totals: DayTotals["totals"];
   targets: NutritionTargets | null;
   lowNutrients: readonly NutrientId[];
+  dayContext?: readonly DayContextTag[];
   weeklyPlanDay?: {
     dateKey: string;
     dayLabel: string;

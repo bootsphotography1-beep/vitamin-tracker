@@ -230,7 +230,8 @@ export function AppleHealthPanel({
           {view === "offer" ? (
             <p className="ns-body">
               If you wear an Apple Watch or another wearable that syncs with Apple Health, Mike can read the
-              active and resting calories it records.{onContinue ? " You can connect later from You." : ""}
+              active and resting energy, workouts, body weight, and sleep it records.
+              {onContinue ? " You can connect later from You." : ""}
             </p>
           ) : null}
 
@@ -250,8 +251,8 @@ export function AppleHealthPanel({
           ) : null}
 
           <p className="ns-note">
-            Mike asks to read active energy, resting energy, and workouts, and optionally save logged calories and
-            macros when Save meals to Apple Health is on.
+            Mike asks to read active and resting energy, workouts, body weight, and sleep (read-only unless you turn on
+            Save meals to Apple Health).
           </p>
           <p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>
 

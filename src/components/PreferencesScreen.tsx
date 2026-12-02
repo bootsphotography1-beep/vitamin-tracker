@@ -19,8 +19,10 @@ import {
   isAppleHealthMealWriteEnabled,
 } from "../lib/appleHealth";
 import { ACTIVITY_OPTIONS } from "../lib/nutritionTargets";
+import { DataExportPanel } from "./DataExportPanel";
 import { NutritionProfileEditor } from "./nutrition-setup/NutritionProfileEditor";
 import { AppleHealthPanel } from "./nutrition-setup/AppleHealthPanel";
+import { DAY_CUTOFF_EVENT, getDayCutoffHour, normalizeCutoffHour, setDayCutoffHour } from "../lib/dates";
 import { formatHeight, formatWeight, loadUnitSystem } from "./nutrition-setup/units";
 import { SlideStackView } from "./motion/SlideStackView";
 import { SFX_ENABLED_EVENT, cue, isSfxEnabled, setSfxEnabled } from "../lib/sfx";
@@ -62,7 +64,15 @@ export function PreferencesScreen() {
   const [showReference, setShowReference] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showHealth, setShowHealth] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());
   const consumedSubpageRef = useRef(false);
+
+  useEffect(() => {
+    const syncCutoff = () => setCutoffHour(getDayCutoffHour());
+    window.addEventListener(DAY_CUTOFF_EVENT, syncCutoff);
+    return () => window.removeEventListener(DAY_CUTOFF_EVENT, syncCutoff);
+  }, []);
 
   useEffect(() => {
     if (consumedSubpageRef.current) return;
@@ -120,11 +130,20 @@ export function PreferencesScreen() {
     dispatch({ type: "toast", toast: { kind: "success", message: "Preferences saved" } });
   };
 
-  const subKey = showReference ? "reference" : showProfile ? "profile" : showHealth ? "health" : "root";
+  const subKey = showReference
+    ? "reference"
+    : showProfile
+      ? "profile"
+      : showHealth
+        ? "health"
+        : showExport
+          ? "export"
+          : "root";
   const closeSub = () => {
     setShowReference(false);
     setShowProfile(false);
     setShowHealth(false);
+    setShowExport(false);
   };
 
   return (
@@ -144,6 +163,8 @@ export function PreferencesScreen() {
         />
       ) : showHealth ? (
         <AppleHealthPanel variant="settings" onBack={() => setShowHealth(false)} onEnabledChange={setHealthEnabled} />
+      ) : showExport ? (
+        <DataExportPanel profile={profile} onUpdateProfile={update} onBack={() => setShowExport(false)} />
       ) : (
         <>
           <h1 className="sr-only mike-page-title" tabIndex={-1}>More</h1>
@@ -183,6 +204,45 @@ export function PreferencesScreen() {
             <SettingsRow id="first-meal-walkthrough" title="Intro Tour" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open intro tour" onClick={() => firstMeal.replay()} />
             <SoundEffectsRow />
             <StreaksSettingsRows />
+            <SettingsRow
+              title="Export & backup data"
+              detail="Spreadsheet export or full backup file"
+              icon="download"
+              testId="open-data-export"
+              actionLabel="Open Export and backup data"
+              onClick={() => setShowExport(true)}
+            />
+          </section>
+
+          <section className="card pref-card" aria-label="Day resets at">
+            <div className="mike-day-cutoff-row">
+              <div className="mike-day-cutoff-copy">
+                <label htmlFor="pref-day-cutoff-select" id="pref-day-cutoff-label" className="pref-title">
+                  Day resets at
+                </label>
+                <p className="pref-sub">For late nights and night shifts.</p>
+              </div>
+              <MikeSelect
+                id="pref-day-cutoff-select"
+                testId="pref-day-cutoff-select"
+                ariaLabelledBy="pref-day-cutoff-label"
+                value={String(cutoffHour)}
+                options={[
+                  { value: "0", label: "Midnight" },
+                  { value: "1", label: "1 AM" },
+                  { value: "2", label: "2 AM" },
+                  { value: "3", label: "3 AM" },
+                  { value: "4", label: "4 AM" },
+                  { value: "5", label: "5 AM" },
+                ]}
+                onChange={(next) => {
+                  const hour = normalizeCutoffHour(next);
+                  setDayCutoffHour(hour);
+                  setCutoffHour(hour);
+                  haptic("selection");
+                }}
+              />
+            </div>
           </section>
 
           <p className="mike-more-section-label">Food preferences</p>

@@ -266,6 +266,7 @@ export type Action =
   | { type: "saveCustomRecipe"; recipe: CustomRecipe }
   | { type: "removeCustomRecipe"; id: string }
   | { type: "clearMealEntries"; date: string; meal: MealSlot }
+  | { type: "restoreBackup"; mode: "merge" | "replace"; backupState: PersistedState }
   | { type: "setCustomDraft"; draft: AppState["customDraft"] }
   | { type: "setPreferences"; preferences: Preferences }
   | { type: "toast"; toast: ToastState | null }
@@ -837,6 +838,43 @@ export function reducer(state: AppState, action: Action): AppState {
             actionLabel: "Undo",
           },
         },
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "restoreBackup": {
+      const incoming = action.backupState;
+      if (action.mode === "replace") {
+        const diary = sortedDiary(incoming.diary);
+        const next = withSave(state, {
+          diary,
+          customFoods: incoming.customFoods,
+          customRecipes: incoming.customRecipes ?? [],
+          preferences: incoming.preferences,
+          savedPortions: incoming.savedPortions,
+          completedDays: readCompletedDays(incoming.completedDays, diary),
+          lastLog: null,
+          logReward: null,
+          toast: { kind: "success", message: "Restored backup" },
+        });
+        return next.storageError ? failedWrite(state, next.storageError) : next;
+      }
+      const incomingDiaryIds = new Set(incoming.diary.map((e) => e.id));
+      const diary = sortedDiary([...state.diary.filter((e) => !incomingDiaryIds.has(e.id)), ...incoming.diary]);
+      const incomingFoodIds = new Set(incoming.customFoods.map((c) => c.id));
+      const customFoods = [...state.customFoods.filter((c) => !incomingFoodIds.has(c.id)), ...incoming.customFoods];
+      const incomingRecipes = incoming.customRecipes ?? [];
+      const incomingRecipeIds = new Set(incomingRecipes.map((r) => r.id));
+      const customRecipes = [...state.customRecipes.filter((r) => !incomingRecipeIds.has(r.id)), ...incomingRecipes];
+      const incomingPortionIds = new Set(incoming.savedPortions.map((p) => p.id));
+      const savedPortions = [...state.savedPortions.filter((p) => !incomingPortionIds.has(p.id)), ...incoming.savedPortions];
+      const completedDays = [...new Set([...state.completedDays, ...readCompletedDays(incoming.completedDays, diary)])];
+      const next = withSave(state, {
+        diary,
+        customFoods,
+        customRecipes,
+        savedPortions,
+        completedDays,
+        toast: { kind: "success", message: "Merged backup into your diary" },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }

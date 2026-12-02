@@ -2108,6 +2108,7 @@ async function requestRecipeProxy(
           ),
           targets: context?.targets ?? null,
           lowNutrients: context?.lowNutrients ?? [],
+          ...(context?.dayContext?.length ? { dayContext: [...context.dayContext] } : {}),
         },
         candidateRecipes,
       },

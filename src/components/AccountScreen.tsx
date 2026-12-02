@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
+import { useNutritionProfile } from "./reference/useNutritionProfile";
+import { DataExportPanel } from "./DataExportPanel";
 import { Button } from "./ui/Button";
 
 /** Account & sync. An account is always available: hosted Supabase when
@@ -7,6 +10,18 @@ import { Button } from "./ui/Button";
 export function AccountScreen() {
   const { dispatch } = useAppState();
   const auth = useAuth();
+  const { profile, update } = useNutritionProfile();
+  const [showExport, setShowExport] = useState(false);
+
+  if (showExport) {
+    return (
+      <DataExportPanel
+        profile={profile}
+        onUpdateProfile={update}
+        onBack={() => setShowExport(false)}
+      />
+    );
+  }
 
   const signOut = async () => {
     const outcome = await auth.signOut();
@@ -41,6 +56,14 @@ export function AccountScreen() {
           </Button>
         </section>
       )}
+
+      <section className="card info-card">
+        <p className="strong">Export &amp; backup data</p>
+        <p className="card-body">Export a CSV spreadsheet or save a full JSON backup of your diary.</p>
+        <Button variant="secondary" data-testid="account-open-export" onClick={() => setShowExport(true)}>
+          Export &amp; backup data
+        </Button>
+      </section>
 
       {auth.error ? (
         <p className="field-error" role="alert">{auth.error}</p>

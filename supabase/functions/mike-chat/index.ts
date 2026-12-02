@@ -61,6 +61,7 @@ export interface NormalizedBody {
     totals: Record<string, number>;
     targets: Record<string, number>;
     lowNutrients: string[];
+    dayContext: string[];
   } | null;
   candidates: CandidateRecipe[];
 }
@@ -386,6 +387,7 @@ export function normalizeRequestBody(raw: unknown): NormalizedBody {
             totals: asNumberRecord(ctx.totals, 20),
             targets: asNumberRecord(ctx.targets, 20),
             lowNutrients: asStringList(ctx.lowNutrients, MAX_LIST_ITEMS, MAX_LABEL_CHARS),
+            dayContext: asStringList(ctx.dayContext, 8, 24),
           };
         })()
       : null;
@@ -469,11 +471,12 @@ export function buildDataBlock(body: NormalizedBody): string {
   lines.push(`Focus nutrients: ${body.focusNutrients.length > 0 ? body.focusNutrients.join(", ") : "none"}`);
 
   if (body.context) {
-    const { foodNames, totals, targets, lowNutrients } = body.context;
+    const { foodNames, totals, targets, lowNutrients, dayContext } = body.context;
     if (foodNames.length > 0) lines.push(`Foods logged today: ${foodNames.join(", ")}`);
     if (Object.keys(totals).length > 0) lines.push(`Totals today: ${formatNumberRecord(totals)}`);
     if (Object.keys(targets).length > 0) lines.push(`Targets: ${formatNumberRecord(targets)}`);
     if (lowNutrients.length > 0) lines.push(`Low in: ${lowNutrients.join(", ")}`);
+    if (dayContext.length > 0) lines.push(`Day context: ${dayContext.join(", ")}`);
   }
 
   lines.push("");

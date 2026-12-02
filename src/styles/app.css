@@ -18336,6 +18336,229 @@ html[data-mike-large-text] .mike-nt-skip {
   border-top: 0;
 }
 
+/* Phase 5 · WS10 & WS11: Export & backup, live Health tiles, Weight sheet, Day context & cutoff */
+.mike-export-subpage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mike-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-sunken);
+  border: 1px solid var(--mike-rule);
+}
+
+.mike-segmented-btn {
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  background: transparent;
+  color: var(--mike-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mike-segmented-btn.is-selected {
+  background: var(--mike-ink);
+  color: var(--mike-on-cta);
+}
+
+.mike-validation-text-btn {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-validation);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mike-health-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mike-today-tile--btn {
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mike-today-tile--btn:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+.mike-day-context {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0 6px;
+}
+
+.mike-day-context-label {
+  font-size: 13px;
+  color: var(--mike-ink-2);
+}
+
+.mike-day-context-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mike-context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--mike-rule);
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mike-context-chip.is-selected {
+  background: var(--mike-ink);
+  color: var(--mike-on-cta);
+  border-color: var(--mike-ink);
+}
+
+.mike-weight-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mike-weight-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mike-weight-input-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--mike-rule);
+  border-radius: var(--mike-radius-18);
+  background: var(--mike-sunken);
+}
+
+.mike-weight-large-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mike-ink);
+  font-size: 30px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-weight-large-input:focus-visible {
+  outline: none;
+}
+
+.mike-weight-unit-badge {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--mike-ink-2);
+}
+
+.mike-weight-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--mike-rule);
+  padding-top: 12px;
+}
+
+.mike-weight-history-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mike-ink-2);
+}
+
+.mike-weight-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mike-weight-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+}
+
+.mike-weight-history-date {
+  font-size: 13px;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-weight-history-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mike-weight-history-val {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-weight-source-tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+}
+
+.mike-weight-del-btn {
+  border: 0;
+  background: transparent;
+  padding: 6px;
+  color: var(--mike-ink-3);
+  cursor: pointer;
+}
+
+.mike-day-cutoff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mike-day-cutoff-copy .pref-sub {
+  margin: 2px 0 0;
+}
+
+
 
 
 

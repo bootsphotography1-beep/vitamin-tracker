@@ -145,6 +145,13 @@ export function loadState(): LoadResult {
   }
 }
 
+export function sanitizePersistedState(raw: unknown): PersistedState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const parsed = raw as PersistedState;
+  if (parsed.version !== 1 || !Array.isArray(parsed.diary)) return null;
+  return sanitize(parsed);
+}
+
 function sanitize(s: PersistedState): PersistedState {
   const diary = (Array.isArray(s.diary) ? s.diary : []).filter(
     (e) => e && typeof e.id === "string" && typeof e.date === "string" &&

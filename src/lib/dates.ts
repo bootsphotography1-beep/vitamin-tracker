@@ -1,22 +1,62 @@
 /** Local-date helpers. All dates are local-day ISO strings (YYYY-MM-DD);
- *  no UTC shifting, so a log made late evening stays on the local day. */
+ *  no UTC shifting, so a log made late evening stays on the local day.
+ *  An optional day-cutoff hour (0..5 AM) lets night-shift or late-night users
+ *  attribute hours before the cutoff to the previous logical day. */
 
-export function localDateKey(d: Date = new Date()): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
+export const DAY_CUTOFF_HOUR_KEY = "mike:day-cutoff-hour:v1";
+export const DAY_CUTOFF_EVENT = "mike:day-cutoff-changed";
+
+export function normalizeCutoffHour(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 5) return 0;
+  return n;
+}
+
+export function getDayCutoffHour(): number {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return 0;
+    const raw = window.localStorage.getItem(DAY_CUTOFF_HOUR_KEY);
+    if (raw == null) return 0;
+    return normalizeCutoffHour(raw);
+  } catch {
+    return 0;
+  }
+}
+
+export function setDayCutoffHour(hour: number): boolean {
+  const clean = normalizeCutoffHour(hour);
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return false;
+    window.localStorage.setItem(DAY_CUTOFF_HOUR_KEY, String(clean));
+    window.dispatchEvent(new CustomEvent(DAY_CUTOFF_EVENT, { detail: clean }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function localDateKey(d: Date = new Date(), cutoffHour: number = getDayCutoffHour()): string {
+  const cutoff = normalizeCutoffHour(cutoffHour);
+  const shifted = new Date(d.getTime());
+  if (cutoff > 0 && shifted.getHours() < cutoff) {
+    shifted.setDate(shifted.getDate() - 1);
+  }
+  const y = shifted.getFullYear();
+  const m = String(shifted.getMonth() + 1).padStart(2, "0");
+  const day = String(shifted.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
 
-export function todayKey(): string {
-  return localDateKey(new Date());
+export function todayKey(cutoffHour: number = getDayCutoffHour()): string {
+  return localDateKey(new Date(), cutoffHour);
 }
 
 export function addDays(key: string, delta: number): string {
   const [y, m, d] = key.split("-").map(Number);
   const date = new Date(y, m - 1, d);
   date.setDate(date.getDate() + delta);
-  return localDateKey(date);
+  // Explicit cutoffHour=0: calendar date arithmetic operates on pure dates (00:00).
+  return localDateKey(date, 0);
 }
 
 export function isValidKey(key: string): boolean {

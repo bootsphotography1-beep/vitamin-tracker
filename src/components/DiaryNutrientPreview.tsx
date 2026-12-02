@@ -1,5 +1,7 @@
 import type { CSSProperties, Ref } from "react";
+import { formatSleepDuration } from "../lib/bodyMetrics";
 import { MikeFigure, type MikeFigureExpression } from "./motion/MikeFigure";
+import { formatWeight, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
 import {
   type CaloriesLeftModel,
   MICRONUTRIENT_RING_SEGMENTS,
@@ -239,35 +241,89 @@ export function MikeTip({ text, expression }: { text: string; expression: MikeFi
   );
 }
 
-/** Sleep and weight. Apple Health has no sleep or weight reader yet, so this
- *  is one quiet connect row until it does; connected, each tile shows a dash. */
-export function BodyTiles({ appleHealthConnected, onConnect }: { appleHealthConnected: boolean; onConnect: () => void }) {
-  if (!appleHealthConnected) {
+export interface BodyTilesProps {
+  appleHealthConnected: boolean;
+  onConnect: () => void;
+  sleepMinutes?: number | null;
+  latestWeightKg?: number | null;
+  weightAvg7dKg?: number | null;
+  unitSystem?: UnitSystem;
+  onOpenWeightLog?: () => void;
+}
+
+/** Sleep and weight tiles on Today. When HealthKit is disconnected and no manual
+ *  weight is logged yet, offers one quiet Connect Health row; once connected (or
+ *  with live data), shows formatted Sleep & Weight values or honest "—" dashes. */
+export function BodyTiles({
+  appleHealthConnected,
+  onConnect,
+  sleepMinutes = null,
+  latestWeightKg = null,
+  weightAvg7dKg = null,
+  unitSystem,
+  onOpenWeightLog,
+}: BodyTilesProps) {
+  const units = unitSystem ?? loadUnitSystem();
+
+  if (!appleHealthConnected && latestWeightKg == null) {
     return (
       <section className="mike-today-section mike-today-health" aria-label="Sleep and weight">
         <span className="mike-health-copy">
           <span className="mike-today-section-title">Sleep &amp; weight</span>
           <span className="mike-today-kicker">Tunes your targets</span>
         </span>
-        <button type="button" className="mike-tile-connect" onClick={onConnect}>
-          Connect Health
-        </button>
+        <div className="mike-health-actions">
+          {onOpenWeightLog ? (
+            <button
+              type="button"
+              className="text-link mike-tile-log-weight"
+              data-testid="open-weight-log-disconnected"
+              onClick={onOpenWeightLog}
+            >
+              Log weight
+            </button>
+          ) : null}
+          <button type="button" className="mike-tile-connect" onClick={onConnect}>
+            Connect Health
+          </button>
+        </div>
       </section>
     );
   }
-  const tiles = [
-    { id: "sleep", label: "Sleep" },
-    { id: "weight", label: "Weight" },
-  ];
+
+  const sleepValue = formatSleepDuration(sleepMinutes);
+  const sleepCaption = sleepMinutes != null && sleepMinutes > 0 ? "Apple Health" : "No sleep data";
+
+  const weightValue = latestWeightKg != null ? formatWeight(latestWeightKg, units) : EM_DASH;
+  const weightCaption =
+    weightAvg7dKg != null ? `7-day avg ${formatWeight(weightAvg7dKg, units)}` : "Tap to log";
+
   return (
     <section className="mike-today-tiles" aria-label="Sleep and weight">
-      {tiles.map((tile) => (
-        <div key={tile.id} className="mike-today-tile" data-tile={tile.id}>
-          <span className="mike-today-kicker">{tile.label}</span>
-          <strong className="mike-tile-value">{EM_DASH}</strong>
-          <span className="mike-tile-caption">No data yet</span>
+      <div className="mike-today-tile" data-tile="sleep">
+        <span className="mike-today-kicker">Sleep</span>
+        <strong className="mike-tile-value">{sleepValue}</strong>
+        <span className="mike-tile-caption">{sleepCaption}</span>
+      </div>
+      {onOpenWeightLog ? (
+        <button
+          type="button"
+          className="mike-today-tile mike-today-tile--btn"
+          data-tile="weight"
+          data-testid="body-tile-weight"
+          onClick={onOpenWeightLog}
+        >
+          <span className="mike-today-kicker">Weight</span>
+          <strong className="mike-tile-value">{weightValue}</strong>
+          <span className="mike-tile-caption">{weightCaption}</span>
+        </button>
+      ) : (
+        <div className="mike-today-tile" data-tile="weight">
+          <span className="mike-today-kicker">Weight</span>
+          <strong className="mike-tile-value">{weightValue}</strong>
+          <span className="mike-tile-caption">{weightCaption}</span>
         </div>
-      ))}
+      )}
     </section>
   );
 }

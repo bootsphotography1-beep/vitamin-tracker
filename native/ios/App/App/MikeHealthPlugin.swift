@@ -42,6 +42,8 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "activeEnergy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restingEnergy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "workoutSummary", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "bodyWeightHistory", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sleepDuration", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveFoodEntry", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteFoodEntry", returnType: CAPPluginReturnPromise)
     ]
@@ -116,7 +118,14 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
 
         let workoutType = HKObjectType.workoutType()
         let typesToShare = Set<HKSampleType>(dietaryShareTypes)
-        let typesToRead = Set<HKObjectType>([activeEnergyType, restingEnergyType, workoutType])
+        var readSet: Set<HKObjectType> = [activeEnergyType, restingEnergyType, workoutType]
+        if let bodyMassType = HKQuantityType.quantityType(forIdentifier: .bodyMass) {
+            readSet.insert(bodyMassType)
+        }
+        if let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
+            readSet.insert(sleepType)
+        }
+        let typesToRead = readSet
 
         healthStore.requestAuthorization(toShare: typesToShare, read: typesToRead) { _, error in
             if let error = error {
@@ -296,6 +305,140 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
                 "lastWorkoutIso": lastIso
             ])
         }
+    }
+
+    @objc func bodyWeightHistory(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.resolve(["samples": []])
+            return
+        }
+        guard let bodyMassType = HKQuantityType.quantityType(forIdentifier: .bodyMass) else {
+            call.resolve(["samples": []])
+            return
+        }
+        let rawDays = call.getInt("days") ?? 30
+        let days = min(max(rawDays, 1), 90)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let now = Date()
+        guard let shifted = calendar.date(byAdding: .day, value: -(days - 1), to: now) else {
+            call.resolve(["samples": []])
+            return
+        }
+        let start = calendar.startOfDay(for: shifted)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: now, options: .strictStartDate)
+        let query = HKSampleQuery(
+            sampleType: bodyMassType,
+            predicate: predicate,
+            limit: HKObjectQueryNoLimit,
+            sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
+        ) { _, samples, error in
+            if let error = error {
+                let failure = error as NSError
+                if failure.domain == HKErrorDomain && failure.code == HKError.Code.errorNoData.rawValue {
+                    call.resolve(["samples": []])
+                    return
+                }
+                call.reject("Apple Health could not read body weight.", "READ_FAILED", error)
+                return
+            }
+            let unit = HKUnit.gramUnit(with: .kilo)
+            var seenDates = Set<String>()
+            var result: [[String: Any]] = []
+            for sample in (samples as? [HKQuantitySample]) ?? [] {
+                let dateKey = MikeHealthPlugin.localDayKey(for: sample.endDate)
+                if seenDates.contains(dateKey) { continue }
+                seenDates.insert(dateKey)
+                let kg = sample.quantity.doubleValue(for: unit)
+                if !kg.isFinite || kg <= 0 { continue }
+                result.append([
+                    "date": dateKey,
+                    "kg": kg,
+                    "recordedAtIso": MikeHealthPlugin.isoString(sample.endDate)
+                ])
+            }
+            call.resolve(["samples": result])
+        }
+        healthStore.execute(query)
+    }
+
+    @objc func sleepDuration(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.resolve(["minutes": NSNull()])
+            return
+        }
+        guard let dateKey = call.getString("date"),
+              let day = MikeHealthPlugin.localDay(from: dateKey)
+        else {
+            call.reject("A real local day (YYYY-MM-DD) is required.", "INVALID_DATE")
+            return
+        }
+        guard let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else {
+            call.resolve(["minutes": NSNull()])
+            return
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        guard
+            let windowStart = calendar.date(byAdding: .hour, value: -6, to: day.start),
+            let windowEnd = calendar.date(byAdding: .hour, value: 14, to: day.start)
+        else {
+            call.resolve(["minutes": NSNull()])
+            return
+        }
+
+        let predicate = HKQuery.predicateForSamples(withStart: windowStart, end: windowEnd, options: [])
+        let query = HKSampleQuery(
+            sampleType: sleepType,
+            predicate: predicate,
+            limit: HKObjectQueryNoLimit,
+            sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+        ) { _, samples, error in
+            if let error = error {
+                let failure = error as NSError
+                if failure.domain == HKErrorDomain && failure.code == HKError.Code.errorNoData.rawValue {
+                    call.resolve(["minutes": NSNull()])
+                    return
+                }
+                call.reject("Apple Health could not read sleep duration.", "READ_FAILED", error)
+                return
+            }
+
+            var intervals: [(Date, Date)] = []
+            for sample in (samples as? [HKCategorySample]) ?? [] {
+                if !MikeHealthPlugin.isAsleepCategoryValue(sample.value) { continue }
+                let clippedStart = max(sample.startDate, windowStart)
+                let clippedEnd = min(sample.endDate, windowEnd)
+                if clippedEnd > clippedStart {
+                    intervals.append((clippedStart, clippedEnd))
+                }
+            }
+
+            if intervals.isEmpty {
+                call.resolve(["minutes": NSNull()])
+                return
+            }
+
+            intervals.sort { $0.0 < $1.0 }
+            var mergedStart = intervals[0].0
+            var mergedEnd = intervals[0].1
+            var totalSeconds = 0.0
+            for idx in 1..<intervals.count {
+                let next = intervals[idx]
+                if next.0 <= mergedEnd {
+                    if next.1 > mergedEnd { mergedEnd = next.1 }
+                } else {
+                    totalSeconds += mergedEnd.timeIntervalSince(mergedStart)
+                    mergedStart = next.0
+                    mergedEnd = next.1
+                }
+            }
+            totalSeconds += mergedEnd.timeIntervalSince(mergedStart)
+            let totalMinutes = Int((totalSeconds / 60.0).rounded())
+            call.resolve(["minutes": totalMinutes > 0 ? totalMinutes : NSNull()])
+        }
+        healthStore.execute(query)
     }
 
     @objc func saveFoodEntry(_ call: CAPPluginCall) {
@@ -670,5 +813,26 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         guard roundTrip.year == year, roundTrip.month == month, roundTrip.day == day else { return nil }
 
         return calendar.dateInterval(of: .day, for: resolved)
+    }
+
+    private static func localDayKey(for date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 1970, c.month ?? 1, c.day ?? 1)
+    }
+
+    private static func isAsleepCategoryValue(_ value: Int) -> Bool {
+        if #available(iOS 16.0, *) {
+            guard let cat = HKCategoryValueSleepAnalysis(rawValue: value) else { return false }
+            switch cat {
+            case .asleepUnspecified, .asleepCore, .asleepDeep, .asleepREM:
+                return true
+            default:
+                return false
+            }
+        } else {
+            return value == HKCategoryValueSleepAnalysis.asleep.rawValue
+        }
     }
 }

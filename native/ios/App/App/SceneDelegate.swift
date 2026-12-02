@@ -277,6 +277,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MikeNotificationsPlugin())
         bridge?.registerPluginInstance(MikeAuthPlugin())
         bridge?.registerPluginInstance(MikeSpeechPlugin())
+        bridge?.registerPluginInstance(MikeSharePlugin())
     }
 
     func currentSafeAreaInsets() -> UIEdgeInsets {
