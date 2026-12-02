@@ -11,6 +11,7 @@ const SANITIZED_BODY = (BODY_MATCH ? BODY_MATCH[1] : RAW_HTML).replace(
   "",
 );
 const APP_JS = fs.readFileSync(path.join(LANDING_DIR, "app.js"), "utf8");
+const DEMO_JS = fs.readFileSync(path.join(LANDING_DIR, "demo.js"), "utf8");
 
 function mountLanding(endpoint = "https://ojnrfctypjfnvhslguuu.supabase.co/functions/v1/testflight-signup") {
   document.body.innerHTML = SANITIZED_BODY;
@@ -20,8 +21,8 @@ function mountLanding(endpoint = "https://ojnrfctypjfnvhslguuu.supabase.co/funct
     posthogKey: "",
     testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664",
   };
-  // Execute landing/app.js in the mounted DOM
   new Function(APP_JS)();
+  new Function(DEMO_JS)();
 }
 
 describe("landing/ TestFlight email gate", () => {
@@ -117,24 +118,48 @@ describe("landing/ TestFlight email gate", () => {
     expect(openLink.hidden).toBe(true);
   });
 
-  it("updates the interactive 28-segment ring, logging modes, and Ask Mike replies", () => {
+  it("carries a logged lunch into Today and the Ask Mike reply, then resets the demo", () => {
     mountLanding();
 
     const scoreEl = document.getElementById("sim-score") as HTMLElement;
-    const spinachBtn = document.querySelector('[data-meal="spinach"]') as HTMLButtonElement;
-    const usdaBtn = document.querySelector('[data-log-mode="usda"]') as HTMLButtonElement;
-    const logOut = document.getElementById("sim-log-output") as HTMLElement;
-    const tiredBtn = document.querySelector('[data-ask="tired"]') as HTMLButtonElement;
-    const chatReply = document.getElementById("sim-chat-reply") as HTMLElement;
+    const logLunch = document.querySelector<HTMLButtonElement>('[data-add-food="bowl"]')!;
+    const askMike = document.querySelector<HTMLButtonElement>('[data-show-view="ask"]')!;
+    const lunchQuestion = document.querySelector<HTMLButtonElement>('[data-ask="change"]')!;
 
-    expect(scoreEl.textContent).toBe("50");
-    spinachBtn.click();
-    expect(scoreEl.textContent).toBe("75");
+    expect(document.querySelectorAll("#sim-ring-segments rect")).toHaveLength(28);
+    expect(scoreEl.textContent).toBe("9");
+    logLunch.click();
+    expect(document.getElementById("panel-today")?.hidden).toBe(false);
+    expect(scoreEl.textContent).toBe("34");
+    expect(document.getElementById("demo-last-meal")?.textContent).toBe("Salmon bowl logged");
+    expect(document.querySelector('[data-macro="0"]')?.textContent).toBe("1,098 kcal");
 
-    usdaBtn.click();
-    expect(logOut.textContent).toContain("309 kcal");
+    askMike.click();
+    lunchQuestion.click();
+    expect(document.getElementById("sim-chat-reply")?.textContent).toContain("from 9 to 34");
+    expect(document.getElementById("beta-form")?.hidden).toBe(false);
 
-    tiredBtn.click();
-    expect(chatReply.textContent).toContain("Vitamin B12");
+    document.getElementById("demo-reset")?.click();
+    expect(scoreEl.textContent).toBe("9");
+    expect(document.getElementById("panel-log")?.hidden).toBe(false);
+  });
+
+  it("filters the sample USDA foods and logs a result from the sample barcode", () => {
+    mountLanding();
+
+    document.querySelector<HTMLButtonElement>('[data-log-mode="usda"]')!.click();
+    const search = document.querySelector<HTMLInputElement>("#demo-search")!;
+    search.value = "  Atlantic salmon ";
+    search.dispatchEvent(new Event("input"));
+    expect(document.querySelector<HTMLElement>('[data-add-food="salmon"]')?.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>('[data-add-food="spinach"]')?.hidden).toBe(true);
+
+    document.querySelector<HTMLButtonElement>('[data-log-mode="barcode"]')!.click();
+    const yogurt = document.querySelector<HTMLButtonElement>('[data-add-food="yogurt"]')!;
+    expect(yogurt.hidden).toBe(true);
+    document.getElementById("demo-scan")?.click();
+    expect(yogurt.hidden).toBe(false);
+    yogurt.click();
+    expect(document.getElementById("demo-last-meal")?.textContent).toBe("Blueberry Greek yogurt logged");
   });
 });

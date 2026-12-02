@@ -5,13 +5,6 @@
   const EMAIL_REGEX =
     /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 
-  const CYCLE_PHRASES = [
-    "how you feel",
-    "28 micronutrients",
-    "macros & micros",
-    "steady energy",
-  ];
-
   const config = Object.assign(
     {
       endpoint: "",
@@ -35,9 +28,8 @@
   const unlockStepsEl = document.getElementById("unlock-steps");
   const appStoreLink = document.getElementById("testflight-appstore-link");
   const resetBtn = document.getElementById("unlock-reset");
-  const closingCtaBtn = document.getElementById("closing-cta-btn");
+  const confirmation = unlockedEl?.querySelector(".signup-confirmation");
   const headerEl = document.getElementById("site-header");
-  const cycleWordEl = document.getElementById("hero-cycle-word");
 
   if (!form || !emailInput || !submitBtn || !errorEl || !unlockedEl) return;
 
@@ -102,11 +94,12 @@
 
   function setBusy(isBusy) {
     submitBtn.disabled = isBusy;
-    emailInput.disabled = isBusy;
-    submitBtn.textContent = isBusy ? "Unlocking…" : "Get TestFlight →";
+    emailInput.readOnly = isBusy;
+    submitBtn.textContent = isBusy ? "Joining…" : "Join TestFlight";
   }
 
   function showUnlockedState(state) {
+    const wasInForm = form.contains(document.activeElement);
     form.hidden = true;
     unlockedEl.hidden = false;
 
@@ -117,29 +110,25 @@
 
     if (hasInstantLink) {
       unlockTitleEl.textContent = state.alreadySignedUp
-        ? "Welcome back — your TestFlight link is ready"
-        : "You're in — open Mike in TestFlight";
-      unlockSubEl.textContent = `Saved ${state.email}. Open below on your iPhone to install.`;
+        ? "Your TestFlight link is ready"
+        : "You’re in the Mike beta";
+      unlockSubEl.textContent = "Open TestFlight on your iPhone to install Mike.";
       openTestflightLink.href = state.testflightUrl;
       openTestflightLink.hidden = false;
       copyLinkBtn.hidden = false;
       copyLinkBtn.dataset.url = state.testflightUrl;
       unlockStepsEl.hidden = false;
-      if (closingCtaBtn) {
-        closingCtaBtn.textContent = "Open in TestFlight →";
-        closingCtaBtn.href = state.testflightUrl;
-        closingCtaBtn.target = "_blank";
-        closingCtaBtn.rel = "noopener noreferrer";
-      }
     } else {
       unlockTitleEl.textContent = state.alreadySignedUp
         ? "You're already on the beta list"
         : "You're on the beta list";
-      unlockSubEl.textContent = `Saved ${state.email} — we'll email your TestFlight invite shortly.`;
+      unlockSubEl.textContent = `We’ll send your TestFlight invite to ${state.email}.`;
       openTestflightLink.hidden = true;
       copyLinkBtn.hidden = true;
       unlockStepsEl.hidden = true;
     }
+
+    if (wasInForm) confirmation?.focus({ preventScroll: true });
   }
 
   function persistUnlock(state) {
@@ -165,6 +154,7 @@
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (submitBtn.disabled) return;
     clearError();
 
     const email = emailInput.value.trim().toLowerCase();
@@ -175,7 +165,7 @@
     }
 
     if (!config.endpoint) {
-      showError("Signup endpoint isn't configured yet. Check landing/config.js.");
+      showError("Signup is temporarily unavailable. Please try again later.");
       return;
     }
 
@@ -262,187 +252,58 @@
       emailInput.value = "";
       clearError();
       emailInput.focus();
-      if (closingCtaBtn) {
-        closingCtaBtn.textContent = "Get TestFlight access ↑";
-        closingCtaBtn.href = "#beta-signup-card";
-        closingCtaBtn.removeAttribute("target");
-        closingCtaBtn.removeAttribute("rel");
-      }
     });
   }
 
-  document.querySelectorAll("[data-focus-email]").forEach((el) => {
-    el.addEventListener("click", () => {
-      if (!form.hidden) {
-        setTimeout(() => emailInput.focus({ preventScroll: true }), 320);
-      }
+  if (headerEl && typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(() => {
+      document.documentElement.style.setProperty("--bar-height", `${headerEl.offsetHeight}px`);
     });
-  });
-
-  if (headerEl) {
-    const syncHeader = () => headerEl.classList.toggle("is-scrolled", window.scrollY > 10);
-    window.addEventListener("scroll", syncHeader, { passive: true });
-    syncHeader();
+    observer.observe(headerEl);
   }
 
-  const prefersReducedMotion =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Browsers with scroll timelines animate the camera entirely in CSS.
+  const camera = document.getElementById("phone-camera");
+  const hasScrollTimeline = window.CSS?.supports("(animation-timeline: scroll()) and (animation-range: 0px 320px)");
+  if (camera && typeof window.matchMedia === "function" && !hasScrollTimeline) {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const angles = [
+      [5, 8, 49, -12, -25, 1.12],
+      [3, 11, 22, -6, -10, 1.24],
+      [-5, 15, 0, 0, 0, 1.6],
+    ];
+    let scrollDistance = 0;
+    let queuedFrame = 0;
 
-  // Rotating hero phrase
-  if (cycleWordEl && !prefersReducedMotion) {
-    let idx = 0;
-    window.setInterval(() => {
-      idx = (idx + 1) % CYCLE_PHRASES.length;
-      cycleWordEl.classList.add("is-swapping");
-      window.setTimeout(() => {
-        cycleWordEl.textContent = CYCLE_PHRASES[idx];
-        cycleWordEl.classList.remove("is-swapping");
-      }, 220);
-    }, 2800);
-  }
+    function drawCamera() {
+      queuedFrame = 0;
+      if (motion.matches) {
+        camera.style.removeProperty("transform");
+        return;
+      }
 
-  // Play real app videos ONLY while visible in viewport (saves battery & CPU)
-  const videos = Array.from(document.querySelectorAll("video[data-auto-video]"));
-  if (videos.length > 0 && !prefersReducedMotion && typeof IntersectionObserver !== "undefined") {
-    const videoObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          const vid = entry.target;
-          if (entry.isIntersecting) {
-            const p = vid.play();
-            if (p && typeof p.catch === "function") p.catch(() => {});
-          } else {
-            vid.pause();
-          }
-        });
-      },
-      { threshold: 0.25 },
-    );
-    videos.forEach((vid) => videoObserver.observe(vid));
-  }
-
-  // Sticky sidebar scroll-spy
-  const chapterSections = Array.from(document.querySelectorAll("[data-chapter-section]"));
-  const navLinks = Array.from(document.querySelectorAll("#chapter-nav .sidebar-link"));
-  if (
-    chapterSections.length > 0 &&
-    navLinks.length > 0 &&
-    typeof IntersectionObserver !== "undefined"
-  ) {
-    const setActive = (id) => {
-      navLinks.forEach((link) => {
-        link.classList.toggle("is-active", link.dataset.chapter === id);
-      });
-    };
-    const chapterObserver = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (visible && visible.target.id) setActive(visible.target.id);
-      },
-      { rootMargin: "-18% 0px -55% 0px", threshold: [0.1, 0.35, 0.6] },
-    );
-    chapterSections.forEach((section) => chapterObserver.observe(section));
-  }
-
-  // Interactive Bento 1: Live 28-segment SVG micronutrient ring
-  const ringGroup = document.getElementById("sim-ring-segments");
-  const scoreEl = document.getElementById("sim-score");
-  const mealButtons = Array.from(document.querySelectorAll("[data-meal]"));
-
-  if (ringGroup && scoreEl && mealButtons.length > 0) {
-    const MEAL_SEGMENTS = {
-      salmon: 12,
-      spinach: 7,
-      yogurt: 6,
-    };
-    const TOTAL = 28;
-    const ns = "http://www.w3.org/2000/svg";
-    const segEls = [];
-
-    for (let i = 0; i < TOTAL; i += 1) {
-      const angle = (i / TOTAL) * Math.PI * 2 - Math.PI / 2;
-      const r = 56;
-      const cx = 70 + Math.cos(angle) * r;
-      const cy = 70 + Math.sin(angle) * r;
-      const rect = document.createElementNS(ns, "rect");
-      rect.setAttribute("x", (cx - 3.2).toFixed(2));
-      rect.setAttribute("y", (cy - 6.5).toFixed(2));
-      rect.setAttribute("width", "6.4");
-      rect.setAttribute("height", "13");
-      rect.setAttribute("rx", "2");
-      rect.setAttribute("class", "ring-seg");
-      rect.setAttribute(
-        "transform",
-        `rotate(${((i / TOTAL) * 360).toFixed(1)} ${cx.toFixed(2)} ${cy.toFixed(2)})`,
+      const progress = Math.min(1, Math.max(0, window.scrollY / scrollDistance));
+      const segment = progress < .46 ? 0 : 1;
+      const time = segment === 0 ? progress / .46 : (progress - .46) / .54;
+      const [x, y, tilt, yaw, roll, scale] = angles[segment].map(
+        (value, index) => value + (angles[segment + 1][index] - value) * time,
       );
-      ringGroup.appendChild(rect);
-      segEls.push(rect);
+      camera.style.transform = `translate3d(${x}%, ${y}%, 0) rotateX(${tilt}deg) rotateY(${yaw}deg) rotateZ(${roll}deg) scale(${scale})`;
     }
 
-    const renderRing = () => {
-      let covered = 2;
-      mealButtons.forEach((btn) => {
-        if (btn.classList.contains("is-on")) {
-          covered += MEAL_SEGMENTS[btn.dataset.meal] || 0;
-        }
-      });
-      covered = Math.min(TOTAL, covered);
-      const score = Math.round((covered / TOTAL) * 100);
-      scoreEl.textContent = String(score);
-      segEls.forEach((seg, idx) => {
-        const active = idx < covered;
-        seg.setAttribute("fill", active ? (idx % 3 === 0 ? "#AFF36A" : "#31DEB6") : "#2A2F34");
-        seg.setAttribute("opacity", active ? "1" : "0.65");
-      });
-    };
+    function requestCameraFrame() {
+      if (!queuedFrame) queuedFrame = window.requestAnimationFrame(drawCamera);
+    }
 
-    mealButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        btn.classList.toggle("is-on");
-        renderRing();
-      });
-    });
-    renderRing();
-  }
+    function measureCamera() {
+      scrollDistance = Math.min(520, Math.max(255, window.innerWidth * .34));
+      requestCameraFrame();
+    }
 
-  // Interactive Bento 2: Logging Mode Switcher
-  const logButtons = Array.from(document.querySelectorAll("[data-log-mode]"));
-  const logOutput = document.getElementById("sim-log-output");
-  if (logButtons.length > 0 && logOutput) {
-    const LOG_COPY = {
-      photo: "Salmon, avocado &amp; rice &middot; <strong>540 kcal</strong> &middot; Vit D 82%",
-      usda: "Atlantic salmon, cooked (150 g) &middot; <strong>309 kcal</strong> &middot; B12 190%",
-      barcode: "Greek yogurt 2% (170 g) &middot; <strong>120 kcal</strong> &middot; Calcium 18%",
-    };
-    logButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        logButtons.forEach((b) => b.classList.toggle("is-active", b === btn));
-        logOutput.innerHTML = LOG_COPY[btn.dataset.logMode] || LOG_COPY.photo;
-      });
-    });
-  }
-
-  // Interactive Bento 3: Ask Mike Prompt Switcher
-  const askButtons = Array.from(document.querySelectorAll("[data-ask]"));
-  const chatReply = document.getElementById("sim-chat-reply");
-  if (askButtons.length > 0 && chatReply) {
-    const ASK_COPY = {
-      foggy:
-        "Magnesium (41%) and Iron (38%) are low today — try pumpkin seeds or a spinach omelet next.",
-      tired:
-        "Vitamin B12 and Folate are behind pace — wild salmon or eggs with greens closes both.",
-      workout:
-        "You're short on Potassium and Protein — Greek yogurt with berries and oats hits both fast.",
-    };
-    askButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        askButtons.forEach((b) => b.classList.toggle("is-on", b === btn));
-        chatReply.textContent = ASK_COPY[btn.dataset.ask] || ASK_COPY.foggy;
-      });
-    });
+    window.addEventListener("scroll", requestCameraFrame, { passive: true });
+    window.addEventListener("resize", measureCamera, { passive: true });
+    motion.addEventListener?.("change", requestCameraFrame);
+    measureCamera();
   }
 
   restoreUnlock();
