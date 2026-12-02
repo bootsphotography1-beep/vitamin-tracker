@@ -337,7 +337,7 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
 
     // Tap Weight tile -> open WeightLogSheet -> save new weigh-in
     click(host.querySelector('[data-testid="body-tile-weight"]'));
-    const sheet = host.querySelector('[data-testid="weight-log-sheet"]')!;
+    const sheet = document.body.querySelector('[data-testid="weight-log-sheet"]')!;
     expect(sheet).not.toBeNull();
     changeInput(sheet.querySelector<HTMLInputElement>('[data-testid="weight-log-input"]')!, "170");
     click(sheet.querySelector('[data-testid="weight-log-save"]'));

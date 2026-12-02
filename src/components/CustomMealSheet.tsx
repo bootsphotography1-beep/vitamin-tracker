@@ -303,7 +303,7 @@ export function CustomMealSheet({
 
   return (
     <div
-      className="mike-add-sheet-backdrop"
+      className="mike-add-sheet-backdrop is-open"
       role="presentation"
       data-testid="custom-meal-backdrop"
       onClick={(e) => {

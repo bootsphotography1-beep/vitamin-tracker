@@ -302,7 +302,7 @@ export function BodyTiles({
     <section className="mike-today-tiles" aria-label="Sleep and weight">
       <div className="mike-today-tile" data-tile="sleep">
         <span className="mike-today-kicker">Sleep</span>
-        <strong className="mike-tile-value">{sleepValue}</strong>
+        <strong className={`mike-tile-value${sleepValue === EM_DASH ? "" : " has-value"}`}>{sleepValue}</strong>
         <span className="mike-tile-caption">{sleepCaption}</span>
       </div>
       {onOpenWeightLog ? (
@@ -314,13 +314,16 @@ export function BodyTiles({
           onClick={onOpenWeightLog}
         >
           <span className="mike-today-kicker">Weight</span>
-          <strong className="mike-tile-value">{weightValue}</strong>
-          <span className="mike-tile-caption">{weightCaption}</span>
+          <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
+          <span className="mike-tile-caption">
+            {weightCaption}
+            <span className="mike-tile-chevron" aria-hidden="true">›</span>
+          </span>
         </button>
       ) : (
         <div className="mike-today-tile" data-tile="weight">
           <span className="mike-today-kicker">Weight</span>
-          <strong className="mike-tile-value">{weightValue}</strong>
+          <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
           <span className="mike-tile-caption">{weightCaption}</span>
         </div>
       )}

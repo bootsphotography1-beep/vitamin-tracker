@@ -30,19 +30,28 @@ function formatDayGroupHeader(dateKey: string): string {
   return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
+/** How many logged days the sheet offers. */
+const RECENT_DAY_LIMIT = 14;
+
 /** Bottom sheet for copying logged meals from any prior day (same meal or any meal)
  *  with per-item checkboxes into the selected day and meal slot. */
 export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMealSheetProps) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const [filterMode, setFilterMode] = useState<"same" | "all">("same");
-  const [uncheckedIds, setUncheckedIds] = useState<Set<string>>(() => new Set());
+  // null = the default pick: just the most recent meal in the list. Copying
+  // every past breakfast at once is never what someone means.
+  const [pickedIds, setPickedIds] = useState<Set<string> | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setFilterMode("same");
-    setUncheckedIds(new Set());
+    setPickedIds(null);
   }, [open, targetDate, targetMeal]);
+
+  useEffect(() => {
+    setPickedIds(null);
+  }, [filterMode]);
 
   useEffect(() => {
     if (!open) return;
@@ -86,7 +95,8 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
         days.push({ date: g.date, label: formatDayGroupHeader(g.date), meals: [g] });
       }
     }
-    return days;
+    // Recent days only: the sheet is for "the same as the other day", not an archive.
+    return days.slice(0, RECENT_DAY_LIMIT);
   }, [state.diary, targetDate, targetMeal, filterMode, getFood]);
 
   const visibleEntries = useMemo(
@@ -94,17 +104,23 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
     [groupsByDay],
   );
 
+  const defaultIds = useMemo(
+    () => new Set(groupsByDay[0]?.meals[0]?.entries.map((e) => e.id) ?? []),
+    [groupsByDay],
+  );
+  const activeIds = pickedIds ?? defaultIds;
+
   const selectedEntries = useMemo(
-    () => visibleEntries.filter((e) => !uncheckedIds.has(e.id)),
-    [visibleEntries, uncheckedIds],
+    () => visibleEntries.filter((e) => activeIds.has(e.id)),
+    [visibleEntries, activeIds],
   );
 
   if (!open) return null;
 
   const toggleItem = (id: string) => {
     haptic("selection");
-    setUncheckedIds((prev) => {
-      const next = new Set(prev);
+    setPickedIds((prev) => {
+      const next = new Set(prev ?? defaultIds);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
@@ -139,7 +155,7 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
 
   return (
     <div
-      className="mike-add-sheet-backdrop"
+      className="mike-add-sheet-backdrop is-open"
       role="presentation"
       data-testid="copy-meal-backdrop"
       onClick={(e) => {
@@ -205,7 +221,7 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
                     </div>
                     <div className="mike-copy-meal-items">
                       {batch.entries.map((item) => {
-                        const checked = !uncheckedIds.has(item.id);
+                        const checked = activeIds.has(item.id);
                         const food = getFood(item.foodId);
                         const kcal = food ? scaleFood(food, item.grams).energy : null;
                         return (

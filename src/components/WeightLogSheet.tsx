@@ -22,6 +22,14 @@ function displayWeightNumber(kg: number, units: UnitSystem): number {
   return Math.round(value * 10) / 10;
 }
 
+/** "Wed, Dec 2" for a YYYY-MM-DD key (the key itself if it can't be read). */
+function formatWeighInDate(dateKey: string): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!parts) return dateKey;
+  const date = new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+  return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
 export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightLogSheetProps) {
   const units = loadUnitSystem();
   const unitLabel = units === "imperial" ? "lb" : "kg";
@@ -118,7 +126,7 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
             <ul className="mike-weight-history-list">
               {series.slice(0, 10).map((pt) => (
                 <li key={pt.id} className="mike-weight-history-row" data-testid={`weight-history-row-${pt.date}`}>
-                  <span className="mike-weight-history-date">{pt.date}</span>
+                  <span className="mike-weight-history-date">{formatWeighInDate(pt.date)}</span>
                   <span className="mike-weight-history-right">
                     <strong className="mike-weight-history-val">
                       {displayWeightNumber(pt.kg, units)} {unitLabel}
@@ -130,7 +138,7 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
                       <button
                         type="button"
                         className="mike-weight-del-btn"
-                        aria-label={`Delete weigh-in on ${pt.date}`}
+                        aria-label={`Delete weigh-in on ${formatWeighInDate(pt.date)}`}
                         onClick={() => {
                           haptic("light");
                           deleteManualWeightEntry(pt.id);

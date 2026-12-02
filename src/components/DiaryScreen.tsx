@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatLogTime, formatNumber } from "../lib/format";
@@ -231,13 +232,18 @@ export function DiaryScreen() {
         </div>
       </section>
 
-      <WeightLogSheet
-        open={weightSheetOpen}
-        date={date}
-        series={mergedWeights}
-        onClose={() => setWeightSheetOpen(false)}
-        onSaved={refreshLocalBodyMetrics}
-      />
+      {/* Sheets render on <body>: the Today pager uses CSS containment, which
+          would otherwise pin these fixed layers to the page instead of the screen. */}
+      {createPortal(
+        <WeightLogSheet
+          open={weightSheetOpen}
+          date={date}
+          series={mergedWeights}
+          onClose={() => setWeightSheetOpen(false)}
+          onSaved={refreshLocalBodyMetrics}
+        />,
+        document.body,
+      )}
 
       {savedMeal ? (
         <div className="diary-saved-actions">
@@ -477,9 +483,9 @@ export function MealGroup({
         </div>
       </div>
 
-      {menuOpen ? (
+      {menuOpen ? createPortal(
         <div
-          className="mike-add-sheet-backdrop"
+          className="mike-add-sheet-backdrop is-open"
           role="presentation"
           onClick={(e) => {
             if (e.target === e.currentTarget) setMenuOpen(false);
@@ -567,26 +573,33 @@ export function MealGroup({
               ) : null}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
 
-      <CopyMealSheet
-        open={copyOpen}
-        targetDate={activeDate}
-        targetMeal={meal}
-        onClose={() => setCopyOpen(false)}
-      />
+      {createPortal(
+        <CopyMealSheet
+          open={copyOpen}
+          targetDate={activeDate}
+          targetMeal={meal}
+          onClose={() => setCopyOpen(false)}
+        />,
+        document.body,
+      )}
 
-      <CustomMealSheet
-        open={customMealOpen}
-        meal={meal}
-        date={activeDate}
-        editingQuick={editingQuick}
-        onClose={() => {
-          setCustomMealOpen(false);
-          setEditingQuick(null);
-        }}
-      />
+      {createPortal(
+        <CustomMealSheet
+          open={customMealOpen}
+          meal={meal}
+          date={activeDate}
+          editingQuick={editingQuick}
+          onClose={() => {
+            setCustomMealOpen(false);
+            setEditingQuick(null);
+          }}
+        />,
+        document.body,
+      )}
     </section>
   );
 }
