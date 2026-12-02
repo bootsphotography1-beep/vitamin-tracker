@@ -8,10 +8,16 @@ import { rememberBarcodeFood } from "../lib/barcodeLookup";
 import { nativeBarcodePlugin } from "../lib/nativeBarcode";
 import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
-import { computeTotals, type MealSlot } from "../lib/nutrition";
-import { formatNumber } from "../lib/format";
-import { formatAmountWithUnit } from "./macroTotalsModel";
-import { filterFoods, MAX_SEARCH_RESULTS } from "../lib/search";
+import type { MealSlot } from "../lib/nutrition";
+import { filterFoods, MAX_SEARCH_RESULTS, promoteUsual } from "../lib/search";
+import { foodPhotoFor } from "../lib/foodPhotos";
+import { haptic } from "../lib/haptics";
+import {
+  recordUsualPick,
+  USUAL_BADGE_LABEL,
+  usualExplanation,
+  usualStandingsForQuery,
+} from "../lib/usualFoods";
 import { ThemedIcon } from "./ui/ThemedIcon";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { mealTitle } from "./firstmeal/firstMealFormat";
@@ -29,7 +35,6 @@ import {
   TAP_SLOP_PX,
   type RowTapState,
 } from "../lib/keyboardViewport";
-import "../styles/mike-food-search.css";
 
 const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).BarcodeScan);
 const FoodPhotoEstimator = deferredScreen(async () => (await import("./FoodPhotoEstimator")).FoodPhotoEstimator);
@@ -90,6 +95,13 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     }
   }, [autoScan, dispatch]);
   const [estimatorOpen, setEstimatorOpen] = useState(false);
+  // "Photo" in the log sheet opens search with the meal-photo estimator up.
+  const autoPhoto = !draft && state.search.open && state.search.autoPhoto;
+  useEffect(() => {
+    if (!autoPhoto) return;
+    dispatch({ type: "consumeSearchAutoPhoto" });
+    setEstimatorOpen(true);
+  }, [autoPhoto, dispatch]);
   const query = draft ? draft.query : state.search.query;
   const tab = draft ? "all" : state.search.tab;
   const hasQuery = query.trim().length > 0;
@@ -200,18 +212,6 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     [state.customFoods],
   );
   const getFood = useFoodResolver(state.customFoods);
-  const dayTotalParts = useMemo(() => {
-    if (draft) return null;
-    const dayEntries = state.diary.filter((e) => e.date === targetDate);
-    if (dayEntries.length === 0) return null;
-    const t = computeTotals(dayEntries, getFood).totals;
-    const parts: string[] = [];
-    if (t.energy.sum != null) parts.push(`${formatNumber(t.energy.sum, "kcal")}\u00A0kcal`);
-    if (t.protein.sum != null) parts.push(`${formatAmountWithUnit(t.protein.sum, "g").replace(" ", "\u00A0")}\u00A0Protein`);
-    if (t.carbohydrates.sum != null) parts.push(`${formatAmountWithUnit(t.carbohydrates.sum, "g").replace(" ", "\u00A0")}\u00A0Carbs`);
-    if (t.totalFat.sum != null) parts.push(`${formatAmountWithUnit(t.totalFat.sum, "g").replace(" ", "\u00A0")}\u00A0Fat`);
-    return parts.length > 0 ? parts : null;
-  }, [draft, state.diary, targetDate, getFood]);
   /** Everything the search can reach: the user's own foods, the local USDA
    *  catalog, and live online USDA FDC + Open Food Facts matches. */
   const all = useMemo<Food[]>(() => {
@@ -243,14 +243,42 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
   }, [state.diary]);
   const matchingExclusions = (food: Food): string[] =>
     matchingExclusionLabels(food, state.preferences.exclusions);
+  /* "Your usual": the foods this exact query was resolved to before. */
+  const usualStandings = useMemo(
+    () => (hasQuery && tab === "all" ? usualStandingsForQuery(query) : []),
+    [hasQuery, query, tab],
+  );
+  const usualWeights = useMemo(
+    () => new Map(usualStandings.map((standing) => [standing.foodId, standing.weight])),
+    [usualStandings],
+  );
   const results = useMemo(() => {
-    const base = filterFoods(hasQuery ? all : curated, query, tab, { frequency: diaryFrequency });
-    if (!hideExcluded || state.preferences.exclusions.length === 0) return base;
-    return base.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
-  }, [all, curated, hasQuery, query, tab, diaryFrequency, hideExcluded, state.preferences.exclusions]);
+    const ranked = filterFoods(hasQuery ? all : curated, query, tab, {
+      frequency: diaryFrequency,
+      usual: usualWeights,
+    });
+    // A usual food the live search did not return (an online food saved on
+    // this device) still ranks for the query it was picked for.
+    const present = new Set(ranked.map((food) => food.id));
+    const restored: Food[] = [];
+    for (const standing of usualStandings) {
+      if (present.has(standing.foodId)) continue;
+      const food = getFood(standing.foodId);
+      if (food) restored.push(food);
+    }
+    const combined = restored.length > 0 ? promoteUsual([...restored, ...ranked], usualWeights) : ranked;
+    if (!hideExcluded || state.preferences.exclusions.length === 0) return combined;
+    return combined.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
+  }, [all, curated, hasQuery, query, tab, diaryFrequency, hideExcluded, state.preferences.exclusions, usualStandings, usualWeights, getFood]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   const hidden = results.length - shown.length;
+  /* The #1 hit carries the badge only when it is the usual pick. */
+  // results are promoted so the strongest usual food is first (see promoteUsual).
+  const usualTop = results[0] ? usualStandings.find((standing) => standing.foodId === results[0].id) : undefined;
   const selectFood = (food: Food) => {
+    // Remember what this query was resolved to: typing it again ranks this food first.
+    if (query.trim()) recordUsualPick(query, food.id, { meal: destinationMeal });
+    haptic("selection");
     // Persist any live online food durably on-device so Portion, Diary,
     // Nutrients and cold relaunches always resolve its exact nutrition profile.
     if (!food.custom && !getCatalogFood(food.id)) {
@@ -412,17 +440,6 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
                 Log preview, or a resumed past-day draft. */}
             {`Log to ${mealTitle(destinationMeal)} · ${formatShort(targetDate)}`}
           </p>
-          {dayTotalParts ? (
-            <p className="search-day-total search-secondary" data-testid="search-day-total">
-              <span className="search-day-total-label">Total logged:</span>
-              {dayTotalParts.map((part, idx) => (
-                <span key={part} className="search-day-total-token">
-                  {idx > 0 ? <span className="search-token-sep" aria-hidden="true">· </span> : null}
-                  {part}
-                </span>
-              ))}
-            </p>
-          ) : null}
         </div>
       )}
 
@@ -504,6 +521,29 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         diet={state.preferences.diet}
         exclusions={state.preferences.exclusions}
         onClose={() => setEstimatorOpen(false)}
+        onLogMany={draft && !draft.onQuickAdd ? undefined : (items) => {
+          setEstimatorOpen(false);
+          items.forEach(({ food, grams }, index) => {
+            if (draft?.onQuickAdd) {
+              draft.onQuickAdd(food, grams);
+              return;
+            }
+            dispatch({
+              type: "saveEntry",
+              entry: {
+                id: `entry-${Date.now().toString(36)}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+                date: targetDate,
+                foodId: food.id,
+                grams,
+                name: food.name,
+                qualifier: food.qualifier,
+                meal: destinationMeal,
+                addedAt: Date.now() + index,
+              },
+              ...(state.activeFoodLogDraftId ? { draftId: state.activeFoodLogDraftId } : {}),
+            });
+          });
+        }}
         onDirectLog={(food, estimatedGrams) => {
           setEstimatorOpen(false);
           if (draft?.onQuickAdd) {
@@ -614,21 +654,31 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         {shown.map((f, index) => {
           const energy = f.per100g.energy;
           const knownEnergy = typeof energy === "number" && Number.isFinite(energy);
+          const usual = index === 0 ? usualTop : undefined;
+          const photo = foodPhotoFor({ id: f.id, name: f.name });
           return (
             <button
               key={f.id}
               type="button"
-              className="food-row search-result"
+              className={`food-row search-result${usual ? " is-usual" : ""}`}
               data-result-row={f.id}
               {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
             >
-              <span className="search-result-icon"><FieldIcon name="leaf" size={17} /></span>
+              <span className={`search-result-icon${photo ? " has-photo" : ""}`} aria-hidden="true">
+                {photo ? <img src={photo} alt="" loading="lazy" /> : <FieldIcon name="leaf" size={17} />}
+              </span>
               <span className="food-content">
-                <span className="food-name">{f.name}</span>
+                <span className="food-name-line">
+                  <span className="food-name">{f.name}</span>
+                  {usual ? <span className="search-usual-badge">{USUAL_BADGE_LABEL}</span> : null}
+                </span>
                 {matchingExclusions(f).length > 0 ? (
                   <span className="food-allergen-pill">Contains {matchingExclusions(f).join(", ")}</span>
                 ) : null}
                 <span className="food-sub">{sourceLineFor(f)}</span>
+                {usual ? (
+                  <span className="search-usual-why">{usualExplanation(query, usual.count)}</span>
+                ) : null}
               </span>
               <span className="food-kcal">
                 <span>{knownEnergy ? String(Math.round(energy)) : "—"}</span>

@@ -1,4 +1,5 @@
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
+import { mikeRecipesEnabled } from "./mikeFeatures";
 import { FOODS } from "../data/foods";
 import { MICRONUTRIENT_EDUCATION } from "../data/micronutrientEducation";
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
@@ -169,7 +170,7 @@ function diaryAmount(ctx: MikeChatContext, id: NutrientId): string {
 }
 
 function remaining(ctx: MikeChatContext, id: NutrientId | undefined): string {
-  if (!ctx.foodNames.length) return "Your diary is empty today. Log a meal to check what’s left.";
+  if (!ctx.foodNames.length) return "Nothing logged today yet. Add a meal to see what’s left.";
   const metric = id == null ? "energy" : MACROS.find((macro) => macro === id);
   const target = metric && ctx.targets?.[metric];
   if (!metric || target == null) return "There’s no target set for that in your nutrition profile.";
@@ -372,10 +373,17 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   report("Reading your message…");
   signal?.throwIfAborted();
   const prompt = params.prompt.trim();
-  if (ONLY_GREETING.test(prompt)) return textReply("Hi! Want to check your diary, talk nutrition, or find something to cook?");
+  const recipesOn = mikeRecipesEnabled();
+  if (ONLY_GREETING.test(prompt)) {
+    return textReply(recipesOn
+      ? "Hi! Want to check your diary, talk nutrition, or find something to cook?"
+      : "Hi! Want to look at today, a nutrient, or how you’re feeling?");
+  }
   if (ONLY_THANKS.test(prompt)) return textReply("You’re welcome!");
   if (/\b(?:what can you (?:do|help)|how can you help|what do you do)\b/i.test(prompt)) {
-    return textReply("Ask me about today’s log, what a nutrient does, ingredient swaps, or what to make for your next meal.");
+    return textReply(recipesOn
+      ? "Ask me about today’s log, what a nutrient does, ingredient swaps, or what to make for your next meal."
+      : "Ask me about today’s log, what a nutrient does, foods that fill a gap, your sleep, or how you feel.");
   }
 
   const previous = previousUserTurns(history);
@@ -399,7 +407,7 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   const preferences = applyRequestPreferences(params, !modeSwitched && isFollowUp ? `${lastPrompt} ${prompt}` : prompt);
   const { diet, exclusions } = preferences;
 
-  if (context.weeklyPlanDay) {
+  if (recipesOn && context.weeklyPlanDay) {
     const day = context.weeklyPlanDay;
     if (/\b(?:left|remaining|to go)\b/i.test(prompt) && !RECIPE_REQUEST.test(prompt) && !FOOD_DESIRE.test(prompt)) {
       return textReply(`${day.dayLabel} has ${day.plannedKcal.toLocaleString()} of ${day.targetKcal.toLocaleString()} kcal planned. ${day.remainingKcal < 0 ? `That’s ${Math.abs(day.remainingKcal).toLocaleString()} kcal over the target.` : `There are ${day.remainingKcal.toLocaleString()} kcal left.`}`);
@@ -419,7 +427,7 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   // just gave — UNLESS the person just switched food modes, in which case it
   // should search fresh dishes under the newly active mode.
   const priorSuggestions = modeSwitched ? [] : params.previousSuggestions;
-  if (!modeSwitched && TERSE_FOLLOW_UP.test(prompt)) {
+  if (recipesOn && !modeSwitched && TERSE_FOLLOW_UP.test(prompt)) {
     const prior = priorSuggestions ?? [];
     const previousWasMeal = requestsMealIdeas(lastPrompt);
     if (prior.length > 0 || previousWasMeal) {
@@ -465,7 +473,7 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   }
 
   if (GAP_REQUEST.test(prompt)) {
-    report(`Checking nutrient gaps in today’s diary (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
+    report(`Checking vitamin gaps from today (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
     return textReply(context.lowNutrients.length
       ? `Today’s logged amounts are low for ${context.lowNutrients.map((item) => NUTRIENT_MAP[item].label).join(" and ")} so far.`
       : context.foodNames.length ? "Your log hasn’t flagged a nutrient to focus on today." : "No foods logged yet today.");
@@ -475,7 +483,7 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
     return textReply(remaining(context, id));
   }
   if (DIARY_REQUEST.test(prompt) || (isFollowUp && DIARY_REQUEST.test(lastPrompt))) {
-    report(`Reviewing today’s logged diary (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
+    report(`Reviewing today’s logged foods (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
     if (!context.foodNames.length) return textReply(diarySummary(context));
     return textReply(id ? `${diaryAmount(context, id)} today.` : diarySummary(context));
   }
@@ -491,6 +499,24 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
     requestsMealIdeas(modeLastPrompt) ||
     (REFINE_RECIPE.test(modeLastPrompt) && modePrevious.some(requestsMealIdeas))
   );
+  if (!recipesOn && (isMikeRecipeRequest(prompt, history, params.lookingFor, modeSwitched) || id)) {
+    // Coaching only: a food or nutrient question gets a coach's answer, never
+    // recipe cards.
+    report("Thinking about your day…");
+    const coached = await askMikeCloudCoach({
+      ...params,
+      prompt,
+      history: modeHistory,
+      previousLookingFor: inferredPreviousMode,
+      modeSwitched,
+      previousSuggestions: [],
+      ...preferences,
+    });
+    if (coached) return textReply(coached, "cloud");
+    const focus = id ?? context.lowNutrients[0];
+    if (focus) return textReply(education(focus, diet, exclusions, true));
+    return textReply("I’m here to coach rather than hand out recipes. Ask me what today’s log is missing, or which foods are rich in a nutrient.");
+  }
   if (isMikeRecipeRequest(prompt, history, params.lookingFor, modeSwitched)) {
     const original = recipeFollowUp && REFINE_RECIPE.test(prompt) ? modePrevious.find(requestsMealIdeas) : undefined;
     const refinements = original

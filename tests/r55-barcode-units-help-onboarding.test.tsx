@@ -8,7 +8,6 @@ import { AppStateProvider, useAppState, type PortionTarget } from "../src/state/
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { SearchScreen } from "../src/components/SearchScreen";
 import { BarcodeScan } from "../src/components/BarcodeScan";
-import { Time12hField } from "../src/components/Time12hField";
 import { CustomFoodScreen } from "../src/components/CustomFoodScreen";
 import { PortionScreen } from "../src/components/PortionScreen";
 import { PreferencesScreen } from "../src/components/PreferencesScreen";
@@ -29,6 +28,7 @@ import { CATALOG_FOODS } from "../src/data/catalog";
 import { filterFoods } from "../src/lib/search";
 import { mapFdcSearchItem, mapOpenFoodFactsItem } from "../src/lib/onlineFoodSearch";
 import { MikeMultiSelect } from "../src/components/ui/MikeMultiSelect";
+import { cssSection } from "./cssSection";
 import {
   formatConvertedAmount,
   resolveServingUnit,
@@ -147,38 +147,6 @@ describe("R55 · Symbol-only barcode trigger & unified X close buttons (zero Can
   });
 });
 
-it("edits a 12-hour meal time with accessible hour, minute and period controls", () => {
-  const onChange = vi.fn();
-  function FieldHarness() {
-    const [value, setValue] = useState("18:30");
-    return createElement(Time12hField, { label: "Dinner", value, onChange: (next) => {
-      onChange(next);
-      setValue(next);
-    } });
-  }
-  const mounted = mount(createElement(FieldHarness));
-  try {
-    const hour = mounted.host.querySelector<HTMLSelectElement>('select[aria-label="Dinner hour"]')!;
-    const minute = mounted.host.querySelector<HTMLSelectElement>('select[aria-label="Dinner minute"]')!;
-    const [am, pm] = mounted.host.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-    expect([hour.value, minute.value, pm.textContent]).toEqual(["6", "30", "PM"]);
-    expect(pm.getAttribute("aria-checked")).toBe("true");
-    expect(pm.hasAttribute("aria-pressed")).toBe(false);
-    act(() => pm.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
-    expect(onChange).toHaveBeenLastCalledWith("06:30");
-    expect(am.getAttribute("aria-checked")).toBe("true");
-    act(() => {
-      hour.value = "12";
-      hour.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(onChange).toHaveBeenLastCalledWith("00:30");
-    act(() => pm.click());
-    expect(onChange).toHaveBeenLastCalledWith("12:30");
-  } finally {
-    mounted.unmount();
-  }
-});
-
 describe("R55 · Universal serving units (g, oz, lb, ml, fl oz, tsp, tbsp, cup) on every food", () => {
   function PortionHarness({ target }: { target: PortionTarget }) {
     const { state, dispatch } = useAppState();
@@ -231,8 +199,9 @@ describe("R55 · Universal serving units (g, oz, lb, ml, fl oz, tsp, tbsp, cup) 
       expect(mounted.host.textContent).toContain("4 oz (113.4 g)");
 
       const addBtn = Array.from(mounted.host.querySelectorAll("button")).find(
-        (b) => b.textContent?.trim() === "Add to breakfast",
+        (b) => /Add to breakfast/.test(b.textContent ?? ""),
       )!;
+      expect(addBtn.textContent).toMatch(/^Add to breakfast · .+ kcal$/);
       act(() => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -270,18 +239,18 @@ describe("R55 · Imperial units, calm onboarding progress, and Personalize → D
   });
 
   it("glides forward to the next onboarding step without overshoot", () => {
-    const motion = readFileSync(resolve("src/styles/mike-nutrition-setup.css"), "utf8");
+    const motion = cssSection("mike-nutrition-setup");
     expect(motion).toMatch(/\.ns-progress-fill\s*\{[^}]*transition:\s*transform 560ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
     const setup = mount(withProviders(createElement(NutritionSetup, { onFinish: () => {} })));
     try {
       const content1 = setup.host.querySelector<HTMLElement>(".ns-step-content");
       const fill = setup.host.querySelector<HTMLElement>(".ns-progress-fill");
       expect(content1?.getAttribute("data-enter")).toBe("true");
-      expect(fill?.style.transform).toBe(`scaleX(${1 / 7})`);
+      expect(fill?.style.transform).toBe(`scaleX(${1 / 6})`);
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
-      expect(setup.host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuemax")).toBe("7");
+      expect(setup.host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuemax")).toBe("6");
       expect(setup.host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("2");
-      expect(fill?.style.transform).toBe(`scaleX(${2 / 7})`);
+      expect(fill?.style.transform).toBe(`scaleX(${2 / 6})`);
     } finally {
       setup.unmount();
     }
@@ -303,7 +272,8 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     try {
       const tip = mounted.host.querySelector('[data-testid="fm-food-scale-tip"]');
       expect(tip?.textContent).toContain("food scale");
-      expect(tip?.textContent).toContain("You → Help & FAQ");
+      expect(tip?.textContent).toContain("Profile → Help");
+      expect(tip?.textContent).not.toContain("More → Help");
       const toggle = mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-scale-picks-toggle"]')!;
       act(() => toggle.click());
       expect(tip?.querySelectorAll('a[href*="amazon.com/dp/"]').length).toBe(FOOD_SCALE_PICKS.length);
@@ -353,17 +323,32 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
 
     const mounted = mount(createElement(AuthProvider, null, createElement(App)));
     try {
-      const coach = mounted.host.querySelector('[data-testid="post-onboarding-help-coach"]');
-      expect(coach).not.toBeNull();
-      expect(coach?.textContent).toContain("Help & FAQ");
+      // SpotlightTutorial portals to document.body, so query there, not the host.
+      const tour = () => document.body.querySelector<HTMLElement>('[data-testid="spotlight-tutorial"]');
+      const card = () => document.body.querySelector<HTMLElement>('[data-testid="spotlight-card"]');
+      expect(tour()).not.toBeNull();
+      expect(card()?.getAttribute("data-step")).toBe("1");
+      expect(card()?.textContent).toContain("1 of 4");
+      expect(document.body.querySelector('[data-testid="spotlight-skip"]')?.textContent).toContain("Skip tour");
 
-      const openBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="help-coach-open"]')!;
+      // Next walks steps 1 → 4, then the last button reads "Start logging".
+      const next = () => document.body.querySelector<HTMLButtonElement>('[data-testid="spotlight-next"]')!;
+      for (const step of ["2", "3", "4"]) {
+        await act(async () => {
+          next().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+          await Promise.resolve();
+        });
+        expect(card()?.getAttribute("data-step")).toBe(step);
+      }
+      expect(next().textContent).toBe("Start logging");
+      expect(window.localStorage.getItem(POST_ONBOARDING_HELP_KEY)).toBe("pending");
+
       await act(async () => {
-        openBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        next().dispatchEvent(new MouseEvent("click", { bubbles: true }));
         await Promise.resolve();
       });
+      expect(tour()).toBeNull();
       expect(window.localStorage.getItem(POST_ONBOARDING_HELP_KEY)).toBe("seen");
-      expect(mounted.host.querySelector('[data-testid="post-onboarding-help-coach"]')).toBeNull();
     } finally {
       window.matchMedia = originalMatchMedia;
       mounted.unmount();

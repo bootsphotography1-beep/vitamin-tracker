@@ -11,6 +11,10 @@ import {
   MIKE_CHAT_HISTORY_KEY,
 } from "../src/lib/mikeChatHistory";
 import { cleanProfile } from "../src/lib/nutrientReference";
+import { installLegacyRecipeBridge, removeLegacyRecipeBridge } from "./legacyRecipeBridge";
+
+beforeEach(installLegacyRecipeBridge);
+afterEach(removeLegacyRecipeBridge);
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -76,7 +80,7 @@ describe("mike chat history", () => {
     expect(filtered.text).not.toContain("peanut butter");
   });
 
-  it("round-trips reported MyPlate nutrition and checks the saved ingredients against new exclusions", () => {
+  it("round-trips published recipe nutrition and ratings and checks the saved ingredients against new exclusions", () => {
     const session = createSession();
     const recipe = {
       kind: "online" as const,
@@ -86,9 +90,12 @@ describe("mike chat history", () => {
       image: "",
       ingredients: ["hard-boiled egg", "avocado", "whole-grain toast"],
       steps: ["Toast the bread and top with egg and avocado."],
-      sourceName: "USDA MyPlate Kitchen",
+      sourceName: "myplate.food",
       sourceUrl: "https://myplate.food/recipes/avocado-breakfast-bruschetta",
-      nutritionBasis: "usda-myplate" as const,
+      nutritionBasis: "published" as const,
+      rating: 4.7,
+      ratingCount: 210,
+      servings: 4,
       estimatedCalories: 396.55,
       proteinGrams: 17.37,
       carbGrams: 54.48,

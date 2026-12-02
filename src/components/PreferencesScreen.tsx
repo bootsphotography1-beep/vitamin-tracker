@@ -1,30 +1,31 @@
-import { useId, useState, type ComponentProps } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { Button } from "./ui/Button";
 import { FieldIcon } from "./ui/FieldIcon";
-import { MealIcon } from "./ui/MealIcon";
 import { MikeSelect } from "./ui/MikeSelect";
 import { MikeMultiSelect } from "./ui/MikeMultiSelect";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { activeTableLabel } from "./reference/referenceState";
 import { useFirstMeal } from "../state/useFirstMeal";
-import { isAppleHealthEnabled } from "../lib/appleHealth";
+import {
+  APPLE_HEALTH_ENABLED_EVENT,
+  APPLE_HEALTH_ENABLED_KEY,
+  APPLE_HEALTH_MEAL_WRITE_EVENT,
+  APPLE_HEALTH_MEAL_WRITE_KEY,
+  isAppleHealthEnabled,
+  isAppleHealthMealWriteEnabled,
+} from "../lib/appleHealth";
 import { ACTIVITY_OPTIONS } from "../lib/nutritionTargets";
 import { NutritionProfileEditor } from "./nutrition-setup/NutritionProfileEditor";
 import { AppleHealthPanel } from "./nutrition-setup/AppleHealthPanel";
 import { formatHeight, formatWeight, loadUnitSystem } from "./nutrition-setup/units";
 import { SlideStackView } from "./motion/SlideStackView";
-import { MikeWardrobeScreen } from "./MikeWardrobeScreen";
-import { useMikeCustomizationOptional } from "../state/MikeCustomizationContext";
-import { findMikeTheme, weeklyPlanGoalReceipt } from "../lib/mikeCustomization";
-import { useFoodResolver } from "../lib/foods";
-import { todayKey } from "../lib/dates";
-import { computeTotals } from "../lib/nutrition";
-import { getTrackingStreaks } from "../lib/trackingStreaks";
-import { getWeekStartKey } from "../lib/weeklyMealPlan";
+import { SFX_ENABLED_EVENT, cue, isSfxEnabled, setSfxEnabled } from "../lib/sfx";
+import { haptic } from "../lib/haptics";
+import { consumePendingPreferencesSubpage } from "../lib/gettingStartedModel";
 
 type DietOption = { id: DietPattern; label: string };
 
@@ -43,45 +44,75 @@ const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
   { id: "gluten", label: "Gluten" },
 ];
 
-/** Preferences (design: 08 · You / preferences). Eating preferences stay
- *  editable here at any time, in addition to being set in onboarding.
- *  Saving is explicit; changes stay local. */
+/** More: clean grouped list for goals, Apple Health, food preferences, and account. */
 export function PreferencesScreen() {
   const { state, dispatch } = useAppState();
   const auth = useAuth();
   const firstMeal = useFirstMeal();
-  const customization = useMikeCustomizationOptional();
-  const { profile, targets, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
-  const getFood = useFoodResolver(state.customFoods);
+  const { profile, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
   const [showReference, setShowReference] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showHealth, setShowHealth] = useState(false);
+  const consumedSubpageRef = useRef(false);
+
+  useEffect(() => {
+    if (consumedSubpageRef.current) return;
+    consumedSubpageRef.current = true;
+    if (consumePendingPreferencesSubpage() === "profile") {
+      setShowProfile(true);
+    }
+  }, []);
   const [healthEnabled, setHealthEnabled] = useState(() => isAppleHealthEnabled());
+  const [mealWriteEnabled, setMealWriteEnabled] = useState(() => isAppleHealthMealWriteEnabled());
   const [diet, setDiet] = useState<DietPattern>(state.preferences.diet);
   const [exclusions, setExclusions] = useState<ExclusionTag[]>(state.preferences.exclusions);
 
-  // The walkthrough row doubles as a durable resume status: a deferred,
-  // non-empty draft is called out; an explicitly discarded draft (no draft)
-  // falls back to the neutral copy.
+  useEffect(() => {
+    const refreshHealth = () => {
+      setHealthEnabled(isAppleHealthEnabled());
+      setMealWriteEnabled(isAppleHealthMealWriteEnabled());
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (
+        event.key === null ||
+        event.key === APPLE_HEALTH_ENABLED_KEY ||
+        event.key === APPLE_HEALTH_MEAL_WRITE_KEY
+      ) {
+        refreshHealth();
+      }
+    };
+    window.addEventListener(APPLE_HEALTH_ENABLED_EVENT, refreshHealth);
+    window.addEventListener(APPLE_HEALTH_MEAL_WRITE_EVENT, refreshHealth);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(APPLE_HEALTH_ENABLED_EVENT, refreshHealth);
+      window.removeEventListener(APPLE_HEALTH_MEAL_WRITE_EVENT, refreshHealth);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const appleHealthDetail = (() => {
+    const workoutsOn = Boolean(activityOverrideEnabled && appleHealthActivity);
+    if (workoutsOn && mealWriteEnabled) return "Workouts & meals synced";
+    if (workoutsOn) return "Workouts synced";
+    if (healthEnabled && mealWriteEnabled) return "Energy & meals synced";
+    if (healthEnabled) return "Active calories connected";
+    if (mealWriteEnabled) return "Meals saved to Apple Health";
+    return "Connect Apple Health";
+  })();
+
   const firstMealDraft = firstMeal.draft;
   const firstMealDetail = firstMealDraft && firstMeal.firstMeal?.onboarding.deferred
-    ? `Resume your draft · ${firstMealDraft.rows.length} food${firstMealDraft.rows.length === 1 ? "" : "s"}`
-    : "Get to know Mike";
+    ? `Resume draft · ${firstMealDraft.rows.length} food${firstMealDraft.rows.length === 1 ? "" : "s"}`
+    : "Replay the intro tour";
 
   const save = () => {
     dispatch({ type: "setPreferences", preferences: { diet, exclusions } });
     dispatch({ type: "toast", toast: { kind: "success", message: "Preferences saved" } });
   };
 
-  const subKey = state.mikeWardrobeOpen ? "wardrobe" : showReference ? "reference" : showProfile ? "profile" : showHealth ? "health" : "root";
-  const today = todayKey();
-  const nextWeek = getWeekStartKey(1);
-  const nextWeekReceipt = weeklyPlanGoalReceipt(nextWeek);
-  const goalWeek = nextWeekReceipt && customization?.state.awardedReceipts.includes(nextWeekReceipt)
-    ? nextWeek
-    : getWeekStartKey(0);
+  const subKey = showReference ? "reference" : showProfile ? "profile" : showHealth ? "health" : "root";
   const closeSub = () => {
-    if (state.mikeWardrobeOpen) dispatch({ type: "closeMikeWardrobe" });
     setShowReference(false);
     setShowProfile(false);
     setShowHealth(false);
@@ -89,16 +120,7 @@ export function PreferencesScreen() {
 
   return (
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
-      {state.mikeWardrobeOpen ? (
-        <MikeWardrobeScreen onBack={closeSub} goalsInput={{
-          diary: state.diary,
-          todayKey: today,
-          targets,
-          weekStartKey: goalWeek,
-          currentDayStreak: getTrackingStreaks(state.diary, new Date()).days,
-          totals: computeTotals(state.diary.filter((entry) => entry.date === today && !entry.id.startsWith("demo-")), getFood).totals,
-        }} />
-      ) : showReference ? (
+      {showReference ? (
         <ReferenceSettings
           profile={profile}
           onSave={update}
@@ -108,71 +130,55 @@ export function PreferencesScreen() {
         <NutritionProfileEditor
           onClose={() => setShowProfile(false)}
           onSaved={() =>
-            dispatch({ type: "toast", toast: { kind: "success", message: "Nutrition profile saved" } })
+            dispatch({ type: "toast", toast: { kind: "success", message: "Goals saved" } })
           }
         />
       ) : showHealth ? (
         <AppleHealthPanel variant="settings" onBack={() => setShowHealth(false)} onEnabledChange={setHealthEnabled} />
       ) : (
         <>
-          <h1 className="sr-only">Settings</h1>
+          <h1 className="sr-only mike-page-title" tabIndex={-1}>More</h1>
 
-          {customization ? (
-            <section className="settings-group" aria-labelledby="you-mike">
-              <h2 id="you-mike">Mike &amp; Goals</h2>
-              <SettingsRow
-                title="Customize Mike & Gems"
-                detail={`${customization.state.gems} gems · ${findMikeTheme(customization.state.appearance.themeId).label} look`}
-                icon="spark"
-                testId="open-mike-wardrobe"
-                actionLabel="Customize Mike & Gems"
-                onClick={() => dispatch({ type: "navigate", view: "preferences", openWardrobe: true })}
-              />
-            </section>
-          ) : null}
-
-          <section className="settings-group" aria-labelledby="you-nutrition">
-            <h2 id="you-nutrition">Nutrition</h2>
-            <SettingsRow title="Nutrition profile" detail={profileSummary(profile)} icon="target" testId="open-nutrition-profile" actionLabel="Edit nutrition profile" onClick={() => setShowProfile(true)} />
+          <section className="mike-more-list-card" aria-label="Goals and health">
+            <SettingsRow title="My Goals" detail={profileSummary(profile)} icon="target" testId="open-nutrition-profile" actionLabel="Edit goals" onClick={() => setShowProfile(true)} />
             <SettingsRow
               title="Apple Health"
-              detail={activityOverrideEnabled && appleHealthActivity ? "Activity synced from workouts" : healthEnabled ? "Active calories connected" : "Connect workouts or active calories"}
+              detail={appleHealthDetail}
               icon="heart"
               testId="open-apple-health"
               actionLabel="Open Apple Health"
               onClick={() => setShowHealth(true)}
             />
-            <SettingsRow title="Nutrient references" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit references" onClick={() => setShowReference(true)} />
+            <SettingsRow title="Daily Targets" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit daily targets" onClick={() => setShowReference(true)} />
           </section>
 
-          <section className="settings-group" aria-labelledby="you-app">
-            <h2 id="you-app">Your app</h2>
-            <SettingsRow title="Meal reminders" detail="Choose your meal times and quiet hours" icon="sunrise" actionLabel="Set your rhythm" onClick={() => dispatch({ type: "navigate", view: "rhythm" })} />
+          <section className="mike-more-list-card" aria-label="Account and help">
             <SettingsRow
-              title="Account and sync"
-              detail={auth.status === "authenticated" ? (auth.user?.email || "Signed in on this device") : "Manage account access and your data"}
+              title="Account"
+              detail={auth.status === "authenticated" ? (auth.user?.email || "Signed in on this device") : "Manage account and data"}
               icon="user"
               actionLabel="Open account"
               onClick={() => dispatch({ type: "navigate", view: "account" })}
             />
             {auth.status !== "authenticated" ? (
-              <SettingsRow title="Sign in" detail="Access your account and create custom foods" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
+              <SettingsRow title="Sign in" detail="Sync your account and save custom foods" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
             ) : null}
             <SettingsRow
-              title="Help & FAQ"
-              detail="Food scale guide, serving units, and answers"
+              title="Help"
+              detail="Food scale guide and answers"
               icon="help"
               testId="open-help-faq"
-              actionLabel="Open Help and FAQ"
+              actionLabel="Open Help"
               onClick={() => dispatch({ type: "navigate", view: "help" })}
             />
-            <SettingsRow id="first-meal-walkthrough" title="First-meal walkthrough" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open walkthrough" onClick={() => firstMeal.replay()} />
+            <SettingsRow id="first-meal-walkthrough" title="Intro Tour" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open intro tour" onClick={() => firstMeal.replay()} />
+            <SoundEffectsRow />
           </section>
 
-          <h2 className="settings-heading">Eating preferences</h2>
-          <section className="card pref-card" aria-label="Eating pattern">
+          <p className="mike-more-section-label">Food preferences</p>
+          <section className="card pref-card" aria-label="Diet">
             <label htmlFor="pref-diet-select" id="pref-diet-label" className="pref-title">
-              Eating pattern
+              Diet
             </label>
             <MikeSelect
               id="pref-diet-select"
@@ -184,12 +190,12 @@ export function PreferencesScreen() {
             />
           </section>
 
-          <section className="card pref-card" aria-label="Food exclusions">
+          <section className="card pref-card" aria-label="Foods to avoid">
             <label htmlFor="pref-exclusions-select" id="pref-exclusions-label" className="pref-title">
-              Foods to leave out
+              Foods to avoid
             </label>
             <p className="pref-sub">
-              Only your selected exclusions are applied. This does not replace checking a food’s ingredients.
+              Always check food labels for allergies.
             </p>
             <MikeMultiSelect
               id="pref-exclusions-select"
@@ -202,7 +208,7 @@ export function PreferencesScreen() {
             />
           </section>
 
-          <Button onClick={save}>Save preferences</Button>
+          <Button onClick={save}>Save</Button>
         </>
       )}
     </SlideStackView>
@@ -221,18 +227,54 @@ function SettingsRow({ id, title, detail, icon, actionLabel, testId, onClick }: 
   const detailId = useId();
   return (
     <button id={id} type="button" className="settings-row" data-testid={testId} aria-label={`${title}, ${actionLabel}`} aria-describedby={detailId} onClick={onClick}>
-      {icon === "sunrise" ? (
-        <MealIcon meal="breakfast" size={24} />
-      ) : (
-        <span className="settings-row-icon" data-icon={icon}><FieldIcon name={icon} size={22} /></span>
-      )}
+      <span className="settings-row-icon" data-icon={icon}><FieldIcon name={icon} size={20} /></span>
       <span className="settings-row-copy"><strong>{title}</strong><span id={detailId}>{detail}</span></span>
       <FieldIcon name="arrow" />
     </button>
   );
 }
 
-/** A short, honest summary of the optional nutrition profile in the user's chosen unit system. */
+/** Mike's sound effects, on or off. The haptics stay either way: they are
+ *  their own feedback, and Reduce Motion already governs them. */
+function SoundEffectsRow() {
+  const [on, setOn] = useState(isSfxEnabled);
+  const detailId = useId();
+
+  useEffect(() => {
+    const sync = () => setOn(isSfxEnabled());
+    window.addEventListener(SFX_ENABLED_EVENT, sync);
+    return () => window.removeEventListener(SFX_ENABLED_EVENT, sync);
+  }, []);
+
+  const toggle = () => {
+    const next = !on;
+    if (!setSfxEnabled(next)) return;
+    setOn(next);
+    if (next) cue("select");
+    else haptic("selection");
+  };
+
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      className="settings-row"
+      data-testid="sound-effects-toggle"
+      aria-describedby={detailId}
+      onClick={toggle}
+    >
+      <span className="settings-row-icon" data-icon="sound"><FieldIcon name="sound" size={20} /></span>
+      <span className="settings-row-copy">
+        <strong>Sound effects</strong>
+        <span id={detailId}>{on ? "On · taps, chimes and the welcome" : "Off · haptics only"}</span>
+      </span>
+      <span className="settings-row-state" data-on={on ? "true" : undefined} aria-hidden="true">{on ? "On" : "Off"}</span>
+    </button>
+  );
+}
+
+/** A short, honest summary of the optional goals profile in the user's chosen unit system. */
 function profileSummary(profile: import("../lib/nutrientReference").NutritionProfile): string {
   const units = loadUnitSystem();
   const parts: string[] = [];
@@ -241,5 +283,5 @@ function profileSummary(profile: import("../lib/nutrientReference").NutritionPro
   if (profile.weightKg != null) parts.push(formatWeight(profile.weightKg, units));
   const activity = ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label;
   if (activity) parts.push(activity);
-  return parts.length ? parts.join(" · ") : "No details yet";
+  return parts.length ? parts.join(" · ") : "Set your goals";
 }

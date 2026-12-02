@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
+import { cue } from "../../lib/sfx";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { kgToLb, lbToKg, type UnitSystem } from "./units";
-import "../../styles/mike-nutrition-setup.css";
 
 /** How wide one step of the ruler is, in pixels. */
 const TICK_PX = 16;
@@ -134,6 +134,8 @@ export function WeightGoalWheel({
   const applyIndex = useCallback(
     (next: number, options?: { scroll?: boolean }) => {
       const clamped = Math.max(0, Math.min(ruler.values.length - 1, next));
+      // Each step on the ruler ticks, with a selection haptic on the tick.
+      if (clamped !== indexRef.current) cue("tick");
       indexRef.current = clamped;
       setIndex(clamped);
       const value = ruler.values[clamped];

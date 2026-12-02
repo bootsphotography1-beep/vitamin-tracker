@@ -47,7 +47,12 @@ export interface PersistedOnlineSuggestion {
   fatGrams?: number;
   fiberGrams?: number;
   micronutrients?: PersistedOnlineMicro[];
-  nutritionBasis?: "source-estimate" | "usda-myplate";
+  /** Older saves may hold "usda-myplate" or "source-estimate"; they load as
+   *  "published" and as no basis respectively. */
+  nutritionBasis?: "published" | "calculated" | "source-estimate" | "usda-myplate";
+  rating?: number;
+  ratingCount?: number;
+  servings?: number;
   image?: string;
   sourceUrl?: string;
   sourceName?: string;
@@ -148,6 +153,8 @@ function isPersistedSuggestion(value: unknown): value is PersistedSuggestion {
       }));
   const basisOk =
     value.nutritionBasis === undefined ||
+    value.nutritionBasis === "published" ||
+    value.nutritionBasis === "calculated" ||
     value.nutritionBasis === "source-estimate" ||
     value.nutritionBasis === "usda-myplate";
   return (value.image === undefined || value.image === "" || isWebUrl(value.image)) &&
@@ -340,7 +347,12 @@ function rehydrateSuggestions(
         fatGrams: s.fatGrams,
         fiberGrams: s.fiberGrams,
         micronutrients: s.micronutrients ? s.micronutrients.map((m) => ({ ...m })) : undefined,
-        nutritionBasis: s.nutritionBasis ?? "source-estimate",
+        ...(s.nutritionBasis === "published" || s.nutritionBasis === "usda-myplate"
+          ? { nutritionBasis: "published" as const }
+          : s.nutritionBasis === "calculated" ? { nutritionBasis: "calculated" as const } : {}),
+        ...(typeof s.rating === "number" ? { rating: s.rating } : {}),
+        ...(typeof s.ratingCount === "number" ? { ratingCount: s.ratingCount } : {}),
+        ...(typeof s.servings === "number" ? { servings: s.servings } : {}),
       });
       continue;
     }
@@ -390,6 +402,9 @@ export function serializeSuggestion(suggestion: MikeRecipeSuggestion): Persisted
       fiberGrams: suggestion.fiberGrams,
       micronutrients: suggestion.micronutrients?.map((micro) => ({ ...micro })),
       nutritionBasis: suggestion.nutritionBasis,
+      rating: suggestion.rating,
+      ratingCount: suggestion.ratingCount,
+      servings: suggestion.servings,
       image: suggestion.image,
       sourceUrl: suggestion.sourceUrl,
       sourceName: suggestion.sourceName,

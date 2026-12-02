@@ -1,6 +1,5 @@
 import { useId, useRef } from "react";
 import { undoRemovalDescription } from "./firstmeal/firstMealFormat";
-import "../styles/mike-daily-flow.css";
 
 /** The shared, scoped save confirmation. Both the saved result and the diary
  *  use this exact dialog: "Keep logged" is first in focus order and the lime

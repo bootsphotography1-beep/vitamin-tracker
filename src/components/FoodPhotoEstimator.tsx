@@ -21,6 +21,14 @@ import {
   type VisionMatchCandidate,
 } from "../lib/foodEstimator";
 import {
+  analyzePhotoWithGemini,
+  cloudVisionAvailable,
+  downscalePhoto,
+  matchPhotoItems,
+  type PhotoMealLine,
+} from "../lib/geminiVision";
+import { PhotoMealReview } from "./PhotoMealReview";
+import {
   nativeFoodVisionPlugin,
   type NativeFoodVisionAnalyzedResult,
 } from "../lib/nativeFoodVision";
@@ -40,6 +48,8 @@ export interface FoodPhotoEstimatorProps {
   onApplyEstimate: (food: Food, estimatedGrams: number) => void;
   /** Optional 1-tap Cal AI–style direct log to the active meal/diary. */
   onDirectLog?: (food: Food, estimatedGrams: number) => void;
+  /** Logs every confirmed line of a Gemini photo scan at once. */
+  onLogMany?: (items: { food: Food; grams: number }[]) => void;
 }
 
 const MACRO_TILES: { id: NutrientId; label: string; tone: "protein" | "carbs" | "fat" }[] = [
@@ -76,7 +86,9 @@ export function FoodPhotoEstimator({
   onClose,
   onApplyEstimate,
   onDirectLog,
+  onLogMany,
 }: FoodPhotoEstimatorProps) {
+  const [photoLines, setPhotoLines] = useState<PhotoMealLine[] | null>(null);
   const [selectedFood, setSelectedFood] = useState<Food | null>(null);
   const [query, setQuery] = useState("");
   const [anchorId, setAnchorId] = useState<AnchorId>("cupped-hand");
@@ -254,6 +266,23 @@ export function FoodPhotoEstimator({
     });
   };
 
+  /** Gemini reads the whole plate when Mike's cloud is set up. Returns false
+   *  (so the on-device scan runs instead) when it can't help. */
+  const tryGeminiScan = async (source: string | Blob): Promise<boolean> => {
+    if (!onLogMany || !cloudVisionAvailable()) return false;
+    try {
+      const image = await downscalePhoto(source);
+      const items = await analyzePhotoWithGemini(image, mealLabel.toLowerCase());
+      const lines = matchPhotoItems(items, [...foods]);
+      if (!lines.some((line) => line.food)) return false;
+      trackEvent("food_photo_captured", { source: "gemini", matched_count: lines.filter((line) => line.food).length });
+      setPhotoLines(lines);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const applyVisionOutcome = (analyzed: NativeFoodVisionAnalyzedResult) => {
     setVisionResult(analyzed);
     setPermissionDenied(false);
@@ -300,6 +329,10 @@ export function FoodPhotoEstimator({
     try {
       const outcome = await nativePlugin.captureAndEstimate({ source });
       if (outcome.status === "analyzed") {
+        if (outcome.previewDataUrl && await tryGeminiScan(outcome.previewDataUrl)) {
+          setPhotoUrl(outcome.previewDataUrl);
+          return;
+        }
         applyVisionOutcome(outcome);
       } else if (outcome.status === "permission_denied") {
         setPermissionDenied(true);
@@ -330,6 +363,18 @@ export function FoodPhotoEstimator({
     const preview = typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
     if (preview) setPhotoUrl(preview);
 
+    if (onLogMany && cloudVisionAvailable()) {
+      setAnalyzing(true);
+      void tryGeminiScan(file).then((scanned) => {
+        setAnalyzing(false);
+        if (!scanned) runOnDeviceScan(file);
+      });
+      return;
+    }
+    runOnDeviceScan(file);
+  };
+
+  const runOnDeviceScan = (file: File) => {
     if (nativePlugin && typeof FileReader !== "undefined") {
       setAnalyzing(true);
       const reader = new FileReader();
@@ -423,6 +468,22 @@ export function FoodPhotoEstimator({
           style={{ display: "none" }}
         />
 
+        {photoLines ? (
+          <PhotoMealReview
+            lines={photoLines}
+            mealLabel={mealLabel}
+            photoUrl={photoUrl}
+            onChange={setPhotoLines}
+            onLog={(lines) => {
+              onLogMany?.(lines.flatMap((line) => (line.food ? [{ food: line.food, grams: line.grams }] : [])));
+            }}
+            onPickManually={() => {
+              setPhotoLines(null);
+              setPickerOpen(true);
+            }}
+          />
+        ) : null}
+
         {/* STAGE 1: Clean Cal AI camera-first capture stage (collapses while manual picker is open so results have generous room at AXL) */}
         {!photoUrl && !showResultView && !pickerOpen ? (
           <section className="calai-stage" aria-label="Meal camera">
@@ -435,7 +496,7 @@ export function FoodPhotoEstimator({
                 <FieldIcon name="camera" size={28} />
               </div>
               <p className="calai-viewfinder-title">
-                {analyzing ? "Identifying with Apple Vision…" : "Point at your plate or snack"}
+                {analyzing ? "Reading your plate…" : "Point at your plate or snack"}
               </p>
               <p className="calai-viewfinder-sub">
                 Identifies your food &amp; estimates grams, calories, and macros on-device.

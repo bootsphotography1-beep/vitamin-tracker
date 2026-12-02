@@ -1,6 +1,4 @@
 import { useRef, useState, type TouchEvent } from "react";
-import "../styles/mike-nutrition-charts.css";
-import "../styles/mike-daily-flow.css";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { macroSlug, normalizedShares, type MacroSplitModel } from "./macroTotalsModel";
 import {

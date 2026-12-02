@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { trackEvent } from "../../lib/analytics";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
-import "./mike-phase2-onboarding.css";
 
 export interface FirstMealNameStepProps {
   /** Back to the welcome screen. */

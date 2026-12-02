@@ -2,12 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
 import { useFoodResolver } from "../lib/foods";
-import { useMealContext } from "../lib/useMealContext";
+import { haptic } from "../lib/haptics";
 import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
 import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
 import { UndoSavedMeal } from "./UndoSavedMeal";
-import { MikeElectricAura } from "./motion/MikeElectricAura";
-import "../styles/mike-daily-flow.css";
 import {
   CommitGate,
   buildLogEntries,
@@ -191,16 +189,14 @@ export function DiaryActions() {
  *  `quick-log-open` id stays canonical so every existing flow keeps working. */
 export function DiaryLogButton() {
   const { dispatch } = useAppState();
-  const ctx = useMealContext();
   return (
     <button
       type="button"
-      className="sticky-action-main diary-log-inline mike-aura-host"
+      className="sticky-action-main diary-log-inline"
       data-testid="quick-log-open"
-      onClick={() => dispatch({ type: "openQuickLog", meal: ctx.meal ?? undefined })}
+      onClick={() => dispatch({ type: "openSearch" })}
     >
-      {ctx.actionLabel}
-      <MikeElectricAura variant="button" />
+      Add food
     </button>
   );
 }
@@ -270,6 +266,8 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
     }
     // One-shot gate: a rapid double activation cannot log the same food twice.
     if (!gate.current!.enter()) return;
+    // Primary CTA: light impact (motion spec, Haptics -> Light).
+    haptic("light");
     setBusy(true);
     const result = buildLogEntries({
       selection: quickLog.selection,
@@ -311,9 +309,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
         <p className="sticky-action-summary" data-testid="quick-log-summary">
           {resolved.summary}
         </p>
-      ) : (
-        <p className="sticky-action-summary">Tap a food above to select it, or search all foods</p>
-      )}
+      ) : null}
       <button
         type="button"
         className={confirmed ? "mike-button mike-button-full" : "sticky-action-main"}

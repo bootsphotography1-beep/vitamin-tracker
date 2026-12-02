@@ -11,7 +11,6 @@ import {
   servingText,
 } from "../src/lib/planCopy";
 import { buildPrivatePayload as buildFrontendPayload } from "../src/lib/notificationPayload";
-import { capabilityLabel } from "../src/lib/notificationTransport";
 import { buildPrivatePayload as buildBackendPayload } from "../backend/reminders/occurrence-key";
 import {
   defaultPersistedReminders,
@@ -377,10 +376,4 @@ describe("consumer copy", () => {
     expect(servingText(opportunity.candidate!)).toBe("Milk, low-fat 1% · 100 g");
   });
 
-  it("states the preview boundary in platform-generic words", () => {
-    const label = capabilityLabel("preview_only");
-    expect(label).toBe("Preview only - notifications are not sent");
-    expect(label).not.toMatch(/web version/i);
-    expect(label).toMatch(/not sent/i);
-  });
 });

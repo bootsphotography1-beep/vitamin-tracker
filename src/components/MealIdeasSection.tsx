@@ -44,6 +44,10 @@ import type { NutritionProfile } from "../lib/nutrientReference";
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { trackEvent } from "../lib/analytics";
+import { firstFoodPhoto } from "../lib/foodPhotos";
+import { haptic } from "../lib/haptics";
+import { recipeVerdict, recordRecipeFeedback, type TasteVerdict } from "../lib/recipeTaste";
+import { mikeRecipesEnabled } from "../lib/mikeFeatures";
 import { resolveReference } from "./reference/referenceState";
 import { Button } from "./ui/Button";
 import { FieldIcon } from "./ui/FieldIcon";
@@ -52,8 +56,7 @@ import { Toast } from "./Toast";
 import { MikeMascot } from "./motion/MikeMascot";
 import { MikeBrainThinking, MikeBrainIcon } from "./motion/MikeBrainThinking";
 import { useReducedMotion } from "./motion/useReducedMotion";
-import "../styles/mike-recipes.css";
-import "../styles/mike-phase2-navigation.css";
+import { recordChatSent } from "../lib/gettingStartedModel";
 
 interface PlanChatActions {
   day: NonNullable<MikeChatContext["weeklyPlanDay"]>;
@@ -79,20 +82,42 @@ function shortNutrientLabel(id: NutrientId): string {
 
 const LOOKING_FOR_OPTIONS = [...FOOD_MODE_OPTIONS];
 
-const RESTING_GREETING = "Hi, I’m Mike. Want to check your diary or find something to cook?";
-const STARTER_PROMPTS = [
+const RECIPE_STARTER_PROMPTS = [
   { label: "Find a high-protein dinner", text: "Suggest a high-protein dinner", icon: "target" },
   { label: "Make a quick breakfast", text: "Find a quick breakfast around 500 calories", icon: "sunrise" },
   { label: "Get more iron from meals", text: "Suggest meals with more iron", icon: "leaf" },
 ] as const;
 
+/** While recipe suggestions are switched off, Mike opens as a coach. */
+const COACH_STARTER_PROMPTS = [
+  { label: "What am I low on today?", text: "What am I low on today?", icon: "leaf" },
+  { label: "Why do I feel tired?", text: "Why might I feel tired today?", icon: "moon" },
+  { label: "How do I get more iron?", text: "How can I get more iron?", icon: "heart" },
+] as const;
+
+function starterPrompts() {
+  return mikeRecipesEnabled() ? RECIPE_STARTER_PROMPTS : COACH_STARTER_PROMPTS;
+}
+
 const CHAT_ANCHOR_GAP = 12;
 const RECIPE_AMOUNT_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
-function RecipeThumbnail({ src }: { src: string }) {
+/** Neutral fallback for a food with no photo. Never a coloured dot. */
+function FoodGlyph({ className }: { className: string }) {
+  return (
+    <span className={`${className} mike-food-glyph`} aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+        <circle cx={12} cy={12} r={8.5} />
+        <circle cx={12} cy={12} r={4.5} />
+      </svg>
+    </span>
+  );
+}
+
+function RecipeThumbnail({ src }: { src: string | null }) {
   const [imageFailed, setImageFailed] = useState(false);
   useEffect(() => setImageFailed(false), [src]);
-  if (!src || imageFailed) return null;
+  if (!src || imageFailed) return <FoodGlyph className="mike-suggestion-thumb" />;
   return (
     <img
       src={src}
@@ -147,17 +172,30 @@ function RecipeSuggestionCard({
   const curated = suggestion.kind === "curated" ? suggestion.evaluated : undefined;
   const online = suggestion.kind === "online" ? suggestion : undefined;
   const recipe = suggestion.kind === "curated" ? suggestion.evaluated.recipe : suggestion;
+  const [verdict, setVerdict] = useState<TasteVerdict | null>(() => recipeVerdict(recipe.id));
+  const giveFeedback = (next: TasteVerdict) => {
+    haptic("selection");
+    const ingredientsForTaste = suggestion.kind === "curated"
+      ? suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display)
+      : suggestion.ingredients;
+    recordRecipeFeedback({ id: recipe.id, title: recipe.title, ingredients: ingredientsForTaste }, next);
+    setVerdict(next);
+  };
   const ingredients = suggestion.kind === "curated"
     ? suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display)
     : suggestion.ingredients;
-  const mealLabel = curated ? labelMeal(curated.recipe.meal) : online ? "Web recipe" : "Mike's idea";
+  const mealLabel = curated
+    ? labelMeal(curated.recipe.meal)
+    : online
+      ? online.rating != null ? `${online.rating.toFixed(1)}★ · ${online.sourceName}` : online.sourceName
+      : "Mike's idea";
   const calories = curated?.kcal ?? online?.estimatedCalories;
   const protein = curated?.protein ?? online?.proteinGrams;
   const carbs = curated?.carbohydrates ?? online?.carbGrams;
   const fat = curated?.totalFat ?? online?.fatGrams;
   const fiber = curated?.fiber ?? online?.fiberGrams;
-  const estimated = online != null && online.nutritionBasis !== "usda-myplate" && calories != null;
-  const calorieLabel = `${estimated ? "≈ " : ""}${recipeAmount(calories, "kcal")}`;
+  const calculated = online?.nutritionBasis === "calculated";
+  const calorieLabel = `${calculated ? "≈ " : ""}${recipeAmount(calories, "kcal")}`;
   const macros = [
     { label: "Calories", value: calorieLabel },
     { label: "Protein", value: recipeAmount(protein, "g") },
@@ -168,11 +206,25 @@ function RecipeSuggestionCard({
   const micros = curated?.highlights ?? online?.micronutrients ?? [];
   const sourceNote = online ? [
     online.sourceName,
-    online.nutritionBasis === "usda-myplate" ? "Per serving" : undefined,
-    estimated ? "Source estimate per serving" : undefined,
-    macros.some(({ value }) => value === "—") ? "— means not reported" : undefined,
+    online.rating != null && online.ratingCount != null
+      ? `${online.rating.toFixed(1)}★ (${online.ratingCount.toLocaleString("en-US")})`
+      : undefined,
+    online.nutritionBasis === "published" ? "Per serving, from the recipe" : undefined,
+    calculated ? "Per serving, calculated from USDA" : undefined,
   ].filter(Boolean).join(" · ") : undefined;
   const cardKind = curated ? "curated" : online ? "online" : "ai";
+  const recipePhoto = curated?.recipe.image || online?.image || firstFoodPhoto([recipe.title, ...ingredients]);
+
+  if (verdict === "dislike") {
+    return (
+      <article className="mike-suggestion-card is-dismissed" data-testid={`${cardKind}-recipe-${recipe.id}`}>
+        <p className="mike-taste-dismissed">
+          Got it, fewer like {recipe.title}.
+          <button type="button" className="text-link" onClick={() => giveFeedback("like")}>Undo</button>
+        </p>
+      </article>
+    );
+  }
 
   return (
     <article
@@ -180,7 +232,7 @@ function RecipeSuggestionCard({
       data-testid={`${cardKind}-recipe-${recipe.id}`}
     >
       <button type="button" className="mike-suggestion-trigger" aria-expanded={expanded} onClick={onToggle}>
-        <RecipeThumbnail src={curated?.recipe.image ?? online?.image ?? ""} />
+        <RecipeThumbnail src={recipePhoto || null} />
         <span className="mike-suggestion-body">
           <span className="mike-recipe-name">{recipe.title}</span>
           <span className="mike-suggestion-meta">
@@ -192,12 +244,32 @@ function RecipeSuggestionCard({
               {calories != null ? <span>{calorieLabel}{curated ? "" : " per serving"}</span> : null}
               {protein != null ? <span>{recipeAmount(protein, "g")} protein</span> : null}
               {curated ? <><span>{recipeAmount(carbs, "g")} carbs</span><span>{recipeAmount(fiber, "g")} fiber</span></> : null}
-              {estimated ? <span>source estimate</span> : null}
+              {calculated ? <span>calculated</span> : null}
             </span>
           ) : null}
         </span>
         <span className="mike-suggestion-chevron"><FieldIcon name="arrow" size={18} /></span>
       </button>
+      <div className="mike-taste-bar" role="group" aria-label={`Your take on ${recipe.title}`}>
+        <button
+          type="button"
+          className={`mike-taste-btn${verdict === "like" ? " is-on" : ""}`}
+          aria-pressed={verdict === "like"}
+          data-testid={`recipe-like-${recipe.id}`}
+          onClick={() => giveFeedback("like")}
+        >
+          <FieldIcon name="heart" size={16} filled={verdict === "like"} />
+          {verdict === "like" ? "Liked" : "Like"}
+        </button>
+        <button
+          type="button"
+          className="mike-taste-btn"
+          data-testid={`recipe-dislike-${recipe.id}`}
+          onClick={() => giveFeedback("dislike")}
+        >
+          Not for me
+        </button>
+      </div>
       {curated && planAction ? (
         <div className="mike-suggestion-plan-action">
           <Button
@@ -214,7 +286,7 @@ function RecipeSuggestionCard({
             data-testid={`suggestion-log-${recipe.id}`}
             onClick={() => onLog(curated)}
           >
-            {justLogged ? "Logged to Diary · Log again" : "Log to Diary"}
+            {justLogged ? "Logged · Log again" : "Log meal"}
           </Button>
         </div>
       ) : null}
@@ -275,7 +347,7 @@ function RecipeSuggestionCard({
                   data-testid={`suggestion-find-${recipe.id}`}
                   onClick={() => onFindInDiary(primaryIngredientOf(ingredients))}
                 >
-                  Find ingredients in Diary
+                  Find foods to log
                 </button>
               </>
             )}
@@ -356,8 +428,17 @@ function ChatStream({
     >
       {messages.length === 0 && !busy ? (
         <div className="mike-chat-intro">
-          <h2>What sounds good?</h2>
-          <p>Find a meal that fits your day.</p>
+          {mikeRecipesEnabled() ? (
+            <>
+              <h2>What sounds good?</h2>
+              <p>Find a meal that fits your day.</p>
+            </>
+          ) : (
+            <>
+              <h2>What's on your mind?</h2>
+              <p>Ask about your day, a nutrient, or how you feel.</p>
+            </>
+          )}
         </div>
       ) : null}
       {messages.map((message, messageIndex) => {
@@ -466,7 +547,9 @@ function ChatComposer({
       <textarea
         aria-label="Talk to Mike"
         className="mike-ask-input"
-        placeholder={placeholder ?? (children ? "Ask Mike about a meal…" : "Talk to Mike about meals, nutrition, or recipes…")}
+        placeholder={placeholder ?? (!mikeRecipesEnabled()
+          ? "Ask Mike about your day, a nutrient, or how you feel…"
+          : children ? "Ask Mike about a meal…" : "Talk to Mike about meals, nutrition, or recipes…")}
         value={input}
         rows={2}
         enterKeyHint="send"
@@ -484,12 +567,12 @@ function ChatComposer({
         <div className="mike-chat-composer-actions">
           {children}
           <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
-            <FieldIcon name="arrowUp" size={21} />
+            <FieldIcon name="arrowUp" size={18} />
           </button>
         </div>
       ) : (
-        <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()}>
-          Send
+        <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
+          <FieldIcon name="arrowUp" size={18} />
         </button>
       )}
     </form>
@@ -828,6 +911,7 @@ function AskMikeRecipesPanel({
         modeSwitched || !latestMikeTurn ? [] : cardsForMessage(latestMikeTurn, diet, exclusions);
 
       appendMessage({ id: nextId("u"), role: "user", text: prompt, lookingFor: activeLookingFor });
+      recordChatSent();
 
       setLoadingRecipes(Boolean(plan) || isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched));
       const context = getChatContext();
@@ -1064,7 +1148,10 @@ function AskMikeRecipesPanel({
   const handleLog = useCallback(
     (item: EvaluatedMealRecipe, key: string) => {
       const ids = onLogRecipe(item);
-      if (ids.length > 0) setLoggedEntries((previous) => ({ ...previous, [key]: ids }));
+      if (ids.length > 0) {
+        haptic("success");
+        setLoggedEntries((previous) => ({ ...previous, [key]: ids }));
+      }
     },
     [onLogRecipe],
   );
@@ -1134,6 +1221,7 @@ function AskMikeRecipesPanel({
               </button>
             </div>
 
+            {mikeRecipesEnabled() ? (
             <div className="mike-ask-looking-for">
               <label htmlFor={restingLookingForId}>What are you looking for?</label>
               <MikeSelect
@@ -1145,6 +1233,7 @@ function AskMikeRecipesPanel({
                 options={LOOKING_FOR_OPTIONS}
               />
             </div>
+            ) : null}
 
             {resumeSession ? (
               <button
@@ -1164,7 +1253,6 @@ function AskMikeRecipesPanel({
             ) : (
               <div className="mike-ask-thread" role="log" aria-label="Conversation with Mike">
                 <div className="mike-ask-msg mike-ask-msg--mike">
-                  <p className="mike-chat-entry-greeting">{RESTING_GREETING}</p>
                 </div>
               </div>
             )}
@@ -1255,12 +1343,12 @@ function AskMikeRecipesPanel({
                     className="mike-chat-fs-composer"
                     input={input}
                     busy={busy}
-                    placeholder={foodModePromptHint(lookingFor)}
+                    placeholder={mikeRecipesEnabled() ? foodModePromptHint(lookingFor) : "Ask Mike about your day…"}
                     inputRef={fullscreenInputRef}
                     onChange={handleInputChange}
                     onSubmit={handleSubmit}
                   >
-                    <MikeSelect
+                    {mikeRecipesEnabled() ? <MikeSelect
                       id={fullscreenLookingForId}
                       testId="eat-better-looking-for"
                       ariaLabel="What are you looking for?"
@@ -1268,13 +1356,13 @@ function AskMikeRecipesPanel({
                       onChange={handleLookingForChange}
                       options={LOOKING_FOR_OPTIONS}
                       compact
-                    />
+                    /> : null}
                   </ChatComposer>
                 </div>
 
                 {emptyChat ? (
                   <ul className="mike-chat-prompts" aria-label="Starter prompts">
-                    {STARTER_PROMPTS.map(({ label, text, icon }) => (
+                    {starterPrompts().map(({ label, text, icon }) => (
                       <li key={text}>
                         <button type="button" onClick={() => {
                           setInput(text);

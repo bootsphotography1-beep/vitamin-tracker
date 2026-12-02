@@ -10,7 +10,6 @@ import {
   type GoalPaceBand as GoalPaceBandType,
 } from "../../lib/nutritionTargets";
 import { KG_PER_LB, kgToLb, type UnitSystem } from "./units";
-import "../../styles/mike-nutrition-setup.css";
 
 export interface GoalPacePanelProps {
   goal: "cut" | "gain";

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildDailyCheckInScheduleItems,
   buildMealCheckInWidgetSnapshot,
   buildMissedMealScheduleItems,
   NOTIFICATION_PRIVACY_KEY,
@@ -7,6 +8,7 @@ import {
 } from "../src/lib/mealCheckInNotifications";
 import { defaultSchedule } from "../src/lib/reminderSchedule";
 import type { DiaryEntry } from "../src/lib/storage";
+import type { DailyCheckInEntry } from "../src/lib/dailyCheckIn";
 
 const TODAY = "2026-11-16";
 const TOMORROW = "2026-11-17";
@@ -175,5 +177,95 @@ describe("pending missed-meal check-ins", () => {
     const now = new Date("2026-03-08T06:01:00Z");
     expect(buildMissedMealScheduleItems(input({ schedule, now })).map(({ id }) => id))
       .toEqual(["breakfast@2026-03-09"]);
+  });
+});
+
+describe("daily check-in reminders", () => {
+  const checkIn = (date: string): DailyCheckInEntry => ({ date, mood: 4, tags: [], updatedAt: 1 });
+  // Quiet hours and bedtime are pinned so the 13:30 and 18:00 times are not
+  // swallowed by a default window.
+  const quietSchedule = () => ({ ...defaultSchedule("UTC"), quietFrom: "22:00", quietUntil: "07:00", bedtime: "23:00" });
+  const at = (clock: string) => new Date(`${TODAY}T${clock}:00Z`);
+  const dailyInput = (overrides: Partial<Parameters<typeof buildDailyCheckInScheduleItems>[0]> = {}) => ({
+    schedule: quietSchedule(),
+    entries: [] as DailyCheckInEntry[],
+    privacyMode: "progress" as const,
+    now: at("12:00"),
+    ...overrides,
+  });
+  const ids = (items: ReturnType<typeof buildDailyCheckInScheduleItems>) => items.map(({ id }) => id);
+
+  it("schedules the 13:30 midday question for today and tomorrow, plus an 18:00 nudge today", () => {
+    const items = buildDailyCheckInScheduleItems(dailyInput());
+    expect(ids(items)).toEqual([
+      `daily-checkin:midday@${TODAY}`,
+      `daily-checkin:midday@${TOMORROW}`,
+      `daily-checkin:evening@${TODAY}`,
+    ]);
+    expect(items[0]).toEqual(expect.objectContaining({
+      kind: "daily-checkin",
+      checkInSlot: "midday",
+      fireAt: `${TODAY}T13:30:00.000Z`,
+      title: "Mike",
+      subtitle: "Midday check-in",
+      body: "Halfway through the day — how are you feeling?",
+      privacyMode: "progress",
+    }));
+    expect(items[2]).toEqual(expect.objectContaining({ fireAt: `${TODAY}T18:00:00.000Z`, checkInSlot: "evening" }));
+  });
+
+  it("keeps private copy generic and never includes meal or energy detail", () => {
+    const [midday] = buildDailyCheckInScheduleItems(dailyInput({ privacyMode: "private" }));
+    expect(midday).toEqual(expect.objectContaining({
+      body: "How are you feeling today?",
+      privacyMode: "private",
+    }));
+    expect(JSON.stringify(midday)).not.toMatch(/kcal|meal|halfway/i);
+  });
+
+  it("drops today's reminders once today is answered, and keeps tomorrow's", () => {
+    const items = buildDailyCheckInScheduleItems(dailyInput({ entries: [checkIn(TODAY)] }));
+    expect(ids(items)).toEqual([`daily-checkin:midday@${TOMORROW}`]);
+  });
+
+  it("does not remind on a paused day", () => {
+    const items = buildDailyCheckInScheduleItems(dailyInput({ pausedDates: [TODAY] }));
+    expect(ids(items)).toEqual([`daily-checkin:midday@${TOMORROW}`]);
+  });
+
+  it("drops a reminder that would land inside quiet hours and keeps the rest", () => {
+    const schedule = { ...quietSchedule(), quietFrom: "13:00", quietUntil: "14:00" };
+    const items = buildDailyCheckInScheduleItems(dailyInput({ schedule }));
+    expect(ids(items)).not.toContain(`daily-checkin:midday@${TODAY}`);
+    expect(ids(items)).toContain(`daily-checkin:evening@${TODAY}`);
+  });
+
+  it("drops a reminder that would land past bedtime", () => {
+    const schedule = { ...quietSchedule(), bedtime: "17:30" };
+    const items = buildDailyCheckInScheduleItems(dailyInput({ schedule }));
+    expect(ids(items)).not.toContain(`daily-checkin:evening@${TODAY}`);
+  });
+
+  it("never schedules a time that has already passed", () => {
+    const items = buildDailyCheckInScheduleItems(dailyInput({ now: at("14:00") }));
+    expect(ids(items)).not.toContain(`daily-checkin:midday@${TODAY}`);
+    expect(ids(items)).toContain(`daily-checkin:evening@${TODAY}`);
+  });
+
+  it("returns nothing without a usable schedule zone", () => {
+    expect(buildDailyCheckInScheduleItems(dailyInput({ schedule: null }))).toEqual([]);
+  });
+
+  it("does not change the meal check-in items, which keep their meal kind and slot", () => {
+    const [meal] = buildMissedMealScheduleItems({
+      schedule: quietSchedule(),
+      diary: [],
+      energyLogged: null,
+      energyTarget: 2_000,
+      streakDays: 0,
+      privacyMode: "progress",
+      now: at("13:01"),
+    });
+    expect(meal).toEqual(expect.objectContaining({ id: `lunch@${TODAY}`, kind: "meal", mealSlot: "lunch" }));
   });
 });

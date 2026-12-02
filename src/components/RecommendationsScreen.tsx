@@ -13,6 +13,7 @@ import { WeeklyMealPlanView } from "./WeeklyMealPlanView";
 import { useWeeklyMealPlanOptional } from "../state/WeeklyMealPlanContext";
 import { dayCalorieFit, type WeeklyPlanChatSelection } from "../lib/weeklyMealPlan";
 import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
+import { mikeRecipesEnabled } from "../lib/mikeFeatures";
 
 const EAT_MODES = [
   { id: "chat", label: "Ask Mike" },
@@ -154,8 +155,10 @@ export function RecommendationsScreen() {
 
   return (
     <>
-      <h1 className="sr-only" tabIndex={-1}>Eat Better</h1>
-      <div ref={tabs} className="mike-eat-modes" role="tablist" aria-label="Eat Better mode" data-testid="eat-better-mode-tabs" onKeyDown={moveTab}>
+      <h1 className="sr-only" tabIndex={-1}>Meals</h1>
+      {/* The meal-plan tab is recipe suggestions; it returns with recipes. */}
+      {mikeRecipesEnabled() ? (
+      <div ref={tabs} className="mike-eat-modes" role="tablist" aria-label="Meals view" data-testid="eat-better-mode-tabs" onKeyDown={moveTab}>
         {EAT_MODES.map(({ id, label }) => (
           <button key={id} type="button" role="tab" id={`${modeId}-${id}`}
             aria-selected={id === mode} aria-controls={`${modeId}-${id}-panel`}
@@ -164,13 +167,13 @@ export function RecommendationsScreen() {
           >{label}</button>
         ))}
       </div>
+      ) : null}
       <div role="tabpanel" id={`${modeId}-chat-panel`} aria-labelledby={`${modeId}-chat`} hidden={mode !== "chat"}>
         <MealIdeasSection profile={profile} getChatContext={getChatContext}
           plan={weeklyPlanDay ? { day: weeklyPlanDay, onAdd: addToPlan, onDone: closePlanChat } : undefined}
         />
-        <div className="mike-eat-links" role="group" aria-label="Eat Better resources">
+        <div className="mike-eat-links" role="group" aria-label="Guides">
           <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "education" })}>Vitamin guide</button>
-          <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "dailyPlan" })}>Today’s plan</button>
         </div>
         <WeeklySupplementSection checkIn={weeklyCheckIn} onOpenGuide={() => dispatch({ type: "navigate", view: "education" })} />
       </div>
@@ -201,10 +204,10 @@ function WeeklySupplementSection({
     return (
       <section
         className="card mike-sup-checkin"
-        aria-label="7-day micronutrient check-in"
+        aria-label="7-day vitamin check"
         data-testid="weekly-supplement-progress"
       >
-        <h2 className="mike-sup-title">7-day micronutrient check-in</h2>
+        <h2 className="mike-sup-title">7-day vitamin check</h2>
         <p className="mike-sup-sub">{checkIn.loggedDays} of {checkIn.requiredDays} days logged</p>
       </section>
     );
@@ -213,28 +216,28 @@ function WeeklySupplementSection({
   return (
     <section
       className="mike-sup-section"
-      aria-label="7-day micronutrient check-in"
+      aria-label="7-day vitamin check"
       data-testid="weekly-supplement-suggestions"
     >
       <div className="mike-sup-section-head">
-        <h2 className="mike-sup-title">7-day micronutrient check-in</h2>
+        <h2 className="mike-sup-title">7-day vitamin check</h2>
         <p className="mike-sup-sub">
-          Based on your past {checkIn.loggedDays} logged days with complete nutrient reporting.
+          Based on your past {checkIn.loggedDays} days of logged foods.
         </p>
       </div>
 
       {!checkIn.hasSufficientData ? (
         <section className="card mike-sup-steady">
-          <p className="strong">Not enough complete micronutrient data yet</p>
+          <p className="strong">Not enough vitamin data yet</p>
           <p className="card-body">
-            Some packaged labels omit vitamins and minerals. Mike never guesses from blank rows — log whole USDA foods to unlock accurate 7-day gap checks.
+            Some packaged foods leave vitamins blank. Mike never guesses — log whole foods to unlock your 7-day vitamin check.
           </p>
         </section>
       ) : checkIn.suggestions.length === 0 ? (
         <section className="card mike-sup-steady">
-          <p className="strong">No consistent micronutrient shortfalls found</p>
+          <p className="strong">Your vitamins look steady</p>
           <p className="card-body">
-            Across your last 7 logged days, your completely reported micronutrients averaged at or above 65% of your active reference. Keep building variety with whole foods.
+            Over the past 7 logged days, your tracked vitamins and minerals averaged at or above 65% of your targets.
           </p>
         </section>
       ) : (

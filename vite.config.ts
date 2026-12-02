@@ -19,6 +19,8 @@ export default defineConfig({
       VITE_SUPABASE_ANON_KEY: "",
       VITE_RECIPE_AI_URL: "",
       VITE_RECIPE_AI_ALLOW_GUEST: "",
+      VITE_POSTHOG_KEY: "",
+      VITE_POSTHOG_HOST: "",
     },
   },
 });

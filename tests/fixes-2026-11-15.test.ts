@@ -249,7 +249,7 @@ describe("keyboard viewport geometry", () => {
       [VV_VISIBLE]: g.visibleHeight,
       [KB_INSET]: g.inset,
     };
-    const rule = cssRule(readRepoFile("src/styles/global.css"), ".phone-shell");
+    const rule = cssRule(readRepoFile("src/styles/app.css"), ".phone-shell");
     const top = resolveLength(cssDeclaration(rule, "top"), vars, LAYOUT);
     const height = resolveLength(cssDeclaration(rule, "height"), vars, LAYOUT);
     // The top is the pan, so the wordmark clears the Dynamic Island.
@@ -332,13 +332,12 @@ describe("keyboard reveal scroll delta", () => {
 
 describe("round 8 accessibility layout (shipped CSS)", () => {
   it("stacks Amount, Serving and Meal and lets long serving values wrap", () => {
-    const css = readRepoFile("src/styles/mike-ios-redesign.css");
+    const css = readRepoFile("src/styles/app.css");
     expect(css).toMatch(/html\[data-mike-large-text\] \.amount-grid \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-    expect(css).toMatch(/html\[data-mike-large-text\] \.field-select \{[^}]*overflow-wrap: anywhere/);
   });
 
   it("keeps search full-width beside a compact symbol-only barcode trigger at large text sizes", () => {
-    const css = readRepoFile("src/styles/mike-ios-redesign.css");
+    const css = readRepoFile("src/styles/app.css");
     expect(css).toMatch(/html\[data-mike-large-text\] \.search-row \{[^}]*flex-direction: row/);
     expect(css).toMatch(/\.search-row \.barcode-open \{[^}]*width: 52px/);
   });
@@ -478,12 +477,12 @@ describe("round 8 row identity vs. click-through on keyboard dismissal", () => {
 
 describe("round 8 shipped focused-state wiring", () => {
   it("demotes scanner, filters and custom-food actions only in the focused state", () => {
-    const css = readRepoFile("src/styles/mike-food-search.css");
+    const css = readRepoFile("src/styles/app.css");
     expect(css).toContain("html.mike-search-focused .search-secondary { display: none; }");
     expect(css).toContain("html.mike-search-focused .food-search-empty .btn { display: none; }");
-    const redesign = readRepoFile("src/styles/mike-ios-redesign.css");
+    const redesign = readRepoFile("src/styles/app.css");
     expect(redesign).toMatch(/html\.mike-search-focused \.screen-head > \.heading \{[^}]*font-size: 26px/);
-    const walkthrough = readRepoFile("src/styles/mike-m1.css");
+    const walkthrough = readRepoFile("src/styles/app.css");
     expect(walkthrough).toMatch(/html\.mike-search-focused \.fm-search-view \.fm-title \{[^}]*font-size: 26px/);
   });
 

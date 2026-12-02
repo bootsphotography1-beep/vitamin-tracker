@@ -47,14 +47,14 @@ export function gramsLabel(grams: number): string {
  *  A batch keeps its honest count. */
 export function undoRemovalDescription(entries: readonly { name: string; grams: number }[]): string {
   if (entries.length === 1) {
-    return `${entries[0].name} · ${gramsLabel(entries[0].grams)} will be removed from your diary.`;
+    return `${entries[0].name} · ${gramsLabel(entries[0].grams)} will be removed from today’s log.`;
   }
-  return `${entries.length} foods from this save will be removed from your diary.`;
+  return `${entries.length} foods from this save will be removed from today’s log.`;
 }
 
-/** The Diary receipt's scoped REMOVAL action. The walkthrough result keeps
- *  its own "Undo meal" wording; this copy is only used from the Diary entry
- *  point, where the action removes the original first meal. A batch whose
+/** The receipt's scoped REMOVAL action. The walkthrough result keeps
+ *  its own "Undo meal" wording; this copy is only used from Today,
+ *  where the action removes the original first meal. A batch whose
  *  current rows span meals names that wider scope instead of one meal. */
 export function removeFirstMealLabel(scopedMeal: string | null): string {
   return scopedMeal ? `Remove first ${scopedMeal.toLowerCase()}` : "Remove first logged meal";
@@ -63,9 +63,9 @@ export function removeFirstMealLabel(scopedMeal: string | null): string {
 /** The matching success announcement after the scoped removal has happened. */
 export function undoRemovalAnnouncement(entries: readonly { name: string; grams: number }[]): string {
   if (entries.length === 1) {
-    return `${entries[0].name} · ${gramsLabel(entries[0].grams)} was removed from your diary.`;
+    return `${entries[0].name} · ${gramsLabel(entries[0].grams)} was removed from today’s log.`;
   }
-  return `${entries.length} foods from this save were removed from your diary.`;
+  return `${entries.length} foods from this save were removed from today’s log.`;
 }
 
 export function draftFoodEnergy(row: DraftRow): string {
@@ -115,7 +115,7 @@ export function round(value: number): number {
 
 /** "3 foods saved to your diary." — never a fabricated count. */
 export function savedCountLabel(count: number): string {
-  return `${count} food${count === 1 ? "" : "s"} saved to your diary.`;
+  return `${count} food${count === 1 ? "" : "s"} saved for today.`;
 }
 
 /** The chip that says which meal and day the draft belongs to. */

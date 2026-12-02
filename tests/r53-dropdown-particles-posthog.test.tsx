@@ -257,9 +257,6 @@ describe("R53 · PostHog onboarding funnel analytics", () => {
       expect(
         events.some((e) => e.event === "onboarding_step_completed" && e.properties.step === "exclusions"),
       ).toBe(true);
-      expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "reminders")).toBe(true);
-      click(mounted.host.querySelector('[data-testid="ns-reminders-no"]')!);
-      click(mounted.host.querySelector('[data-testid="ns-reminders-continue"]')!);
       expect(onFinish).toHaveBeenCalledTimes(1);
 
       // Confirm zero raw emails or sensitive PII leaked in any tracked payload

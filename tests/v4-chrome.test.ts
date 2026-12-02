@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_ITEMS } from "../src/components/navItems";
+import { NAV_ADD_LABEL, NAV_ITEMS } from "../src/components/navItems";
 import { filterFoods } from "../src/lib/search";
 import { FOODS } from "../src/data/foods";
 import type { Food } from "../src/data/foodTypes";
@@ -22,19 +22,24 @@ const other: Food = {
 };
 
 describe("v4 bottom navigation", () => {
-  it("keeps the designed order and labels", () => {
-    expect(NAV_ITEMS.map((i) => i.id)).toEqual(["diary", "nutrients", "add", "eat", "you"]);
-    expect(NAV_ITEMS.map((i) => i.label)).toEqual(["Diary", "Nutrients", "Add food", "Eat better", "You"]);
+  it("is a glass pill of three tabs: Today, Trends, Mike", () => {
+    expect(NAV_ITEMS.map((i) => i.id)).toEqual(["diary", "nutrients", "recommendations"]);
+    expect(NAV_ITEMS.map((i) => i.label)).toEqual(["Today", "Trends", "Mike"]);
   });
 
-  it("gives every item except the centre action a destination page", () => {
+  it("has no You tab: settings are reached from the header avatar", () => {
+    expect(NAV_ITEMS.map((i) => i.id)).not.toContain("you");
+    expect(NAV_ITEMS.map((i) => i.view)).not.toContain("preferences");
+  });
+
+  it("gives every tab a destination page", () => {
     for (const item of NAV_ITEMS) {
-      if (item.id === "add") {
-        expect(item.view).toBeNull();
-      } else {
-        expect(item.view).not.toBeNull();
-      }
+      expect(item.view).toBeTruthy();
     }
+  });
+
+  it("labels the separate floating plus for the Log sheet", () => {
+    expect(NAV_ADD_LABEL).toBe("Add food");
   });
 });
 

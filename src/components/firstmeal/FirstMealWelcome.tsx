@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { useReducedMotion } from "../motion/useReducedMotion";
-import { MikeElectricAura } from "../motion/MikeElectricAura";
 import { FieldIcon } from "../ui/FieldIcon";
 import tileFigToast from "../../assets/welcome/tile-fig-toast.jpg";
 import tileWaffles from "../../assets/welcome/tile-waffles.jpg";
@@ -11,7 +10,6 @@ import heroSourdough from "../../assets/welcome/hero-sourdough.png";
 import heroAvocado from "../../assets/welcome/hero-avocado.png";
 import heroEgg from "../../assets/welcome/hero-egg.png";
 import heroTomatoes from "../../assets/welcome/hero-tomatoes.png";
-import "./levitating-feast.css";
 
 export interface WelcomeHandoffState {
   phase: "collage" | "expanding" | "exploded";
@@ -341,7 +339,7 @@ export function FirstMealWelcome({
 
       <footer className="lf-footer">
         <h1 className="lf-headline">
-          Better eating,<br />beautifully simple.
+          Other apps count macros.<br />Mike counts what makes you feel good.
         </h1>
 
         {profileSaved ? <p className="lf-saved-note" role="status">Nutrition profile saved.</p> : null}
@@ -371,12 +369,11 @@ export function FirstMealWelcome({
             <>
               <button
                 type="button"
-                className="lf-cta-primary mike-aura-host"
+                className="lf-cta-primary"
                 data-testid="fm-get-started"
                 onClick={onGetStarted}
               >
                 Get started
-                <MikeElectricAura variant="button" />
               </button>
               <button
                 type="button"

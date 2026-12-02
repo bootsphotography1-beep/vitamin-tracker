@@ -2,12 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askMike, isMikeRecipeRequest } from "../src/lib/mikeChat";
 import {
   askMikeForRecipes,
-  clearMyPlateCache,
   parseRecipeIntent,
   type DiscoveredOnlineRecipe,
 } from "../src/lib/mikeRecipeAssistant";
-import { computeTotals } from "../src/lib/nutrition";
+import { computeTotals, type MealSlot } from "../src/lib/nutrition";
+import { setWebRecipeSource } from "../src/lib/webRecipes";
 import { clearStoredSession, writeStoredSession } from "../src/lib/supabaseAuth";
+import { setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
+
+// The recipe pipeline ships switched off; these tests exercise it.
+beforeEach(() => setMikeRecipesEnabled(true));
+afterEach(() => setMikeRecipesEnabled(false));
 
 const breakfastPrompt = "quick and easy breakfast while around 500 cals and high protein";
 const context = { foodNames: [], totals: computeTotals([], () => undefined).totals, targets: null, lowNutrients: [] };
@@ -94,39 +99,122 @@ interface MyPlateFixture {
   details?: Record<string, unknown>;
 }
 
+const SLOT_BY_TYPE: Record<string, MealSlot> = { breakfast: "breakfast", lunch: "lunch", dinner: "dinner", snack: "snacks", snacks: "snacks" };
+
+/** The old fixture shapes, served as verified web recipes (the live source is
+ *  now Mike's server: rated pages with published or calculated nutrition). */
+function fromDummy(recipe: ReturnType<typeof dummyRecipe>): DiscoveredOnlineRecipe {
+  const r = recipe as Record<string, unknown>;
+  const types = (Array.isArray(r.mealType) ? r.mealType : []) as string[];
+  const mealSlots = types.map((type) => SLOT_BY_TYPE[type.toLowerCase()]).filter(Boolean);
+  const prep = Number(r.prepTimeMinutes ?? 0) + Number(r.cookTimeMinutes ?? 0);
+  const calories = typeof r.caloriesPerServing === "number" ? r.caloriesPerServing : undefined;
+  return {
+    kind: "online",
+    id: `web-d${String(r.id)}`,
+    title: String(r.name),
+    image: String(r.image ?? ""),
+    category: types[0] ?? "Recipe",
+    ...(mealSlots.length ? { mealSlots } : {}),
+    ingredients: (r.ingredients as string[]) ?? [],
+    steps: (r.instructions as string[]) ?? [],
+    sourceUrl: `https://recipes.example.com/${String(r.id)}`,
+    sourceName: "recipes.example.com",
+    rating: 4.8,
+    ratingCount: 500,
+    ...(prep > 0 ? { prepMinutes: prep } : {}),
+    ...(calories != null ? { estimatedCalories: calories, nutritionBasis: "published" as const } : {}),
+  };
+}
+
+function fromMealDb(meal: ReturnType<typeof mealDbRecipe>): DiscoveredOnlineRecipe {
+  const m = meal as Record<string, unknown>;
+  const ingredients = Array.from({ length: 20 }, (_, i) => m[`strIngredient${i + 1}`])
+    .filter((value): value is string => typeof value === "string" && value.trim() !== "");
+  const category = String(m.strCategory ?? "Recipe");
+  const slot = SLOT_BY_TYPE[category.toLowerCase()];
+  return {
+    kind: "online",
+    id: `web-m${String(m.idMeal)}`,
+    title: String(m.strMeal),
+    image: String(m.strMealThumb ?? ""),
+    category,
+    ...(slot ? { mealSlots: [slot] } : {}),
+    ingredients,
+    steps: String(m.strInstructions ?? "").split(/(?<=\.)\s+/).filter(Boolean),
+    sourceUrl: `https://kitchen.example.com/${String(m.idMeal)}`,
+    sourceName: "kitchen.example.com",
+    rating: 4.7,
+    ratingCount: 120,
+  };
+}
+
+function fromMyPlate(detail: Record<string, unknown>): DiscoveredOnlineRecipe | null {
+  const rows = (detail.nutrition ?? []) as { key: string; amount: number }[];
+  const amount = (key: string) => rows.find((row) => row.key === key)?.amount;
+  const calories = amount("total_calories");
+  if (calories == null) return null;
+  const protein = amount("protein");
+  const carbs = amount("carbohydrates");
+  const fat = amount("total_fat");
+  const fiber = amount("dietary_fiber");
+  const category = String(detail.category ?? "Recipe");
+  const slot = SLOT_BY_TYPE[category.toLowerCase()];
+  return {
+    kind: "online",
+    id: `web-p${String(detail.slug)}`,
+    title: String(detail.name),
+    image: String(detail.image_url ?? ""),
+    category,
+    ...(slot ? { mealSlots: [slot] } : {}),
+    ingredients: ((detail.ingredients ?? []) as { text: string }[]).map((row) => row.text),
+    steps: String(detail.directions ?? "").split(/(?<=\.)\s+/).filter(Boolean),
+    sourceUrl: String(detail.recipe_url ?? ""),
+    sourceName: "myplate.example.com",
+    prepMinutes: 10,
+    rating: 4.6,
+    ratingCount: 90,
+    nutritionBasis: "published",
+    estimatedCalories: Math.round(calories),
+    ...(protein != null ? { proteinGrams: protein } : {}),
+    ...(carbs != null ? { carbGrams: carbs } : {}),
+    ...(fat != null ? { fatGrams: fat } : {}),
+    ...(fiber != null ? { fiberGrams: fiber } : {}),
+  };
+}
+
+/** The ingredient words inside a live query: the quoted parts. */
+function quotedTerms(queries: string[]): string[] {
+  return queries.flatMap((query) => [...query.matchAll(/“([^”]+)”/g)].map((match) => match[1]!));
+}
+
 function mockSources(
   dummy: unknown[],
   meals: ReturnType<typeof mealDbRecipe>[],
   myplate: MyPlateFixture = {},
 ) {
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async (request) => {
-    const url = new URL(String(request));
-    if (url.hostname === "dummyjson.com") {
-      return Response.json({ recipes: dummy, total: dummy.length });
-    }
-    if (url.hostname === "www.themealdb.com") {
-      const id = url.searchParams.get("i");
-      return Response.json({ meals: id ? meals.filter((meal) => meal.idMeal === id) : meals });
-    }
-    if (url.hostname === "myplate.food") {
-      if (url.pathname.endsWith("/recipes")) {
-        const list = myplate.list ?? [];
-        return Response.json({ results: list, count: list.length, total: list.length });
-      }
-      const slug = url.pathname.split("/").filter(Boolean).pop() ?? "";
-      const detail = myplate.details?.[slug];
-      if (!detail) return Response.json({ error: "not found" }, { status: 404 });
-      return Response.json(detail);
-    }
-    throw new Error(`Unexpected request to ${url.hostname}`);
+  const recipes: DiscoveredOnlineRecipe[] = [
+    ...Object.values(myplate.details ?? {}).flatMap((detail) => {
+      const recipe = fromMyPlate(detail as Record<string, unknown>);
+      return recipe ? [recipe] : [];
+    }),
+    ...meals.map(fromMealDb),
+    ...(dummy as ReturnType<typeof dummyRecipe>[]).map(fromDummy),
+  ];
+  const queries: string[] = [];
+  setWebRecipeSource(async (request) => {
+    queries.push(request.query);
+    return recipes;
   });
+  return { queries };
 }
 
 beforeEach(() => {
-  clearMyPlateCache();
+  setWebRecipeSource(null);
 });
 
 afterEach(() => {
+  setWebRecipeSource(null);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -160,8 +248,8 @@ describe("Mike calorie-aware recipe search", () => {
     expect(isMikeRecipeRequest(prompt)).toBe(true);
   });
 
-  it("queries both live catalogs and combines measured breakfast options with USDA meals", async () => {
-    const fetch = mockSources([
+  it("searches live recipes and combines measured breakfast options with USDA meals", async () => {
+    const { queries } = mockSources([
       dummyRecipe(6, "Broccoli Egg Breakfast", { caloriesPerServing: 355 }),
       dummyRecipe(7, "Eggs and Griddled Potatoes", { caloriesPerServing: 365 }),
       dummyRecipe(8, "Breakfast Oats and Yogurt", { caloriesPerServing: 385 }),
@@ -169,17 +257,14 @@ describe("Mike calorie-aware recipe search", () => {
       dummyRecipe(1, "Chive and Spinach Scramble", { mealType: ["Lunch", "Breakfast"] }),
     ], [mealDbRecipe("101", "Tomato Breakfast Scramble")]);
     const reply = await askMikeForRecipes({ prompt: breakfastPrompt, diet: "none", exclusions: [] });
-    const urls = fetch.mock.calls.map(([url]) => new URL(String(url)));
-    expect(urls.some((url) => url.hostname === "dummyjson.com" && url.pathname === "/recipes/meal-type/Breakfast" && url.searchParams.get("limit") === "12")).toBe(true);
-    expect(urls.some((url) => url.pathname.endsWith("/filter.php") && url.searchParams.get("c") === "Breakfast")).toBe(true);
-    expect(urls.some((url) => url.pathname.endsWith("/filter.php") && url.searchParams.get("i") === "egg")).toBe(true);
-    const searchTerms = urls.flatMap((url) => [url.searchParams.get("s"), url.searchParams.get("q")]).filter(Boolean);
-    expect(searchTerms).not.toContainEqual(expect.stringMatching(/^(while|around|500|cals)$/));
+    expect(queries.length).toBeGreaterThan(0);
+    expect(queries[0]).toMatch(/breakfast/);
+    expect(quotedTerms(queries)).not.toContainEqual(expect.stringMatching(/^(while|around|500|cals)$/));
     expect(reply.suggestions.length).toBeGreaterThanOrEqual(2);
     expect(reply.suggestions.every((suggestion) => suggestion.kind === "curated" && suggestion.evaluated.protein >= 15)).toBe(true);
     const mixed = await askMikeForRecipes({ prompt: "quick and easy breakfast around 500 cals", diet: "none", exclusions: [] });
     expect(mixed.suggestions).toEqual(expect.arrayContaining([
-      expect.objectContaining({ kind: "online", sourceName: "DummyJSON", estimatedCalories: 495, prepMinutes: 15 }),
+      expect.objectContaining({ kind: "online", sourceName: "recipes.example.com", estimatedCalories: 495, prepMinutes: 15 }),
       expect.objectContaining({ kind: "curated", evaluated: expect.objectContaining({ recipe: expect.objectContaining({ meal: "breakfast" }) }) }),
     ]));
     expect(mixed.suggestions[0]).toMatchObject({ kind: "online", title: "Chive and Spinach Scramble" });
@@ -253,21 +338,6 @@ describe("Mike calorie-aware recipe search", () => {
     const reply = await askMikeForRecipes({ prompt: "dinner with at least 30g protein", diet: "none", exclusions: [] });
     expect(reply.suggestions.length).toBeGreaterThan(0);
     expect(reply.suggestions.every((recipe) => recipe.kind === "curated" && recipe.evaluated.protein >= 30)).toBe(true);
-  });
-
-  it("uses the live catalogs over native Capacitor HTTP", async () => {
-    const request = vi.fn(async ({ url }: { url: string }) => ({
-      status: 200,
-      data: url.includes("dummyjson.com") ? { recipes: [dummyRecipe(1, "Spinach Breakfast Scramble")] } : { meals: [] },
-    }));
-    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, Plugins: { CapacitorHttp: { request } } });
-    const webFetch = vi.spyOn(globalThis, "fetch");
-    const reply = await askMikeForRecipes({ prompt: "quick breakfast around 500 calories", diet: "none", exclusions: [] });
-    expect(request.mock.calls.map(([{ url }]) => new URL(url).hostname)).toEqual(expect.arrayContaining([
-      "dummyjson.com", "www.themealdb.com", "myplate.food",
-    ]));
-    expect(webFetch).not.toHaveBeenCalled();
-    expect(reply.suggestions.some((recipe) => recipe.kind === "online" && recipe.sourceName === "DummyJSON")).toBe(true);
   });
 
   it("keeps a working empty source distinct from a complete outage", async () => {
@@ -344,7 +414,7 @@ describe("Mike calorie-aware recipe search", () => {
   });
 
   it("keeps macro vocabulary out of every live search term", async () => {
-    const fetch = mockSources(
+    const { queries } = mockSources(
       [dummyRecipe(1, "Chive and Spinach Scramble")],
       [mealDbRecipe("101", "Tomato Breakfast Scramble")],
     );
@@ -352,8 +422,7 @@ describe("Mike calorie-aware recipe search", () => {
       prompt: "Looking for a good dinner that is high protein and under 100 carbs",
       diet: "none", exclusions: [],
     });
-    const urls = fetch.mock.calls.map(([url]) => new URL(String(url)));
-    const searchTerms = urls.flatMap((url) => [url.searchParams.get("s"), url.searchParams.get("q")]).filter(Boolean);
+    const searchTerms = quotedTerms(queries);
     expect(searchTerms).toEqual([]);
     expect(searchTerms.join(" ")).not.toMatch(/carb|protein|cal|100/i);
   });
@@ -383,7 +452,7 @@ describe("Mike calorie-aware recipe search", () => {
   });
 
   it("keeps a low-carb lunch request on the lightest curated lunches", async () => {
-    const fetch = mockSources(
+    const { queries } = mockSources(
       [dummyRecipe(1, "Chive and Spinach Scramble", { mealType: ["Lunch"] })],
       [],
     );
@@ -396,9 +465,7 @@ describe("Mike calorie-aware recipe search", () => {
     // The lightest matching lunch leads.
     const lightest = Math.min(...curated.map((suggestion) => suggestion.evaluated.carbohydrates));
     expect(curated[0]!.evaluated.carbohydrates).toBe(lightest);
-    const urls = fetch.mock.calls.map(([url]) => new URL(String(url)));
-    const searchTerms = urls.flatMap((url) => [url.searchParams.get("s"), url.searchParams.get("q")]).filter(Boolean);
-    expect(searchTerms.join(" ")).not.toMatch(/carb|low/i);
+    expect(quotedTerms(queries).join(" ")).not.toMatch(/carb|low/i);
   });
 
   it("enforces a strict carbohydrate cap on a breakfast request", async () => {
@@ -438,7 +505,7 @@ describe("Mike calorie-aware recipe search", () => {
   });
 
   it("answers both real breakfast requests with cards and never searches for filler", async () => {
-    const fetch = mockSources(
+    const { queries } = mockSources(
       [dummyRecipe(1, "Chive and Spinach Scramble", { mealType: ["Breakfast"], caloriesPerServing: 495 })],
       [],
       {
@@ -454,70 +521,17 @@ describe("Mike calorie-aware recipe search", () => {
     ]) {
       const reply = await askMikeForRecipes({ prompt, diet: "none", exclusions: [] });
       expect(reply.suggestions.length, prompt).toBeGreaterThan(0);
-      const searched = fetch.mock.calls.map(([input]) => new URL(String(input)).searchParams);
-      for (const params of searched) {
-        for (const value of [params.get("s"), params.get("q")]) {
-          expect(value ?? "").not.toMatch(/things|cook|stuff/i);
-        }
-      }
+      for (const term of quotedTerms(queries)) expect(term).not.toMatch(/things|cook|stuff/i);
     }
   });
 
-  it("discovers USDA MyPlate recipes with real macros and drops a mismatched unit", async () => {
-    const fetch = mockSources(
-      [],
-      [],
-      {
-        list: [myPlateListItem("blueberry-overnight-oats", "Blueberry Overnight Oats")],
-        details: {
-          "blueberry-overnight-oats": myPlateDetail("blueberry-overnight-oats", "Blueberry Overnight Oats"),
-        },
-      },
-    );
-    const reply = await askMikeForRecipes({
-      prompt: "Breakfast high protein and fast", diet: "none", exclusions: [],
-    });
-    const card = reply.suggestions.find(
-      (suggestion): suggestion is DiscoveredOnlineRecipe => suggestion.kind === "online",
-    );
-    expect(card).toBeDefined();
-    expect(card).toMatchObject({
-      id: "myplate-blueberry-overnight-oats",
-      sourceName: "USDA MyPlate Kitchen",
-      nutritionBasis: "usda-myplate",
-      proteinGrams: 18.2,
-      carbGrams: 44,
-      fatGrams: 6.1,
-      fiberGrams: 7.4,
-    });
-    // The directions are a single string and are split into readable steps.
-    expect(card!.steps.length).toBeGreaterThan(1);
-    // No prep time is published, so the time stays unknown — speed is never
-    // inferred from the instructions.
-    expect(card!.prepMinutes).toBeUndefined();
-    // Minerals with a compatible unit are kept ...
-    expect(card!.micronutrients?.map((micro) => micro.id)).toEqual(["calcium", "iron"]);
-    expect(card!.micronutrients?.[0]).toMatchObject({ id: "calcium", amount: 210, unit: "mg" });
-    // ... and a row published in the wrong unit is dropped, never converted.
-    expect(card!.micronutrients?.some((micro) => micro.id === "selenium")).toBe(false);
-
-    const urls = fetch.mock.calls.map(([input]) => new URL(String(input)));
-    const list = urls.find((url) => url.hostname === "myplate.food" && url.pathname.endsWith("/recipes"));
-    expect(list?.searchParams.get("category")).toBe("Breakfast");
-    expect(list?.searchParams.get("food_group")).toBe("protein-foods");
-    expect(list?.searchParams.get("limit")).toBe("12");
-    expect(urls.some((url) => url.pathname === "/api/v1/recipes/blueberry-overnight-oats")).toBe(true);
-  });
-
-  it("scopes the MyPlate list to a hard calorie cap and an ingredient word", async () => {
-    const fetch = mockSources([], [], { list: [], details: {} });
+  it("asks the live search for the ingredient word and the hard calorie cap", async () => {
+    const { queries } = mockSources([], [], { list: [], details: {} });
     await askMikeForRecipes({
       prompt: "oat breakfast under 400 calories", diet: "none", exclusions: [],
     });
-    const urls = fetch.mock.calls.map(([input]) => new URL(String(input)));
-    const list = urls.find((url) => url.hostname === "myplate.food" && url.pathname.endsWith("/recipes"));
-    expect(list?.searchParams.get("max_calories")).toBe("400");
-    expect(list?.searchParams.get("q")).toBe("oat");
+    expect(queries[0]).toMatch(/400 kcal/);
+    expect(quotedTerms(queries)).toContain("oat");
   });
 
   it("fails a MyPlate recipe closed when its ingredients break a preference", async () => {
@@ -542,7 +556,7 @@ describe("Mike calorie-aware recipe search", () => {
   });
 
   it("holds a MyPlate card to the protein floor and steps unknown-protein cards aside", async () => {
-    const fetch = mockSources(
+    const { queries } = mockSources(
       // An online card with no published protein at all.
       [dummyRecipe(1, "Chive and Spinach Scramble", { mealType: ["Breakfast"], caloriesPerServing: 495 })],
       [],
@@ -576,11 +590,10 @@ describe("Mike calorie-aware recipe search", () => {
     );
     // Two verified cards exist, so the card with an unknown protein steps aside.
     expect(online.map((recipe) => recipe.sourceName)).toEqual([
-      "USDA MyPlate Kitchen",
-      "USDA MyPlate Kitchen",
+      "myplate.example.com",
+      "myplate.example.com",
     ]);
     expect(online.every((recipe) => (recipe.proteinGrams ?? 0) >= 15)).toBe(true);
-    expect(fetch.mock.calls.some(([input]) => String(input).includes("dummyjson.com"))).toBe(true);
   });
 
   it("drops a MyPlate card whose published protein is below the breakfast floor", async () => {
@@ -613,41 +626,11 @@ describe("Mike calorie-aware recipe search", () => {
     ).toBe(false);
   });
 
-  it("links a TheMealDB card to the publisher, then the video, then its own page", async () => {
-    const cases: Array<[ReturnType<typeof mealDbRecipe>, string]> = [
-      [mealDbRecipe("601", "Publisher Breakfast", { strSource: "https://publisher.example.com/breakfast" }),
-        "https://publisher.example.com/breakfast"],
-      [mealDbRecipe("602", "Video Breakfast", { strYoutube: "https://youtube.example.com/watch?v=1" }),
-        "https://youtube.example.com/watch?v=1"],
-      [mealDbRecipe("603", "Plain Breakfast"), "https://www.themealdb.com/meal/603"],
-    ];
-    for (const [meal, expected] of cases) {
-      mockSources([], [meal]);
-      const reply = await askMikeForRecipes({
-        prompt: "breakfast ideas", diet: "none", exclusions: [],
-      });
-      const card = reply.suggestions.find(
-        (suggestion): suggestion is DiscoveredOnlineRecipe => suggestion.kind === "online",
-      );
-      expect(card?.sourceUrl, meal.strMeal).toBe(expected);
-    }
-  });
-
   it("never repeats a request after the person cancels", async () => {
     const controller = new AbortController();
-    let detailCalls = 0;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (request) => {
-      const url = new URL(String(request));
-      if (url.hostname === "dummyjson.com") return Response.json({ recipes: [] });
-      if (url.hostname === "www.themealdb.com") return Response.json({ meals: [] });
-      if (url.hostname === "myplate.food" && url.pathname.endsWith("/recipes")) {
-        return Response.json({
-          results: [myPlateListItem("blueberry-overnight-oats", "Blueberry Overnight Oats")],
-          count: 1,
-          total: 1,
-        });
-      }
-      detailCalls += 1;
+    let searches = 0;
+    setWebRecipeSource(async () => {
+      searches += 1;
       controller.abort();
       throw new DOMException("Aborted", "AbortError");
     });
@@ -659,7 +642,7 @@ describe("Mike calorie-aware recipe search", () => {
         signal: controller.signal,
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
-    expect(detailCalls).toBe(1);
+    expect(searches).toBe(1);
   });
 
   it("broadens a casual request once and never discards an explicit cap", async () => {
@@ -685,15 +668,14 @@ describe("Mike calorie-aware recipe search", () => {
   });
 
   it("never discards a deliberate ingredient to reach a match", async () => {
-    const fetch = mockSources([], [], { list: [], details: {} });
+    const { queries } = mockSources([], [], { list: [], details: {} });
     const reply = await askMikeForRecipes({
       prompt: "oat breakfast under 120 cals",
       diet: "none",
       exclusions: [],
     });
     // The ingredient is still the query, and the cap still rules.
-    const searched = fetch.mock.calls.map(([input]) => new URL(String(input)));
-    expect(searched.some((url) => url.searchParams.get("q") === "oat")).toBe(true);
+    expect(quotedTerms(queries)).toContain("oat");
     expect(
       reply.suggestions.every((suggestion) =>
         suggestion.kind === "curated"
@@ -712,6 +694,7 @@ describe("Mike calorie-aware recipe search", () => {
         const url = new URL(String(request));
         if (url.hostname === "example.com") {
           const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+          if (body.kind === "recipes") return Response.json({ recipes: [] });
           bodies.push(body);
           return Response.json({
             reply: "Here is the protein-forward pick.",
@@ -819,6 +802,7 @@ describe("Mike calorie-aware recipe search", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (request, init) => {
         const url = new URL(String(request));
         if (url.hostname === "project.supabase.co") {
+          if (String(init?.body ?? "").includes('"kind":"recipes"')) return Response.json({ recipes: [] });
           headers.push((init?.headers ?? {}) as Record<string, string>);
           return Response.json({ reply: "Grounded reply.", wantsRecipes: false });
         }
@@ -860,6 +844,7 @@ describe("Mike calorie-aware recipe search", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (request, init) => {
         const url = new URL(String(request));
         if (url.hostname === "project.supabase.co") {
+          if (String(init?.body ?? "").includes('"kind":"recipes"')) return Response.json({ recipes: [] });
           sentHeaders.push((init?.headers ?? {}) as Record<string, string>);
           return Response.json({ reply: "Quick high-protein picks ready for your morning.", wantsRecipes: false });
         }

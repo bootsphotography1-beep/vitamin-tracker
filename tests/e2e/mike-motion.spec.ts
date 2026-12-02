@@ -7,7 +7,7 @@ import { runDir } from "./runDir";
  *  Evidence for the launch intro, the header figure, the dock's one
  *  selection pill, the save celebration and the reduced-motion fallback.
  *  Every run writes into its OWN directory under
- *  docs/verification/runs/mike-motion/<run-id>/, so a rerun can never
+ *  test-results/runs/mike-motion/<run-id>/, so a rerun can never
  *  overwrite accepted evidence. */
 
 const VER = runDir("mike-motion");

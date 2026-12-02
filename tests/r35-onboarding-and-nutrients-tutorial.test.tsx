@@ -106,71 +106,26 @@ describe("Onboarding Apple Health and meal reminders", () => {
     expect(isAppleHealthActivityOverrideEnabled()).toBe(true);
   });
 
-  it("saves edited AM/PM meal times before granting reminder consent", () => {
+  it("omits meal reminders from onboarding and lands on food exclusions if reminders is requested", () => {
     const onFinish = vi.fn();
     mounted = mount(createElement(ReminderProvider, null,
       createElement(NutritionSetup, { initialStep: "reminders", onFinish }),
     ));
-    act(() => click("ns-reminders-yes"));
-    expect(mounted.host.querySelector('[aria-label="Breakfast period"] [aria-checked="true"]')?.textContent).toBe("AM");
-    expect(mounted.host.querySelector('[aria-label="Lunch period"] [aria-checked="true"]')?.textContent).toBe("PM");
-    expect(mounted.host.querySelector('[aria-label="Dinner period"] [aria-checked="true"]')?.textContent).toBe("PM");
-    const breakfastHour = mounted.host.querySelector<HTMLSelectElement>('select[aria-label="Breakfast hour"]')!;
-    act(() => {
-      breakfastHour.value = "9";
-      breakfastHour.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    act(() => click("ns-reminders-continue"));
-    const { schedule, consent } = loadReminders().state;
-    expect(schedule?.meals.map((meal) => [meal.name, meal.time])).toEqual([
-      ["Breakfast", "09:00"], ["Lunch", "12:30"], ["Dinner", "18:30"],
-    ]);
-    expect(consent.granted).toBe(true);
+    expect(mounted.host.textContent).not.toContain("Would you like meal reminders?");
+    expect(mounted.host.textContent).toContain("Foods to leave out");
+    act(() => click("ns-exclusions-none"));
     expect(onFinish).toHaveBeenCalledOnce();
-  });
-
-  it("keeps reminders off after No thanks, even with otherwise valid saved times", () => {
-    const saved = defaultPersistedReminders();
-    saveReminders({ ...saved, schedule: defaultSchedule("UTC"), consent: { ...saved.consent, granted: true } });
-    mounted = mount(createElement(ReminderProvider, null,
-      createElement(NutritionSetup, { initialStep: "reminders", onFinish: vi.fn() }),
-    ));
-    act(() => click("ns-reminders-no"));
-    act(() => click("ns-reminders-continue"));
-    expect(loadReminders().state.consent.granted).toBe(false);
-  });
-
-  it("saves midnight and 2 AM with the explicitly selected next-day offset", () => {
-    mounted = mount(createElement(ReminderProvider, null,
-      createElement(NutritionSetup, { initialStep: "reminders", onFinish: vi.fn() }),
-    ));
-    act(() => click("ns-reminders-yes"));
-    const setTimePart = (label: string, value: string) => {
-      const select = mounted!.host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
-      act(() => {
-        select.value = value;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-    };
-    setTimePart("Breakfast hour", "12");
-    setTimePart("Dinner hour", "2");
-    setTimePart("Dinner minute", "0");
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[aria-label="Dinner period"] [role="radio"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLInputElement>('input[aria-label="Dinner next day"]')!.click());
-    act(() => click("ns-reminders-continue"));
-    const { schedule } = loadReminders().state;
-    expect(schedule?.meals[0]).toMatchObject({ name: "Breakfast", time: "00:00", dayOffset: 0 });
-    expect(schedule?.meals[2]).toMatchObject({ name: "Dinner", time: "02:00", dayOffset: 1 });
   });
 });
 
 describe("R35 — Sample diary removed", () => {
-  it("omits Load sample diary from Preferences while keeping Foods to leave out", () => {
+  it("omits Load sample diary from Preferences while keeping Foods to avoid", () => {
     mounted = mount(createElement(PreferencesScreen));
     const text = mounted.host.textContent ?? "";
     expect(text).not.toMatch(/load sample diary/i);
     expect(text).not.toMatch(/try it with sample data/i);
-    expect(text).toContain("Foods to leave out");
+    expect(text).not.toMatch(/meal reminders/i);
+    expect(text).toContain("Foods to avoid");
   });
 });
 
@@ -207,9 +162,6 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     const continueBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-continue"]');
     expect(continueBtn).not.toBeNull();
     act(() => continueBtn!.click());
-    expect(mounted.host.textContent).toContain("Would you like meal reminders?");
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-no"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-continue"]')!.click());
     expect(finished).toBe(true);
   });
 
@@ -256,7 +208,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       }),
     );
     const text = mounted.host.textContent ?? "";
-    expect(text).toContain("Better eating");
+    expect(text).toContain("Other apps count macros.");
     expect(text).toContain("Get started");
     expect(text).toContain("Already have an account? Sign in");
     expect(text).not.toMatch(/continue as guest/i);
@@ -450,8 +402,6 @@ describe("R52 — Categorized onboarding with Imperial (ft/in, lb) & Metric (cm,
 
     expect(mounted.host.textContent).toContain("Foods to leave out");
     act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-none"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-no"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-continue"]')!.click());
     expect(savedFlag).toBe(true);
 
     const saved = loadProfile().profile;

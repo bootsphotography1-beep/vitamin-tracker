@@ -6,7 +6,8 @@ import { InputField } from "./ui/InputField";
 import { FieldIcon } from "./ui/FieldIcon";
 import { MikeWordmark } from "./motion/MikeWordmark";
 import { trackEvent } from "../lib/analytics";
-import "./signin.css";
+import { haptic } from "../lib/haptics";
+import { isNativeIOS } from "../lib/nativeAuth";
 
 type Mode = "signup" | "signin";
 
@@ -73,6 +74,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   }, [verifyEmail]);
 
   const complete = () => {
+    if (mode === "signup") haptic("medium");
     if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "succeeded" });
     if (onSuccess) onSuccess();
     else dispatch({ type: "navigate", view: "diary" });
@@ -103,9 +105,24 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     if (outcome.session) complete();
   };
 
-  const startOAuth = (provider: "apple" | "google") => {
-    const url = auth.oauthUrl(provider);
-    if (url) window.location.assign(url);
+  const startOAuth = async (provider: "apple" | "google") => {
+    if (auth.busy) return;
+    setLocalError(null);
+    auth.clearError();
+    if (!isNativeIOS()) {
+      const url = auth.oauthUrl(provider);
+      if (!url) return;
+      trackEvent("auth_oauth_started", { provider, platform: "web" });
+      window.location.assign(url);
+      return;
+    }
+    const outcome = await auth.signInWithOAuth(provider);
+    if (outcome.canceled) return;
+    if (!outcome.ok) {
+      setLocalError(outcome.message);
+      return;
+    }
+    if (outcome.session) complete();
   };
 
   const shownError = localError ?? auth.error;
@@ -182,7 +199,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             <h1 className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{heading ?? (mode === "signup" ? "Create your account" : "Sign in")}</h1>
             {!onboarding && !hideBack ? <button type="button" className="text-link" onClick={back}>Back</button> : null}
           </div>
-          {mode === "signin" && subtitle ? <p className="screen-sub">{subtitle}</p> : null}
+          {(mode === "signin" || onboarding) && subtitle ? <p className="screen-sub">{subtitle}</p> : null}
           {summaryNote ? (
             <p className="signin-receipt">
               <FieldIcon name="check" size={19} />
@@ -248,11 +265,11 @@ export function SigninScreen(props: SigninScreenProps = {}) {
 
           {auth.configured ? (
             <div className="signin-providers">
-                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("apple")}>
+                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => void startOAuth("apple")}>
                   <AppleBrandMark />
                   Continue with Apple
                 </Button>
-                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => startOAuth("google")}>
+                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => void startOAuth("google")}>
                   <GoogleBrandMark />
                   Continue with Google
                 </Button>

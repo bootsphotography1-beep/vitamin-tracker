@@ -2,10 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
-import { MikeCustomizationProvider, useMikeCustomizationOptional } from "./state/MikeCustomizationContext";
+import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
-import { useNutritionProfile } from "./components/reference/useNutritionProfile";
-import { getTrackingStreaks } from "./lib/trackingStreaks";
 import { useAuth } from "./state/AuthContext";
 import {
   AppHeader,
@@ -31,8 +29,8 @@ import { AddFoodSheet } from "./components/AddFoodSheet";
 import { PostOnboardingHelpCoach } from "./components/PostOnboardingHelpCoach";
 import { DeferredScreen, deferredScreen } from "./components/DeferredScreen";
 import { dismissPostOnboardingHelp, shouldShowPostOnboardingHelp } from "./lib/foodScalePicks";
-import "./styles/mike-motion-nav.css";
-import "./styles/mike-phase2-navigation.css";
+import { refreshAppleHealthActivityIfDue } from "./lib/appleHealth";
+import { installSfxUnlock } from "./lib/sfx";
 import type { SigninScreenProps } from "./components/SigninScreen";
 import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { StorageBanner, Toast } from "./components/Toast";
@@ -52,7 +50,6 @@ import {
   type ViewportReading,
 } from "./lib/keyboardViewport";
 import { computeTotals, percentOfDailyValue } from "./lib/nutrition";
-import { useMealContext } from "./lib/useMealContext";
 import { NUTRIENTS } from "./data/nutrients";
 import { NutrientCard } from "./components/ui/NutrientCard";
 import { Button } from "./components/ui/Button";
@@ -68,12 +65,8 @@ const PreferencesScreen = deferredScreen(async () => (await import("./components
 const EducationScreen = deferredScreen(async () => (await import("./components/EducationScreen")).EducationScreen);
 const AccountScreen = deferredScreen(async () => (await import("./components/AccountScreen")).AccountScreen);
 const SigninScreen = deferredScreen<SigninScreenProps>(async () => (await import("./components/SigninScreen")).SigninScreen);
-const RhythmScreen = deferredScreen(async () => (await import("./components/RhythmScreen")).RhythmScreen);
-const RemindersScreen = deferredScreen(async () => (await import("./components/RemindersScreen")).RemindersScreen);
-const DailyPlanScreen = deferredScreen(async () => (await import("./components/DailyPlanScreen")).DailyPlanScreen);
 const MealIdeaScreen = deferredScreen(async () => (await import("./components/MealIdeaScreen")).MealIdeaScreen);
 const QuickLogScreen = deferredScreen(async () => (await import("./components/QuickLogScreen")).QuickLogScreen);
-const TimingEducationScreen = deferredScreen(async () => (await import("./components/TimingEducationScreen")).TimingEducationScreen);
 const HelpFaqScreen = deferredScreen(async () => (await import("./components/HelpFaqScreen")).HelpFaqScreen);
 
 export type WelcomeAction = "get-started" | "sign-in";
@@ -94,6 +87,20 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
     document.addEventListener("visibilitychange", sync);
     return () => document.removeEventListener("visibilitychange", sync);
   }, []);
+
+  useEffect(() => {
+    // Once someone syncs Apple Health, Apple Health keeps deciding their
+    // activity level: read it quietly on launch and when the app comes back.
+    const refresh = () => {
+      if (!document.hidden) void refreshAppleHealthActivityIfDue();
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, []);
+
+  // Sound effects need the audio engine woken by a first touch.
+  useEffect(() => installSfxUnlock(), []);
 
   useEffect(() => {
     // Signal the native iOS launch veil once fonts are ready and two frames
@@ -153,7 +160,6 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
       <MikeCustomizationProvider>
         <WeeklyMealPlanProvider>
           <ReminderProvider>
-            <MikeDiaryGoals />
             <FirstMealHost
               desktop={desktop}
               initialWelcomeAction={initialWelcomeAction}
@@ -164,37 +170,6 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
       </MikeCustomizationProvider>
     </AppStateProvider>
   );
-}
-
-function MikeDiaryGoals() {
-  const { state: { diary, customFoods } } = useAppState();
-  const { targets } = useNutritionProfile();
-  const getFood = useFoodResolver(customFoods);
-  const observe = useMikeCustomizationOptional()?.observeDiaryGoals;
-
-  useEffect(() => {
-    const update = () => {
-      if (document.hidden) return;
-      const today = todayKey();
-      const entries = diary.filter((entry) => entry.date === today && !entry.id.startsWith("demo-"));
-      const { protein } = computeTotals(entries, getFood).totals;
-      observe?.({
-        diary,
-        todayKey: today,
-        targets,
-        currentDayStreak: getTrackingStreaks(diary, new Date()).days,
-        totals: { protein: { ...protein, sum: protein.sum ?? 0 } },
-      });
-    };
-    update();
-    const timer = window.setInterval(update, 60_000);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [diary, getFood, observe, targets]);
-  return null;
 }
 
 /** The first-run walkthrough host (design: the first-meal flow).
@@ -300,15 +275,28 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   });
   const [peekDir, setPeekDir] = useState<SwipeDirection | null>(null);
   const [showHelpCoach, setShowHelpCoach] = useState(false);
+  /** Set by "mike:open-tutorial": the coach re-opens even after it was dismissed. */
+  const [tutorialRequested, setTutorialRequested] = useState(false);
 
   useEffect(() => {
     if (suspended) return;
-    if (shouldShowPostOnboardingHelp()) {
+    if (shouldShowPostOnboardingHelp() || tutorialRequested) {
       setShowHelpCoach(true);
     } else if (showHelpCoach) {
       setShowHelpCoach(false);
     }
-  }, [suspended, state.view, showHelpCoach]);
+  }, [suspended, state.view, showHelpCoach, tutorialRequested]);
+
+  useEffect(() => {
+    const openTutorial = () => {
+      setTutorialRequested(true);
+      setShowHelpCoach(true);
+      // The coach lives on Today, so bring the person there.
+      if (state.view !== "diary") dispatch({ type: "navigate", view: "diary" });
+    };
+    window.addEventListener("mike:open-tutorial", openTutorial);
+    return () => window.removeEventListener("mike:open-tutorial", openTutorial);
+  }, [dispatch, state.view]);
 
   const tabIndex = PRIMARY_TABS.indexOf(state.view);
   const isAddFoodSheetOpen =
@@ -348,7 +336,8 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     dispatch({ type: "navigate", view });
   }, [dispatch]);
 
-  const openDockSearch = () => dispatch({ type: "openSearch" });
+  /** The floating "+" opens the Log sheet (search is one tap inside it). */
+  const openDockAdd = () => dispatch({ type: "openQuickLog" });
 
   useEffect(() => {
     if (suspended) return;
@@ -393,6 +382,11 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     }
     if (state.view === "dailyPlan") {
       dispatch({ type: "navigate", view: state.dailyPlanOrigin });
+      return;
+    }
+    // Settings is reached from the avatar, not a tab: back returns to Today.
+    if (state.view === "preferences") {
+      dispatch({ type: "navigate", view: "diary" });
       return;
     }
     if (
@@ -895,16 +889,18 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
             onOpenHelp={() => {
               dismissPostOnboardingHelp();
               setShowHelpCoach(false);
+              setTutorialRequested(false);
               dispatch({ type: "navigate", view: "help" });
             }}
             onDismiss={() => {
               dismissPostOnboardingHelp();
               setShowHelpCoach(false);
+              setTutorialRequested(false);
             }}
           />
         ) : null}
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
-          <BottomNav onNavigate={navigateTab} onSearch={openDockSearch} />
+          <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>
       </footer>
       <AddFoodSheet
@@ -916,7 +912,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   );
 }
 
-const PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations", "preferences"];
+const PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations"];
 
 function RoutePresentation({ onPresent }: { onPresent: () => void | (() => void) }) {
   useLayoutEffect(onPresent, [onPresent]);
@@ -973,11 +969,11 @@ function headerScrollTitle(route: string, view: View): string {
   if (route === "search") return "Add food";
   if (route === "portion") return "Portion";
   if (route === "custom") return "Create food";
-  if (route === "quick-log" || route === "repeat-meal") return "Quick log";
-  if (view === "nutrients" && route !== view) return NUTRIENTS.find((nutrient) => nutrient.id === route)?.label ?? "Nutrients";
+  if (route === "quick-log" || route === "repeat-meal") return "Add food";
+  if (view === "nutrients" && route !== view) return NUTRIENTS.find((nutrient) => nutrient.id === route)?.label ?? "Stats";
   switch (view) {
     case "nutrients":
-      return "Nutrients";
+      return "Stats";
     case "recommendations":
       return "";
     case "preferences":
@@ -987,21 +983,13 @@ function headerScrollTitle(route: string, view: View): string {
     case "account":
       return "Account";
     case "education":
-      return "Nutrient guide";
-    case "rhythm":
-      return "Meal rhythm";
-    case "reminders":
-      return "Reminders";
-    case "dailyPlan":
-      return "Today’s plan";
+      return "Vitamin guide";
     case "mealIdea":
       return "Meal idea";
-    case "timing":
-      return "Meal timing";
     case "help":
-      return "Help & FAQ";
+      return "Help";
     default:
-      return "Diary";
+      return "Today";
   }
 }
 
@@ -1009,31 +997,23 @@ function headerScrollTitle(route: string, view: View): string {
 function viewLabel(view: View): string {
   switch (view) {
     case "nutrients":
-      return "Daily nutrients";
+      return "Stats";
     case "recommendations":
-      return "Eat better";
+      return "Meals";
     case "preferences":
-      return "You";
+      return "More";
     case "education":
-      return "Education";
+      return "Vitamin guide";
     case "account":
-      return "Account and sync";
+      return "Account";
     case "signin":
       return "Sign in";
-    case "rhythm":
-      return "Your meal rhythm";
-    case "reminders":
-      return "Meal reminders";
-    case "dailyPlan":
-      return "Your day, gently planned";
     case "mealIdea":
-      return "A meal idea";
-    case "timing":
-      return "Meal timing";
+      return "Meal idea";
     case "help":
-      return "Help and FAQ";
+      return "Help";
     default:
-      return "Your diary";
+      return "Today";
   }
 }
 
@@ -1061,6 +1041,9 @@ function MobileBaseContent() {
     case "recommendations":
       return <RecommendationsScreen />;
     case "preferences":
+    case "rhythm":
+    case "reminders":
+    case "timing":
       return <PreferencesScreen />;
     case "education":
       return <EducationScreen />;
@@ -1068,16 +1051,8 @@ function MobileBaseContent() {
       return <AccountScreen />;
     case "signin":
       return <SigninScreen initialMode={state.signinMode} />;
-    case "rhythm":
-      return <RhythmScreen />;
-    case "reminders":
-      return <RemindersScreen />;
-    case "dailyPlan":
-      return <DailyPlanScreen />;
     case "mealIdea":
       return <MealIdeaScreen />;
-    case "timing":
-      return <TimingEducationScreen />;
     case "help":
       return <HelpFaqScreen />;
     default:
@@ -1098,6 +1073,9 @@ function PageContent() {
     case "recommendations":
       return <RecommendationsScreen />;
     case "preferences":
+    case "rhythm":
+    case "reminders":
+    case "timing":
       return <PreferencesScreen />;
     case "education":
       return <EducationScreen />;
@@ -1105,16 +1083,8 @@ function PageContent() {
       return <AccountScreen />;
     case "signin":
       return <SigninScreen initialMode={state.signinMode} />;
-    case "rhythm":
-      return <RhythmScreen />;
-    case "reminders":
-      return <RemindersScreen />;
-    case "dailyPlan":
-      return <DailyPlanScreen />;
     case "mealIdea":
       return <MealIdeaScreen />;
-    case "timing":
-      return <TimingEducationScreen />;
     case "help":
       return <HelpFaqScreen />;
     default:
@@ -1155,15 +1125,14 @@ function DesktopApp() {
 function DesktopRail() {
   const { state, dispatch } = useAppState();
   const tabs: { view: typeof state.view; label: string }[] = [
-    { view: "diary", label: "Diary" },
-    { view: "nutrients", label: "Nutrients" },
-    { view: "recommendations", label: "Eat better" },
-    { view: "preferences", label: "Preferences" },
+    { view: "diary", label: "Today" },
+    { view: "nutrients", label: "Trends" },
+    { view: "recommendations", label: "Mike" },
+    { view: "preferences", label: "You" },
   ];
   return (
     <nav className="desktop-rail" aria-label="Main">
       <AppHeader />
-      <p className="rail-kicker">NUTRITION, THOUGHTFULLY</p>
       <div className="rail-nav">
         {tabs.map((t) => (
           <button
@@ -1177,27 +1146,20 @@ function DesktopRail() {
           </button>
         ))}
       </div>
-      <div className="rail-footer">
-        <p className="rail-sub">Preview · local data</p>
-      </div>
     </nav>
   );
 }
 
 function DesktopDiary() {
   const { dispatch } = useAppState();
-  const ctx = useMealContext();
 
   return (
     <>
       <div className="desktop-diary-head">
         <div className="desktop-diary-actions">
-          <Button onClick={() => dispatch({ type: "openQuickLog", meal: ctx.meal ?? undefined })}>{ctx.actionLabel}</Button>
-          <Button variant="secondary" onClick={() => dispatch({ type: "openSearch" })}>
-            Add food
-          </Button>
+          <Button onClick={() => dispatch({ type: "openSearch" })}>Add food</Button>
           <Button variant="secondary" onClick={() => dispatch({ type: "openCustom" })}>
-            Create custom food
+            Create food
           </Button>
         </div>
       </div>
@@ -1219,7 +1181,7 @@ function GuidancePanel() {
     <>
       <p className="panel-title">Today so far</p>
       <section className="card panel-card">
-        <p className="summary-label">LOGGED ENERGY</p>
+        <p className="summary-label">Calories</p>
         <p className="stat-value">{totals.kcal == null ? "—" : `${Math.round(totals.kcal)} kcal`}</p>
         <div className="panel-stats">
           <div className="stat">
@@ -1238,9 +1200,8 @@ function GuidancePanel() {
         ))}
       </div>
       <section className="card rec-preview">
-        <p className="card-kicker">A LITTLE MORE BALANCE</p>
         <button type="button" className="rec-preview-title" onClick={() => dispatch({ type: "navigate", view: "recommendations" })}>
-          <span className="rec-preview-text">{entries.length === 0 ? "Suggestions appear once you log" : "Explore foods that add to what you have logged"}</span>
+          <span className="rec-preview-text">{entries.length === 0 ? "Ideas appear once you log food" : "Find foods to round out today"}</span>
           <ThemedIcon
             light="/design-assets/v4/4a5fd.svg"
             dark="/design-assets/v4/13112.svg"
@@ -1250,10 +1211,10 @@ function GuidancePanel() {
         </button>
         <p className="card-body">
           {entries.length === 0
-            ? "An empty diary does not tell you your intake."
+            ? "Add a meal to see your daily totals."
             : lowestPct(totals) == null
-              ? "Your diary does not report complete data for the tracked nutrients yet."
-              : `Coverage ranges from ${Math.round(lowestPct(totals)!)}% of general references so far.`}
+              ? "Some logged foods don’t report all vitamins yet."
+              : `Lowest vitamin target so far: ${Math.round(lowestPct(totals)!) }%.`}
         </p>
       </section>
     </>

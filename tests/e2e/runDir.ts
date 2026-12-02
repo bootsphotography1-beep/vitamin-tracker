@@ -11,7 +11,7 @@ import { dirname, resolve } from "node:path";
  *  The run id is stable within one suite invocation (so all specs of one run
  *  share it) and unique between invocations. `BLOOM_RUN_ID` pins it when a
  *  specific run must be reproduced. */
-export function runDir(spec: string, base = "docs/verification/runs"): string {
+export function runDir(spec: string, base = "test-results/runs"): string {
   const runId = process.env.BLOOM_RUN_ID || defaultRunId();
   const dir = `${base}/${spec}/${runId}`;
   mkdirSync(resolve(dir), { recursive: true });

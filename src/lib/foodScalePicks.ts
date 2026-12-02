@@ -127,3 +127,13 @@ export function dismissPostOnboardingHelp(): void {
     // Storage unavailable
   }
 }
+
+/** Make the spotlight tutorial show again (You → Help → "Replay app tutorial"). */
+export function resetPostOnboardingHelp(): void {
+  try {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(POST_ONBOARDING_HELP_KEY, "pending");
+  } catch {
+    // Storage unavailable
+  }
+}

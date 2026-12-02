@@ -9,7 +9,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { FieldIcon } from "./FieldIcon";
-import "../../styles/mike-select.css";
 
 export interface MikeMultiSelectOption {
   value: string;

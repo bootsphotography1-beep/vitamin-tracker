@@ -3,6 +3,11 @@ import type { MealSlot } from "./nutrition";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
 import { sanitizeFoodLogDraft, upsertFoodLogDraft, type FoodLogDraft } from "./foodLogDraft";
 import { isValidKey } from "./dates";
+import {
+  DAILY_CHECKIN_CHANGED_EVENT,
+  sanitizeDailyCheckIns,
+  type DailyCheckInEntry,
+} from "./dailyCheckIn";
 
 export interface DiaryEntry {
   /** Unique entry id (uuid-ish). */
@@ -87,6 +92,10 @@ export interface PersistedState {
    *  earlier bloom:v1 payload loads unchanged; `foodLogDraft` above is kept as
    *  a legacy mirror of the oldest entry for older readers. */
   foodLogDrafts?: FoodLogDraft[];
+  /** Daily check-in · one entry per local day, editable the same day. Optional
+   *  so every earlier bloom:v1 payload loads unchanged. Also included in the
+   *  signed-in sync payload (see buildDailyCheckInSyncPayload). */
+  dailyCheckIns?: DailyCheckInEntry[];
 }
 
 export const STORAGE_KEY = "bloom:v1";
@@ -148,6 +157,8 @@ function sanitize(s: PersistedState): PersistedState {
   const firstMeal = sanitizeFirstMeal(s.firstMeal);
   const foodLogDrafts = readFoodLogDrafts(s);
   const completedDays = readCompletedDays(s.completedDays, diary);
+  // Daily check-ins: a missing field is simply an empty list (legacy payloads).
+  const dailyCheckIns = sanitizeDailyCheckIns(s.dailyCheckIns);
   return {
     version: 1,
     diary,
@@ -158,7 +169,36 @@ function sanitize(s: PersistedState): PersistedState {
     ...(completedDays.length ? { completedDays } : {}),
     ...(firstMeal ? { firstMeal } : {}),
     ...(foodLogDrafts.length ? { foodLogDrafts, foodLogDraft: foodLogDrafts[0] } : {}),
+    ...(dailyCheckIns.length ? { dailyCheckIns } : {}),
   };
+}
+
+/** The saved daily check-ins, sanitized. Empty when absent or unreadable. */
+export function readDailyCheckIns(): DailyCheckInEntry[] {
+  return sanitizeDailyCheckIns(readRawState()?.dailyCheckIns);
+}
+
+/** Replace the saved daily check-in list inside bloom:v1, keeping every other
+ *  field exactly as it is on disk. Returns null on success or an error message.
+ *  Refuses to write when the stored payload exists but cannot be read, so a
+ *  corrupt save is never overwritten by a check-in. */
+export function writeDailyCheckIns(entries: DailyCheckInEntry[]): string | null {
+  try {
+    const existing = window.localStorage.getItem(STORAGE_KEY);
+    const base = readRawState() ?? (existing ? null : defaultState());
+    if (!base) return "Your check-in couldn't be saved. Your saved data is unreadable.";
+    const next: PersistedState = { ...base, dailyCheckIns: sanitizeDailyCheckIns(entries) };
+    if (!next.dailyCheckIns?.length) delete next.dailyCheckIns;
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    try {
+      window.dispatchEvent(new Event(DAILY_CHECKIN_CHANGED_EVENT));
+    } catch {
+      // Listeners are a convenience; the write has already landed.
+    }
+    return null;
+  } catch {
+    return "Your check-in couldn't be saved. Your draft is still here.";
+  }
 }
 
 export function hasDinnerLog(diary: DiaryEntry[], date: string): boolean {

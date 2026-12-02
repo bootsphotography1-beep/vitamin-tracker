@@ -4,7 +4,6 @@ import { rewardMatches, useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatNumber } from "../../lib/format";
 import { MikeStage } from "../motion/MikeStage";
-import { MikeGemsBurst } from "../motion/MikeGemsBurst";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { UndoSavedMeal } from "../UndoSavedMeal";
 import { fromThisMealLabel, mealTitle, savedCountLabel, undoRemovalAnnouncement } from "./firstMealFormat";
@@ -56,7 +55,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
           <MikeStage size="success" pose={celebrates ? "celebrate" : "rest"} />
         </div>
         <h1 className="fm-title">{receipt?.undone ? "Meal removed" : "Finish setup"}</h1>
-        <p className="fm-body">{requiresAccount ? "Create an account to open your diary." : "You can log another meal in your diary."}</p>
+        <p className="fm-body">{requiresAccount ? "Create an account to get started." : "You can add another meal on Today."}</p>
         {error ? <p className="fm-error" role="alert">{error}</p> : null}
         {requiresAccount ? (
           <button
@@ -69,7 +68,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
           </button>
         ) : (
           <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
-            Open diary
+            Open Today
           </button>
         )}
       </div>
@@ -139,8 +138,6 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
         </div>
       </div>
 
-      {celebrates ? <MikeGemsBurst variant="compact" progress={1} progressLabel="First meal complete" className="fm-gems" /> : null}
-
       {result.anyNutrientKnown ? null : (
         <div className="fm-card fm-card-soft" data-testid="fm-no-nutrients">
           <p className="strong">Nutrient details unavailable</p>
@@ -173,7 +170,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
           </button>
         ) : (
           <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
-            Open diary
+            Open Today
           </button>
         )}
       </div>

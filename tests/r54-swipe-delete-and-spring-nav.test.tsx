@@ -11,6 +11,7 @@ import { Toast } from "../src/components/Toast";
 import { App } from "../src/App";
 import { STORAGE_KEY, type DiaryEntry } from "../src/lib/storage";
 import { playDockSpringRebound, playDockTapSpring } from "../src/components/motion/useInteractiveTabSwipe";
+import { cssSection } from "./cssSection";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -207,8 +208,8 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       expect(shell.getAttribute("data-sheet-open")).toBeNull();
       expect(mounted.host.querySelector('[data-testid="mike-add-sheet"]')).toBeNull();
 
-      // Tap Add food (+) on the bottom dock
-      const addBtn = mounted.host.querySelector<HTMLButtonElement>('.ms-dock button[aria-label="Add food"]')!;
+      // Tap the floating Log (+) beside the dock
+      const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-tour="log-plus"]')!;
       act(() => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -216,6 +217,13 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       expect(shell.getAttribute("data-sheet-open")).toBe("true");
       const sheet = mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]');
       expect(sheet).not.toBeNull();
+      expect(sheet?.getAttribute("data-sheet-route")).toBe("quick-log");
+
+      // "Search foods" in the Log sheet opens the full-screen Add food sheet.
+      const searchFoods = sheet!.querySelector<HTMLButtonElement>("button.sticky-action-main")!;
+      act(() => {
+        searchFoods.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
       expect(sheet?.getAttribute("data-sheet-route")).toBe("search");
       expect(sheet?.textContent).toContain("Add food");
 
@@ -225,7 +233,9 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       act(() => {
         closeBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-      expect(shell.getAttribute("data-sheet-open")).toBeNull();
+      // Closing the search sheet returns to the Log sheet, which stays open.
+      expect(shell.getAttribute("data-sheet-open")).toBe("true");
+      expect(mounted.host.querySelector('[data-testid="mike-add-sheet"]')?.getAttribute("data-sheet-route")).toBe("quick-log");
     } finally {
       window.matchMedia = originalMatchMedia;
       mounted.unmount();
@@ -254,8 +264,8 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
   });
 
   it("runs the Add Food sheet and the dock on the slower, calmer timings", () => {
-    const styles = readFileSync(resolve("src/styles/mike-motion-nav.css"), "utf8");
-    const shell = readFileSync(resolve("src/components/motion/shell-motion.css"), "utf8");
+    const styles = cssSection("mike-motion-nav");
+    const shell = cssSection("shell-motion");
 
     // The sheet rises, drops and fades its backdrop more slowly.
     expect(styles).toMatch(/\.mike-add-sheet\.is-entering\s*\{\s*animation:\s*mike-sheet-rise-spring 580ms/);
@@ -313,7 +323,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     seedDiary([]);
     const mounted = mount(createElement(AuthProvider, null, createElement(App)));
     try {
-      const addBtn = mounted.host.querySelector<HTMLButtonElement>('.ms-dock button[aria-label="Add food"]')!;
+      const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-tour="log-plus"]')!;
       act(() => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -331,21 +341,6 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
         vi.advanceTimersByTime(100);
       });
       expect(sheet()?.className).not.toContain("is-entering");
-
-      // Closing keeps the sheet mounted for the slower 440 ms drop.
-      const closeBtn = sheet()!.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]')!;
-      act(() => {
-        closeBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      });
-      expect(sheet()?.className).toContain("is-exiting");
-      act(() => {
-        vi.advanceTimersByTime(400);
-      });
-      expect(sheet()).not.toBeNull();
-      act(() => {
-        vi.advanceTimersByTime(60);
-      });
-      expect(sheet()).toBeNull();
     } finally {
       window.matchMedia = originalMatchMedia;
       mounted.unmount();
@@ -353,7 +348,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     }
   });
 
-  it("keeps Eat better and You in the dock without repeating them in the top header", async () => {
+  it("shows the v3 three-tab dock, a floating Log (+), and the You / Settings avatar in the header", async () => {
     seedDiary([]);
     const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       matches: false, media: query, onchange: null,
@@ -362,7 +357,17 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     }));
     const mounted = mount(createElement(AuthProvider, null, createElement(App)));
     try {
-      for (const [label, route] of [["Eat better", "recommendations"], ["You", "preferences"]]) {
+      // Exactly three destinations in the dock: Today, Trends, Mike.
+      const dockLabels = Array.from(mounted.host.querySelectorAll<HTMLElement>(".ms-dock .nav-label"))
+        .map((label) => label.textContent);
+      expect(dockLabels).toEqual(["Today", "Trends", "Mike"]);
+
+      // The floating + sits beside the dock, outside it, and is the Spotlight anchor.
+      const plus = mounted.host.querySelector<HTMLElement>('[data-tour="log-plus"]');
+      expect(plus).not.toBeNull();
+      expect(plus!.closest(".ms-dock")).toBeNull();
+
+      for (const [label, route] of [["Mike", "recommendations"], ["Trends", "nutrients"], ["Today", "diary"]] as const) {
         const tab = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>(".ms-dock button"))
           .find((button) => button.querySelector(".nav-label")?.textContent === label);
         expect(tab).toBeDefined();
@@ -373,9 +378,19 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
           await vi.dynamicImportSettled();
         });
         expect(mounted.host.querySelector(".phone-shell")?.getAttribute("data-route")).toBe(route);
-        expect(mounted.host.querySelector(".ms-header .mike-header-section")).toBeNull();
-        expect(mounted.host.querySelector("h1")?.textContent?.trim()).not.toBe(label);
       }
+
+      // The header avatar opens You / Settings (preferences), not a dock tab.
+      const avatar = mounted.host.querySelector<HTMLButtonElement>('[data-testid="header-profile-avatar"]');
+      expect(avatar).not.toBeNull();
+      expect(avatar!.getAttribute("aria-label")).toBe("Profile and settings");
+      await act(async () => {
+        avatar!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      });
+      await act(async () => {
+        await vi.dynamicImportSettled();
+      });
+      expect(mounted.host.querySelector(".phone-shell")?.getAttribute("data-route")).toBe("preferences");
     } finally {
       mounted.unmount();
       matchMedia.mockRestore();

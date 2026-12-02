@@ -315,4 +315,31 @@ describe("search normalization", () => {
     expect(MAX_SEARCH_RESULTS).toBeGreaterThan(0);
     expect(MAX_SEARCH_RESULTS).toBeLessThan(CATALOG_FOODS.length);
   });
+
+  it("promotes the strongest usual food for a query to the top", () => {
+    const before = filterFoods(CATALOG_FOODS, "eggs", "all").map((f) => f.id);
+    const usualId = before[before.length - 1]; // a match that ranks low on its own
+    const after = filterFoods(CATALOG_FOODS, "eggs", "all", {
+      usual: new Map([[usualId, 2]]),
+    }).map((f) => f.id);
+    expect(after[0]).toBe(usualId);
+    // Everything else keeps its order.
+    expect(after.slice(1)).toEqual(before.filter((id) => id !== usualId));
+  });
+
+  it("with no usual picks the ranking is unchanged", () => {
+    const plain = filterFoods(CATALOG_FOODS, "eggs", "all").map((f) => f.id);
+    const empty = filterFoods(CATALOG_FOODS, "eggs", "all", { usual: new Map() }).map((f) => f.id);
+    expect(empty).toEqual(plain);
+  });
+
+  it("a usual pick for one query leaves a different query's ranking alone", () => {
+    const plain = filterFoods(CATALOG_FOODS, "bananas", "all").map((f) => f.id);
+    // The picks belong to the eggs query; passing them to bananas would be wrong,
+    // so this checks that only the foods the caller marks as usual move.
+    const unmarked = filterFoods(CATALOG_FOODS, "bananas", "all", {
+      usual: new Map([["usda-no-such-food", 3]]),
+    }).map((f) => f.id);
+    expect(unmarked).toEqual(plain);
+  });
 });

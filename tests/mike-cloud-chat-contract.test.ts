@@ -534,8 +534,9 @@ describe("mike cloud chat — grounding (CIA integrity)", () => {
     expect(ok.usedFallback).toBe(false);
     expect(ok.reply).toContain("Oatmeal");
 
+    // Coaching may name any everyday food; an invented number never survives.
     const invented = enforceGrounding("Try salmon with 480 calories instead.", grounding);
-    expect(invented.usedFallback).toBe(true);
+    expect(invented.reply).not.toContain("480");
   });
 
   it("accepts numbers that come from the person's totals and targets", () => {

@@ -7,9 +7,8 @@
  *  at the 390 px reference, it follows a horizontal finger drag, and it
  *  settles into the selected cell over about 240 ms when the finger lifts.
  *
- *  The centre **Add food** action is NOT a destination: a scrub across it
- *  keeps the last real tab selected and never opens search. Only a
- *  deliberate tap opens search. */
+ *  The pill holds the three tabs only. The floating "+" is a separate
+ *  button, so a scrub can never open the Log sheet. */
 
 /** Minimum bubble width so short tabs ("You", "Diary") keep a balanced concentric pill. */
 export const DOCK_PILL_MIN_WIDTH_PX = 50;
@@ -70,21 +69,11 @@ export function nearestCell<T extends string>(cells: DockCell<T>[], x: number): 
   return best;
 }
 
-/** The destination a scrub lands on.
- *
- *  The centre action is not a destination: crossing it keeps the last real
- *  tab selected. The result is the id of the destination, or null when
- *  there is nothing to select. */
-export function scrubDestination<T extends string>(
-  cells: DockCell<T>[],
-  x: number,
-  currentId: T,
-  actionId: T,
-): T | null {
-  const cell = nearestCell(cells, x);
-  if (!cell) return null;
-  if (cell.id === actionId) return currentId;
-  return cell.id;
+/** The destination a scrub lands on: the nearest tab cell, or null when
+ *  there is nothing to select. The "+" sits outside the pill, so every cell
+ *  here is a real destination. */
+export function scrubDestination<T extends string>(cells: DockCell<T>[], x: number): T | null {
+  return nearestCell(cells, x)?.id ?? null;
 }
 
 /** Clamp a dragged pill position to the span of the dock's cells. */

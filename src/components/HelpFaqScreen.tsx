@@ -7,9 +7,17 @@ import {
   amazonScaleUrl,
   dismissPostOnboardingHelp,
   hasAffiliateScaleLinks,
+  resetPostOnboardingHelp,
 } from "../lib/foodScalePicks";
+import {
+  MEASURING_GUIDES,
+  type MeasuringGuideAnchor,
+  consumePendingHelpAnchor,
+  isMeasuringGuideAnchor,
+} from "../data/measuringGuides";
+import { recordMeasuringGuideOpened } from "../lib/gettingStartedModel";
 import { trackEvent } from "../lib/analytics";
-import "../styles/mike-help.css";
+import "../styles/help-guides.css";
 
 interface FaqItem {
   id: string;
@@ -17,75 +25,119 @@ interface FaqItem {
   answer: string;
 }
 
-const FOOD_SCALE_STEPS: ReadonlyArray<{ title: string; body: string }> = [
-  {
-    title: "Put your bowl on first, then tap Tare (Zero)",
-    body: "Pressing Tare resets the display to 0 so you only weigh the food you add — no extra dishes to wash.",
-  },
-  {
-    title: "Weigh in grams, ounces, or milliliters",
-    body: "Every food in Mike supports g, oz, lb, ml, fl oz, tsp, tbsp, and cups in the Serving Size picker — use whichever unit feels most natural.",
-  },
-  {
-    title: "Use negative tare for jars & sauces",
-    body: "Place the peanut butter jar or oil bottle on the scale, tap Tare, scoop or pour what you need, and set it back down. The negative number (like -32 g) is your exact serving.",
-  },
-  {
-    title: "Match raw vs. cooked",
-    body: "Meats and grains change weight as they cook. Pick the raw or cooked search result that matches how you weighed it.",
-  },
-];
-
 const FAQ_ITEMS: readonly FaqItem[] = [
   {
     id: "units",
     question: "Can I track in grams, ounces, ml, or cups for any food?",
     answer:
-      "Yes. Open any food and tap Serving Size to switch between grams, oz, lb, ml, fl oz, tsp, tbsp, cups, or that food's package servings. Mike converts the amount automatically.",
+      "Yes — tap Serving Size on any food to switch between grams, oz, lb, ml, fl oz, tsp, tbsp, cups, or package servings, and Mike converts automatically.",
   },
   {
     id: "barcode",
     question: "How does barcode scanning work?",
     answer:
-      "Tap the barcode symbol beside the search box in Add food to scan a package with your camera, or type the barcode digits manually. Mike checks USDA FoodData Central and Open Food Facts for exact matches.",
+      "Tap the barcode icon in Add food to scan with your camera or enter digits manually, and Mike checks USDA FoodData Central and Open Food Facts for matches.",
   },
   {
     id: "photo",
     question: "How does Snap meal photo work?",
     answer:
-      "On iOS, Mike separates your food cleanly on-device with Apple Vision and estimates portion weight so you can confirm or fine-tune grams before logging. Photos stay on your device.",
+      "On iOS, Mike isolates your food on-device with Apple Vision and estimates portion weight for you to confirm or adjust before logging — photos stay on your device.",
   },
   {
     id: "delete",
     question: "How do I edit or remove a logged food?",
     answer:
-      "Tap any food row in Diary to adjust its portion or meal, or swipe left on a row to reveal Delete. Removing a food immediately shows an Undo bar at the bottom if you change your mind.",
+      "Tap any food row on Today to adjust its portion or meal, or swipe left to Delete with an instant Undo bar.",
   },
   {
     id: "missing-micros",
     question: "Why do some vitamins or minerals show a dash (—)?",
     answer:
-      "A dash means the food's nutrition label or database record did not report that nutrient. Mike leaves unreported values blank instead of pretending they are zero.",
+      "A dash means the label or database did not report that nutrient, so Mike leaves it blank instead of pretending it is zero.",
   },
   {
     id: "privacy",
-    question: "Where is my nutrition diary stored?",
+    question: "Where is my food log stored?",
     answer:
-      "Your diary, custom foods, and nutrition profile stay saved privately on your device.",
+      "Your logged foods, custom foods, and goals stay saved privately on your device.",
   },
 ];
 
+/** Resolve any pending measuring-guide anchor or valid URL hash once per mount. */
+function resolveHelpAnchor(): MeasuringGuideAnchor | null {
+  const pendingAnchor = consumePendingHelpAnchor();
+  if (pendingAnchor) return pendingAnchor;
+  const rawHash =
+    typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") : "";
+  return isMeasuringGuideAnchor(rawHash) ? rawHash : null;
+}
+
+/** Scroll the active viewport to a measuring guide section and move focus without scrolling again. */
+function scrollToHelpAnchor(
+  anchor: MeasuringGuideAnchor,
+  headingFallback: HTMLElement | null,
+): void {
+  const targetSection = document.getElementById(anchor);
+  const scroller =
+    targetSection?.closest<HTMLElement>(".scroll-viewport, .desktop-main-inner") ??
+    document.querySelector<HTMLElement>(".scroll-viewport, .desktop-main-inner");
+
+  if (targetSection && scroller) {
+    const sectionRect = targetSection.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
+    const nextTop = Math.max(
+      0,
+      scroller.scrollTop + (sectionRect.top - scrollerRect.top) - 12,
+    );
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReducedMotion || typeof scroller.scrollTo !== "function") {
+      scroller.scrollTop = nextTop;
+    } else {
+      scroller.scrollTo({ top: nextTop, behavior: "instant" });
+    }
+  }
+
+  const targetHeading = document.getElementById(`${anchor}-heading`);
+  if (targetHeading instanceof HTMLElement) {
+    targetHeading.focus({ preventScroll: true });
+  } else {
+    headingFallback?.focus({ preventScroll: true });
+  }
+}
+
 /** Help & FAQ screen (reachable from You -> Help & FAQ and Mike's
- *  post-onboarding pointer). Features the Food Scale Guide, simple affordable
- *  scale suggestions, and searchable/expandable answers. */
+ *  post-onboarding pointer). Features the Food Scale and Measuring Cups &
+ *  Spoons guides, short tutorial videos, simple affordable scale picks, and
+ *  concise expandable answers. */
 export function HelpFaqScreen() {
   const { dispatch } = useAppState();
-  const [openFaqId, setOpenFaqId] = useState<string | null>(FAQ_ITEMS[0].id);
+  const [openFaqId, setOpenFaqId] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const resolvedAnchorRef = useRef<MeasuringGuideAnchor | null | undefined>(undefined);
   const hasAffiliateTag = hasAffiliateScaleLinks();
 
   useLayoutEffect(() => {
-    for (const scroller of document.querySelectorAll<HTMLElement>(".scroll-viewport, .desktop-main-inner")) {
+    // Cache the resolved anchor in a ref on first layout effect so StrictMode
+    // double-invocation does not lose a one-shot consumed pending anchor.
+    if (resolvedAnchorRef.current === undefined) {
+      resolvedAnchorRef.current = resolveHelpAnchor();
+    }
+    const anchor = resolvedAnchorRef.current;
+
+    if (anchor) {
+      recordMeasuringGuideOpened();
+      scrollToHelpAnchor(anchor, headingRef.current);
+      return;
+    }
+
+    for (const scroller of document.querySelectorAll<HTMLElement>(
+      ".scroll-viewport, .desktop-main-inner",
+    )) {
       scroller.scrollTop = 0;
     }
     headingRef.current?.focus({ preventScroll: true });
@@ -94,9 +146,33 @@ export function HelpFaqScreen() {
   useEffect(() => {
     dismissPostOnboardingHelp();
     trackEvent("help_faq_opened", { surface: "you" });
+
+    const anchor = resolvedAnchorRef.current;
+    if (!anchor) return;
+
+    // Re-apply after sibling RoutePresentation's useLayoutEffect restores tab scroll.
+    scrollToHelpAnchor(anchor, headingRef.current);
+
+    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+      return;
+    }
+    const frameId = window.requestAnimationFrame(() => {
+      scrollToHelpAnchor(anchor, headingRef.current);
+    });
+    return () => {
+      if (typeof window.cancelAnimationFrame === "function") {
+        window.cancelAnimationFrame(frameId);
+      }
+    };
   }, []);
 
   const close = () => dispatch({ type: "navigate", view: "preferences" });
+
+  const replayTutorial = () => {
+    resetPostOnboardingHelp();
+    dispatch({ type: "navigate", view: "diary" });
+    window.dispatchEvent(new Event("mike:open-tutorial"));
+  };
 
   return (
     <div className="mike-help-screen" data-testid="help-faq-screen">
@@ -120,30 +196,81 @@ export function HelpFaqScreen() {
         </div>
         <div className="mike-help-hero-copy">
           <h2>Track faster, skip the guesswork</h2>
-          <p>Quick tips for using a food scale and getting the most out of Mike.</p>
+          <p>Quick guides, short videos, and answers.</p>
         </div>
       </section>
 
-      <section className="mike-help-section" aria-labelledby="help-food-scale-heading" data-testid="food-scale-guide">
-        <h2 id="help-food-scale-heading" className="mike-help-section-title">
-          How to use a food scale
-        </h2>
-        <p className="mike-help-section-sub">
-          A basic digital kitchen scale takes seconds per meal and makes portions way easier than measuring cups.
-        </p>
+      <button
+        type="button"
+        className="mike-help-replay"
+        data-testid="replay-app-tutorial"
+        onClick={replayTutorial}
+      >
+        Replay app tutorial
+      </button>
 
-        <ol className="mike-scale-steps">
-          {FOOD_SCALE_STEPS.map((step, index) => (
-            <li key={step.title} className="mike-scale-step">
-              <span className="mike-scale-step-num" aria-hidden="true">{index + 1}</span>
-              <div className="mike-scale-step-body">
-                <strong>{step.title}</strong>
-                <p>{step.body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {MEASURING_GUIDES.map((guide) => {
+        const headingId = `${guide.anchorId}-heading`;
+        return (
+          <section
+            key={guide.id}
+            id={guide.anchorId}
+            className="mike-help-section"
+            aria-labelledby={headingId}
+            data-testid={`${guide.id}-guide`}
+          >
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              className="mike-help-section-title"
+            >
+              {guide.title}
+            </h2>
+            <p className="mike-help-section-sub">{guide.subtitle}</p>
+
+            <ol className="mike-scale-steps">
+              {guide.steps.map((step, index) => (
+                <li key={step.title} className="mike-scale-step">
+                  <span className="mike-scale-step-num" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <div className="mike-scale-step-body">
+                    <strong>{step.title}</strong>
+                    <p>{step.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            <a
+              className="mike-guide-video-link"
+              href={guide.video.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid={`guide-video-${guide.id}`}
+              onClick={() => recordMeasuringGuideOpened()}
+            >
+              <span className="mike-guide-video-play" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path
+                    d="M5 3.6a.6.6 0 0 1 .9-.52l6.6 4a.6.6 0 0 1 0 1.04l-6.6 4A.6.6 0 0 1 5 11.6V3.6Z"
+                    fill="currentColor"
+                  />
+                </svg>
+              </span>
+              <span className="mike-guide-video-copy">
+                <span className="mike-guide-video-title">{guide.video.title}</span>
+                <span className="mike-guide-video-meta">
+                  {guide.video.duration} · {guide.video.source}
+                </span>
+              </span>
+              <span className="mike-guide-video-arrow" aria-hidden="true">
+                <FieldIcon name="external" size={16} />
+              </span>
+            </a>
+          </section>
+        );
+      })}
 
       <section className="mike-help-section" aria-labelledby="help-scale-picks-heading" data-testid="food-scale-picks">
         <h2 id="help-scale-picks-heading" className="mike-help-section-title">

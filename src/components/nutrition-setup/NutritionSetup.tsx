@@ -24,22 +24,19 @@ import {
 } from "../../lib/nutritionTargets";
 import { formatNumber, groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
-import { deviceTimeZone, splitTime12h } from "../../lib/localTime";
-import { defaultSchedule, validateSchedule } from "../../lib/reminderSchedule";
 import {
   APPLE_HEALTH_WORKOUT_DAYS,
   setAppleHealthActivityOverrideEnabled,
   syncAppleHealthWorkoutActivity,
 } from "../../lib/appleHealth";
 import { useAppState } from "../../state/AppStateContext";
-import { useRemindersOptional } from "../../state/ReminderContext";
+import { cue } from "../../lib/sfx";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { MikeMascot } from "../motion/MikeMascot";
 import { FieldIcon } from "../ui/FieldIcon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeMultiSelect } from "../ui/MikeMultiSelect";
-import { Time12hField } from "../Time12hField";
 import { AppleHealthPanel } from "./AppleHealthPanel";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
 import { WeightGoalWheel } from "./WeightGoalWheel";
@@ -55,7 +52,6 @@ import {
   type UnitSystem,
 } from "./units";
 import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
-import "../../styles/mike-nutrition-setup.css";
 
 export type NutritionSetupStep =
   | "profile"
@@ -97,9 +93,9 @@ const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
   { id: "gluten", label: "Gluten" },
 ];
 
-/** The setup runs in seven steps. The wearable step is not one of them: it
- *  can be opened on its own, from You. */
-const TOTAL_STEPS = 7;
+/** The setup runs in six steps. The wearable step is not one of them: it
+ *  can be opened on its own, from More. */
+const TOTAL_STEPS = 6;
 
 const STEP_INDEX: Record<NutritionSetupStep, number> = {
   profile: 1,
@@ -108,68 +104,17 @@ const STEP_INDEX: Record<NutritionSetupStep, number> = {
   goal: 4,
   activity: 5,
   exclusions: 6,
-  reminders: 7,
+  reminders: 6,
   health: 0,
 };
 
 const WEIGHT_LB_BOUNDS = [round(WEIGHT_MIN_KG / KG_PER_LB, 0), round(WEIGHT_MAX_KG / KG_PER_LB, 0)];
 
-/** The three meals the reminder step offers. */
-const REMINDER_MEALS: ReadonlyArray<{ id: "breakfast" | "lunch" | "dinner"; name: string; time: string }> = [
-  { id: "breakfast", name: "Breakfast", time: "08:00" },
-  { id: "lunch", name: "Lunch", time: "12:30" },
-  { id: "dinner", name: "Dinner", time: "18:30" },
-];
-
-/** The rhythms the reminder step offers as a starting point. */
-const REMINDER_PRESETS: ReadonlyArray<{
-  id: "early" | "classic" | "late";
-  label: string;
-  times: Record<"breakfast" | "lunch" | "dinner", string>;
-}> = [
-  { id: "early", label: "Early bird", times: { breakfast: "06:30", lunch: "11:30", dinner: "17:30" } },
-  { id: "classic", label: "Classic", times: { breakfast: "08:00", lunch: "12:30", dinner: "18:30" } },
-  { id: "late", label: "Late riser", times: { breakfast: "09:30", lunch: "14:00", dinner: "20:00" } },
-];
-
-const TIMELINE_START_MIN = 6 * 60;
-const TIMELINE_SPAN_MIN = 18 * 60;
-
-/** The hours the reminder timeline is labelled with (6 AM → 12 AM). */
-const TIMELINE_LABELS: ReadonlyArray<{ label: string; percent: number }> = [
-  { label: "6 AM", percent: 0 },
-  { label: "12 PM", percent: (6 / 18) * 100 },
-  { label: "6 PM", percent: (12 / 18) * 100 },
-  { label: "12 AM", percent: 100 },
-];
-
-/** Minutes past midnight for a "HH:mm" clock time. */
-function minutesOf(hhmm: string): number {
-  const [hour, minute] = hhmm.split(":").map(Number);
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return 0;
-  return hour * 60 + minute;
-}
-
-/** A "HH:mm" clock time for a number of minutes past midnight. */
-function clockOf(minutes: number): string {
-  const total = ((Math.round(minutes) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-}
-
-/** Where a meal sits on the 6 AM → 12 AM day band, as a percentage. */
-function timelinePercent(minutes: number, dayOffset: 0 | 1 = 0): number {
-  if (dayOffset === 1) return 100;
-  return Math.min(100, Math.max(0, ((minutes - TIMELINE_START_MIN) / TIMELINE_SPAN_MIN) * 100));
-}
-
-/** The clock time as a person reads it: "8:00 AM". */
-function spokenClock(hhmm: string): string {
-  const parsed = splitTime12h(hhmm);
-  if (!parsed) return hhmm;
-  return `${parsed.hour12}:${String(parsed.minute).padStart(2, "0")} ${parsed.period}`;
-}
-
-const NO_WORKOUTS_NOTE = `No Apple Health workouts in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. Record a workout, or pick a level below.`;
+/** Apple Health is synced but has nothing to go on yet: Mike still does not
+ *  ask, because Apple Health will set the level as soon as it can. */
+const HEALTH_WAITING_NOTE = `Nothing’s recorded in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. As soon as it is, your level updates on its own.`;
+/** How long the Apple Health result stays on screen before the setup moves on. */
+const HEALTH_CONFIRM_MS = 1400;
 const HEALTH_UNAVAILABLE_NOTE = "Apple Health workouts aren’t available on this device, so pick a level below.";
 const HEALTH_DENIED_NOTE =
   "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.";
@@ -218,8 +163,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     appleHealthActivity,
     activityOverrideEnabled,
   } = useNutritionProfile();
-  const reminders = useRemindersOptional();
-  const [step, setStep] = useState<NutritionSetupStep>(initialStep);
+  const [step, setStep] = useState<NutritionSetupStep>(initialStep === "reminders" ? "exclusions" : initialStep);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [units, setUnits] = useState<UnitSystem>(() => loadUnitSystem());
 
@@ -258,48 +202,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   const [activityManual, setActivityManual] = useState(
     () => profile.activitySource === "manual" || (profile.activitySource == null && Boolean(profile.activity)),
   );
-
-  // The reminders step: the meal times, and whether reminders are wanted.
-  const [reminderChoice, setReminderChoice] = useState<"yes" | "no" | null>(() => {
-    const consent = reminders?.consent;
-    if (!consent) return null;
-    if (consent.granted) return "yes";
-    if (consent.revokedAt) return "no";
-    return null;
-  });
-  const [reminderTimes, setReminderTimes] = useState<Record<"breakfast" | "lunch" | "dinner", string>>(() => {
-    const saved = reminders?.schedule?.meals ?? [];
-    const initial: Record<"breakfast" | "lunch" | "dinner", string> = {
-      breakfast: "08:00",
-      lunch: "12:30",
-      dinner: "18:30",
-    };
-    for (const meal of REMINDER_MEALS) {
-      const match = saved.find((m) => m.name.toLowerCase() === meal.name.toLowerCase());
-      if (match?.time) initial[meal.id] = match.time;
-    }
-    return initial;
-  });
-  const [reminderEnabled, setReminderEnabled] = useState<Record<"breakfast" | "lunch" | "dinner", boolean>>(() => {
-    const saved = reminders?.schedule?.meals ?? [];
-    const initial: Record<"breakfast" | "lunch" | "dinner", boolean> = {
-      breakfast: true,
-      lunch: true,
-      dinner: true,
-    };
-    for (const meal of REMINDER_MEALS) {
-      const match = saved.find((m) => m.name.toLowerCase() === meal.name.toLowerCase());
-      if (match) initial[meal.id] = match.enabled !== false;
-    }
-    return initial;
-  });
-  const [reminderMeal, setReminderMeal] = useState<"breakfast" | "lunch" | "dinner">("breakfast");
-  const [reminderError, setReminderError] = useState<string | null>(null);
-  const [reminderDayOffsets, setReminderDayOffsets] = useState<Record<"breakfast" | "lunch" | "dinner", 0 | 1>>(() => ({
-    breakfast: reminders?.schedule?.meals.find((saved) => saved.name.toLowerCase() === "breakfast")?.dayOffset === 1 ? 1 : 0,
-    lunch: reminders?.schedule?.meals.find((saved) => saved.name.toLowerCase() === "lunch")?.dayOffset === 1 ? 1 : 0,
-    dinner: reminders?.schedule?.meals.find((saved) => saved.name.toLowerCase() === "dinner")?.dayOffset === 1 ? 1 : 0,
-  }));
+  /** Apple Health is synced but has no reading yet: no question is asked. */
+  const [activityAwaitingHealth, setActivityAwaitingHealth] = useState(false);
+  /** Apple Health already sets the activity level, so this setup never asks
+   *  for it: the activity step is left out and the count is one shorter.
+   *  Decided once, when the setup opens, so the count never jumps. */
+  const [skipsActivity] = useState(() => activityOverrideEnabled && appleHealthActivity != null);
+  const healthAdvance = useRef<number | null>(null);
 
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -310,7 +219,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const finish = () => onFinish(profileSaved);
 
-  const stepNum = STEP_INDEX[step];
+  const totalSteps = skipsActivity ? TOTAL_STEPS - 1 : TOTAL_STEPS;
+  const stepNum = skipsActivity && STEP_INDEX[step] > STEP_INDEX.activity ? STEP_INDEX[step] - 1 : STEP_INDEX[step];
+
+  useEffect(() => () => {
+    if (healthAdvance.current != null) window.clearTimeout(healthAdvance.current);
+  }, []);
 
   useLayoutEffect(() => {
     const button = backButton.current;
@@ -327,6 +241,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   }, [step]);
 
   const goTo = (next: NutritionSetupStep, dir: "forward" | "back") => {
+    if (healthAdvance.current != null) {
+      window.clearTimeout(healthAdvance.current);
+      healthAdvance.current = null;
+    }
     setFieldError(null);
     setStorageError(null);
     setDirection(dir);
@@ -410,6 +328,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     return manualActivity() ?? profile.activity;
   };
 
+  /** Apple Health answered the activity question on this step: show its
+   *  level instead of asking. */
+  const healthSetsActivity =
+    activitySource === "sync" && !activityManual && activityOverrideEnabled && appleHealthActivity != null;
+
   /** The size of the goal change, in kilograms, as a positive number. */
   const goalMagnitudeKg = (): number => Math.abs(goalDelta);
 
@@ -487,7 +410,24 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       goal_delta_kg: goal === "maintain" ? null : signedGoalDeltaKg(),
       did_save_profile: hasAnyValue,
     });
-    goTo("activity", "forward");
+    goToActivityOrPast();
+  };
+
+  /** Forward to the activity step — or straight past it when Apple Health
+   *  already sets the level, because there is nothing to ask. */
+  const goToActivityOrPast = () => {
+    if (!skipsActivity) {
+      goTo("activity", "forward");
+      return;
+    }
+    trackEvent("onboarding_step_completed", {
+      step: "activity",
+      skipped: false,
+      activity_source: "sync",
+      activity_level: appleHealthActivity,
+      did_save_profile: profileSaved,
+    });
+    goTo("exclusions", "forward");
   };
 
   const persistAndGoExclusions = (includeActivity = true) => {
@@ -520,6 +460,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     });
     goTo("exclusions", "forward");
   };
+  /** The latest Continue, for the timed move-on after an Apple Health sync. */
+  const advanceFromActivity = useRef(persistAndGoExclusions);
+  advanceFromActivity.current = persistAndGoExclusions;
 
   const submitAbout = (event: React.FormEvent) => {
     event.preventDefault();
@@ -607,6 +550,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     setActivitySource("sync");
     setActivityNote(null);
     setActivityError(null);
+    setActivityAwaitingHealth(false);
     setActivitySyncing(true);
     const result = await syncAppleHealthWorkoutActivity();
     setActivitySyncing(false);
@@ -617,11 +561,27 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
           ? `Apple Health sets your activity level: ${activityLabel(result.activity)}.`
           : "Mike couldn’t save that on this device, so nothing was changed.",
       );
+      // Apple Health answered the question, so there is nothing left to ask
+      // here: show the result for a moment, then move on by itself.
+      if (result.persisted) {
+        cue("success");
+        if (healthAdvance.current != null) window.clearTimeout(healthAdvance.current);
+        healthAdvance.current = window.setTimeout(() => {
+          healthAdvance.current = null;
+          advanceFromActivity.current(true);
+        }, HEALTH_CONFIRM_MS);
+      }
+      return;
+    }
+    if (result.outcome === "no_data") {
+      // Synced, with nothing to read yet. Apple Health still decides: no
+      // picker, just a note that the level fills in on its own.
+      setActivityManual(false);
+      setActivityAwaitingHealth(true);
       return;
     }
     setActivityManual(true);
-    if (result.outcome === "no_data") setActivityNote(NO_WORKOUTS_NOTE);
-    else if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
+    if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
     else if (result.outcome === "denied") setActivityNote(HEALTH_DENIED_NOTE);
     else if (result.outcome === "access_error") setActivityError(HEALTH_ACCESS_ERROR);
     else setActivityError(HEALTH_READ_ERROR);
@@ -632,6 +592,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   const chooseManualActivity = () => {
     setActivitySource("manual");
     setActivityManual(true);
+    setActivityAwaitingHealth(false);
     setActivityNote(null);
     setActivityError(null);
     if (!setAppleHealthActivityOverrideEnabled(false)) {
@@ -668,7 +629,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       exclusion_count: nextExclusions.length,
     });
     setAdvancing(false);
-    goTo("reminders", "forward");
+    transitionOnboarding("forward", () => finish(), "setup");
   };
 
   const chooseDiet = (diet: DietPattern) => {
@@ -677,119 +638,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
 
   const setExclusions = (exclusions: ExclusionTag[]) => {
     dispatch({ type: "setPreferences", preferences: { ...state.preferences, exclusions } });
-  };
-
-  /** Apply one of the offered rhythms to the three meals. */
-  const applyReminderPreset = (presetId: "early" | "classic" | "late") => {
-    const preset = REMINDER_PRESETS.find((option) => option.id === presetId);
-    if (!preset) return;
-    setReminderTimes({ ...preset.times });
-    setReminderEnabled({ breakfast: true, lunch: true, dinner: true });
-    setReminderDayOffsets({ breakfast: 0, lunch: 0, dinner: 0 });
-    setReminderError(null);
-  };
-
-  /** Move one meal by a number of minutes, and carry the day when the time
-   *  crosses midnight — a dinner nudged past midnight belongs to the next
-   *  day, and saying so is better than silently wrapping the clock. */
-  const nudgeReminder = (mealId: "breakfast" | "lunch" | "dinner", minutes: number) => {
-    const current = reminderTimes[mealId];
-    const [hour, minute] = current.split(":").map(Number);
-    if (!Number.isFinite(hour) || !Number.isFinite(minute)) return;
-    let total = hour * 60 + minute + minutes;
-    let dayOffset: 0 | 1 = reminderDayOffsets[mealId] === 1 ? 1 : 0;
-    if (total < 0) {
-      total += 24 * 60;
-      dayOffset = 0;
-    } else if (total >= 24 * 60) {
-      total -= 24 * 60;
-      dayOffset = 1;
-    }
-    const next = `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-    setReminderTimes((times) => ({ ...times, [mealId]: next }));
-    setReminderDayOffsets((offsets) => ({ ...offsets, [mealId]: dayOffset }));
-    setReminderError(null);
-  };
-
-  /** Move the selected meal to a point on the timeline. */
-  const setReminderTime = (mealId: "breakfast" | "lunch" | "dinner", time: string) => {
-    setReminderTimes((times) => ({ ...times, [mealId]: time }));
-    setReminderDayOffsets((offsets) => ({ ...offsets, [mealId]: 0 }));
-    setReminderError(null);
-  };
-
-  /** Turn one meal's reminder on or off. */
-  const toggleReminderMeal = (mealId: "breakfast" | "lunch" | "dinner") => {
-    setReminderEnabled((enabled) => ({ ...enabled, [mealId]: !enabled[mealId] }));
-    setReminderError(null);
-  };
-
-  const saveAndTurnOnReminders = () => {
-    if (!reminders) {
-      // No reminder state here (a surface rendered on its own): the step
-      // ends without pretending anything was saved.
-      setReminderError("Reminders can’t be set up here. You can turn them on any time from You.");
-      return;
-    }
-    const base = reminders.schedule ?? defaultSchedule(reminders.timeZone ?? deviceTimeZone() ?? "UTC");
-    if (!REMINDER_MEALS.some((meal) => reminderEnabled[meal.id])) {
-      setReminderError("Turn on at least one meal, or choose No thanks.");
-      return;
-    }
-    const meals = REMINDER_MEALS.map((meal) => ({
-      id: base.meals.find((saved) => saved.name.toLowerCase() === meal.name.toLowerCase())?.id ?? `meal-${meal.id}`,
-      name: meal.name,
-      time: reminderTimes[meal.id],
-      dayOffset: reminderDayOffsets[meal.id],
-      enabled: reminderEnabled[meal.id],
-    }));
-    const issue = validateSchedule({ ...base, meals })[0];
-    if (issue) {
-      setReminderError(issue.message);
-      return;
-    }
-    const additionalMeals = base.meals.filter((saved) => !meals.some((meal) => meal.id === saved.id));
-    const allMeals = [...meals, ...additionalMeals].sort((a, b) => a.dayOffset - b.dayOffset || a.time.localeCompare(b.time));
-    const result = reminders.saveSchedule({ ...base, meals: allMeals });
-    if (!result.ok) {
-      setReminderError(result.issues[0]?.message ?? "Those meal times don’t fit together. Try again.");
-      return;
-    }
-    reminders.grantConsent();
-    setReminderError(null);
-    trackEvent("onboarding_step_completed", {
-      step: "reminders",
-      skipped: false,
-      reminders_enabled: true,
-    });
-    transitionOnboarding("forward", () => finish(), "setup");
-  };
-
-  /** "No thanks" turns the reminders off — an explicit answer, so an
-   *  existing consent is taken back and the reminders stay off.
-   *
-   *  The schedule is left alone: the person's own rhythm is theirs, and
-   *  only the planning they asked for is switched off. */
-  const declineReminders = () => {
-    setReminderError(null);
-    reminders?.revokeConsent();
-    trackEvent("onboarding_step_completed", {
-      step: "reminders",
-      skipped: true,
-      reminders_enabled: false,
-    });
-    transitionOnboarding("forward", () => finish(), "setup");
-  };
-
-  /** Skipping the step says nothing about the reminders: whatever the
-   *  person had already chosen for themselves is left exactly as it is. */
-  const skipReminders = () => {
-    setReminderError(null);
-    trackEvent("onboarding_step_completed", {
-      step: "reminders",
-      skipped: true,
-    });
-    transitionOnboarding("forward", () => finish(), "setup");
   };
 
   const handleBack = () => {
@@ -802,7 +650,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     else if (step === "weight") goTo("height", "back");
     else if (step === "goal") goTo("weight", "back");
     else if (step === "activity") goTo(activityBackStep, "back");
-    else if (step === "exclusions") goTo("activity", "back");
+    else if (step === "exclusions") goTo(skipsActivity ? activityBackStep : "activity", "back");
     else if (step === "reminders") goTo("exclusions", "back");
     else goTo("exclusions", "back");
   };
@@ -830,20 +678,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
    *  to leave out. Once a pattern or an allergen is chosen, the step is
    *  finished with a plain Continue. */
   const hasExclusions = state.preferences.diet !== "none" || state.preferences.exclusions.length > 0;
-  const activePresetId =
-    reminderEnabled.breakfast &&
-    reminderEnabled.lunch &&
-    reminderEnabled.dinner &&
-    reminderDayOffsets.breakfast === 0 &&
-    reminderDayOffsets.lunch === 0 &&
-    reminderDayOffsets.dinner === 0
-      ? REMINDER_PRESETS.find(
-          (preset) =>
-            preset.times.breakfast === reminderTimes.breakfast &&
-            preset.times.lunch === reminderTimes.lunch &&
-            preset.times.dinner === reminderTimes.dinner,
-        )?.id ?? null
-      : null;
 
   return (
     <div className="ns-flow" data-testid="nutrition-setup" data-step={step}>
@@ -859,7 +693,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
           Back
         </button>
         <MikeWordmark className="ns-wordmark" size={26} />
-        <p className="ns-header-label">{step === "health" ? "Setup" : `${stepNum} of ${TOTAL_STEPS}`}</p>
+        <p className="ns-header-label">{step === "health" ? "Setup" : `${stepNum} of ${totalSteps}`}</p>
       </div>
 
       {step !== "health" ? (
@@ -868,12 +702,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
           role="progressbar"
           aria-label="Setup progress"
           aria-valuemin={1}
-          aria-valuemax={TOTAL_STEPS}
+          aria-valuemax={totalSteps}
           aria-valuenow={stepNum}
         >
           <span
             className="ns-progress-fill"
-            style={{ transform: `scaleX(${stepNum / TOTAL_STEPS})` }}
+            style={{ transform: `scaleX(${stepNum / totalSteps})` }}
           />
         </div>
       ) : null}
@@ -965,7 +799,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                     has_gender: false,
                   });
                   setActivityBackStep("profile");
-                  goTo("activity", "forward");
+                  goToActivityOrPast();
                 }}
               >
                 Skip profile details
@@ -1334,76 +1168,117 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </div>
             </div>
 
-            <div className="ns-field">
-              <div className="ns-choice-stack" role="radiogroup" aria-label="Activity source">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={activitySource === "sync"}
-                  className={`ns-choice-card${activitySource === "sync" ? " is-selected" : ""}`}
-                  data-testid="ns-activity-sync"
-                  disabled={activitySyncing}
-                  onClick={() => void syncWorkouts()}
-                >
-                  <span>Yes, sync Apple Health workouts</span>
-                  <span className="ns-choice-check" aria-hidden="true">
-                    <FieldIcon name="check" size={16} />
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={activitySource === "manual"}
-                  className={`ns-choice-card${activitySource === "manual" ? " is-selected" : ""}`}
-                  data-testid="ns-activity-manual"
-                  disabled={activitySyncing}
-                  onClick={chooseManualActivity}
-                >
-                  <span>No, set activity manually</span>
-                  <span className="ns-choice-check" aria-hidden="true">
-                    <FieldIcon name="check" size={16} />
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {activitySource === "sync" && !activityManual && activityNote ? (
+            {healthSetsActivity && appleHealthActivity ? (
               <div className="ns-field">
-                <p className="ns-body" data-testid="ns-activity-sync-status">
-                  {activitySyncing ? "Reading your Apple Health workouts…" : activityNote}
-                </p>
-              </div>
-            ) : null}
-
-            {activityManual ? (
-              <div className="ns-field">
-                <span className="ns-label" id="ns-activity-level-label">
-                  Your activity level
-                </span>
-                <div className="ns-choice-grid" role="radiogroup" aria-labelledby="ns-activity-level-label">
-                  {ACTIVITY_OPTIONS.map((option) => {
-                    const selected = activity === option.id;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        className={`ns-choice-card ns-choice-card--compact${selected ? " is-selected" : ""}`}
-                        data-testid={`ns-activity-option-${option.id}`}
-                        onClick={() => pickManualActivity(option.id)}
-                      >
-                        <span>{option.label}</span>
-                        <span className="ns-choice-check" aria-hidden="true">
-                          <FieldIcon name="check" size={14} />
-                        </span>
-                      </button>
-                    );
-                  })}
+                <div className="ns-health-card" role="status" data-testid="ns-activity-health" data-state="set">
+                  <span className="ns-health-card-icon" aria-hidden="true">
+                    <FieldIcon name="heart" size={18} />
+                  </span>
+                  <div className="ns-health-card-copy">
+                    <p className="ns-health-card-label">Apple Health sets your activity level</p>
+                    <p className="ns-health-card-value" data-testid="ns-activity-health-level">
+                      {activityLabel(appleHealthActivity)}
+                    </p>
+                    <p className="ns-health-card-note">
+                      From your workouts and everyday movement. It keeps itself up to date.
+                    </p>
+                  </div>
                 </div>
-                <MikeActivitySpeech activity={spokenActivity} reactionKey={speechKey} />
               </div>
-            ) : null}
+            ) : activityAwaitingHealth && !activityManual ? (
+              <div className="ns-field">
+                <div className="ns-health-card" role="status" data-testid="ns-activity-health" data-state="waiting">
+                  <span className="ns-health-card-icon" aria-hidden="true">
+                    <FieldIcon name="heart" size={18} />
+                  </span>
+                  <div className="ns-health-card-copy">
+                    <p className="ns-health-card-label">Apple Health will set your activity level</p>
+                    <p className="ns-health-card-note">{HEALTH_WAITING_NOTE}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="ns-health-card-alt"
+                  data-testid="ns-activity-set-myself"
+                  onClick={() => setActivityManual(true)}
+                >
+                  Set it myself for now
+                </button>
+              </div>
+            ) : (
+              <>
+              <div className="ns-field">
+                <div className="ns-choice-stack" role="radiogroup" aria-label="Activity source">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={activitySource === "sync"}
+                    className={`ns-choice-card${activitySource === "sync" ? " is-selected" : ""}`}
+                    data-testid="ns-activity-sync"
+                    disabled={activitySyncing}
+                    onClick={() => void syncWorkouts()}
+                  >
+                    <span>Yes, sync Apple Health workouts</span>
+                    <span className="ns-choice-check" aria-hidden="true">
+                      <FieldIcon name="check" size={16} />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={activitySource === "manual"}
+                    className={`ns-choice-card${activitySource === "manual" ? " is-selected" : ""}`}
+                    data-testid="ns-activity-manual"
+                    disabled={activitySyncing}
+                    onClick={chooseManualActivity}
+                  >
+                    <span>No, set activity manually</span>
+                    <span className="ns-choice-check" aria-hidden="true">
+                      <FieldIcon name="check" size={16} />
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {activitySource === "sync" && !activityManual && activityNote ? (
+                <div className="ns-field">
+                  <p className="ns-body" data-testid="ns-activity-sync-status">
+                    {activitySyncing ? "Reading your Apple Health workouts…" : activityNote}
+                  </p>
+                </div>
+              ) : null}
+
+              {activityManual ? (
+                <div className="ns-field">
+                  <span className="ns-label" id="ns-activity-level-label">
+                    Your activity level
+                  </span>
+                  <div className="ns-choice-grid" role="radiogroup" aria-labelledby="ns-activity-level-label">
+                    {ACTIVITY_OPTIONS.map((option) => {
+                      const selected = activity === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          className={`ns-choice-card ns-choice-card--compact${selected ? " is-selected" : ""}`}
+                          data-testid={`ns-activity-option-${option.id}`}
+                          onClick={() => pickManualActivity(option.id)}
+                        >
+                          <span>{option.label}</span>
+                          <span className="ns-choice-check" aria-hidden="true">
+                            <FieldIcon name="check" size={14} />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <MikeActivitySpeech activity={spokenActivity} reactionKey={speechKey} />
+                </div>
+              ) : null}
+              </>
+            )}
 
             {activityManual && activityNote ? (
               <p className="ns-note" role="status">
@@ -1522,247 +1397,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               )}
             </div>
           </>
-        ) : step === "reminders" ? (
-          <div className="ns-form">
-            <div className="fm-step-intro">
-              <div>
-                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Would you like meal reminders?</h1>
-              </div>
-            </div>
-
-            <div className="ns-field">
-              <div className="ns-choice-stack" role="radiogroup" aria-label="Meal reminders">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={reminderChoice === "yes"}
-                  className={`ns-choice-card${reminderChoice === "yes" ? " is-selected" : ""}`}
-                  data-testid="ns-reminders-yes"
-                  onClick={() => {
-                    setReminderChoice("yes");
-                    setReminderError(null);
-                  }}
-                >
-                  <span>Yes, remind me</span>
-                  <span className="ns-choice-check" aria-hidden="true">
-                    <FieldIcon name="check" size={16} />
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={reminderChoice === "no"}
-                  className={`ns-choice-card${reminderChoice === "no" ? " is-selected" : ""}`}
-                  data-testid="ns-reminders-no"
-                  onClick={() => {
-                    setReminderChoice("no");
-                    setReminderError(null);
-                  }}
-                >
-                  <span>No thanks</span>
-                  <span className="ns-choice-check" aria-hidden="true">
-                    <FieldIcon name="check" size={16} />
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {reminderChoice === "yes" ? (
-              <>
-                <div className="ns-field">
-                  <span className="ns-label" id="ns-reminder-preset-label">
-                    Start from a rhythm
-                  </span>
-                  <div className="ns-choice-grid" role="group" aria-labelledby="ns-reminder-preset-label">
-                    {REMINDER_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        aria-pressed={activePresetId === preset.id}
-                        className={`ns-choice-card ns-choice-card--compact${activePresetId === preset.id ? " is-selected" : ""}`}
-                        data-testid={`ns-reminder-preset-${preset.id}`}
-                        onClick={() => applyReminderPreset(preset.id)}
-                      >
-                        <span>{preset.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="ns-field">
-                  <span className="ns-label" id="ns-reminder-timeline-label">
-                    Your day
-                  </span>
-                  <div
-                    className="ns-timeline"
-                    data-testid="ns-reminder-timeline"
-                    role="group"
-                    aria-labelledby="ns-reminder-timeline-label"
-                  >
-                    <div className="ns-timeline-labels" aria-hidden="true">
-                      {TIMELINE_LABELS.map((mark) => (
-                        <span
-                          key={mark.label}
-                          className="ns-timeline-label"
-                          style={{ left: `${mark.percent}%` }}
-                        >
-                          {mark.label}
-                        </span>
-                      ))}
-                    </div>
-                    <div
-                      className="ns-timeline-track"
-                      data-testid="ns-reminder-timeline-track"
-                      onClick={(event) => {
-                        const track = event.currentTarget;
-                        const box = track.getBoundingClientRect();
-                        if (!box.width) return;
-                        const percent = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
-                        const minutes = Math.round((TIMELINE_START_MIN + percent * TIMELINE_SPAN_MIN) / 5) * 5;
-                        setReminderTime(reminderMeal, clockOf(minutes));
-                      }}
-                    >
-                      {REMINDER_MEALS.map((meal) => {
-                        const pct = timelinePercent(minutesOf(reminderTimes[meal.id]), reminderDayOffsets[meal.id]);
-                        return (
-                          <button
-                            key={meal.id}
-                            type="button"
-                            className={`ns-timeline-marker${reminderEnabled[meal.id] ? "" : " is-off"}${reminderMeal === meal.id ? " is-selected" : ""}`}
-                            style={{ left: `${pct}%`, transform: `translate(-${pct}%, -50%)` }}
-                            aria-label={`${meal.name} at ${spokenClock(reminderTimes[meal.id])}${reminderEnabled[meal.id] ? "" : ", reminder off"}`}
-                            aria-pressed={reminderMeal === meal.id}
-                            data-testid={`ns-reminder-marker-${meal.id}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setReminderMeal(meal.id);
-                            }}
-                          >
-                            {meal.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <p className="ns-note">
-                    Tap a marker or nudge any meal by 15 min.
-                  </p>
-                </div>
-
-                <div className="ns-field">
-                  <span className="ns-label" id="ns-reminder-times-label">
-                    Your meal times
-                  </span>
-                  <div className="ns-reminder-times" role="group" aria-labelledby="ns-reminder-times-label">
-                    {REMINDER_MEALS.map((meal) => (
-                      <div
-                        className={`ns-reminder-row${reminderMeal === meal.id ? " is-selected" : ""}`}
-                        key={meal.id}
-                      >
-                        <div className="ns-reminder-row-head">
-                          <button
-                            type="button"
-                            className="ns-reminder-name"
-                            aria-pressed={reminderMeal === meal.id}
-                            data-testid={`ns-reminder-select-${meal.id}`}
-                            onClick={() => setReminderMeal(meal.id)}
-                          >
-                            {meal.name}
-                          </button>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={reminderEnabled[meal.id]}
-                            aria-label={`${meal.name} reminder`}
-                            className={`ns-switch${reminderEnabled[meal.id] ? " is-on" : ""}`}
-                            data-testid={`ns-reminder-toggle-${meal.id}`}
-                            onClick={() => toggleReminderMeal(meal.id)}
-                          >
-                            <span className="ns-switch-dot" aria-hidden="true" />
-                          </button>
-                        </div>
-                        <div className="ns-reminder-row-controls">
-                          <Time12hField
-                            label={meal.name}
-                            value={reminderTimes[meal.id]}
-                            disabled={!reminderEnabled[meal.id]}
-                            onChange={(next) => {
-                              setReminderTimes((times) => ({ ...times, [meal.id]: next }));
-                              setReminderError(null);
-                            }}
-                          />
-                          <div className="ns-reminder-nudge">
-                            <button
-                              type="button"
-                              aria-label={`${meal.name} 15 minutes earlier`}
-                              data-testid={`ns-reminder-earlier-${meal.id}`}
-                              disabled={!reminderEnabled[meal.id]}
-                              onClick={() => nudgeReminder(meal.id, -15)}
-                            >
-                              −15m
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`${meal.name} 15 minutes later`}
-                              data-testid={`ns-reminder-later-${meal.id}`}
-                              disabled={!reminderEnabled[meal.id]}
-                              onClick={() => nudgeReminder(meal.id, 15)}
-                            >
-                              +15m
-                            </button>
-                          </div>
-                        </div>
-                        {meal.id !== "breakfast" || reminderDayOffsets.breakfast === 1 ? (
-                          <label className="ns-reminder-next-day">
-                            <input
-                              type="checkbox"
-                              aria-label={`${meal.name} next day`}
-                              checked={reminderDayOffsets[meal.id] === 1}
-                              onChange={(event) => {
-                                const dayOffset = event.target.checked ? 1 : 0;
-                                setReminderDayOffsets((offsets) => ({ ...offsets, [meal.id]: dayOffset }));
-                              }}
-                            />
-                            Next day
-                          </label>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : null}
-
-            {reminderChoice === "no" ? (
-              <p className="ns-note">Reminders stay off. You can turn them on any time from You.</p>
-            ) : null}
-
-            {reminderError ? (
-              <p className="ns-error" role="alert">
-                {reminderError}
-              </p>
-            ) : null}
-
-            <div className="ns-actions">
-              <button
-                type="button"
-                className="mike-button mike-button-full"
-                data-testid="ns-reminders-continue"
-                disabled={reminderChoice === null}
-                onClick={reminderChoice === "yes" ? saveAndTurnOnReminders : declineReminders}
-              >
-                {reminderChoice === "yes" ? "Turn on reminders" : "Continue"}
-              </button>
-              <button
-                type="button"
-                className="mike-button mike-button-full mike-button-quiet"
-                data-testid="ns-reminders-skip"
-                onClick={skipReminders}
-              >
-                Skip
-              </button>
-            </div>
-          </div>
         ) : (
           <AppleHealthPanel date={todayKey()} onContinue={finish} />
         )}

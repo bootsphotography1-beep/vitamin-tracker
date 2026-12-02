@@ -10,6 +10,9 @@ export interface SearchRankingOptions {
   /** Optional per-food log counts from the user's diary so foods they actually
    *  track rise naturally toward the top of matching results. */
   frequency?: ReadonlyMap<string, number>;
+  /** "Your usual" for this query: foodId -> recency-weighted picks (see
+   *  usualFoods.ts). The strongest one that matches ranks first. */
+  usual?: ReadonlyMap<string, number>;
 }
 
 /** Curated everyday staple foods (30 whole-food baselines) that represent the
@@ -900,5 +903,36 @@ export function filterFoods(
     if (score !== null) scored.push({ food, score });
   }
   scored.sort((a, b) => b.score - a.score);
-  return scored.map((entry) => entry.food);
+  return promoteUsual(scored.map((entry) => entry.food), options?.usual);
+}
+
+/** The strongest "Your usual" food in `foods`, or undefined when none is usual. */
+export function strongestUsualFood(
+  foods: readonly Food[],
+  usual: ReadonlyMap<string, number> | undefined,
+): Food | undefined {
+  if (!usual || usual.size === 0) return undefined;
+  let best: Food | undefined;
+  let bestWeight = 0;
+  for (const food of foods) {
+    const weight = usual.get(food.id);
+    if (weight !== undefined && weight > bestWeight) {
+      best = food;
+      bestWeight = weight;
+    }
+  }
+  return best;
+}
+
+/** Moves the strongest usual food to the front. Every other food keeps its order. */
+export function promoteUsual(foods: Food[], usual: ReadonlyMap<string, number> | undefined): Food[] {
+  const top = strongestUsualFood(foods, usual);
+  if (!top) return foods;
+  return [top, ...foods.filter((food) => food !== top)];
+}
+
+/** A food's photo, when one is on record. Undefined means: show the neutral glyph. */
+export function foodImageUrl(food: Food): string | undefined {
+  const url = (food as Food & { imageUrl?: unknown }).imageUrl;
+  return typeof url === "string" && url.length > 0 ? url : undefined;
 }

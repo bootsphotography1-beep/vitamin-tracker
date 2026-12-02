@@ -16,12 +16,15 @@ import { getFoodResolver } from "../lib/foods";
 import { getTrackingStreaks } from "../lib/trackingStreaks";
 import { useNutritionProfile } from "../components/reference/useNutritionProfile";
 import {
+  buildDailyCheckInScheduleItems,
   buildMealCheckInWidgetSnapshot,
   buildMissedMealScheduleItems,
   NOTIFICATION_PRIVACY_KEY,
   type MealCheckInWidgetSnapshot,
   type NotificationPrivacyMode,
 } from "../lib/mealCheckInNotifications";
+import { DAILY_CHECKIN_CHANGED_EVENT } from "../lib/dailyCheckIn";
+import { readDailyCheckIns } from "../lib/storage";
 import {
   clearMealReminders,
   getNotificationAccessStatus,
@@ -41,6 +44,7 @@ import {
   type MealPlan,
 } from "../lib/mealPlan";
 import {
+  defaultSchedule,
   isValidLeadMinutes,
   loadReminders,
   saveReminders,
@@ -255,13 +259,39 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     [stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates],
   );
   const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput]);
-  const remindersEnabled = nativeAvailable && nativeAccess.supported && stored.schedule != null
-    && stored.consent.granted && stored.consent.version === CONSENT_VERSION
-    && (nativeAccess.status === "authorized" || nativeAccess.status === "provisional");
+  // Meal reminders are disabled: clear any previously scheduled notifications on native iOS.
+  const remindersEnabled = false;
   const missedItems = useMemo(
     () => remindersEnabled ? buildMissedMealScheduleItems(checkInInput) : [],
     [remindersEnabled, checkInInput],
   );
+
+  // Daily check-in: the 13:30 midday question and the optional 18:00 nudge.
+  // Re-read whenever a check-in is saved (this tab or another one), so an
+  // answered day drops its pending reminders on the next sync.
+  const [dailyCheckIns, setDailyCheckIns] = useState(() => readDailyCheckIns());
+  useEffect(() => {
+    const refresh = () => setDailyCheckIns(readDailyCheckIns());
+    window.addEventListener(DAILY_CHECKIN_CHANGED_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(DAILY_CHECKIN_CHANGED_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+  const checkInItems = useMemo(
+    () => stored.consent.granted
+      ? buildDailyCheckInScheduleItems({
+          schedule: stored.schedule ?? defaultSchedule(deviceTimeZone() ?? "UTC"),
+          entries: dailyCheckIns,
+          privacyMode,
+          now,
+          pausedDates: stored.pausedDates,
+        })
+      : [],
+    [stored.consent.granted, stored.schedule, stored.pausedDates, dailyCheckIns, privacyMode, now],
+  );
+  const reminderItems = useMemo(() => [...missedItems, ...checkInItems], [missedItems, checkInItems]);
 
   // The planner reports the occurrences it offered; the ledger keeps them
   // so a later revision cannot hand out a second idea for the same meal.
@@ -287,26 +317,27 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     void syncWidgetSnapshot(widgetSnapshot);
   }, [nativeAvailable, widgetSnapshot]);
 
+  // Every change to the pending set clears the native queue and schedules the
+  // full set again, so a reminder for an answered day cannot survive a re-sync.
   const lastReminderPayload = useRef<string | null>(null);
   useEffect(() => {
     if (!nativeAvailable || !nativeAccess.supported) return;
-    if (!remindersEnabled) {
-      if (lastReminderPayload.current !== "off") {
-        lastReminderPayload.current = "off";
-        void clearMealReminders();
-      }
+    const payload = JSON.stringify(reminderItems);
+    if (lastReminderPayload.current === payload) return;
+    lastReminderPayload.current = payload;
+    if (!reminderItems.length) {
+      void clearMealReminders();
       return;
     }
 
-    const payload = JSON.stringify(missedItems);
-    if (lastReminderPayload.current === payload) return;
-    lastReminderPayload.current = payload;
-    void syncMealCheckInReminders({ items: missedItems }).then(({ scheduled, skipped }) => {
-      if (lastReminderPayload.current === payload && (skipped || scheduled !== missedItems.length)) {
-        lastReminderPayload.current = null;
-      }
-    });
-  }, [nativeAvailable, nativeAccess.supported, remindersEnabled, missedItems]);
+    void clearMealReminders()
+      .then(() => syncMealCheckInReminders({ items: reminderItems }))
+      .then(({ scheduled, skipped }) => {
+        if (lastReminderPayload.current === payload && (skipped || scheduled !== reminderItems.length)) {
+          lastReminderPayload.current = null;
+        }
+      });
+  }, [nativeAvailable, nativeAccess.supported, reminderItems]);
 
   const saveSchedule = useCallback(
     (schedule: ReminderSchedule) => {

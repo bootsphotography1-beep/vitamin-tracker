@@ -1,15 +1,17 @@
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { StreakWeekDay } from "../lib/trackingStreaks";
 
 interface StreakCommitmentModalProps {
   open: boolean;
   days: number;
+  meals?: number;
   strip: StreakWeekDay[];
   onClose: () => void;
 }
 
-export function StreakCommitmentModal({ open, days, strip, onClose }: StreakCommitmentModalProps) {
+export function StreakCommitmentModal({ open, days, meals, strip, onClose }: StreakCommitmentModalProps) {
+  const [showRules, setShowRules] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
@@ -138,7 +140,28 @@ export function StreakCommitmentModal({ open, days, strip, onClose }: StreakComm
           </div>
           <hr className="mike-streak-commit-divider" />
           <p className="mike-streak-commit-message">{message}</p>
+          {typeof meals === "number" ? (
+            <p className="mike-streak-commit-meals">
+              <strong>{meals}</strong> {meals === 1 ? "meal" : "meals"} logged in a row
+            </p>
+          ) : null}
         </div>
+
+        <button
+          type="button"
+          className="mike-streaks-help-link"
+          aria-expanded={showRules}
+          onClick={() => setShowRules((openRules) => !openRules)}
+        >
+          {showRules ? "Hide how streaks work" : "How streaks work"}
+        </button>
+
+        {showRules ? (
+          <div className="mike-streak-commit-rules">
+            <p><strong>Days in a row:</strong> Log any food on consecutive days. Your streak stays active until a full day passes without a log.</p>
+            <p><strong>Meals in a row:</strong> Log Breakfast, Lunch, and Dinner in order. Upcoming meals never break a streak.</p>
+          </div>
+        ) : null}
 
         <button
           type="button"
@@ -146,7 +169,7 @@ export function StreakCommitmentModal({ open, days, strip, onClose }: StreakComm
           data-testid="streak-commit-btn"
           onClick={onClose}
         >
-          I’m committed
+          Keep going
         </button>
       </div>
     </div>,

@@ -27,7 +27,7 @@ export function AccountScreen() {
         <section className="card info-card" data-testid="account-signed-in">
           <p className="strong">Signed in</p>
           <p className="card-body">{auth.user?.email || "Your account"}</p>
-          <p className="card-body">{auth.configured ? "Your diary is stored on this device." : "Your account and diary are stored on this device."}</p>
+          <p className="card-body">{auth.configured ? "Your logged foods are stored on this device." : "Your account and logged foods are stored on this device."}</p>
           <Button variant="secondary" disabled={auth.busy} onClick={signOut}>
             {auth.busy ? "Signing out…" : "Sign out"}
           </Button>

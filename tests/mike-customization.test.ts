@@ -1,22 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  MIKE_STARTER_THEMES,
+  MIKE_CUSTOMIZATION_STORAGE_KEY,
   MIKE_THEMES,
-  evaluateMikeGoals,
   loadState,
   sanitizeState,
   saveState,
-  setMikeCosmetic,
 } from "../src/lib/mikeCustomization";
-
-const TODAY = "2026-01-01";
-const meal = { id: "entry-1", date: TODAY, meal: "breakfast" } as const;
 
 describe("Mike customization", () => {
   beforeEach(() => localStorage.clear());
 
-  it("offers five free starter themes with no violet hues", () => {
-    expect(MIKE_STARTER_THEMES.map(({ id }) => id)).toEqual(["classic", "ember", "tide", "harvest", "sage"]);
+  it("offers five free themes with no violet hues", () => {
+    expect(MIKE_THEMES.map(({ id }) => id)).toEqual(["classic", "ember", "tide", "harvest", "sage"]);
     for (const theme of MIKE_THEMES) {
       const colors = [theme.bodyLeft, theme.bodyRight, theme.sproutDark, theme.sproutLight, theme.accent, theme.pillTintLight, theme.pillTintDark];
       for (const color of colors) {
@@ -32,59 +27,61 @@ describe("Mike customization", () => {
     }
   });
 
-  it("drops corrupt receipts, balances, and locked cosmetics on load", () => {
+  it("falls back to the classic look for anything unreadable", () => {
     expect(sanitizeState("garbage").appearance.themeId).toBe("classic");
+    expect(sanitizeState({ version: 2, appearance: { themeId: "ember" } }).appearance.themeId).toBe("classic");
+  });
+
+  it("ignores the retired gem and wardrobe fields in a legacy payload", () => {
     const state = sanitizeState({
       version: 1,
-      appearance: { themeId: "ember", glassesId: "shades", accessoryId: "chef-hat" },
-      gems: -10,
-      unlockedIds: ["shades", "unknown", "shades"],
-      awardedReceipts: ["goal:first-meal", "goal:first-meal", "goal:full-day:2026-02-31", "goal:weekly-plan:2026-01-01"],
+      appearance: { themeId: "ember", outfitId: "hoodie", glassesId: "shades", accessoryId: "chef-hat" },
+      gems: 140,
+      unlockedIds: ["shades", "citrus"],
+      awardedReceipts: ["goal:first-meal", "goal:streak-7"],
+      onboardingCustomized: true,
+      journeySeen: true,
     });
-    expect(state.appearance).toEqual({ themeId: "ember", outfitId: "none", glassesId: "shades", accessoryId: "sprout" });
-    expect(state.gems).toBe(0);
-    expect(state.unlockedIds).toEqual(["shades"]);
-    expect(state.awardedReceipts).toEqual(["goal:first-meal"]);
+    expect(state).toEqual({
+      version: 1,
+      appearance: { themeId: "ember" },
+      onboardingCustomized: true,
+      journeySeen: true,
+    });
   });
 
-  it("keeps the first meal award across Undo, reload, and re-log", () => {
-    const initial = loadState();
-    const first = evaluateMikeGoals({ diary: [meal], todayKey: TODAY });
-    expect(first.gemsDelta).toBe(25);
-    saveState({ ...initial, gems: first.gemsDelta, awardedReceipts: first.newReceipts });
-    const reloaded = loadState();
-    expect(reloaded.gems).toBe(25);
-    expect(evaluateMikeGoals({ diary: [], todayKey: TODAY, awardedReceipts: reloaded.awardedReceipts }).gemsDelta).toBe(0);
-    expect(evaluateMikeGoals({ diary: [{ ...meal, id: "relogged" }], todayKey: TODAY, awardedReceipts: reloaded.awardedReceipts }).gemsDelta).toBe(0);
+  it("maps a theme that only existed behind gems back to classic", () => {
+    for (const themeId of ["citrus", "terracotta", "slate"]) {
+      expect(sanitizeState({ version: 1, appearance: { themeId } }).appearance.themeId).toBe("classic");
+    }
   });
 
-  it("checks the real breakfast, lunch, and dinner slots and complete protein values", () => {
-    const diary = [meal, { ...meal, meal: "lunch", id: "entry-2" }] as const;
-    const base = { diary, todayKey: TODAY, targets: { protein: 100 } };
-    expect(evaluateMikeGoals({
-      ...base,
-      diary: [...diary, { ...meal, meal: "dinner", id: "demo-dinner" }],
-      totals: { protein: { sum: 95, complete: false } },
-    }).newReceipts).toEqual(["goal:first-meal"]);
-    expect(evaluateMikeGoals({
-      ...base,
-      diary: [...diary, { ...meal, meal: "dinner", id: "entry-3" }],
-      totals: { protein: { sum: 90, complete: true } },
-      currentDayStreak: 3,
-    }).newReceipts).toEqual(["goal:first-meal", `goal:full-day:${TODAY}`, `goal:protein-target:${TODAY}`, "goal:streak-3"]);
-    expect(evaluateMikeGoals({ ...base, diary: [{ ...meal, id: "demo-lunch" }] }).gemsDelta).toBe(0);
+  it("loads a legacy stored payload without throwing and drops the dead fields on the next save", () => {
+    localStorage.setItem(MIKE_CUSTOMIZATION_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      appearance: { themeId: "tide", outfitId: "jersey", glassesId: "gold-rim", accessoryId: "golden-leaf" },
+      gems: 60,
+      unlockedIds: ["citrus"],
+      awardedReceipts: ["goal:first-meal"],
+      onboardingCustomized: true,
+      journeySeen: false,
+    }));
+    const loaded = loadState();
+    expect(loaded.appearance.themeId).toBe("tide");
+    expect(loaded.onboardingCustomized).toBe(true);
+    saveState(loaded);
+    const saved = JSON.parse(localStorage.getItem(MIKE_CUSTOMIZATION_STORAGE_KEY)!);
+    expect(Object.keys(saved).sort()).toEqual(["appearance", "journeySeen", "onboardingCustomized", "version"]);
+    expect(saved.appearance).toEqual({ themeId: "tide" });
   });
 
-  it("deducts only once, equips atomically, and rejects locked items without enough gems", () => {
-    const initial = { ...loadState(), gems: 70 };
-    expect(setMikeCosmetic(initial, "shades")).toBe(initial);
-    const unlocked = setMikeCosmetic(initial, "shades", true);
-    expect(unlocked.gems).toBe(0);
-    expect(unlocked.appearance.glassesId).toBe("shades");
-    expect(unlocked.unlockedIds).toEqual(["shades"]);
-    saveState(unlocked);
-    const reloaded = loadState();
-    expect(setMikeCosmetic(reloaded, "shades", true)).toBe(reloaded);
-    expect(setMikeCosmetic(reloaded, "chef-hat", true)).toBe(reloaded);
+  it("treats a malformed stored payload as the default state", () => {
+    localStorage.setItem(MIKE_CUSTOMIZATION_STORAGE_KEY, "{not json");
+    expect(loadState()).toEqual({
+      version: 1,
+      appearance: { themeId: "classic" },
+      onboardingCustomized: false,
+      journeySeen: false,
+    });
   });
 });

@@ -2,11 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   clearStoredSession,
   consumeAuthCallbackFromUrl,
+  exchangePkceCode,
   fetchAuthUser,
+  nativeOAuthUrl,
   oauthUrl as buildOAuthUrl,
+  parseNativeOAuthCallback,
   readStoredSession,
   readSupabaseConfig,
   resendVerificationEmail as authResendVerification,
+  signInWithAppleIdToken,
   signInWithEmail as authSignIn,
   signOut as authSignOut,
   signUpWithEmail as authSignUp,
@@ -15,7 +19,32 @@ import {
   type AuthOutcome,
   type AuthSession,
 } from "../lib/supabaseAuth";
-import { identifyUser, resetAnalytics } from "../lib/analytics";
+import {
+  codeChallengeS256,
+  createCodeVerifier,
+  isNativeIOS,
+  NATIVE_OAUTH_CALLBACK_SCHEME,
+  nativeAuthPlugin,
+  randomNonce,
+  sha256Hex,
+} from "../lib/nativeAuth";
+import { identifyUser, resetAnalytics, trackEvent } from "../lib/analytics";
+
+export interface OAuthOutcome extends AuthOutcome {
+  canceled: boolean;
+}
+
+const OAUTH_FAILURE_MESSAGE: Record<"apple" | "google", string> = {
+  apple: "Couldn't sign in with Apple. Try again or use email.",
+  google: "Couldn't sign in with Google. Try again or use email.",
+};
+/** iOS couldn't start Sign in with Apple (usually no Apple Account signed in on the device). */
+const APPLE_ACCOUNT_UNAVAILABLE_MESSAGE = "Couldn't sign in with Apple. Check you're signed in to Apple in Settings, or use email.";
+
+function nativeErrorCode(error: unknown): string | undefined {
+  const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+  return typeof code === "string" ? code : undefined;
+}
 
 export interface AuthState {
   status: "guest" | "authenticated";
@@ -35,6 +64,7 @@ interface AuthContextValue extends AuthState {
   verifyEmailOtp: (email: string, token: string) => Promise<AuthOutcome>;
   clearError: () => void;
   oauthUrl: (provider: "apple" | "google") => string | null;
+  signInWithOAuth: (provider: "apple" | "google") => Promise<OAuthOutcome>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -48,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const pendingCallback = useRef<AuthSession | null>();
   const verifiedCallbackToken = useRef<string>();
+  const oauthInFlight = useRef(false);
 
   // Consume a real signup email callback (access/refresh tokens in the URL
   // hash) exactly once on boot in a configured build.
@@ -184,6 +215,78 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [configured],
   );
 
+  const signInWithOAuth = useCallback(async (provider: "apple" | "google"): Promise<OAuthOutcome> => {
+    const fail = (platform: "ios" | "web", message = OAUTH_FAILURE_MESSAGE[provider]): OAuthOutcome => {
+      trackEvent("auth_oauth_failed", { provider, platform });
+      setError(message);
+      return { ok: false, canceled: false, message, session: null, needsConfirmation: false };
+    };
+
+    // A ref, not just `busy` state: two taps in the same tick both see the old state.
+    // An extra tap while a sheet is opening is ignored silently (treated like a cancel).
+    if (busy || oauthInFlight.current) {
+      return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+    }
+
+    if (!isNativeIOS()) {
+      const url = configured ? buildOAuthUrl(provider) : null;
+      if (!url) return fail("web");
+      trackEvent("auth_oauth_started", { provider, platform: "web" });
+      window.location.assign(url);
+      return { ok: true, canceled: false, message: "", session: null, needsConfirmation: false };
+    }
+
+    oauthInFlight.current = true;
+    setBusy(true);
+    setError(null);
+    trackEvent("auth_oauth_started", { provider, platform: "ios" });
+    try {
+      const plugin = nativeAuthPlugin();
+      if (!configured || !plugin) return fail("ios");
+
+      let outcome: AuthOutcome | null = null;
+      if (provider === "apple") {
+        const rawNonce = randomNonce();
+        const hashedNonce = await sha256Hex(rawNonce);
+        const nativeResult = await plugin.signInWithApple({ nonce: hashedNonce });
+        if ("canceled" in nativeResult && nativeResult.canceled === true) {
+          trackEvent("auth_oauth_canceled", { provider, platform: "ios" });
+          return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+        }
+        const idToken = "identityToken" in nativeResult ? nativeResult.identityToken : "";
+        if (typeof idToken !== "string" || !idToken.trim()) return fail("ios");
+        outcome = await signInWithAppleIdToken(idToken, rawNonce);
+      } else {
+        const codeVerifier = createCodeVerifier();
+        const codeChallenge = await codeChallengeS256(codeVerifier);
+        const authUrl = nativeOAuthUrl("google", codeChallenge);
+        if (!authUrl) return fail("ios");
+        const webResult = await plugin.startWebAuth({ url: authUrl, callbackScheme: NATIVE_OAUTH_CALLBACK_SCHEME });
+        if ("canceled" in webResult && webResult.canceled === true) {
+          trackEvent("auth_oauth_canceled", { provider, platform: "ios" });
+          return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+        }
+        const callbackUrl = "callbackUrl" in webResult ? webResult.callbackUrl : "";
+        if (typeof callbackUrl !== "string" || !callbackUrl) return fail("ios");
+        const parsed = parseNativeOAuthCallback(callbackUrl);
+        if (!parsed.ok) return fail("ios");
+        outcome = await exchangePkceCode(parsed.code, codeVerifier);
+      }
+
+      if (!outcome.ok || !outcome.session) return fail("ios");
+      setSession(outcome.session);
+      trackEvent("auth_oauth_succeeded", { provider, platform: "ios" });
+      return { ...outcome, canceled: false };
+    } catch (error) {
+      return nativeErrorCode(error) === "APPLE_ACCOUNT_UNAVAILABLE"
+        ? fail("ios", APPLE_ACCOUNT_UNAVAILABLE_MESSAGE)
+        : fail("ios");
+    } finally {
+      oauthInFlight.current = false;
+      setBusy(false);
+    }
+  }, [busy, configured]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status: session ? "authenticated" : "guest",
@@ -198,8 +301,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyEmailOtp,
       clearError,
       oauthUrl,
+      signInWithOAuth,
     }),
-    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl],
+    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -9,12 +9,12 @@ import { ReminderProvider } from "../src/state/ReminderContext";
 import { MikeCustomizationProvider } from "../src/state/MikeCustomizationContext";
 import { FirstMealFlow } from "../src/components/firstmeal/FirstMealFlow";
 import { FirstMealNameStep, cleanFirstName } from "../src/components/firstmeal/FirstMealNameStep";
-import { FirstMealCustomizeMike } from "../src/components/firstmeal/FirstMealCustomizeMike";
-import { JourneyStartsMoment } from "../src/components/firstmeal/JourneyStartsMoment";
-import { MIKE_STARTER_THEMES } from "../src/lib/mikeCustomization";
+import { JOURNEY_TIMING, JourneyStartsMoment, journeyBeats } from "../src/components/firstmeal/JourneyStartsMoment";
+import { MIKE_THEMES } from "../src/lib/mikeCustomization";
 import { loadProfile, saveProfile } from "../src/lib/nutrientReference";
 import { defaultState, saveState, STORAGE_KEY } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
+import { cssSection } from "./cssSection";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -162,7 +162,34 @@ afterEach(() => {
   mounted = undefined;
   window.localStorage.clear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
+
+/** Turn on Reduce Motion: the journey moment skips its welcome sequence
+ *  and its exit, so the button acts at once. */
+function preferReducedMotion(): void {
+  const real = window.matchMedia?.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((query: string) =>
+    query.includes("prefers-reduced-motion")
+      ? ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          dispatchEvent: () => false,
+        } as MediaQueryList)
+      : real(query),
+  );
+}
+
+/** Every line the sequence is showing right now. */
+function beatText(host: HTMLElement): string | null {
+  return host.querySelector('[data-testid="fm-journey-beat"]')?.textContent ?? null;
+}
 
 describe("Phase 2 · Doji-style name step", () => {
   it("asks one question and saves the name into the local profile", () => {
@@ -218,61 +245,6 @@ describe("Phase 2 · Doji-style name step", () => {
   });
 });
 
-describe("Phase 2 · Abode-style Mike look picker", () => {
-  it("offers only the free starter themes and marks the chosen one", () => {
-    const onNext = vi.fn();
-    const { host } = mount(createElement(FirstMealCustomizeMike, { onBack: vi.fn(), onNext }));
-
-    const pills = host.querySelectorAll('[data-testid^="mike-theme-pill-"]');
-    expect(pills).toHaveLength(MIKE_STARTER_THEMES.length);
-    expect(MIKE_STARTER_THEMES.length).toBe(5);
-
-    for (const theme of MIKE_STARTER_THEMES) {
-      const pill = host.querySelector(`[data-testid="mike-theme-pill-${theme.id}"]`);
-      expect(pill?.getAttribute("role")).toBe("radio");
-    }
-    // A gem-unlockable theme is never offered before there are any gems.
-    expect(host.querySelector('[data-testid="mike-theme-pill-citrus"]')).toBeNull();
-    expect(host.querySelector('[data-testid="mike-theme-pill-slate"]')).toBeNull();
-
-    const checked = host.querySelectorAll('[role="radio"][aria-checked="true"]');
-    expect(checked).toHaveLength(1);
-    expect(checked[0].getAttribute("data-testid")).toBe("mike-theme-pill-classic");
-
-    const ember = host.querySelector<HTMLButtonElement>('[data-testid="mike-theme-pill-ember"]')!;
-    act(() => ember.click());
-    expect(ember.getAttribute("aria-checked")).toBe("true");
-    expect(ember.getAttribute("data-mike-pop")).toBe("true");
-    expect(host.querySelector('[data-testid="mike-theme-pill-classic"]')?.getAttribute("aria-checked")).toBe("false");
-
-    click(host, "fm-customize-next");
-    expect(onNext).toHaveBeenCalledTimes(1);
-
-    const stored = readCustomization();
-    expect((stored.appearance as Record<string, unknown>).themeId).toBe("ember");
-    expect(stored.onboardingCustomized).toBe(true);
-  });
-
-  it("persists through the provider when the app mounts one", () => {
-    const onNext = vi.fn();
-    mount(
-      createElement(
-        MikeCustomizationProvider,
-        null,
-        createElement(FirstMealCustomizeMike, { onBack: vi.fn(), onNext }),
-      ),
-    );
-
-    click(mounted!.host, "mike-theme-pill-harvest");
-    click(mounted!.host, "fm-customize-next");
-
-    expect(onNext).toHaveBeenCalledTimes(1);
-    const stored = readCustomization();
-    expect((stored.appearance as Record<string, unknown>).themeId).toBe("harvest");
-    expect(stored.onboardingCustomized).toBe(true);
-  });
-});
-
 describe("Phase 2 · Headspace-style journey moment", () => {
   it("greets the person by the name they gave", () => {
     const { host } = mount(
@@ -294,12 +266,81 @@ describe("Phase 2 · Headspace-style journey moment", () => {
   });
 
   it("starts the diary from its one button", () => {
+    preferReducedMotion();
     const onBegin = vi.fn();
     const { host } = mount(
       createElement(JourneyStartsMoment, { firstName: "Sam", themeId: "classic", onBegin }),
     );
+    expect(host.querySelector('[data-testid="fm-journey-intro"]')).toBeNull();
     click(host, "fm-journey-begin");
     expect(onBegin).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays the welcome first: hello, then what is already true, then the moment", () => {
+    vi.useFakeTimers();
+    const onBegin = vi.fn();
+    const { host } = mount(
+      createElement(JourneyStartsMoment, {
+        firstName: "Sam",
+        themeId: "classic",
+        highlights: ["Your lunch is already in your diary.", "Your daily targets are tuned to you."],
+        onBegin,
+      }),
+    );
+    const section = host.querySelector('[data-testid="fm-journey-starts"]')!;
+    expect(section.getAttribute("data-phase")).toBe("intro");
+    expect(beatText(host)).toBe("Hi, Sam.");
+    // The moment itself is out of reach while the sequence plays.
+    expect(host.querySelector(".fm2-journey-final")?.hasAttribute("inert")).toBe(true);
+
+    act(() => vi.advanceTimersByTime(JOURNEY_TIMING.hello));
+    expect(beatText(host)).toBe("Mike’s making this place yours.");
+    act(() => vi.advanceTimersByTime(JOURNEY_TIMING.line));
+    expect(beatText(host)).toBe("Your lunch is already in your diary.");
+    act(() => vi.advanceTimersByTime(JOURNEY_TIMING.highlight));
+    expect(beatText(host)).toBe("Your daily targets are tuned to you.");
+    act(() => vi.advanceTimersByTime(JOURNEY_TIMING.highlight));
+
+    expect(section.getAttribute("data-phase")).toBe("final");
+    expect(host.querySelector('[data-testid="fm-journey-intro"]')).toBeNull();
+    expect(host.querySelector(".fm2-journey-final")?.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="fm-journey-title"]'));
+
+    // Mike swells into the diary, then the diary opens.
+    click(host, "fm-journey-begin");
+    expect(section.getAttribute("data-phase")).toBe("leaving");
+    expect(onBegin).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(JOURNEY_TIMING.exit));
+    expect(onBegin).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the welcome on a tap or a key", () => {
+    vi.useFakeTimers();
+    const tapped = mount(createElement(JourneyStartsMoment, { firstName: "Sam", onBegin: vi.fn() }));
+    click(tapped.host, "fm-journey-skip");
+    expect(tapped.host.querySelector('[data-testid="fm-journey-starts"]')?.getAttribute("data-phase")).toBe("final");
+    tapped.unmount();
+    mounted = undefined;
+
+    const keyed = mount(createElement(JourneyStartsMoment, { firstName: "Sam", onBegin: vi.fn() }));
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(keyed.host.querySelector('[data-testid="fm-journey-starts"]')?.getAttribute("data-phase")).toBe("final");
+  });
+
+  it("welcomes a returning person back instead", () => {
+    preferReducedMotion();
+    const { host } = mount(
+      createElement(JourneyStartsMoment, { firstName: "Sam", returning: true, onBegin: vi.fn() }),
+    );
+    expect(host.querySelector('[data-testid="fm-journey-title"]')?.textContent).toBe("You’re all set, Sam.");
+    expect(journeyBeats({ firstName: "Sam", returning: true })[0].text).toBe("Welcome back, Sam.");
+  });
+
+  it("shows at most two highlights and drops blank ones", () => {
+    const beats = journeyBeats({ firstName: null, highlights: ["  ", "One.", "Two.", "Three."] });
+    expect(beats.map((beat) => beat.text)).toEqual(["Hi.", "Mike’s making this place yours.", "One.", "Two."]);
   });
 });
 
@@ -311,7 +352,7 @@ describe("Phase 2 · the first-run route", () => {
     expect(host.querySelector('[data-testid="fm-name-step"]')).not.toBeNull();
   });
 
-  it("still reaches name and Mike look customizer on relaunch when only firstName was saved", () => {
+  it("still reaches the name step on relaunch when only firstName was saved, then goes to nutrition", async () => {
     saveProfile({ firstName: "Sam" });
     const { host } = mount(
       withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })),
@@ -319,7 +360,8 @@ describe("Phase 2 · the first-run route", () => {
     const input = host.querySelector<HTMLInputElement>('[data-testid="fm-first-name-input"]');
     expect(input?.value).toBe("Sam");
     click(host, "fm-name-continue");
-    expect(host.querySelector('[data-testid="fm-customize-mike"]')).not.toBeNull();
+    await settle();
+    expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
   });
 
   it("still opens straight on the nutrition setup when a profile is already saved (r67 compatibility)", async () => {
@@ -332,23 +374,21 @@ describe("Phase 2 · the first-run route", () => {
     expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
   });
 
-  it("runs name → look → nutrition on a first run", async () => {
+  it("runs name → nutrition on a first run", async () => {
     const { host } = mount(
       withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })),
     );
 
     expect(host.querySelector('[data-testid="fm-name-step"]')).not.toBeNull();
     click(host, "fm-name-continue");
-    expect(host.querySelector('[data-testid="fm-customize-mike"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="fm-name-step"]')).toBeNull();
-
-    click(host, "fm-customize-next");
     await settle();
+    expect(host.querySelector('[data-testid="fm-name-step"]')).toBeNull();
     expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="nutrition-setup"]')?.getAttribute("data-step")).toBe("profile");
   });
 
   it("closes the first run with the journey moment, and shows it only once", async () => {
+    preferReducedMotion();
     seedSession();
     seedSavedMeal();
 
@@ -356,7 +396,7 @@ describe("Phase 2 · the first-run route", () => {
     await settle();
     expect(host.querySelector('[data-testid="fm-result"]')).not.toBeNull();
 
-    act(() => buttonWithText(host, "Open diary").click());
+    act(() => buttonWithText(host, "Open Today").click());
     expect(host.querySelector('[data-testid="fm-journey-starts"]')).not.toBeNull();
 
     click(host, "fm-journey-begin");
@@ -369,7 +409,7 @@ describe("Phase 2 · the first-run route", () => {
     const again = mount(withProviders(createElement(FirstMealFlow, {})));
     await settle();
     expect(again.host.querySelector('[data-testid="fm-result"]')).not.toBeNull();
-    act(() => buttonWithText(again.host, "Open diary").click());
+    act(() => buttonWithText(again.host, "Open Today").click());
     expect(again.host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
   });
 
@@ -390,7 +430,7 @@ describe("Phase 2 · the first-run route", () => {
     await settle();
     expect(host.querySelector('[data-testid="fm-result"]')).not.toBeNull();
 
-    act(() => buttonWithText(host, "Open diary").click());
+    act(() => buttonWithText(host, "Open Today").click());
     expect(host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
   });
 });
@@ -398,13 +438,13 @@ describe("Phase 2 · the first-run route", () => {
 describe("Phase 2 · the house rules", () => {
   const PHASE2_FILES = [
     "src/components/firstmeal/FirstMealNameStep.tsx",
-    "src/components/firstmeal/FirstMealCustomizeMike.tsx",
     "src/components/firstmeal/JourneyStartsMoment.tsx",
     "src/components/firstmeal/mikeCustomizationStore.ts",
-    "src/components/firstmeal/mike-phase2-onboarding.css",
+    "src/styles/app.css",
   ];
 
   function read(file: string): string {
+    if (file === "src/styles/app.css") return cssSection("mike-phase2-onboarding");
     return readFileSync(resolve(process.cwd(), file), "utf8");
   }
 
@@ -441,17 +481,29 @@ describe("Phase 2 · the house rules", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("follows the 4px / 8px spatial grid", () => {
-    const css = read("src/components/firstmeal/mike-phase2-onboarding.css");
-    const forbidden = css.match(/\b(2|3|5|6|10|14|18|22|30)px\b/g) ?? [];
-    // 2px is allowed as a hairline border, never as spacing or a radius.
-    const spacing = forbidden.filter((value) => value !== "2px");
-    expect(spacing).toEqual([]);
+  it("follows the 6px spatial grid", () => {
+    // Phase A grid: spacing (padding, margin, gap, offsets) and corner radii
+    // are multiples of 6px. Exempt: hairlines (1px / 2px), 0, 999px pills,
+    // 50% radii (no px), font-size (not spacing), and 44px+ hit targets, which
+    // are sized through min-height / height rather than spacing properties.
+    const css = read("src/styles/app.css")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    const spacingProperty = /^(padding|margin|gap|row-gap|column-gap|top|right|bottom|left|inset|border-radius)(-|$)/;
+    const offenders: string[] = [];
+    for (const [, property, value] of css.matchAll(/([a-z-]+)\s*:\s*([^;{}]+);/gi)) {
+      if (!spacingProperty.test(property)) continue;
+      for (const [token, digits] of value.matchAll(/(-?\d+(?:\.\d+)?)px\b/g)) {
+        const px = Math.abs(Number(digits));
+        if (px <= 2 || px === 999 || px % 6 === 0) continue;
+        offenders.push(`${property}: ${token}`);
+      }
+    }
+    expect(offenders).toEqual([]);
     expect(css).not.toMatch(/border-radius:\s*2px/);
   });
 
   it("animates transform and opacity only, and stands still under Reduce Motion", () => {
-    const css = read("src/components/firstmeal/mike-phase2-onboarding.css");
+    const css = read("src/styles/app.css");
     const animated = [...css.matchAll(/animation:\s*([^;]+);/g)].map((match) => match[1]);
     expect(animated.length).toBeGreaterThan(0);
     for (const declaration of animated) {
@@ -473,11 +525,10 @@ describe("Phase 2 · the house rules", () => {
   });
 
   it("keeps every interactive control at a 44px hit target", () => {
-    const css = read("src/components/firstmeal/mike-phase2-onboarding.css");
+    const css = read("src/styles/app.css");
     expect(css).toMatch(/\.fm2-back\s*\{[^}]*min-height:\s*44px|\.fm2-back\s*\{[^}]*height:\s*44px/);
     expect(css).toMatch(/\.fm2-primary\s*\{[^}]*min-height:\s*48px/);
     expect(css).toMatch(/\.fm2-skip\s*\{[^}]*min-height:\s*44px/);
-    expect(css).toMatch(/\.fm2-pill\s*\{[^}]*min-height:\s*56px/);
     expect(css).toMatch(/\.fm2-journey-btn\s*\{[^}]*min-height:\s*52px/);
   });
 });

@@ -3,50 +3,92 @@ import { labelMeal, useAppState } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
+import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
-import { DateNav } from "./DateNav";
+import { WeekStrip } from "./DateNav";
 import type { DiaryEntry } from "../lib/storage";
-import { DiaryNutrientPreview } from "./DiaryNutrientPreview";
-import { buildDiaryNutrientPreview, selectDiaryTargets } from "./diaryNutrientPreviewModel";
-import { buildDashboardHabits, buildDashboardInsights } from "../lib/dashboardInsights";
-import { DashboardInsights } from "./DashboardInsights";
-import { formatWeight, loadUnitSystem } from "./nutrition-setup/units";
+import { DiaryNutrientPreview, PinnedSummary, MikeTip, BodyTiles, mikeTipText } from "./DiaryNutrientPreview";
+import {
+  averageScore,
+  buildCaloriesLeft,
+  buildMacroColumns,
+  buildMicronutrientScore,
+  scoreDeltaText,
+  selectDiaryTargets,
+} from "./diaryNutrientPreviewModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
-import { activeTableLabel, usesDriTable } from "./reference/referenceState";
 import { clearTabScroll } from "./AppShell";
 import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
-import { TrackingStreaks } from "./TrackingStreaks";
+import { GettingStartedChecklist } from "./GettingStartedChecklist";
 import { DayCompletion } from "./DayCompletion";
+import { DailyCheckInBand } from "./DailyCheckInBand";
 import { FieldIcon } from "./ui/FieldIcon";
-import { MealIcon } from "./ui/MealIcon";
 import { SwipeableFoodRow } from "./SwipeableFoodRow";
-import { formatAmountWithUnit } from "./macroTotalsModel";
-import { DiaryLogButton, LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
-import { useMikeCustomizationOptional } from "../state/MikeCustomizationContext";
-import { GemIcon } from "./MikeWardrobeScreen";
-import "../styles/mike-phase2-navigation.css";
+import { EM_DASH } from "./macroTotalsModel";
+import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
+import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
+import { addDays, relativeLabel } from "../lib/dates";
+import { foodPhotoFor } from "../lib/foodPhotos";
+import { haptic } from "../lib/haptics";
+import {
+  isAppleHealthEnabled,
+  requestAppleHealthAccess,
+  setAppleHealthEnabled,
+} from "../lib/appleHealth";
 
-/** The diary starts with the swipeable total-logged nutrient summary and
- *  collapsible meal groups with live macro subtotals beneath it. */
+/** Today v3: an open canvas of hairline-separated sections. The header carries
+ *  the streak pill (no reward badges), a week strip, the midday check-in, the
+ *  micronutrient hero, calories left with macro columns, Mike's tip, the body
+ *  tiles, and meal rows with food photos. Unknown is always the em dash. */
 export function DiaryScreen() {
   const { state, dispatch } = useAppState();
-  const customization = useMikeCustomizationOptional();
   const getFood = useFoodResolver(state.customFoods);
   const { profile } = useNutritionProfile();
   const date = state.selectedDate;
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
-  const preview = useMemo(() => buildDiaryNutrientPreview(totals.totals, profile), [totals, profile]);
-  const habits = buildDashboardHabits(state.diary, new Date());
-  const insights = useMemo(() => buildDashboardInsights(state.diary, getFood, date), [state.diary, getFood, date]);
-  const units = loadUnitSystem();
-  const weightText = profile.weightKg != null ? formatWeight(profile.weightKg, units) : "Add weight";
+  const hasEntries = entries.length > 0;
   const targets = selectDiaryTargets(profile);
+  const score = useMemo(
+    () => buildMicronutrientScore(totals.totals, profile, hasEntries),
+    [totals, profile, hasEntries],
+  );
+  const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries);
+  const macros = buildMacroColumns(totals.totals, targets, hasEntries);
+  const previousWeekScore = useMemo(() => {
+    const scoreOn = (key: string) => {
+      const dayEntries = state.diary.filter((entry) => entry.date === key);
+      if (dayEntries.length === 0) return null;
+      return buildMicronutrientScore(computeTotals(dayEntries, getFood).totals, profile, true).score;
+    };
+    return averageScore(Array.from({ length: 7 }, (_, index) => scoreOn(addDays(date, -(index + 1)))));
+  }, [state.diary, getFood, profile, date]);
+  const deltaText = scoreDeltaText(score.score, previousWeekScore);
+  const dayMicros = entries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0);
   const receipt = state.firstMeal?.receipt;
   const savedMeal = receipt && !receipt.undone && receipt.date === date
     ? entries.find((entry) => receipt.entryIds.includes(entry.id))?.meal
     : null;
+
+  const heroRef = useRef<HTMLElement | null>(null);
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    const node = heroRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([change]) => setPinned(!change.isIntersecting), { threshold: 0 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
+  const connectHealth = () => {
+    haptic("light");
+    requestAppleHealthAccess()
+      .then(() => setAppleHealthEnabled(true))
+      .catch(() => undefined)
+      .finally(() => setHealthOn(isAppleHealthEnabled()));
+  };
 
   const viewMeal = (meal: MealSlot) => {
     const heading = document.getElementById(`diary-meal-${meal}`);
@@ -55,65 +97,46 @@ export function DiaryScreen() {
   };
 
   return (
-    <div className="mike-diary-stack">
-      <div className="mike-diary-head">
-        <h1 className="mike-page-title" tabIndex={-1}>Diary</h1>
-        <DateNav />
-      </div>
-      <TrackingStreaks
-        headerAction={customization ? (
-          <button
-            type="button"
-            className="mike-diary-gems"
-            data-testid="diary-gem-pill"
-            aria-label={`${customization.state.gems} gems. Open Mike’s Wardrobe`}
-            onClick={() => dispatch({ type: "navigate", view: "preferences", openWardrobe: true })}
-          >
-            <GemIcon />
-            {customization.state.gems}
-          </button>
-        ) : undefined}
-      />
-      <DiaryLogButton />
+    <div className="mike-diary-stack mike-today" data-testid="today-screen">
+      <PinnedSummary visible={pinned} score={score} calories={calories} macros={macros} />
+      <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
+
+      <header className="mike-today-head">
+        <div className="mike-today-heading">
+          <p className="mike-today-date">{formatDayLabel(date)}</p>
+          <p className="mike-today-title" aria-hidden="true">{relativeLabel(date)}</p>
+        </div>
+      </header>
+
+      <WeekStrip />
+
       <FoodLogResumeCard />
       <ResumeCard />
+      <GettingStartedChecklist />
 
-      {/* Swipeable total-logged nutrient console (Macros + Highlighted Micros). */}
+      <div className="mike-today-midday" data-tour="midday-checkin">
+        <DailyCheckInBand />
+      </div>
+
       <DiaryNutrientPreview
-        model={preview}
-        totals={totals.totals}
-        targets={targets}
-        hasEntries={entries.length > 0}
-        referenceLabel={activeTableLabel(profile)}
-        usesDri={usesDriTable(profile)}
-        habits={habits}
-        selectedDate={date}
-        onHabitSelect={(d) => dispatch({ type: "setDate", date: d })}
+        score={score}
+        deltaText={deltaText}
+        calories={calories}
+        macros={macros}
+        hasEntries={hasEntries}
+        heroRef={heroRef}
         onSeeAll={() => {
           clearTabScroll("nutrients");
           dispatch({ type: "navigate", view: "nutrients" });
         }}
       />
 
-      <DashboardInsights
-        model={insights}
-        targetKcal={targets.energy}
-        weightText={weightText}
-        onNavigateNutrients={() => { clearTabScroll("nutrients"); dispatch({ type: "navigate", view: "nutrients" }); }}
-        onNavigatePreferences={() => dispatch({ type: "navigate", view: "preferences" })}
+      <MikeTip
+        text={mikeTipText(score, hasEntries)}
+        expression={score.lowLabels.length > 0 ? "curious" : "happy"}
       />
 
-      <div className="mike-quick-search" data-testid="dashboard-quick-search">
-        <button type="button" className="mike-quick-search-main" onClick={() => dispatch({ type: "openSearch" })}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <span>Search for a food</span>
-        </button>
-        <button type="button" className="mike-quick-search-scan" aria-label="Scan barcode" onClick={() => dispatch({ type: "openSearch", autoScan: true })}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 5v14M6 5v14M9 5v14M12 5v14M15 5v14M18 5v14M21 5v14" />
-          </svg>
-        </button>
-      </div>
+      <BodyTiles appleHealthConnected={healthOn} onConnect={connectHealth} />
 
       {savedMeal ? (
         <div className="diary-saved-actions">
@@ -125,35 +148,58 @@ export function DiaryScreen() {
         </div>
       ) : null}
 
-      <div className="diary-meals-heading">
-        <h2>Meals</h2>
-        <p className="mike-note" data-testid="diary-count">
-          {entries.length === 0 ? "No entries yet" : `${entries.length} food${entries.length === 1 ? "" : "s"} logged`}
-        </p>
-      </div>
+      <section className="mike-today-section mike-today-meals" aria-labelledby="mike-today-meals-title">
+        <div className="mike-today-row">
+          <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
+          <span className="mike-today-meta" data-testid="today-meals-total">
+            {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
+            {dayMicros > 0 ? <span className="mike-today-meta-accent">{` · +${dayMicros} micros`}</span> : null}
+          </span>
+        </div>
+        <div className="diary-meals" data-testid="today-meals">
+          {MEALS.map((m) => (
+            <MealGroup key={m.id} meal={m.id} label={m.label} entries={mealOf(entries, m.id)} />
+          ))}
+        </div>
+      </section>
 
-      <div className="diary-meals">
-        {MEALS.map((m) => (
-          <MealGroup key={m.id} meal={m.id} label={m.label} entries={mealOf(entries, m.id)} />
-        ))}
-      </div>
-
-      {/* Inline recovery stays below Meals so Daily Nutrients flows directly into
-          collapsible meal groups without a "Last addition" banner cluttering the top. */}
       <LastAdditionRecovery />
 
       <DayCompletion entries={entries} energy={totals.totals.energy} />
-      {entries.length === 0 ? <EmptyState /> : null}
     </div>
   );
 }
 
+/** "Monday, Nov 30" for the selected day. */
+function formatDayLabel(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** How many micronutrients one logged entry reports above zero. Unreported
+ *  amounts are not counted. */
+function entryMicros(entry: DiaryEntry, getFood: ReturnType<typeof useFoodResolver>): number {
+  const food = getFood(entry.foodId);
+  if (!food) return 0;
+  return countReportedMicros(scaleFood(food, entry.grams));
+}
+
+function countReportedMicros(values: Record<NutrientId, number | null>): number {
+  return MICRONUTRIENT_PROGRESS_IDS.filter((id) => {
+    const value = values[id];
+    return value != null && value > 0;
+  }).length;
+}
+
 export function EmptyState() {
   return (
-    <section className="card empty-card">
-      <span className="leaf-icon" aria-hidden="true" />
-      <p className="heading">Log your first meal to get started.</p>
-    </section>
+    <p className="mike-today-empty-hint" data-testid="today-empty-hint">
+      Tap + next to any meal to add food.
+    </p>
   );
 }
 
@@ -164,8 +210,6 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
   const [collapsed, setCollapsed] = useState(isEmpty);
   const prevEmpty = useRef(isEmpty);
   useEffect(() => {
-    // Auto-expand smoothly when the first food is logged into an empty meal;
-    // collapse cleanly when the last food is removed.
     if (prevEmpty.current && !isEmpty) setCollapsed(false);
     else if (!prevEmpty.current && isEmpty) setCollapsed(true);
     prevEmpty.current = isEmpty;
@@ -173,13 +217,8 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
 
   const subtotalText = useMemo(() => {
     if (entries.length === 0) return null;
-    const t = computeTotals(entries, getFood).totals;
-    const parts: string[] = [];
-    if (t.energy.sum != null) parts.push(`${formatNumber(t.energy.sum, "kcal")}\u00A0kcal`);
-    if (t.protein.sum != null) parts.push(`${formatAmountWithUnit(t.protein.sum, "g").replace(/ g$/, "\u00A0g")} Protein`);
-    if (t.carbohydrates.sum != null) parts.push(`${formatAmountWithUnit(t.carbohydrates.sum, "g").replace(/ g$/, "\u00A0g")} Carbs`);
-    if (t.totalFat.sum != null) parts.push(`${formatAmountWithUnit(t.totalFat.sum, "g").replace(/ g$/, "\u00A0g")} Fat`);
-    return parts.join(", ");
+    const energy = computeTotals(entries, getFood).totals.energy.sum;
+    return energy == null ? null : `${formatNumber(energy, "kcal")} kcal`;
   }, [entries, getFood]);
 
   const listId = useId();
@@ -191,37 +230,27 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
       data-meal={meal}
     >
       <div className="mike-meal-head">
-        <div
+        <button
+          type="button"
           className="mike-meal-lead"
-          onClick={() => setCollapsed((v) => !v)}
+          aria-expanded={isEmpty ? undefined : !collapsed}
+          aria-controls={isEmpty ? undefined : listId}
+          onClick={() => {
+            if (isEmpty) {
+              haptic("light");
+              dispatch({ type: "openSearch", meal });
+            } else setCollapsed((v) => !v);
+          }}
         >
-          <MealIcon meal={meal} size={26} />
-          <div className="mike-meal-name">
-            <h3 className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</h3>
+          <span className="mike-meal-name">
+            <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</span>
             {subtotalText ? (
-              <p className="mike-meal-subtotal" data-testid={`meal-subtotal-${meal}`}>
+              <span className="mike-meal-subtotal" data-testid={`meal-subtotal-${meal}`}>
                 {subtotalText}
-              </p>
+              </span>
             ) : null}
-          </div>
-        </div>
-        <div className="mike-meal-controls">
-          <button
-            type="button"
-            className="mike-meal-add"
-            aria-label={`Add food to ${label}`}
-            onClick={() => dispatch({ type: "openSearch", meal })}
-          >
-            <FieldIcon name="plus" />
-          </button>
-          <button
-            type="button"
-            className={`mike-meal-toggle${collapsed ? " is-collapsed" : ""}`}
-            aria-expanded={!collapsed}
-            aria-controls={listId}
-            aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
-            onClick={() => setCollapsed((v) => !v)}
-          >
+          </span>
+          {isEmpty ? null : (
             <svg
               className={`mike-chevron${collapsed ? " is-collapsed" : ""}`}
               width="18"
@@ -229,15 +258,26 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2.2"
+              strokeWidth="2.1"
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
             >
               <path d="M6 15l6-6 6 6" />
             </svg>
-          </button>
-        </div>
+          )}
+        </button>
+        <button
+          type="button"
+          className="mike-meal-add"
+          aria-label={`Add food to ${label}`}
+          onClick={() => {
+            haptic("light");
+            dispatch({ type: "openSearch", meal });
+          }}
+        >
+          <FieldIcon name="plus" size={18} />
+        </button>
       </div>
       <div
         id={listId}
@@ -257,21 +297,24 @@ export function MealGroup({ meal, label, entries }: { meal: MealSlot; label: str
                 })
               }
             />
-          ) : (
-            <div className="mike-meal-empty-row">
-              <button
-                type="button"
-                className="mike-meal-empty-cta"
-                tabIndex={collapsed ? -1 : undefined}
-                onClick={() => dispatch({ type: "openSearch", meal })}
-              >
-                + Log food to {label}
-              </button>
-            </div>
-          )}
+          ) : null}
         </div>
       </div>
     </section>
+  );
+}
+
+/** The food photo when one is bundled, otherwise a neutral leaf glyph. Never a
+ *  coloured dot. */
+function FoodThumb({ photo }: { photo: string | null }) {
+  if (photo) return <img className="mike-food-thumb" src={photo} alt="" loading="lazy" />;
+  return (
+    <span className="mike-food-thumb is-glyph" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 19c0-7 5-12 14-13-1 9-6 14-13 14Z" />
+        <path d="M5 19 12 12" />
+      </svg>
+    </span>
   );
 }
 
@@ -293,7 +336,8 @@ function FoodList({
       {entries.map((e, i) => {
         const food = getFood(e.foodId);
         const kcal = food ? scaleFood(food, e.grams).energy : null;
-        const energyLabel = kcal == null ? "—\u00A0kcal" : `${formatNumber(kcal, "kcal")}\u00A0kcal`;
+        const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
+        const micros = entryMicros(e, getFood);
         const energyId = `${rowPrefix}-${e.id}-energy`;
         return (
           <div key={e.id}>
@@ -317,15 +361,18 @@ function FoodList({
                 aria-describedby={energyId}
                 onClick={() => onEdit(e)}
               >
+                <FoodThumb photo={foodPhotoFor({ id: e.foodId, name: e.name })} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name">{e.name}</span>
                   <span className="mike-food-portion-sub">{portionText(e)}</span>
                 </span>
                 <span className="mike-food-measures">
                   <span className="mike-food-energy-main" id={energyId}>
-                    {energyLabel}
+                    <span className="mike-food-energy-val">{energyLabel}</span>
+                    {kcal != null ? <span className="mike-food-energy-unit">kcal</span> : null}
                     {food ? <span className="ms-sr-only"> {sourceLineFor(food)}</span> : null}
                   </span>
+                  {micros > 0 ? <span className="mike-food-micros">+{micros} micros</span> : null}
                 </span>
               </button>
             </SwipeableFoodRow>

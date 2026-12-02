@@ -17,7 +17,6 @@ import {
   type WeeklyPlanChatSelection,
 } from "../lib/weeklyMealPlan";
 import { FieldIcon } from "./ui/FieldIcon";
-import "../styles/mike-meal-plan.css";
 
 interface Props {
   onAskMike(selection: WeeklyPlanChatSelection): void;

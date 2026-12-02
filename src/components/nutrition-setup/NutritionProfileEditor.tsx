@@ -4,7 +4,6 @@ import { useNutritionProfile, type NutritionProfileDraft } from "../reference/us
 import { FieldIcon } from "../ui/FieldIcon";
 import { AppleHealthActivitySection } from "./AppleHealthPanel";
 import { NutritionProfileForm } from "./NutritionProfileForm";
-import "../../styles/mike-nutrition-setup.css";
 
 export interface NutritionProfileEditorProps {
   /** Leave the editor and go back to You. */

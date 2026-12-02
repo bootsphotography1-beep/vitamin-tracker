@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>Mike</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -29,9 +29,9 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Mike lets you pick a meal photo from your library to estimate portions on your device with Apple Vision. Photos stay on your device.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Mike reads your workouts and active energy burned from Apple Health to summarize your recent activity. Mike requests read access only and never writes to Apple Health.</string>
+	<string>Mike reads your active energy, resting energy, and workouts from Apple Health to show daily calories out and summarize recent activity.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Mike uses read-only Apple Health access to show the active calories you burned on the selected diary day.</string>
+	<string>Mike optionally saves your logged meals (dietary calories, protein, carbohydrates, and fat) to Apple Health when you turn on Save meals to Apple Health.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

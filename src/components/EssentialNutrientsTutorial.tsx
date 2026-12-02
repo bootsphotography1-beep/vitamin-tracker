@@ -15,7 +15,6 @@ import type { NutrientTotal } from "../lib/nutrition";
 import type { NutritionProfile } from "../lib/nutrientReference";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { buildProgressRow } from "./nutrientProgressModel";
-import "../styles/mike-nutrients-tutorial.css";
 
 /* ---------------------------------------------------------------------------
  * The guide is ADAPTIVE. It asks how familiar the person is with macros and

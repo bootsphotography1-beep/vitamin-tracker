@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { FOODS, FOOD_MAP } from "../src/data/foods";
 import { NUTRIENT_MAP } from "../src/data/nutrients";
 import { askMike, type MikeChatContext } from "../src/lib/mikeChat";
 import { computeTotals, type DiaryEntryLike } from "../src/lib/nutrition";
 import { matchesPreferences } from "../src/lib/recommendations";
 import { formatNumber } from "../src/lib/format";
+import { installLegacyRecipeBridge, removeLegacyRecipeBridge } from "./legacyRecipeBridge";
+
+beforeEach(installLegacyRecipeBridge);
+afterEach(removeLegacyRecipeBridge);
 
 const oats = FOOD_MAP["usda-173904"]!;
 const entries: DiaryEntryLike[] = [{ foodId: oats.id, grams: 100, meal: "breakfast" }];

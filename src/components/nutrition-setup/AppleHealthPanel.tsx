@@ -3,24 +3,31 @@ import { todayKey } from "../../lib/dates";
 import {
   APPLE_HEALTH_ACTIVITY_OVERRIDE_EVENT,
   APPLE_HEALTH_ACTIVITY_OVERRIDE_KEY,
+  APPLE_HEALTH_MEAL_WRITE_EVENT,
+  APPLE_HEALTH_MEAL_WRITE_KEY,
   APPLE_HEALTH_WORKOUT_DAYS,
   APPLE_HEALTH_WORKOUT_SUMMARY_EVENT,
   APPLE_HEALTH_WORKOUT_SUMMARY_KEY,
+  APPLE_HEALTH_WRITE_ERROR_EVENT,
+  clearAppleHealthWriteError,
   deriveActivityFromWorkouts,
+  getLastAppleHealthWriteError,
   isAppleHealthActivityOverrideEnabled,
   isAppleHealthAvailable,
   isAppleHealthEnabled,
-  readAppleHealthActiveEnergy,
+  isAppleHealthMealWriteEnabled,
+  readAppleHealthDailyEnergy,
   readStoredAppleHealthWorkoutSummary,
   requestAppleHealthAccess,
   setAppleHealthActivityOverrideEnabled,
   setAppleHealthEnabled,
+  setAppleHealthMealWriteEnabled,
   syncAppleHealthWorkoutActivity,
   type AppleHealthWorkoutSummary,
+  type MikeHealthDailyEnergy,
 } from "../../lib/appleHealth";
 import { ACTIVITY_OPTIONS, NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
 import { healthDateLabel } from "./healthFormat";
-import "../../styles/mike-nutrition-setup.css";
 
 export type AppleHealthView =
   | "checking"
@@ -46,7 +53,7 @@ export interface AppleHealthPanelProps {
 
 /** The request failed: the access prompt did not go through. */
 const REQUEST_ERROR =
-  "Mike couldn’t request access. Review Active Energy access for Mike in Apple Health, then try again.";
+  "Mike couldn’t request access. Review Health access for Mike in Apple Health, then try again.";
 
 /** The preference could not be stored, so the connection did not change. */
 const PREFERENCE_ERROR =
@@ -78,7 +85,7 @@ export function AppleHealthPanel({
   const [displayDate, setDisplayDate] = useState(date);
   const view = displayDate === date ? currentView : "checking";
   const [enabled, setEnabled] = useState(false);
-  const [kilocalories, setKilocalories] = useState<number | null>(null);
+  const [energy, setEnergy] = useState<MikeHealthDailyEnergy | null>(null);
   const [errorText, setErrorText] = useState<string>(REQUEST_ERROR);
 
   /**
@@ -92,13 +99,13 @@ export function AppleHealthPanel({
   const read = useCallback(async (day: string) => {
     const current = ++generation.current;
     try {
-      const amount = await readAppleHealthActiveEnergy(day);
+      const reading = await readAppleHealthDailyEnergy(day);
       if (current !== generation.current) return; // superseded
-      setKilocalories(amount);
-      setView(amount == null ? "no-data" : "connected");
+      setEnergy(reading);
+      setView(reading.totalKcal == null ? "no-data" : "connected");
     } catch {
       if (current !== generation.current) return; // superseded
-      setKilocalories(null);
+      setEnergy(null);
       setView("error");
       setErrorText(REQUEST_ERROR);
     }
@@ -109,7 +116,7 @@ export function AppleHealthPanel({
     let cancelled = false;
     setView("checking");
     setDisplayDate(date);
-    setKilocalories(null);
+    setEnergy(null);
     (async () => {
       const available = await isAppleHealthAvailable();
       if (cancelled) return;
@@ -167,13 +174,19 @@ export function AppleHealthPanel({
       return;
     }
     setEnabled(false);
-    setKilocalories(null);
+    setEnergy(null);
     onEnabledChange?.(false);
     setView("offer");
   };
 
   const title = view === "offer" ? "Bring in active calories" : "Apple Health";
   const isSettings = variant === "settings";
+  const bothEnergyPresent = energy != null && energy.activeKcal != null && energy.restingKcal != null;
+  const connectedLabel = bothEnergyPresent
+    ? `Calories out · ${healthDateLabel(date)}`
+    : energy?.restingKcal != null && energy.activeKcal == null
+      ? `Resting energy · ${healthDateLabel(date)}`
+      : `Active energy · ${healthDateLabel(date)}`;
 
   return (
     <div className="ns-panel" data-testid="apple-health-panel" data-state={view}>
@@ -194,28 +207,37 @@ export function AppleHealthPanel({
 
           {view === "connected" ? (
             <>
-              <p className="ns-energy-label">Active energy · {healthDateLabel(date)}</p>
-              {kilocalories != null ? (
+              <p className="ns-energy-label">{connectedLabel}</p>
+              {energy?.totalKcal != null ? (
                 <p className="mike-energy-value ns-energy-value" data-testid="apple-health-amount">
-                  {Math.round(kilocalories)} kcal
+                  {Math.round(energy.totalKcal)} kcal
+                </p>
+              ) : null}
+              {bothEnergyPresent ? (
+                <p className="ns-note" data-testid="apple-health-energy-breakdown">
+                  Active {Math.round(energy.activeKcal!)} kcal · Resting {Math.round(energy.restingKcal!)} kcal
                 </p>
               ) : null}
               <p className="ns-body">Source · Apple Health</p>
-              <p className="ns-body">Active calories are shown separately from suggested intake.</p>
+              <p className="ns-body">
+                {bothEnergyPresent
+                  ? "Calories out are shown separately from suggested intake."
+                  : "Active calories are shown separately from suggested intake."}
+              </p>
             </>
           ) : null}
 
           {view === "offer" ? (
             <p className="ns-body">
               If you wear an Apple Watch or another wearable that syncs with Apple Health, Mike can read the
-              active calories it records.{onContinue ? " You can connect later from You." : ""}
+              active and resting calories it records.{onContinue ? " You can connect later from You." : ""}
             </p>
           ) : null}
 
           {view === "no-data" ? (
             <p className="ns-body">
-              No active calories are available for this day. Check your wearable’s sync and Mike’s
-              Active Energy access in Apple Health.
+              No active or resting calories are available for this day. Check your wearable’s sync and Mike’s
+              Health access in Apple Health.
             </p>
           ) : null}
 
@@ -223,11 +245,14 @@ export function AppleHealthPanel({
 
           {view === "unavailable" ? (
             <p className="ns-body">
-              Active calorie import is available in the Mike iPhone app on devices that support Apple Health.
+              Apple Health sync is available in the Mike iPhone app on devices that support Apple Health.
             </p>
           ) : null}
 
-          <p className="ns-note">Mike asks for read access to Active Energy only.</p>
+          <p className="ns-note">
+            Mike asks to read active energy, resting energy, and workouts, and optionally save logged calories and
+            macros when Save meals to Apple Health is on.
+          </p>
           <p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>
 
           <div className="ns-actions">
@@ -330,12 +355,134 @@ export function AppleHealthPanel({
             ) : null}
           </div>
 
+          <AppleHealthMealWriteSection unavailable={view === "unavailable"} />
+
           <AppleHealthActivitySection heading="Apple Health activity" />
         </>
       ) : (
         <p className="ns-body">Checking Apple Health…</p>
       )}
     </div>
+  );
+}
+
+/* ── Save logged meals to Apple Health ─────────────────────────────────────── */
+
+const MEAL_WRITE_ACCESS_ERROR =
+  "Mike couldn’t request access to save meals. Review Health access for Mike in Apple Health, then try again.";
+const MEAL_WRITE_STORAGE_ERROR =
+  "Mike couldn’t update the meal sync setting on this device. Nothing was changed — try again.";
+
+export function AppleHealthMealWriteSection({ unavailable }: { unavailable: boolean }) {
+  const [mealWriteEnabled, setMealWriteEnabled] = useState<boolean>(() => isAppleHealthMealWriteEnabled());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastWriteError, setLastWriteError] = useState<string | null>(() => getLastAppleHealthWriteError());
+
+  useEffect(() => {
+    const refreshOptIn = () => setMealWriteEnabled(isAppleHealthMealWriteEnabled());
+    const refreshError = () => setLastWriteError(getLastAppleHealthWriteError());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === APPLE_HEALTH_MEAL_WRITE_KEY) {
+        refreshOptIn();
+      }
+    };
+    window.addEventListener(APPLE_HEALTH_MEAL_WRITE_EVENT, refreshOptIn);
+    window.addEventListener(APPLE_HEALTH_WRITE_ERROR_EVENT, refreshError);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(APPLE_HEALTH_MEAL_WRITE_EVENT, refreshOptIn);
+      window.removeEventListener(APPLE_HEALTH_WRITE_ERROR_EVENT, refreshError);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const toggle = async () => {
+    if (busy || unavailable) return;
+    setError(null);
+
+    if (mealWriteEnabled) {
+      if (!setAppleHealthMealWriteEnabled(false)) {
+        setError(MEAL_WRITE_STORAGE_ERROR);
+        return;
+      }
+      setMealWriteEnabled(false);
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await requestAppleHealthAccess();
+    } catch {
+      setBusy(false);
+      setError(MEAL_WRITE_ACCESS_ERROR);
+      return;
+    }
+    setBusy(false);
+
+    if (!setAppleHealthMealWriteEnabled(true)) {
+      setError(MEAL_WRITE_STORAGE_ERROR);
+      return;
+    }
+    clearAppleHealthWriteError();
+    setMealWriteEnabled(true);
+  };
+
+  const isOn = !unavailable && mealWriteEnabled;
+
+  return (
+    <section
+      className="ns-activity"
+      data-testid="apple-health-meal-write"
+      data-state={unavailable ? "unavailable" : isOn ? "on" : "off"}
+    >
+      <p className="ns-group-title">Meal sync</p>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isOn}
+        disabled={busy || unavailable}
+        className={`ns-choice-card${isOn ? " is-selected" : ""}`}
+        data-testid="apple-health-meal-write-toggle"
+        onClick={() => void toggle()}
+      >
+        <span className="ns-choice-copy">
+          <span className="ns-choice-title">Save meals to Apple Health</span>
+          <span className="ns-choice-hint">
+            {unavailable
+              ? "Available in the Mike iPhone app"
+              : busy
+                ? "Requesting Apple Health access…"
+                : isOn
+                  ? "On · saves logged calories and macros"
+                  : "Off · nothing is written to Apple Health"}
+          </span>
+        </span>
+        <span className="ns-note" aria-hidden="true">
+          {unavailable ? "Unavailable" : isOn ? "On" : "Off"}
+        </span>
+      </button>
+      {unavailable ? (
+        <p className="ns-body">
+          Saving logged meals to Apple Health is available in the Mike iPhone app on devices that support Apple Health.
+        </p>
+      ) : (
+        <p className="ns-note">
+          Saves calories, protein, carbs, and fat as you log, edit, or remove meals. Existing entries aren’t uploaded
+          retroactively.
+        </p>
+      )}
+      {error ? (
+        <p className="ns-error" role="alert" data-testid="apple-health-meal-write-error">
+          {error}
+        </p>
+      ) : null}
+      {!error && lastWriteError ? (
+        <p className="ns-error" role="status" data-testid="apple-health-meal-write-last-error">
+          {lastWriteError}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -349,7 +496,7 @@ export interface AppleHealthActivitySectionProps {
 const ACTIVITY_ACCESS_ERROR =
   "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.";
 const ACTIVITY_READ_ERROR = "Mike couldn’t read your Apple Health workouts. Try again.";
-const ACTIVITY_NO_DATA = `No Apple Health workouts in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. Record a workout, or set your activity yourself.`;
+const ACTIVITY_NO_DATA = `Nothing’s recorded in Apple Health in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. Your level updates on its own as soon as it is.`;
 const ACTIVITY_UNAVAILABLE = "Apple Health workouts aren’t available on this device.";
 const ACTIVITY_DENIED = "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.";
 
@@ -451,7 +598,7 @@ export function AppleHealthActivitySection({ heading = "Apple Health activity" }
           Apple Health suggests: {activityLabel(level)}.
         </p>
       ) : override ? (
-        <p className="ns-body">Using your manual activity until workouts are available.</p>
+        <p className="ns-body">Apple Health will set your activity level as soon as it has workouts or movement to go on. Until then, Mike uses your own choice.</p>
       ) : (
         <p className="ns-body">Apple Health workouts aren’t connected yet.</p>
       )}

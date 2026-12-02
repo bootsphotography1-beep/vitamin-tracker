@@ -5,9 +5,9 @@ import { runDir } from "./runDir";
  * the P1/P2 corrections.
  *
  * Every run writes to its OWN directory under
- * `docs/verification/v6/time-and-glass/runs/<spec>/<run-id>/`, so a rerun can
+ * `test-results/v6/time-and-glass/runs/<spec>/<run-id>/`, so a rerun can
  * never overwrite accepted evidence. */
-const VER = runDir("addendum", "docs/verification/v6/time-and-glass/runs");
+const VER = runDir("addendum", "test-results/v6/time-and-glass/runs");
 
 const PHONE = { width: 390, height: 844 };
 

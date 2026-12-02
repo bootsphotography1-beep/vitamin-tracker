@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FOODS } from "../src/data/foods";
 import { CONSENT_VERSION } from "../src/data/planVersions";
-import { PENDING_EDUCATION, approvedEducation, displayableEducation } from "../src/data/timingEducation";
 import { planMealOpportunities } from "../src/lib/mealPlan";
 import {
   buildPrivatePayload,
@@ -15,7 +14,6 @@ import {
   PRIVATE_PAYLOAD_TITLE,
   serialisePayload,
 } from "../src/lib/notificationPayload";
-import { detectPreviewTransport } from "../src/lib/notificationTransport";
 import type { ReminderSchedule } from "../src/lib/reminderSchedule";
 
 /** The private transport payload, the preview-only transport and the rule
@@ -118,118 +116,6 @@ describe("private payload", () => {
     const serialised = JSON.stringify(line);
     expect(serialised).not.toContain(MALICIOUS_NAME);
     expect(serialised).not.toContain("vitamin");
-  });
-});
-
-describe("preview-only transport", () => {
-  it("never schedules anything", () => {
-    const transport = detectPreviewTransport();
-    const payload = buildPrivatePayload("meal-breakfast@2026-11-16");
-    const result = transport.schedule({ id: "job-1", at: "2026-11-16T14:00:00.000Z", payload });
-    expect(result.scheduled).toBe(false);
-    expect(result.reason).toBe("preview_only");
-    expect(transport.canDeliverInBackground).toBe(false);
-    expect(transport.capability).toBe("preview_only");
-    expect(transport.getPermissionState()).toBe("preview_only");
-  });
-
-  it("renders a preview without sending anything", () => {
-    const transport = detectPreviewTransport();
-    const payload = buildPrivatePayload("meal-breakfast@2026-11-16");
-    expect(transport.preview(payload)).toEqual({ rendered: true });
-  });
-
-  it("never asks the browser for notification permission anywhere in the source", () => {
-    const root = join(process.cwd(), "src");
-    const files: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir)) {
-        const full = join(dir, entry);
-        if (statSync(full).isDirectory()) walk(full);
-        else if (/\.(ts|tsx)$/.test(entry)) files.push(full);
-      }
-    };
-    walk(root);
-    expect(files.length).toBeGreaterThan(10);
-    for (const file of files) {
-      // Comments may talk about the rule; the code may not break it.
-      const code = stripComments(readFileSync(file, "utf8"));
-      expect(code, file).not.toMatch(/requestPermission/);
-      expect(code, file).not.toMatch(/new\s+Notification\s*\(/);
-      expect(code, file).not.toMatch(/showNotification|serviceWorker\.register/);
-    }
-  });
-});
-
-describe("education registry", () => {
-  it("shows the five approved source-linked cards and no pending copy", () => {
-    const displayable = displayableEducation();
-    expect(displayable).toHaveLength(5);
-    expect(displayable.map((e) => e.key)).toEqual([
-      "calmer_evening",
-      "vitamin_d_fat",
-      "vitamin_c_plant_iron",
-      "supplement_timing",
-      "magnesium_and_sleep",
-    ]);
-    for (const entry of displayable) {
-      expect(entry.reviewStatus).not.toBe("clinical_pending");
-      expect(entry.sourceUrl).toMatch(/^https:\/\//);
-    }
-  });
-
-  it("keeps pending copy out of the displayable registry", () => {
-    for (const entry of PENDING_EDUCATION) {
-      expect(entry.reviewStatus).toBe("clinical_pending");
-      expect(displayableEducation().some((d) => d.key === entry.key)).toBe(false);
-    }
-  });
-
-  it("attaches no pending copy to a plan", () => {
-    // Nothing is clinically approved yet, so a live plan attaches nothing.
-    expect(approvedEducation()).toHaveLength(0);
-
-    const { plan } = planMealOpportunities({
-      now: new Date("2026-11-16T13:00:00.000Z"),
-      localDate: "2026-11-16",
-      schedule: SCHEDULE,
-      consent: { version: CONSENT_VERSION, granted: true, grantedAt: 1, revokedAt: null },
-      preferences: { leadMinutes: 60 },
-      diet: "none",
-      exclusions: [],
-      diary: [
-        {
-          id: "e1",
-          date: "2026-11-16",
-          foodId: "usda-173944",
-          grams: 118,
-          name: "Banana",
-          meal: "snacks",
-          addedAt: 1,
-        },
-      ],
-      foods: FOODS,
-      ledger: {},
-      paused: false,
-      planRevision: 1,
-    });
-
-    const serialised = JSON.stringify(plan);
-    expect(serialised).not.toMatch(/melatonin/i);
-    expect(serialised).not.toMatch(/melatonin_evidence|calcium_iron_spacing/);
-    expect(serialised).not.toMatch(/clinical_pending/);
-  });
-
-  it("never claims a nutrient improves sleep", () => {
-    const text = displayableEducation()
-      .map((e) => `${e.title} ${e.body}`)
-      .join(" ")
-      .toLowerCase();
-    expect(text).not.toMatch(/helps?\s+(you\s+)?sleep/);
-    expect(text).not.toMatch(/boosts?\s+sleep|better sleep|sleep better/);
-    // The magnesium card states the limitation instead of a benefit.
-    expect(text).toMatch(/research is limited and reviews disagree/);
-    expect(text).toMatch(/does not recommend magnesium to improve sleep/);
   });
 });
 

@@ -14,8 +14,8 @@ import {
  * the same versioned local-storage key the provider uses — one key, one
  * shape, no second source of truth.
  *
- * Writes preserve every other key stored beside it, so the gem economy's
- * data is never dropped by an onboarding write.
+ * Writes preserve every other key stored beside it, so any unknown field
+ * already in the payload is never dropped by an onboarding write.
  */
 
 const STORAGE_KEY = "mike:customization:v1";

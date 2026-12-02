@@ -6,7 +6,6 @@ import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode"
 import { sourceLineFor } from "../data/catalogAccess";
 import { FieldIcon } from "./ui/FieldIcon";
 import { MikeSelect } from "./ui/MikeSelect";
-import "../styles/mike-barcode.css";
 
 type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-found" | "unavailable";
 

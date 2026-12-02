@@ -1,10 +1,11 @@
-import { createContext, startTransition, useCallback, useContext, useMemo, useReducer, type ReactNode } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import type { CustomFood, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
 import { STORAGE_KEY, defaultState, hasDinnerLog, loadState, readCompletedDays, readFoodLogDrafts, readRawState, saveState, withFoodLogDrafts } from "../lib/storage";
 import { isValidKey } from "../lib/dates";
 import type { MealSlot } from "../lib/nutrition";
 import type { NutrientId } from "../data/nutrients";
 import { sanitizeFirstMeal, type FirstMealState } from "../lib/firstMeal";
+import { sanitizeDailyCheckIns } from "../lib/dailyCheckIn";
 import {
   removeFoodLogDraft,
   upsertFoodLogDraft,
@@ -20,6 +21,8 @@ import {
 } from "../lib/quickLog";
 import { getFoodResolver } from "../lib/foods";
 import { selectionForTab } from "../lib/quickLog";
+import { isAppleHealthMealWriteEnabled } from "../lib/appleHealth";
+import { diffDiaryForAppleHealth, syncDiaryDiffToAppleHealth } from "../lib/appleHealthSync";
 
 export type View =
   | "diary"
@@ -119,7 +122,7 @@ export interface AppState {
   selectedDate: string;
   portion: PortionTarget | null;
   /** Search screen state */
-  search: { open: boolean; query: string; tab: "all" | "my"; meal?: MealSlot; autoScan?: boolean };
+  search: { open: boolean; query: string; tab: "all" | "my"; meal?: MealSlot; autoScan?: boolean; autoPhoto?: boolean };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
   customDraft: {
@@ -157,8 +160,6 @@ export interface AppState {
   signinMode: "signup" | "signin";
   /** Full-screen Mike chat overlay open state. */
   mikeChatOpen: boolean;
-  /** Open You directly at the Wardrobe when coming from the Diary gem pill. */
-  mikeWardrobeOpen: boolean;
 }
 
 export interface ToastState {
@@ -214,7 +215,6 @@ export const initialAppState = (): AppState => {
     mealIdeaKey: null,
     signinMode: "signup",
     mikeChatOpen: false,
-    mikeWardrobeOpen: false,
   };
 };
 
@@ -227,13 +227,13 @@ function localToday(): string {
 }
 
 export type Action =
-  | { type: "navigate"; view: View; signinMode?: "signup" | "signin"; openWardrobe?: boolean }
-  | { type: "closeMikeWardrobe" }
+  | { type: "navigate"; view: View; signinMode?: "signup" | "signin" }
   | { type: "setDate"; date: string }
   | { type: "openPortion"; target: PortionTarget; /** SearchScreen continuing the same checkpointed session. */ continueDraft?: boolean }
   | { type: "closePortion" }
-  | { type: "openSearch"; meal?: MealSlot; autoScan?: boolean }
+  | { type: "openSearch"; meal?: MealSlot; autoScan?: boolean; autoPhoto?: boolean }
   | { type: "consumeSearchAutoScan" }
+  | { type: "consumeSearchAutoPhoto" }
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
   | { type: "setSearchTab"; tab: "all" | "my" }
@@ -367,6 +367,11 @@ function mergeWithDisk(snapshot: PersistedState, state: AppState): PersistedStat
   const disk = readRawState();
   if (!disk) return snapshot;
   const out: PersistedState = { ...snapshot, completedDays: disk.completedDays };
+  // Daily check-ins live only on disk (AppState never holds them), so every
+  // reducer save carries the disk list forward. Without this, saveState would
+  // write the snapshot's shape and drop them.
+  const diskCheckIns = sanitizeDailyCheckIns(disk.dailyCheckIns);
+  if (diskCheckIns.length) out.dailyCheckIns = diskCheckIns;
   const diskFirstMeal = sanitizeFirstMeal(disk?.firstMeal);
   if (!diskFirstMeal) return out;
   out.firstMeal = diskFirstMeal;
@@ -444,11 +449,8 @@ export function reducer(state: AppState, action: Action): AppState {
           action.view === "mealIdea" || action.view === "timing" ? state.mealIdeaKey : null,
         signinMode: action.view === "signin" ? (action.signinMode ?? "signup") : state.signinMode,
         mikeChatOpen: false,
-        mikeWardrobeOpen: action.view === "preferences" && action.openWardrobe === true,
       };
     }
-    case "closeMikeWardrobe":
-      return { ...state, mikeWardrobeOpen: false };
     case "setDate": {
       return withSave(state, { selectedDate: action.date, dayRewardDate: null, nutrientDetail: null, quickLog: { ...state.quickLog, reviewingMeal: false } });
     }
@@ -474,6 +476,7 @@ export function reducer(state: AppState, action: Action): AppState {
           tab: "all",
           meal: action.meal ?? (state.quickLog.open ? state.quickLog.meal : undefined),
           ...(action.autoScan ? { autoScan: true } : {}),
+          ...(action.autoPhoto ? { autoPhoto: true } : {}),
         },
         portion: null,
         mikeChatOpen: false,
@@ -483,9 +486,11 @@ export function reducer(state: AppState, action: Action): AppState {
         foodLogDraftError: null,
       };
     case "closeSearch":
-      return { ...state, search: { ...state.search, open: false, autoScan: undefined } };
+      return { ...state, search: { ...state.search, open: false, autoScan: undefined, autoPhoto: undefined } };
     case "consumeSearchAutoScan":
       return state.search.autoScan ? { ...state, search: { ...state.search, autoScan: undefined } } : state;
+    case "consumeSearchAutoPhoto":
+      return state.search.autoPhoto ? { ...state, search: { ...state.search, autoPhoto: undefined } } : state;
     case "setSearchQuery":
       return { ...state, search: { ...state.search, query: action.query } };
     case "setSearchTab":
@@ -931,6 +936,23 @@ const AppStateContext = createContext<Ctx | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [state, reduce] = useReducer(reducer, undefined, initialAppState);
+  const prevHealthSyncRef = useRef<{ diary: DiaryEntry[]; demo: boolean } | null>(null);
+
+  useEffect(() => {
+    const prev = prevHealthSyncRef.current;
+    prevHealthSyncRef.current = { diary: state.diary, demo: state.demo };
+    if (!prev) return;
+    if (state.demo || prev.demo) return;
+    if (state.diary === prev.diary) return;
+    if (!isAppleHealthMealWriteEnabled()) return;
+
+    const diff = diffDiaryForAppleHealth(prev.diary, state.diary);
+    if (diff.added.length === 0 && diff.updated.length === 0 && diff.removedIds.length === 0) return;
+
+    const getFood = getFoodResolver(state.customFoods);
+    void syncDiaryDiffToAppleHealth(diff, getFood);
+  }, [state.diary, state.demo, state.customFoods]);
+
   const dispatch = useCallback((action: Action) => {
     if (action.type === "navigate" || action.type === "openQuickLog" ||
         action.type === "openCustom" || action.type === "openMealIdea") {

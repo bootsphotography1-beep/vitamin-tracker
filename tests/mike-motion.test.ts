@@ -317,6 +317,14 @@ describe("the mascot artwork", () => {
   });
 });
 
+describe("the master 500-unit pivots", () => {
+  it("uses the approved body and hip anchors", () => {
+    expect(MIKE_BODY_PIVOT).toEqual({ x: 269, y: 265 });
+    expect(MIKE_LEFT_HIP).toEqual({ x: 237, y: 376 });
+    expect(MIKE_RIGHT_HIP).toEqual({ x: 301, y: 376 });
+  });
+});
+
 describe("the stage", () => {
   it("shows the character on the canvas and the flecks for a celebration", () => {
     const { host, root, unmount } = renderInto(createElement(MikeStage, { size: "welcome", pose: "rest" }));
@@ -347,13 +355,6 @@ describe("the reward covers the saved rows", () => {
   });
 });
 
-describe("the master 500-unit pivots", () => {
-  it("uses the approved body and hip anchors", () => {
-    expect(MIKE_BODY_PIVOT).toEqual({ x: 269, y: 265 });
-    expect(MIKE_LEFT_HIP).toEqual({ x: 237, y: 376 });
-    expect(MIKE_RIGHT_HIP).toEqual({ x: 301, y: 376 });
-  });
-});
 
 /* ------------------------------------------------------------------ */
 /* the mood director                                                   */

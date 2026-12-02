@@ -180,26 +180,26 @@ describe("first-meal copy corrections", () => {
 
   it("names the real portion in the shared undo prompt and keeps a batch count", () => {
     expect(undoRemovalDescription([{ name: "Banana", grams: 60 }])).toBe(
-      "Banana · 60 g will be removed from your diary.",
+      "Banana · 60 g will be removed from today’s log.",
     );
     expect(undoRemovalDescription([{ name: "Banana", grams: 118.4 }])).toBe(
-      "Banana · 118.4 g will be removed from your diary.",
+      "Banana · 118.4 g will be removed from today’s log.",
     );
     expect(undoRemovalDescription([
       { name: "Banana", grams: 60 },
       { name: "Oats", grams: 40 },
       { name: "Milk", grams: 200 },
-    ])).toBe("3 foods from this save will be removed from your diary.");
+    ])).toBe("3 foods from this save will be removed from today’s log.");
   });
 
   it("announces the completed scoped removal without claiming an unsaved one", () => {
     expect(undoRemovalAnnouncement([{ name: "Banana", grams: 60 }])).toBe(
-      "Banana · 60 g was removed from your diary.",
+      "Banana · 60 g was removed from today’s log.",
     );
     expect(undoRemovalAnnouncement([
       { name: "Banana", grams: 60 },
       { name: "Oats", grams: 40 },
-    ])).toBe("2 foods from this save were removed from your diary.");
+    ])).toBe("2 foods from this save were removed from today’s log.");
   });
 });
 

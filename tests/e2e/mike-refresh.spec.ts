@@ -7,7 +7,7 @@ import { runDir } from "./runDir";
  *  The evidence is the phone's own behaviour: a real touch through the
  *  browser's touch pipeline, the real persisted diary, the real dock. Every
  *  run writes into its OWN directory under
- *  docs/verification/runs/mike-refresh/<run-id>/. */
+ *  test-results/runs/mike-refresh/<run-id>/. */
 
 const VER = runDir("mike-refresh");
 

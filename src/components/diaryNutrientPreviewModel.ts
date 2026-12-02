@@ -3,7 +3,12 @@ import type { NutrientTotal } from "../lib/nutrition";
 import type { NutritionProfile } from "../lib/nutrientReference";
 import { estimateNutritionTargets, type NutritionTargets } from "../lib/nutritionTargets";
 import { EM_DASH, formatAmountWithUnit, formatGroupedInteger, MACRO_ORDER } from "./macroTotalsModel";
-import { buildProgressRow, type NutrientProgressRow, type ProgressStatus } from "./nutrientProgressModel";
+import {
+  buildProgressRow,
+  MICRONUTRIENT_PROGRESS_IDS,
+  type NutrientProgressRow,
+  type ProgressStatus,
+} from "./nutrientProgressModel";
 import { resolveReference } from "./reference/referenceState";
 
 /** The Diary's daily-nutrient console (Cronometer target-bar clarity × Mike
@@ -221,4 +226,156 @@ export function buildDiaryNutrientPreview(
     extendedReadings,
     hasMissingAmounts,
   };
+}
+
+/* ---- Today v3: micronutrient score, calories left, macro columns ---- */
+
+/** The micronutrients on the Today score ring: every tracked micronutrient
+ *  except sodium, which is a limit rather than a goal. */
+export const SCORE_NUTRIENT_IDS: NutrientId[] = MICRONUTRIENT_PROGRESS_IDS.filter((id) => id !== "sodium");
+
+/** The canonical ring: one segment per scored micronutrient (28) on Today's ring. */
+export const MICRONUTRIENT_RING_SEGMENTS = SCORE_NUTRIENT_IDS.length;
+
+const VITAMIN_ID = /vitamin|thiamin|riboflavin|niacin|folate|folic|pantothen|biotin|choline|b6|b12/i;
+
+export type MicronutrientSegmentState = "covered" | "partial" | "low" | "unknown";
+
+export interface MicronutrientSegment {
+  id: NutrientId;
+  label: string;
+  group: "vitamin" | "mineral";
+  state: MicronutrientSegmentState;
+}
+
+export interface MicronutrientScore {
+  segments: MicronutrientSegment[];
+  covered: number;
+  total: number;
+  /** 0..100, with partial segments counted half. Null when nothing is logged. */
+  score: number | null;
+  vitamins: { covered: number; total: number };
+  minerals: { covered: number; total: number };
+  /** Labels of nutrients measured below their reference, lowest first. */
+  lowLabels: string[];
+}
+
+function segmentStateOf(row: NutrientProgressRow): MicronutrientSegmentState {
+  if (row.status === "reached") return "covered";
+  if (row.status === "below") return row.fill >= 0.5 ? "partial" : "low";
+  return "unknown";
+}
+
+/** The Today micronutrient score. With no logged food every segment is
+ *  unknown: an empty day is never reported as a low one. */
+export function buildMicronutrientScore(
+  totals: Record<NutrientId, NutrientTotal>,
+  profile: NutritionProfile,
+  hasEntries: boolean,
+): MicronutrientScore {
+  const rows = SCORE_NUTRIENT_IDS.map((id) => ({ row: buildProgressRow(id, totals[id], profile) }));
+  const segments: MicronutrientSegment[] = rows.map(({ row }) => ({
+    id: row.id,
+    label: row.label,
+    group: VITAMIN_ID.test(row.id) ? "vitamin" : "mineral",
+    state: hasEntries ? segmentStateOf(row) : "unknown",
+  }));
+  const count = (state: MicronutrientSegmentState) => segments.filter((s) => s.state === state).length;
+  const covered = count("covered");
+  const partial = count("partial");
+  const total = segments.length;
+  const groupCount = (group: MicronutrientSegment["group"]) => {
+    const members = segments.filter((s) => s.group === group);
+    return { covered: members.filter((s) => s.state === "covered").length, total: members.length };
+  };
+  const lowRows = rows
+    .filter(({ row }) => hasEntries && row.status === "below")
+    .sort((a, b) => a.row.fill - b.row.fill);
+  return {
+    segments,
+    covered,
+    total,
+    score: hasEntries && total > 0 ? Math.round(((covered + partial * 0.5) / total) * 100) : null,
+    vitamins: groupCount("vitamin"),
+    minerals: groupCount("mineral"),
+    lowLabels: lowRows.map(({ row }) => row.label),
+  };
+}
+
+/** "+6 vs last week", "−2 vs last week", or an em dash without last week's data. */
+export function scoreDeltaText(score: number | null, previous: number | null): string {
+  if (score == null || previous == null) return EM_DASH;
+  const delta = Math.round(score - previous);
+  return `${delta < 0 ? "−" : "+"}${Math.abs(delta)} vs last week`;
+}
+
+export interface CaloriesLeftModel {
+  /** "560", the kcal left, or an em dash when energy is unknown. */
+  leftText: string;
+  /** "1,640 eaten" or an em dash. */
+  eatenText: string;
+  /** "2,200 target". */
+  targetText: string;
+  isOver: boolean;
+  /** 0..1 of the calorie target already eaten, clamped for the bar. */
+  fill: number;
+}
+
+export function buildCaloriesLeft(
+  totals: Record<NutrientId, NutrientTotal>,
+  targetKcal: number,
+  hasEntries: boolean,
+): CaloriesLeftModel {
+  const energy = hasEntries ? totals.energy?.sum : 0;
+  const known = energy != null && Number.isFinite(energy);
+  const left = known ? targetKcal - energy : null;
+  return {
+    leftText: left == null ? EM_DASH : formatGroupedInteger(Math.abs(left)),
+    eatenText: known ? `${formatGroupedInteger(energy)} eaten` : `${EM_DASH} eaten`,
+    targetText: `${formatGroupedInteger(targetKcal)} target`,
+    isOver: left != null && left < 0,
+    fill: known && targetKcal > 0 ? Math.min(1, Math.max(0, energy / targetKcal)) : 0,
+  };
+}
+
+export interface MacroColumnModel {
+  id: "protein" | "carbohydrates" | "totalFat";
+  label: string;
+  /** "96" grams eaten, or an em dash. */
+  valueText: string;
+  /** "150 g" target. */
+  targetText: string;
+  fill: number;
+}
+
+const MACRO_COLUMN_LABELS: Array<[MacroColumnModel["id"], string]> = [
+  ["protein", "Protein"],
+  ["carbohydrates", "Carbs"],
+  ["totalFat", "Fat"],
+];
+
+export function buildMacroColumns(
+  totals: Record<NutrientId, NutrientTotal>,
+  targets: NutritionTargets,
+  hasEntries: boolean,
+): MacroColumnModel[] {
+  return MACRO_COLUMN_LABELS.map(([id, label]) => {
+    const amount = hasEntries ? totals[id]?.sum : 0;
+    const known = amount != null && Number.isFinite(amount);
+    const goal = targets[id];
+    return {
+      id,
+      label,
+      valueText: known ? formatAmountWithUnit(amount, "g").replace(/ g$/, "") : EM_DASH,
+      targetText: `${formatAmountWithUnit(goal, "g")}`,
+      fill: known && goal > 0 ? Math.min(1, Math.max(0, amount / goal)) : 0,
+    };
+  });
+}
+
+/** Mean score of the days that have a score, or null when none do. */
+export function averageScore(scores: Array<number | null>): number | null {
+  const known = scores.filter((s): s is number => s != null);
+  if (known.length === 0) return null;
+  return Math.round(known.reduce((sum, s) => sum + s, 0) / known.length);
 }

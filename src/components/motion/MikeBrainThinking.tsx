@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { MikeFigure } from "./MikeFigure";
 
 export function MikeBrainIcon({ size = 28 }: { size?: number }) {
   return (
@@ -37,13 +38,7 @@ export function MikeBrainThinking({
       <div className="mike-brain-popup-inner">
         <span className="sr-only">Thinking</span>
         <div className="mike-brain-thought-row">
-          <span className="mike-brain-rings" aria-hidden="true">
-            <span className="mike-brain-ring mike-brain-ring--outer" />
-            <span className="mike-brain-ring mike-brain-ring--inner" />
-            <span className="mike-brain-pulse">
-              <MikeBrainIcon />
-            </span>
-          </span>
+          <MikeFigure expression="thinking" size={48} className="mike-brain-figure" label="Mike is thinking" />
           <button
             type="button"
             className="mike-brain-thoughts-toggle"

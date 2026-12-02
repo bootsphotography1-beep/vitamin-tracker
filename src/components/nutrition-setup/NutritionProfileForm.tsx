@@ -36,7 +36,6 @@ import {
   saveUnitSystem,
   type UnitSystem,
 } from "./units";
-import "../../styles/mike-nutrition-setup.css";
 
 export interface NutritionProfileFormProps {
   /** The stored profile the fields start from. */
@@ -486,37 +485,59 @@ export function NutritionProfileForm({
           <span className="ns-label" id={`${prefix}-activity-label`}>
             Activity level
           </span>
-          <div className="ns-choice-grid" role="radiogroup" aria-labelledby={`${prefix}-activity-label`}>
-            {ACTIVITY_OPTIONS.map((o) => {
-              const selected = draft.activity === o.id;
-              return (
-                <button
-                  key={o.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  className={`ns-choice-card ns-choice-card--compact${selected ? " is-selected" : ""}`}
-                  onClick={() => {
-                    const next = draft.activity === o.id ? "" : o.id;
-                    update("activity", next);
-                    setSpokenActivity(next ? o.id : null);
-                    if (next) setSpeechKey((k) => k + 1);
-                    trackEvent("onboarding_activity_inspected", {
-                      activity_level: o.id,
-                      selected: Boolean(next),
-                      surface: "profile",
-                    });
-                  }}
-                >
-                  <span>{o.label}</span>
-                  <span className="ns-choice-check" aria-hidden="true">
-                    <FieldIcon name="check" size={14} />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <MikeActivitySpeech activity={spokenActivity} reactionKey={speechKey} />
+          {syncedActivity ? (
+            // Apple Health sets the level, so the form does not ask for it.
+            // The person's own choice is kept, untouched, for when they turn
+            // the Apple Health activity off below.
+            <div className="ns-health-card" data-testid="ns-profile-activity-health" data-state="set">
+              <span className="ns-health-card-icon" aria-hidden="true">
+                <FieldIcon name="heart" size={18} />
+              </span>
+              <div className="ns-health-card-copy">
+                <p className="ns-health-card-label">Set by Apple Health</p>
+                <p className="ns-health-card-value">
+                  {ACTIVITY_OPTIONS.find((o) => o.id === syncedActivity)?.label}
+                </p>
+                <p className="ns-health-card-note">
+                  To choose it yourself, use your manual activity under Apple Health activity.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="ns-choice-grid" role="radiogroup" aria-labelledby={`${prefix}-activity-label`}>
+                {ACTIVITY_OPTIONS.map((o) => {
+                  const selected = draft.activity === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`ns-choice-card ns-choice-card--compact${selected ? " is-selected" : ""}`}
+                      onClick={() => {
+                        const next = draft.activity === o.id ? "" : o.id;
+                        update("activity", next);
+                        setSpokenActivity(next ? o.id : null);
+                        if (next) setSpeechKey((k) => k + 1);
+                        trackEvent("onboarding_activity_inspected", {
+                          activity_level: o.id,
+                          selected: Boolean(next),
+                          surface: "profile",
+                        });
+                      }}
+                    >
+                      <span>{o.label}</span>
+                      <span className="ns-choice-check" aria-hidden="true">
+                        <FieldIcon name="check" size={14} />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <MikeActivitySpeech activity={spokenActivity} reactionKey={speechKey} />
+            </>
+          )}
         </div>
       </div>
 

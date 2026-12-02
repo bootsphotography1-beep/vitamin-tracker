@@ -12,6 +12,7 @@ import type { DiaryEntry } from "./storage";
 import type { ReminderSchedule } from "./reminderSchedule";
 import { defaultSchedule } from "./reminderSchedule";
 import { isInsideQuietWindow, isPastBedtime } from "./mealPlan";
+import type { DailyCheckInEntry } from "./dailyCheckIn";
 
 export type MealCheckInSlot = "breakfast" | "lunch" | "dinner";
 export type NotificationPrivacyMode = "private" | "progress";
@@ -46,7 +47,9 @@ export interface MealCheckInWidgetSnapshot {
 export interface MissedMealScheduleItem {
   id: string;
   fireAt: string;
-  mealSlot: MealCheckInSlot;
+  /** Meal check-ins route by slot. Daily check-in items carry `kind` instead. */
+  mealSlot?: MealCheckInSlot;
+  kind?: "meal" | "daily-checkin";
   title: string;
   subtitle: string;
   body: string;
@@ -145,11 +148,76 @@ export function buildMissedMealScheduleItems(input: MealCheckInInputs): MissedMe
       id: `${slot}@${date}`,
       fireAt: new Date(fire).toISOString(),
       mealSlot: slot,
+      kind: "meal",
       title: "Mike",
       subtitle: showsProgress ? `${MEAL_LABELS[slot]} window is passing` : "Your meal idea is ready.",
       body: showsProgress ? `Open Mike to log ${slot}.` : "Open Mike to see it.",
       privacyMode,
     }));
+}
+
+/** Daily check-in reminders. Local wall-clock times in the schedule's zone. */
+export const DAILY_CHECKIN_MIDDAY_TIME = "13:30";
+export const DAILY_CHECKIN_EVENING_TIME = "18:00";
+
+export type DailyCheckInReminderSlot = "midday" | "evening";
+
+export interface DailyCheckInNotificationInput {
+  schedule: ReminderSchedule | null;
+  entries: readonly DailyCheckInEntry[];
+  privacyMode: NotificationPrivacyMode;
+  now: Date;
+  pausedDates?: readonly string[];
+}
+
+export interface DailyCheckInScheduleItem extends MissedMealScheduleItem {
+  kind: "daily-checkin";
+  checkInSlot: DailyCheckInReminderSlot;
+  title: "Mike";
+}
+
+/** The 13:30 midday question (today and tomorrow) and the optional 18:00
+ *  nudge (today only). A day already answered gets no reminder, and a
+ *  reminder that would land in quiet hours or past bedtime is dropped, the
+ *  same cutoffs the meal check-ins use. Paused days get nothing. */
+export function buildDailyCheckInScheduleItems(input: DailyCheckInNotificationInput): DailyCheckInScheduleItem[] {
+  const { schedule, entries, privacyMode, now, pausedDates = [] } = input;
+  if (!schedule || !isValidTimeZone(schedule.timeZone)) return [];
+
+  const nowMs = now.getTime();
+  const today = localDateInZone(nowMs, schedule.timeZone);
+  const tomorrow = addDaysToKey(today, 1);
+  const answered = new Set(entries.map((entry) => entry.date));
+  const paused = new Set(pausedDates);
+  const showsProgress = privacyMode === "progress";
+
+  const candidates: Array<{ date: string; slot: DailyCheckInReminderSlot; time: string }> = [
+    { date: today, slot: "midday", time: DAILY_CHECKIN_MIDDAY_TIME },
+    { date: tomorrow, slot: "midday", time: DAILY_CHECKIN_MIDDAY_TIME },
+    { date: today, slot: "evening", time: DAILY_CHECKIN_EVENING_TIME },
+  ];
+
+  const items: DailyCheckInScheduleItem[] = [];
+  for (const { date, slot, time } of candidates) {
+    if (answered.has(date) || paused.has(date)) continue;
+    const fire = resolveLocalTime(date, time, schedule.timeZone)?.epochMs;
+    if (fire == null || fire <= nowMs) continue;
+    if (isInsideQuietWindow(fire, schedule) || isPastBedtime(fire, date, schedule)) continue;
+    const midday = slot === "midday";
+    items.push({
+      id: `daily-checkin:${slot}@${date}`,
+      fireAt: new Date(fire).toISOString(),
+      kind: "daily-checkin",
+      checkInSlot: slot,
+      title: "Mike",
+      subtitle: midday ? "Midday check-in" : "Check-in reminder",
+      body: midday && showsProgress
+        ? "Halfway through the day — how are you feeling?"
+        : "How are you feeling today?",
+      privacyMode,
+    });
+  }
+  return items;
 }
 
 export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCheckInWidgetSnapshot {

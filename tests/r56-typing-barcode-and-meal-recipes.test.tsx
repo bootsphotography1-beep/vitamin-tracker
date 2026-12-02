@@ -35,6 +35,10 @@ import { matchesPreferences } from "../src/lib/recommendations";
 import { STORAGE_KEY } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
 import type { ExclusionTag, Food } from "../src/data/foodTypes";
+import { installLegacyRecipeBridge, removeLegacyRecipeBridge } from "./legacyRecipeBridge";
+
+beforeEach(installLegacyRecipeBridge);
+afterEach(removeLegacyRecipeBridge);
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -303,8 +307,6 @@ describe("R56 · Age 18 is supported in the typed onboarding age field", () => {
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-goal-skip"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-activity-skip"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-none"]')!.click());
-      act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-no"]')!.click());
-      act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-continue"]')!.click());
 
       expect(finished).toBe(true);
       expect(loadProfile().profile.age).toBe(18);
@@ -447,7 +449,7 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
       });
 
       expect(chat.textContent).toContain("Something with salmon");
-      const onlineCard = chat.querySelector('[data-testid="online-recipe-themealdb-52959"]');
+      const onlineCard = chat.querySelector('[data-testid="online-recipe-web-m52959"]');
       expect(onlineCard).not.toBeNull();
       expect(onlineCard?.textContent).toContain("Baked Salmon with Fennel");
     } finally {
@@ -465,8 +467,6 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
     const mounted = mount(withProviders(createElement(RecommendationsScreen)));
     try {
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
-      const thread = panel.querySelector('[role="log"]')!;
-      expect(thread.textContent).toContain("Hi, I’m Mike");
       const input = panel.querySelector<HTMLTextAreaElement>('[aria-label="Talk to Mike"]')!;
       expect(input.placeholder).toBe("Talk to Mike about meals, nutrition, or recipes…");
       const setValue = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
@@ -742,7 +742,7 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
       act(() => card.querySelector<HTMLButtonElement>("button.mike-suggestion-trigger")!.click());
       expect(card.querySelector('[data-testid="recipe-macros-grid"]')?.textContent).toContain("Calories—");
       expect(card.querySelector<HTMLDetailsElement>("details.mike-recipe-steps-disclosure")?.open).toBe(false);
-      expect(card.textContent).toContain("Find ingredients in Diary");
+      expect(card.textContent).toContain("Find foods to log");
       expect(chat.textContent).not.toMatch(/Apple Intelligence|on-device/i);
 
       act(() => {
@@ -1136,14 +1136,14 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
         for (let i = 0; i < 8; i++) await Promise.resolve();
       });
 
-      const card = chat.querySelector<HTMLElement>('[data-testid="online-recipe-themealdb-52802"]')!;
+      const card = chat.querySelector<HTMLElement>('[data-testid="online-recipe-web-m52802"]')!;
       expect(card).not.toBeNull();
       await act(async () => {
         card.querySelector<HTMLButtonElement>("button.mike-suggestion-trigger")!.click();
       });
       const findButton = card.querySelector<HTMLButtonElement>('[data-testid^="suggestion-find-"]')!;
       expect(findButton).not.toBeNull();
-      expect(findButton.textContent).toContain("Find ingredients in Diary");
+      expect(findButton.textContent).toContain("Find foods to log");
 
       await act(async () => findButton.click());
       const probe = mounted.host.querySelector<HTMLElement>('[data-testid="search-probe"]')!;

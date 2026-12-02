@@ -21,6 +21,8 @@ import type { NutritionProfile } from "./nutrientReference";
 import type { MealSlot } from "./nutrition";
 import { readStoredSession, readSupabaseConfig } from "./supabaseAuth";
 import { hasCompletePlanNutrition } from "./weeklyMealPlan";
+import { searchWebRecipes, webRecipeSourceOverride } from "./webRecipes";
+import { applyTaste, learnFromStatement, readTaste, recordShownRecipes, tasteForSearch, tasteScore } from "./recipeTaste";
 
 /**
  * Interactive "Ask Mike" recipe finder — 100% free ($0/month) by default!
@@ -42,7 +44,6 @@ import { hasCompletePlanNutrition } from "./weeklyMealPlan";
  * using ONE shared detector (`src/lib/allergens.ts`).
  */
 
-const MEALDB_BASE = "https://www.themealdb.com/api/json/v1/1";
 
 export interface DiscoveredOnlineRecipe {
   kind: "online";
@@ -58,10 +59,16 @@ export interface DiscoveredOnlineRecipe {
   sourceName: string;
   /** Total prep + cook time the SOURCE reported, in minutes. */
   prepMinutes?: number;
-  /** Calories the SOURCE estimated. Never USDA-verified. */
+  /** Calories per serving: the page's own number, or calculated from USDA. */
   estimatedCalories?: number;
-  /** Where the calorie number came from. Web sources are always estimates. */
-  nutritionBasis?: "source-estimate" | "usda-myplate";
+  /** "published": the recipe page's own per-serving nutrition.
+   *  "calculated": computed from USDA data and the recipe's ingredient grams. */
+  nutritionBasis?: "published" | "calculated";
+  /** The page's own star rating (out of 5) and how many people rated it. */
+  rating?: number;
+  ratingCount?: number;
+  /** Servings the page says the recipe makes. */
+  servings?: number;
   /** Exact grams of protein the SOURCE published. Never inferred. */
   proteinGrams?: number;
   /** Exact grams of carbohydrate the SOURCE published. Never inferred. */
@@ -250,7 +257,7 @@ function isTransientFetchError(err: unknown): boolean {
   return TRANSIENT_STATUS.has(status);
 }
 
-interface FetchJsonOptions {
+export interface FetchJsonOptions {
   method?: "GET" | "POST";
   body?: unknown;
   signal?: AbortSignal;
@@ -324,7 +331,7 @@ async function fetchJsonOnce<T>(
  * into a pile of doomed timeouts. An abort is never retried, and a POST is
  * never repeated.
  */
-async function fetchJson<T>(
+export async function fetchJson<T>(
   url: string,
   options: FetchJsonOptions = {},
 ): Promise<T> {
@@ -691,18 +698,9 @@ function parseNumericClauses(text: string): { clauses: NumericClauses; rest: str
   return { clauses, rest };
 }
 
-const MEALDB_CUISINES = [
+const KNOWN_CUISINES = [
   "mexican", "italian", "indian", "japanese", "thai", "greek", "chinese", "french",
   "mediterranean", "spanish", "moroccan", "turkish", "vietnamese", "korean", "american",
-];
-
-const MEALDB_CATEGORY_BY_CUE: ReadonlyArray<[RegExp, string]> = [
-  [/\b(pasta|spaghetti|noodle|lasagna)\b/i, "Pasta"],
-  [/\b(seafood|salmon|shrimp|prawn|fish|tuna|cod)\b/i, "Seafood"],
-  [/\b(chicken|poultry)\b/i, "Chicken"],
-  [/\b(breakfast|brunch|morning|oat|pancake|omelet|omelette|egg)\b/i, "Breakfast"],
-  [/\b(vegan|plant[\s-]?based)\b/i, "Vegan"],
-  [/\b(vegetarian|veggie|meatless)\b/i, "Vegetarian"],
 ];
 
 /**
@@ -816,7 +814,7 @@ export function parseRecipeIntent(rawPrompt: string): ParsedIntent {
 
   const { keywords: tokens, casual: casualTerms } = tokenizePromptDetailed(rest);
 
-  const cuisineTerm = MEALDB_CUISINES.find((c) => tokens.includes(c));
+  const cuisineTerm = KNOWN_CUISINES.find((c) => tokens.includes(c));
   const keywords = Array.from(new Set(tokens));
 
   const searchTerms: string[] = [];
@@ -992,70 +990,6 @@ export function onlineRecipeMatchesPreferences(
   return true;
 }
 
-interface MealDbMeal {
-  idMeal?: string;
-  strMeal?: string;
-  strCategory?: string;
-  strArea?: string;
-  strInstructions?: string;
-  strMealThumb?: string;
-  strSource?: string;
-  strYoutube?: string;
-  [key: string]: unknown;
-}
-
-function parseMealDbRecord(meal: MealDbMeal): DiscoveredOnlineRecipe | null {
-  const id = meal.idMeal?.trim();
-  const title = meal.strMeal?.trim();
-  const image = meal.strMealThumb?.trim();
-  if (!id || !title || !image) return null;
-
-  const ingredients: string[] = [];
-  for (let i = 1; i <= 20; i++) {
-    const ing = String(meal[`strIngredient${i}`] ?? "").trim();
-    if (!ing) continue;
-    const measure = String(meal[`strMeasure${i}`] ?? "").trim();
-    ingredients.push(measure ? `${measure} ${ing}` : ing);
-  }
-
-  const rawSteps = (meal.strInstructions ?? "")
-    .replace(/\r\n/g, "\n")
-    .split(/\n+/)
-    .map((s) => s.replace(/^(step\s*\d+[:.)\s-]*|\d+[.)]\s*)/i, "").trim())
-    // A short step still carries an allergen ("Add milk."), so NO step is
-    // dropped before the fail-closed filter gets to see it.
-    .filter((s) => s.length >= 4);
-
-  const steps =
-    rawSteps.length > 0
-      ? rawSteps
-      : ["Prepare and cook the listed ingredients until tender and nicely seasoned, then serve warm."];
-
-  // The direct link to the recipe: the publisher's own page first, the
-  // video second, and TheMealDB's own recipe page as the last resort — so a
-  // card always leads somewhere real.
-  const publisher = (meal.strSource ?? "").trim();
-  const video = (meal.strYoutube ?? "").trim();
-  const sourceUrl =
-    publisher && /^https?:\/\//i.test(publisher)
-      ? publisher
-      : video && /^https?:\/\//i.test(video)
-        ? video
-        : `https://www.themealdb.com/meal/${encodeURIComponent(id)}`;
-  return {
-    kind: "online",
-    id: `themealdb-${id}`,
-    title,
-    image,
-    category: meal.strCategory?.trim() || "Recipe",
-    area: meal.strArea?.trim() || undefined,
-    ingredients,
-    steps,
-    sourceUrl,
-    sourceName: "TheMealDB",
-  };
-}
-
 /**
  * Validate an untrusted cloud-proxy recipe before it ever reaches the UI.
  *
@@ -1106,769 +1040,6 @@ function sanitizeCloudRecipe(raw: unknown, index: number): DiscoveredOnlineRecip
     ...(sourceUrl ? { sourceUrl } : {}),
     sourceName,
   };
-}
-
-/**
- * Smart, diet-safe TheMealDB categories for the current intent.
- *
- * `Chicken` is skipped when meat is excluded (vegetarian/vegan), `Seafood` is
- * skipped when fish is excluded, and every lookup is still filtered
- * fail-closed afterwards — the categories only decide WHAT to look up.
- */
-function smartCategories(
-  intent: ParsedIntent,
-  diet: DietPattern,
-  exclusions: readonly ExclusionTag[],
-): string[] {
-  const categories: string[] = [];
-  const push = (category: string) => {
-    if (category && !categories.includes(category)) categories.push(category);
-  };
-  const haystack = `${intent.keywords.join(" ")} ${intent.cuisineTerm ?? ""}`;
-  const meatBanned = exclusions.includes("meat") || diet === "vegetarian" || diet === "vegan";
-  const fishBanned = exclusions.includes("fish") || diet === "vegan";
-
-  if (intent.mealSlot === "breakfast") push("Breakfast");
-  if (diet === "vegan") push("Vegan");
-  else if (diet === "vegetarian") push("Vegetarian");
-
-  if (intent.mealSlot === "snacks") push("Miscellaneous");
-
-  if (/\b(pasta|spaghetti|macaroni|penne|lasagna|fettuccine|linguine|noodles?)\b/i.test(haystack)) {
-    push("Pasta");
-  }
-
-  if (intent.mealSlot !== "breakfast" && (intent.highProtein || intent.mealSlot === "dinner" || intent.mealSlot === "lunch")) {
-    if (!meatBanned) push("Chicken");
-    if (!fishBanned) push("Seafood");
-  }
-
-  for (const [re, category] of MEALDB_CATEGORY_BY_CUE) {
-    if (!re.test(haystack)) continue;
-    if (category === "Chicken" && meatBanned) continue;
-    if (category === "Seafood" && fishBanned) continue;
-    push(category);
-  }
-
-  if (categories.length === 0) {
-    if (!meatBanned) push("Chicken");
-    if (!fishBanned) push("Seafood");
-  }
-
-  return categories.slice(0, 3);
-}
-
-async function searchTheMealDb(
-  intent: ParsedIntent,
-  diet: DietPattern,
-  exclusions: readonly ExclusionTag[],
-  signal?: AbortSignal,
-  termsOverride?: readonly string[],
-  avoidIds?: ReadonlySet<string>,
-): Promise<DiscoveredOnlineRecipe[]> {
-  const collected = new Map<string, MealDbMeal>();
-
-  // Network bookkeeping: the caller must be able to tell "the live lookup is
-  // down" apart from "the live lookup worked but nothing matched". Aborts are
-  // NEVER swallowed — they are re-thrown immediately.
-  let attempted = 0;
-  let succeeded = 0;
-  let firstNetworkError: unknown = null;
-
-  const recordRejection = (err: unknown): void => {
-    if (isAbortError(err)) throw err;
-    if (firstNetworkError === null) firstNetworkError = err;
-  };
-
-  const addMeals = (meals: MealDbMeal[] | null | undefined) => {
-    if (!Array.isArray(meals)) return;
-    for (const m of meals) {
-      if (m?.idMeal && !collected.has(m.idMeal)) {
-        collected.set(m.idMeal, m);
-      }
-    }
-  };
-
-  const terms = (termsOverride ?? intent.searchTerms).filter(Boolean).slice(0, 2);
-
-  // 1) Direct name search for user keywords (returns full recipes with ingredients & steps in 1 call!)
-  if (terms.length > 0) {
-    const searches = await Promise.allSettled(
-      terms.map((term) =>
-        fetchJson<{ meals?: MealDbMeal[] | null }>(
-          `${MEALDB_BASE}/search.php?s=${encodeURIComponent(term)}`,
-          { signal },
-        ),
-      ),
-    );
-    attempted += searches.length;
-    for (const res of searches) {
-      if (res.status === "fulfilled") {
-        succeeded += 1;
-        addMeals(res.value.meals);
-      } else {
-        recordRejection(res.reason);
-      }
-    }
-  }
-
-  const safeFromCollected = (): DiscoveredOnlineRecipe[] => {
-    const out: DiscoveredOnlineRecipe[] = [];
-    for (const meal of collected.values()) {
-      const parsed = parseMealDbRecord(meal);
-      if (
-        parsed &&
-        onlineRecipeMatchesPreferences(
-          parsed.title,
-          parsed.category,
-          parsed.ingredients,
-          diet,
-          exclusions,
-          parsed.steps,
-        )
-      ) {
-        out.push(parsed);
-      }
-    }
-    return out;
-  };
-
-  const directSafeCount = safeFromCollected().length;
-
-  // If every direct search failed with a network/HTTP error (zero succeeded),
-  // fail fast instead of stacking 5+ more doomed timeouts across fallback steps.
-  if (attempted > 0 && succeeded === 0 && firstNetworkError !== null) {
-    throw firstNetworkError;
-  }
-
-  const hydrate = async (ids: string[]) => {
-    if (ids.length === 0) return;
-    const details = await Promise.allSettled(
-      ids.map((id) =>
-        fetchJson<{ meals?: MealDbMeal[] | null }>(
-          `${MEALDB_BASE}/lookup.php?i=${encodeURIComponent(id)}`,
-          { signal },
-        ),
-      ),
-    );
-    attempted += details.length;
-    for (const d of details) {
-      if (d.status === "fulfilled") {
-        succeeded += 1;
-        addMeals(d.value.meals);
-      } else {
-        recordRejection(d.reason);
-      }
-    }
-  };
-
-  // A broad request browses the meal category and relevant protein ingredients
-  // together. Explicit ingredient lookups remain tied to that ingredient.
-  const proteinTerms = intent.highProtein ? proteinIngredientSearches(intent.mealSlot, diet, exclusions) : [];
-  const ingredientTerms = terms.length > 0 ? terms : proteinTerms;
-  const lookupFilters = async (filters: readonly { key: "c" | "i"; value: string; limit: number }[]) => {
-    const lists = await Promise.allSettled(filters.map(({ key, value }) =>
-      fetchJson<{ meals?: Array<{ idMeal?: string }> | null }>(
-        `${MEALDB_BASE}/filter.php?${key}=${encodeURIComponent(value)}`, { signal },
-      ),
-    ));
-    attempted += lists.length;
-    const ids = new Set<string>();
-    for (const [index, list] of lists.entries()) {
-      if (list.status === "rejected") {
-        recordRejection(list.reason);
-        continue;
-      }
-      succeeded += 1;
-      if (!Array.isArray(list.value?.meals)) continue;
-      const available = list.value.meals
-        .map((meal) => meal?.idMeal)
-        .filter((id): id is string => Boolean(id && !collected.has(id) && !ids.has(id)));
-      const ordered = avoidIds?.size
-        ? [
-            ...available.filter((id) => !avoidIds.has(`themealdb-${id}`)),
-            ...available.filter((id) => avoidIds.has(`themealdb-${id}`)),
-          ]
-        : available;
-      for (const id of ordered.slice(0, filters[index].limit)) ids.add(id);
-    }
-    await hydrate([...ids]);
-  };
-
-  const ingredients = ingredientTerms.map((value) => ({ key: "i" as const, value, limit: 2 }));
-  const categories = smartCategories(intent, diet, exclusions).map((value) => ({
-    key: "c" as const, value, limit: value === "Breakfast" ? 6 : 4,
-  }));
-  if (terms.length === 0) {
-    await lookupFilters([...categories, ...ingredients]);
-  } else if (directSafeCount < 3) {
-    await lookupFilters(ingredients);
-    if (collected.size === 0 && MEALDB_CATEGORY_BY_CUE.some(([re]) => re.test(terms.join(" ")))) {
-      await lookupFilters(categories.filter(({ value }) => value !== "Miscellaneous"));
-    }
-  }
-
-  if (attempted > 0 && succeeded === 0 && firstNetworkError !== null) throw firstNetworkError;
-  return safeFromCollected();
-}
-
-/* ── DummyJSON: a second, independent free recipe source ─────────────────── */
-
-const DUMMYJSON_BASE = "https://dummyjson.com/recipes";
-
-/** The meal-type slug DummyJSON uses for each of our meal slots. */
-const DUMMYJSON_MEAL_TYPE: Readonly<Record<MealSlot, string>> = {
-  breakfast: "Breakfast",
-  lunch: "Lunch",
-  dinner: "Dinner",
-  snacks: "Snack",
-};
-
-interface DummyJsonRecipe {
-  id?: number | string;
-  name?: string;
-  image?: string;
-  cuisine?: string;
-  category?: string;
-  mealType?: string[];
-  tags?: string[];
-  ingredients?: string[];
-  instructions?: string[];
-  prepTimeMinutes?: number;
-  cookTimeMinutes?: number;
-  caloriesPerServing?: number;
-  [key: string]: unknown;
-}
-
-/**
- * Map one DummyJSON record onto our own online-recipe shape.
- *
- * The calories are the SOURCE'S OWN ESTIMATE — never a USDA-verified number —
- * and the prep time is the source's own prep + cook total. Nothing is
- * inferred: a recipe with no reported calories simply has none, and no
- * protein is ever guessed from its ingredient list.
- */
-function parseDummyJsonRecord(recipe: DummyJsonRecipe, requestedSlot?: MealSlot): DiscoveredOnlineRecipe | null {
-  if (!recipe || typeof recipe !== "object") return null;
-  const title = typeof recipe.name === "string" ? recipe.name.trim() : "";
-  if (!title || !Array.isArray(recipe.ingredients) || !Array.isArray(recipe.instructions)) return null;
-  if ([...recipe.ingredients, ...recipe.instructions].some((part) => typeof part !== "string")) return null;
-  const ingredients = recipe.ingredients.map((ingredient) => ingredient.trim()).filter(Boolean);
-  const steps = recipe.instructions.map((step) => step.trim()).filter(Boolean);
-  if (ingredients.length === 0 || steps.length === 0) return null;
-
-  const mealTypes = Array.isArray(recipe.mealType)
-    ? recipe.mealType.filter((type) => typeof type === "string").map((type) => type.trim().toLowerCase())
-    : [];
-  const mealSlots = (Object.keys(DUMMYJSON_MEAL_TYPE) as MealSlot[]).filter((slot) => {
-    const type = DUMMYJSON_MEAL_TYPE[slot].toLowerCase();
-    return mealTypes.includes(type) || (slot === "snacks" && mealTypes.includes("snacks"));
-  });
-  if (requestedSlot && !mealSlots.includes(requestedSlot)) return null;
-  const category = requestedSlot ? DUMMYJSON_MEAL_TYPE[requestedSlot]
-    : mealSlots[0] ? DUMMYJSON_MEAL_TYPE[mealSlots[0]] : "Recipe";
-
-  const prep = recipe.prepTimeMinutes;
-  const cook = recipe.cookTimeMinutes;
-  const prepMinutes = typeof prep === "number" && typeof cook === "number" &&
-    Number.isFinite(prep) && Number.isFinite(cook) && prep >= 0 && cook >= 0 ? prep + cook : undefined;
-  const calories = recipe.caloriesPerServing;
-  const estimatedCalories = typeof calories === "number" && Number.isFinite(calories) && calories > 0 ? calories : undefined;
-  const image = typeof recipe.image === "string" && /^https?:\/\//i.test(recipe.image.trim()) ? recipe.image.trim() : "";
-  const area = typeof recipe.cuisine === "string" ? recipe.cuisine.trim() || undefined : undefined;
-  const id = recipe.id != null ? String(recipe.id) : aiRecipeId(title);
-
-  return {
-    kind: "online", id: `dummyjson-${id}`, title, image, category, area, mealSlots, ingredients, steps,
-    sourceUrl: `https://dummyjson.com/recipes/${encodeURIComponent(id)}`,
-    sourceName: "DummyJSON", prepMinutes, estimatedCalories,
-    ...(estimatedCalories != null ? { nutritionBasis: "source-estimate" as const } : {}),
-  };
-}
-
-async function searchDummyJson(
-  intent: ParsedIntent,
-  diet: DietPattern,
-  exclusions: readonly ExclusionTag[],
-  signal?: AbortSignal,
-  termsOverride?: readonly string[],
-): Promise<DiscoveredOnlineRecipe[]> {
-  const terms = (termsOverride ?? intent.searchTerms).filter(Boolean).slice(0, 2);
-  const mealType = intent.mealSlot ? DUMMYJSON_MEAL_TYPE[intent.mealSlot] : undefined;
-  const urls = terms.length > 0
-    ? terms.map((term) => `${DUMMYJSON_BASE}/search?q=${encodeURIComponent(term)}&limit=12`)
-    : [mealType ? `${DUMMYJSON_BASE}/meal-type/${encodeURIComponent(mealType)}?limit=12` : `${DUMMYJSON_BASE}?limit=12`];
-  const responses = await Promise.allSettled(
-    urls.map((url) => fetchJson<{ recipes?: DummyJsonRecipe[] | null }>(url, { signal })),
-  );
-  const records: DummyJsonRecipe[] = [];
-  let succeeded = false;
-  let firstNetworkError: unknown;
-  for (const response of responses) {
-    if (response.status === "fulfilled") {
-      succeeded = true;
-      if (Array.isArray(response.value?.recipes)) records.push(...response.value.recipes);
-    } else {
-      if (isAbortError(response.reason)) throw response.reason;
-      firstNetworkError ??= response.reason;
-    }
-  }
-  if (!succeeded) throw firstNetworkError;
-
-  return records
-    .map((record) => parseDummyJsonRecord(record, intent.mealSlot))
-    .filter((parsed): parsed is DiscoveredOnlineRecipe => Boolean(parsed && onlineRecipeMatchesPreferences(
-      parsed.title, parsed.category, parsed.ingredients, diet, exclusions, parsed.steps,
-    )));
-}
-
-/* ── USDA MyPlate Kitchen (myplate.food) ──────────────────────────────────── */
-
-const MYPLATE_BASE = "https://myplate.food/api/v1";
-const MYPLATE_SOURCE_NAME = "USDA MyPlate Kitchen";
-/** How many list rows are opened in full for ONE request. */
-const MYPLATE_DETAIL_LIMIT = 5;
-type MyPlateBudget = { details: number; onDetails: () => void };
-
-interface MyPlateListItem {
-  slug?: string;
-  name?: string;
-  description?: string;
-  category?: string | null;
-  food_groups?: string[] | null;
-  calories?: number | null;
-  image_url?: string | null;
-  recipe_url?: string | null;
-  [key: string]: unknown;
-}
-
-interface MyPlateListResponse {
-  results?: MyPlateListItem[] | null;
-  count?: number;
-  total?: number;
-}
-
-interface MyPlateIngredient {
-  text?: string;
-  note?: string | null;
-}
-
-interface MyPlateNutritionRow {
-  name?: string;
-  key?: string;
-  amount?: number | null;
-  unit?: string | null;
-  group?: string | null;
-}
-
-interface MyPlateDetail {
-  slug?: string;
-  name?: string;
-  description?: string;
-  category?: string | null;
-  ingredients?: MyPlateIngredient[] | null;
-  directions?: string | string[] | null;
-  notes?: string | null;
-  nutrition?: MyPlateNutritionRow[] | null;
-  image_url?: string | null;
-  recipe_url?: string | null;
-  prep_time?: number | null;
-  total_time?: number | null;
-  [key: string]: unknown;
-}
-
-/**
- * MyPlate nutrition keys → our nutrient registry.
- *
- * Only the identifiers the source actually publishes are mapped; a key we do
- * not recognise is ignored rather than guessed.
- */
-const MYPLATE_NUTRIENT_IDS: Readonly<Record<string, NutrientId>> = {
-  calcium: "calcium",
-  phosphorus: "phosphorus",
-  magnesium: "magnesium",
-  iron: "iron",
-  zinc: "zinc",
-  potassium: "potassium",
-  sodium: "sodium",
-  copper: "copper",
-  manganese: "manganese",
-  selenium: "selenium",
-  iodine: "iodine",
-  fluoride: "fluoride",
-  chloride: "chloride",
-  molybdenum: "molybdenum",
-  chromium: "chromium",
-  vitamin_a: "vitaminA",
-  vitamin_c: "vitaminC",
-  vitamin_d: "vitaminD",
-  vitamin_e: "vitaminE",
-  vitamin_k: "vitaminK",
-  thiamin: "thiamin",
-  riboflavin: "riboflavin",
-  niacin: "niacin",
-  vitamin_b6: "vitaminB6",
-  folate: "folateDfe",
-  vitamin_b12: "vitaminB12",
-  pantothenic_acid: "pantothenicAcid",
-  biotin: "biotin",
-  choline: "choline",
-};
-
-/**
- * Whether a source unit may be read as the canonical unit of a nutrient.
- *
- * Only a COMPATIBLE unit is accepted; a mismatched one is dropped, never
- * converted. MyPlate publishes selenium in milligrams while selenium is
- * carried in micrograms, so a "6 mg" selenium row is a 1000x error if it is
- * converted — it is therefore dropped. The same rule protects Vitamin A
- * (µg RAE) and folate (µg DFE), whose forms are never interchangeable with a
- * plain "mcg".
- */
-function unitIsCompatible(canonical: string, source: string | null | undefined): boolean {
-  const s = (source ?? "").trim().toLowerCase().replace(/\./g, "");
-  const c = canonical.trim().toLowerCase();
-  if (!s) return false;
-  if (s === c) return true;
-  if (c === "g") return s === "g" || s === "gram" || s === "grams";
-  if (c === "mg") return s === "mg" || s === "milligram" || s === "milligrams";
-  if (c === "mcg") {
-    return s === "mcg" || s === "ug" || s === "µg" || s === "microgram" || s === "micrograms";
-  }
-  if (c === "kcal") return s === "kcal" || s === "cal" || s === "calorie" || s === "calories";
-  if (c === "mcg rae") return s === "mcg rae" || s === "ug rae" || s === "µg rae";
-  if (c === "mcg dfe") return s === "mcg dfe" || s === "ug dfe" || s === "µg dfe";
-  return false;
-}
-
-/**
- * Split a MyPlate direction string into readable steps.
- *
- * The live API returns ONE long prose string, so it is split on sentence
- * boundaries (never on a decimal point) and on line breaks.
- */
-function splitMyPlateDirections(text: string): string[] {
-  const out: string[] = [];
-  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    let current = "";
-    for (let index = 0; index < trimmed.length; index += 1) {
-      const char = trimmed[index];
-      current += char;
-      if (char !== "." && char !== "!" && char !== "?") continue;
-      // A sentence ends here only when a new capitalised word follows; a
-      // decimal ("1.5 cups") is never a sentence end.
-      const next = trimmed.slice(index + 1).match(/^\s+([A-Za-z])/);
-      if (!next) continue;
-      const step = current.trim();
-      if (step) out.push(step);
-      current = "";
-    }
-    const tail = current.trim();
-    if (tail) out.push(tail);
-  }
-  return out.filter((step) => step.length >= 8);
-}
-
-function parseMyPlateDirections(directions: unknown): string[] {
-  if (Array.isArray(directions)) {
-    return directions
-      .filter((item): item is string => typeof item === "string")
-      .map((item) => item.trim())
-      .filter((item) => item.length >= 8);
-  }
-  if (typeof directions === "string") return splitMyPlateDirections(directions);
-  return [];
-}
-
-/**
- * Map one MyPlate detail payload onto our own online-recipe shape.
- *
- * Every number is the SOURCE's own published number: calories come from the
- * `total_calories` nutrition row, the macros from their own rows, and the
- * vitamins and minerals from rows whose unit is compatible with our
- * registry. A row that is missing, unitless where a unit is required, or
- * published in a mismatched unit is simply absent — never estimated.
- */
-function parseMyPlateDetail(
-  detail: MyPlateDetail,
-  listItem: MyPlateListItem | undefined,
-): DiscoveredOnlineRecipe | null {
-  const title = (detail.name ?? listItem?.name ?? "").trim();
-  const slug = (detail.slug ?? listItem?.slug ?? "").trim();
-  if (!title || !slug) return null;
-
-  const ingredients: string[] = [];
-  for (const raw of Array.isArray(detail.ingredients) ? detail.ingredients : []) {
-    if (!raw || typeof raw.text !== "string") continue;
-    const text = raw.text.trim();
-    if (!text) continue;
-    const note = typeof raw.note === "string" ? raw.note.trim() : "";
-    ingredients.push(note ? `${text} (${note})` : text);
-  }
-  if (ingredients.length === 0) return null;
-
-  const steps = parseMyPlateDirections(detail.directions);
-  if (steps.length === 0) return null;
-
-  let estimatedCalories: number | undefined;
-  let proteinGrams: number | undefined;
-  let carbGrams: number | undefined;
-  let fatGrams: number | undefined;
-  let fiberGrams: number | undefined;
-  const micronutrients: NonNullable<DiscoveredOnlineRecipe["micronutrients"]> = [];
-
-  for (const row of Array.isArray(detail.nutrition) ? detail.nutrition : []) {
-    if (!row || typeof row !== "object") continue;
-    const key = typeof row.key === "string" ? row.key.trim().toLowerCase() : "";
-    const amount = typeof row.amount === "number" && Number.isFinite(row.amount) ? row.amount : undefined;
-    if (!key || amount == null) continue;
-
-    if (key === "total_calories") {
-      // The calories row carries no unit.
-      if (!row.unit && estimatedCalories == null) estimatedCalories = amount;
-      continue;
-    }
-    if (key === "protein") {
-      if (unitIsCompatible("g", row.unit) && proteinGrams == null) proteinGrams = amount;
-      continue;
-    }
-    if (key === "carbohydrates") {
-      if (unitIsCompatible("g", row.unit) && carbGrams == null) carbGrams = amount;
-      continue;
-    }
-    if (key === "total_fat") {
-      if (unitIsCompatible("g", row.unit) && fatGrams == null) fatGrams = amount;
-      continue;
-    }
-    if (key === "dietary_fiber") {
-      if (unitIsCompatible("g", row.unit) && fiberGrams == null) fiberGrams = amount;
-      continue;
-    }
-    const nutrientId = MYPLATE_NUTRIENT_IDS[key];
-    if (!nutrientId) continue;
-    const def = NUTRIENT_MAP[nutrientId];
-    if (!unitIsCompatible(def.unit, row.unit)) continue;
-    const dailyValue = def.dailyValue;
-    const pct =
-      dailyValue && dailyValue > 0 && !def.referenceFormNote
-        ? Math.round((amount / dailyValue) * 100)
-        : undefined;
-    micronutrients.push({
-      id: nutrientId,
-      label: def.label,
-      amount,
-      unit: def.unit,
-      ...(pct != null ? { pctOfReference: pct } : {}),
-    });
-  }
-
-  // The list row carries the number and the category when the detail does
-  // not — a fallback, never an invention.
-  if (estimatedCalories == null && typeof listItem?.calories === "number" && Number.isFinite(listItem.calories)) {
-    estimatedCalories = listItem.calories;
-  }
-  const category =
-    (typeof detail.category === "string" && detail.category.trim()) ||
-    (typeof listItem?.category === "string" && listItem.category.trim()) ||
-    "Recipe";
-
-  // The live detail has no prep_time / total_time, so the time stays
-  // UNKNOWN. Speed is never inferred from the wording of the directions.
-  const reportedPrep =
-    typeof detail.prep_time === "number" && Number.isFinite(detail.prep_time) && detail.prep_time > 0
-      ? detail.prep_time
-      : typeof detail.total_time === "number" && Number.isFinite(detail.total_time) && detail.total_time > 0
-        ? detail.total_time
-        : undefined;
-
-  const image = typeof detail.image_url === "string" && /^https?:\/\//i.test(detail.image_url.trim())
-    ? detail.image_url.trim()
-    : typeof listItem?.image_url === "string" && /^https?:\/\//i.test(listItem.image_url.trim())
-      ? listItem.image_url.trim()
-      : "";
-  const sourceUrl = typeof detail.recipe_url === "string" && /^https?:\/\//i.test(detail.recipe_url.trim())
-    ? detail.recipe_url.trim()
-    : typeof listItem?.recipe_url === "string" && /^https?:\/\//i.test(listItem.recipe_url.trim())
-      ? listItem.recipe_url.trim()
-      : undefined;
-
-  return {
-    kind: "online",
-    id: `myplate-${slug}`,
-    title,
-    image,
-    category,
-    ingredients,
-    steps,
-    ...(sourceUrl ? { sourceUrl } : {}),
-    sourceName: MYPLATE_SOURCE_NAME,
-    ...(reportedPrep != null ? { prepMinutes: reportedPrep } : {}),
-    nutritionBasis: "usda-myplate",
-    ...(estimatedCalories != null ? { estimatedCalories } : {}),
-    ...(proteinGrams != null ? { proteinGrams } : {}),
-    ...(carbGrams != null ? { carbGrams } : {}),
-    ...(fatGrams != null ? { fatGrams } : {}),
-    ...(fiberGrams != null ? { fiberGrams } : {}),
-    ...(micronutrients.length > 0 ? { micronutrients } : {}),
-  };
-}
-
-// Cache source facts only. Each caller screens these details against its own preferences.
-const myPlateCache = new Map<string, DiscoveredOnlineRecipe>();
-
-export function clearMyPlateCache(): void {
-  myPlateCache.clear();
-}
-
-async function hydrateMyPlateItem(item: MyPlateListItem, budget: MyPlateBudget, signal?: AbortSignal) {
-  const slug = item.slug;
-  if (!slug) return null;
-  const cached = myPlateCache.get(slug);
-  if (cached) return cached;
-  if (budget.details <= 0) return null;
-  budget.details -= 1;
-  const detail = await fetchJsonOnce<MyPlateDetail>(`${MYPLATE_BASE}/recipes/${encodeURIComponent(slug)}`, { signal });
-  signal?.throwIfAborted();
-  const parsed = parseMyPlateDetail(detail, item);
-  if (parsed) myPlateCache.set(slug, parsed);
-  return parsed;
-}
-
-/** How well a MyPlate list row matches the request (slot, protein, keywords). */
-function myPlateItemScore(item: MyPlateListItem, intent: ParsedIntent): number {
-  const name = (item.name ?? "").toLowerCase();
-  const description = (item.description ?? "").toLowerCase();
-  const haystack = `${name} ${description}`;
-  let score = 0;
-  if (intent.mealSlot === "breakfast" && (item.category ?? "").toLowerCase() === "breakfast") score += 40;
-  const groups = Array.isArray(item.food_groups)
-    ? item.food_groups.map((group) => String(group).toLowerCase())
-    : [];
-  if (intent.highProtein && groups.includes("protein-foods")) score += 30;
-  for (const keyword of intent.keywords) {
-    if (haystack.includes(keyword)) score += 25;
-  }
-  return score;
-}
-
-/** The rows worth opening in full: unseen recipes first, then calorie proximity and slot/keywords. */
-function prioritizeMyPlateItems(
-  items: readonly MyPlateListItem[],
-  intent: ParsedIntent,
-  avoidIds?: ReadonlySet<string>,
-): MyPlateListItem[] {
-  const target = intent.targetCalories;
-  return [...items]
-    .map((item) => ({
-      item,
-      seen: Boolean(avoidIds && item.slug && avoidIds.has(`myplate-${item.slug}`)),
-      score: myPlateItemScore(item, intent),
-      distance:
-        target != null
-          ? calorieDistance(typeof item.calories === "number" ? item.calories : undefined, target)
-          : 0,
-    }))
-    .sort((a, b) => {
-      if (a.seen !== b.seen) return Number(a.seen) - Number(b.seen);
-      if (target != null && a.distance !== b.distance) return a.distance - b.distance;
-      if (b.score !== a.score) return b.score - a.score;
-      return (a.item.name ?? "").localeCompare(b.item.name ?? "");
-    })
-    .slice(0, MYPLATE_DETAIL_LIMIT)
-    .map((entry) => entry.item);
-}
-
-/**
- * Look up USDA MyPlate Kitchen recipes.
- *
- * The list query is scoped to the request (breakfast category, protein food
- * group, a hard calorie cap, an ingredient word) and the rows that survive
- * are opened one by one so the real ingredients and directions can be put
- * through the SAME fail-closed preference filter as every other source.
- */
-async function searchMyPlate(
-  intent: ParsedIntent,
-  diet: DietPattern,
-  exclusions: readonly ExclusionTag[],
-  budget: MyPlateBudget,
-  signal?: AbortSignal,
-  termsOverride?: readonly string[],
-  avoidIds?: ReadonlySet<string>,
-): Promise<DiscoveredOnlineRecipe[]> {
-  const params = new URLSearchParams();
-  params.set("limit", "12");
-  if (intent.mealSlot === "breakfast") params.set("category", "Breakfast");
-  if (intent.highProtein) params.set("food_group", "protein-foods");
-  if (intent.maxCalories != null) params.set("max_calories", String(Math.round(intent.maxCalories)));
-  const terms = (termsOverride ?? intent.searchTerms).filter(Boolean).slice(0, 1);
-  if (terms.length > 0) params.set("q", terms[0]);
-
-  const list = await fetchJson<MyPlateListResponse>(`${MYPLATE_BASE}/recipes?${params.toString()}`, { signal });
-  const items = Array.isArray(list?.results) ? list.results : [];
-  if (items.length === 0) return [];
-
-  const candidates = prioritizeMyPlateItems(items, intent, avoidIds).filter((item) => typeof item.slug === "string" && item.slug);
-  if (candidates.length === 0) return [];
-
-  budget.onDetails();
-  const details = await Promise.allSettled(candidates.map((item) => hydrateMyPlateItem(item, budget, signal)));
-  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-  const out: DiscoveredOnlineRecipe[] = [];
-  for (const result of details) {
-    if (result.status === "rejected") {
-      if (isAbortError(result.reason)) throw result.reason;
-      continue;
-    }
-    const parsed = result.value;
-    if (
-      parsed &&
-      onlineRecipeMatchesPreferences(
-        parsed.title,
-        parsed.category,
-        parsed.ingredients,
-        diet,
-        exclusions,
-        parsed.steps,
-      )
-    ) {
-      out.push(parsed);
-    }
-  }
-  return out;
-}
-
-/**
- * Protein-rich ingredients we may look up, narrowed by the person's diet
- * and exclusions so we never search for something they must not eat.
- */
-function proteinIngredientSearches(
-  mealSlot: MealSlot | undefined,
-  diet: DietPattern,
-  exclusions: readonly ExclusionTag[],
-): string[] {
-  const banned = new Set<ExclusionTag>([
-    ...exclusions,
-    ...(diet === "vegetarian" ? (["meat", "fish"] as ExclusionTag[]) : []),
-    ...(diet === "vegan" ? (["meat", "fish", "dairy", "eggs"] as ExclusionTag[]) : []),
-  ]);
-  const candidates: ReadonlyArray<readonly [string, readonly ExclusionTag[]]> = [
-    ["chicken", ["meat"]],
-    ["salmon", ["fish"]],
-    ["egg", ["eggs"]],
-    ["cheese", ["dairy"]],
-    ["tofu", []],
-    ["lentils", []],
-    ["chickpeas", []],
-    ["beans", []],
-    ["quinoa", []],
-  ];
-  const forSlot = mealSlot === "breakfast" ? candidates.filter(([name]) => ["egg", "tofu", "quinoa"].includes(name)) : candidates;
-  return forSlot
-    .filter(([, tags]) => !tags.some((tag) => banned.has(tag)))
-    .map(([name]) => name)
-    .slice(0, 3);
 }
 
 function scoreCuratedForPrompt(item: EvaluatedMealRecipe, intent: ParsedIntent): number {
@@ -1930,9 +1101,17 @@ function rankCuratedSuggestions(
   include: (suggestion: CuratedRecipeSuggestion) => boolean,
   limit = 2,
 ): CuratedRecipeSuggestion[] {
+  const taste = readTaste();
   return pool
-    .filter((item) => include({ kind: "curated", evaluated: item }))
-    .map((item) => ({ item, score: scoreCuratedForPrompt(item, intent) }))
+    .filter((item) => include({ kind: "curated", evaluated: item }) && !taste.dislikedIds.includes(item.recipe.id))
+    .map((item) => ({
+      item,
+      score: scoreCuratedForPrompt(item, intent) + tasteScore({
+        id: item.recipe.id,
+        title: item.recipe.title,
+        ingredients: item.recipe.ingredients.map((ingredient) => ingredient.display),
+      }, taste),
+    }))
     .filter((x) => x.score > 0 || intent.keywords.length === 0)
     .sort((a, b) => {
       // A stated calorie target is the closest thing to an explicit number
@@ -2174,32 +1353,40 @@ function mergeOnlineRecipes(
   return out;
 }
 
+/** Live recipes: real pages Gemini found with Google Search and Mike's server
+ *  verified (4.5★+ from 50+ ratings, published or USDA-calculated nutrition).
+ *  Without Mike's cloud there are no live recipes, only the curated ones. */
 async function searchLiveRecipes(
   intent: ParsedIntent,
   diet: DietPattern,
   exclusions: readonly ExclusionTag[],
-  myPlateBudget: MyPlateBudget,
   signal?: AbortSignal,
   termsOverride?: readonly string[],
   avoidIds?: ReadonlySet<string>,
 ) {
-  const results = await Promise.allSettled([
-    // USDA MyPlate Kitchen leads: it publishes real calories and macros.
-    searchMyPlate(intent, diet, exclusions, myPlateBudget, signal, termsOverride, avoidIds),
-    searchTheMealDb(intent, diet, exclusions, signal, termsOverride, avoidIds),
-    searchDummyJson(intent, diet, exclusions, signal, termsOverride),
-  ]);
-  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-  for (const result of results) {
-    if (result.status === "rejected" && isAbortError(result.reason)) throw result.reason;
+  const override = webRecipeSourceOverride();
+  const route = override ? null : cloudRoute();
+  if (!override && !route) return { recipes: [] as DiscoveredOnlineRecipe[], offline: false };
+  const terms = termsOverride ?? intent.searchTerms;
+  const taste = readTaste();
+  const query = {
+    query: `${describeOnlineQuery(intent, terms)}${describeKcalGoal(intent)}`,
+    ...(intent.mealSlot ? { mealSlot: intent.mealSlot } : {}),
+    diet,
+    exclusions,
+    ...tasteForSearch(taste),
+  };
+  try {
+    const found = override ? await override(query, signal) : await searchWebRecipes(route!, query, signal);
+    const screened = found.filter((recipe) =>
+      !avoidIds?.has(recipe.id) &&
+      onlineRecipeMatchesPreferences(recipe.title, recipe.category, recipe.ingredients, diet, exclusions, recipe.steps),
+    );
+    return { recipes: mergeOnlineRecipes([], applyTaste(screened, taste)), offline: false };
+  } catch (error) {
+    if (signal?.aborted || isAbortError(error)) throw new DOMException("Aborted", "AbortError");
+    return { recipes: [] as DiscoveredOnlineRecipe[], offline: true };
   }
-  const [myPlate, mealDb, dummy] = results.map((result) => result.status === "fulfilled" ? result.value : []);
-  const recipes: DiscoveredOnlineRecipe[] = [...myPlate];
-  for (let index = 0; index < Math.max(mealDb.length, dummy.length); index++) {
-    if (mealDb[index]) recipes.push(mealDb[index]);
-    if (dummy[index]) recipes.push(dummy[index]);
-  }
-  return { recipes: mergeOnlineRecipes([], recipes), offline: results.every((result) => result.status === "rejected") };
 }
 
 /* ── Local multi-turn context (P2-21) ──────────────────────────────────────── */
@@ -2509,12 +1696,11 @@ function recipeMatchesIntent(
   } else if (intent.quickOnly) {
     const limit = options?.relaxQuickTo20 ? 20 : 15;
     if (prep !== Infinity && prep > limit) return false;
-    // A USDA MyPlate Kitchen recipe publishes no timing at all, so its
-    // directions are never read as a promise about speed. An unknown time
-    // simply means "not known to be quick", never "slow".
+    // An unknown time means "not known to be quick", never "slow"; slow-cook
+    // directions still rule a recipe out.
     if (
       suggestion.kind === "online" &&
-      suggestion.nutritionBasis !== "usda-myplate" &&
+      suggestion.prepMinutes == null &&
       SLOW_COOK_RE.test(`${suggestion.title} ${suggestion.steps.join(" ")}`)
     ) {
       return false;
@@ -2783,10 +1969,11 @@ function toRecipeCandidates(suggestions: readonly MikeRecipeSuggestion[]): Recip
   return out;
 }
 
-/** True when the card carries numbers Mike can stand behind (USDA-backed). */
+/** True when the card carries numbers Mike can stand behind: curated USDA
+ *  recipes, or web recipes with published or USDA-calculated nutrition. */
 function isVerifiedSuggestion(suggestion: MikeRecipeSuggestion): boolean {
   if (suggestion.kind === "curated") return true;
-  if (suggestion.kind === "online") return suggestion.nutritionBasis === "usda-myplate";
+  if (suggestion.kind === "online") return suggestion.nutritionBasis === "published" || suggestion.nutritionBasis === "calculated";
   return false;
 }
 
@@ -2846,12 +2033,12 @@ function prioritizeMatched(
 /** The first-party Supabase Edge route Mike may talk to with a user token. */
 const SUPABASE_CHAT_PATH = "/functions/v1/mike-chat";
 
-interface CloudRoute {
+export interface CloudRoute {
   url: string;
   headers?: Record<string, string>;
 }
 
-function cloudRoute(): CloudRoute | null {
+export function cloudRoute(): CloudRoute | null {
   const url = configuredRecipeAiUrl();
   if (!url) return null;
   const config = readSupabaseConfig();
@@ -2990,7 +2177,18 @@ export async function askMikeCloudCoach(
  * ingredient and an explicit cap are never discarded, and the exclusion
  * guard still runs on everything the wider attempt finds.
  */
+/** Ask Mike for recipes. What the person says about their taste ("I don't
+ *  like mushrooms") is remembered first, and the web recipes Mike shows are
+ *  noted so the next answer reaches for different ones. */
 export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<AskMikeRecipesReply> {
+  learnFromStatement(params.prompt);
+  const reply = await askMikeForRecipesInner(params);
+  recordShownRecipes(reply.suggestions.flatMap((suggestion) =>
+    suggestion.kind === "online" ? [{ id: suggestion.id, title: suggestion.title }] : []));
+  return reply;
+}
+
+async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<AskMikeRecipesReply> {
   const startedAt = performance.now();
   const {
     prompt, diet, exclusions, profile = {}, focusNutrients = [], signal, history,
@@ -3161,15 +2359,6 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     return freshPass;
   };
 
-  let checkingMyPlate = false;
-  const myPlateBudget = {
-    details: MYPLATE_DETAIL_LIMIT,
-    onDetails: () => {
-      if (checkingMyPlate) return;
-      checkingMyPlate = true;
-      report("Checking recipe ingredients and nutrition…");
-    },
-  };
   const route = cloudRoute();
   const previousVerified = modeChanged
     ? []
@@ -3198,7 +2387,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
 
   report(`Searching online recipes for ${describeOnlineQuery(intent, intent.searchTerms)}${describeKcalGoal(intent)}…`);
   const [live, onDevice] = await Promise.all([
-    searchLiveRecipes(intent, diet, exclusions, myPlateBudget, signal, undefined, avoidOnline),
+    searchLiveRecipes(intent, diet, exclusions, signal, undefined, avoidOnline),
     route ? Promise.resolve(null) : requestApple(),
   ]);
   let onlineRecipes = live.recipes;
@@ -3224,7 +2413,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
       const extraTerms = cloud.searchTerms.filter((term) => !intent.searchTerms.includes(term) &&
         !textViolatesPreferences(term, diet, exclusions));
       if (cloud.wantsRecipes !== false && extraTerms.length) {
-        const extra = await searchLiveRecipes(intent, diet, exclusions, myPlateBudget, signal, extraTerms, avoidOnline);
+        const extra = await searchLiveRecipes(intent, diet, exclusions, signal, extraTerms, avoidOnline);
         onlineError = onlineError && extra.offline;
         onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
         match = chooseMatches(curatedPool, onlineRecipes, intent);
@@ -3261,7 +2450,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     const broadSlot = intent.mealSlot != null && intent.keywords.length === 0 && !intent.mealSlotInherited;
     const newTerms = broadSlot ? [] : sanitizeSearchTerms(ai.searchTerms).filter((term) => !intent.searchTerms.includes(term));
     if (newTerms.length > 0) {
-      const extra = await searchLiveRecipes(aiIntent, diet, exclusions, myPlateBudget, signal, newTerms, avoidOnline);
+      const extra = await searchLiveRecipes(aiIntent, diet, exclusions, signal, newTerms, avoidOnline);
       onlineError = onlineError && extra.offline;
       onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
     }
@@ -3331,7 +2520,7 @@ export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<A
     const keywords = intent.keywords.filter((keyword) => !softWords.includes(keyword));
     const wider = { ...intent, keywords, searchTerms: keywords.slice(0, 2) };
     report(`Broadening the search past “${softWords.slice(0, 2).join("”, “")}”…`);
-    const extra = await searchLiveRecipes(wider, diet, exclusions, myPlateBudget, signal, undefined, avoidOnline);
+    const extra = await searchLiveRecipes(wider, diet, exclusions, signal, undefined, avoidOnline);
     onlineError = onlineError && extra.offline;
     onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
     match = chooseMatches(curatedPool, onlineRecipes, wider);

@@ -18,7 +18,6 @@ export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 export type OnboardingStepName =
   | "welcome"
   | "name"
-  | "customize_mike"
   | "journey_starts"
   | "about"
   | "height"
@@ -50,7 +49,11 @@ export type AnalyticsEventName =
   | "help_faq_opened"
   | "food_scale_link_clicked"
   | "recipe_meal_logged"
-  | "recipe_assistant_asked";
+  | "recipe_assistant_asked"
+  | "auth_oauth_started"
+  | "auth_oauth_succeeded"
+  | "auth_oauth_failed"
+  | "auth_oauth_canceled";
 
 export interface AnalyticsRecord {
   event: AnalyticsEventName;
@@ -72,10 +75,19 @@ const KEY_PLACEHOLDERS = [
   "changeme",
 ];
 
-function readEnv(name: string): string {
-  const meta = import.meta as unknown as { env?: Record<string, unknown> };
-  const value = meta.env?.[name];
+function readEnv(name: "VITE_POSTHOG_KEY" | "VITE_POSTHOG_HOST"): string {
+  // Read `import.meta.env` literally: Vite only injects env values where that
+  // exact expression appears (an aliased `import.meta` left PostHog unconfigured
+  // in every dev and production build).
+  const env = typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : undefined;
+  const value = name === "VITE_POSTHOG_KEY" ? env?.VITE_POSTHOG_KEY : env?.VITE_POSTHOG_HOST;
   return typeof value === "string" ? value.trim() : "";
+}
+
+/** Browsers driven by automation (Playwright/WebDriver e2e runs) never send
+ *  analytics, so test traffic cannot pollute the real PostHog project. */
+function isAutomatedBrowser(): boolean {
+  return typeof navigator !== "undefined" && navigator.webdriver === true;
 }
 
 function validHost(raw: string): boolean {
@@ -156,6 +168,7 @@ function flushQueue() {
  *  call multiple times; idempotent and completely silent when unconfigured. */
 export function initAnalytics(): void {
   if (initialized || loading) return;
+  if (isAutomatedBrowser()) return;
   const cfg = readPostHogConfig();
   if (!cfg.configured) return;
 
@@ -170,6 +183,12 @@ export function initAnalytics(): void {
         capture_pageview: false,
         capture_pageleave: false,
         disable_session_recording: true,
+        // Keep Mike's privacy promise even if the PostHog project enables these
+        // remotely: no web-vitals/network timing, dead clicks, heatmaps or surveys.
+        capture_performance: false,
+        capture_dead_clicks: false,
+        capture_heatmaps: false,
+        disable_surveys: true,
         person_profiles: "identified_only",
         respect_dnt: true,
       });

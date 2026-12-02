@@ -1,4 +1,11 @@
-/** Optional Supabase transport for meal coaching over locally screened recipes. */
+/** Optional Supabase transport for meal coaching over locally screened recipes,
+ *  plus two Gemini-only modes: `kind: "vision"` (photo → foods and grams) and
+ *  `kind: "recipes"` (verified online recipes with their own ratings and
+ *  nutrition). */
+
+import { GeminiTimeoutError, type GeminiCall } from "./gemini.ts";
+import { analyzeMealPhoto, normalizeVisionRequest } from "./vision.ts";
+import { normalizeRecipeRequest, searchVerifiedRecipes } from "./recipes.ts";
 
 export type ProviderName = "gemini" | "groq" | "openrouter" | "openai";
 
@@ -14,6 +21,8 @@ export interface HandlerOptions {
   env: Env;
   /** Injected for tests; defaults to the global fetch. */
   fetch?: FetchLike;
+  /** Injected for tests: reads recipe pages (defaults to `fetch`). */
+  pageFetch?: FetchLike;
 }
 
 export interface CandidateRecipe {
@@ -71,6 +80,10 @@ export interface ModelEnvelope {
 /* -------------------------------------------------------------------------- */
 
 const MAX_BODY_BYTES = 64 * 1024;
+/** A photo request carries a downsized JPEG (about 1 MB of base64 at most). */
+const MAX_VISION_BODY_BYTES = 1_600_000;
+/** Grounded search plus page reads take longer than a chat reply. */
+const GEMINI_TOOL_TIMEOUT_MS = 40_000;
 const MAX_PROMPT_CHARS = 2000;
 const MAX_HISTORY_TURNS = 8;
 const MAX_HISTORY_CHARS = 1000;
@@ -95,6 +108,8 @@ const ENV_KEYS = [
   "MIKE_AI_PROVIDER",
   "MIKE_AI_API_KEY",
   "MIKE_AI_MODEL",
+  "MIKE_VISION_MODEL",
+  "MIKE_RECIPE_MODEL",
   "MIKE_AI_TIMEOUT_MS",
   "MIKE_AI_MAX_OUTPUT_TOKENS",
   "MIKE_AI_ALLOWED_ORIGINS",
@@ -480,6 +495,7 @@ export const SYSTEM_PROMPT = [
   "9. No medical advice, no diagnoses, no promises about health outcomes, no guilt, no scolding.",
   "",
   "HOW TO ANSWER",
+  "9. With no candidate recipes, you are Mike the coach: talk about their logged day, which nutrients are low, which everyday foods are rich in them, sleep, energy and how they feel. Be warm and brief (two to four sentences). Never write a recipe or a nutrition number that is not in the DATA block.",
   'Reply with one JSON object and nothing else: {"reply": "your answer", "selectedIds": [], "searchTerms": [], "wantsRecipes": false}',
   "- reply: plain text, at most three sentences.",
   "- selectedIds: one to three ids from the candidate list that best answer the question; an empty array when none fit.",
@@ -676,9 +692,9 @@ function clauseIsGrounded(clause: string, grounding: Grounding): boolean {
     if (!new RegExp(`\\b${dish}\\b`, "i").test(lower)) continue;
     if (GENERIC_FOOD_WORDS.has(dish)) continue;
     if (grounding.candidateWords.has(dish)) continue;
-    // In general coaching with no recipe cards, the model may discuss a food
-    // the person themselves explicitly asked about or logged today.
-    if (!grounding.hasCandidates && grounding.userFoodWords.has(dish)) continue;
+    // Coaching (no recipe cards on screen): naming foods is the coaching.
+    // Numbers and recipe ids stay grounded above.
+    if (!grounding.hasCandidates) continue;
     // A dish the screened candidates do not contain may only appear inside a
     // negated clause ("I don't have a salmon option").
     if (!hasNegation(clause)) return false;
@@ -1164,7 +1180,7 @@ export async function handleRequest(request: Request, options: HandlerOptions): 
 
   let raw: string;
   try {
-    raw = await readBoundedBody(request, MAX_BODY_BYTES);
+    raw = await readBoundedBody(request, MAX_VISION_BODY_BYTES);
   } catch (error) {
     if (error instanceof BodyTooLargeError) {
       return jsonResponse(
@@ -1194,6 +1210,18 @@ export async function handleRequest(request: Request, options: HandlerOptions): 
     return jsonResponse(
       400,
       { error: "bad_request", message: "The request body must be a JSON object." },
+      cors,
+    );
+  }
+
+  const kind = (parsed as { kind?: unknown }).kind;
+  if (kind === "vision" || kind === "recipes") {
+    return handleGeminiMode(kind, parsed as Record<string, unknown>, request, env, fetchImpl, options.pageFetch, cors);
+  }
+  if (raw.length > MAX_BODY_BYTES) {
+    return jsonResponse(
+      413,
+      { error: "payload_too_large", message: "That request was too large." },
       cors,
     );
   }
@@ -1265,6 +1293,61 @@ export async function handleRequest(request: Request, options: HandlerOptions): 
   if (searchTerms.length > 0) responseBody.searchTerms = searchTerms;
 
   return jsonResponse(200, responseBody, cors);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Gemini modes: photo scan and verified recipes                               */
+/* -------------------------------------------------------------------------- */
+
+async function handleGeminiMode(
+  kind: "vision" | "recipes",
+  record: Record<string, unknown>,
+  request: Request,
+  env: Env,
+  fetchImpl: FetchLike,
+  pageFetch: FetchLike | undefined,
+  cors: Record<string, string>,
+): Promise<Response> {
+  const input = kind === "vision" ? normalizeVisionRequest(record) : normalizeRecipeRequest(record);
+  if ("error" in input) return jsonResponse(400, { error: "bad_request", message: input.error }, cors);
+
+  const auth = await authenticate(request, env, fetchImpl);
+  if (!auth.ok) return jsonResponse(auth.status, { error: auth.error, message: auth.message }, cors);
+
+  const config = resolveProviderConfig(env);
+  if ("error" in config || config.provider !== "gemini") {
+    return jsonResponse(
+      503,
+      { error: "not_configured", message: "Mike's Gemini features aren't set up yet." },
+      cors,
+    );
+  }
+  const modelOverride = envGet(env, kind === "vision" ? "MIKE_VISION_MODEL" : "MIKE_RECIPE_MODEL");
+  const call: GeminiCall = {
+    apiKey: config.apiKey,
+    model: modelOverride && MODEL_ID_PATTERN.test(modelOverride) ? modelOverride : config.model,
+    timeoutMs: GEMINI_TOOL_TIMEOUT_MS,
+    fetch: fetchImpl,
+  };
+
+  try {
+    if (kind === "vision") {
+      const items = await analyzeMealPhoto(call, input as Parameters<typeof analyzeMealPhoto>[1]);
+      return jsonResponse(200, { items }, cors);
+    }
+    const result = await searchVerifiedRecipes(
+      call,
+      pageFetch ?? fetchImpl,
+      input as Parameters<typeof searchVerifiedRecipes>[2],
+    );
+    return jsonResponse(200, result, cors);
+  } catch (error) {
+    if (error instanceof GeminiTimeoutError) {
+      return jsonResponse(504, { error: "provider_timeout", message: "Gemini took too long. Try again." }, cors);
+    }
+    console.error(`mike-chat ${kind} failed`);
+    return jsonResponse(502, { error: "provider_error", message: "Gemini is unavailable right now." }, cors);
+  }
 }
 
 /* -------------------------------------------------------------------------- */

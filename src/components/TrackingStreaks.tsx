@@ -4,9 +4,7 @@ import { rewardMatches, useAppState, type LogReward } from "../state/AppStateCon
 import { todayKey } from "../lib/dates";
 import { changedCounters, getStreakWeekStrip, getTrackingStreaks, nextStreakBoundary } from "../lib/trackingStreaks";
 import { StreakCommitmentModal } from "./StreakCommitmentModal";
-import { MikeElectricAura } from "./motion/MikeElectricAura";
 import { RoutePreviewContext } from "./motion/RouteBlend";
-import "../styles/mike-streaks.css";
 
 const PULSE_MS = 260;
 /** How long the rising reward pill stays on screen. */
@@ -72,7 +70,11 @@ function zoneSignature(): string {
  *  injected into the algorithm, so the numbers follow the device's local
  *  calendar, and the counters always describe TODAY even when an older
  *  diary day is being browsed. */
-export function TrackingStreaks({ headerAction }: { headerAction?: React.ReactNode } = {}) {
+export function TrackingStreaks({
+  compact = false,
+}: {
+  compact?: boolean;
+} = {}) {
   const { state } = useAppState();
   const preview = useContext(RoutePreviewContext);
   const entries = state.diary;
@@ -264,13 +266,57 @@ export function TrackingStreaks({ headerAction }: { headerAction?: React.ReactNo
   const activeFlame = streaks.days > 0 || streaks.meals > 0;
   const viewingOtherDay = state.selectedDate !== todayKey();
 
+  if (compact) {
+    return (
+      <>
+        <button
+          type="button"
+          className={`mike-header-stat-btn mike-header-streak${activeFlame ? " is-active" : ""}`}
+          data-testid="tracking-streaks"
+          aria-label={`${streaks.days} ${streaks.days === 1 ? "day" : "days"} streak. View streak progress`}
+          onClick={() => setCommitOpen(true)}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12.6 2.2c.5 3.1-1.3 5.1-2.8 6.7-1.4 1.5-2.8 3.1-2.8 5.6 0 3.2 2.4 5.7 5.5 5.7 3.3 0 5.9-2.6 5.9-6.1 0-2.9-1.5-5.1-2.9-6.8-.2 1.5-1.1 2.4-2 2.9.6-2.4.5-5.3-.9-8Z"
+              fill={activeFlame ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {activeFlame ? (
+              <path
+                d="M12.5 12c-1 1.1-1.7 2-1.7 3.2a1.85 1.85 0 0 0 3.7 0c0-1.1-.7-2.1-2-3.2Z"
+                fill="#FEF08A"
+              />
+            ) : null}
+          </svg>
+          <span
+            key={activePulse?.days ? activePulse.id : "days"}
+            className={`mike-header-stat-num${activePulse?.days ? " mike-streak-pulse" : ""}`}
+            data-testid="streak-days"
+          >
+            {streaks.days}
+          </span>
+        </button>
+        <StreakCommitmentModal
+          open={commitOpen}
+          days={streaks.days}
+          meals={streaks.meals}
+          strip={weekStrip}
+          onClose={() => setCommitOpen(false)}
+        />
+      </>
+    );
+  }
+
   return (
     <section
       className={`mike-streaks${activeFlame ? " is-active" : ""}`}
-      aria-label="Current streaks across all diary days"
+      aria-label="Current streaks across all days"
       data-testid="tracking-streaks"
     >
-      <div className={`mike-diary-streak-row${headerAction ? " has-gems" : ""}`}>
+      <div className="mike-diary-streak-row">
         <div className="mike-streaks-hero" role="group" aria-label="Current streaks">
           {activeRewardPill ? <span key={activeRewardPill.id} className="mike-streaks-card-gloss" aria-hidden="true" /> : null}
           <div className={`mike-streak-flame${activeFlame ? " is-lit" : ""}`} aria-hidden="true">
@@ -289,7 +335,6 @@ export function TrackingStreaks({ headerAction }: { headerAction?: React.ReactNo
                 />
               ) : null}
             </svg>
-            <MikeElectricAura variant="ring" active={activeFlame} />
           </div>
           <dl className="mike-streaks-card">
             <div className="mike-streak">
@@ -322,7 +367,6 @@ export function TrackingStreaks({ headerAction }: { headerAction?: React.ReactNo
             <span className="sr-only">View streak progress</span>
           </button>
         </div>
-        {headerAction}
       </div>
 
       {activeFlame ? (
@@ -339,14 +383,7 @@ export function TrackingStreaks({ headerAction }: { headerAction?: React.ReactNo
               data-testid="streak-reward-pill"
               aria-hidden="true"
             >
-              <svg className="mike-streak-reward-gem" viewBox="0 0 14 18" width="10" height="13" focusable="false">
-                <polygon className="mike-gem-crown" points="7,0.4 13.2,5.2 7,7.6 0.8,5.2" />
-                <polygon className="mike-gem-left" points="0.8,5.2 7,7.6 4.6,17.6" />
-                <polygon className="mike-gem-right" points="13.2,5.2 9.4,17.6 7,7.6" />
-                <polygon className="mike-gem-pavilion" points="4.6,17.6 9.4,17.6 7,7.6" />
-              </svg>
               <span className="mike-streak-reward-label">{rewardPillLabel}</span>
-              <span className="mike-streak-reward-sheen" />
             </div>
           ) : null}
         </div>
@@ -406,6 +443,7 @@ export function TrackingStreaks({ headerAction }: { headerAction?: React.ReactNo
       <StreakCommitmentModal
         open={commitOpen}
         days={streaks.days}
+        meals={streaks.meals}
         strip={weekStrip}
         onClose={() => setCommitOpen(false)}
       />

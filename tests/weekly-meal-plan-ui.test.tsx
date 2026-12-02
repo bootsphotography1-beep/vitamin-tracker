@@ -8,6 +8,11 @@ import { getWeekStartKey, loadWeeklyMealPlanState } from "../src/lib/weeklyMealP
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { MikeCustomizationProvider } from "../src/state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "../src/state/WeeklyMealPlanContext";
+import { setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
+
+// The recipe pipeline ships switched off; these tests exercise it.
+beforeEach(() => setMikeRecipesEnabled(true));
+afterEach(() => setMikeRecipesEnabled(false));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 

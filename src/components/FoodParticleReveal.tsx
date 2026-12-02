@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { FieldIcon } from "./ui/FieldIcon";
-import "../styles/mike-food-particles.css";
 
 export interface SubjectBounds {
   x: number;

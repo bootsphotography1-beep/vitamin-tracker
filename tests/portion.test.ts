@@ -54,6 +54,14 @@ function mountPortion(target: PortionTarget): Mounted {
     if (!found) throw new Error(`button not found: ${label}`);
     return found;
   };
+  /* The sticky CTA reads "Add to <meal> · N kcal", so it is found by its prefix. */
+  const addButton = (): HTMLButtonElement => {
+    const found = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim().startsWith("Add to breakfast"),
+    );
+    if (!found) throw new Error("add to breakfast button not found");
+    return found;
+  };
   const unitSelect = (): HTMLButtonElement => {
     const found = container.querySelector<HTMLButtonElement>('[data-testid="portion-unit-select"]');
     if (!found) throw new Error("portion unit select not found");
@@ -105,7 +113,7 @@ function mountPortion(target: PortionTarget): Mounted {
     input,
     panel,
     setAmount,
-    addToBreakfast: () => click(button("Add to breakfast")),
+    addToBreakfast: () => click(addButton()),
     persisted,
     unmount: () => {
       act(() => root.unmount());
@@ -247,6 +255,101 @@ describe("portion conversion is what gets persisted", () => {
       } finally {
         app.unmount();
       }
+    }
+  });
+});
+
+/* Food detail v3 · calories and macros come first; micronutrients sit below
+ * them; the sticky CTA names the meal and the portion's kcal. */
+describe("food detail layout", () => {
+  it("puts calories and macros before the micronutrients", () => {
+    window.localStorage.clear();
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    try {
+      const hero = app.container.querySelector(".food-hero");
+      const micros = app.container.querySelector(".food-micros");
+      expect(hero).not.toBeNull();
+      expect(micros).not.toBeNull();
+      expect(hero!.compareDocumentPosition(micros!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(hero!.querySelectorAll(".food-macro").length).toBe(3);
+      expect(app.container.querySelector(".food-detail-photo")).not.toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("the sticky CTA shows the meal and the portion's kcal", () => {
+    window.localStorage.clear();
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    try {
+      app.setAmount("40");
+      // Rolled oats: 379 kcal per 100 g, so 40 g is 152 kcal.
+      const cta = Array.from(document.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Add to breakfast"),
+      );
+      expect(cta?.textContent?.trim()).toBe("Add to breakfast · 152 kcal");
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("an unknown kcal reads as a dash, never as a number", () => {
+    window.localStorage.clear();
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    try {
+      app.setAmount("0");
+      const cta = Array.from(document.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Add to breakfast"),
+      );
+      expect(cta?.textContent?.trim()).toBe("Add to breakfast · — kcal");
+    } finally {
+      app.unmount();
+    }
+  });
+});
+
+describe("food detail % of daily target", () => {
+  const rowFor = (container: HTMLElement, label: string): HTMLElement | undefined =>
+    Array.from(container.querySelectorAll<HTMLElement>(".food-micros-body .portion-row")).find(
+      (row) => row.querySelector(".portion-label")?.textContent?.trim() === label,
+    );
+
+  it("a reported micronutrient with a target shows its % of daily target", () => {
+    window.localStorage.clear();
+    // Rolled oats report iron (4.25 mg per 100 g) and calcium, both with a published reference.
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    try {
+      app.setAmount("100");
+      for (const label of ["Iron", "Calcium"]) {
+        const row = rowFor(app.container, label);
+        expect(row, `${label} row`).toBeTruthy();
+        const pct = row!.querySelector(".portion-target-pct")?.textContent?.trim() ?? "";
+        expect(pct).toMatch(/^\d+% of daily target$/);
+        // The amount itself is still the logged value, never replaced by the percentage.
+        expect(row!.querySelector(".portion-value")?.textContent?.trim()).not.toBe("—");
+      }
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("an unreported micronutrient shows a dash and no percentage", () => {
+    window.localStorage.clear();
+    // Soy milk (shelf stable) does not report vitamin C, so that row is unknown.
+    const foodWithoutVitaminC = Object.values(FOOD_MAP).find((f) => f.per100g.vitaminC == null);
+    expect(foodWithoutVitaminC, "a catalogue food without vitamin C").toBeTruthy();
+    const app = mountPortion({ foodId: foodWithoutVitaminC!.id, meal: "breakfast" });
+    try {
+      app.setAmount("100");
+      const row = Array.from(app.container.querySelectorAll<HTMLElement>(".food-micros-body .portion-row")).find(
+        (r) => /vitamin c/i.test(r.querySelector(".portion-label")?.textContent ?? ""),
+      );
+      expect(row, "Vitamin C row").toBeTruthy();
+      expect(row!.querySelector(".portion-target-pct")).toBeNull();
+      expect(row!.querySelector(".portion-value")?.textContent).toContain("—");
+      expect(row!.querySelector(".portion-unreported")?.textContent).toContain("not reported");
+    } finally {
+      app.unmount();
     }
   });
 });

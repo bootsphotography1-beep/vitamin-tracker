@@ -20,9 +20,8 @@ import {
 } from "../lib/quickLog";
 import { ThemedIcon } from "./ui/ThemedIcon";
 import { FieldIcon } from "./ui/FieldIcon";
-import { MealIcon } from "./ui/MealIcon";
-import { MikeSelect } from "./ui/MikeSelect";
 import { QuickLogActions } from "./StickyActions";
+import { haptic } from "../lib/haptics";
 import type { Food } from "../data/foodTypes";
 
 /** Quick Log: real recent foods, saved portions and past meals, with an
@@ -35,24 +34,36 @@ export function QuickLogScreen() {
 
   return (
     <>
-      <QuickLogHead canSearch={!pendingMeal} />
+      <LogHead />
       <Destination />
-      <div className="chip-row ql-tabs" role="tablist" aria-label="Quick log lists">
-        <Tab id="recent" label="Recent" current={quickLog.tab} />
-        <Tab id="saved" label="Saved" current={quickLog.tab} />
-        <Tab id="meals" label="Meals" current={quickLog.tab} />
-      </div>
+      {pendingMeal ? null : (
+        <>
+          <MealChips />
+          <LogSearchField />
+          <LogActions />
+          <LogUsuals getFood={getFood} />
+        </>
+      )}
       {pendingMeal ? (
         <LaterDayConfirmation
           source={pendingMeal}
           getFood={getFood}
         />
-      ) : quickLog.tab === "recent" ? (
-        <RecentList getFood={getFood} />
-      ) : quickLog.tab === "saved" ? (
-        <SavedList getFood={getFood} />
       ) : (
-        <MealList getFood={getFood} />
+        <>
+          <div className="chip-row ql-tabs" role="tablist" aria-label="Quick log lists">
+            <Tab id="recent" label="Recent" current={quickLog.tab} />
+            <Tab id="saved" label="Saved" current={quickLog.tab} />
+            <Tab id="meals" label="Meals" current={quickLog.tab} />
+          </div>
+          {quickLog.tab === "recent" ? (
+            <RecentList getFood={getFood} />
+          ) : quickLog.tab === "saved" ? (
+            <SavedList getFood={getFood} />
+          ) : (
+            <MealList getFood={getFood} />
+          )}
+        </>
       )}
     </>
   );
@@ -118,28 +129,169 @@ function LaterDayConfirmation({
   );
 }
 
-function QuickLogHead({ canSearch }: { canSearch: boolean }) {
+/** The Log sheet's title names the meal the food will land in. */
+function LogHead() {
+  const { state, dispatch } = useAppState();
+  return (
+    <div className="screen-head">
+      <h1 className="heading">Log to {labelMeal(state.quickLog.meal)}</h1>
+      <button
+        type="button"
+        className="mike-close-btn"
+        aria-label="Close"
+        onClick={() => dispatch({ type: "closeQuickLog" })}
+      >
+        <FieldIcon name="close" size={18} />
+      </button>
+    </div>
+  );
+}
+
+/** The meal the food lands in, as chips. Choosing one never logs anything. */
+function MealChips() {
+  const { state, dispatch } = useAppState();
+  return (
+    <div className="chip-row ql-meal-chips" role="group" aria-label="Meal">
+      {MEALS.map((m) => {
+        const current = state.quickLog.meal === m.id;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            className={`chip${current ? " chip-selected" : ""}`}
+            aria-pressed={current}
+            onClick={() => {
+              haptic("selection");
+              dispatch({ type: "setQuickLogMeal", meal: m.id as MealSlot });
+            }}
+          >
+            {m.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Opens the full search. The field is a door, not an input, so the Log
+ *  sheet stays one screen. */
+function LogSearchField() {
   const { dispatch } = useAppState();
   return (
-    <>
-      <div className="screen-head">
-        <h1 className="heading">Quick log</h1>
-        <button
-          type="button"
-          className="mike-close-btn"
-          aria-label="Close"
-          onClick={() => dispatch({ type: "closeQuickLog" })}
-        >
-          <FieldIcon name="close" size={18} />
-        </button>
-      </div>
-      <p className="screen-sub">Log from recent foods, saved portions, or past meals.</p>
-      {canSearch ? (
-        <button type="button" className="mike-button mike-button-quiet ql-search" onClick={() => dispatch({ type: "openSearch" })}>
-          Search all foods
-        </button>
-      ) : null}
-    </>
+    <button
+      type="button"
+      className="ql-log-field"
+      onClick={() => {
+        haptic("light");
+        dispatch({ type: "openSearch" });
+      }}
+    >
+      <FieldIcon name="search" size={18} />
+      <span>Search foods, brands, recipes</span>
+    </button>
+  );
+}
+
+/** Scan opens search with the barcode scanner up, Photo opens it with the
+ *  meal-photo estimator up. Ask Mike closes the sheet and opens the chat. */
+function LogActions() {
+  const { dispatch } = useAppState();
+  return (
+    <div className="ql-log-actions">
+      <button
+        type="button"
+        className="ql-log-action"
+        onClick={() => {
+          haptic("light");
+          dispatch({ type: "openSearch", autoScan: true });
+        }}
+      >
+        <FieldIcon name="scan" size={22} />
+        <span>Scan</span>
+      </button>
+      <button
+        type="button"
+        className="ql-log-action"
+        onClick={() => {
+          haptic("light");
+          dispatch({ type: "openSearch", autoPhoto: true });
+        }}
+      >
+        <FieldIcon name="camera" size={22} />
+        <span>Photo</span>
+      </button>
+      <button
+        type="button"
+        className="ql-log-action"
+        onClick={() => {
+          haptic("light");
+          dispatch({ type: "closeQuickLog" });
+          dispatch({ type: "openMikeChat" });
+        }}
+      >
+        <FieldIcon name="mikeChat" size={22} />
+        <span>Ask Mike</span>
+      </button>
+    </div>
+  );
+}
+
+/** The usuals for the destination meal: the foods logged most often in this
+ *  meal slot, most frequent first, at the portions they were logged at. */
+function LogUsuals({ getFood }: { getFood: (id: string) => Food | undefined }) {
+  const { state, dispatch } = useAppState();
+  const { meal } = state.quickLog;
+  const usuals = useMemo(() => {
+    const counts = new Map<string, { foodId: string; grams: number; name: string; count: number }>();
+    for (const group of mealShortcuts(state.diary, getFood, { limit: Number.MAX_SAFE_INTEGER })) {
+      if (group.meal !== meal) continue;
+      for (const item of group.items) {
+        const key = `${item.foodId}|${item.grams}`;
+        const seen = counts.get(key);
+        if (seen) seen.count += 1;
+        else counts.set(key, { foodId: item.foodId, grams: item.grams, name: item.name, count: 1 });
+      }
+    }
+    return [...counts.values()]
+      .map((u) => ({ ...u, food: getFood(u.foodId) }))
+      .filter((u) => u.food)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3);
+  }, [state.diary, getFood, meal]);
+  if (usuals.length === 0) return null;
+  const mealName = labelMeal(meal).toLowerCase();
+  return (
+    <section className="ql-usuals" aria-label={`Your usuals for ${mealName}`}>
+      <p className="ql-list-label">Your usuals for {mealName}</p>
+      {usuals.map((usual) => {
+        const name = usual.food?.name ?? usual.name;
+        return (
+          <div key={`${usual.foodId}|${usual.grams}`} className="ql-usual-row">
+            <span className="food-content">
+              <span className="food-name">{name}</span>
+              <span className="food-sub">
+                {formatGrams(usual.grams)} g · logged {usual.count}×
+              </span>
+            </span>
+            {kcalLine(usual.food, usual.grams)}
+            <button
+              type="button"
+              className="ql-usual-add"
+              aria-label={`Select ${name}`}
+              onClick={() => {
+                haptic("light");
+                dispatch({
+                  type: "selectQuickLog",
+                  selection: { kind: "recent", foodId: usual.foodId, grams: usual.grams },
+                });
+              }}
+            >
+              <FieldIcon name="plus" size={18} />
+            </button>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -150,7 +302,7 @@ function Destination() {
   const { quickLog } = state;
   const { date } = quickLog;
   return (
-    <section className="card ql-destination" aria-label="Where this will be logged">
+    <div className="ql-destination" role="group" aria-label="Where this will be logged">
       <div className="date-row">
         <button
           type="button"
@@ -164,7 +316,6 @@ function Destination() {
           <p className="date-title">
             {relativeLabel(date)} · {formatShort(date)}
           </p>
-          <p className="date-sub">Logging to this day</p>
         </div>
         <button
           type="button"
@@ -176,23 +327,7 @@ function Destination() {
           <ThemedIcon light="/design-assets/v4/eff3b.svg" dark="/design-assets/v4/1b921.svg" width={20} height={20} />
         </button>
       </div>
-      <div className="field">
-        <label className="field-label" htmlFor="quicklog-meal">
-          Meal
-        </label>
-        <MikeSelect
-          id="quicklog-meal"
-          ariaLabel="Meal"
-          value={quickLog.meal}
-          options={MEALS.map((m) => ({
-            value: m.id,
-            label: m.label,
-            icon: <MealIcon meal={m.id} size={20} />,
-          }))}
-          onChange={(next) => dispatch({ type: "setQuickLogMeal", meal: next as MealSlot })}
-        />
-      </div>
-    </section>
+    </div>
   );
 }
 
@@ -277,7 +412,7 @@ function RecentRow({ item }: { item: RecentShortcut }) {
         <span className="food-content">
           <span className="food-name">{item.food?.name ?? item.name}</span>
           <span className="food-sub">
-            {formatGrams(item.grams)} g · last used portion
+            {formatGrams(item.grams)} g
             {unavailable ? " · no longer available" : ""}
           </span>
         </span>
@@ -495,7 +630,7 @@ function MealCard({
 
 function EmptyShortcuts({ title, body, note }: { title: string; body: string; note?: string }) {
   return (
-    <section className="state-card state-card-blue ql-empty" aria-live="polite">
+    <section className="state-card ql-empty" aria-live="polite">
       <p className="entry-card-title">{title}</p>
       <p className="entry-card-body">{body}</p>
       {note ? <p className="state-card-body">{note}</p> : null}

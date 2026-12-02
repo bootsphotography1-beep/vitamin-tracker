@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppState, useFoodLogRecovery, labelMeal } from "../state/AppStateContext";
 import { useRouteFooterTarget } from "./AppShell";
@@ -6,6 +6,7 @@ import { useFoodResolver } from "../lib/foods";
 import { computeTotals, scaleFood, type DiaryEntryLike, type MealSlot } from "../lib/nutrition";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { buildDiaryNutrientPreview } from "./diaryNutrientPreviewModel";
+import { buildProgressRow } from "./nutrientProgressModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../data/nutrients";
 import { Button } from "./ui/Button";
@@ -20,6 +21,8 @@ import { sourceLineFor } from "../data/catalogAccess";
 import { matchingExclusionLabels } from "../lib/allergens";
 import { formatShort } from "../lib/dates";
 import { newFoodLogDraftId, type FoodLogDraft } from "../lib/foodLogDraft";
+import { haptic } from "../lib/haptics";
+import { foodPhotoFor } from "../lib/foodPhotos";
 import {
   GRAMS_UNIT_VALUE,
   findUniversalUnit,
@@ -28,6 +31,8 @@ import {
   universalUnitsForFood,
 } from "../lib/portionUnits";
 import { ConfirmRemoveDialog, DirtyExitDialog } from "./FoodLogDraft";
+import { MeasureGuideSheet } from "./MeasureGuideSheet";
+import { setPendingHelpAnchor } from "../data/measuringGuides";
 
 const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
   { id: "breakfast", label: "Breakfast" },
@@ -36,8 +41,12 @@ const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
   { id: "snacks", label: "Snacks" },
 ];
 
+/** Calories and macronutrients: the first thing under the portion controls. */
 const PORTION_SUMMARY = ["energy", "protein", "carbohydrates", "totalFat", "fiber"] as const;
 const PORTION_MICROS = ["iron", "vitaminC", "calcium", "magnesium"] as const;
+
+/** Height of the pinned summary bar (matches .food-pinned, without the safe area). */
+const PINNED_SUMMARY_HEIGHT = 60;
 
 /** Beyond 10 kg a diary portion is a data-entry mistake, not a meal. The
  *  limit is inclusive: exactly 10 kg is still accepted. */
@@ -56,15 +65,33 @@ export interface PortionDraftProps {
   onDone: (row: { amount: number; basis: ServingBasis; food: DraftRowSnapshot }) => void;
 }
 
-/** Compact SVG Energy Summary donut ring (Cronometer-style energy + macro split,
- *  drawn in Mike's Emerald / Teal / Coral palette — zero violet). */
+/** The energy split of a portion: kcal per macro (4/4/9 kcal per gram) and its share. */
+function macroSplit(protein: number | null, carbs: number | null, fat: number | null) {
+  const pKcal = protein != null && protein > 0 ? protein * 4 : 0;
+  const cKcal = carbs != null && carbs > 0 ? carbs * 4 : 0;
+  const fKcal = fat != null && fat > 0 ? fat * 9 : 0;
+  const total = pKcal + cKcal + fKcal;
+  const pPct = total > 0 ? Math.round((pKcal / total) * 100) : 0;
+  const cPct = total > 0 ? Math.round((cKcal / total) * 100) : 0;
+  const fPct = total > 0 ? Math.max(0, 100 - pPct - cPct) : 0;
+  return {
+    total,
+    protein: { pct: pPct },
+    carbs: { pct: cPct },
+    fat: { pct: fPct },
+  };
+}
+
+/** The calorie split donut. Its centre is the energy of this portion. */
 function PortionEnergyRing({
   energy,
+  split,
   protein,
   carbs,
   fat,
 }: {
   energy: number | null;
+  split: ReturnType<typeof macroSplit>;
   protein: number | null;
   carbs: number | null;
   fat: number | null;
@@ -72,21 +99,17 @@ function PortionEnergyRing({
   const pKcal = protein != null && protein > 0 ? protein * 4 : 0;
   const cKcal = carbs != null && carbs > 0 ? carbs * 4 : 0;
   const fKcal = fat != null && fat > 0 ? fat * 9 : 0;
-  const totalMacroKcal = pKcal + cKcal + fKcal;
-
-  const pPct = totalMacroKcal > 0 ? Math.round((pKcal / totalMacroKcal) * 100) : 0;
-  const cPct = totalMacroKcal > 0 ? Math.round((cKcal / totalMacroKcal) * 100) : 0;
-  const fPct = totalMacroKcal > 0 ? Math.max(0, 100 - pPct - cPct) : 0;
 
   const r = 42;
   const circ = 2 * Math.PI * r;
-  const pLen = totalMacroKcal > 0 ? (pKcal / totalMacroKcal) * circ : 0;
-  const cLen = totalMacroKcal > 0 ? (cKcal / totalMacroKcal) * circ : 0;
-  const fLen = totalMacroKcal > 0 ? (fKcal / totalMacroKcal) * circ : 0;
-  const gap = totalMacroKcal > 0 ? 2 : 0;
+  const share = (kcal: number) => (split.total > 0 ? (kcal / split.total) * circ : 0);
+  const pLen = share(pKcal);
+  const cLen = share(cKcal);
+  const fLen = share(fKcal);
+  const gap = split.total > 0 ? 2 : 0;
 
   return (
-    <div className="portion-energy-summary" data-testid="portion-energy-summary">
+    <div className="food-hero-donut" data-testid="portion-energy-summary">
       <div className="portion-ring-wrap">
         <svg viewBox="0 0 104 104" className="portion-ring-svg" role="img" aria-label={`Energy ${energy == null ? "unknown" : `${Math.round(energy)} kcal`}`}>
           <g transform="rotate(-90 52 52)">
@@ -134,34 +157,49 @@ function PortionEnergyRing({
           <span>kcal</span>
         </div>
       </div>
-
-      <div className="portion-ring-legend">
-        {totalMacroKcal > 0 ? (
-          <p className="portion-ring-basis">% of calories (4/4/9 kcal/g)</p>
-        ) : null}
-        <p className="portion-ring-legend-row">
-          <span className="portion-ring-dot is-protein" aria-hidden="true" />
-          <span className="portion-ring-macro is-protein">Protein{totalMacroKcal > 0 ? ` (${pPct}%)` : ""}</span>
-          <span className="portion-ring-val">{formatAmountWithUnit(protein, "g")}</span>
-        </p>
-        <p className="portion-ring-legend-row">
-          <span className="portion-ring-dot is-carbohydrates" aria-hidden="true" />
-          <span className="portion-ring-macro is-carbohydrates">Carbs{totalMacroKcal > 0 ? ` (${cPct}%)` : ""}</span>
-          <span className="portion-ring-val">{formatAmountWithUnit(carbs, "g")}</span>
-        </p>
-        <p className="portion-ring-legend-row">
-          <span className="portion-ring-dot is-total-fat" aria-hidden="true" />
-          <span className="portion-ring-macro is-total-fat">Fat{totalMacroKcal > 0 ? ` (${fPct}%)` : ""}</span>
-          <span className="portion-ring-val">{formatAmountWithUnit(fat, "g")}</span>
-        </p>
-      </div>
     </div>
   );
 }
 
-/** Portion editor: Cronometer-inspired single unit selector (`g` or food
- *  servings), live Energy Summary donut ring, running Daily Total projection
- *  with this food, and collapsible Macronutrients / Vitamins & Minerals. */
+/** Protein, carbs and fat for this portion: grams, share of calories, and a bar. */
+function MacroColumns({
+  split,
+  protein,
+  carbs,
+  fat,
+}: {
+  split: ReturnType<typeof macroSplit>;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+}) {
+  const rows = [
+    { slug: "protein", label: "Protein", value: protein, pct: split.protein.pct },
+    { slug: "carbohydrates", label: "Carbs", value: carbs, pct: split.carbs.pct },
+    { slug: "total-fat", label: "Fat", value: fat, pct: split.fat.pct },
+  ] as const;
+  return (
+    <ul className="food-macros" aria-label="Macronutrients for this portion">
+      {rows.map((row) => {
+        const known = row.value != null && split.total > 0;
+        return (
+          <li key={row.slug} className={`food-macro is-${row.slug}`}>
+            <span className="food-macro-name">{row.label}</span>
+            <span className="food-macro-value">{formatAmountWithUnit(row.value ?? null, "g")}</span>
+            <span className="food-macro-bar" aria-hidden="true">
+              <span style={{ width: `${known ? row.pct : 0}%` }} />
+            </span>
+            <span className="food-macro-pct">{known ? `${row.pct}% of kcal` : "—"}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Portion editor: photo, name, portion controls, then calories, the calorie
+ *  split and macros, then micronutrients below the fold. A solid summary pins
+ *  once the calorie block scrolls away, and the sticky CTA logs the portion. */
 export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   const { state, dispatch } = useAppState();
   const recovery = useFoodLogRecovery();
@@ -202,10 +240,27 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   const [exitOpen, setExitOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const [energyOpen, setEnergyOpen] = useState(true);
-  const [macrosOpen, setMacrosOpen] = useState(true);
   const [microsOpen, setMicrosOpen] = useState(true);
   const [showAllMicros, setShowAllMicros] = useState(false);
+  const [measureGuideOpen, setMeasureGuideOpen] = useState(false);
+
+  /* The calorie block is the hero. Once it scrolls out of view, a solid
+   * summary bar pins to the top (no glass: the content must not show through). */
+  const heroRef = useRef<HTMLElement>(null);
+  const [heroPassed, setHeroPassed] = useState(false);
+  const foodId = food?.id;
+  useEffect(() => {
+    const node = heroRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    // The viewport's top edge sits under the pinned bar, so the bar takes over
+    // as soon as the calorie block has scrolled beneath it.
+    const observer = new IntersectionObserver(
+      ([entry]) => setHeroPassed(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+      { rootMargin: `-${PINNED_SUMMARY_HEIGHT}px 0px 0px 0px` },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [foodId]);
 
   const footerTarget = useRouteFooterTarget();
   const initialPortion = useRef({ amount: initialAmount, mode: initialMode, servingLabel: initialServingLabel, meal });
@@ -262,6 +317,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     servings[0] ? { label: servings[0].label, grams: servings[0].grams, universal: false } : undefined
   );
   const selectedServing = resolvedSelected;
+  const photo = foodPhotoFor({ id: food.id, name: food.name });
 
   const checkpointPortion = (next: {
     amount: string;
@@ -314,10 +370,22 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     checkpointPortion({ amount: raw, mode, servingLabel, grams: nextGrams, meal });
   };
 
+  /** The +/- controls step the amount: 10 g in grams, one serving otherwise. */
+  const stepAmount = (direction: 1 | -1) => {
+    const current = Number(amount);
+    const base = Number.isFinite(current) ? current : 0;
+    const step = mode === "grams" ? 10 : 1;
+    const next = Math.round((base + direction * step) * 100) / 100;
+    if (next <= 0) return;
+    haptic("selection");
+    onAmount(String(next));
+  };
+
   /** Single Serving Size unit handler supporting grams, every universal
    *  weight/volume unit (oz, lb, ml, fl oz, tsp, tbsp, cup), and any
    *  food-specific household servings. */
   const onUnitChange = (value: string) => {
+    haptic("selection");
     if (value === GRAMS_UNIT_VALUE) {
       const nextAmount = Number.isFinite(grams) ? String(Math.round(grams * 10) / 10) : amount;
       const nextGrams = recomputeGrams(nextAmount, "grams", selectedServing);
@@ -366,6 +434,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
 
   const save = () => {
     if (error) return;
+    haptic("success");
     if (draft) {
       const basis: ServingBasis = mode === "servings" && selectedServing
         ? { kind: "serving", label: selectedServing.label, grams: selectedServing.grams }
@@ -411,6 +480,9 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     : activeUniversal
       ? activeUniversal.id
       : (selectedServing?.label ?? GRAMS_UNIT_VALUE);
+  const activeMeasureUnit = mode === "grams"
+    ? GRAMS_UNIT_VALUE
+    : (activeUniversal?.id ?? selectedServing?.label ?? GRAMS_UNIT_VALUE);
   const amountFieldLabel = mode === "grams"
     ? "Amount (g)"
     : activeUniversal
@@ -423,22 +495,54 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
       : mode === "servings" && Number(amount) !== 1
         ? `${amount} × ${selectedServing?.grams ?? 0} g = ${portionGrams}`
         : portionGrams;
+
+  /** A nutrient line. Unknown values read "—"; a nutrient the food never
+   *  reports also says "not reported". Nothing is ever filled in. A known
+   *  value against an active target also shows its share of that target;
+   *  when no honest percentage exists (no reference, different chemical
+   *  form, sodium limit) the line stays amount-only. */
   const nutrientRow = (id: NutrientId) => {
     const nutrient = NUTRIENT_MAP[id];
     const value = scaled[id];
-    const text = formatAmountWithUnit(value ?? null, nutrient.unit);
+    const reported = food.per100g[id] != null;
+    const targetRow = value == null || error
+      ? null
+      : buildProgressRow(
+          id,
+          { id, label: nutrient.label, unit: nutrient.unit, sum: value, complete: true },
+          profile,
+        );
+    const targetText = targetRow && targetRow.percent != null ? `${targetRow.percentText} of daily target` : null;
     return (
       <div key={id} className="portion-row">
         <p className="portion-label">{nutrient.label}</p>
-        <p className="portion-value">{text}</p>
+        {value == null ? (
+          <p className="portion-value is-unreported">
+            <span aria-hidden="true">—</span>
+            {reported ? null : <span className="portion-unreported"> not reported</span>}
+          </p>
+        ) : (
+          <div className="portion-value-stack">
+            <p className="portion-value">{formatAmountWithUnit(value, nutrient.unit)}</p>
+            {targetText ? <p className="portion-target-pct" data-testid={`portion-target-${id}`}>{targetText}</p> : null}
+          </div>
+        )}
       </div>
     );
   };
 
+  const split = macroSplit(scaled.protein ?? null, scaled.carbohydrates ?? null, scaled.totalFat ?? null);
+  const energyText = error || scaled.energy == null ? "—" : String(Math.round(scaled.energy));
+  const logLabel = draft?.portion
+    ? "Update portion"
+    : existing
+      ? "Save changes"
+      : `Add to ${labelMeal(meal).toLowerCase()} · ${energyText} kcal`;
+
   const commitLane = (
     <div className="portion-commit-lane" data-testid="portion-commit-lane">
       <Button className="btn-dominant" disabled={!!error} onClick={save}>
-        {draft?.portion ? "Update portion" : existing ? "Save changes" : `Add to ${labelMeal(meal).toLowerCase()}`}
+        {logLabel}
       </Button>
     </div>
   );
@@ -471,13 +575,20 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   }));
 
   return (
-    <>
-      <div className="screen-head">
-        <h1 className="heading" tabIndex={-1} data-testid="portion">{food.name}</h1>
+    <div className="food-detail">
+      {/* 1 · Photo, or the neutral glyph when no photo is on record. */}
+      <div className="food-detail-photo">
+        {photo ? (
+          <img src={photo} alt={`Photo of ${food.name}`} />
+        ) : (
+          <span className="food-detail-glyph" aria-hidden="true">
+            <FieldIcon name="leaf" size={36} />
+          </span>
+        )}
         {draft ? null : (
           <button
             type="button"
-            className="mike-close-btn"
+            className="mike-close-btn food-detail-close"
             aria-label="Close"
             onClick={() => {
               if (existing && (grams !== existing.grams || meal !== existing.meal)) {
@@ -492,24 +603,84 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         )}
       </div>
 
-      {/* Compact Cronometer-style stacked form rows (flat hairlines, no card boxes) */}
+      {/* 2 · Name and brand. */}
+      <div className="food-detail-title">
+        <h1 className="heading" tabIndex={-1} data-testid="portion">{food.name}</h1>
+        <p className="food-detail-brand">{food.brand ? food.brand : sourceLineFor(food)}</p>
+      </div>
+
+      <div className="portion-meta-strip">
+        {(() => {
+          const labels = matchingExclusionLabels(food, state.preferences.exclusions);
+          if (labels.length === 0) return null;
+          return <p className="portion-allergen-pill">Contains {labels.join(", ")}</p>;
+        })()}
+        {!draft ? (
+          <div className="portion-edit-actions">
+            {existing ? <p className="mike-note">Editing {formatShort(date)}</p> : null}
+            {existing ? (
+              <button
+                type="button"
+                className="portion-remove-entry"
+                data-testid="portion-remove-entry"
+                onClick={() => setRemoveOpen(true)}
+              >
+                <FieldIcon name="trash" size={16} />
+                <span>Remove entry</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {/* 3 · Portion controls: stepper, serving unit and (for a new log) meal. */}
       <div className="portion-form-rows" data-mike-amount-editor>
         <div className="portion-form-row">
-          <InputField
-            label={amountFieldLabel}
-            inputMode="decimal"
-            value={amount}
-            error={error}
-            onChange={(e) => onAmount(e.target.value)}
-            autoComplete="off"
-          />
+          <div className="portion-stepper">
+            <button
+              type="button"
+              className="portion-step"
+              aria-label={mode === "grams" ? "Less, 10 g" : "Less, one serving"}
+              onClick={() => stepAmount(-1)}
+            >
+              −
+            </button>
+            <div className="portion-stepper-field">
+              <InputField
+                label={amountFieldLabel}
+                inputMode="decimal"
+                value={amount}
+                error={error}
+                onChange={(e) => onAmount(e.target.value)}
+                autoComplete="off"
+              />
+            </div>
+            <button
+              type="button"
+              className="portion-step"
+              aria-label={mode === "grams" ? "More, 10 g" : "More, one serving"}
+              onClick={() => stepAmount(1)}
+            >
+              +
+            </button>
+          </div>
         </div>
 
         <div className="portion-form-row">
           <div className="field">
-            <label className="field-label" htmlFor="portion-serving" id="portion-serving-label">
-              Serving Size
-            </label>
+            <div className="mike-field-label-row">
+              <label className="field-label" htmlFor="portion-serving" id="portion-serving-label">
+                Serving Size
+              </label>
+              <button
+                type="button"
+                className="mike-measure-link"
+                data-testid="portion-how-to-measure"
+                onClick={() => setMeasureGuideOpen(true)}
+              >
+                How to measure this
+              </button>
+            </div>
             <MikeSelect
               id="portion-serving"
               testId="portion-unit-select"
@@ -553,37 +724,24 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         <p className="foodlog-error" role="alert">{state.foodLogDraftError}</p>
       ) : null}
 
-      {/* Provenance & metadata strip */}
-      <div className="portion-meta-strip">
-        {(() => {
-          const labels = matchingExclusionLabels(food, state.preferences.exclusions);
-          if (labels.length === 0) return null;
-          return <p className="portion-allergen-pill">Contains {labels.join(", ")}</p>;
-        })()}
-        <p className="screen-sub">
-          {listedNutrientCount} nutrients · {food.brand ? food.brand : food.source === "usda" ? "USDA food database" : sourceLineFor(food)}
-        </p>
-        {!draft ? (
-          <div className="portion-edit-actions">
-            <p className="mike-note">
-              {existing ? `Editing ${formatShort(date)}` : `Logging to ${formatShort(date)}`}
-            </p>
-            {existing ? (
-              <button
-                type="button"
-                className="portion-remove-entry"
-                data-testid="portion-remove-entry"
-                onClick={() => setRemoveOpen(true)}
-              >
-                <FieldIcon name="trash" size={16} />
-                <span>Remove entry</span>
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {draft ? commitLane : null}
+      {/* 4 · Calories, the calorie split and macros: the hero of the screen. */}
+      <section className="portion-nutrition food-hero" aria-label="Calories and macronutrients" ref={heroRef}>
+        <p className="portion-basis-caption">Per {portionBasisSummary}</p>
+        <PortionEnergyRing
+          energy={scaled.energy ?? null}
+          split={split}
+          protein={scaled.protein ?? null}
+          carbs={scaled.carbohydrates ?? null}
+          fat={scaled.totalFat ?? null}
+        />
+        <MacroColumns
+          split={split}
+          protein={scaled.protein ?? null}
+          carbs={scaled.carbohydrates ?? null}
+          fat={scaled.totalFat ?? null}
+        />
+        {nutrientRow("fiber")}
+      </section>
 
       {isNewPortion ? (
         <div className="portion-save-block">
@@ -595,32 +753,6 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
           </p>
         </div>
       ) : null}
-
-      {/* Collapsible Energy Summary donut ring (Cronometer Screenshot 2 style) */}
-      <section className="portion-accordion" aria-label="Energy Summary">
-        <button
-          type="button"
-          className="portion-accordion-head"
-          aria-expanded={energyOpen}
-          onClick={() => setEnergyOpen((v) => !v)}
-        >
-          <span>Energy Summary</span>
-          <span className={`mike-chevron${energyOpen ? "" : " is-collapsed"}`} aria-hidden="true">⌃</span>
-        </button>
-        {energyOpen ? (
-          <div className="portion-accordion-body">
-            <p className="portion-basis-caption">
-              Nutritional information per {portionBasisSummary}
-            </p>
-            <PortionEnergyRing
-              energy={scaled.energy}
-              protein={scaled.protein}
-              carbs={scaled.carbohydrates}
-              fat={scaled.totalFat}
-            />
-          </div>
-        ) : null}
-      </section>
 
       {/* Running Daily Total with this food (always shows full day total logged!) */}
       {!draft && projectedDailyPreview ? (
@@ -657,43 +789,22 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         </section>
       ) : null}
 
-      {/* Collapsible Macronutrients breakdown */}
-      <section className="portion-accordion portion-nutrition" aria-label="Macronutrient targets">
+      {/* 5 · Micronutrients, below the fold. The header peeks in first. */}
+      <section className="portion-nutrition food-micros" aria-label="Vitamins and minerals for this portion">
         <button
           type="button"
-          className="portion-accordion-head"
-          aria-expanded={macrosOpen}
-          onClick={() => setMacrosOpen((v) => !v)}
-        >
-          <span>Macronutrients</span>
-          <span className={`mike-chevron${macrosOpen ? "" : " is-collapsed"}`} aria-hidden="true">⌃</span>
-        </button>
-        {macrosOpen ? (
-          <div className="portion-accordion-body">
-            <div className="portion-row">
-              <p className="portion-label">For your portion</p>
-              <p className="portion-value">{portionBasisSummary}</p>
-            </div>
-            {PORTION_SUMMARY.map(nutrientRow)}
-          </div>
-        ) : null}
-      </section>
-
-      {draft ? null : footerTarget ? createPortal(commitLane, footerTarget) : commitLane}
-
-      {/* Collapsible Vitamins & Minerals breakdown */}
-      <section className="portion-accordion portion-nutrition" aria-label="Vitamins and minerals for this portion">
-        <button
-          type="button"
-          className="portion-accordion-head"
+          className="food-micros-head"
           aria-expanded={microsOpen}
           onClick={() => setMicrosOpen((v) => !v)}
         >
-          <span>Vitamins &amp; minerals</span>
-          <span className={`mike-chevron${microsOpen ? "" : " is-collapsed"}`} aria-hidden="true">⌃</span>
+          <span className="food-micros-title">Micronutrients</span>
+          <span className="food-micros-meta">{listedNutrientCount} of {NUTRIENTS.length} found</span>
+          <span className="food-micros-more">
+            {microsOpen ? "Less" : "More"} <span aria-hidden="true">{microsOpen ? "↑" : "↓"}</span>
+          </span>
         </button>
         {microsOpen ? (
-          <div className="portion-accordion-body">
+          <div className="food-micros-body">
             {PORTION_MICROS.map(nutrientRow)}
             {extraReported.length > 0 ? (
               <>
@@ -716,11 +827,28 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
         ) : null}
       </section>
 
+      {draft ? commitLane : null}
+      {!draft ? (footerTarget ? createPortal(commitLane, footerTarget) : commitLane) : null}
+
+      {/* The pinned summary: solid, not glass. Name, kcal and the macro split. */}
+      {heroPassed && !draft && typeof document !== "undefined" ? createPortal(
+        <div className="food-pinned" role="region" aria-label="Summary" data-testid="food-pinned-summary">
+          <span className="food-pinned-name">{food.name}</span>
+          <span className="food-pinned-kcal">{energyText} kcal</span>
+          <span className="food-pinned-macros" aria-hidden="true">
+            <span className="is-protein" style={{ width: `${split.total > 0 ? split.protein.pct : 0}%` }} />
+            <span className="is-carbohydrates" style={{ width: `${split.total > 0 ? split.carbs.pct : 0}%` }} />
+            <span className="is-total-fat" style={{ width: `${split.total > 0 ? split.fat.pct : 0}%` }} />
+          </span>
+        </div>,
+        document.body,
+      ) : null}
+
       {existing && !draft ? (
         <>
           <dialog ref={discardDialog} className="mike-confirm-dialog" role="alertdialog" aria-labelledby={discardTitle}>
             <h2 id={discardTitle}>Discard your changes?</h2>
-            <p>Your diary will keep the saved portion and meal.</p>
+            <p>Your saved portion and meal will stay as they are.</p>
             <form method="dialog" className="mike-confirm-dialog-actions">
               <button type="submit" className="mike-button">Keep editing</button>
               <button type="button" className="mike-button mike-button-quiet" onClick={closePortion}>Discard changes</button>
@@ -769,6 +897,22 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
           closePortion();
         }}
       />
-    </>
+
+      {measureGuideOpen ? (
+        <MeasureGuideSheet
+          unit={activeMeasureUnit}
+          onClose={() => setMeasureGuideOpen(false)}
+          onOpenHelp={
+            draft
+              ? undefined
+              : (anchor) => {
+                  setMeasureGuideOpen(false);
+                  setPendingHelpAnchor(anchor);
+                  dispatch({ type: "navigate", view: "help" });
+                }
+          }
+        />
+      ) : null}
+    </div>
   );
 }

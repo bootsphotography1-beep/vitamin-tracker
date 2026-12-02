@@ -228,7 +228,7 @@ export function FoodLogResumeCard() {
         onCancel={(event) => { event.preventDefault(); setConfirmingId(null); }}
       >
         <h2 id={titleId}>Discard this unfinished log?</h2>
-        <p>Only this unfinished log is cleared. Your diary and saved meal stay as they are.</p>
+        <p>Only this unfinished log is cleared. Your saved meals stay as they are.</p>
         {state.foodLogDraftError ? (
           <p className="foodlog-resume-error" role="alert">{state.foodLogDraftError}</p>
         ) : null}

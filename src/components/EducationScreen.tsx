@@ -40,7 +40,7 @@ export function EducationScreen() {
       <section className="card info-card info-card-soft">
         <p className="strong">Food first</p>
         <p className="card-body">
-          A food diary describes what you ate on logged days. It cannot diagnose a deficiency or measure your body’s nutrient status. Use these notes as general background, then ask a clinician or registered dietitian for personal guidance.
+          A food log shows what you ate on logged days. It cannot diagnose a deficiency or measure your body’s nutrient levels. Use these notes as general background, then ask a doctor or dietitian for personal guidance.
         </p>
       </section>
 

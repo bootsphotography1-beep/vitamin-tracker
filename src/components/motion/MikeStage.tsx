@@ -1,7 +1,6 @@
 import type { CSSProperties } from "react";
 import { MikeMascot } from "./MikeMascot";
 import { MIKE_FLECKS, MIKE_FLECK_LIFE_MS, normalizeMikePose, type MikePose } from "./motionModel";
-import "./motion.css";
 
 export interface MikeStageProps {
   pose?: MikePose;

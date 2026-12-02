@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { MikeWordmark } from "./motion/MikeWordmark";
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
@@ -6,12 +7,13 @@ import type {
   ReactNode,
 } from "react";
 import { useAppState, type View } from "../state/AppStateContext";
-import { NAV_ACTION_ID, NAV_ITEMS, isNavAction, type NavItem, type NavItemId } from "./navItems";
+import { NAV_ADD_LABEL, NAV_ITEMS, type NavItem, type NavItemId } from "./navItems";
+import { haptic } from "../lib/haptics";
 import { DiaryActions, QuickLogActions } from "./StickyActions";
-import { MikeWordmark } from "./motion/MikeWordmark";
 import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
 import { FieldIcon } from "./ui/FieldIcon";
+import { TrackingStreaks } from "./TrackingStreaks";
 import {
   DOCK_TAP_SLOP_PX,
   clampPillX,
@@ -21,7 +23,6 @@ import {
   scrubDestination,
   type DockCell,
 } from "./motion/dockPillModel";
-import "./motion/shell-motion.css";
 
 /* ---------- tab scroll memory ----------
  *
@@ -126,7 +127,7 @@ export function AppHeader({
       <div className="mike-brand">
         <MikeWordmark
           className="app-title"
-          size={32}
+          size={30}
           testId="ms-header-mascot"
           pose={effectivePose}
           reactionKey={effectiveKey}
@@ -138,15 +139,22 @@ export function AppHeader({
           </span>
         ) : null}
       </div>
-      <button type="button" className="mike-profile-link" aria-label="Your profile" onClick={() => {
-        rememberTabScroll(state.view);
-        if (onNavigate) onNavigate("preferences");
-        else dispatch({ type: "navigate", view: "preferences" });
-      }}>
-        <span className="mike-profile-bubble" aria-hidden="true">
+      <div className="mike-header-stats">
+        <TrackingStreaks compact />
+        <button
+          type="button"
+          className="mike-header-avatar"
+          data-testid="header-profile-avatar"
+          aria-label="Profile and settings"
+          onClick={() => {
+            rememberTabScroll(state.view);
+            if (onNavigate) onNavigate("preferences");
+            else dispatch({ type: "navigate", view: "preferences" });
+          }}
+        >
           <FieldIcon name="user" size={18} />
-        </span>
-      </button>
+        </button>
+      </div>
     </header>
   );
 }
@@ -175,9 +183,10 @@ export function TabPanel({ label, animate, children }: { label: string; animate:
  * The dock and the pill never move for a content change: the dock is
  * anchored to the shell and the pill is its own layer. */
 
-export function BottomNav({ onNavigate, onSearch }: {
+export function BottomNav({ onNavigate, onAdd }: {
   onNavigate?: (view: View, animate: boolean) => void;
-  onSearch?: () => void;
+  /** Opens the Log sheet from the floating "+". */
+  onAdd?: () => void;
 }) {
   const { state, dispatch } = useAppState();
   const navRef = useRef<HTMLElement>(null);
@@ -188,7 +197,7 @@ export function BottomNav({ onNavigate, onSearch }: {
   const settlingTo = useRef<NavItemId | null>(null);
   /** When the click that follows a drag may no longer open anything. */
   const suppressClick = useRef(0);
-  const selected = useRef<NavItemId>(activeNavId(state.view));
+  const selected = useRef<NavItemId | null>(activeNavId(state.view));
 
   // The cells and their label/icon content widths are measured once the dock
   // lays out, and again on resize, font load, or Dynamic Type changes.
@@ -255,7 +264,8 @@ export function BottomNav({ onNavigate, onSearch }: {
   const selectTab = useCallback(
     (id: NavItemId, animate: boolean) => {
       const item = NAV_ITEMS.find((i) => i.id === id);
-      if (!item || !item.view) return;
+      if (!item) return;
+      // Tab switches carry no haptic (motion spec: "Never: tab switches").
       // The scroll position of the view we leave is kept, exactly as it is
       // for a tap.
       rememberTabScroll(state.view);
@@ -306,9 +316,8 @@ export function BottomNav({ onNavigate, onSearch }: {
     const centre = x - d.grab;
     const xOffset = clampPillX(centre - pillWidth / 2, minX, maxX);
     pillRef.current?.style.setProperty("transform", `translateX(${xOffset}px)`);
-    // The closest destination updates as the drag crosses it. The centre
-    // action is not a destination: crossing it keeps the last real tab.
-    const destination = scrubDestination(cells, x, selected.current, NAV_ACTION_ID);
+    // The closest tab updates as the drag crosses it.
+    const destination = scrubDestination(cells, x);
     if (destination && destination !== selected.current) {
       selected.current = destination;
       selectTab(destination, false);
@@ -351,13 +360,15 @@ export function BottomNav({ onNavigate, onSearch }: {
       settlingTo.current = null;
       pillRef.current?.style.removeProperty("transform");
     }
-    if (isNavAction(item)) {
-      // A deliberate tap opens search. A scrub never reaches here.
-      if (onSearch) onSearch();
-      else dispatch({ type: "openSearch" });
-      return;
-    }
     selectTab(item.id, true);
+  };
+
+  /** The floating "+" opens the Log sheet. It is outside the pill, so a
+   *  scrub across the tabs can never reach it. */
+  const openLog = () => {
+    haptic("medium");
+    if (onAdd) onAdd();
+    else dispatch({ type: "openQuickLog" });
   };
 
   /** The click a drag generates lands on the dock itself, because the
@@ -372,6 +383,7 @@ export function BottomNav({ onNavigate, onSearch }: {
   };
 
   return (
+    <div className="ms-tabbar">
     <nav
       ref={navRef}
       className="bottom-nav ms-dock"
@@ -397,48 +409,53 @@ export function BottomNav({ onNavigate, onSearch }: {
           style={{ width: `${pillWidth}px`, "--mike-rest-x": `${restX}px` } as CSSProperties}
         />
       ) : null}
-      {NAV_ITEMS.map((item, index) =>
-        item.id === "add" ? (
-          <NavAdd
-            key={item.id}
-            item={item}
-            register={(el) => {
-              itemRefs.current[index] = el;
-            }}
-            onActivate={onActivate}
-          />
-        ) : (
-          <NavTab
-            key={item.id}
-            item={item}
-            active={isActive(item, state.view)}
-            register={(el) => {
-              itemRefs.current[index] = el;
-            }}
-            onActivate={onActivate}
-          />
-        ),
-      )}
+      {NAV_ITEMS.map((item, index) => (
+        <NavTab
+          key={item.id}
+          item={item}
+          active={item.id === activeId}
+          register={(el) => {
+            itemRefs.current[index] = el;
+          }}
+          onActivate={onActivate}
+        />
+      ))}
     </nav>
+    <button
+      type="button"
+      className="ms-add-button"
+      aria-label={NAV_ADD_LABEL}
+      data-testid="ms-add-button"
+      data-tour="log-plus"
+      onClick={openLog}
+    >
+      <FieldIcon name="plus" size={28} />
+    </button>
+    </div>
   );
 }
 
-/** The v5 screens live under the two existing tabs: the day plan and the
- *  food idea under "Eat better", the rhythm, reminders and education under
- *  "You". No new dock target is introduced. */
+/** The v4 screens that live under a tab: the day plan and the food idea
+ *  belong to Mike. Settings, rhythm, reminders and help are reached from the
+ *  avatar, so they light no tab. */
 function isActive(item: NavItem, view: View): boolean {
   if (item.view === view) return true;
-  if (item.id === "eat") return view === "dailyPlan" || view === "mealIdea";
-  if (item.id === "you") return view === "rhythm" || view === "reminders" || view === "timing" || view === "help";
+  if (item.id === "recommendations") return view === "dailyPlan" || view === "mealIdea";
   return false;
 }
 
-/** The real tab the dock currently shows. The centre action is never a
- *  destination, so it is never the selected tab. */
-function activeNavId(view: View): NavItemId {
-  const item = NAV_ITEMS.find((i) => i.view != null && isActive(i, view));
-  return item ? item.id : "diary";
+/** The tab the pill shows, or null on a page with no tab (Settings and
+ *  the pages under it). */
+function activeNavId(view: View): NavItemId | null {
+  const item = NAV_ITEMS.find((i) => isActive(i, view));
+  return item ? item.id : null;
 }
+
+const NAV_TAB_ICON: Record<NavItemId, "home" | "trends" | "mikeChat"> = {
+  diary: "home",
+  nutrients: "trends",
+  recommendations: "mikeChat",
+};
 
 function NavTab({
   item,
@@ -460,32 +477,8 @@ function NavTab({
       onClick={(event) => onActivate(event, item)}
     >
       <span className="nav-icon field-nav-icon" aria-hidden="true">
-        <FieldIcon name={item.id === "diary" ? "book" : item.id === "nutrients" ? "chart" : item.id === "eat" ? "leaf" : "user"} />
-      </span>
-      <span className="nav-label">{item.label}</span>
-    </button>
-  );
-}
-
-function NavAdd({
-  item,
-  register,
-  onActivate,
-}: {
-  item: NavItem;
-  register: (el: HTMLButtonElement | null) => void;
-  onActivate: (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => void;
-}) {
-  return (
-    <button
-      ref={register}
-      type="button"
-      className="nav-item nav-item-add"
-      aria-label={item.label}
-      onClick={(event) => onActivate(event, item)}
-    >
-      <span className="nav-add-circle" aria-hidden="true">
-        <FieldIcon name="plus" />
+        {/* Only the house fills when it is the current tab. */}
+        <FieldIcon name={NAV_TAB_ICON[item.id]} filled={active && item.id === "diary"} />
       </span>
       <span className="nav-label">{item.label}</span>
     </button>

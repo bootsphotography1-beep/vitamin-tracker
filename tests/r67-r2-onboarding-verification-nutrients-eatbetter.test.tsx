@@ -40,6 +40,11 @@ import { FOOD_MAP } from "../src/data/foods";
 import { STORAGE_KEY } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
 import { saveUnitSystem } from "../src/components/nutrition-setup/units";
+import { cssSection } from "./cssSection";
+import { installLegacyRecipeBridge, removeLegacyRecipeBridge } from "./legacyRecipeBridge";
+
+beforeEach(installLegacyRecipeBridge);
+afterEach(removeLegacyRecipeBridge);
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -225,16 +230,17 @@ describe("R67 · Req 1–3: Typed Age, Clean Weight Step, Weight Goal Math & Scr
   });
 });
 
-describe("R67 · Req 4–6: Dynamic Exclusions CTA, Dynamic Meal Timing & FirstMealFlow Back Fix", () => {
-  it("shows ONLY No exclusions when empty, switches to ONLY Continue when selected, and returns to reminders on Back from Choose Meal", () => {
+describe("R67 · Req 4–6: Dynamic Exclusions CTA & FirstMealFlow Back Fix (no meal reminders step)", () => {
+  it("shows ONLY No exclusions when empty, switches to ONLY Continue when selected, and finishes setup cleanly without a reminders step", () => {
     saveProfile({ age: 30, sex: "female", heightCm: 165, weightKg: 62, activity: "light", goal: "cut", goalDeltaKg: -5 });
-    mounted = mount(withProviders(createElement(NutritionSetup, { initialStep: "exclusions", onFinish: vi.fn() })));
+    const onFinish = vi.fn();
+    mounted = mount(withProviders(createElement(NutritionSetup, { initialStep: "exclusions", onFinish })));
 
     // Req 4: Only "No exclusions" shown initially
     expect(mounted.host.querySelector('[data-testid="ns-exclusions-none"]')).not.toBeNull();
     expect(mounted.host.querySelector('[data-testid="ns-exclusions-continue"]')).toBeNull();
 
-    // Selecting Vegan swaps button to Continue
+    // Selecting Vegan swaps button to Continue and finishes setup directly (no meal reminders step)
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-diet-select"]')!.click());
     act(() => document.querySelector<HTMLButtonElement>('[data-testid="ns-diet-select-listbox"] [data-value="vegan"]')!.click());
     expect(mounted.host.querySelector('[data-testid="ns-exclusions-none"]')).toBeNull();
@@ -243,44 +249,24 @@ describe("R67 · Req 4–6: Dynamic Exclusions CTA, Dynamic Meal Timing & FirstM
     expect(cont.textContent?.trim()).toBe("Continue");
     act(() => cont.click());
 
-    // Req 5: Dynamic meal timing presets, timeline markers, toggles, and 15m nudges
-    expect(mounted.host.querySelector('[data-testid="nutrition-setup"]')?.getAttribute("data-step")).toBe("reminders");
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-yes"]')!.click());
-    expect(mounted.host.querySelector('[data-testid="ns-reminder-timeline"]')).not.toBeNull();
-
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminder-preset-early"]')!.click());
-    expect(mounted.host.querySelector('[data-testid="ns-reminder-marker-breakfast"]')?.getAttribute("aria-label")).toContain("6:30 AM");
-
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminder-later-breakfast"]')!.click());
-    expect(mounted.host.querySelector('[data-testid="ns-reminder-marker-breakfast"]')?.getAttribute("aria-label")).toContain("6:45 AM");
-
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminder-toggle-lunch"]')!.click());
-    expect(mounted.host.querySelector('[data-testid="ns-reminder-toggle-lunch"]')?.getAttribute("aria-checked")).toBe("false");
-
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-continue"]')!.click());
-    const rem = loadReminders().state;
-    expect(rem.consent.granted).toBe(true);
-    expect(rem.schedule?.meals.find((m) => m.name === "Breakfast")?.time).toBe("06:45");
-    expect(rem.schedule?.meals.find((m) => m.name === "Lunch")?.enabled).toBe(false);
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(loadReminders().state.consent.granted).toBe(false);
   });
 
-  it("returns from Let's log your first meal directly to the last NutritionSetup step (reminders) with saved state intact", async () => {
+  it("returns from Let's log your first meal directly to the last NutritionSetup step (exclusions) with saved state intact", async () => {
     saveProfile({ age: 28, sex: "male", heightCm: 180, weightKg: 80, activity: "moderate", goal: "gain", goalDeltaKg: 5 });
     mounted = mount(withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })));
     await act(async () => {
       await vi.dynamicImportSettled();
     });
 
-    // Jump through setup cleanly to choose-meal via skip/continue
+    // Jump through 6-step setup cleanly to choose-meal
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-continue"]')!.click());
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-weight-continue"]')!.click());
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-goal-continue"]')!.click());
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-activity-continue"]')!.click());
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-none"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-yes"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminder-preset-late"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-reminders-continue"]')!.click());
     await act(async () => {
       await vi.dynamicImportSettled();
     });
@@ -293,15 +279,12 @@ describe("R67 · Req 4–6: Dynamic Exclusions CTA, Dynamic Meal Timing & FirstM
       await vi.dynamicImportSettled();
     });
 
-    // Back lands on NutritionSetup reminders (NOT Welcome) with Late riser times intact
+    // Back lands on NutritionSetup exclusions (NOT Welcome)
     const setup = mounted.host.querySelector('[data-testid="nutrition-setup"]');
     expect(setup).not.toBeNull();
-    expect(setup?.getAttribute("data-step")).toBe("reminders");
-    expect(mounted.host.querySelector('[data-testid="ns-reminders-yes"]')?.getAttribute("aria-checked")).toBe("true");
-    expect(mounted.host.querySelector('[data-testid="ns-reminder-marker-dinner"]')?.getAttribute("aria-label")).toContain("8:00 PM");
+    expect(setup?.getAttribute("data-step")).toBe("exclusions");
 
     // Stepping back further reveals saved goal & age intact
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-back"]')!.click()); // -> exclusions
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-back"]')!.click()); // -> activity
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-back"]')!.click()); // -> goal
     expect(mounted.host.querySelector('[data-testid="nutrition-setup"]')?.getAttribute("data-step")).toBe("goal");
@@ -422,7 +405,9 @@ describe("R67 · Req 8: Adaptive Nutrients Onboarding & Deslopified NutrientsScr
     act(() => dialog().querySelector<HTMLButtonElement>("button.mike-nt-skip")!.click());
     expect(window.localStorage.getItem(NUTRIENTS_FAMILIARITY_KEY)).toBeNull();
     expect(readNutrientsFamiliarity()).toEqual({ macros: null, micros: null });
-    expect(mounted.host.querySelector(".mike-jargon-help")).not.toBeNull();
+
+    // Switch to Vitamins tab to open the guide button
+    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="stats-tab-vitamins"]')!.click());
 
     // Basics path: 1 macro card + 1 micro card
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="open-nutrients-tutorial"]')!.click());
@@ -433,8 +418,7 @@ describe("R67 · Req 8: Adaptive Nutrients Onboarding & Deslopified NutrientsScr
     pickOption("Know the basics");
     expect(dialog().textContent).toContain("Micronutrients in Mike");
     clickFooter("Done");
-    expect(mounted.host.querySelector(".mike-jargon-help")).toBeNull();
-    expect(mounted.host.querySelector(".mike-nt-labels")?.textContent).toContain("mg = milligrams");
+    expect(readNutrientsFamiliarity()).toEqual({ macros: "basics", micros: "basics" });
 
     // Reopening after completing a path commits ask-macros immediately without flashing micros-tracking
     const stagesSeen: string[] = [];
@@ -463,12 +447,10 @@ describe("R67 · Req 8: Adaptive Nutrients Onboarding & Deslopified NutrientsScr
     expect(dialog().textContent).toContain("How familiar are you with micronutrients?");
     pickOption("Track them closely");
     expect(document.body.querySelector('[data-testid="nutrients-tutorial"]')).toBeNull();
-    expect(mounted.host.querySelector(".mike-jargon-help")).toBeNull();
-    expect(mounted.host.querySelector(".mike-nt-labels")).toBeNull();
     expect(readNutrientsFamiliarity()).toEqual({ macros: "advanced", micros: "advanced" });
 
     // Confirm zero purple/violet gradients in nutrients tutorial CSS
-    const css = readFileSync(resolve(process.cwd(), "src/styles/mike-nutrients-tutorial.css"), "utf8");
+    const css = cssSection("mike-nutrients-tutorial");
     expect(css).not.toMatch(/purple|violet|indigo|#7c3aed|#8b5cf6|linear-gradient/i);
     expect(css).not.toContain("--mike-accent");
   });
