@@ -1,18 +1,18 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
-  MEASURING_GUIDES,
-  getMeasuringGuide,
-  guideForUnit,
+  MEASURING_TOOLS_GUIDE,
   type MeasuringGuideAnchor,
   type MeasuringGuideId,
 } from "../data/measuringGuides";
+import { FOOD_SCALE_PROMPT } from "../lib/mikeChat";
+import { useAppState } from "../state/AppStateContext";
 import { recordMeasuringGuideOpened } from "../lib/gettingStartedModel";
 import { FieldIcon } from "./ui/FieldIcon";
 import "../styles/guidance.css";
 
 export interface MeasureGuideSheetProps {
-  /** Serving unit value or label (e.g. "__grams__", "__unit:cup__", "1 cup") to auto-select initial tab via guideForUnit(). */
+  /** Kept for callers; the sheet now always shows cups and spoons. */
   unit?: string | null;
   /** Explicit initial guide id (overrides `unit` when provided). */
   initialGuideId?: MeasuringGuideId;
@@ -22,24 +22,20 @@ export interface MeasureGuideSheetProps {
   onOpenHelp?: (anchor: MeasuringGuideAnchor) => void;
 }
 
-/** Compact step-by-step measuring sheet for food scale and cups/spoons. */
+/** Compact step-by-step measuring sheet for cups and spoons, with a way to
+ *  ask Mike how to use a food scale. */
 export function MeasureGuideSheet({
-  unit,
-  initialGuideId,
   onClose,
   onOpenHelp,
 }: MeasureGuideSheetProps) {
   const titleId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  const [activeId, setActiveId] = useState<MeasuringGuideId>(
-    () => initialGuideId ?? guideForUnit(unit).id,
-  );
-
-  const guide = getMeasuringGuide(activeId);
+  const { dispatch } = useAppState();
+  // Cups and spoons only. How to use a food scale is answered by Mike in chat.
+  const guide = MEASURING_TOOLS_GUIDE;
 
   useEffect(() => {
     recordMeasuringGuideOpened();
@@ -71,22 +67,11 @@ export function MeasureGuideSheet({
     };
   }, []);
 
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") {
-      nextIndex = (index + 1) % MEASURING_GUIDES.length;
-    } else if (event.key === "ArrowLeft") {
-      nextIndex = (index - 1 + MEASURING_GUIDES.length) % MEASURING_GUIDES.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = MEASURING_GUIDES.length - 1;
-    }
-    if (nextIndex === null) return;
-    event.preventDefault();
-    const nextGuide = MEASURING_GUIDES[nextIndex];
-    setActiveId(nextGuide.id);
-    tabRefs.current[nextIndex]?.focus();
+  /** The food scale guide lives in Ask Mike now: close and ask him. */
+  const askMikeAboutScale = () => {
+    onClose();
+    dispatch({ type: "navigate", view: "recommendations" });
+    dispatch({ type: "openMikeChat", prompt: FOOD_SCALE_PROMPT });
   };
 
   const content = (
@@ -121,38 +106,18 @@ export function MeasureGuideSheet({
           </button>
         </div>
 
-        <div className="mike-guide-sheet__tabs" role="tablist" aria-label="Measuring method">
-          {MEASURING_GUIDES.map((g, index) => {
-            const selected = g.id === guide.id;
-            return (
-              <button
-                key={g.id}
-                ref={(el) => {
-                  tabRefs.current[index] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`measure-sheet-tab-${g.id}`}
-                aria-selected={selected}
-                aria-controls={`measure-sheet-panel-${g.id}`}
-                tabIndex={selected ? 0 : -1}
-                className="mike-guide-sheet__tab"
-                data-testid={`measure-sheet-tab-${g.id}`}
-                onClick={() => setActiveId(g.id)}
-                onKeyDown={(event) => handleTabKeyDown(event, index)}
-              >
-                {g.tabLabel}
-              </button>
-            );
-          })}
-        </div>
-
-        <div
-          role="tabpanel"
-          id={`measure-sheet-panel-${guide.id}`}
-          aria-labelledby={`measure-sheet-tab-${guide.id}`}
-          className="mike-guide-sheet__panel"
+        <button
+          type="button"
+          className="mike-ask-mike-row"
+          data-testid="measure-sheet-ask-mike"
+          onClick={askMikeAboutScale}
         >
+          <FieldIcon name="scale" size={18} />
+          <span>Using a food scale? Ask Mike</span>
+          <FieldIcon name="arrow" size={16} />
+        </button>
+
+        <div className="mike-guide-sheet__panel" data-testid={`measure-sheet-panel-${guide.id}`}>
           <p className="mike-guide-sheet__subtitle">{guide.subtitle}</p>
 
           <ol className="mike-guide-sheet__steps">

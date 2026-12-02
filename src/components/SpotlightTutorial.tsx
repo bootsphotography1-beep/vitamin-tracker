@@ -33,28 +33,65 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   },
 ];
 
-const HOLE_PAD = 6;
+const RING_PAD = 6;
+/** Roughly how tall Mike and his bubble stand, used to pick a side. */
+const GUIDE_ROOM = 250;
+/** Where a target is scrolled to, below the app header. */
+const TARGET_TOP = 104;
 
-interface HoleRect {
+interface SpotRect {
   top: number;
   left: number;
   width: number;
   height: number;
 }
 
+type Placement = "below" | "above" | "dock";
+
 export interface SpotlightTutorialProps {
   /** Called once, after Skip or after the last step. */
   onFinish: () => void;
 }
 
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** The nearest ancestor that actually scrolls (the app scrolls an inner
+ *  viewport, not the window). */
+function scrollParent(element: HTMLElement): HTMLElement | null {
+  let node = element.parentElement;
+  while (node) {
+    const { overflowY } = getComputedStyle(node);
+    if (/(auto|scroll)/.test(overflowY) && node.scrollHeight > node.clientHeight + 1) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/** Bring the step's target near the top of the screen so Mike has room to
+ *  stand under it. Fixed controls (the + button) are already in view. */
+function bringIntoView(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  const viewport = window.innerHeight;
+  if (rect.top >= TARGET_TOP - 20 && rect.bottom <= viewport - GUIDE_ROOM) return;
+  const scroller = scrollParent(element);
+  if (!scroller || typeof scroller.scrollBy !== "function") return;
+  scroller.scrollBy({ top: rect.top - TARGET_TOP, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+}
+
 /**
- * Three-step spotlight coach marks shown once after onboarding and replayable
- * from You → Help. Each step highlights one area of the Today screen, shows a
- * Mike pose, and offers Skip / Next.
+ * The post-onboarding tour, replayable from You → Help.
+ *
+ * Nothing on screen is greyed out. Each step scrolls its part of Today into
+ * view, draws a quiet ring around it, and Mike stands right beside it with a
+ * speech bubble that holds the words and the Skip / Next buttons. Taps outside
+ * the bubble are absorbed so the app underneath can't change mid-tour.
  */
 export function SpotlightTutorial({ onFinish }: SpotlightTutorialProps) {
   const [index, setIndex] = useState(0);
-  const [hole, setHole] = useState<HoleRect | null>(null);
+  const [spot, setSpot] = useState<SpotRect | null>(null);
+  const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   const nextRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const finishedRef = useRef(false);
@@ -68,25 +105,28 @@ export function SpotlightTutorial({ onFinish }: SpotlightTutorialProps) {
   }, [onFinish]);
 
   const measure = useCallback(() => {
+    setViewport({ width: window.innerWidth, height: window.innerHeight });
     const element = document.querySelector<HTMLElement>(step.target);
     if (!element) {
-      setHole(null);
+      setSpot(null);
       return;
     }
     const rect = element.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) {
-      setHole(null);
+      setSpot(null);
       return;
     }
-    setHole({
-      top: rect.top - HOLE_PAD,
-      left: rect.left - HOLE_PAD,
-      width: rect.width + HOLE_PAD * 2,
-      height: rect.height + HOLE_PAD * 2,
+    setSpot({
+      top: rect.top - RING_PAD,
+      left: rect.left - RING_PAD,
+      width: rect.width + RING_PAD * 2,
+      height: rect.height + RING_PAD * 2,
     });
   }, [step.target]);
 
   useLayoutEffect(() => {
+    const element = document.querySelector<HTMLElement>(step.target);
+    if (element) bringIntoView(element);
     measure();
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
@@ -94,7 +134,7 @@ export function SpotlightTutorial({ onFinish }: SpotlightTutorialProps) {
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [measure]);
+  }, [measure, step.target]);
 
   useEffect(() => {
     nextRef.current?.focus({ preventScroll: true });
@@ -122,51 +162,66 @@ export function SpotlightTutorial({ onFinish }: SpotlightTutorialProps) {
     setIndex((current) => current + 1);
   };
 
-  const scrimStyle = hole
-    ? undefined
-    : { background: "color-mix(in srgb, var(--mike-ink) 40%, transparent)" };
+  // Mike stands under the target when there is room, above it otherwise,
+  // and sits above the tab bar when there is nothing to point at.
+  let placement: Placement = "dock";
+  if (spot) {
+    const roomBelow = viewport.height - (spot.top + spot.height);
+    placement = roomBelow >= GUIDE_ROOM || roomBelow >= spot.top ? "below" : "above";
+  }
+  const guideStyle =
+    placement === "below" && spot
+      ? { top: Math.min(spot.top + spot.height + 12, viewport.height - GUIDE_ROOM) }
+      : placement === "above" && spot
+        ? { bottom: viewport.height - spot.top + 12 }
+        : undefined;
+  // Mike stands on whichever side is closer to what he's talking about.
+  const mikeRight = Boolean(spot && spot.left + spot.width / 2 > viewport.width * 0.6);
 
   return createPortal(
-    <div className="mike-tour" data-testid="spotlight-tutorial">
-      {hole ? (
+    <div className="mike-tour" data-testid="spotlight-tutorial" data-placement={placement}>
+      <div className="mike-tour-shield" aria-hidden="true" />
+      {spot ? (
         <div
-          className="mike-tour-hole"
-          data-testid="spotlight-hole"
+          className="mike-tour-ring"
+          data-testid="spotlight-ring"
           aria-hidden="true"
-          style={{ top: hole.top, left: hole.left, width: hole.width, height: hole.height }}
+          style={{ top: spot.top, left: spot.left, width: spot.width, height: spot.height }}
         />
-      ) : (
-        <div className="mike-tour-scrim" aria-hidden="true" style={scrimStyle} />
-      )}
-      <section
-        className="mike-tour-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        data-testid="spotlight-card"
-        data-step={index + 1}
+      ) : null}
+      <div
+        className={`mike-tour-guide is-${placement}${mikeRight ? " is-mike-right" : ""}`}
+        style={guideStyle}
+        key={index}
       >
-        <div className="mike-tour-top">
-          <MikeFigure expression={step.pose} size={54} className="mike-tour-figure" />
+        <MikeFigure expression={step.pose} size={78} className="mike-tour-figure" />
+        <section
+          className="mike-tour-card"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          data-testid="spotlight-card"
+          data-step={index + 1}
+        >
           <p className="mike-tour-count">{index + 1} of {TUTORIAL_STEPS.length}</p>
-        </div>
-        <h2 id={titleId} className="mike-tour-title">{step.title}</h2>
-        <p className="mike-tour-body">{step.body}</p>
-        <div className="mike-tour-actions">
-          <button type="button" className="mike-tour-skip" data-testid="spotlight-skip" onClick={skip}>
-            Skip tour
-          </button>
-          <button
-            ref={nextRef}
-            type="button"
-            className="mike-tour-next"
-            data-testid="spotlight-next"
-            onClick={next}
-          >
-            {isLast ? "Start logging" : "Next"}
-          </button>
-        </div>
-      </section>
+          <h2 id={titleId} className="mike-tour-title">{step.title}</h2>
+          <p className="mike-tour-body">{step.body}</p>
+          <div className="mike-tour-actions">
+            <button type="button" className="mike-tour-skip" data-testid="spotlight-skip" onClick={skip}>
+              Skip tour
+            </button>
+            <button
+              ref={nextRef}
+              type="button"
+              className="mike-tour-next"
+              data-testid="spotlight-next"
+              onClick={next}
+            >
+              {isLast ? "Start logging" : "Next"}
+            </button>
+          </div>
+        </section>
+      </div>
     </div>,
     document.body,
   );

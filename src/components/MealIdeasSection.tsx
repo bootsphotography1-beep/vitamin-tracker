@@ -21,7 +21,7 @@ import {
   foodModePromptHint,
 } from "../lib/foodModes";
 import { type MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
-import { askMike, isMikeRecipeRequest, type MikeChatContext } from "../lib/mikeChat";
+import { askMike, FOOD_SCALE_PROMPT, isMikeRecipeRequest, type MikeChatContext } from "../lib/mikeChat";
 import {
   MAX_CHAT_MESSAGES,
   MAX_CHAT_SESSIONS,
@@ -86,6 +86,7 @@ const RECIPE_STARTER_PROMPTS = [
   { label: "Find a high-protein dinner", text: "Suggest a high-protein dinner", icon: "target" },
   { label: "Make a quick breakfast", text: "Find a quick breakfast around 500 calories", icon: "sunrise" },
   { label: "Get more iron from meals", text: "Suggest meals with more iron", icon: "leaf" },
+  { label: "How do I use a food scale?", text: FOOD_SCALE_PROMPT, icon: "scale" },
 ] as const;
 
 /** While recipe suggestions are switched off, Mike opens as a coach. */
@@ -93,6 +94,7 @@ const COACH_STARTER_PROMPTS = [
   { label: "What am I low on today?", text: "What am I low on today?", icon: "leaf" },
   { label: "Why do I feel tired?", text: "Why might I feel tired today?", icon: "moon" },
   { label: "How do I get more iron?", text: "How can I get more iron?", icon: "heart" },
+  { label: "How do I use a food scale?", text: FOOD_SCALE_PROMPT, icon: "scale" },
 ] as const;
 
 function starterPrompts() {
@@ -1058,6 +1060,16 @@ function AskMikeRecipesPanel({
     setDrawerOpen(false);
     requestAnimationFrame(focusComposer);
   }, [cancelQuery, focusComposer]);
+
+  // Opened from elsewhere with a question (the food scale guide lives in
+  // chat now): start a fresh chat and ask it straight away.
+  const pendingPrompt = state.mikeChatPrompt;
+  useEffect(() => {
+    if (!chatOpen || !pendingPrompt) return;
+    dispatch({ type: "consumeMikeChatPrompt" });
+    startNewChat();
+    runQuery(pendingPrompt);
+  }, [chatOpen, pendingPrompt, dispatch, startNewChat, runQuery]);
 
   const activePlanDate = plan?.day.dateKey;
   useLayoutEffect(() => {

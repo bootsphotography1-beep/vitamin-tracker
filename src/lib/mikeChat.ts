@@ -1,4 +1,6 @@
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
+import { FOOD_SCALE_GUIDE } from "../data/measuringGuides";
+import { recordMeasuringGuideOpened } from "./gettingStartedModel";
 import { mikeRecipesEnabled } from "./mikeFeatures";
 import { FOODS } from "../data/foods";
 import { MICRONUTRIENT_EDUCATION } from "../data/micronutrientEducation";
@@ -358,6 +360,31 @@ function constraintSummary(diet: DietPattern, exclusions: readonly ExclusionTag[
   return parts.length > 0 ? `Your ${parts.join(", ")} preferences` : "Your current filters";
 }
 
+/** The starter question that opens the food scale guide in chat. */
+export const FOOD_SCALE_PROMPT = "How do I use a food scale?";
+
+/** "How do I use a food scale?", "how do I weigh my food", "what's tare"… */
+const FOOD_SCALE_QUESTION =
+  /\b(food|kitchen|digital)\s+scales?\b|\bscales?\b[^.?!]*\b(use|using|work|weigh|tare|zero)\b|\b(use|using)\b[^.?!]*\bscales?\b|\bhow\b[^.?!]*\bweigh\b|\btare\b/i;
+
+export function isFoodScaleQuestion(prompt: string): boolean {
+  return FOOD_SCALE_QUESTION.test(prompt);
+}
+
+/** Mike's food scale guide, in his own words. The same steps the guide
+ *  sheet used to show, now living in chat. */
+export function foodScaleReply(): string {
+  const steps = FOOD_SCALE_GUIDE.steps
+    .map((step, index) => `${index + 1}. ${step.title}. ${step.body.replace(/^Mike converts/, "I convert")}`)
+    .join("\n");
+  return [
+    "Here’s the quick way to use a food scale:",
+    steps,
+    "Then log the weight and I’ll work out the nutrients.",
+    `Prefer to watch? “${FOOD_SCALE_GUIDE.video.title}” (${FOOD_SCALE_GUIDE.video.duration}): ${FOOD_SCALE_GUIDE.video.url}`,
+  ].join("\n\n");
+}
+
 export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> {
   const { context, history, signal } = params;
   const startedAt = performance.now();
@@ -374,6 +401,10 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   signal?.throwIfAborted();
   const prompt = params.prompt.trim();
   const recipesOn = mikeRecipesEnabled();
+  if (isFoodScaleQuestion(prompt)) {
+    recordMeasuringGuideOpened();
+    return textReply(foodScaleReply());
+  }
   if (ONLY_GREETING.test(prompt)) {
     return textReply(recipesOn
       ? "Hi! Want to check your diary, talk nutrition, or find something to cook?"

@@ -159,6 +159,8 @@ export interface AppState {
   signinMode: "signup" | "signin";
   /** Full-screen Mike chat overlay open state. */
   mikeChatOpen: boolean;
+  /** A question to ask as soon as the chat opens (e.g. the food scale guide). */
+  mikeChatPrompt?: string | null;
 }
 
 export interface ToastState {
@@ -262,7 +264,8 @@ export type Action =
   | { type: "openMealIdea"; occurrenceKey: string }
   | { type: "closeMealIdea" }
   | { type: "openQuickLog"; meal?: MealSlot }
-  | { type: "openMikeChat" }
+  | { type: "openMikeChat"; prompt?: string }
+  | { type: "consumeMikeChatPrompt" }
   | { type: "closeMikeChat" }
   | { type: "closeQuickLog" }
   | { type: "setQuickLogTab"; tab: QuickLogTab }
@@ -805,7 +808,9 @@ export function reducer(state: AppState, action: Action): AppState {
     case "closeQuickLog":
       return { ...state, quickLog: { ...state.quickLog, open: false } };
     case "openMikeChat":
-      return { ...state, mikeChatOpen: true };
+      return { ...state, mikeChatOpen: true, mikeChatPrompt: action.prompt ?? null };
+    case "consumeMikeChatPrompt":
+      return state.mikeChatPrompt ? { ...state, mikeChatPrompt: null } : state;
     case "closeMikeChat":
       return { ...state, mikeChatOpen: false };
     case "setQuickLogDate": {

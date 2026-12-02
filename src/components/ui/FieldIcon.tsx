@@ -25,6 +25,8 @@ const paths = {
   home: "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4v-5.5H9V20H5a1 1 0 0 1-1-1z",
   trends: "M6 19v-6 M12 19V5 M18 19v-9",
   mikeChat: "M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17H5.5A1.5 1.5 0 0 1 4 15.5z M8.5 13V9.5l2.5 2.5 2.5-2.5V13",
+  // Kitchen scale: weighing plate on top, body with a small readout.
+  scale: "M4 7h16 M12 7v3 M6 10h12l1.5 10h-15z M10 15h4",
   search: "M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14z M16.5 16.5 21 21",
   sound: "M4 9.5h3.5L12 6v12l-4.5-3.5H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a7.5 7.5 0 0 1 0 11",
   scan: "M4 8V6a2 2 0 0 1 2-2h2 M16 4h2a2 2 0 0 1 2 2v2 M20 16v2a2 2 0 0 1-2 2h-2 M8 20H6a2 2 0 0 1-2-2v-2 M8 9v6 M12 9v6 M16 9v6",

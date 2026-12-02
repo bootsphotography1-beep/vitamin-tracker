@@ -353,6 +353,7 @@ describe("Phase 2 · the first-run route", () => {
   });
 
   it("still reaches the name step on relaunch when only firstName was saved, then goes to nutrition", async () => {
+    preferReducedMotion();
     saveProfile({ firstName: "Sam" });
     const { host } = mount(
       withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })),
@@ -360,6 +361,8 @@ describe("Phase 2 · the first-run route", () => {
     const input = host.querySelector<HTMLInputElement>('[data-testid="fm-first-name-input"]');
     expect(input?.value).toBe("Sam");
     click(host, "fm-name-continue");
+    await settle();
+    click(host, "fm-journey-begin");
     await settle();
     expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
   });
@@ -374,15 +377,25 @@ describe("Phase 2 · the first-run route", () => {
     expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
   });
 
-  it("runs name → nutrition on a first run", async () => {
+  it("runs name → welcome → nutrition on a first run, and the welcome plays only once", async () => {
+    preferReducedMotion();
     const { host } = mount(
       withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })),
     );
 
     expect(host.querySelector('[data-testid="fm-name-step"]')).not.toBeNull();
+    setInputValue(host.querySelector<HTMLInputElement>('[data-testid="fm-first-name-input"]')!, "Sam");
     click(host, "fm-name-continue");
     await settle();
     expect(host.querySelector('[data-testid="fm-name-step"]')).toBeNull();
+    // "Hi, Sam. Your journey starts now" greets them as soon as they've said their name.
+    expect(host.querySelector('[data-testid="fm-journey-starts"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="fm-journey-title"]')?.textContent).toBe("Your journey starts now, Sam.");
+    expect(host.querySelector('[data-testid="fm-journey-begin"]')?.textContent).toBe("Let’s set you up");
+    click(host, "fm-journey-begin");
+    await settle();
+    expect(readCustomization().journeySeen).toBe(true);
+    expect(host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
     expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="nutrition-setup"]')?.getAttribute("data-step")).toBe("profile");
   });

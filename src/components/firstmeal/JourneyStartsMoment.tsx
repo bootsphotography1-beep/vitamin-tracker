@@ -15,8 +15,11 @@ export interface JourneyStartsMomentProps {
   /** Short, true sentences about what is already set up for the person.
    *  At most two are shown, in the order given. */
   highlights?: readonly string[];
-  /** The journey starts: open the diary and close the walkthrough. */
+  /** The journey starts: continue the walkthrough, or open the diary at the end. */
   onBegin: () => void;
+  /** The one button's words. "Let's set you up" right after the name step;
+   *  "Start tracking" when the moment closes the walkthrough. */
+  ctaLabel?: string;
 }
 
 /** One line of the welcome sequence. */
@@ -83,7 +86,9 @@ export function journeyBeats({
  * edge in the colourway the person chose. One button opens the diary, and
  * Mike swells into it on the way out.
  *
- * It is shown once, at the end of the first run, and never on a replay. A
+ * It is shown once, right after the person gives their name (or, for someone
+ * who never saw the name step, at the end of the first run), and never on a
+ * replay. A
  * tap, Enter, Space or Escape skips straight to the end, and Reduce Motion
  * goes there directly with nothing moving.
  *
@@ -99,6 +104,7 @@ export function JourneyStartsMoment({
   returning = false,
   highlights,
   onBegin,
+  ctaLabel = "Start tracking",
 }: JourneyStartsMomentProps) {
   const gradientId = `fm2-dome-${useId().replace(/:/g, "")}`;
   const theme = findMikeTheme(themeId);
@@ -331,7 +337,7 @@ export function JourneyStartsMoment({
               disabled={leaving}
               onClick={begin}
             >
-              Start tracking
+              {ctaLabel}
             </button>
           </div>
         </div>

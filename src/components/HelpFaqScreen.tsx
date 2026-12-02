@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FOOD_SCALE_PROMPT } from "../lib/mikeChat";
 import { useAppState } from "../state/AppStateContext";
 import { MikeMascot } from "./motion/MikeMascot";
 import { FieldIcon } from "./ui/FieldIcon";
@@ -111,8 +112,8 @@ function scrollToHelpAnchor(
 }
 
 /** Help & FAQ screen (reachable from You -> Help & FAQ and Mike's
- *  post-onboarding pointer). Features the Food Scale and Measuring Cups &
- *  Spoons guides, short tutorial videos, simple affordable scale picks, and
+ *  post-onboarding pointer). Features the Measuring Cups & Spoons guide and
+ *  a way to ask Mike how to use a food scale, short tutorial videos, simple affordable scale picks, and
  *  concise expandable answers. */
 export function HelpFaqScreen() {
   const { dispatch } = useAppState();
@@ -209,7 +210,25 @@ export function HelpFaqScreen() {
         Replay app tutorial
       </button>
 
-      {MEASURING_GUIDES.map((guide) => {
+      <section className="mike-help-section" aria-labelledby="help-food-scale-ask-heading" data-testid="food-scale-ask-mike">
+        <h2 id="help-food-scale-ask-heading" className="mike-help-section-title">Using a food scale?</h2>
+        <p className="mike-help-section-sub">Mike walks you through it in chat: tare, units, jars and raw vs. cooked.</p>
+        <button
+          type="button"
+          className="mike-ask-mike-row"
+          data-testid="help-ask-mike-scale"
+          onClick={() => {
+            dispatch({ type: "navigate", view: "recommendations" });
+            dispatch({ type: "openMikeChat", prompt: FOOD_SCALE_PROMPT });
+          }}
+        >
+          <FieldIcon name="scale" size={18} />
+          <span>Ask Mike how to use a food scale</span>
+          <FieldIcon name="arrow" size={16} />
+        </button>
+      </section>
+
+      {MEASURING_GUIDES.filter((guide) => guide.id !== "food-scale").map((guide) => {
         const headingId = `${guide.anchorId}-heading`;
         return (
           <section

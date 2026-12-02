@@ -334,6 +334,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     ? customization.state.journeySeen
     : fallbackCustomization.journeySeen;
 
+  /** True while the journey moment plays straight after the name step. */
+  const [journeyAfterName, setJourneyAfterName] = useState(false);
+
   /** The journey moment belongs to the first run only: never on a replay
    *  opened from You, and never twice. */
   const shouldShowJourney = !fromYou && !journeySeen;
@@ -454,8 +457,27 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             onNext={() => transitionOnboarding("forward", () => {
               setNutritionStep("profile");
               setFallbackCustomization(readCustomizationSnapshot());
+              // "Hi, <name>. Your journey starts now" greets the person as
+              // soon as they've said their name, then setup continues.
+              if (shouldShowJourney) {
+                setJourneyAfterName(true);
+                setScreen("journey");
+                return;
+              }
               setScreen("nutrition");
             })}
+          />
+        ) : screen === "journey" && journeyAfterName ? (
+          <JourneyStartsMoment
+            firstName={loadProfile().profile.firstName}
+            themeId={customization?.state.appearance.themeId ?? fallbackCustomization.themeId}
+            highlights={[]}
+            ctaLabel="Let’s set you up"
+            onBegin={() => {
+              rememberJourney();
+              setJourneyAfterName(false);
+              setScreen("nutrition");
+            }}
           />
         ) : screen === "journey" ? (
           <JourneyStartsMoment

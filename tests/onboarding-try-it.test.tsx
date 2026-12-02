@@ -5,6 +5,7 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { FirstMealFlow } from "../src/components/firstmeal/FirstMealFlow";
+import { JOURNEY_TIMING } from "../src/components/firstmeal/JourneyStartsMoment";
 import { FirstMealChooseMeal } from "../src/components/firstmeal/FirstMealChooseMeal";
 import { FirstMealWelcome } from "../src/components/firstmeal/FirstMealWelcome";
 import { SigninScreen } from "../src/components/SigninScreen";
@@ -66,6 +67,20 @@ function click(host: HTMLElement, testId: string): void {
   act(() => node!.click());
 }
 
+/** "Hi, <name>. Your journey starts now" plays right after the name step:
+ *  skip its intro, press its one button and let it leave. */
+async function passJourney(host: HTMLElement): Promise<void> {
+  expect(host.querySelector('[data-testid="fm-journey-starts"]'), "journey after name").not.toBeNull();
+  const skip = host.querySelector<HTMLElement>('[data-testid="fm-journey-skip"]');
+  if (skip) act(() => skip.click());
+  expect(host.querySelector('[data-testid="fm-journey-begin"]')?.textContent).toBe("Let’s set you up");
+  click(host, "fm-journey-begin");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, JOURNEY_TIMING.exit + 30));
+  });
+  await settle();
+}
+
 /** Advance from Welcome through Name + NutritionSetup to the Choose Meal step. */
 async function reachChooseMeal(host: HTMLElement): Promise<void> {
   click(host, "fm-get-started");
@@ -74,6 +89,7 @@ async function reachChooseMeal(host: HTMLElement): Promise<void> {
 
   click(host, "fm-name-continue");
   await settle();
+  await passJourney(host);
   expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
 
   click(host, "ns-skip-for-now");
@@ -177,8 +193,8 @@ describe("Onboarding meal step pre-selects Breakfast", () => {
     expect(breakfast.classList.contains("fm-option-selected")).toBe(true);
     expect(lunch.getAttribute("aria-checked")).toBe("false");
     expect(host.textContent).toContain("Start with breakfast as part of setup");
-    expect(host.textContent).toContain("Profile → Help");
-    expect(host.textContent).not.toContain("More → Help");
+    // The food scale tip moved into Ask Mike.
+    expect(host.querySelector('[data-testid="fm-food-scale-tip"]')).toBeNull();
     expect(confirm.disabled).toBe(false);
     expect(confirm.textContent?.trim()).toBe("Log breakfast");
 
@@ -305,6 +321,7 @@ describe("Integrated onboarding flow through meal logging to sign-up", () => {
     setInputValue(nameInput, "Alex");
     click(nameOnly.host, "fm-name-continue");
     await settle();
+    await passJourney(nameOnly.host);
     click(nameOnly.host, "ns-skip-for-now");
     click(nameOnly.host, "ns-activity-skip");
     click(nameOnly.host, "ns-exclusions-none");
@@ -330,6 +347,7 @@ describe("Integrated onboarding flow through meal logging to sign-up", () => {
     await settle();
     click(withProfile.host, "fm-name-skip");
     await settle();
+    await passJourney(withProfile.host);
 
     setInputValue(withProfile.host.querySelector<HTMLInputElement>('[data-testid="ns-age-input"]')!, "30");
     const maleRadio = Array.from(withProfile.host.querySelectorAll<HTMLButtonElement>('[role="radio"]'))

@@ -265,27 +265,24 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     expect(amazonScaleUrl(pick)).toBe(`https://www.amazon.com/dp/${pick.asin}?tag=mikehealth-20`);
   });
 
-  it("shows Mike's food scale tip with expandable affordable picks in onboarding", () => {
+  it("no longer shows a food scale tip in onboarding (it lives in Ask Mike)", () => {
     const mounted = mount(
       withProviders(createElement(FirstMealChooseMeal, { onBack: () => {}, onChoose: () => {}, onExit: () => {} })),
     );
     try {
-      const tip = mounted.host.querySelector('[data-testid="fm-food-scale-tip"]');
-      expect(tip?.textContent).toContain("food scale");
-      expect(tip?.textContent).toContain("Profile → Help");
-      expect(tip?.textContent).not.toContain("More → Help");
-      const toggle = mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-scale-picks-toggle"]')!;
-      act(() => toggle.click());
-      expect(tip?.querySelectorAll('a[href*="amazon.com/dp/"]').length).toBe(FOOD_SCALE_PICKS.length);
+      expect(mounted.host.querySelector('[data-testid="fm-food-scale-tip"]')).toBeNull();
+      expect(mounted.host.textContent).not.toMatch(/food scale/i);
     } finally {
       mounted.unmount();
     }
   });
 
-  it("renders Help & FAQ with the 4-step food scale guide, scale picks, and expandable FAQs", () => {
+  it("renders Help & FAQ with an Ask Mike food scale row, scale picks, and expandable FAQs", () => {
     const mounted = mount(withProviders(createElement(HelpFaqScreen)));
     try {
-      expect(mounted.host.textContent).toContain("How to use a food scale");
+      expect(mounted.host.querySelector('[data-testid="help-ask-mike-scale"]')?.textContent).toContain("Ask Mike how to use a food scale");
+      expect(mounted.host.querySelector('[data-testid="food-scale-guide"]')).toBeNull();
+      expect(mounted.host.querySelector('[data-testid="measuring-tools-guide"]')).not.toBeNull();
       expect(mounted.host.textContent).toContain("Simple, affordable scales");
       expect(mounted.host.textContent).toContain("Frequently asked questions");
       expect(mounted.host.querySelectorAll('a[href*="amazon.com/dp/"]').length).toBe(FOOD_SCALE_PICKS.length);
