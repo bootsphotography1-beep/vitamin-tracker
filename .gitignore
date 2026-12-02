@@ -19,3 +19,4 @@ skills-lock.json
 *.key
 supabase/.temp/
 supabase/functions/secret.env
+.wrangler/

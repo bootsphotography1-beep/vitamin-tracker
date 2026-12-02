@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mike — iOS Micronutrient Diary (TestFlight)</title>
+    <meta
+      name="description"
+      content="Other apps count macros. Mike counts what makes you feel good. Track 28 vitamins and minerals on iOS — join the TestFlight beta."
+    />
+    <meta name="theme-color" content="#0A0C0E" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Mike — Join the iOS TestFlight Beta" />
+    <meta
+      property="og:description"
+      content="Other apps count macros. Mike counts what makes you feel good."
+    />
+    <meta property="og:image" content="./assets/brand/mike-icon.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Mike — Join the iOS TestFlight Beta" />
+    <meta
+      name="twitter:description"
+      content="Other apps count macros. Mike counts what makes you feel good."
+    />
+    <meta name="twitter:image" content="./assets/brand/mike-icon.png" />
+
+    <link rel="icon" type="image/png" href="./assets/brand/mike-icon.png" />
+    <link rel="apple-touch-icon" href="./assets/brand/mike-icon.png" />
+    <link
+      rel="preload"
+      href="./assets/fonts/inter-latin-700-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="./assets/fonts/inter-latin-800-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Minimal sticky nav bar (BYQ flow) -->
+    <header class="site-header" id="site-header">
+      <div class="rail header-inner">
+        <div class="header-left">
+          <a class="wordmark" href="#top" aria-label="Mike home">
+            <img
+              class="wordmark-m"
+              src="./assets/brand/mike-wordmark.svg"
+              alt=""
+              width="26"
+              height="35"
+            />
+            <span class="wordmark-text">ike</span>
+          </a>
+          <span class="header-divider" aria-hidden="true"></span>
+          <nav class="header-nav" aria-label="Primary">
+            <a href="#walkthrough">Inside Mike</a>
+            <a href="#interactive">Try it</a>
+            <a href="#beta-signup-card" data-focus-email>TestFlight</a>
+          </nav>
+        </div>
+
+        <a class="btn btn-sm btn-lime" href="#beta-signup-card" data-focus-email>
+          Get TestFlight &rarr;
+        </a>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- 1. Centered Hero + Cycling Subject + Email Gate + Peeking Live Showcase (BYQ beat 1) -->
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="rail hero-inner">
+          <h1 id="hero-heading" class="hero-title">
+            The nutrition diary<br />
+            built for
+            <span class="cycle-slot">
+              <span class="cycle-word" id="hero-cycle-word">how you feel</span>
+            </span>
+          </h1>
+
+          <p class="hero-sub">
+            28 vitamins and minerals alongside your macros. Enter your email for instant iOS
+            TestFlight access.
+          </p>
+
+          <!-- Email Gate -> Instant TestFlight Public Link -->
+          <div id="beta-signup-card" class="gate-card">
+            <form id="beta-form" class="gate-form" novalidate>
+              <label class="sr-only" for="beta-email">Email address</label>
+              <div class="gate-row">
+                <input
+                  id="beta-email"
+                  class="gate-input"
+                  name="email"
+                  type="email"
+                  inputmode="email"
+                  autocomplete="email"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  placeholder="you@example.com"
+                  aria-describedby="beta-meta beta-error"
+                  required
+                />
+                <button id="beta-submit" class="btn btn-lime" type="submit">
+                  Get TestFlight &rarr;
+                </button>
+              </div>
+
+              <!-- Honeypot field -->
+              <div class="hp-field" aria-hidden="true">
+                <label for="beta-company">Company</label>
+                <input
+                  id="beta-company"
+                  name="company"
+                  type="text"
+                  tabindex="-1"
+                  autocomplete="off"
+                />
+              </div>
+
+              <p id="beta-error" class="gate-error" role="alert" hidden></p>
+
+              <p id="beta-meta" class="gate-meta">
+                iOS TestFlight &middot; Instant link &middot; Free during beta
+              </p>
+            </form>
+
+            <div id="beta-unlocked" class="gate-unlocked" aria-live="polite" hidden>
+              <div class="unlock-header">
+                <span class="unlock-badge" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path
+                      d="M3.2 8.4L6.4 11.6L12.8 4.8"
+                      stroke="currentColor"
+                      stroke-width="2.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </span>
+                <h2 id="unlock-title" class="unlock-title">You're in — open Mike in TestFlight</h2>
+              </div>
+
+              <p id="unlock-sub" class="unlock-sub"></p>
+
+              <div class="unlock-actions">
+                <a
+                  id="open-testflight-link"
+                  class="btn btn-lime"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open in TestFlight &rarr;
+                </a>
+                <button id="copy-link-btn" class="btn btn-ghost" type="button">
+                  Copy link
+                </button>
+              </div>
+
+              <div id="unlock-steps" class="unlock-steps">
+                <span>
+                  Need Apple's TestFlight app?
+                  <a
+                    id="testflight-appstore-link"
+                    href="https://apps.apple.com/app/testflight/id899247664"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Install free from the App Store</a
+                  >, then tap <strong>Open in TestFlight</strong>.
+                </span>
+              </div>
+
+              <button id="unlock-reset" class="unlock-reset" type="button">
+                Use a different email
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Up Live App Showcase Peeking Directly Below Hero CTA (BYQ signature opening gallery) -->
+        <div class="hero-gallery-wrap" aria-label="Mike iOS screens">
+          <div class="hero-gallery">
+            <div class="gallery-card">
+              <div class="gallery-surface">
+                <div class="device-frame">
+                  <div class="device-island" aria-hidden="true"></div>
+                  <div class="device-screen">
+                    <video
+                      class="app-video"
+                      data-auto-video
+                      src="./assets/videos/today.mp4"
+                      poster="./assets/videos/today-poster.jpg"
+                      muted
+                      loop
+                      playsinline
+                      preload="metadata"
+                      aria-label="Mike Today screen scrolling through micronutrient score and daily coverage"
+                    ></video>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="gallery-card is-featured">
+              <div class="gallery-surface">
+                <div class="device-frame">
+                  <div class="device-island" aria-hidden="true"></div>
+                  <div class="device-screen">
+                    <video
+                      class="app-video"
+                      data-auto-video
+                      src="./assets/videos/snap.mp4"
+                      poster="./assets/videos/snap-poster.jpg"
+                      muted
+                      loop
+                      playsinline
+                      preload="metadata"
+                      aria-label="Snapping a meal photo in Mike and watching the micronutrient ring update"
+                    ></video>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="gallery-card">
+              <div class="gallery-surface">
+                <div class="device-frame">
+                  <div class="device-island" aria-hidden="true"></div>
+                  <div class="device-screen">
+                    <img
+                      class="app-still"
+                      src="./assets/screens/41-search-salmon.png"
+                      alt="Mike USDA food search for salmon with AI meal photo estimate"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="gallery-card">
+              <div class="gallery-surface">
+                <div class="device-frame">
+                  <div class="device-island" aria-hidden="true"></div>
+                  <div class="device-screen">
+                    <video
+                      class="app-video"
+                      data-auto-video
+                      src="./assets/videos/mike.mp4"
+                      poster="./assets/videos/mike-poster.jpg"
+                      muted
+                      loop
+                      playsinline
+                      preload="metadata"
+                      aria-label="Asking Mike about feeling foggy and getting magnesium and iron guidance"
+                    ></video>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Architectural 1px-Bordered Outer Rail (BYQ signature editorial frame) -->
+      <div class="frame-shell">
+        <!-- 2. Sticky Left Rail + Live Video Product Chapters (BYQ core flow) -->
+        <section id="walkthrough" class="walkthrough" aria-labelledby="walkthrough-heading">
+          <div class="walkthrough-header">
+            <h2 id="walkthrough-heading" class="editorial-h2">
+              See what drives how you feel.
+              <span class="muted">
+                Snap a plate, track 28 vitamins and minerals, and ask Mike what to eat next.
+              </span>
+            </h2>
+          </div>
+
+          <div class="walkthrough-split">
+            <aside class="walkthrough-sidebar" aria-label="App chapters">
+              <ul class="sidebar-list" id="chapter-nav">
+                <li>
+                  <a class="sidebar-link is-active" href="#chapter-snap" data-chapter="chapter-snap">
+                    Snap &amp; log
+                  </a>
+                </li>
+                <li>
+                  <a class="sidebar-link" href="#chapter-score" data-chapter="chapter-score">
+                    28 micronutrients
+                  </a>
+                </li>
+                <li>
+                  <a class="sidebar-link" href="#chapter-ask" data-chapter="chapter-ask">
+                    Ask Mike
+                  </a>
+                </li>
+              </ul>
+            </aside>
+
+            <div class="walkthrough-chapters">
+              <!-- Chapter 1: Snap & Log (Real snap.mp4 + salmon photo) -->
+              <article id="chapter-snap" class="chapter" data-chapter-section>
+                <div class="chapter-head">
+                  <h3 class="editorial-h3">
+                    Point at your plate.
+                    <span class="muted">
+                      AI estimates grams, macros, and all 28 micronutrients from a single photo or
+                      USDA search.
+                    </span>
+                  </h3>
+                </div>
+
+                <div class="chapter-stage">
+                  <img
+                    class="stage-backdrop"
+                    src="./assets/food/salmon-bowl.jpg"
+                    alt=""
+                    loading="lazy"
+                  />
+                  <div class="stage-scrim" aria-hidden="true"></div>
+
+                  <div class="stage-showcase">
+                    <div class="stage-device">
+                      <div class="device-island" aria-hidden="true"></div>
+                      <div class="device-screen">
+                        <video
+                          class="app-video"
+                          data-auto-video
+                          src="./assets/videos/snap.mp4"
+                          poster="./assets/videos/snap-poster.jpg"
+                          muted
+                          loop
+                          playsinline
+                          preload="none"
+                          aria-label="Live recording of snapping a meal and logging it in Mike"
+                        ></video>
+                      </div>
+                    </div>
+
+                    <div class="stage-readout" aria-hidden="true">
+                      <div class="readout-row">
+                        <span class="readout-label">Score</span>
+                        <span class="readout-val accent-lime">23 &rarr; 50</span>
+                      </div>
+                      <div class="readout-row">
+                        <span class="readout-label">Covered</span>
+                        <span class="readout-val">11 / 28</span>
+                      </div>
+                      <div class="readout-row">
+                        <span class="readout-label">Source</span>
+                        <span class="readout-val">USDA verified</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Chapter 2: 28 Micronutrients (Real today.mp4 + trends) -->
+              <article id="chapter-score" class="chapter" data-chapter-section>
+                <div class="chapter-head">
+                  <h3 class="editorial-h3">
+                    Macros plus 28 vitamins &amp; minerals.
+                    <span class="muted">
+                      Watch your daily ring fill in and catch low Vitamin D, Iron, or Magnesium
+                      before the day ends.
+                    </span>
+                  </h3>
+                </div>
+
+                <div class="chapter-stage">
+                  <img
+                    class="stage-backdrop"
+                    src="./assets/food/savory-cottage-cheese-avocado-toast.jpg"
+                    alt=""
+                    loading="lazy"
+                  />
+                  <div class="stage-scrim" aria-hidden="true"></div>
+
+                  <div class="stage-showcase stage-pair">
+                    <div class="stage-device">
+                      <div class="device-island" aria-hidden="true"></div>
+                      <div class="device-screen">
+                        <video
+                          class="app-video"
+                          data-auto-video
+                          src="./assets/videos/today.mp4"
+                          poster="./assets/videos/today-poster.jpg"
+                          muted
+                          loop
+                          playsinline
+                          preload="none"
+                          aria-label="Live recording of Mike Today micronutrient score and macro totals"
+                        ></video>
+                      </div>
+                    </div>
+
+                    <div class="stage-device stage-device-secondary">
+                      <div class="device-island" aria-hidden="true"></div>
+                      <div class="device-screen">
+                        <img
+                          class="app-still"
+                          src="./assets/screens/20-trends.png"
+                          alt="Mike Trends macro split ring and logged kcal"
+                          loading="lazy"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Chapter 3: Ask Mike (Real mike.mp4 + checkin.mp4) -->
+              <article id="chapter-ask" class="chapter" data-chapter-section>
+                <div class="chapter-head">
+                  <h3 class="editorial-h3">
+                    Feeling foggy? Ask Mike.
+                    <span class="muted">
+                      Grounded answers tied directly to what is low in your diary today.
+                    </span>
+                  </h3>
+                </div>
+
+                <div class="chapter-stage">
+                  <img
+                    class="stage-backdrop"
+                    src="./assets/food/yogurt-berries-oats.jpg"
+                    alt=""
+                    loading="lazy"
+                  />
+                  <div class="stage-scrim" aria-hidden="true"></div>
+
+                  <div class="stage-showcase stage-pair">
+                    <div class="stage-device">
+                      <div class="device-island" aria-hidden="true"></div>
+                      <div class="device-screen">
+                        <video
+                          class="app-video"
+                          data-auto-video
+                          src="./assets/videos/mike.mp4"
+                          poster="./assets/videos/mike-poster.jpg"
+                          muted
+                          loop
+                          playsinline
+                          preload="none"
+                          aria-label="Live recording of Ask Mike answering a low-sleep foggy feeling"
+                        ></video>
+                      </div>
+                    </div>
+
+                    <div class="stage-device stage-device-secondary">
+                      <div class="device-island" aria-hidden="true"></div>
+                      <div class="device-screen">
+                        <video
+                          class="app-video"
+                          data-auto-video
+                          src="./assets/videos/checkin.mp4"
+                          poster="./assets/videos/checkin-poster.jpg"
+                          muted
+                          loop
+                          playsinline
+                          preload="none"
+                          aria-label="Live recording of Mike daily feeling check-in"
+                        ></video>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. 3-Column Interactive Live Feature Cards over Real Food Photography (BYQ beat 3) -->
+        <section id="interactive" class="bento-section" aria-labelledby="bento-heading">
+          <h2 id="bento-heading" class="editorial-h2 bento-heading">
+            One diary.<br />
+            <span class="muted">Try how Mike reacts to your day.</span>
+          </h2>
+
+          <div class="bento-grid">
+            <!-- Interactive Card 1: Live 28-segment SVG ring simulator -->
+            <div class="bento-card">
+              <div class="bento-visual">
+                <img
+                  class="bento-bg"
+                  src="./assets/food/salmon-bowl.jpg"
+                  alt=""
+                  loading="lazy"
+                />
+                <div class="bento-scrim" aria-hidden="true"></div>
+
+                <div class="sim-panel">
+                  <div class="ring-sim">
+                    <svg
+                      class="ring-svg"
+                      viewBox="0 0 140 140"
+                      width="124"
+                      height="124"
+                      aria-hidden="true"
+                    >
+                      <g id="sim-ring-segments"></g>
+                    </svg>
+                    <div class="ring-center">
+                      <strong id="sim-score">50</strong>
+                      <span>of 100</span>
+                    </div>
+                  </div>
+
+                  <div class="sim-pills" role="group" aria-label="Toggle foods to see score change">
+                    <button class="sim-pill is-on" type="button" data-meal="salmon">
+                      + Salmon bowl
+                    </button>
+                    <button class="sim-pill" type="button" data-meal="spinach">
+                      + Spinach
+                    </button>
+                    <button class="sim-pill" type="button" data-meal="yogurt">
+                      + Greek yogurt
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <h3>28-segment live ring</h3>
+              <p>Tap a meal above to watch vitamins and minerals fill in.</p>
+            </div>
+
+            <!-- Interactive Card 2: Fast Logging Mode Switcher (BYQ dropdown card beat) -->
+            <div class="bento-card">
+              <div class="bento-visual">
+                <img
+                  class="bento-bg"
+                  src="./assets/food/savory-cottage-cheese-avocado-toast.jpg"
+                  alt=""
+                  loading="lazy"
+                />
+                <div class="bento-scrim" aria-hidden="true"></div>
+
+                <div class="sim-panel sim-menu-panel">
+                  <div class="sim-menu" role="tablist" aria-label="Logging modes">
+                    <button class="sim-menu-item is-active" type="button" data-log-mode="photo">
+                      <span>Snap meal photo</span>
+                      <span class="sim-tag">AI</span>
+                    </button>
+                    <button class="sim-menu-item" type="button" data-log-mode="usda">
+                      <span>USDA whole foods</span>
+                      <span class="sim-tag">28 micros</span>
+                    </button>
+                    <button class="sim-menu-item" type="button" data-log-mode="barcode">
+                      <span>Barcode scanner</span>
+                      <span class="sim-tag">Instant</span>
+                    </button>
+                  </div>
+                  <div class="sim-output" id="sim-log-output">
+                    Salmon, avocado &amp; rice &middot; <strong>540 kcal</strong> &middot; Vit D 82%
+                  </div>
+                </div>
+              </div>
+              <h3>Snap, scan, or search</h3>
+              <p>USDA Foundation Foods plus on-device photo estimates.</p>
+            </div>
+
+            <!-- Interactive Card 3: Live Ask Mike Prompt Switcher -->
+            <div class="bento-card">
+              <div class="bento-visual">
+                <img
+                  class="bento-bg"
+                  src="./assets/food/yogurt-berries-oats.jpg"
+                  alt=""
+                  loading="lazy"
+                />
+                <div class="bento-scrim" aria-hidden="true"></div>
+
+                <div class="sim-panel sim-chat-panel">
+                  <div class="sim-pills" role="group" aria-label="Ask Mike sample prompts">
+                    <button class="sim-pill is-on" type="button" data-ask="foggy">
+                      Foggy
+                    </button>
+                    <button class="sim-pill" type="button" data-ask="tired">
+                      Low energy
+                    </button>
+                    <button class="sim-pill" type="button" data-ask="workout">
+                      Post-workout
+                    </button>
+                  </div>
+                  <div class="sim-chat-bubble" id="sim-chat-reply">
+                    Magnesium (41%) and Iron (38%) are low today — try pumpkin seeds or a spinach
+                    omelet next.
+                  </div>
+                </div>
+              </div>
+              <h3>Grounded in your diary</h3>
+              <p>Tap a feeling to see how Mike responds to real nutrient gaps.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Closing Full-Width Editorial CTA (BYQ finale beat) -->
+        <section class="closing-cta" aria-labelledby="closing-heading">
+          <div class="closing-inner">
+            <img
+              class="closing-mascot"
+              src="./assets/brand/mike-wordmark.svg"
+              alt=""
+              width="56"
+              height="74"
+            />
+            <h2 id="closing-heading" class="closing-title">
+              Other apps count macros.<br />
+              Mike counts what makes you feel good.
+            </h2>
+            <a
+              id="closing-cta-btn"
+              class="btn btn-lime"
+              href="#beta-signup-card"
+              data-focus-email
+            >
+              Get TestFlight access &uarr;
+            </a>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="rail footer-inner">
+        <a class="wordmark" href="#top" aria-label="Mike home">
+          <img
+            class="wordmark-m"
+            src="./assets/brand/mike-wordmark.svg"
+            alt=""
+            width="22"
+            height="29"
+          />
+          <span class="wordmark-text footer-wordmark-text">ike</span>
+        </a>
+        <div class="footer-links">
+          <a href="#walkthrough">Inside Mike</a>
+          <a href="#interactive">Try it</a>
+          <a href="#beta-signup-card" data-focus-email>TestFlight</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./config.js"></script>
+    <script src="./app.js" defer></script>
+  </body>
+</html>

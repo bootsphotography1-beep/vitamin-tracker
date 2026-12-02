@@ -79,3 +79,8 @@ enabled = false
 # with both legacy HS256 and modern asymmetric ES256 tokens) and supports
 # publishable-key + per-IP rate-limited guest access when MIKE_AI_ALLOW_GUEST=true.
 verify_jwt = false
+
+[functions.testflight-signup]
+# Public email gate for the TestFlight beta landing page; enforces honeypot +
+# per-IP rate limiting and writes to testflight_signups via service_role.
+verify_jwt = false

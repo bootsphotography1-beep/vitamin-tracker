@@ -1,0 +1,140 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, beforeEach, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+
+const LANDING_DIR = path.resolve(process.cwd(), "landing");
+const RAW_HTML = fs.readFileSync(path.join(LANDING_DIR, "index.html"), "utf8");
+const BODY_MATCH = RAW_HTML.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+const SANITIZED_BODY = (BODY_MATCH ? BODY_MATCH[1] : RAW_HTML).replace(
+  /<script\b[^>]*>[\s\S]*?<\/script>/gi,
+  "",
+);
+const APP_JS = fs.readFileSync(path.join(LANDING_DIR, "app.js"), "utf8");
+
+function mountLanding(endpoint = "https://ojnrfctypjfnvhslguuu.supabase.co/functions/v1/testflight-signup") {
+  document.body.innerHTML = SANITIZED_BODY;
+  sessionStorage.clear();
+  (window as unknown as Record<string, unknown>).MIKE_BETA_CONFIG = {
+    endpoint,
+    posthogKey: "",
+    testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664",
+  };
+  // Execute landing/app.js in the mounted DOM
+  new Function(APP_JS)();
+}
+
+describe("landing/ TestFlight email gate", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("shows a validation error for an invalid email without calling fetch", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    mountLanding();
+
+    const form = document.getElementById("beta-form") as HTMLFormElement;
+    const input = document.getElementById("beta-email") as HTMLInputElement;
+    const errorEl = document.getElementById("beta-error") as HTMLElement;
+
+    input.value = "not-an-email";
+    form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await Promise.resolve();
+
+    expect(errorEl.hidden).toBe(false);
+    expect(errorEl.textContent).toContain("valid email");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("unlocks and persists the instant TestFlight public link after a valid signup", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          mode: "instant",
+          alreadySignedUp: false,
+          testflightUrl: "https://testflight.apple.com/join/LiveCode99",
+          email: "tester@example.com",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    mountLanding();
+
+    const form = document.getElementById("beta-form") as HTMLFormElement;
+    const input = document.getElementById("beta-email") as HTMLInputElement;
+    const unlockedEl = document.getElementById("beta-unlocked") as HTMLElement;
+    const openLink = document.getElementById("open-testflight-link") as HTMLAnchorElement;
+
+    input.value = "Tester@Example.com";
+    form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+
+    await vi.waitFor(() => {
+      expect(unlockedEl.hidden).toBe(false);
+    });
+
+    expect(form.hidden).toBe(true);
+    expect(openLink.hidden).toBe(false);
+    expect(openLink.href).toBe("https://testflight.apple.com/join/LiveCode99");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Re-mounting restores the unlocked state from sessionStorage
+    const saved = sessionStorage.getItem("mike_beta_unlock_v1");
+    expect(saved).toContain("LiveCode99");
+  });
+
+  it("renders the clean waitlist state when TESTFLIGHT_PUBLIC_URL is not configured yet", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          mode: "waitlist",
+          alreadySignedUp: false,
+          testflightUrl: null,
+          email: "waitlist@example.com",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    mountLanding();
+
+    const form = document.getElementById("beta-form") as HTMLFormElement;
+    const input = document.getElementById("beta-email") as HTMLInputElement;
+    const unlockedEl = document.getElementById("beta-unlocked") as HTMLElement;
+    const openLink = document.getElementById("open-testflight-link") as HTMLAnchorElement;
+    const titleEl = document.getElementById("unlock-title") as HTMLElement;
+
+    input.value = "waitlist@example.com";
+    form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+
+    await vi.waitFor(() => {
+      expect(unlockedEl.hidden).toBe(false);
+    });
+
+    expect(titleEl.textContent).toContain("beta list");
+    expect(openLink.hidden).toBe(true);
+  });
+
+  it("updates the interactive 28-segment ring, logging modes, and Ask Mike replies", () => {
+    mountLanding();
+
+    const scoreEl = document.getElementById("sim-score") as HTMLElement;
+    const spinachBtn = document.querySelector('[data-meal="spinach"]') as HTMLButtonElement;
+    const usdaBtn = document.querySelector('[data-log-mode="usda"]') as HTMLButtonElement;
+    const logOut = document.getElementById("sim-log-output") as HTMLElement;
+    const tiredBtn = document.querySelector('[data-ask="tired"]') as HTMLButtonElement;
+    const chatReply = document.getElementById("sim-chat-reply") as HTMLElement;
+
+    expect(scoreEl.textContent).toBe("50");
+    spinachBtn.click();
+    expect(scoreEl.textContent).toBe("75");
+
+    usdaBtn.click();
+    expect(logOut.textContent).toContain("309 kcal");
+
+    tiredBtn.click();
+    expect(chatReply.textContent).toContain("Vitamin B12");
+  });
+});
