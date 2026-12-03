@@ -25,7 +25,6 @@ import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { clearTabScroll } from "./AppShell";
 import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
-import { GettingStartedChecklist } from "./GettingStartedChecklist";
 import { DayCompletion } from "./DayCompletion";
 import { FieldIcon } from "./ui/FieldIcon";
 import { SwipeableFoodRow } from "./SwipeableFoodRow";
@@ -241,7 +240,6 @@ export function DiaryScreen() {
 
       <FoodLogResumeCard />
       <ResumeCard />
-      <GettingStartedChecklist />
 
       <DiaryNutrientPreview
         score={score}
