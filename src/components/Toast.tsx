@@ -52,7 +52,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
   const restoreEntryRow = () => {
     const entry = toast.undoEntry;
     if (!entry) return;
-    const outcome = diaryRecovery.restoreEntry(entry);
+    const outcome = diaryRecovery.restoreEntry(entry, toast.undoCompletedDays);
     if (!outcome.ok) {
       setRestoreError(outcome.error ?? "That entry couldn't be restored.");
     }
@@ -62,7 +62,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
   const restoreEntryBatch = () => {
     const entries = toast.undoEntries;
     if (!entries?.length) return;
-    const outcome = diaryRecovery.restoreEntries(entries);
+    const outcome = diaryRecovery.restoreEntries(entries, toast.undoCompletedDays);
     if (!outcome.ok) setRestoreError(outcome.error ?? "That meal couldn't be restored.");
   };
 

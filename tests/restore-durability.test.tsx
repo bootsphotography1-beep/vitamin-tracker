@@ -29,7 +29,7 @@ describe("explicit restore: durable before publish, explicit-only marker", () =>
   });
 
   it("marks restored rows transiently and clears the mark when leaving the date or view", () => {
-    const state: AppState = { ...initialAppState(), diary: [entry("a", 5)] };
+    const state: AppState = { ...initialAppState(), selectedDate: "2026-11-16", diary: [entry("a", 5)] };
     const restored = reducer(state, { type: "restoredEntries", entries: [entry("b", 1)] });
     expect(restored.diary.map((e) => e.id)).toEqual(["b", "a"]);
     expect(restored.restoredEntryIds).toEqual(["b"]);
@@ -45,11 +45,11 @@ describe("explicit restore: durable before publish, explicit-only marker", () =>
   });
 
   it("marks a silent first-meal restore and the undoToast restore", () => {
-    const state: AppState = { ...initialAppState(), diary: [] };
+    const state: AppState = { ...initialAppState(), selectedDate: "2026-11-16", diary: [] };
     const silent = reducer(state, { type: "firstMealSync", firstMeal: null, addEntries: [entry("x")], silent: true });
     expect(silent.restoredEntryIds).toEqual(["x"]);
     expect(silent.logReward).toBeNull();
-    const removal = reducer({ ...initialAppState(), diary: [entry("y")] }, { type: "removeEntry", entryId: "y" });
+    const removal = reducer({ ...initialAppState(), selectedDate: "2026-11-16", diary: [entry("y")] }, { type: "removeEntry", entryId: "y" });
     expect(reducer(removal, { type: "undoToast" }).restoredEntryIds).toEqual(["y"]);
   });
 
@@ -77,6 +77,7 @@ describe("explicit restore: durable before publish, explicit-only marker", () =>
   it("writes first, then shows the row; a repeat is idempotent", async () => {
     expect(saveState({ ...defaultState(), diary: [entry("a", 5), entry("c", 3)] })).toBeNull();
     const { seen, unmount } = await mount();
+    await act(async () => { seen.dispatch!({ type: "setDate", date: "2026-11-16" }); });
     await act(async () => {
       expect(seen.recovery!.restoreEntry(entry("b", 1))).toEqual({ ok: true, error: null });
     });
@@ -120,6 +121,7 @@ describe("explicit restore: durable before publish, explicit-only marker", () =>
   it("a failed write changes nothing, shows no row, and stays retryable", async () => {
     expect(saveState({ ...defaultState(), diary: [entry("a", 5)] })).toBeNull();
     const { seen, unmount } = await mount();
+    await act(async () => { seen.dispatch!({ type: "setDate", date: "2026-11-16" }); });
     const original = window.localStorage.setItem;
     window.localStorage.setItem = () => { throw new Error("quota"); };
     let outcome: ReturnType<typeof seen.recovery.restoreEntries> | null = null;
@@ -152,14 +154,17 @@ describe("explicit restore: durable before publish, explicit-only marker", () =>
     const removed = commit.plan.entries.map((e) => ({ ...e }));
     const ids = removed.map((e) => e.id).sort();
 
-    const seen: { state: AppState | null; api: FirstMealApi | null } = { state: null, api: null };
+    const seen: { state: AppState | null; api: FirstMealApi | null; dispatch: ReturnType<typeof useAppState>["dispatch"] | null } = { state: null, api: null, dispatch: null };
     function Probe() {
-      seen.state = useAppState().state;
+      const app = useAppState();
+      seen.state = app.state;
+      seen.dispatch = app.dispatch;
       seen.api = useFirstMeal();
       return null;
     }
     const root = createRoot(document.createElement("div"));
     await act(async () => { root.render(<AppStateProvider><Probe /></AppStateProvider>); });
+    await act(async () => { seen.dispatch!({ type: "setDate", date: removed[0].date }); });
     await act(async () => { expect(seen.api!.undo().ok).toBe(true); });
     expect(seen.state!.diary).toHaveLength(0);
     const draftId = loadState().state.firstMeal!.receipt!.draftId;

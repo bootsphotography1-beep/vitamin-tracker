@@ -57,9 +57,11 @@ describe("durable day completion", () => {
     expect(state.completedDays).toEqual([]);
     expect(readRawState()?.completedDays).toBeUndefined();
     expect(state.diary.map(({ meal }) => meal)).toEqual(["snacks"]);
+    // One Undo restores both quick deletes, and the day is complete again.
     state = reducer(state, { type: "undoToast" });
-    expect(state.diary.some(({ meal }) => meal === "dinner")).toBe(true);
-    expect(state.completedDays).toEqual([]);
+    expect(state.diary.filter(({ meal }) => meal === "dinner")).toHaveLength(2);
+    expect(state.completedDays).toEqual([date]);
+    expect(readRawState()?.completedDays).toEqual([date]);
   });
 
   it("scopes saves to the selected day, writes once and surfaces a failure without a reward", async () => {
