@@ -15,12 +15,14 @@ import {
   formatNoteDateStamp,
   getDayNote,
   hasNoteContent,
+  howManyQuestion,
   lastSevenDays,
   linkedLoggedEntryIds,
   loadNotesStore,
   markLogUndone,
   MIKE_NOTES_STORAGE_KEY,
   migrateChatSessionsToNotes,
+  pluralizeFoodNoun,
   removeNoteEntry,
   resolveNoteFoodLine,
   saveNotesStore,
@@ -312,6 +314,48 @@ describe("note line routing: edge cases", () => {
     for (const line of ["", "   ", "\n", "something", "idk", "hmm", "hmmm", "maybe later", "nevermind", "ok"]) {
       expect(classifyNoteLine(line), JSON.stringify(line)).toEqual(generic);
     }
+  });
+
+  it("pluralises the noun when a bare singular food asks how many", () => {
+    expect(classifyNoteLine("banana")).toEqual({ kind: "unclear", followUp: "How many bananas?" });
+    expect(classifyNoteLine("egg")).toEqual({ kind: "unclear", followUp: "How many eggs?" });
+    expect(classifyNoteLine("apple")).toEqual({ kind: "unclear", followUp: "How many apples?" });
+    expect(classifyNoteLine("avocado")).toEqual({ kind: "unclear", followUp: "How many avocados?" });
+    // Already plural: left alone.
+    expect(classifyNoteLine("eggs")).toEqual({ kind: "unclear", followUp: "How many eggs?" });
+    expect(classifyNoteLine("oats")).toEqual({ kind: "unclear", followUp: "How many oats?" });
+    // Not counted one by one: "how much", never "how many rice".
+    expect(classifyNoteLine("rice")).toEqual({ kind: "unclear", followUp: "How much rice?" });
+  });
+
+  it("pluralises food nouns the way English does", () => {
+    const plural: Record<string, string> = {
+      banana: "bananas", egg: "eggs", apple: "apples", orange: "oranges", bagel: "bagels",
+      strawberry: "strawberries", blueberry: "blueberries", cherry: "cherries",
+      tomato: "tomatoes", potato: "potatoes", avocado: "avocados", burrito: "burritos",
+      sandwich: "sandwiches", peach: "peaches", radish: "radishes", loaf: "loaves",
+      kidney: "kidneys", muffin: "muffins",
+      // already plural, or the same in the plural
+      eggs: "eggs", oats: "oats", berries: "berries", noodles: "noodles", beans: "beans",
+      fish: "fish", shrimp: "shrimp",
+    };
+    for (const [word, expected] of Object.entries(plural)) {
+      expect(pluralizeFoodNoun(word), word).toBe(expected);
+    }
+    expect(pluralizeFoodNoun("Banana")).toBe("Bananas");
+    expect(pluralizeFoodNoun("Leaf")).toBe("Leaves");
+  });
+
+  it("builds the follow-up question from the food's last word", () => {
+    expect(howManyQuestion("banana")).toBe("How many bananas?");
+    expect(howManyQuestion("hard boiled egg")).toBe("How many hard boiled eggs?");
+    expect(howManyQuestion("sweet potato")).toBe("How many sweet potatoes?");
+    expect(howManyQuestion("  fried   eggs ")).toBe("How many fried eggs?");
+    expect(howManyQuestion("brown rice")).toBe("How much brown rice?");
+    expect(howManyQuestion("milk")).toBe("How much milk?");
+    expect(howManyQuestion("hummus")).toBe("How much hummus?");
+    expect(howManyQuestion("coffee")).toBe("How many coffees?");
+    expect(howManyQuestion("")).toBe("How many?");
   });
 
   it("asks for a portion only when the lone word is a known food", () => {

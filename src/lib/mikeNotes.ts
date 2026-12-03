@@ -528,6 +528,55 @@ const VAGUE_LINE =
 const GREETING_LEAD =
   /^(?:hi|hello|hey|yo|thanks|thank\s+you|thx|good\s+(?:morning|afternoon|evening))\b[\s,.!:-]*/i;
 
+/* ---- "How many …?" follow-up wording ---- */
+
+/** Foods nobody counts one by one: "How much rice?", not "How many rice?". */
+const MASS_FOODS = new Set([
+  "milk", "rice", "bread", "butter", "cheese", "yogurt", "yoghurt", "oatmeal", "porridge", "pasta",
+  "quinoa", "couscous", "hummus", "honey", "oil", "tofu", "chicken", "beef", "pork", "turkey",
+  "bacon", "salmon", "tuna", "spinach", "kale", "broccoli", "asparagus", "granola", "cereal",
+  "toast", "soup", "curry", "stew", "jam", "water", "juice", "wine", "beer", "cream", "flour",
+  "sugar", "salt", "lettuce", "corn", "fruit", "meat", "ham", "steak", "lamb", "venison",
+]);
+/** Count nouns that do not change in the plural. */
+const INVARIANT_FOODS = new Set(["fish", "shrimp", "sheep", "deer"]);
+const IRREGULAR_PLURALS: Record<string, string> = {
+  loaf: "loaves", leaf: "leaves", half: "halves", knife: "knives", wolf: "wolves",
+};
+const ES_AFTER_O = new Set(["potato", "tomato", "mango", "hero", "echo"]);
+
+/** The plural of a single food noun ("banana" → "bananas"). Already-plural
+ *  words ("eggs", "oats", "berries") come back unchanged. */
+export function pluralizeFoodNoun(word: string): string {
+  const lower = word.toLowerCase();
+  if (!lower || INVARIANT_FOODS.has(lower)) return word;
+  if (lower in IRREGULAR_PLURALS) return matchCase(word, IRREGULAR_PLURALS[lower]);
+  // "eggs", "oats", "noodles": a trailing s that is not part of -ss / -us / -is.
+  if (/s$/.test(lower) && !/(?:ss|us|is)$/.test(lower)) return word;
+  if (/(?:s|x|z|ch|sh)$/.test(lower)) return `${word}es`;
+  if (/[^aeiou]y$/.test(lower)) return `${word.slice(0, -1)}ies`;
+  if (ES_AFTER_O.has(lower)) return `${word}es`;
+  return `${word}s`;
+}
+
+function matchCase(original: string, plural: string): string {
+  return original[0] === original[0].toUpperCase() && original[0] !== original[0].toLowerCase()
+    ? plural[0].toUpperCase() + plural.slice(1)
+    : plural;
+}
+
+/** The portion question for a bare food: "How many bananas?", "How many eggs?",
+ *  "How much rice?". Only the last word is pluralised ("sweet potato" →
+ *  "sweet potatoes"), and a mass food switches to "How much". */
+export function howManyQuestion(query: string): string {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "How many?";
+  const last = words[words.length - 1];
+  const lower = last.toLowerCase();
+  if (MASS_FOODS.has(lower) || /us$/.test(lower)) return `How much ${words.join(" ")}?`;
+  return `How many ${[...words.slice(0, -1), pluralizeFoodNoun(last)].join(" ")}?`;
+}
+
 /** Decide whether a typed note line is a food log, a question, or unclear. */
 export function classifyNoteLine(
   line: string,
@@ -584,7 +633,7 @@ export function classifyNoteLine(
   // quietly inventing one. Anything else ("idk", "hmm") gets the generic ask.
   if (parsed.items.length === 1 && tokens === 1 && !quantity && !lead && !compound) {
     const query = parsed.items[0].query.trim();
-    if (query) return { kind: "unclear", followUp: `How many ${query}?` };
+    if (query) return { kind: "unclear", followUp: howManyQuestion(query) };
   }
   return { kind: "unclear", followUp: "Did you eat that, or are you asking a question?" };
 }
@@ -612,7 +661,7 @@ export async function resolveNoteFoodLine(
       : false;
     return {
       kind: "unclear",
-      followUp: isFoodWord && query ? `How many ${query}?` : "Which food did you mean?",
+      followUp: isFoodWord && query ? howManyQuestion(query) : "Which food did you mean?",
     };
   }
   return { kind: "logged", mealSlot: plan.mealSlot, items };
