@@ -1,7 +1,7 @@
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../../data/nutrients";
 import type { Food } from "../../data/foodTypes";
-import { addDays, isValidKey } from "../../lib/dates";
-import { computeTotals, scaleFood } from "../../lib/nutrition";
+import { addDays } from "../../lib/dates";
+import { buildDiaryHistory, scaleFood } from "../../lib/nutrition";
 import type { DiaryEntry } from "../../lib/storage";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import { estimateNutritionTargets } from "../../lib/nutritionTargets";
@@ -17,30 +17,13 @@ export interface TrendRow {
   referenceBasis: string; referenceNote: string | null;
 }
 
-export function buildDesktopHistory(
-  diary: readonly DiaryEntry[],
-  getFood: (id: string) => Food | undefined,
-  today: string,
-) {
-  const days = new Map<string, DiaryEntry[]>();
-  for (const entry of diary) {
-    if (!isValidKey(entry.date) || entry.date > today) continue;
-    const entries = days.get(entry.date) ?? [];
-    entries.push(entry);
-    days.set(entry.date, entries);
-  }
-  return new Map([...days].sort(([a], [b]) => a.localeCompare(b)).map(
-    ([date, entries]) => [date, computeTotals(entries, getFood).totals] as const,
-  ));
-}
-
 export function buildDesktopTrendRows(args: {
   diary: readonly DiaryEntry[]; getFood: (id: string) => Food | undefined;
   profile: NutritionProfile; today: string; range: TrendsRange;
-  history?: ReturnType<typeof buildDesktopHistory>;
+  history?: ReturnType<typeof buildDiaryHistory>;
 }): TrendRow[] {
   const { diary, getFood, profile, today, range } = args;
-  const history = args.history ?? buildDesktopHistory(diary, getFood, today);
+  const history = args.history ?? buildDiaryHistory(diary, getFood, today);
   const ids = NUTRIENTS.map(({ id }) => id);
   const start = addDays(today, 1 - range);
   const dates = Array.from({ length: range }, (_, i) => addDays(start, i));

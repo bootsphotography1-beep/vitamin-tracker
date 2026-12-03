@@ -5,6 +5,7 @@ import { DashboardInsights } from "../src/components/DashboardInsights";
 import { BodyTiles } from "../src/components/DiaryNutrientPreview";
 import { mergeWeightSeries } from "../src/lib/bodyMetrics";
 import type { DashboardInsights as InsightsModel } from "../src/lib/dashboardInsights";
+import { buildDiaryHistory } from "../src/lib/nutrition";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,5 +66,22 @@ describe("phone trend chart integration", () => {
     expect(log.closest(".mike-trend")).toBeNull();
     act(() => log.click());
     expect(onLog).toHaveBeenCalledOnce();
+  });
+
+  it("uses older logged meals to enable longer chart ranges", () => {
+    const history = buildDiaryHistory(
+      [{ date: "2026-10-01", foodId: "food", grams: 100, meal: "lunch" }],
+      () => ({ id: "food", name: "Food", source: "label", per100g: { energy: 1500 }, servings: [] }),
+      model.selectedDay.dateKey,
+    );
+    const lastDay = { ...model.selectedDay, energyComplete: true };
+    const host = mount(createElement(DashboardInsights, {
+      model: { ...model, selectedDay: lastDay }, history, targetKcal: 2000, weightText: "—",
+      onNavigateNutrients: vi.fn(), onNavigatePreferences: vi.fn(),
+    }));
+    const energy = host.querySelector('[aria-label="Energy trend"]');
+    const month = [...(energy?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "1M");
+    expect(month?.getAttribute("aria-pressed")).toBe("true");
+    expect(month?.hasAttribute("aria-disabled")).toBe(false);
   });
 });

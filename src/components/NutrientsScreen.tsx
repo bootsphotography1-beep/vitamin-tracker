@@ -1,7 +1,7 @@
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
-import { computeTotals } from "../lib/nutrition";
+import { buildDiaryHistory, computeTotals } from "../lib/nutrition";
 import { macroEnergyShares, NUTRITION_ESTIMATE_NOTICE } from "../lib/nutritionTargets";
 import type { NutrientId } from "../data/nutrients";
 import { DateNav } from "./DateNav";
@@ -29,7 +29,6 @@ import { WeeklySupplementSection } from "./WeeklySupplementSection";
 import { SlideStackView } from "./motion/SlideStackView";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { recordTrendsOpened } from "../lib/gettingStartedModel";
-import { addDays } from "../lib/dates";
 
 const STATS_TABS = [
   { id: "summary", label: "Summary" },
@@ -56,6 +55,9 @@ export function NutrientsScreen() {
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
   const insights = useMemo(() => buildDashboardInsights(state.diary, getFood, date), [state.diary, getFood, date]);
+  const hasTrendView = tab === "charts" || state.nutrientDetail != null;
+  const history = useMemo(() => hasTrendView ? buildDiaryHistory(state.diary, getFood, date) : undefined,
+    [hasTrendView, state.diary, getFood, date]);
   const diaryTargets = selectDiaryTargets(profile);
   const units = loadUnitSystem();
   const weightText = profile.weightKg != null ? formatWeight(profile.weightKg, units) : "Add weight";
@@ -115,15 +117,15 @@ export function NutrientsScreen() {
     }
   }, [preview, state.nutrientDetail]);
 
-  if (state.nutrientDetail) {
-    const nutrientHistory = Array.from({ length: 30 }, (_, index) => addDays(date, index - 29)).map((day) => {
-      const dayEntries = state.diary.filter((entry) => entry.date === day);
-      const dayTotal = computeTotals(dayEntries, getFood).totals[state.nutrientDetail!];
+  const detail = state.nutrientDetail;
+  if (detail) {
+    const nutrientHistory = [...(history ?? []), [date, totals.totals] as const].map(([day, dayTotals]) => {
+      const dayTotal = dayTotals[detail];
       return { date: day, value: dayTotal.complete ? dayTotal.sum : null };
     });
     return <NutrientDetail
       date={date}
-      total={totals.totals[state.nutrientDetail]}
+      total={totals.totals[detail]}
       entries={entries}
       getFood={getFood}
       profile={profile}
@@ -190,6 +192,7 @@ export function NutrientsScreen() {
           <div role="tabpanel" id={`${tabId}-charts-panel`} aria-labelledby={`${tabId}-charts`} hidden={tab !== "charts"} className="mike-stats-stack">
             <DashboardInsights
               model={insights}
+              history={history}
               targetKcal={diaryTargets.energy}
               weightText={weightText}
               onNavigateNutrients={() => setTab("vitamins")}

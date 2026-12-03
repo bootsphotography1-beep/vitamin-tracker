@@ -3,14 +3,14 @@ import { NUTRIENT_MAP, type NutrientId } from "../../data/nutrients";
 import { addDays, formatShort, todayKey } from "../../lib/dates";
 import { useFoodResolver } from "../../lib/foods";
 import { loadManualWeightLog, BODY_METRICS_EVENT } from "../../lib/bodyMetrics";
-import { computeTotals } from "../../lib/nutrition";
+import { buildDiaryHistory, computeTotals } from "../../lib/nutrition";
 import { useAppState } from "../../state/AppStateContext";
 import { TrendChart } from "../charts/TrendChart";
 import { Icon } from "../ui/Icon";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { formatAmountWithUnit } from "../macroTotalsModel";
 import { kgToLb, loadUnitSystem } from "../nutrition-setup/units";
-import { contributorsForDay, buildDesktopHistory, buildDesktopTrendRows, type TrendsGroup, type TrendsRange, type TrendRow } from "./desktopTrendsModel";
+import { contributorsForDay, buildDesktopTrendRows, type TrendsGroup, type TrendsRange, type TrendRow } from "./desktopTrendsModel";
 import "../../styles/desktop-trends.css";
 
 type Store = { groups: TrendsGroup[]; below: boolean; range: TrendsRange };
@@ -56,7 +56,7 @@ export function DesktopTrends() {
   const units = loadUnitSystem();
   const [mode, setMode] = useState<"Daily" | "Range">("Range");
   const [weightTick, setWeightTick] = useState(0);
-  const history = useMemo(() => buildDesktopHistory(state.diary, getFood, today), [state.diary, getFood, today]);
+  const history = useMemo(() => buildDiaryHistory(state.diary, getFood, today), [state.diary, getFood, today]);
   const rows = useMemo(() => buildDesktopTrendRows({ diary: state.diary, getFood, profile, today, history, range: filters.range }), [state.diary, getFood, profile, today, history, filters.range]);
   const dailyTotals = useMemo(() => computeTotals(state.diary.filter((entry) => entry.date === state.selectedDate), getFood).totals, [state.diary, state.selectedDate, getFood]);
   const displayRows = mode === "Daily" ? rows.map((row) => {

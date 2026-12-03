@@ -1,5 +1,6 @@
 import type { Food } from "../data/foodTypes";
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
+import { isValidKey } from "./dates";
 
 /** Scale a food's per-100g nutrients to an arbitrary gram amount.
  *  Unknown nutrients stay null; known values scale linearly.
@@ -73,6 +74,24 @@ export function computeTotals(
     totals[n.id] = { id: n.id, label: n.label, unit: n.unit, sum, complete };
   }
   return { entries, kcal: totals.energy.sum, totals };
+}
+
+/** Calculate totals once per logged calendar day for trend and range views. */
+export function buildDiaryHistory(
+  diary: readonly (DiaryEntryLike & { date: string })[],
+  getFood: (id: string) => Food | undefined,
+  throughDate: string,
+) {
+  const days = new Map<string, DiaryEntryLike[]>();
+  for (const entry of diary) {
+    if (!isValidKey(entry.date) || entry.date > throughDate) continue;
+    const entries = days.get(entry.date) ?? [];
+    entries.push(entry);
+    days.set(entry.date, entries);
+  }
+  return new Map([...days].sort(([a], [b]) => a.localeCompare(b)).map(
+    ([date, entries]) => [date, computeTotals(entries, getFood).totals] as const,
+  ));
 }
 
 /** Percent of the general FDA Daily Value. Returns null when there is no DV

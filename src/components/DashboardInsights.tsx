@@ -1,12 +1,15 @@
 import { useId } from "react";
+import type { NutrientId } from "../data/nutrients";
 import { formatShort } from "../lib/dates";
 import type { DashboardInsightDay, DashboardInsights as DashboardInsightsModel } from "../lib/dashboardInsights";
+import type { buildDiaryHistory } from "../lib/nutrition";
 import { formatGroupedInteger } from "./macroTotalsModel";
 import { TrendChart } from "./charts/TrendChart";
 import { Icon } from "./ui/Icon";
 
 interface DashboardInsightsProps {
   model: DashboardInsightsModel;
+  history?: ReturnType<typeof buildDiaryHistory>;
   targetKcal: number;
   weightText: string;
   onNavigateNutrients: () => void;
@@ -82,13 +85,19 @@ function EnergyChart({ days, target }: { days: DashboardInsightDay[]; target: nu
   );
 }
 
-export function DashboardInsights({ model, targetKcal, weightText, onNavigateNutrients, onNavigatePreferences }: DashboardInsightsProps) {
+export function DashboardInsights({ model, history, targetKcal, weightText, onNavigateNutrients, onNavigatePreferences }: DashboardInsightsProps) {
   const nutritionDescription = useId();
   const energyDescription = useId();
   const firstDate = dayMonthLabel(model.days[0].dateKey);
   const lastDate = "Now";
   const partial = model.days.some((day) => day.hasEntries && (!day.proteinComplete || !day.carbsComplete || !day.fatComplete));
   const recordedEnergy = model.days.filter((day) => completeEnergy(day) !== null);
+  const pointsFor = (id: NutrientId, value: (day: DashboardInsightDay) => number | null) => history
+    ? [
+      ...[...history].map(([date, totals]) => ({ date, value: totals[id].complete ? totals[id].sum : null })),
+      { date: model.selectedDay.dateKey, value: value(model.selectedDay) },
+    ]
+    : model.days.map((day) => ({ date: day.dateKey, value: value(day) }));
 
   return (
     <section className="mike-insights" data-testid="dashboard-insights" aria-label="7-day charts">
@@ -137,13 +146,13 @@ export function DashboardInsights({ model, targetKcal, weightText, onNavigateNut
         </span>
       </div>
       <section className="phone-trend-charts" aria-label="Energy and macro trends">
-        <TrendChart label="Energy" unit="kcal" points={model.days.map((day) => ({ date: day.dateKey, value: completeEnergy(day) }))} target={targetKcal} />
+        <TrendChart label="Energy" unit="kcal" points={pointsFor("energy", completeEnergy)} target={targetKcal} />
         {([
-          ["Protein", "protein", "proteinComplete"],
-          ["Carbs", "carbs", "carbsComplete"],
-          ["Fat", "fat", "fatComplete"],
-        ] as const).map(([label, key, complete]) => (
-          <TrendChart key={key} label={label} unit="g" smoothing="none" points={model.days.map((day) => ({ date: day.dateKey, value: day[complete] ? day[key] : null }))} />
+          ["Protein", "protein", "protein", "proteinComplete"],
+          ["Carbs", "carbohydrates", "carbs", "carbsComplete"],
+          ["Fat", "totalFat", "fat", "fatComplete"],
+        ] as const).map(([label, id, key, complete]) => (
+          <TrendChart key={key} label={label} unit="g" smoothing="none" points={pointsFor(id, (day) => day[complete] ? day[key] : null)} />
         ))}
       </section>
     </section>
