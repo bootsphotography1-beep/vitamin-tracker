@@ -254,7 +254,12 @@ async function lookupVerifiedBarcodeFood(scan: ProductBarcode, signal?: AbortSig
   const cfg = configuredVerifiedConfig();
   if (!cfg) return [];
   try {
-    const candidates = [...new Set([scan.searchTerm, scan.scanned].filter(Boolean))];
+    const gtin = scan.canonicalGtin14;
+    const candidates = [...new Set([
+      ...(gtin.startsWith("00") && scan.format !== "ean8" ? [gtin.slice(2)] : []),
+      ...(gtin.startsWith("0") && scan.format !== "ean8" ? [gtin.slice(1)] : []),
+      gtin, scan.searchTerm, scan.scanned,
+    ].filter(Boolean))];
     const url = new URL(cfg.endpoint, typeof location !== "undefined" ? location.href : undefined);
     url.searchParams.set("select", "id,gtin_upc,name,brand,per_100g,servings");
     url.searchParams.set("gtin_upc", `in.(${candidates.join(",")})`);

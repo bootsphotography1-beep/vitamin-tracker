@@ -150,6 +150,8 @@ describe("offline branded food search", () => {
 
 describe("offline barcode lookup of packaged foods", () => {
   const CODES: [string, string][] = [
+    ["016000275287", "usda-2517161"], // Cheerios, UPC-A
+    ["0016000275287", "usda-2517161"], // Cheerios, EAN-13
     ["00016000275287", "usda-2517161"], // Cheerios, GTIN-14
     ["818290012470", "usda-1871560"], // Chobani Greek yogurt
     ["190646640026", "usda-2309560"], // Oatly oatmilk

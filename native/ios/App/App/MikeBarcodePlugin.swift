@@ -46,7 +46,7 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
     fileprivate enum ScanResult {
         case matched(digits: String, format: String?)
         case cancelled
-        case unavailable
+        case unavailable(reason: String? = nil)
 
         var payload: [String: Any] {
             switch self {
@@ -56,8 +56,10 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
                 return value
             case .cancelled:
                 return ["status": "cancelled"]
-            case .unavailable:
-                return ["status": "unavailable"]
+            case .unavailable(let reason):
+                var value: [String: Any] = ["status": "unavailable"]
+                if let reason { value["reason"] = reason }
+                return value
             }
         }
     }
@@ -109,8 +111,7 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
             self.endActiveScan()
 
             guard #available(iOS 16.0, *),
-                  DataScannerViewController.isSupported,
-                  DataScannerViewController.isAvailable else {
+                  DataScannerViewController.isSupported else {
                 call.resolve(ScanResult.unavailable.payload)
                 return
             }
@@ -168,6 +169,12 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
 
 private final class MikeBarcodeScannerContainerViewController: UIViewController {
     var onEscape: (() -> Void)?
+    var updateScanRegion: (() -> Void)?
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        updateScanRegion?()
+    }
 
     override func accessibilityPerformEscape() -> Bool {
         onEscape?()
@@ -187,6 +194,9 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
     private var container: MikeBarcodeScannerContainerViewController?
     private var finished = false
     private var starting = false
+    private var torchEnabled = false
+    private var pendingRead: (value: String, at: Date)?
+    private var fallbackWork: DispatchWorkItem?
 
     init(completion: @escaping (MikeBarcodePlugin.ScanResult) -> Void) {
         self.completion = completion
@@ -206,23 +216,28 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
 
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .denied, .restricted:
-            finish(.unavailable)
+            finish(.unavailable(reason: "permission_denied"))
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                 Task { @MainActor in
                     guard let self, !self.finished else { return }
                     if granted {
-                        self.present(on: presenter)
+                        self.presentIfAvailable(on: presenter)
                     } else {
-                        self.finish(.unavailable)
+                        self.finish(.unavailable(reason: "permission_denied"))
                     }
                 }
             }
         case .authorized:
-            present(on: presenter)
+            presentIfAvailable(on: presenter)
         @unknown default:
-            present(on: presenter)
+            presentIfAvailable(on: presenter)
         }
+    }
+
+    private func presentIfAvailable(on presenter: UIViewController) {
+        guard DataScannerViewController.isAvailable else { finish(.unavailable); return }
+        present(on: presenter)
     }
 
     func cancel() {
@@ -239,12 +254,12 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         ]
         let scanner = DataScannerViewController(
             recognizedDataTypes: types,
-            qualityLevel: .accurate,
-            recognizesMultipleItems: false,
-            isHighFrameRateTrackingEnabled: false,
+            qualityLevel: .balanced,
+            recognizesMultipleItems: true,
+            isHighFrameRateTrackingEnabled: true,
             isPinchToZoomEnabled: true,
             isGuidanceEnabled: true,
-            isHighlightingEnabled: false
+            isHighlightingEnabled: true
         )
         scanner.delegate = self
         self.scanner = scanner
@@ -254,6 +269,12 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         container.modalPresentationStyle = .fullScreen
         container.onEscape = { [weak self] in
             self?.finish(.cancelled)
+        }
+        container.updateScanRegion = { [weak scanner, weak container] in
+            guard let scanner, let container, container.view.bounds.width > 0, container.view.bounds.height > 0 else { return }
+            let width = container.view.bounds.width * 0.88
+            let height = container.view.bounds.height * 0.44
+            scanner.regionOfInterest = CGRect(x: (container.view.bounds.width - width) / 2, y: (container.view.bounds.height - height) / 2, width: width, height: height)
         }
 
         container.addChild(scanner)
@@ -266,6 +287,8 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
             scanner.view.bottomAnchor.constraint(equalTo: container.view.bottomAnchor)
         ])
         scanner.didMove(toParent: container)
+        addViewfinder(to: container)
+        addTorchButton(to: container)
 
         addCancelButton(to: container)
         self.container = container
@@ -317,6 +340,46 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         finish(.cancelled)
     }
 
+    private func addViewfinder(to container: UIViewController) {
+        let reticle = UIView()
+        reticle.isUserInteractionEnabled = false
+        reticle.layer.borderColor = UIColor.white.withAlphaComponent(0.9).cgColor
+        reticle.layer.borderWidth = 2
+        reticle.layer.cornerRadius = 18
+        reticle.translatesAutoresizingMaskIntoConstraints = false
+        container.view.addSubview(reticle)
+        NSLayoutConstraint.activate([
+            reticle.centerXAnchor.constraint(equalTo: container.view.centerXAnchor),
+            reticle.centerYAnchor.constraint(equalTo: container.view.centerYAnchor),
+            reticle.widthAnchor.constraint(equalTo: container.view.widthAnchor, multiplier: 0.88),
+            reticle.heightAnchor.constraint(equalTo: container.view.heightAnchor, multiplier: 0.44)
+        ])
+    }
+
+    private func addTorchButton(to container: UIViewController) {
+        guard AVCaptureDevice.default(for: .video)?.hasTorch == true else { return }
+        var config = UIButton.Configuration.filled()
+        config.image = UIImage(systemName: "flashlight.off.fill")
+        config.cornerStyle = .capsule
+        let button = UIButton(configuration: config)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.accessibilityLabel = "Toggle flashlight"
+        button.addTarget(self, action: #selector(toggleTorch(_:)), for: .touchUpInside)
+        container.view.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.topAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            button.leadingAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            button.widthAnchor.constraint(equalToConstant: 44), button.heightAnchor.constraint(equalToConstant: 44)
+        ])
+    }
+
+    @objc private func toggleTorch(_ sender: UIButton) {
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
+        torchEnabled.toggle()
+        do { try device.lockForConfiguration(); device.torchMode = torchEnabled ? .on : .off; device.unlockForConfiguration() } catch { return }
+        sender.setImage(UIImage(systemName: torchEnabled ? "flashlight.on.fill" : "flashlight.off.fill"), for: .normal)
+    }
+
     // MARK: DataScannerViewControllerDelegate
 
     func dataScanner(_ dataScanner: DataScannerViewController,
@@ -327,9 +390,68 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
                   let payload = barcode.payloadStringValue,
                   let match = Self.decode(payload: payload, symbology: barcode.observation.symbology)
             else { continue }
+            accept(match)
+            return
+        }
+    }
+
+    func dataScanner(_ dataScanner: DataScannerViewController,
+                     didUpdate updatedItems: [RecognizedItem],
+                     allItems: [RecognizedItem]) {
+        for item in updatedItems {
+            guard case .barcode(let barcode) = item, let payload = barcode.payloadStringValue,
+                  let match = Self.decode(payload: payload, symbology: barcode.observation.symbology) else { continue }
+            accept(match)
+            return
+        }
+    }
+
+    private func accept(_ match: (digits: String, format: String?)) {
+        guard Self.hasValidCheckDigit(match.digits, format: match.format) else { return }
+        let now = Date()
+        if let pendingRead, pendingRead.value == match.digits, now.timeIntervalSince(pendingRead.at) <= 0.6 {
+            fallbackWork?.cancel()
             finish(.matched(digits: match.digits, format: match.format))
             return
         }
+        pendingRead = (match.digits, now)
+        fallbackWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.finished, self.pendingRead?.value == match.digits else { return }
+            self.finish(.matched(digits: match.digits, format: match.format))
+        }
+        fallbackWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    private static func hasValidCheckDigit(_ digits: String, format: String?) -> Bool {
+        if format == "upc_e" {
+            guard digits.count == 8, let expanded = expandUpce(digits) else { return false }
+            return hasGs1Check(expanded)
+        }
+        let expected = format == "ean8" ? 8 : format == "upc12" ? 12 : format == "ean13" ? 13 : format == "gtin14" ? 14 : 0
+        return digits.count == expected && hasGs1Check(digits)
+    }
+
+    private static func hasGs1Check(_ digits: String) -> Bool {
+        guard digits.count > 1, let check = digits.last?.wholeNumberValue else { return false }
+        let sum = digits.dropLast().reversed().enumerated().reduce(0) { total, item in
+            total + (item.element.wholeNumberValue ?? 0) * (item.offset.isMultiple(of: 2) ? 3 : 1)
+        }
+        return (10 - sum % 10) % 10 == check
+    }
+
+    private static func expandUpce(_ code: String) -> String? {
+        let d = Array(code).compactMap(\.wholeNumberValue)
+        guard d.count == 8, d[0] == 0 || d[0] == 1 else { return nil }
+        let body: [Int]
+        switch d[6] {
+        case 0...2: body = [d[1], d[2], d[6], 0, 0, 0, 0, d[3], d[4], d[5]]
+        case 3: body = [d[1], d[2], d[3], 0, 0, 0, 0, 0, d[4], d[5]]
+        case 4: body = [d[1], d[2], d[3], d[4], 0, 0, 0, 0, 0, d[5]]
+        default: body = [d[1], d[2], d[3], d[4], d[5], 0, 0, 0, 0, d[6]]
+        }
+        return String(d[0]) + body.map(String.init).joined() + String(d[7])
     }
 
     func dataScanner(_ dataScanner: DataScannerViewController,
@@ -370,9 +492,17 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
 
     // MARK: Teardown — every path stops scanning and dismisses.
 
+    private func setTorch(_ enabled: Bool) {
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
+        do { try device.lockForConfiguration(); device.torchMode = enabled ? .on : .off; device.unlockForConfiguration() } catch { }
+        torchEnabled = enabled
+    }
+
     private func finish(_ result: MikeBarcodePlugin.ScanResult) {
         guard !finished else { return }
         finished = true
+        fallbackWork?.cancel()
+        setTorch(false)
 
         if let scanner {
             if scanner.isScanning { scanner.stopScanning() }
