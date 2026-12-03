@@ -73,133 +73,46 @@ Legacy `--mike-coral*`, `--mike-success`, and `--mike-teal` custom properties in
 - Tactile press: `scale(0.985)` on active buttons/rows (`90ms`).
 - Welcome hero enters once cleanly; lit-leg aura pulses gently (`3.2s`) and rests calmly under `prefers-reduced-motion: reduce`.
 
-## 5. Desktop and Tablet Pattern Reference (web)
+## 5. Desktop and tablet
 
-Scope: the web build at 768 px and up. The phone layout below 768 px is unchanged, and §§1–4 still govern it.
+### Layout and navigation
 
-**Status key.** **Implemented** = in a committed file (HEAD `519de9c`). **Working tree** = present in the checkout, not committed, so pending integration. **Planned** = specified in the plan, not built. Sources: [`docs/plans/web-version-plan.md`](docs/plans/web-version-plan.md) (plan, §§3, 5, 7, 8) and [`docs/research/web-version/synthesis.md`](docs/research/web-version/synthesis.md) (synthesis, §§4, 5, 7). "D" numbers below are synthesis §7 choices. Competitor behaviour is not used as evidence here.
+| Width | Layout |
+|---|---|
+| Below 768 px | Phone shell |
+| 768–1023 px | 64 px icon rail, main column and a context drawer up to 360 px wide |
+| 1024 px and up | 216 px rail, main column and a context panel |
 
-### 5.1 Breakpoints
+At the 1440 px reference width, the shell uses 24 px gutters and gaps. Today, Add food, nutrient detail and Mike use the S preset (216 px rail, 760 px main, 368 px context). Trends and You use the W preset (216 px rail, 840 px main, 288 px context). The main column contracts at narrower desktop widths. The tablet and desktop layouts share a screen tree so drafts and scroll survive a resize across 1024 px.
 
-| Width | Layout | Source | Status |
-|---|---|---|---|
-| Below 768 px | Phone app, unchanged | `src/App.tsx` gate `useMediaQuery("(min-width: 768px)")` | Implemented |
-| 768–1023 px | Tablet: 64 px icon rail (48 px items, labels visually hidden but present), main column, context panel as a toggleable fixed drawer (`min(360px, 100vw − 80px)`), 16 px side padding | `src/styles/desktop.css` (768–1023 block) | Implemented (W-03) |
-| 1024 px and up | Desktop: rail 216 px, main, context panel. Presets in §5.2 | `src/styles/desktop.css` (1024 block) | Implemented, preset rule differs (§5.2) |
-| Routing at 768 px and up | Two-way URL sync (`/`, `/day/:date`, `/trends/:nutrient`, …) | `src/lib/webRoutes.ts` | Working tree (W-01) |
+The rail highlights the parent destination while a detail view is open. Its Add food button uses the primary CTA style. On tablet, icon labels stay available to assistive technology. The context drawer returns focus to its trigger when it closes.
 
-Crossing 1024 px does not remount the tree. `DesktopApp` owns both the tablet and desktop shells, so an in-progress draft survives the change (W-03, `src/App.tsx`).
+### Diary and Add food
 
-### 5.2 Shell presets
-
-Two fixed presets keep the layout from moving between routes (D1). Both total 1440 px at the reference width.
-
-| Preset | Plan: used by | Columns in code (≥1024 px) | Plan columns |
-|---|---|---|---|
-| **S** | Today, Add food, Nutrient detail, Mike | `216px minmax(0, 760px) minmax(288px, 368px)` | 216 / 760 / 368 |
-| **W** | Trends, You | `216px minmax(0, 840px) minmax(288px, 288px)` | 216 / 840 / 288 |
-
-- The rule in code is `data-preset` = `S` only on the diary view and `W` on every other view (`src/App.tsx`, desktop shell `div`). **Mike is therefore `W` in the code, but `S` in the plan.** This is recorded as a mismatch; §5.11 lists the ticket. Until it is fixed, the plan value is the target.
-- Outer margin and gap: the plan (D1) asks for 24 px. The shipped margin and gap values were not re-measured for this section, so do not rely on 24 px until they are.
-- Rail: 216 px track on desktop. Parent highlight for sub-views (Add food under Today, Nutrient detail under Trends, Account and Help under You) is **Planned** (D21, W-11). Today the active item is an exact `state.view` match (`src/App.tsx:1218`, class `rail-item-active`), so sub-views highlight nothing.
-- The "Add food" button in the rail exists (**Implemented**, `src/App.tsx:1226`, class `rail-add`). Its priority styling and fit in the 216 px rail are **Planned** (plan §3, W-11).
-
-### 5.3 Density and pointer sizing
-
-| Pointer / context | Table row | Icon button | Other targets |
-|---|---|---|---|
-| Fine (`(pointer: fine)`), desktop | 40 px (D3, W-05, **Planned**) | 32 px circle, 16 px glyph, 32 px hit area (D7) | Buttons keep the §3 48 px min-height unless a dense table control needs 32 px (see the note below) |
-| Coarse (`(pointer: coarse)`), iPad or touch | 48 px (D7, plan §3) | 44 px hit area minimum (plan §8.2) | Range buttons 44 px min-height in `src/styles/charts.css` (**Working tree**) |
-| Phone (below 768 px) | Unchanged | Unchanged | 48 px buttons, 52 px empty meal row, 44 pt floor (§3) |
-
-- The 40 px row and 32 px icon hit area are below the 44 pt floor. They are allowed only under a fine pointer. The synthesis cites WCAG 2.2 SC 2.5.8 (24 × 24 CSS px minimum) as the general standard it relies on (synthesis §5). This is a deliberate departure from §3 for desktop, not a change to phone sizing.
-- The plan states the coarse rule two ways: §3 and D7 say rows and buttons keep 48 px, §8.2 says icon hit areas are 44 px. This section uses both: 48 px for rows and buttons, at least 44 px for icon hit areas. The owner should confirm.
-
-### 5.4 Pointer interaction
-
-- **Row actions:** the ⋯ button is always visible on every row (D5). Edit, Copy and Delete appear on hover and on focus. Delete has Undo. Swipe is never the only route to an action (synthesis §4 audit). **Planned** (W-05).
-- **Hover states:** a subtle `--mike-sunken` row and icon-button fill. **Planned** (W-11).
-- **Press feedback:** `scale(0.985)`, 90 ms on buttons and rows (§4). Under `prefers-reduced-motion: reduce`, drop the scale and keep the state change immediate.
-- **Tablet drawer:** slides in over 180 ms `cubic-bezier(.2,.8,.2,1)`. Under reduced motion the transition is `none` (`src/styles/desktop.css`, **Implemented**).
-
-### 5.5 Keyboard
-
-The table below is the specified model (plan §3, D6). Each row's status is in the text after the table.
+- At fine-pointer widths, meal rows are 40 px tall and circular icon buttons are 32 px. Coarse-pointer rows and standard controls are at least 48 px, with at least 44 px for compact icon targets. Empty meal slots keep their 52 px treatment.
+- Keep row actions visible from the keyboard and pointer. Delete offers Undo. The table footer lists Totals, Goal and Remaining. The context panel carries the day's nutrition summary with an Eaten/Left control.
+- Add food places results beside portion controls. Show what the portion adds and how it affects the selected day. Barcode and photo use file pickers on desktop. When the dialog closes, return focus to the control that opened it.
 
 | Key | Action |
 |---|---|
-| `A` | Open Add food |
-| `/` | Focus search |
-| `↑` `↓` | Move between rows and results (roving tabindex, W-05) |
-| `Enter` | Open, confirm, or log the highlighted item |
-| `Esc` | Close the current overlay and return focus |
-| `E` | Edit the highlighted row |
-| `Del` | Delete the highlighted row, with Undo |
+| A | Open Add food |
+| / | Focus food search |
+| ↑ / ↓ | Move between rows or results |
+| Enter | Open the selected row or confirm a portion |
+| Esc | Close the active dialog or drawer |
+| E | Edit the focused food |
+| D | Copy the focused food |
+| Delete | Remove the focused food with Undo |
 
-- The plan's keyboard path for Add food is `A` → type → `↓` → `Enter` → `Enter`, and focus returns to the originating row afterwards (plan §5, criterion 5; W-07). **Planned.**
-- Synthesis D6 also lists `D` for delete. This section uses `Del` as in plan §3, and does not adopt `D`. Owner to confirm.
-- Dialog semantics for Add food (`role="dialog"`, focus trap, focus return) are **Planned** (W-07).
+Use a 2 px Tide focus outline with 2 px offset. Hover may use the sunken surface. Disable decorative motion when reduced motion is requested.
 
-### 5.6 Focus
+### Shared icons and charts
 
-- **Target:** a 2 px `--mike-accent` outline with a 2 px offset on every interactive element, row, chip and button (D8). Use `:focus-visible`, never `outline: none` without a replacement. **Planned** (W-11).
-- **Implemented now:** the tablet drawer toggle and close control (`src/styles/desktop.css`), the Mike controls (`src/styles/desktop-mike.css`), the Today summary buttons (`src/styles/desktop-summary.css`) and the You page controls (`src/styles/desktop-you.css`) use a 2 px `--mike-accent` outline with a 2 px offset.
-- **Known gaps:** `.dmk-title:focus { outline: none; }` (`src/styles/desktop-mike.css`) and the `outline: none` declarations in `src/styles/app.css` (the synthesis counted 18 in the audit; not re-counted here). The legacy `.mike-button:focus-visible` rule uses `--mike-focus`, which aliases `--mike-accent` (`src/styles/app.css:206`), so it already matches the target colour.
+- Use the shared Icon component for controls and status glyphs. Its 24-unit paths use a 1.75 px stroke, rounded caps and joins, and inherited ink. Use sizes 16, 20 or 24; primary row actions use a circular sunken button.
+- Desktop Trends uses 7d, 30d and 90d for the grouped nutrient table. The shared TrendChart uses 1W, 1M, 3M, 6M, 1Y and All where its own range control is shown. Disable ranges that exceed the stored history and explain why.
+- Trend charts use tabular Average and Difference statistics, a 2 px Tide trend, a faint raw series and a range band where meaningful. Nutrient targets use a dashed line. Use right-side values, sparse date labels and a visible legend. The chart supports a crosshair on pointer, touch and keyboard, and exposes its values in an accessible table.
+- The optional Insights & data card uses neutral ink for the 3-, 7-, 14- and 30-day changes. Keep unknown amounts as `—` and leave gaps in the lines. Respect reduced motion for the 400 ms draw-in.
 
-### 5.7 Icons (shared)
+Web diary copy says “Stored in this browser only” for guests and account holders during M1. Display an approximate storage size on You. Ask Mike reports when its network service is unreachable.
 
-- `src/components/ui/Icon.tsx` (**Implemented**) is the one icon component. 24-unit viewBox, `stroke="currentColor"`, stroke-width 1.75, round caps and joins, fills only for small dots, `aria-hidden="true"`. Sizes 16, 20 and 24 (default 20). Colour inherits ink unless the caller sets it.
-- The glyph set is the `IconName` union in `Icon.tsx` (about 70 names). The same name means the same idea on every screen. Some names share a path on purpose (for example `energy` and `flame`, `you`, `account` and `user`).
-- Field icons already route through `Icon` (commit `f66f383`), and the tablet drawer close uses the shared icon (commit `519de9c`).
-- **Planned:** replace the remaining emoji and ad-hoc SVG call sites (W-13, W-15). No icon library and no new dependency (plan §8.2).
-- Inline icon buttons: 32 px circle on `--mike-sunken`, 16 px glyph, circular `+` for row add.
-
-### 5.8 Charts (shared)
-
-- `src/components/charts/TrendChart.tsx` and `trendChartModel.ts` (**Working tree**, uncommitted). The phone `NutrientsScreen.tsx` already imports `TrendChart` in the working tree (also uncommitted). Export: `TrendChart`, `TrendInsights`, and the types `TrendPoint`, `TrendRangeId`, `TrendSmoothing`.
-- Props: `points`, `label`, `unit`, optional `target`, `band`, `compact`, `smoothing` (`"ema"` default, or `"none"`), `decimals`, `range` / `defaultRange` / `onRangeChange`, `showRange`, `showLegend`, `showInsights`, `steadyBelow`, `headingLevel`, `labels`, `className`.
-- Visual spec (plan §8.2): header Average and Difference at 13/500 `--mike-ink-2`, values 28/700 tabular; trend line 2 px `--mike-accent` with a 7-day EMA; raw series 1.5 px `--mike-ink-3` at 45%; markers 5 px `--mike-surface` fill with a 1.5 px accent stroke, only up to 45 points; horizontal dashed grid `2 4` in `--mike-rule`; right-aligned axis labels 12/500 `--mike-ink-3`; target line 1 px dashed `--mike-ink-2`; range band at 12% accent.
-- Range control: pill segmented, active `--mike-cta` with `--mike-on-cta` text, inactive on `--mike-sunken`. Ranges longer than stored history are disabled with a tooltip "Only N days logged".
-- **Open conflict:** `TREND_RANGES` in code is 1W · 1M · 3M · 6M · 1Y · All (plan §8.2). Synthesis D13 asks for 7d / 30d / 90d on desktop Trends and no 1Y or All. Which one governs desktop Trends is not decided here.
-- Interaction: hover or keyboard focus shows a crosshair and a value tooltip (date, raw, trend). Touch uses press-and-drag. Reduced motion means no draw-in (`src/styles/charts.css`, reduced-motion block). A visually hidden data table follows every chart.
-
-### 5.9 Honest values and local-only copy
-
-- Unknown value: `—`, never `0`. A gap in a line stays a gap, and a chart never draws an unknown as zero.
-- Short history: an honest "not enough days" message in place of a trend.
-- Insights: neutral ink only. No red or green judgement (the voice is non-judgemental).
-- Web diary copy: "Stored in this browser only" (D20, plan §7.1). Account and guest UI stay local-only in M1.
-- "Synced to your account" appears only after a successful round trip (M2, plan §8.3). Until then the You page and rail show "Sync not available" (D20).
-- Other tab: "Changed in another tab. Reload" (D22) with the stale-write guard (W-02). A notice alone does not stop an overwrite, and no merge is claimed.
-- Storage size is shown as a readout, not as a limit. The roughly 5 MB per-origin ceiling is unmeasured (synthesis §4).
-- Ask Mike: the context-panel chat states its offline and unreachable cases (D18, W-09). **Planned** as the complete state set.
-
-### 5.10 Colour, theme, motion and accessibility
-
-- **Palette:** the values in §1 match `src/styles/app.css` §0 (surface, ink, rule, CTA, Tide accent, macro, and validation tokens at `app.css:218–242`; `--mike-selection` at `app.css:204`). No violet or lavender anywhere. Dark mode uses the `prefers-color-scheme` block and `:root[data-theme="dark"]`.
-- `--mike-unavailable` (`app.css:220`, light `#e3e8e0`) is a legacy disabled alias that §1 does not list. DESIGN §3 disabled controls use `--mike-sunken` with a `--mike-rule` border. Use §3 for new work.
-- **Light and dark:** every page is checked in both modes (W-T1).
-- **Reduced motion:** no draw-in, no drawer slide, no decorative motion; state changes are immediate.
-- **Keyboard-only and axe:** every action reachable without a mouse (§5.5). No serious or critical axe findings, and AA contrast in both modes (PRODUCT.md). **Planned**, verified by testers (plan §4 W-T1), not yet verified for the desktop build.
-
-### 5.11 Implemented alternatives by ticket
-
-| Choice | Plan value (ticket) | Implemented value (location) | Status |
-|---|---|---|---|
-| Shell presets (D1) | S 216/760/368, W 216/840/288 (W-03) | Same columns at ≥1024 px (`desktop.css`) | Implemented |
-| Preset for Mike (D1, §3) | S | W, set by view (`App.tsx` desktop shell) | **Mismatch**, for W-11 |
-| Tablet width (W-03) | 64 px icon rail, toggleable context drawer | 64 px rail, drawer `min(360px, 100vw − 80px)` (`desktop.css`) | Implemented |
-| Coarse target size (D7, §8.2) | 48 px rows and buttons; 44 px icon hit areas | Range buttons 44 px (`charts.css`) | Conflict noted in §5.3 |
-| Table row density (D3) | 40 px | Not built | Planned, W-05 |
-| Parent rail highlight (D21) | Sub-views highlight their parent | Exact view only (`src/App.tsx:1218`) | Planned, W-11 |
-| Rail "Add food" button (plan §3) | Primary button in rail | Present (`src/App.tsx:1226`); styling pending | Partly implemented, W-11 |
-| Range set (D13 vs §8.2) | 7d / 30d / 90d vs 1W … All | `TREND_RANGES` uses 1W … All | Open conflict, §5.8 |
-| Icon glyphs (§8.2) | About 40 new glyphs | `IconName` union, about 70 names | Implemented |
-| Keyboard delete key (D6 vs plan §3) | `D` vs `Del` | `Del` in this section | Owner to confirm |
-
-Deliberate doc clarifications in this section (recorded here, not as code changes):
-
-- The phone-width gate is 768 px in code (`App.tsx`), not 1024 px as the `App.tsx` comment says. This section records the code.
-- Mike's preset is recorded as the plan value (S) with the code mismatch noted.
-- The 40 px and 32 px fine-pointer sizes are marked as a departure from §3, not as the new default.
-
+See the [web implementation plan](docs/plans/web-version-plan.md) and [design synthesis](docs/research/web-version/synthesis.md).
