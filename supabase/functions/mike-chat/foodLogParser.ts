@@ -66,13 +66,13 @@ export const VOICE_LOG_SCHEMA: Record<string, unknown> = {
 
 export const VOICE_LOG_SYSTEM_PROMPT = [
   "You classify whether a user's message to Mike is logging foods they ate/drank, asking a nutrition question, or asking for meal/recipe ideas.",
-  "If the user is describing food or drink they consumed (or saying 'log ...', 'I had ...', 'I ate ...', 'for breakfast ...', or listing foods with quantities), set intent to 'log_food'.",
+  "If the user is describing food or drink they consumed (or saying 'log ...', 'I had ...', 'I ate ...', 'for breakfast ...', or listing foods with quantities), set intent to 'log_food'. Spoken questions always use intent 'question', even when they mention foods or quantities.",
   "If they are asking a question about nutrition, nutrients, diary totals, weight, sleep, or how they feel, set intent to 'question' with an empty items array.",
   "If they are asking what to eat, cook, or make, set intent to 'recipe_request' with an empty items array.",
   "",
   "RULES FOR log_food:",
-  "1. Split compound meals into individual foods (for example, 'two scrambled eggs, two pieces of sourdough toast with butter, and black coffee' -> 4 items: scrambled eggs, sourdough bread, butter, black coffee).",
-  "2. Set 'query' to a clean USDA food search phrase (e.g. 'eggs, scrambled', 'sourdough bread', 'butter, salted', 'coffee, brewed').",
+  "1. Keep EVERY consumed item in compound meals, including drinks, sides, toast plus butter, and coffee plus milk/cream. Example: 'two eggs, toast with butter, coffee with milk' -> eggs, toast, butter, coffee, milk (milk splash is about 30 g / 2 tbsp, not a cup).",
+  "2. Set 'query' to a clean searchable food name (remove query-internal commas and avoid dropping any item).",
   "3. Set 'quantity' (positive number) and 'unit' (concise household unit like 'large egg', 'slice', 'tbsp', 'cup', 'oz', 'g', 'serving').",
   "4. Set 'estimatedGrams' to the realistic total edible weight in grams for that quantity (positive number, max 5000).",
   "5. Set 'mealSlot' only if the user explicitly mentions breakfast, lunch, dinner/supper, or snack(s); otherwise null.",

@@ -752,6 +752,8 @@ function AskMikeRecipesPanel({
     return found && found.messages.length > 0 ? found : null;
   });
   const [input, setInput] = useState("");
+  const inputRef = useRef(input);
+  inputRef.current = input;
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
@@ -1049,7 +1051,7 @@ function AskMikeRecipesPanel({
         /^(?:log\b|record\b|add\b|track\b|(?:i|we)\s+(?:just\s+)?(?:had|ate|drank|finished)\b|just\s+(?:had|ate|drank)\b)/i.test(prompt);
       const wantsRecipes = isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched);
 
-      if (!plan && (explicitLogVerb || (!wantsRecipes && isLikelyFoodLogUtterance(prompt)))) {
+      if (!plan && (explicitLogVerb || (isLikelyFoodLogUtterance(prompt) || (!wantsRecipes && isLikelyFoodLogUtterance(prompt))))) {
         const startedAt = performance.now();
         setLoadingRecipes(false);
         setThoughts(["Matching foods to your diary database…"]);
@@ -1322,7 +1324,7 @@ function AskMikeRecipesPanel({
     const active = speechRef.current;
     speechRef.current = null;
     setListening(false);
-    let captured = input;
+    let captured = inputRef.current;
     if (active) {
       try {
         const finalText = await active.stop();
@@ -1337,7 +1339,7 @@ function AskMikeRecipesPanel({
     } else {
       requestAnimationFrame(focusComposer);
     }
-  }, [focusComposer, input, runQuery]);
+  }, [focusComposer, runQuery]);
 
   const cancelVoiceCapture = useCallback(async () => {
     const active = speechRef.current;

@@ -142,7 +142,9 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                     guard let self else { return }
                     if let result {
                         let transcript = result.bestTranscription.formattedString
-                        self.latestTranscript = transcript
+                        if !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            self.latestTranscript = transcript
+                        }
                         if !self.isCancelled {
                             self.notifyListeners("transcript", data: [
                                 "text": transcript,

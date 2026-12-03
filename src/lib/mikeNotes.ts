@@ -104,7 +104,7 @@ export interface ClassifyNoteLineOptions {
 }
 
 export type NoteFoodResolution =
-  | { kind: "logged"; mealSlot: MealSlot; items: VoiceLogResolvedItem[] }
+  | { kind: "logged"; mealSlot: MealSlot; items: VoiceLogResolvedItem[]; unmatched?: VoiceLogResolvedItem[] }
   | { kind: "unclear"; followUp: string };
 
 function storage(): Storage | null {
@@ -597,6 +597,8 @@ export function classifyNoteLine(
   }
   if (VAGUE_LINE.test(clean)) return generic;
 
+  if (/^(?:please\s+log|can\s+you\s+log)\b/i.test(clean)) return { kind: "food" };
+
   if (clean.endsWith("?") || isFoodScaleQuestion(clean) || QUESTION_START.test(clean)) {
     return { kind: "question" };
   }
@@ -664,5 +666,6 @@ export async function resolveNoteFoodLine(
       followUp: isFoodWord && query ? howManyQuestion(query) : "Which food did you mean?",
     };
   }
-  return { kind: "logged", mealSlot: plan.mealSlot, items };
+  const unmatched = plan.items.filter((item) => !item.checked || !item.food);
+  return { kind: "logged", mealSlot: plan.mealSlot, items, ...(unmatched.length ? { unmatched } : {}) };
 }

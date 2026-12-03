@@ -77,12 +77,13 @@ export function isLikelyFoodLogUtterance(prompt: string): boolean {
   if (!clean) return false;
   if (isFoodScaleQuestion(clean)) return false;
   if (GREETING_OR_THANKS.test(clean) && !LOG_LEAD.test(clean)) return false;
-  if (LOG_LEAD.test(clean)) return true;
+  if (LOG_LEAD.test(clean) || /^(?:please\s+log|can\s+you\s+log)\b/i.test(clean)) return true;
   if (clean.endsWith("?") || QUESTION_START.test(clean)) return false;
   if (RECIPE_PHRASE.test(clean)) return false;
   if (MEAL_CONTEXT_PATTERN.test(clean) || QUANTITY_UNIT_PATTERN.test(clean)) return true;
   // Short comma/"and" food lists like "chicken, rice and broccoli" or "scrambled eggs, butter"
-  if (/(?:,| and )/i.test(clean) && clean.split(/\s+/).length <= 12) return true;
+  if (/\b\d+(?:\.\d+)?(?:g|grams?|ml|oz)\b/i.test(clean)) return true;
+  if (/(?:,| and | with | plus |&)/i.test(clean) && clean.split(/\s+/).length <= 16) return true;
   return false;
 }
 
@@ -101,6 +102,10 @@ const NUMBER_WORDS: Record<string, number> = {
   ten: 10,
   half: 0.5,
   quarter: 0.25,
+  eleven: 11,
+  twelve: 12,
+  dozen: 12,
+  couple: 2,
 };
 
 const UNIT_ALIASES: Array<{ re: RegExp; unit: string; defaultGrams: number }> = [
@@ -157,14 +162,18 @@ function stripLoggingFraming(raw: string): string {
 function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   const spoken = chunk.trim();
   if (!spoken) return null;
-  let rest = spoken;
+  let rest = spoken.replace(/^(?:a\s+)?splash\s+of\s+/i, "2 tbsp ").replace(/^(?:a\s+)?(?:glass|mug|can|bottle|bowl|bar|scoop)\s+of\s+/i, (m) => ({ glass: "1 cup ", mug: "1 cup ", can: "1 can ", bottle: "1 bottle ", bowl: "1 bowl ", bar: "1 bar ", scoop: "1 scoop " }[m.trim().toLowerCase().replace(/\s+of$/, "")] ?? m));
 
   let quantity = 1;
-  const fracMatch = rest.match(/^(\d+)\s*\/\s*(\d+)\s+/);
-  const numMatch = rest.match(/^(\d+(?:\.\d+)?)\s+/);
-  const wordMatch = rest.match(/^(a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|quarter)\s+/i);
+  const mixed = rest.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\s+/);
+  const fracMatch = rest.match(/^(\d+)\s*\/\s*(\d+)\s*/);
+  const numMatch = rest.match(/^(\d+(?:\.\d+)?)(?=\s|[a-z])/i);
+  const wordMatch = rest.match(/^(a\s+couple(?:\s+of)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|half|quarter)\s+/i);
 
-  if (fracMatch) {
+  if (mixed) {
+    quantity = Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
+    rest = rest.slice(mixed[0].length).trim();
+  } else if (fracMatch) {
     const den = Number(fracMatch[2]);
     quantity = den > 0 ? Number(fracMatch[1]) / den : 1;
     rest = rest.slice(fracMatch[0].length).trim();
@@ -172,8 +181,11 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
     quantity = Math.max(0.1, Number(numMatch[1]));
     rest = rest.slice(numMatch[0].length).trim();
   } else if (wordMatch) {
-    quantity = NUMBER_WORDS[wordMatch[1].toLowerCase()] ?? 1;
+    quantity = NUMBER_WORDS[wordMatch[1].toLowerCase()] ?? 2;
     rest = rest.slice(wordMatch[0].length).trim();
+    if (/^and\s+a\s+half\b/i.test(rest)) { quantity += 0.5; rest = rest.replace(/^and\s+a\s+half\s*/i, ""); }
+    if (wordMatch[1].toLowerCase() === "half") rest = rest.replace(/^a\s+/i, "");
+    if (/^and\s+a\s+half\b/i.test(rest)) { quantity += 0.5; rest = rest.replace(/^and\s+a\s+half\s*/i, ""); }
   }
 
   let unit: string | null = null;
@@ -214,10 +226,10 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
 /** Split compound utterances while protecting two-word phrases with "and"/"with" like
  *  "mac and cheese". */
 function splitFoodClauses(cleaned: string): string[] {
-  const placeholder = cleaned.replace(/\bmac\s+and\s+cheese\b/gi, "mac__and__cheese");
+  const placeholder = cleaned.replace(/\bmac\s+and\s+cheese\b/gi, "mac__and__cheese").replace(/\b(coffee|tea)\s+with\s+(?:a\s+)?(milk|cream)\b/gi,"$1, 2 tbsp $2");
   return placeholder
-    .split(/\s*(?:,|;|\band\b|\bwith\b|\bplus\b|\s&\s)\s*/i)
-    .map((part) => part.replace(/__and__/g, " and ").trim())
+    .split(/\s*(?:,|;|\band\b|\bwith\b|\bplus\b|\s&\s|\n|\.\s+)\s*/i)
+    .map((part) => part.replace(/__(and|with)__/g, " $1 ").trim())
     .filter((part) => part.length > 0);
 }
 
@@ -267,12 +279,15 @@ export function parseFoodLogLocally(
 }
 
 function queryFallbacks(query: string): string[] {
-  const clean = query.trim().toLowerCase();
+  const clean = query.trim().toLowerCase().replace(/,\s*/g, " ").replace(/\s+/g," ");
   const candidates = [clean];
   const mapped: string[] = [];
   if (/\bsourdough\s+toast\b|\btoast\b/.test(clean)) mapped.push("sourdough bread", "bread");
   if (/\bscrambled\s+eggs?\b/.test(clean)) mapped.push("egg", "eggs");
   if (/\bblack\s+coffee\b/.test(clean)) mapped.push("coffee");
+  if (/\b(?:latte|espresso|coffee)\b/.test(clean)) mapped.push("coffee");
+  if (/\b(?:oatmeal|oats)\b/.test(clean)) mapped.push("oats", "oatmeal");
+  if (/\bpb\b/.test(clean)) mapped.push("peanut butter");
   const withoutModifiers = clean
     .replace(/\b(?:black|fresh|raw|cooked|steamed|grilled|roasted|baked|plain|unsweetened|salted|unsalted)\b/g, "")
     .replace(/\s+/g, " ")
@@ -291,12 +306,19 @@ function resolvePortion(food: Food, item: VoiceLogParseItem): {
   grams: number;
 } {
   const unitLower = item.unit.toLowerCase();
+  const exactUnit = /^(?:g|gram|grams|ml|oz|lb|fl oz|tsp|tbsp|cup)$/.test(unitLower) ? unitLower : null;
+  if (exactUnit && (exactUnit === "g" || exactUnit.startsWith("gram"))) return { quantity: item.quantity, unit: "g", unitGrams: 1, grams: Math.max(1, Math.round(item.quantity)) };
+  const uni = universalUnitsForFood(food.servings).find((u) => exactUnit && (u.id.toLowerCase() === exactUnit || u.label.toLowerCase() === exactUnit));
+  if (uni?.grams) return { quantity: item.quantity, unit: uni.label, unitGrams: uni.grams, grams: Math.max(1, Math.round(item.quantity * uni.grams)) };
   const matchingServing = food.servings.find((s) => {
     const lbl = s.label.toLowerCase();
-    return lbl === unitLower || lbl.includes(unitLower) || unitLower.includes(lbl);
+    const escaped = unitLower.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`\\b${escaped}\\b`, "i").test(lbl);
   });
   if (matchingServing && matchingServing.grams > 0) {
-    const unitGrams = matchingServing.grams;
+    const multiplier = matchingServing.label.match(/^(\d+(?:\.\d+)?|\d+\/\d+)/);
+    const divisor = multiplier ? (multiplier[1].includes("/") ? Number(multiplier[1].split("/")[0]) / Number(multiplier[1].split("/")[1]) : Number(multiplier[1])) : 1;
+    const unitGrams = matchingServing.grams / Math.max(0.01, divisor);
     return {
       quantity: item.quantity,
       unit: matchingServing.label,
@@ -305,16 +327,16 @@ function resolvePortion(food: Food, item: VoiceLogParseItem): {
     };
   }
 
-  const uni = universalUnitsForFood(food.servings).find((u) => {
+  const uniFallback = universalUnitsForFood(food.servings).find((u) => {
     const lbl = u.label.toLowerCase();
     return u.id === unitLower || lbl === unitLower || lbl.includes(unitLower);
   });
-  if (uni && uni.grams > 0) {
+  if (uniFallback && uniFallback.grams > 0) {
     return {
       quantity: item.quantity,
-      unit: uni.label,
-      unitGrams: uni.grams,
-      grams: Math.max(1, Math.round(item.quantity * uni.grams)),
+      unit: uniFallback.label,
+      unitGrams: uniFallback.grams,
+      grams: Math.max(1, Math.round(item.quantity * uniFallback.grams)),
     };
   }
 
@@ -344,6 +366,8 @@ export async function resolveVoiceFoodItems(
   const customIds = new Set(customFoodsConverted.map((c) => c.id));
   const catalog = options.catalogFoods ?? loadedCatalogFoods() ?? FOODS;
   const pool = [...customFoodsConverted, ...catalog];
+  const needsFullCatalog = !options.catalogFoods && !loadedCatalogFoods() && parsedItems.some((item) => !queryFallbacks(item.query).some((q) => filterFoods(pool, q, "all", { usual: usualWeightsForQuery(item.query) }).length));
+  const fullCatalog = needsFullCatalog ? await loadCatalog().catch(() => null) : null;
 
   return Promise.all(
     parsedItems.map(async (item, index): Promise<VoiceLogResolvedItem> => {
@@ -360,9 +384,8 @@ export async function resolveVoiceFoodItems(
         }
       }
 
-      if (!matched && !options.catalogFoods && !loadedCatalogFoods()) {
+      if (!matched && fullCatalog) {
         try {
-          const fullCatalog = await loadCatalog();
           const expandedPool = [...customFoodsConverted, ...fullCatalog];
           for (const candidateQuery of queryFallbacks(item.query)) {
             const hits = filterFoods(expandedPool, candidateQuery, "all", { usual });
@@ -482,14 +505,15 @@ export async function parseAndResolveVoiceLog(
     };
   }
 
-  const localOrCloud = parsed && parsed.intent === "log_food" && Array.isArray(parsed.items)
+  const local = parseFoodLogLocally(prompt, now);
+  const localOrCloud = parsed && parsed.intent === "log_food" && Array.isArray(parsed.items) && parsed.items.length > 0
     ? {
         intent: "log_food" as const,
         mealSlot: (parsed.mealSlot as VoiceLogMealSlot | null) ?? inferMealSlotFromText(prompt, now),
         items: parsed.items,
         reply: parsed.reply || `Got it — check these portions and tap Log.`,
       }
-    : parseFoodLogLocally(prompt, now);
+    : local;
 
   const resolvedItems = localOrCloud.items.length > 0
     ? await resolveVoiceFoodItems(localOrCloud.items, options)

@@ -65,6 +65,7 @@ export interface SpeechCaptureSession {
 export interface SpeechCaptureHandlers {
   locale?: string;
   onPartial?: (text: string) => void;
+  onFinal?: (text: string) => void;
   onError?: (message: string) => void;
 }
 
@@ -153,8 +154,10 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
 
     await register("transcript", (data) => {
       if (typeof data?.text === "string") {
-        latestText = data.text;
-        handlers.onPartial?.(data.text);
+        const text = data.text.trim();
+        if (text) latestText = text;
+        handlers.onPartial?.(text || latestText);
+        if (data.isFinal === true && text) handlers.onFinal?.(text);
       }
     });
     await register("speechError", (data) => {
@@ -217,8 +220,10 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
       const piece = event.results[i]?.[0]?.transcript ?? "";
       combined += piece;
     }
-    latestText = combined.trim();
+    const text = combined.trim();
+    if (text) latestText = text;
     if (!cancelled) handlers.onPartial?.(latestText);
+    if (event.results[event.results.length - 1]?.isFinal && text) handlers.onFinal?.(text);
   };
 
   recognition.onerror = (event) => {
