@@ -82,7 +82,9 @@ const paths: Record<IconName, string> = {
   play: "M8 5.5v13l10-6.5z",
 };
 
-/** Canonical sizes are 16 / 20 / 24; number stays accepted for legacy callers outside this migration. */
-export function Icon({ name, size = 20, className, filled = false }: { name: IconName; size?: number; className?: string; filled?: boolean }) {
+export type IconSize = 16 | 20 | 24;
+
+/** Shared glyphs use one of the three canonical optical sizes. */
+export function Icon({ name, size = 20, className, filled = false }: { name: IconName; size?: IconSize; className?: string; filled?: boolean }) {
   return <svg className={className} aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke={filled ? "none" : "currentColor"} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }

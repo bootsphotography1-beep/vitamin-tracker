@@ -637,7 +637,7 @@ export function FoodParticleReveal({
         >
           {phase === "settled" ? (
             <span className="food-particle-check" aria-hidden="true">
-              <Icon name="check" size={12} />
+              <Icon name="check" size={16} />
             </span>
           ) : (
             <span className="food-particle-dot" aria-hidden="true" />

@@ -109,7 +109,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
             {rows.length} food{rows.length === 1 ? "" : "s"} · {formatShort(draft.date)}
           </p>
         </div>
-        <Icon name={meal} size={32} />
+        <Icon name={meal} size={24} />
       </div>
 
       {rows.length === 0 ? (

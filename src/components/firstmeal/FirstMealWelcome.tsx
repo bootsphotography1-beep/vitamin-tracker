@@ -235,7 +235,7 @@ export function FirstMealWelcome({
           aria-label="Close"
           onClick={onExit}
         >
-          <Icon name="close" size={18} />
+          <Icon name="close" size={20} />
         </button>
       ) : null}
 

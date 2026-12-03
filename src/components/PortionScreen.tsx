@@ -319,7 +319,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
             aria-label="Close"
             onClick={closePortion}
           >
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         </div>
         <p className="screen-sub">This food is no longer available.</p>
@@ -604,7 +604,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           <img src={photo} alt={`Photo of ${food.name}`} />
         ) : (
           <span className="food-detail-glyph" aria-hidden="true">
-            <Icon name="leaf" size={36} />
+            <Icon name="leaf" size={24} />
           </span>
         )}
         {draft ? null : (
@@ -620,7 +620,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
               requestClose();
             }}
           >
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         )}
       </div>
@@ -839,7 +839,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           <span className="food-micros-title">Micronutrients</span>
           <span className="food-micros-meta">{listedNutrientCount} of {NUTRIENTS.length} found</span>
           <span className="food-micros-more">
-            {microsOpen ? "Less" : "More"} <span aria-hidden="true">{microsOpen ? "↑" : "↓"}</span>
+            {microsOpen ? "Less" : "More"} <Icon name={microsOpen ? "chevronUp" : "chevronDown"} size={16} />
           </span>
         </button>
         {microsOpen ? (

@@ -75,7 +75,7 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
           aria-label="Close"
           onClick={onClose}
         >
-          <Icon name="close" size={18} />
+          <Icon name="close" size={20} />
         </button>
       </div>
 

@@ -93,7 +93,7 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
         <div className="mike-sheet-head">
           <h2 id={titleId} className="mike-sheet-title">Log weight</h2>
           <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         </div>
 
@@ -145,7 +145,7 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
                           onSaved();
                         }}
                       >
-                        <Icon name="trash" size={15} />
+                        <Icon name="trash" size={16} />
                       </button>
                     ) : null}
                   </span>

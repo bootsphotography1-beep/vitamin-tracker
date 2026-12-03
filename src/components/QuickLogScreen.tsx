@@ -101,7 +101,7 @@ function LaterDayConfirmation({
           aria-label="Close"
           onClick={() => dispatch({ type: "reviewQuickLogMeal", reviewing: false })}
         >
-          <Icon name="close" size={18} />
+          <Icon name="close" size={20} />
         </button>
       </div>
       <p className="fm-body">
@@ -141,7 +141,7 @@ function LogHead() {
         aria-label="Close"
         onClick={() => dispatch({ type: "closeQuickLog" })}
       >
-        <Icon name="close" size={18} />
+        <Icon name="close" size={20} />
       </button>
     </div>
   );
@@ -186,7 +186,7 @@ function LogSearchField() {
         dispatch({ type: "openSearch" });
       }}
     >
-      <Icon name="search" size={18} />
+      <Icon name="search" size={20} />
       <span>Search foods, brands, recipes</span>
     </button>
   );
@@ -207,7 +207,7 @@ function LogActions() {
           dispatch({ type: "openSearch", autoScan: true });
         }}
       >
-        <Icon name="scan" size={22} />
+        <Icon name="scan" size={20} />
         <span>Scan</span>
       </button>
       <button
@@ -219,7 +219,7 @@ function LogActions() {
           dispatch({ type: "openMikeChat" });
         }}
       >
-        <Icon name="mikeChat" size={22} />
+        <Icon name="mikeChat" size={20} />
         <span>Ask Mike</span>
       </button>
     </div>
@@ -278,7 +278,7 @@ function LogUsuals({ getFood }: { getFood: (id: string) => Food | undefined }) {
                 });
               }}
             >
-              <Icon name="plus" size={18} />
+              <Icon name="plus" size={20} />
             </button>
           </div>
         );

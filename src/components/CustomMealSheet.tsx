@@ -338,7 +338,7 @@ export function CustomMealSheet({
                   : `Quick ${mealLabel.toLowerCase()}`}
           </h2>
           <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         </div>
 

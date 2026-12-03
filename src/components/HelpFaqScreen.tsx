@@ -181,7 +181,7 @@ export function HelpFaqScreen() {
           aria-label="Close"
           onClick={close}
         >
-          <Icon name="close" size={18} />
+          <Icon name="close" size={20} />
         </button>
       </div>
 
@@ -216,7 +216,7 @@ export function HelpFaqScreen() {
             dispatch({ type: "openMikeChat", prompt: FOOD_SCALE_PROMPT });
           }}
         >
-          <Icon name="scale" size={18} />
+          <Icon name="scale" size={20} />
           <span>Ask Mike how to use a food scale</span>
           <Icon name="arrow" size={16} />
         </button>

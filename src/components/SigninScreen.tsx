@@ -213,7 +213,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
           {(mode === "signin" || onboarding) && subtitle ? <p className="screen-sub">{subtitle}</p> : null}
           {summaryNote ? (
             <p className="signin-receipt">
-              <Icon name="check" size={19} />
+              <Icon name="check" size={20} />
               <span>{summaryNote}</span>
             </p>
           ) : null}

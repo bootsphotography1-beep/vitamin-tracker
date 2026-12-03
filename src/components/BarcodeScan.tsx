@@ -248,7 +248,7 @@ export function BarcodeScan({
             aria-label="Close"
             onClick={() => close()}
           >
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         </div>
         {page === "camera" ? (
@@ -380,7 +380,7 @@ export function BarcodeScan({
                   data-testid="barcode-take-label-photo"
                   onClick={() => fileInput.current?.click()}
                 >
-                  <Icon name="camera" size={18} />
+                  <Icon name="camera" size={20} />
                   <span>{desktop ? "Choose a nutrition label photo" : "Take photo of nutrition label"}</span>
                 </button>
                 <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => { lookup.current?.abort(); setPage("checking"); search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined }); }}>Retry lookup</button>

@@ -446,7 +446,7 @@ export function FoodPhotoEstimator({
             aria-label="Close"
             onClick={onClose}
           >
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         </header>
         <div ref={scrollArea} className="estimator-scroll">
@@ -496,7 +496,7 @@ export function FoodPhotoEstimator({
               <span className="calai-corner calai-corner-bl" />
               <span className="calai-corner calai-corner-br" />
               <div className="calai-viewfinder-icon">
-                <Icon name="camera" size={28} />
+                <Icon name="camera" size={24} />
               </div>
               <p className="calai-viewfinder-title">
                 {analyzing ? "Reading your plate…" : desktop ? "Choose a clear food photo" : "Point at your plate or snack"}
@@ -515,7 +515,7 @@ export function FoodPhotoEstimator({
                 disabled={analyzing}
                 onClick={() => desktop ? fileInput.current?.click() : void captureWithNativeVision("camera")}
               >
-                <Icon name="camera" size={18} />
+                <Icon name="camera" size={20} />
                 {analyzing ? "Analyzing…" : desktop ? "Choose food photo" : "Take photo"}
               </button>
               <button

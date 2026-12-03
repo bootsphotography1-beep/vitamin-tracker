@@ -498,7 +498,7 @@ export function NutritionProfileForm({
             // the Apple Health activity off below.
             <div className="ns-health-card" data-testid="ns-profile-activity-health" data-state="set">
               <span className="ns-health-card-icon" aria-hidden="true">
-                <Icon name="heart" size={18} />
+                <Icon name="heart" size={20} />
               </span>
               <div className="ns-health-card-copy">
                 <p className="ns-health-card-label">Set by Apple Health</p>
@@ -536,7 +536,7 @@ export function NutritionProfileForm({
                     >
                       <span>{o.label}</span>
                       <span className="ns-choice-check" aria-hidden="true">
-                        <Icon name="check" size={14} />
+                        <Icon name="check" size={16} />
                       </span>
                     </button>
                   );

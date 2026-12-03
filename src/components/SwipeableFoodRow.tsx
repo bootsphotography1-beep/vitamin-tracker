@@ -294,7 +294,7 @@ export function SwipeableFoodRow({
                 triggerRemove();
               }}
             >
-              <Icon name="trash" size={18} />
+              <Icon name="trash" size={20} />
               <span>Delete</span>
             </button>
           </div>

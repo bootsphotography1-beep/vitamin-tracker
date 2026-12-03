@@ -74,7 +74,7 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
               onClick={() => setMeal(m.id)}
               onKeyDown={(event) => onOptionKeyDown(event, index)}
             >
-              <Icon name={m.id} size={28} />
+              <Icon name={m.id} size={24} />
               <span className="fm-option-text">
                 <span className="fm-option-title">{m.label}</span>
                 {selected ? (

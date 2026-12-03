@@ -104,7 +104,7 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
           aria-label="Close"
           onClick={onClose}
         >
-          <Icon name="close" size={18} />
+          <Icon name="close" size={20} />
         </button>
         <div className="mike-streak-commit-hero">
           <svg className="mike-streak-commit-flame" width="88" height="96" viewBox="0 0 88 96" fill="none" aria-hidden="true">

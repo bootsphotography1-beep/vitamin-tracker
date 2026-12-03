@@ -25,7 +25,7 @@ function StripArrow({ dir, disabled, onClick }: { dir: -1 | 1; disabled?: boolea
         onClick();
       }}
     >
-      <Icon name={dir < 0 ? "chevronLeft" : "chevronRight"} size={18} />
+      <Icon name={dir < 0 ? "chevronLeft" : "chevronRight"} size={20} />
     </button>
   );
 }

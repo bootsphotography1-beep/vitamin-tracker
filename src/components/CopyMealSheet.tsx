@@ -172,7 +172,7 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
         <div className="mike-sheet-head">
           <h2 className="mike-sheet-title">Copy to {labelMeal(targetMeal)}</h2>
           <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         </div>
 
@@ -234,7 +234,7 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
                             onClick={() => toggleItem(item.id)}
                           >
                             <span className={`mike-checkbox${checked ? " is-checked" : ""}`} aria-hidden="true">
-                              {checked ? <Icon name="check" size={14} /> : null}
+                              {checked ? <Icon name="check" size={16} /> : null}
                             </span>
                             <span className="mike-copy-item-info">
                               <span className="mike-copy-item-name">{item.name}</span>

@@ -42,7 +42,7 @@ export function MealIdeaScreen() {
             aria-label="Close"
             onClick={() => dispatch({ type: "closeMealIdea" })}
           >
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         </div>
         <PlanStateCard tone="soft" title="This idea is not available right now">
@@ -106,7 +106,7 @@ export function MealIdeaScreen() {
           aria-label="Close"
           onClick={() => dispatch({ type: "closeMealIdea" })}
         >
-          <Icon name="close" size={18} />
+          <Icon name="close" size={20} />
         </button>
       </div>
       <p className="screen-sub">

@@ -401,7 +401,7 @@ export function MikeSelect({
                         ) : null}
                       </span>
                       <span className={`mike-dropdown-check${selected ? " is-visible" : ""}`} aria-hidden="true">
-                        {selected ? <Icon name="check" size={14} /> : null}
+                        {selected ? <Icon name="check" size={16} /> : null}
                       </span>
                     </button>
                   );

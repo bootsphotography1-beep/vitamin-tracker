@@ -346,7 +346,7 @@ export function MikeMultiSelect({
                       >
                         <span className="mike-dropdown-option-main">
                           <span className={`mike-dropdown-box${selected ? " is-checked" : ""}`} aria-hidden="true">
-                            {selected ? <Icon name="check" size={13} /> : null}
+                            {selected ? <Icon name="check" size={16} /> : null}
                           </span>
                           <span className="mike-dropdown-option-text">{opt.label}</span>
                           {opt.detail ? (

@@ -154,7 +154,7 @@ function AppearanceCard() {
   };
   return (
     <section className="desktop-you-card" aria-labelledby={headingId}>
-      <h2 id={headingId}><Icon name="appearance" size={18} />Appearance</h2>
+      <h2 id={headingId}><Icon name="appearance" size={20} />Appearance</h2>
       <div className="desktop-you-radios" role="radiogroup" aria-labelledby={headingId}>
         {options.map((option) => (
           <label className="desktop-you-radio" key={option.id}>
@@ -174,7 +174,7 @@ function DataCard() {
   const headingId = useId();
   return (
     <section className="desktop-you-card" aria-labelledby={headingId}>
-      <h2 id={headingId}><Icon name="lock" size={18} />Data &amp; storage</h2>
+      <h2 id={headingId}><Icon name="lock" size={20} />Data &amp; storage</h2>
       <p>{LOCAL_ONLY_COPY}</p>
       <dl className="desktop-you-facts">
         <div><dt>Key</dt><dd><code>{STORAGE_KEY}</code> · localStorage</dd></div>
@@ -184,7 +184,7 @@ function DataCard() {
       <p className="desktop-you-note">The size is approximate. It counts everything saved here: diary, custom foods and settings.</p>
       <div className="desktop-you-actions">
         <button type="button" className="desktop-you-button" onClick={() => dispatch({ type: "navigate", view: "account" })}>
-          <Icon name="export" size={18} />Export data
+          <Icon name="export" size={20} />Export data
         </button>
       </div>
     </section>
@@ -195,7 +195,7 @@ function SyncCard() {
   const headingId = useId();
   return (
     <section className="desktop-you-card" aria-labelledby={headingId}>
-      <h2 id={headingId}><Icon name="offline" size={18} />Cloud sync</h2>
+      <h2 id={headingId}><Icon name="offline" size={20} />Cloud sync</h2>
       <p>Not available yet. No diary sync path exists in this version, so nothing is copied to another device or browser.</p>
     </section>
   );
@@ -208,7 +208,7 @@ function AccountCard() {
   const signedIn = auth.status === "authenticated";
   return (
     <section className="desktop-you-card" aria-labelledby={headingId}>
-      <h2 id={headingId}><Icon name="account" size={18} />Account</h2>
+      <h2 id={headingId}><Icon name="account" size={20} />Account</h2>
       {signedIn ? (
         <>
           <p>Signed in as <strong className="desktop-you-strong">{auth.user?.email || "your account"}</strong>. Your diary is still stored in this browser only.</p>

@@ -26,7 +26,7 @@ export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; ener
   return (
     <section className="day-completion" data-completed={completed} aria-labelledby={title}>
       <div className="day-completion-copy">
-        <Icon name="calendar" size={22} />
+        <Icon name="calendar" size={20} />
         <div>
           <h2 id={title}>{completed ? "Day complete" : "Done for the day?"}</h2>
           <p>{completed ? "You can still add or edit food." : "Wrap up your log and see what you recorded."}</p>

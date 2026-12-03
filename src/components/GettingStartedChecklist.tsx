@@ -124,7 +124,7 @@ export function GettingStartedChecklist() {
                     className={`mike-gs-badge${step.done ? " is-done" : ""}`}
                     aria-hidden="true"
                   >
-                    {step.done ? <Icon name="check" size={14} /> : step.number}
+                    {step.done ? <Icon name="check" size={16} /> : step.number}
                   </span>
                   <span className="mike-gs-step-title">
                     {step.title}

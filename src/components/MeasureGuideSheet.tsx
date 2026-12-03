@@ -102,7 +102,7 @@ export function MeasureGuideSheet({
             aria-label="Close measuring guide"
             onClick={onClose}
           >
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         </div>
 
@@ -112,7 +112,7 @@ export function MeasureGuideSheet({
           data-testid="measure-sheet-ask-mike"
           onClick={askMikeAboutScale}
         >
-          <Icon name="scale" size={18} />
+          <Icon name="scale" size={20} />
           <span>Using a food scale? Ask Mike</span>
           <Icon name="arrow" size={16} />
         </button>
@@ -142,7 +142,7 @@ export function MeasureGuideSheet({
             data-testid="measure-sheet-video"
           >
             <span className="mike-guide-sheet__video-play" aria-hidden="true">
-              <Icon name="play" size={14} filled />
+              <Icon name="play" size={16} filled />
             </span>
             <span className="mike-guide-sheet__video-copy">
               <span className="mike-guide-sheet__video-title">{guide.video.title}</span>

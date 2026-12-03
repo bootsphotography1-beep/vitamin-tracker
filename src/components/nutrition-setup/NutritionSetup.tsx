@@ -1181,7 +1181,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               <div className="ns-field">
                 <div className="ns-health-card" role="status" data-testid="ns-activity-health" data-state="set">
                   <span className="ns-health-card-icon" aria-hidden="true">
-                    <Icon name="heart" size={18} />
+                    <Icon name="heart" size={20} />
                   </span>
                   <div className="ns-health-card-copy">
                     <p className="ns-health-card-label">Apple Health sets your activity level</p>
@@ -1198,7 +1198,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               <div className="ns-field">
                 <div className="ns-health-card" role="status" data-testid="ns-activity-health" data-state="waiting">
                   <span className="ns-health-card-icon" aria-hidden="true">
-                    <Icon name="heart" size={18} />
+                    <Icon name="heart" size={20} />
                   </span>
                   <div className="ns-health-card-copy">
                     <p className="ns-health-card-label">Apple Health will set your activity level</p>
@@ -1277,7 +1277,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                         >
                           <span>{option.label}</span>
                           <span className="ns-choice-check" aria-hidden="true">
-                            <Icon name="check" size={14} />
+                            <Icon name="check" size={16} />
                           </span>
                         </button>
                       );

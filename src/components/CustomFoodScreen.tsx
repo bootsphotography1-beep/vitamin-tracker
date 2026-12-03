@@ -106,7 +106,7 @@ export function CustomFoodScreen({
           aria-label="Close"
           onClick={() => dispatch({ type: "closeCustom" })}
         >
-          <Icon name="close" size={18} />
+          <Icon name="close" size={20} />
         </button>
       </div>
       <p className="screen-sub">Use the nutrition label.</p>

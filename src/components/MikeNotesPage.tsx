@@ -697,7 +697,7 @@ export function MikeNotesPage() {
             data-testid="note-mic"
             onClick={() => { void (listening ? stopDictation() : startDictation()); }}
           >
-            <Icon name="mic" size={22} />
+            <Icon name="mic" size={20} />
           </button>
         </div>
         {speechError ? <p className="mike-note-hint" role="status">{speechError}</p> : null}
