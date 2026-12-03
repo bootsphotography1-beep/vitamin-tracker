@@ -1,4 +1,5 @@
 import { useContext, useId, useLayoutEffect, useRef } from "react";
+import { Icon } from "./ui/Icon";
 import { createPortal } from "react-dom";
 import { MEALS, type NutrientTotal } from "../lib/nutrition";
 import { formatNumber } from "../lib/format";
@@ -25,10 +26,7 @@ export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; ener
   return (
     <section className="day-completion" data-completed={completed} aria-labelledby={title}>
       <div className="day-completion-copy">
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3.5" y="5" width="17" height="16" rx="3" />
-          <path d="M8 3v4m8-4v4M4 10h16m-11.5 5.5 2.5 2.5 4-4" />
-        </svg>
+        <Icon name="calendar" size={22} />
         <div>
           <h2 id={title}>{completed ? "Day complete" : "Done for the day?"}</h2>
           <p>{completed ? "You can still add or edit food." : "Wrap up your log and see what you recorded."}</p>

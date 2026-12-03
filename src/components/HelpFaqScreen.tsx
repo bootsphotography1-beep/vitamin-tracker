@@ -264,12 +264,7 @@ export function HelpFaqScreen() {
               onClick={() => recordMeasuringGuideOpened()}
             >
               <span className="mike-guide-video-play" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path
-                    d="M5 3.6a.6.6 0 0 1 .9-.52l6.6 4a.6.6 0 0 1 0 1.04l-6.6 4A.6.6 0 0 1 5 11.6V3.6Z"
-                    fill="currentColor"
-                  />
-                </svg>
+                <Icon name="play" size={16} filled />
               </span>
               <span className="mike-guide-video-copy">
                 <span className="mike-guide-video-title">{guide.video.title}</span>
@@ -347,7 +342,7 @@ export function HelpFaqScreen() {
                 >
                   <span>{item.question}</span>
                   <span className={`mike-chevron${expanded ? "" : " is-collapsed"}`} aria-hidden="true">
-                    ⌃
+                    <Icon name="chevronUp" size={16} />
                   </span>
                 </button>
                 {expanded ? (

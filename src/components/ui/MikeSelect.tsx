@@ -302,9 +302,7 @@ export function MikeSelect({
           ) : null}
         </span>
         <span className={`mike-dropdown-chevron${open ? " is-open" : ""}`} aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <Icon name="chevronDown" size={16} />
         </span>
       </button>
 

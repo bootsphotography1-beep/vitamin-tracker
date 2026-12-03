@@ -142,9 +142,7 @@ export function MeasureGuideSheet({
             data-testid="measure-sheet-video"
           >
             <span className="mike-guide-sheet__video-play" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M4.5 3.25a.75.75 0 0 1 1.14-.64l7.5 4.75a.75.75 0 0 1 0 1.28l-7.5 4.75A.75.75 0 0 1 4.5 12.75V3.25Z" />
-              </svg>
+              <Icon name="play" size={14} filled />
             </span>
             <span className="mike-guide-sheet__video-copy">
               <span className="mike-guide-sheet__video-title">{guide.video.title}</span>

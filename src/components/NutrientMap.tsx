@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { Icon } from "./ui/Icon";
 import { createPortal } from "react-dom";
 import type { NutrientId } from "../data/nutrients";
 import type { MicronutrientSegment } from "./diaryNutrientPreviewModel";
@@ -235,7 +236,7 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
         <div className="nm-head">
           <div><h2 id="nm-title" className="nm-title">Your nutrients today</h2><p className="nm-sub">{coveredText}</p></div>
           <button type="button" className="nm-close" ref={closeRef} onClick={close} aria-label="Close" data-testid="nutrient-map-close">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            <Icon name="close" size={20} />
           </button>
         </div>
         <div className="nm-grid" data-testid="nutrient-map-grid">

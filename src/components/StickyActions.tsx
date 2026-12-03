@@ -1,3 +1,4 @@
+import { Icon } from "./ui/Icon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
@@ -143,7 +144,7 @@ function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedA
         </button>
       </div>
       <button type="button" className="undo-dismiss" aria-label="Dismiss confirmation" onClick={dismiss}>
-        <span aria-hidden="true">✕</span>
+        <Icon name="close" size={16} />
       </button>
     </div>
   );

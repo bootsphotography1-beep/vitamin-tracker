@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { Icon } from "./ui/Icon";
 import { createPortal } from "react-dom";
 import type { Food } from "../data/foodTypes";
 import { formatNumber } from "../lib/format";
@@ -76,10 +77,7 @@ function Thumb({ photo }: { photo: string | null }) {
   if (photo) return <img className="mike-food-thumb" src={photo} alt="" />;
   return (
     <span className="mike-food-thumb is-glyph" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M5 19c0-7 5-12 14-13-1 9-6 14-13 14Z" />
-        <path d="M5 19 12 12" />
-      </svg>
+      <Icon name="leaf" size={20} />
     </span>
   );
 }

@@ -1,8 +1,8 @@
+import { Icon } from "../ui/Icon";
 import { useState } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
 import { MikeWordmark } from "../motion/MikeWordmark";
-import { MealIcon } from "../ui/MealIcon";
 import { computeDraftNutrientTotals } from "../../lib/firstMeal";
 import { formatNumber } from "../../lib/format";
 import type { NutrientId } from "../../data/nutrients";
@@ -109,7 +109,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
             {rows.length} food{rows.length === 1 ? "" : "s"} · {formatShort(draft.date)}
           </p>
         </div>
-        <MealIcon meal={meal} size={32} />
+        <Icon name={meal} size={32} />
       </div>
 
       {rows.length === 0 ? (

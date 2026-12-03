@@ -3,7 +3,6 @@ import { MEALS, type MealSlot } from "../../lib/nutrition";
 import { MikeMascot } from "../motion/MikeMascot";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { Icon } from "../ui/Icon";
-import { MealIcon } from "../ui/MealIcon";
 import { mealTitleLower } from "./firstMealFormat";
 
 export interface FirstMealChooseMealProps {
@@ -75,7 +74,7 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
               onClick={() => setMeal(m.id)}
               onKeyDown={(event) => onOptionKeyDown(event, index)}
             >
-              <MealIcon meal={m.id} size={28} />
+              <Icon name={m.id} size={28} />
               <span className="fm-option-text">
                 <span className="fm-option-title">{m.label}</span>
                 {selected ? (

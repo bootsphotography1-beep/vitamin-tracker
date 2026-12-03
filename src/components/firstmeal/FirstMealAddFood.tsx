@@ -1,3 +1,4 @@
+import { Icon } from "../ui/Icon";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { SearchScreen } from "../SearchScreen";
@@ -5,7 +6,6 @@ import { CustomFoodScreen } from "../CustomFoodScreen";
 import { PortionScreen } from "../PortionScreen";
 import { SigninScreen } from "../SigninScreen";
 import { MikeWordmark } from "../motion/MikeWordmark";
-import { MealIcon } from "../ui/MealIcon";
 import { useAppState } from "../../state/AppStateContext";
 import { useFoodResolver } from "../../lib/foods";
 import { formatShort } from "../../lib/dates";
@@ -271,7 +271,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           </h1>
           {rows.length === 0 ? <p className="fm-body">Start with one food. You can add more before you save.</p> : null}
         </div>
-        <MealIcon meal={meal} size={32} />
+        <Icon name={meal} size={32} />
       </div>
 
       {rows.length > 0 ? (

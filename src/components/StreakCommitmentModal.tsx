@@ -1,3 +1,4 @@
+import { Icon } from "./ui/Icon";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { StreakWeekDay } from "../lib/trackingStreaks";
@@ -103,7 +104,7 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
           aria-label="Close"
           onClick={onClose}
         >
-          ×
+          <Icon name="close" size={18} />
         </button>
         <div className="mike-streak-commit-hero">
           <svg className="mike-streak-commit-flame" width="88" height="96" viewBox="0 0 88 96" fill="none" aria-hidden="true">
@@ -131,9 +132,7 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
                   aria-label={`${day.logged ? "Completed" : "Not logged"}${day.isToday ? ", today" : ""}`}
                 >
                   {day.logged ? (
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                      <path d="M3.5 8.5 L6.5 11.5 L12.5 5" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
+                    <Icon name="check" size={16} />
                   ) : null}
                 </div>
               </div>

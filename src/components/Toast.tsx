@@ -1,3 +1,4 @@
+import { Icon } from "./ui/Icon";
 import { useEffect, useState } from "react";
 import { useAppState, useDiaryRecovery } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
@@ -116,7 +117,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
         ) : null}
         {!toast.sticky && (
           <button type="button" className="toast-action" aria-label="Dismiss" onClick={() => dispatch({ type: "dismissToast" })}>
-            ✕
+            <Icon name="close" size={16} />
           </button>
         )}
       </div>
@@ -134,7 +135,7 @@ export function StorageBanner() {
     <div className="storage-banner" role="alert">
       <p className="storage-banner-text">{state.storageError}</p>
       <button type="button" className="toast-action" onClick={() => setClosed(true)} aria-label="Dismiss">
-        ✕
+        <Icon name="close" size={16} />
       </button>
     </div>
   );
