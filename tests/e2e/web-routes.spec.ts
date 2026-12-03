@@ -48,6 +48,36 @@ async function seedReturningUser(page: Page) {
   );
 }
 
+/** A predictable, near-future dinner gives Mike one real local meal idea. */
+async function seedMealIdeaUser(page: Page) {
+  await seedReturningUser(page);
+  await page.addInitScript(() => {
+    if (window.localStorage.getItem("bloom:reminders:v1") !== null) return;
+    const now = new Date();
+    now.setMinutes(now.getMinutes() + 60);
+    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    window.localStorage.setItem("bloom:reminders:v1", JSON.stringify({
+      version: 1,
+      schedule: {
+        id: "route-test-schedule",
+        meals: [{ id: "route-test-dinner", name: "Dinner", time, dayOffset: 0, enabled: true }],
+        bedtime: "23:59",
+        quietFrom: "00:00",
+        quietUntil: "00:00",
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        revision: 1,
+        savedAt: 1,
+      },
+      consent: { version: "bloom-meal-reminders-2026-11-16-v1", granted: true, grantedAt: 1, revokedAt: null },
+      preferences: { leadMinutes: 30 },
+      ledger: {},
+      pausedDates: [],
+      planRevision: 1,
+      inputRevision: null,
+    }));
+  });
+}
+
 const path = (page: Page) => new URL(page.url()).pathname;
 const historyLength = (page: Page) => page.evaluate(() => window.history.length);
 const diaryIds = (page: Page) =>
@@ -143,14 +173,21 @@ test.describe("web routes · deep links (fresh loads)", () => {
     expect(path(page)).toBe("/trends/vitamin-c");
   });
 
-  test("/mike and /mike/idea/:key (an unavailable idea says so and stays on its URL)", async ({ page }) => {
+  test("/mike and /mike/idea/:key (a visible local idea stays on its URL)", async ({ page }) => {
+    await seedMealIdeaUser(page);
     await openFresh(page, "/mike");
     await expect(railCurrent(page)).toHaveText("Mike");
-    await openFresh(page, "/mike/idea/dinner%402026-12-03");
-    await expect(page.getByText("This idea is not available right now")).toBeVisible();
-    expect(path(page)).toBe("/mike/idea/dinner%402026-12-03");
+    await expect(page.getByRole("heading", { name: "Meal ideas" })).toBeVisible();
+    const openIdea = page.getByRole("button", { name: "Open idea" }).first();
+    await expect(openIdea).toBeVisible();
+    await openIdea.click();
+    await expect(page.getByRole("heading", { name: "For your next meal" })).toBeVisible();
+    expect(path(page)).toMatch(/^\/mike\/idea\/.+$/);
+    const ideaPath = path(page);
     await page.reload();
-    await expect(page.getByText("This idea is not available right now")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "For your next meal" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Food idea" })).toBeVisible();
+    expect(path(page)).toBe(ideaPath);
   });
 
   test("/you and /you/:section", async ({ page }) => {
@@ -299,14 +336,9 @@ test.describe("web routes · history (tabs, detail, add, dates)", () => {
     await expect(addHeading(page)).toBeVisible();
     await page.locator("#food-search").focus();
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(600);
-    // Whether or not the add screen handles ESC, the URL names what is shown.
-    if (await addHeading(page).count()) {
-      expect(path(page)).toBe("/add");
-    } else {
-      await expect.poll(() => path(page)).toBe("/");
-      await expect(dateTitle(page)).toContainText("Today");
-    }
+    await expect(addHeading(page)).toHaveCount(0);
+    await expect.poll(() => path(page)).toBe("/");
+    await expect(dateTitle(page)).toContainText("Today");
   });
 
   test("a portion opened from search keeps /add; Back lands on the page underneath and the diary is intact", async ({ page }) => {
@@ -390,12 +422,13 @@ test.describe("web routes · history (tabs, detail, add, dates)", () => {
     await openFresh(page, "/you");
     await expect(railCurrent(page)).toHaveText("You");
     const start = await historyLength(page);
-    await page.getByRole("button", { name: /Help/i }).first().click().catch(() => {});
-    if (path(page) === "/you/help") {
-      expect(await historyLength(page)).toBe(start + 1);
-      await page.goBack();
-      await expect.poll(() => path(page)).toBe("/you");
-    }
+    await page.getByRole("navigation", { name: "You sections" }).getByRole("button", { name: "Help" }).click();
+    await expect.poll(() => path(page)).toBe("/you/help");
+    await expect(page.getByRole("heading", { name: /Help & FAQ/ })).toBeVisible();
+    expect(await historyLength(page)).toBe(start + 1);
+    await page.goBack();
+    await expect.poll(() => path(page)).toBe("/you");
+    await expect(railCurrent(page)).toHaveText("You");
   });
 
   test("rapid Back/Forward lands on a URL that matches what is shown", async ({ page }) => {
@@ -457,7 +490,16 @@ test.describe("web routes · onboarding, tablet and phone", () => {
   test("tablet width (>= 768) routes too", async ({ page }) => {
     await page.setViewportSize(TABLET);
     await seedReturningUser(page);
-    await openFresh(page, "/trends/iron");
+    await openFresh(page, "/trends");
+    await expect(trendsTitle(page)).toBeVisible();
+    await openRow(page, "iron").click();
+    await expect(detail(page, "iron")).toBeVisible();
+    expect(path(page)).toBe("/trends/iron");
+    await page.goBack();
+    await expect.poll(() => path(page)).toBe("/trends");
+    await expect(trendsTitle(page)).toBeVisible();
+    await page.goForward();
+    await expect.poll(() => path(page)).toBe("/trends/iron");
     await expect(detail(page, "iron")).toBeVisible();
     await page.reload();
     await expect(detail(page, "iron")).toBeVisible();
