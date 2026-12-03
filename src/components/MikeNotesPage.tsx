@@ -46,9 +46,14 @@ import { NoteLoggedDropdown } from "./NoteLoggedDropdown";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { FieldIcon } from "./ui/FieldIcon";
 import "../styles/mike-notes.css";
+import "../styles/notes-row-motion.css";
 
 /** About 30 words a second, as in the handoff. */
 const STREAM_WORD_MS = 33;
+/** A removal (Undo, delete, Remove food) waits for its 220 ms slide-and-collapse
+ *  (notes-row-motion.css) before the diary and the note are written; the extra
+ *  20 ms lets the transition finish first, so nothing jumps on commit. */
+const LEAVE_COMMIT_MS = 240;
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const PLACEHOLDER = "Type what you ate, or ask Mike anything";
 
@@ -220,6 +225,10 @@ export function MikeNotesPage() {
   const [openLogs, setOpenLogs] = useState<ReadonlySet<string>>(() => new Set());
   const [appearId, setAppearId] = useState<string | null>(null);
   const [confirmLineId, setConfirmLineId] = useState<string | null>(null);
+  // Note blocks (lines, logs) that are sliding out; their data is still in place
+  // until the motion has finished.
+  const [leavingIds, setLeavingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const leavingRef = useRef(new Map<string, { ids: string[]; timer: number; apply: () => void }>());
   const [listening, setListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
 
@@ -259,6 +268,33 @@ export function MikeNotesPage() {
     if (aliveRef.current) setRevision((value) => value + 1);
   }, [store]);
 
+  /** Commits a pending removal: clears its motion state, then writes the data once. */
+  const finishLeave = useCallback((key: string) => {
+    const pending = leavingRef.current.get(key);
+    if (!pending) return;
+    leavingRef.current.delete(key);
+    window.clearTimeout(pending.timer);
+    setLeavingIds((current) => {
+      const next = new Set(current);
+      for (const id of pending.ids) next.delete(id);
+      return next.size === current.size ? current : next;
+    });
+    pending.apply();
+  }, []);
+
+  /** Runs `apply` after the block slides out. A repeated tap on the same key is
+   *  ignored; reduced motion applies at once, with no slide. */
+  const leaveThen = useCallback((key: string, ids: readonly string[], apply: () => void) => {
+    if (leavingRef.current.has(key)) return;
+    if (reduced) {
+      apply();
+      return;
+    }
+    const timer = window.setTimeout(() => finishLeave(key), LEAVE_COMMIT_MS);
+    leavingRef.current.set(key, { ids: [...ids], timer, apply });
+    setLeavingIds((current) => new Set([...current, ...ids]));
+  }, [finishLeave, reduced]);
+
   useEffect(() => {
     aliveRef.current = true;
     const refresh = () => setClock((value) => value + 1);
@@ -273,8 +309,10 @@ export function MikeNotesPage() {
       if (streamTimer.current != null) window.clearInterval(streamTimer.current);
       void speechRef.current?.cancel();
       speechRef.current = null;
+      // Leaving the page never drops a removal: pending ones commit now, on their own dates.
+      for (const key of [...leavingRef.current.keys()]) finishLeave(key);
     };
-  }, []);
+  }, [finishLeave]);
 
 
   const selectDay = useCallback((dateKey: string) => {
@@ -449,12 +487,17 @@ export function MikeNotesPage() {
     dispatch({ type: "undoToast" });
   }, [dispatch]);
 
+  // Undo takes back the food this line added (its diary rows) and marks the log
+  // undone. It does not restore anything that was already removed.
   const undoLog = useCallback((log: NoteLogEntry) => {
-    removeDiaryEntries(log.log.entryIds);
+    const date = selected;
     haptic("light");
-    markLogUndone(store, selected, log.id);
-    commit();
-  }, [commit, removeDiaryEntries, selected, store]);
+    leaveThen(`undo:${log.id}`, [log.id], () => {
+      removeDiaryEntries(log.log.entryIds);
+      markLogUndone(store, date, log.id);
+      commit();
+    });
+  }, [commit, leaveThen, removeDiaryEntries, selected, store]);
 
   const editPortions = useCallback((log: NoteLogEntry, item: NoteLoggedItem) => {
     dispatch({
@@ -469,20 +512,35 @@ export function MikeNotesPage() {
   }, [commit, selected, store]);
 
   const requestDelete = useCallback((lineId: string) => {
-    if (linkedLoggedEntryIds(getDayNote(store, selected), lineId).length > 0) {
+    const date = selected;
+    if (linkedLoggedEntryIds(getDayNote(store, date), lineId).length > 0) {
       setConfirmLineId(lineId);
       return;
     }
-    removeNoteEntry(store, selected, lineId);
-    commit();
-  }, [commit, selected, store]);
+    leaveThen(`line:${lineId}`, [lineId], () => {
+      removeNoteEntry(store, date, lineId);
+      commit();
+    });
+  }, [commit, leaveThen, selected, store]);
 
+  // "Remove food" takes the line, its linked Logged blocks and their diary rows
+  // out together. "Keep food" takes only the line; its Logged block stays.
   const resolveDelete = useCallback((lineId: string, removeFood: boolean) => {
-    if (removeFood) removeDiaryEntries(linkedLoggedEntryIds(getDayNote(store, selected), lineId));
-    removeNoteEntry(store, selected, lineId, removeFood);
-    setConfirmLineId(null);
-    commit();
-  }, [commit, removeDiaryEntries, selected, store]);
+    const date = selected;
+    const day = getDayNote(store, date);
+    const diaryRowIds = removeFood ? linkedLoggedEntryIds(day, lineId) : [];
+    const linkedLogIds = removeFood
+      ? day.entries
+        .filter((entry): entry is NoteLogEntry => entry.kind === "log" && !entry.log.undone && entry.sourceLineId === lineId)
+        .map((entry) => entry.id)
+      : [];
+    leaveThen(`line:${lineId}`, [lineId, ...linkedLogIds], () => {
+      removeDiaryEntries(diaryRowIds);
+      removeNoteEntry(store, date, lineId, removeFood);
+      setConfirmLineId(null);
+      commit();
+    });
+  }, [commit, leaveThen, removeDiaryEntries, selected, store]);
 
   const startDictation = useCallback(async () => {
     if (listening) return;
@@ -549,24 +607,31 @@ export function MikeNotesPage() {
       <div className="mike-note-body" data-testid="note-body">
         {day.entries.map((entry) => {
           if (entry.kind === "user") {
+            const leaving = leavingIds.has(entry.id);
             return (
-              <div key={entry.id}>
-                <NoteUserLine
-                  entry={entry}
-                  reading={readingId === entry.id}
-                  onCommit={(text) => commitEdit(entry.id, text)}
-                  onEmptied={() => requestDelete(entry.id)}
-                />
-                {confirmLineId === entry.id ? (
-                  <div className="mike-note-confirm" role="group" aria-label="Remove the logged food too?" data-testid="note-delete-confirm">
-                    <p>Remove the logged food too?</p>
-                    <div className="mike-note-confirm-actions">
-                      <button type="button" onClick={() => resolveDelete(entry.id, true)}>Remove food</button>
-                      <button type="button" onClick={() => resolveDelete(entry.id, false)}>Keep food</button>
-                      <button type="button" onClick={() => setConfirmLineId(null)}>Cancel</button>
+              <div
+                key={entry.id}
+                className={`mike-note-motion${leaving ? " is-leaving" : ""}`}
+                aria-hidden={leaving || undefined}
+              >
+                <div className="mike-note-motion-inner">
+                  <NoteUserLine
+                    entry={entry}
+                    reading={readingId === entry.id}
+                    onCommit={(text) => commitEdit(entry.id, text)}
+                    onEmptied={() => requestDelete(entry.id)}
+                  />
+                  {confirmLineId === entry.id ? (
+                    <div className="mike-note-confirm" role="group" aria-label="Remove the logged food too?" data-testid="note-delete-confirm">
+                      <p>Remove the logged food too?</p>
+                      <div className="mike-note-confirm-actions">
+                        <button type="button" disabled={leaving} onClick={() => resolveDelete(entry.id, true)}>Remove food</button>
+                        <button type="button" disabled={leaving} onClick={() => resolveDelete(entry.id, false)}>Keep food</button>
+                        <button type="button" disabled={leaving} onClick={() => setConfirmLineId(null)}>Cancel</button>
+                      </div>
                     </div>
-                  </div>
-                ) : null}
+                  ) : null}
+                </div>
               </div>
             );
           }
@@ -588,13 +653,15 @@ export function MikeNotesPage() {
           if (entry.log.undone) return null;
           const items = entry.log.items.filter((item) => diaryIds.has(item.entryId));
           if (items.length === 0) return null;
+          const leaving = leavingIds.has(entry.id);
           return (
             <NoteLoggedDropdown
               key={entry.id}
               log={entry.log}
               items={items}
               open={openLogs.has(entry.id)}
-              appear={appearId === entry.id && !reduced}
+              appear={appearId === entry.id && !reduced && !leaving}
+              leaving={leaving}
               onToggle={() => toggleLog(entry.id)}
               onEditPortions={(item) => editPortions(entry, item)}
               onUndo={() => undoLog(entry)}

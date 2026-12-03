@@ -1,0 +1,47 @@
+/* Notes row motion: a block that is being removed (a typed line with its
+   "Remove the logged food too?" prompt, or a Logged drop-down) slides right,
+   fades and collapses in 220 ms. Its data is written only after that (see
+   LEAVE_COMMIT_MS in MikeNotesPage), so the rows below move once and smoothly.
+   Layout and tokens stay in mike-notes.css. */
+
+.mike-note-motion {
+  --note-leave-ms: 220ms;
+  --note-leave-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--note-leave-ms) var(--note-leave-ease),
+    margin-bottom var(--note-leave-ms) var(--note-leave-ease);
+}
+
+/* The single child of each block: the typed line, or the Logged drop-down. */
+.mike-note-motion > * {
+  min-width: 0;
+  min-height: 0;
+  transition:
+    opacity var(--note-leave-ms) var(--note-leave-ease),
+    transform var(--note-leave-ms) var(--note-leave-ease);
+}
+
+/* .mike-note-body has an 8 px gap between blocks. The row collapses to 0 while
+   its margin goes from 0 to -8 px, so the space it gave back with the gap is
+   gone exactly when the data is written: no jump. */
+.mike-note-motion.is-leaving {
+  grid-template-rows: 0fr;
+  margin-bottom: -8px;
+  overflow: hidden;
+  pointer-events: none;
+  animation: none;
+}
+
+.mike-note-motion.is-leaving > * {
+  opacity: 0;
+  transform: translate3d(24px, 0, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-note-motion,
+  .mike-note-motion > * {
+    transition: none;
+  }
+}
