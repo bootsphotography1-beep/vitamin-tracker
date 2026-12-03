@@ -1,0 +1,99 @@
+/* Tablet shell (768–1023px). The same DesktopApp tree is used above 1024px. */
+.tablet-context-toggle,
+.tablet-context-close { display: none; }
+
+@media (min-width: 1024px) {
+  .desktop-shell {
+    grid-template-columns: 216px minmax(0, 1fr) minmax(288px, 28vw);
+    max-width: none;
+  }
+  .desktop-shell[data-preset="S"] { grid-template-columns: 216px minmax(0, 760px) minmax(288px, 368px); }
+  .desktop-shell[data-preset="W"] { grid-template-columns: 216px minmax(0, 840px) minmax(288px, 288px); }
+  .desktop-main { min-width: 0; }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .desktop-shell {
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 16px;
+    padding: 0 16px;
+    max-width: none;
+  }
+  .desktop-rail {
+    align-items: center;
+    overflow-x: clip;
+  }
+  .desktop-rail > .app-header { width: 48px; overflow: hidden; }
+  .rail-nav { width: 48px; }
+  .rail-item {
+    width: 48px;
+    height: 48px;
+    min-height: 48px;
+    padding: 4px;
+    display: grid;
+    place-items: center;
+    text-align: center;
+  }
+  .rail-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .rail-glyph { font-size: 22px; line-height: 1; }
+  .desktop-main { min-width: 0; }
+  .desktop-main-inner { min-width: 0; padding-inline: 16px; }
+  .tablet-context-toggle {
+    position: sticky;
+    top: 8px;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: 8px 0 0 16px;
+    padding: 0 14px;
+    border: 1px solid var(--mike-rule);
+    border-radius: 14px;
+    color: var(--mike-ink);
+    background: var(--mike-surface);
+    font: inherit;
+    cursor: pointer;
+  }
+  .tablet-context-toggle:focus-visible,
+  .tablet-context-close:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
+  .desktop-panel {
+    position: fixed;
+    z-index: 20;
+    inset: 0 0 0 auto;
+    width: min(360px, calc(100vw - 80px));
+    height: 100dvh;
+    padding: 64px 20px 24px;
+    overflow-y: auto;
+    background: var(--mike-canvas);
+    border-left: 1px solid var(--mike-rule);
+    box-shadow: -16px 0 40px rgb(0 0 0 / 14%);
+    transform: translateX(105%);
+    visibility: hidden;
+    transition: transform 180ms cubic-bezier(.2,.8,.2,1), visibility 180ms;
+  }
+  .desktop-shell[data-context-open="true"] .desktop-panel {
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .tablet-context-close {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    color: var(--mike-ink);
+    background: var(--mike-sunken);
+    font: inherit;
+    font-size: 24px;
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-panel { transition: none; }
+}

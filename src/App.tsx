@@ -54,11 +54,12 @@ import { computeTotals, percentOfDailyValue } from "./lib/nutrition";
 import { NUTRIENTS } from "./data/nutrients";
 import { NutrientCard } from "./components/ui/NutrientCard";
 import { Button } from "./components/ui/Button";
-import { ThemedIcon } from "./components/ui/ThemedIcon";
+import { Icon } from "./components/ui/Icon";
 import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { useFirstMeal } from "./state/useFirstMeal";
 import "./styles/removal-toast-motion.css";
+import "./styles/desktop.css";
 
 const CustomFoodScreen = deferredScreen(async () => (await import("./components/CustomFoodScreen")).CustomFoodScreen);
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
@@ -81,7 +82,9 @@ export interface AppProps {
 /** Root: responsive shell. <1024px shows the phone layout; ≥1024px shows
  *  the desktop layout (design: 09 · Desktop layout). Both share state. */
 export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
-  const desktop = useMediaQuery("(min-width: 1024px)");
+  // DesktopApp owns both the tablet and wide desktop shell, so crossing 1024px
+  // never swaps the screen tree and loses an in-progress draft.
+  const desktop = useMediaQuery("(min-width: 768px)");
 
   useEffect(() => {
     const sync = () => { document.documentElement.dataset.appHidden = String(document.hidden); };
@@ -1138,6 +1141,19 @@ function PageContent() {
 
 function DesktopApp() {
   const { state } = useAppState();
+  const tablet = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
+  const [contextOpen, setContextOpen] = useState(false);
+  const contextRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && contextOpen) {
+        setContextOpen(false);
+        document.querySelector<HTMLButtonElement>(".tablet-context-toggle")?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [contextOpen]);
   useEffect(() => {
     window.scrollTo(0, 0);
     const vp = document.querySelector(".desktop-main-inner");
@@ -1153,10 +1169,13 @@ function DesktopApp() {
   // rendered while Quick Log is the visible page.
   const showQuickLogBar = state.quickLog.open && !state.quickLog.reviewingMeal && !overlay;
   return (
-    <div className="desktop-shell">
+    <div className="desktop-shell" data-context-open={contextOpen} data-preset={state.view === "diary" ? "S" : "W"}>
       <DesktopRail />
       <main className="desktop-main">
         <StorageBanner />
+        <button className="tablet-context-toggle" type="button" aria-expanded={contextOpen} aria-controls="desktop-context" onClick={() => setContextOpen((open) => !open)}>
+          <Icon name="today" size={20} /><span>Today so far</span>
+        </button>
         <div className="desktop-main-inner">
           <DeferredScreen>
             {overlay || state.view !== "diary" || state.quickLog.open ? <PageContent /> : <DesktopDiary />}
@@ -1164,7 +1183,8 @@ function DesktopApp() {
           {showQuickLogBar ? <DesktopQuickLogActions /> : null}
         </div>
       </main>
-      <aside className="desktop-panel" aria-label="Today so far">
+      <aside ref={contextRef} id="desktop-context" className="desktop-panel" aria-label="Today so far" aria-hidden={tablet && !contextOpen}>
+        <button className="tablet-context-close" type="button" onClick={() => setContextOpen(false)} aria-label="Close Today so far">×</button>
         <GuidancePanel />
       </aside>
     </div>
@@ -1173,11 +1193,11 @@ function DesktopApp() {
 
 function DesktopRail() {
   const { state, dispatch } = useAppState();
-  const tabs: { view: typeof state.view; label: string }[] = [
-    { view: "diary", label: "Today" },
-    { view: "nutrients", label: "Trends" },
-    { view: "recommendations", label: "Mike" },
-    { view: "preferences", label: "You" },
+  const tabs: { view: typeof state.view; label: string; glyph: "today" | "trends" | "mike" | "you" }[] = [
+    { view: "diary", label: "Today", glyph: "today" },
+    { view: "nutrients", label: "Trends", glyph: "trends" },
+    { view: "recommendations", label: "Mike", glyph: "mike" },
+    { view: "preferences", label: "You", glyph: "you" },
   ];
   return (
     <nav className="desktop-rail" aria-label="Main">
@@ -1191,10 +1211,13 @@ function DesktopRail() {
             aria-current={state.view === t.view ? "page" : undefined}
             onClick={() => dispatch({ type: "navigate", view: t.view })}
           >
-            {t.label}
+            <Icon className="rail-glyph" name={t.glyph} size={24} /><span className="rail-label">{t.label}</span>
           </button>
         ))}
       </div>
+      <button className="rail-item rail-add" type="button" aria-label="Add food" onClick={() => dispatch({ type: "openSearch" })}>
+        <Icon name="plus" size={20} /><span className="rail-label">Add food</span>
+      </button>
     </nav>
   );
 }
@@ -1251,12 +1274,7 @@ function GuidancePanel() {
       <section className="card rec-preview">
         <button type="button" className="rec-preview-title" onClick={() => dispatch({ type: "navigate", view: "recommendations" })}>
           <span className="rec-preview-text">{entries.length === 0 ? "Ideas appear once you log food" : "Find foods to round out today"}</span>
-          <ThemedIcon
-            light="/design-assets/v4/4a5fd.svg"
-            dark="/design-assets/v4/13112.svg"
-            width={20}
-            height={20}
-          />
+          <Icon name="chevronRight" size={20} />
         </button>
         <p className="card-body">
           {entries.length === 0
