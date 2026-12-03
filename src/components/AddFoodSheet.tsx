@@ -50,6 +50,9 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
   const wasOpen = useRef(open);
   const onClosingRef = useRef(onClosing);
   onClosingRef.current = onClosing;
+  const logMotionStarting = state.pendingLogMotion != null;
+  const logMotionStartingRef = useRef(logMotionStarting);
+  logMotionStartingRef.current = logMotionStarting;
 
   const subRoute: SheetSubRoute = state.search.open
     ? "search"
@@ -88,7 +91,10 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     if (!open && wasOpen.current) {
       wasOpen.current = false;
       onClosingRef.current?.();
-      if (reduced) {
+      // A new log starts the log-to-ring motion on Today: the sheet must not stay
+      // on screen over the entering food card, so it goes at once. A manual close
+      // keeps the smooth slide-down.
+      if (reduced || logMotionStartingRef.current) {
         setRendered(false);
         setPhase("exiting");
         return;

@@ -205,9 +205,17 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   const { state, dispatch } = useAppState();
   const recovery = useFoodLogRecovery();
   const { profile } = useNutritionProfile();
-  const target = draft ? { foodId: draft.food.id, meal: draft.meal } : state.portion;
+  const liveTarget = draft ? { foodId: draft.food.id, meal: draft.meal } : state.portion;
   const getFood = useFoodResolver(state.customFoods);
-  const food = draft ? draft.food : target ? getFood(target.foodId) : undefined;
+  const liveFood = draft ? draft.food : liveTarget ? getFood(liveTarget.foodId) : undefined;
+  // The last valid (target, food). A save or close clears `state.portion` while
+  // the sheet is still sliding away; this keeps that exit frame showing the real
+  // portion instead of flashing "Not found".
+  const lastValid = useRef<{ target: NonNullable<typeof liveTarget>; food: Food } | null>(null);
+  if (liveTarget && liveFood) lastValid.current = { target: liveTarget, food: liveFood };
+  const closing = !draft && !state.portion;
+  const target = liveTarget ?? (closing ? lastValid.current?.target : undefined);
+  const food = liveFood ?? (closing ? lastValid.current?.food : undefined);
 
   const existing = useMemo<DiaryEntry | null>(
     () => (target?.entryId ? state.diary.find((e) => e.id === target.entryId) ?? null : null),
@@ -296,6 +304,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
     return buildDiaryNutrientPreview(totals.totals, profile);
   }, [food, dayEntries, existing, grams, meal, getFood, profile]);
 
+  if (!target && !food) return null;
   if (!target || !food) {
     return (
       <>

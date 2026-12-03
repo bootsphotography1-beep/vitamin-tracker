@@ -216,7 +216,9 @@ export function MikeNotesPage() {
   const [, setRevision] = useState(0);
   const [clock, setClock] = useState(0);
   const [picked, setPicked] = useState<string | null>(lastPickedDate);
-  const [draft, setDraft] = useState("");
+  // The active-line draft is kept per day, so an earlier day opens on a clean line
+  // and Today's unfinished text is still there when you come back.
+  const [draftByDate, setDraftByDate] = useState<Record<string, string>>({});
   const [readingId, setReadingId] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<{ id: string; text: string } | null>(null);
   const [openLogs, setOpenLogs] = useState<ReadonlySet<string>>(() => new Set());
@@ -231,6 +233,7 @@ export function MikeNotesPage() {
   const speechRef = useRef<SpeechCaptureSession | null>(null);
   const streamTimer = useRef<number | null>(null);
   const activeRef = useRef<HTMLTextAreaElement>(null);
+  const dictationDateRef = useRef<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -240,6 +243,19 @@ export function MikeNotesPage() {
   const days = useMemo(() => lastSevenDays(today), [today]);
   const selected = picked && days.includes(picked) ? picked : today;
   const day = getDayNote(store, selected);
+  const draft = draftByDate[selected] ?? "";
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const setDraftFor = useCallback((date: string, text: string) => {
+    setDraftByDate((current) => {
+      if ((current[date] ?? "") === text) return current;
+      if (!text) {
+        const { [date]: _removed, ...rest } = current;
+        return rest;
+      }
+      return { ...current, [date]: text };
+    });
+  }, []);
   const diaryIds = useMemo(() => new Set(state.diary.map((entry) => entry.id)), [state.diary]);
 
   const commit = useCallback(() => {
@@ -314,7 +330,7 @@ export function MikeNotesPage() {
     if (!text || busyRef.current) return;
     busyRef.current = true;
     const line = appendUserLine(store, date, text);
-    setDraft("");
+    setDraftFor(date, "");
     setReadingId(line.id);
     commit();
     const controller = new AbortController();
@@ -399,7 +415,7 @@ export function MikeNotesPage() {
       busyRef.current = false;
       if (aliveRef.current) setReadingId(null);
     }
-  }, [addMikeReply, commit, dispatch, getChatContext, profile, store]);
+  }, [addMikeReply, commit, dispatch, getChatContext, profile, setDraftFor, store]);
 
   // A question handed over from elsewhere (the food scale guide, Quick Log's
   // "Ask Mike"): the notes page answers it on today's page.
@@ -478,11 +494,13 @@ export function MikeNotesPage() {
     if (listening) return;
     setSpeechError(null);
     haptic("light");
+    const dictationDate = selectedRef.current;
+    dictationDateRef.current = dictationDate;
     setListening(true);
     try {
       const session = await startSpeechCapture({
         onPartial: (transcript) => {
-          if (aliveRef.current) setDraft(transcript);
+          if (aliveRef.current) setDraftFor(dictationDate, transcript);
         },
         onError: (message) => {
           if (!aliveRef.current) return;
@@ -504,7 +522,7 @@ export function MikeNotesPage() {
           : "Voice dictation isn’t available right now — type what you ate instead.",
       );
     }
-  }, [listening]);
+  }, [listening, setDraftFor]);
 
   const stopDictation = useCallback(async () => {
     haptic("light");
@@ -514,13 +532,13 @@ export function MikeNotesPage() {
     if (active) {
       try {
         const finalText = await active.stop();
-        if (aliveRef.current && finalText.trim()) setDraft(finalText.trim());
+        if (aliveRef.current && finalText.trim()) setDraftFor(dictationDateRef.current ?? selectedRef.current, finalText.trim());
       } catch {
         // keep whatever the partial transcript already put in the line
       }
     }
     activeRef.current?.focus();
-  }, []);
+  }, [setDraftFor]);
 
   const onActiveKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -603,7 +621,7 @@ export function MikeNotesPage() {
             autoComplete="off"
             autoCorrect="on"
             onChange={(event) => {
-              setDraft(event.target.value);
+              setDraftFor(selected, event.target.value);
               if (speechError) setSpeechError(null);
             }}
             onKeyDown={onActiveKeyDown}

@@ -50,6 +50,7 @@ import {
 import { LogToRingMotion } from "../src/components/LogToRingMotion";
 import { DiaryScreen } from "../src/components/DiaryScreen";
 import { PortionScreen } from "../src/components/PortionScreen";
+import { AddFoodSheet } from "../src/components/AddFoodSheet";
 import { App } from "../src/App";
 import { AuthProvider } from "../src/state/AuthContext";
 import {
@@ -942,6 +943,104 @@ describe("PortionScreen save", () => {
     });
     expect(probe.state!.pendingLogMotion).toBeNull();
     expect(haptics.calls.filter((c) => c.kind === "success")).toHaveLength(1);
+  });
+});
+
+/* The sheet that hosts the portion editor. The reducer clears `state.portion` on
+ * save while the sheet is still mounted for its exit; that frame must never read
+ * "Not found". */
+function SheetHarness({ target, probe }: { target: PortionTarget; probe: Probe }) {
+  const { state, dispatch } = useAppState();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    dispatch({ type: "openPortion", target });
+  }, [dispatch, target]);
+  probe.state = state;
+  return createElement(AddFoodSheet, { open: Boolean(state.portion && !state.portion.entryId) });
+}
+
+const NOT_FOUND = /Not found|This food is no longer available/;
+
+describe("AddFoodSheet portion exit", () => {
+  const sheetText = () => document.querySelector('[data-testid="mike-add-sheet"]')?.textContent ?? "";
+
+  async function advance(ms: number) {
+    await act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+  }
+
+  it("never flashes Not found from 0 to 500 ms after a new log and drops the sheet when the motion starts", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const probe: Probe = { state: null };
+      const { host } = mountNode(
+        createElement(AppStateProvider, null, createElement(SheetHarness, { target: { foodId: OATS, meal: "breakfast" }, probe })),
+      );
+      await advance(0);
+      expect(document.querySelector('[data-testid="mike-add-sheet"]')).not.toBeNull();
+      expect(sheetText()).not.toMatch(NOT_FOUND);
+      const add = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim().startsWith("Add to breakfast"))!;
+      act(() => {
+        add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(probe.state!.pendingLogMotion).not.toBeNull();
+      expect(probe.state!.portion).toBeNull();
+      for (let ms = 0; ms <= 500; ms += 20) {
+        expect(document.body.textContent ?? "", `at ${ms} ms`).not.toMatch(NOT_FOUND);
+        await advance(20);
+      }
+      // The sheet is dismissed straight away, not covering Today for 440 ms.
+      expect(document.querySelector('[data-testid="mike-add-sheet"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("dismissed at once when the motion starts (no exiting sheet at 0 ms)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const probe: Probe = { state: null };
+      const { host } = mountNode(
+        createElement(AppStateProvider, null, createElement(SheetHarness, { target: { foodId: OATS, meal: "breakfast" }, probe })),
+      );
+      await advance(0);
+      const add = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim().startsWith("Add to breakfast"))!;
+      act(() => {
+        add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(document.querySelector('[data-testid="mike-add-sheet"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a manual close keeps the 440 ms slide-down and still never reads Not found", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const probe: Probe = { state: null };
+      const { host } = mountNode(
+        createElement(AppStateProvider, null, createElement(SheetHarness, { target: { foodId: OATS, meal: "breakfast" }, probe })),
+      );
+      await advance(0);
+      const close = host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+      act(() => {
+        close.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(probe.state!.portion).toBeNull();
+      expect(probe.state!.pendingLogMotion).toBeNull();
+      for (let ms = 0; ms < 440; ms += 20) {
+        expect(document.body.textContent ?? "", `at ${ms} ms`).not.toMatch(NOT_FOUND);
+        expect(document.querySelector('[data-testid="mike-add-sheet"]'), `at ${ms} ms`).not.toBeNull();
+        await advance(20);
+      }
+      await advance(40);
+      expect(document.querySelector('[data-testid="mike-add-sheet"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -399,6 +399,27 @@ describe("Mike notes page · questions and unclear lines", () => {
   });
 });
 
+describe("Mike notes page · per-day draft", () => {
+  it("keeps an unfinished draft on Today, shows a clean line on an earlier day, and restores it on return", () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    const today = todayKey();
+    const earlier = addDays(today, -2);
+    setValue(activeInput(host), "half a bowl of oats");
+    expect(activeInput(host).value).toBe("half a bowl of oats");
+
+    click(host.querySelector(`[data-testid="note-day-${earlier}"]`));
+    expect(activeInput(host).value).toBe("");
+    setValue(activeInput(host), "earlier draft");
+    expect(activeInput(host).value).toBe("earlier draft");
+
+    click(host.querySelector(`[data-testid="note-day-${today}"]`));
+    expect(activeInput(host).value).toBe("half a bowl of oats");
+
+    click(host.querySelector(`[data-testid="note-day-${earlier}"]`));
+    expect(activeInput(host).value).toBe("earlier draft");
+  });
+});
+
 describe("Mike notes page · dictation", () => {
   it("dictates into the active line with the existing speech plugin", async () => {
     let emit: ((data: { text?: string; isFinal?: boolean }) => void) | undefined;
