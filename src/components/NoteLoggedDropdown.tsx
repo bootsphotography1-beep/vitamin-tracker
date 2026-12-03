@@ -64,20 +64,7 @@ export function NoteLoggedDropdown({
           <span className="mike-note-logged-check"><Icon name="check" size={16} /></span>
           <span className="mike-note-logged-title">Logged to {meal}</span>
           {totalText ? <span className="mike-note-logged-kcal">{totalText}</span> : null}
-          <svg
-            className="mike-note-logged-chevron"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <Icon name="chevronDown" size={16} className="mike-note-logged-chevron" />
         </button>
         <div id={bodyId} className="mike-note-logged-body" aria-hidden={open ? undefined : true}>
           <div className="mike-note-logged-body-inner">

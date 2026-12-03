@@ -113,10 +113,7 @@ const RECIPE_AMOUNT_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDig
 function FoodGlyph({ className }: { className: string }) {
   return (
     <span className={`${className} mike-food-glyph`} aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-        <circle cx={12} cy={12} r={8.5} />
-        <circle cx={12} cy={12} r={4.5} />
-      </svg>
+      <Icon name="target" size={20} />
     </span>
   );
 }
@@ -255,7 +252,7 @@ function RecipeSuggestionCard({
             </span>
           ) : null}
         </span>
-        <span className="mike-suggestion-chevron"><Icon name="arrow" size={18} /></span>
+        <span className="mike-suggestion-chevron"><Icon name="arrow" size={16} /></span>
       </button>
       <div className="mike-taste-bar" role="group" aria-label={`Your take on ${recipe.title}`}>
         <button
@@ -345,7 +342,7 @@ function RecipeSuggestionCard({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Open recipe <span aria-hidden="true">↗</span>
+                    Open recipe <Icon name="external" size={16} />
                   </a>
                 ) : null}
                 <button
@@ -579,7 +576,7 @@ function ChatComposer({
         }}
       >
         <span className="mike-mic-ring" aria-hidden="true" />
-        <Icon name="mic" size={18} />
+        <Icon name="mic" size={16} />
       </button>
       {listening ? (
         <div className="mike-voice-listen-actions">
@@ -602,7 +599,7 @@ function ChatComposer({
         </div>
       ) : (
         <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
-          <Icon name="arrowUp" size={18} />
+          <Icon name="arrowUp" size={16} />
         </button>
       )}
     </>
@@ -1559,7 +1556,7 @@ function AskMikeRecipesPanel({
                       aria-controls={drawerOpen ? historyDrawerId : undefined}
                       onClick={() => setDrawerOpen(true)}
                     >
-                      <Icon name="history" size={18} />
+                      <Icon name="history" size={16} />
                       Chats{savedCount > 0 ? ` (${savedCount})` : ""}
                     </button> : null}
                     <button
@@ -1645,7 +1642,7 @@ function AskMikeRecipesPanel({
                           setInput(text);
                           focusComposer();
                         }}>
-                          <Icon name={icon} size={18} />
+                          <Icon name={icon} size={16} />
                           {label}
                         </button>
                       </li>

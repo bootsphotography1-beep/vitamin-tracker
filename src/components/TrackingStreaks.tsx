@@ -12,6 +12,7 @@ import {
   setStreakPopupsEnabled,
 } from "../lib/streakPreferences";
 import { StreakCommitmentModal } from "./StreakCommitmentModal";
+import { Icon } from "./ui/Icon";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 
 const PULSE_MS = 260;
@@ -316,21 +317,7 @@ export function TrackingStreaks({
           aria-label={`${streaks.days} ${streaks.days === 1 ? "day" : "days"} streak. View streak progress`}
           onClick={() => setCommitOpen(true)}
         >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M12.6 2.2c.5 3.1-1.3 5.1-2.8 6.7-1.4 1.5-2.8 3.1-2.8 5.6 0 3.2 2.4 5.7 5.5 5.7 3.3 0 5.9-2.6 5.9-6.1 0-2.9-1.5-5.1-2.9-6.8-.2 1.5-1.1 2.4-2 2.9.6-2.4.5-5.3-.9-8Z"
-              fill={activeFlame ? "currentColor" : "none"}
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            {activeFlame ? (
-              <path
-                d="M12.5 12c-1 1.1-1.7 2-1.7 3.2a1.85 1.85 0 0 0 3.7 0c0-1.1-.7-2.1-2-3.2Z"
-                fill="#FEF08A"
-              />
-            ) : null}
-          </svg>
+          <Icon name="flame" size={20} filled={activeFlame} />
           <span
             key={activePulse?.days ? activePulse.id : "days"}
             className={`mike-header-stat-num${activePulse?.days ? " mike-streak-pulse" : ""}`}
@@ -361,21 +348,7 @@ export function TrackingStreaks({
         <div className="mike-streaks-hero" role="group" aria-label="Current streaks">
           {activeRewardPill ? <span key={activeRewardPill.id} className="mike-streaks-card-gloss" aria-hidden="true" /> : null}
           <div className={`mike-streak-flame${activeFlame ? " is-lit" : ""}`} aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M12.3 2.6c.4 2.7-1.2 4.5-2.5 5.9-1.2 1.3-2.3 2.6-2.3 4.8 0 2.9 2.2 5.3 5 5.3 3 0 5.4-2.4 5.4-5.6 0-2.6-1.4-4.7-2.6-6.2-.2 1.4-1 2.2-1.8 2.6.5-2.1.4-4.7-1.2-6.8Z"
-                fill={activeFlame ? "currentColor" : "none"}
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinejoin="round"
-              />
-              {activeFlame ? (
-                <path
-                  d="M12.3 11.4c-.9 1.1-1.6 1.9-1.6 3.1a1.8 1.8 0 0 0 3.6 0c0-1.1-.7-2.1-2-3.1Z"
-                  fill="#FFF4CC"
-                />
-              ) : null}
-            </svg>
+            <Icon name="flame" size={24} filled={activeFlame} />
           </div>
           <dl className="mike-streaks-card">
             <div className="mike-streak">

@@ -389,7 +389,7 @@ export function DiaryScreen() {
                   setDayContextTags(toggleDayContextTag(date, opt.id));
                 }}
               >
-                {active ? <Icon name="check" size={14} /> : null}
+                {active ? <Icon name="check" size={16} /> : null}
                 <span>{opt.label}</span>
               </button>
             );
@@ -597,20 +597,11 @@ export function MealGroup({
             ) : null}
           </span>
           {isEmpty ? null : (
-            <svg
+            <Icon
+              name="chevronUp"
+              size={20}
               className={`mike-chevron${collapsed ? " is-collapsed" : ""}`}
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M6 15l6-6 6 6" />
-            </svg>
+            />
           )}
         </button>
         <button
@@ -635,7 +626,7 @@ export function MealGroup({
             dispatch({ type: "openSearch", meal });
           }}
         >
-          <Icon name="plus" size={18} />
+          <Icon name="plus" size={16} />
         </button>
       </div>
       <div
@@ -683,7 +674,7 @@ export function MealGroup({
             <div className="mike-sheet-head">
               <h2 className="mike-sheet-title">{label}</h2>
               <button type="button" className="mike-close-btn" aria-label="Close" onClick={() => setMenuOpen(false)}>
-                <Icon name="close" size={18} />
+                <Icon name="close" size={16} />
               </button>
             </div>
             <div className="mike-meal-menu-list">
@@ -695,7 +686,7 @@ export function MealGroup({
                   data-testid={`meal-menu-repeat-${meal}`}
                   onClick={repeatYesterday}
                 >
-                  <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="history" size={18} /></span>
+                  <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="history" size={16} /></span>
                   <span className="mike-meal-menu-copy">
                     <strong>Repeat yesterday’s {label.toLowerCase()}</strong>
                     <span>
@@ -714,7 +705,7 @@ export function MealGroup({
                   setCopyOpen(true);
                 }}
               >
-                <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="copy" size={18} /></span>
+                <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="copy" size={16} /></span>
                 <span className="mike-meal-menu-copy">
                   <strong>Copy from another day…</strong>
                 </span>
@@ -730,7 +721,7 @@ export function MealGroup({
                   setCustomMealOpen(true);
                 }}
               >
-                <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="plus" size={18} /></span>
+                <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="plus" size={16} /></span>
                 <span className="mike-meal-menu-copy">
                   <strong>Add custom meal…</strong>
                 </span>
@@ -747,7 +738,7 @@ export function MealGroup({
                     setMenuOpen(false);
                   }}
                 >
-                  <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="trash" size={18} /></span>
+                  <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="trash" size={16} /></span>
                   <span className="mike-meal-menu-copy">
                     <strong>Clear {label.toLowerCase()}</strong>
                   </span>
@@ -792,10 +783,7 @@ function FoodThumb({ photo }: { photo: string | null }) {
   if (photo) return <img className="mike-food-thumb" src={photo} alt="" loading="lazy" />;
   return (
     <span className="mike-food-thumb is-glyph" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M5 19c0-7 5-12 14-13-1 9-6 14-13 14Z" />
-        <path d="M5 19 12 12" />
-      </svg>
+      <Icon name="leaf" size={20} />
     </span>
   );
 }

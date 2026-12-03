@@ -443,7 +443,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
           aria-label="Close"
           onClick={requestClose}
         >
-          <Icon name="close" size={18} />
+          <Icon name="close" size={20} />
         </button>
       </div> : null}
       {draft ? null : (
@@ -495,15 +495,13 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
                 }
               }}
             >
-              ×
+              <Icon name="close" size={16} />
             </button>
           )}
         </div>
         {query.length === 0 ? (
           <button type="button" className="barcode-open search-secondary" aria-label="Scan barcode" onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
-              <path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3M8 8v8m4-8v8m4-8v8" />
-            </svg>
+            <Icon name="barcode" size={24} />
           </button>
         ) : null}
       </div>
@@ -607,7 +605,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
             >
               <span className={`search-result-icon${photo ? " has-photo" : ""}`} aria-hidden="true">
-                {photo ? <img src={photo} alt="" loading="lazy" /> : <Icon name="leaf" size={17} />}
+                {photo ? <img src={photo} alt="" loading="lazy" /> : <Icon name="leaf" size={16} />}
               </span>
               <span className="food-content">
                 <span className="food-name-line">
