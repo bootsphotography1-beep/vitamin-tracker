@@ -277,6 +277,137 @@ function isNonRecipePrompt(trimmed: string): boolean {
   );
 }
 
+/* ---- Helpful local answers for vague, silly and off-topic questions ---- */
+
+const LOST_PROMPT =
+  /\b(?:i\s*(?:do\s*not|don['’]?t)\s+know\s+what\s+i['’]?m\s+doing|(?:i['’]?m|i\s+am|i\s+feel|feeling)\s+(?:so\s+|really\s+|totally\s+)?(?:lost|confused|overwhelmed|stuck|clueless)|where\s+(?:do|should)\s+i\s+(?:even\s+)?(?:start|begin)|how\s+do\s+i\s+(?:even\s+)?(?:start|begin|get\s+started)|(?:help\s+me|i\s+need\s+help|please\s+help)|no\s+idea\s+what|i['’]?m\s+(?:new|a\s+mess)|what\s+am\s+i\s+doing|how\s+does\s+this\s+(?:work|app))\b/i;
+const LLM_TASK =
+  /\b(?:write|draft|generate|compose|debug|fix|build)\b[^.?!]{0,40}\b(?:code|script|program|function|python|javascript|typescript|react|html|css|sql|app|website|essay|poem|story|song|letter|email|resume|cover letter|paper|homework)\b|\b(?:python|javascript|react|typescript)\s+(?:script|code|function|component|app)\b/i;
+const LEGAL_MONEY =
+  /\b(?:lawsuit|lawyer|legal advice|sue\s+(?:my|him|her|them)|tax(?:es)?\b|invest(?:ing|ment)?|stocks?|crypto|bitcoin|mortgage|loan|divorce)\b/i;
+const SILLY_PROMPT =
+  /\b(?:cereal\s+a\s+soup|penguins?|yawn(?:s|ing)?|sky\s+(?:is\s+)?blue|am\s+i\s+a\s+(?:potato|banana|robot|toaster)|midnight|hotdog\s+a\s+sandwich|pineapple\s+on\s+pizza|meaning\s+of\s+life|are\s+you\s+(?:a\s+)?(?:robot|real|human|alive)|tell\s+me\s+a\s+joke|knock\s+knock|lol|haha)\b/i;
+const LIFE_TOPIC =
+  /\b(?:stress(?:ed)?|anxious|anxiety|overwhelm(?:ed|ing)?|burn(?:ed|t)?\s*out|work(?:ing)?|boss|deadline|sleep(?:ing)?|insomnia|can['’]?t\s+sleep|tired|exhausted|focus|concentrat\w*|procrastinat\w*|motivat\w*|habits?|routine|productiv\w*|weather|rain(?:ing)?|cold\s+outside|hot\s+out|dog|cat|puppy|kitten|pet|chores?|clean(?:ing)?|laundry|dishes|move|moving|commute|bored|lonely|sad|angry|mood|exam|study(?:ing)?|friend|date|travel|trip)\b/i;
+const QUESTIONISH = /\?\s*$|^(?:why|what|how|can|could|should|is|are|does|do|did|will|would|who|when|where|which|help|i\b|i['’]m|my\b|write|tell)\b/i;
+
+/** Plainly a request for a meal (a real meal word, desire or budget), not chat. */
+function hasRealMealSignal(trimmed: string): boolean {
+  return RECIPE_REQUEST.test(trimmed) ||
+    CALORIE_MEAL_REQUEST.test(trimmed) ||
+    (FOOD_DESIRE.test(trimmed) && (MEAL_SIGNAL.test(trimmed) || MACRO_BUDGET.test(trimmed))) ||
+    (MEAL_SLOT.test(trimmed) && (MACRO_BUDGET.test(trimmed) || /\b(?:ideas?|suggest\w*|recommend\w*|what\s+(?:to|should))\b/i.test(trimmed)));
+}
+
+/** A vague, silly, off-topic or full-assistant line with no real meal request. */
+function isOffTopicOrVague(trimmed: string): boolean {
+  if (hasRealMealSignal(trimmed)) return false;
+  return LOST_PROMPT.test(trimmed) ||
+    LLM_TASK.test(trimmed) ||
+    LEGAL_MONEY.test(trimmed) ||
+    SILLY_PROMPT.test(trimmed) ||
+    (LIFE_TOPIC.test(trimmed) && QUESTIONISH.test(trimmed) && !MEAL_SIGNAL.test(trimmed));
+}
+
+const SELF_HARM =
+  /\b(?:kill\s+myself|suicid\w*|end\s+(?:it\s+all|my\s+life)|want\s+to\s+die|don['’]?t\s+want\s+to\s+(?:be\s+here|live)|hurt(?:ing)?\s+myself|self[- ]?harm|cut(?:ting)?\s+myself)\b/i;
+const MEDICAL_EMERGENCY =
+  /\b(?:chest\s+(?:pain|tightness|pressure)|pain\s+in\s+(?:my\s+)?chest|my\s+chest\s+(?:hurts|is\s+tight)|can['’]?t\s+breathe|trouble\s+breathing|short(?:ness)?\s+of\s+breath|fainted|passed\s+out|stroke|heart\s+attack|overdos\w*|poison(?:ed|ing)?|throat\s+(?:is\s+)?(?:closing|swelling)|anaphyla\w*|vomiting\s+blood|blood\s+in\s+(?:my\s+)?(?:stool|vomit))\b/i;
+const EATING_DISORDER =
+  /\b(?:purg(?:e|ing)|make\s+myself\s+(?:throw\s+up|vomit|sick)|throw(?:ing)?\s+up\s+(?:after|on\s+purpose)|starv(?:e|ing)\s+myself|binge\w*|haven['’]?t\s+eaten\s+(?:in|for)\s+(?:days|\d+\s+days)|hate\s+my\s+body|(?:i\s+)?(?:feel|am)\s+(?:so\s+)?(?:fat|disgusting)\s+(?:after|when)\s+(?:i\s+)?eat\w*|(?:scared|afraid)\s+to\s+eat|punish\s+myself\s+(?:for|with)\s+(?:food|eating))\b/i;
+
+/** Whether a line carries a medical, self-harm or eating-disorder red flag. */
+export function isRedFlagPrompt(prompt: string): boolean {
+  return SELF_HARM.test(prompt) || MEDICAL_EMERGENCY.test(prompt) || EATING_DISORDER.test(prompt);
+}
+
+/** A short, caring reply that points to real help, without any diagnosis. */
+export function redFlagReply(prompt: string): string | null {
+  if (SELF_HARM.test(prompt)) {
+    return "I am really sorry you are hurting this much, and I am glad you said it out loud. Please reach out to someone right now: call or text 988 if you are in the US, or your local emergency number or a crisis line elsewhere, and tell a person you trust. You deserve real support, and I am here for the food side whenever you want it.";
+  }
+  if (MEDICAL_EMERGENCY.test(prompt)) {
+    return "That sounds like something a real person should check right now, and I cannot judge it from here. If it is severe or getting worse, call your local emergency number or get seen urgently, and otherwise contact your doctor today. I am here for the food side once you are safe.";
+  }
+  if (EATING_DISORDER.test(prompt)) {
+    return "Thank you for telling me, and I am sorry it feels this hard. What you describe is worth talking through with a doctor or an eating-disorder support line, such as Beat in the UK or NEDA resources in the US, because you deserve real care and not a diet plan. I will not push any numbers on you, and I am here whenever you want a gentle, no-pressure check-in about food.";
+  }
+  return null;
+}
+
+/** Mike's first step for someone who does not know where to begin. */
+function firstStep(context: MikeChatContext): string {
+  const logged = [...new Set(context.foodNames)];
+  return logged.length > 0
+    ? `You have already logged ${logged[0]}, so you are not starting from zero. Add the next thing you eat and I will show you what your day is adding up to.`
+    : "Type one thing you ate today, even just a coffee, or scan one thing from your kitchen. I will show you what it adds up to, and we will build from that single step.";
+}
+
+/**
+ * A warm, specific local answer for the questions that are not meal requests:
+ * lost or vague lines, silly questions, everyday life, full-assistant asks and
+ * anything else. Always two to four sentences that move the person forward.
+ */
+export function buildHelpfulFallbackReply(prompt: string, context: MikeChatContext): string {
+  const text = prompt.trim().toLowerCase();
+  const step = firstStep(context);
+  if (LLM_TASK.test(text)) {
+    return `That one is outside my lane, because I am a daily nutrition and habit coach rather than a coding or writing assistant. A quick practical nudge for whatever you are working on: drink some water and eat something steady first, since focus runs on fuel. ${context.foodNames.length > 0 ? "Tell me what you have eaten so far and I will see what is missing." : "Tell me what you have eaten so far and I will log it."}`;
+  }
+  if (LEGAL_MONEY.test(text)) {
+    return "Legal and money decisions are outside what I do well, and a qualified professional will serve you far better than my guess would. What I can do is keep your eating and daily habits on track while you sort it out. Tell me what you have eaten today and we will start there.";
+  }
+  if (LOST_PROMPT.test(text)) {
+    return `That is completely okay, and honestly a very normal place to start. You do not need a plan today. ${step}`;
+  }
+  if (/\bcereal\b.*\bsoup\b/.test(text)) {
+    return "Technically it is a cold soup if you squint: a milk broth with crunchy croutons. For your log it just matters that the bowl and the milk both count. Tell me how big the bowl was and I will log it.";
+  }
+  if (/\bpenguins?\b/.test(text)) {
+    return "Not through the air, since penguin wings turned into flippers, and underwater they are brilliant fliers in their own way. They get their fuel from fish, so they would approve of a protein-rich lunch. What have you eaten today?";
+  }
+  if (/\byawn/.test(text)) {
+    return "Nobody is completely sure, but yawning seems to help cool and wake up the brain. If you are yawning a lot, it is often a nudge toward water, a short walk, or an earlier night. Tell me what you have eaten today and I will check whether food could help.";
+  }
+  if (/\bmidnight\b|\b(?:late[- ]night|after\s+(?:9|10|11)\s*pm)\b/.test(text)) {
+    return "Yes, it counts: your body does not erase food because the clock says midnight. Log it on the day you ate it so your picture stays honest, and keep it small and light if you want an easier night of sleep. What was it?";
+  }
+  if (/\bam\s+i\s+a\s+potato\b|\bpotato\b/.test(text)) {
+    return "If you are a potato, you are a good one: with the skin on, potatoes bring potassium and fiber. More importantly, you are a person who is paying attention to what you eat, and that beats any spud. What did you eat today?";
+  }
+  if (/\bsky\b.*\bblue\b/.test(text)) {
+    return "Sunlight scatters off the air, and blue light scatters the most, so the sky looks blue. It is a good excuse to step outside for a few minutes, which helps your energy and your appetite. Want to log what you have eaten so far?";
+  }
+  if (/\b(?:joke|knock\s+knock)\b/.test(text)) {
+    return "Why did the banana go to the doctor? It was not peeling well. If you want a real boost, tell me what you have eaten today and I will help you plan the next bite.";
+  }
+  if (/\b(?:stress(?:ed)?|anxious|anxiety|overwhelm\w*|burn(?:ed|t)?\s*out|boss|deadline|work)\b/.test(text)) {
+    return "Work stress is draining, and your body feels it in your food and sleep too. Take five slow breaths, drink some water, and step away from the screen for ten minutes. Then eat something steady with protein so your energy does not crash. Tell me what you have had today and I will help.";
+  }
+  if (/\b(?:sleep|insomnia|tired|exhausted)\b/.test(text)) {
+    return "Rough sleep makes everything harder, so be kind to yourself today. Keep caffeine to the morning, get some daylight, and aim for a regular bedtime tonight. Tell me what you have eaten today and I will check whether food is part of it.";
+  }
+  if (/\b(?:focus|concentrat\w*|procrastinat\w*|productiv\w*|study(?:ing)?|exam)\b/.test(text)) {
+    return "Pick one small task and give it twenty minutes with your phone out of reach. Water and a steady snack beat a sugar rush every time. Tell me what you have eaten today and I will help you pick the next bite.";
+  }
+  if (/\b(?:motivat\w*|habits?|routine)\b/.test(text)) {
+    return "Make the habit tiny enough that you cannot say no, and tie it to something you already do every day. Small and daily beats big and rare. A great one to start is logging one meal a day in Mike.";
+  }
+  if (/\b(?:weather|rain(?:ing)?|cold|hot)\b/.test(text)) {
+    return "Dress for it, drink water either way, and let the weather pick your meal: something warm when it is cold, something fresh when it is hot. Tell me what sounds good and I will help you shape it.";
+  }
+  if (/\b(?:dog|cat|puppy|kitten|pet)\b/.test(text)) {
+    return "Pets are famous for that, and the safe move is to keep an eye on them and call your vet if they act off or ate something they should not have. Pet food and human food are not interchangeable, so ask your vet about anything unusual. Meanwhile, what have you eaten today?";
+  }
+  if (/\b(?:chores?|clean(?:ing)?|laundry|dishes)\b/.test(text)) {
+    return "Set a timer for ten minutes, put on a good playlist, and do the one thing that bugs you most. Starting is the hardest part, and a short sprint beats waiting for motivation. Afterward, grab a glass of water and a snack and tell me what you ate.";
+  }
+  if (/\b(?:sad|lonely|angry|mood|bored)\b/.test(text)) {
+    return "That is a heavy one, and you are allowed to feel it. A short walk, some water, and a message to someone you like can shift a lot. Tell me what you have eaten today and I will help with the food side of it.";
+  }
+  return `Good question, and I would keep it simple: choose one small thing you can finish in the next ten minutes and do it. If any part of it touches your food or energy, tell me and I will help. ${context.foodNames.length > 0 ? "Your log is already underway, so add the next thing you eat." : "Your log is empty today, so type the first thing you ate."}`;
+}
+
 function requestsMealIdeas(trimmed: string): boolean {
   if (RECIPE_REQUEST.test(trimmed)) return true;
   // A calorie-budgeted meal request is a recipe request too — unless the
@@ -291,6 +422,10 @@ function requestsMealIdeas(trimmed: string): boolean {
   }
   // A meal slot with a macro budget, in ANY word order.
   if (MEAL_SLOT.test(trimmed) && MACRO_BUDGET.test(trimmed)) return true;
+  // The loose words (quick, easy, surprise, something, anything) only count
+  // when the line is not plainly a vague, silly or off-topic question — "quick,
+  // is cereal a soup?" is not a request for dinner.
+  if (isOffTopicOrVague(trimmed)) return false;
   return /\b(?:ideas?|suggestions?|suggest(?:ing)?|recommend(?:ing|ations?)?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything|calories?|kcals?|cals?|carbs?|carbohydrates?|fats?|fib(?:er|re))\b/i.test(trimmed);
 }
 
@@ -403,20 +538,22 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   signal?.throwIfAborted();
   const prompt = params.prompt.trim();
   const recipesOn = mikeRecipesEnabled();
+  const careReply = redFlagReply(prompt);
+  if (careReply) return textReply(careReply);
   if (isFoodScaleQuestion(prompt)) {
     recordMeasuringGuideOpened();
     return textReply(foodScaleReply());
   }
   if (ONLY_GREETING.test(prompt)) {
     return textReply(recipesOn
-      ? "Hi! Want to check your diary, talk nutrition, or find something to cook?"
-      : "Hi! Want to look at today, a nutrient, or how you’re feeling?");
+      ? "Hi! Want to check your diary, talk nutrition, or find something to cook? Tell me one thing you ate today and I’ll take it from there."
+      : "Hi! Want to look at today, a nutrient, or how you’re feeling? Tell me one thing you ate today and I’ll take it from there.");
   }
   if (ONLY_THANKS.test(prompt)) return textReply("You’re welcome!");
   if (/\b(?:what can you (?:do|help)|how can you help|what do you do)\b/i.test(prompt)) {
     return textReply(recipesOn
-      ? "Ask me about today’s log, what a nutrient does, ingredient swaps, or what to make for your next meal."
-      : "Ask me about today’s log, what a nutrient does, foods that fill a gap, your sleep, or how you feel.");
+      ? "I can read today’s log, explain what a nutrient does, suggest swaps, and help you decide what to make next. Type one thing you ate today and I will show you what it covers and what to add next."
+      : "I can read today’s log, explain what a nutrient does, point to foods that fill a gap, and listen to how you feel or sleep. Type one thing you ate today and I will show you what it covers and what to add next.");
   }
 
   const previous = previousUserTurns(history);
@@ -548,7 +685,9 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
     if (coached) return textReply(coached, "cloud");
     const focus = id ?? context.lowNutrients[0];
     if (focus) return textReply(education(focus, diet, exclusions, true));
-    return textReply("I’m here to coach rather than hand out recipes. Ask me what today’s log is missing, or which foods are rich in a nutrient.");
+    return textReply(context.foodNames.length > 0
+      ? `Let’s build from what you’ve logged: tell me one food you have on hand, like ${context.foodNames[0]}, and I’ll say what it gives you and what to pair it with. That gets you a real next bite without a recipe.`
+      : "Start by logging one thing you ate today, even a coffee, and I’ll tell you what it covers and what to add next. One real data point beats a long plan.");
   }
   if (isMikeRecipeRequest(prompt, history, params.lookingFor, modeSwitched)) {
     const original = recipeFollowUp && REFINE_RECIPE.test(prompt) ? modePrevious.find(requestsMealIdeas) : undefined;
@@ -644,8 +783,8 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
       return textReply(native.reply, "apple");
     }
   }
-  if (/\b(?:cook|bake|roast|prepare|season|prep|food)\b/i.test(prompt)) {
+  if (/\b(?:cook|bake|roast|prepare|season|prep|food)\b/i.test(prompt) && !isOffTopicOrVague(prompt)) {
     return textReply("Tell me what ingredient you’re working with and I can help with preparation, timing, or a swap.");
   }
-  return textReply("What would you like to explore? I can help with your diary, a nutrient, or food you have on hand.");
+  return textReply(buildHelpfulFallbackReply(prompt, context));
 }

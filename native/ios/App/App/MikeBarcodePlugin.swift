@@ -112,7 +112,7 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
 
             guard #available(iOS 16.0, *),
                   DataScannerViewController.isSupported else {
-                call.resolve(ScanResult.unavailable.payload)
+                call.resolve(ScanResult.unavailable().payload)
                 return
             }
 
@@ -210,7 +210,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         starting = true
 
         guard let presenter else {
-            finish(.unavailable)
+            finish(.unavailable())
             return
         }
 
@@ -236,7 +236,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
     }
 
     private func presentIfAvailable(on presenter: UIViewController) {
-        guard DataScannerViewController.isAvailable else { finish(.unavailable); return }
+        guard DataScannerViewController.isAvailable else { finish(.unavailable()); return }
         present(on: presenter)
     }
 
@@ -308,7 +308,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
                         try scanner.startScanning()
                     }
                 } catch {
-                    self.finish(.unavailable)
+                    self.finish(.unavailable())
                 }
             }
         }
@@ -456,7 +456,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
 
     func dataScanner(_ dataScanner: DataScannerViewController,
                      becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
-        finish(.unavailable)
+        finish(.unavailable())
     }
 
     // MARK: Decoding

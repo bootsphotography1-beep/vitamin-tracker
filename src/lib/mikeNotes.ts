@@ -9,7 +9,7 @@
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { addDays, formatLong, getDayCutoffHour, isValidKey, localDateKey, todayKey } from "./dates";
-import { isFoodScaleQuestion, isMikeRecipeRequest } from "./mikeChat";
+import { isFoodScaleQuestion, isMikeRecipeRequest, isRedFlagPrompt } from "./mikeChat";
 import { loadSessions } from "./mikeChatHistory";
 import type { MealSlot } from "./nutrition";
 import type { CustomFood } from "./storage";
@@ -525,6 +525,9 @@ function mealLabel(word: string): string {
 
 const VAGUE_LINE =
   /^(?:something|anything|stuff|food|nothing|idk|i\s+don'?t\s+know|not\s+sure|hm+|um+|uh+|maybe(?:\s+later)?|later|ok(?:ay)?|nvm|never\s*mind|test)\s*[.!?…]*$/i;
+/** Conversational openers that are never a food log on their own. */
+const NON_FOOD_CHAT =
+  /^(?:help\b|please\s+help\b|(?:i\s*['’]?\s*m|i\s+am|i\s+feel|i\s+don['’]?t|i\s+do\s+not|i\s+can['’]?t|i\s+have\s+no|i\s+need\s+help|i\s+think|i\s+wish|i\s+hate|i\s+keep|i\s+never|i\s+always|im)\b|my\s+\w+|write\b|code\b|tell\s+me\b|can\s+you\b|could\s+you\b|do\s+you\b|are\s+you\b|should\s+i\b|where\s+do\s+i\b|how\s+(?:do|can|to)\b|why\b|what\b|who\b|when\b|where\b|which\b|is\s+\w+|are\s+\w+|does\b|did\b|will\b|would\b)/i;
 const GREETING_LEAD =
   /^(?:hi|hello|hey|yo|thanks|thank\s+you|thx|good\s+(?:morning|afternoon|evening))\b[\s,.!:-]*/i;
 
@@ -611,6 +614,15 @@ export function classifyNoteLine(
     return { kind: "question" };
   }
 
+  // Vague, conversational, silly or off-topic lines ("I don't know what I'm
+  // doing", "help me", "write a python script", "my dog ate my shoe") are for
+  // Mike to answer — never a "did you eat that?" dead end. A line that names
+  // a food or opens with a log verb still goes the food route below.
+  if (isRedFlagPrompt(rest)) return { kind: "question" };
+  if (NON_FOOD_CHAT.test(rest) && !LOG_LEAD.test(rest) && foodTokenCount(rest, known) === 0) {
+    return { kind: "question" };
+  }
+
   // `voiceFoodLog` owns "does this read as a food log". Only when it does not
   // may the (deliberately loose) recipe router claim the line.
   if (!isLikelyFoodLogUtterance(rest) && isMikeRecipeRequest(rest)) return { kind: "question" };
@@ -636,6 +648,11 @@ export function classifyNoteLine(
   if (parsed.items.length === 1 && tokens === 1 && !quantity && !lead && !compound) {
     const query = parsed.items[0].query.trim();
     if (query) return { kind: "unclear", followUp: howManyQuestion(query) };
+  }
+  // Several words, no food, no log verb: a remark or a random question for
+  // Mike. Lone gibberish tokens ("xyzzy") stay unclear.
+  if (tokens === 0 && !lead && rest.split(/\s+/).filter(Boolean).length >= 2) {
+    return { kind: "question" };
   }
   return { kind: "unclear", followUp: "Did you eat that, or are you asking a question?" };
 }
