@@ -12,8 +12,8 @@
 .desktop-trends-chart-card h2 { font-size:15px; margin:0 0 8px; }
 .desktop-trends-chart-note { color:var(--mike-ink-2); font-size:12px; margin:0 0 8px; }
 .desktop-trends-chart-card .trend-chart { min-height:0; }
-.desktop-trends-table-wrap { overflow:auto; background:var(--mike-surface); border:1px solid var(--mike-rule); border-radius:16px; }
-.desktop-trends-table { border-collapse:collapse; min-width:680px; text-align:left; width:100%; }
+.desktop-trends-table-wrap { min-width:0; overflow:auto; background:var(--mike-surface); border:1px solid var(--mike-rule); border-radius:16px; }
+.desktop-trends-table { border-collapse:collapse; min-width:420px; text-align:left; width:100%; }
 .desktop-trends-table th,.desktop-trends-table td { border-bottom:1px solid var(--mike-rule); padding:9px 12px; font-size:13px; font-variant-numeric:tabular-nums; }
 .desktop-trends-table thead th { color:var(--mike-ink-2); font-size:12px; font-weight:600; }
 .desktop-trends-table tbody tr:last-child th,.desktop-trends-table tbody tr:last-child td { border-bottom:0; }
@@ -32,7 +32,7 @@
 .desktop-trends-context input { accent-color:var(--mike-accent); height:16px; width:16px; }
 .desktop-trends-context p { color:var(--mike-ink-2); font-size:13px; line-height:1.45; margin:0; }
 .desktop-trends-detail { max-width:900px; }
-.desktop-trends-back { font-size:14px; justify-self:start; min-height:40px; }
+.desktop-trends-back { display:inline-flex; align-items:center; gap:6px; font-size:13px; justify-self:start; min-height:40px; }
 .desktop-trends-date { color:var(--mike-ink-2); font-size:13px; margin:0; }
 .desktop-trends-stats { display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .desktop-trends-stats span,.desktop-trends-reference { background:var(--mike-surface); border:1px solid var(--mike-rule); border-radius:16px; padding:16px; }
@@ -45,4 +45,5 @@
 .desktop-trends-reference h2 { font-size:16px; }
 .desktop-trends-page button:focus-visible,.desktop-trends-context input:focus-visible { outline:2px solid var(--mike-accent); outline-offset:2px; }
 @media (prefers-reduced-motion:reduce) { .desktop-trends-page * { scroll-behavior:auto!important; transition:none!important; } }
-@media (max-width:760px) { .desktop-trends-charts { grid-template-columns:1fr; } .desktop-trends-stats { grid-template-columns:1fr; } }
+@media (max-width:1279px) { .desktop-trends-charts { grid-template-columns:1fr; } }
+@media (pointer:coarse) { .desktop-trends-segment button,.desktop-trends-range button,.desktop-trends-back { min-height:48px; } }
