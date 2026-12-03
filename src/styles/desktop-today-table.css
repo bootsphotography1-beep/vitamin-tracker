@@ -1,0 +1,361 @@
+/* Desktop and tablet Today table (plan W-05, design D3-D8).
+   Stone & Tide tokens from app.css §0 only: light, dark and data-theme apply
+   unchanged. Type follows DESIGN §2 (30/700 title, 18/600 meal heading,
+   15 body, 13/500 labels, tabular numerals); sizes follow DESIGN §5.
+   Divider-free (owner guard, tests/no-separator-rules.test.ts): meals are
+   separated by 8px of space and soft fills, rows by their 40px rhythm and a
+   hover fill. The phone Today does not use this file. */
+
+/* The table owns the full main column (760px at 1440), so the shell's own
+   36px side padding is trimmed to 16px for this page only. */
+.desktop-main-inner:has(.dtt) { padding-inline: 16px; }
+
+.dtt {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--mike-ink);
+}
+
+/* ---- Title row ---- */
+.dtt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.dtt-heading { min-width: 0; }
+.dtt-date {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+}
+.dtt .mike-today-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 36px;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  color: var(--mike-ink);
+}
+.dtt-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dtt-head-actions .btn { width: auto; }
+
+/* ---- Card and table ---- */
+.dtt-card {
+  container-type: inline-size;
+  container-name: dtt;
+  min-width: 0;
+  padding-bottom: 8px;
+  border-radius: 16px;
+  background: var(--mike-surface);
+}
+.dtt-wrap { min-width: 0; border-radius: inherit; }
+.dtt-wrap:focus { outline: none; }
+.dtt-wrap:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
+
+.dtt-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.dtt-table th,
+.dtt-table td { padding: 0 6px; text-align: left; vertical-align: middle; }
+.dtt-table :is(th, td):first-child { padding-left: 12px; }
+.dtt-table :is(th, td):last-child { padding-right: 6px; }
+.dtt-num { text-align: right !important; }
+
+/* Column sizes: narrow container first (Serving folds into the Food cell). */
+.dtt-c-kcal { width: 50px; }
+.dtt-c-macro { width: 38px; }
+.dtt-c-actions { width: 72px; }
+.dtt-table .dtt-c-kcal,
+.dtt-table .dtt-c-macro { padding-inline: 3px; }
+.dtt-c-serving { display: none; }
+.dtt-wide-only { display: none; }
+.dtt-narrow-only { display: inline; }
+.dtt-hd-serving { display: inline; }
+.dtt-serving-inline {
+  flex: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+/* Header band */
+.dtt-th {
+  height: 36px;
+  background: var(--mike-sunken);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+}
+.dtt-th:first-child { border-top-left-radius: 16px; }
+.dtt-th:last-child { border-top-right-radius: 16px; }
+.dtt-th abbr {
+  text-decoration: none;
+  padding-bottom: 1px;
+  border-bottom: 2px solid var(--mike-ink-3);
+}
+.dtt-th.is-protein abbr { border-bottom-color: var(--mike-protein); }
+.dtt-th.is-carbs abbr { border-bottom-color: var(--mike-carbs); }
+.dtt-th.is-fat abbr { border-bottom-color: var(--mike-fat); }
+
+/* Space between meals, and before the footer. */
+.dtt-gap td { height: 8px; padding: 0; line-height: 0; }
+
+/* ---- Meals ---- */
+.dtt-meal-head > * {
+  height: 48px;
+  background: var(--mike-canvas);
+  font-weight: 600;
+}
+.dtt-meal-head .dtt-btn { background: var(--mike-surface); }
+.dtt-meal-head > :first-child { border-radius: 12px 0 0 12px; }
+.dtt-meal-head > :last-child { border-radius: 0 12px 12px 0; }
+.dtt-meal.is-empty .dtt-meal-head > * { height: 52px; }
+.dtt-meal-head th { font-weight: 600; }
+.dtt-meal-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dtt-meal-title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+}
+.dtt-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin-left: -6px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.dtt-fold:hover { background: var(--mike-sunken); }
+.dtt-fold-glyph { color: var(--mike-ink-2); }
+.dtt-meal-pct,
+.dtt-meal-hint,
+.dtt-foot-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+}
+/* ink-2, not ink-3: the hint sits on the canvas band and must hold AA even mid-fade. */
+.dtt-meal-hint { color: var(--mike-ink-2); }
+.dtt-pct-sub {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 14px;
+  color: var(--mike-ink-2);
+}
+.dtt-meal-head .dtt-num { font-weight: 600; line-height: 18px; }
+
+/* ---- Rows ---- */
+.dtt-row { --dtt-row-bg: var(--mike-surface); background: var(--dtt-row-bg); cursor: default; }
+.dtt-row[hidden] { display: none; }
+.dtt-row > * { height: 40px; font-weight: 400; }
+.dtt-row:hover { --dtt-row-bg: var(--mike-sunken); }
+.dtt-row[data-selected="true"],
+.dtt-row[data-just-logged="true"] { --dtt-row-bg: var(--mike-accent-soft); }
+.dtt-row > :first-child { border-radius: 10px 0 0 10px; }
+.dtt-row > :last-child { border-radius: 0 10px 10px 0; }
+.dtt-row:focus { outline: none; }
+.dtt-row:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: -2px; border-radius: 10px; }
+.dtt-row .dtt-c-serving { font-size: 13px; font-weight: 500; color: var(--mike-ink-2); }
+
+.dtt-row th { text-align: left; }
+.dtt-food { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.dtt-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dtt-row .dtt-c-serving,
+.dtt-row .dtt-c-kcal,
+.dtt-row .dtt-c-macro { white-space: nowrap; }
+.dtt-ge { margin-right: 2px; font-size: 13px; font-weight: 500; color: var(--mike-ink-2); }
+
+/* ---- Actions: More is always visible; Edit/Copy/Delete show on hover and focus ---- */
+.dtt-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.dtt-menu-anchor { position: relative; }
+.dtt-inline {
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms cubic-bezier(.2, .8, .2, 1);
+}
+.dtt-row:hover .dtt-inline,
+.dtt-row:focus-within .dtt-inline,
+.dtt-row[data-selected="true"] .dtt-inline {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Circular sunken buttons; on a hovered or selected row they lift to the surface. */
+.dtt-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  cursor: pointer;
+  transition: background 120ms cubic-bezier(.2, .8, .2, 1), transform 90ms cubic-bezier(.2, .8, .2, 1);
+}
+.dtt-row:hover .dtt-btn,
+.dtt-row[data-selected="true"] .dtt-btn { background: var(--mike-surface); }
+.dtt-btn:hover,
+.dtt-row:hover .dtt-btn:hover { background: var(--mike-track); }
+.dtt-btn:active { transform: scale(0.985); }
+.dtt-btn.is-delete:hover { color: var(--mike-validation); }
+.dtt-btn.dtt-more,
+.dtt-row:hover .dtt-btn.dtt-more,
+.dtt-row[data-selected="true"] .dtt-btn.dtt-more { background: transparent; color: var(--mike-ink-2); }
+.dtt-btn.dtt-more:hover,
+.dtt-row:hover .dtt-btn.dtt-more:hover { background: var(--mike-surface); color: var(--mike-ink); }
+.dtt-meal-actions { gap: 4px; }
+
+/* ---- Menu ---- */
+.dtt-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 6;
+  min-width: 220px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--mike-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+.dtt-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dtt-menu-item:hover,
+.dtt-menu-item:focus-visible { background: var(--mike-sunken); }
+.dtt-menu-item.is-destructive { color: var(--mike-validation); }
+
+/* ---- Footer: Totals / Goal / Remaining ---- */
+.dtt-foot-row > * {
+  height: 40px;
+  background: var(--mike-sunken);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+.dtt-foot-row.is-totals > * { height: 44px; font-weight: 600; color: var(--mike-ink); }
+.dtt-foot-row.is-totals > :first-child { border-top-left-radius: 12px; }
+.dtt-foot-row.is-totals > :last-child { border-top-right-radius: 12px; }
+.dtt-foot-row:last-child > :first-child { border-bottom-left-radius: 12px; }
+.dtt-foot-row:last-child > :last-child { border-bottom-right-radius: 12px; }
+.dtt-foot-row th { text-align: left; white-space: nowrap; }
+.dtt-foot-sub { margin-left: 8px; font-weight: 500; }
+.dtt-foot-row .is-over { color: var(--mike-validation); }
+.dtt-note {
+  margin: 0;
+  padding: 8px 12px 4px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+}
+
+.dtt .day-completion { margin-block: 0; }
+
+/* ---- Container sizes ---- */
+/* Narrow: the inline toolbar floats over the figures instead of taking a column,
+   and the partial marks fold into the row labels and the shared note. */
+@container dtt (max-width: 639px) {
+  .dtt-inline {
+    position: absolute;
+    top: 50%;
+    right: 100%;
+    margin-right: 2px;
+    padding: 4px 8px 4px 24px;
+    transform: translateY(-50%);
+    background: linear-gradient(to right, transparent, var(--dtt-row-bg) 24px);
+  }
+  .dtt-meal-actions .dtt-inline { display: none; }
+  .dtt-ge { display: none; }
+}
+@container dtt (min-width: 520px) {
+  .dtt-c-kcal { width: 60px; }
+  .dtt-c-macro { width: 48px; }
+  .dtt-table .dtt-c-kcal,
+  .dtt-table .dtt-c-macro { padding-inline: 6px; }
+}
+/* Wide: Serving is its own column and the actions keep their own space. */
+@container dtt (min-width: 640px) {
+  .dtt-c-serving { display: table-cell; width: 88px; }
+  .dtt-c-actions { width: 148px; }
+  .dtt-serving-inline,
+  .dtt-hd-serving,
+  .dtt-narrow-only { display: none; }
+  .dtt-wide-only { display: inline; }
+}
+
+/* ---- Pointers: 40px rows and 32px buttons for a fine pointer, 48px and 44px for touch ---- */
+@media (pointer: fine) {
+  .dtt-head-actions .btn { height: 40px; }
+}
+@media (pointer: coarse) {
+  .dtt-row > * { height: 48px; }
+  .dtt-btn { width: 44px; height: 44px; }
+  .dtt-fold { min-height: 44px; }
+  .dtt-menu-item { min-height: 48px; }
+  .dtt-c-actions { width: 100px; }
+  @container dtt (min-width: 640px) { .dtt-c-actions { width: 196px; } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dtt-inline,
+  .dtt-btn { transition: none; }
+  .dtt-btn:active { transform: none; }
+}

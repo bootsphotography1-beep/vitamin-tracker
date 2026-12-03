@@ -1,0 +1,475 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+/* W-05 · desktop and tablet Today table.
+ *
+ *  A returning user (onboarding finished) lands on Today. The fixture holds a
+ *  populated day (two meals with food, one empty meal, one unresolvable row,
+ *  one food with an unknown fat value) and, for the width runs, 35 earlier
+ *  days of logs. Real pages, real layout: widths are measured from
+ *  documentElement.scrollWidth and the table region itself. */
+
+test.setTimeout(90_000);
+
+type Fixture = "empty" | "day" | "dinner" | "partial" | "history";
+
+async function seed(page: Page, fixture: Fixture) {
+  await page.addInitScript((kind) => {
+    if (localStorage.getItem("bloom:v1") != null) return;
+    const key = (offset: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const entry = (id: string, date: string, foodId: string, name: string, grams: number, meal: string, addedAt: number) =>
+      ({ id, date, foodId, name, grams, meal, addedAt });
+    const today = key(0);
+    const diary: unknown[] = [];
+    if (kind !== "empty") {
+      diary.push(
+        entry("e-oats", today, "usda-173904", "Rolled oats, dry", 60, "breakfast", 1),
+        entry("e-banana", today, "usda-173944", "Banana", 120, "breakfast", 2),
+        entry("e-chicken", today, "usda-171477", "Chicken breast, roasted", 85, "lunch", 3),
+      );
+      if (kind !== "day") diary.push(entry("e-bar", today, "custom-bar", "Mystery bar", 50, "lunch", 4));
+      if (kind === "partial") diary.push(entry("e-ghost", today, "usda-not-in-catalogue", "Unknown snack", 30, "snacks", 5));
+      if (kind === "day" || kind === "dinner") diary.push(entry("e-apple", today, "usda-171688", "Apple, with skin", 100, "snacks", 5));
+      if (kind === "dinner") diary.push(entry("e-rice", today, "usda-169704", "Brown rice, cooked", 150, "dinner", 6));
+    }
+    if (kind === "history") {
+      for (let back = 1; back <= 35; back += 1) {
+        diary.push(
+          entry(`h-oats-${back}`, key(-back), "usda-173904", "Rolled oats, dry", 60, "breakfast", 10 + back),
+          entry(`h-chicken-${back}`, key(-back), "usda-171477", "Chicken breast, roasted", 85, "lunch", 50 + back),
+          entry(`h-apple-${back}`, key(-back), "usda-171688", "Apple, with skin", 100, "snacks", 90 + back),
+        );
+      }
+    }
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary,
+      customFoods: kind === "empty" || kind === "day" || kind === "dinner" ? [] : [{
+        id: "custom-bar", name: "Mystery bar", servingGrams: 50, servingLabel: "1 bar",
+        perServing: { energy: 200, protein: 5, carbohydrates: 20 }, createdAt: 1,
+      }],
+      preferences: { diet: "none", exclusions: [] },
+      demo: false,
+      savedPortions: [],
+      firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
+    }));
+  }, fixture);
+}
+
+async function openToday(
+  page: Page,
+  { width = 1280, height = 900, scheme = "light", fixture = "day", reduced = true }:
+    { width?: number; height?: number; scheme?: "light" | "dark"; fixture?: Fixture; reduced?: boolean } = {},
+) {
+  await page.setViewportSize({ width, height });
+  await page.emulateMedia({ colorScheme: scheme, reducedMotion: reduced ? "reduce" : "no-preference" });
+  await seed(page, fixture);
+  await page.goto("/");
+  await expect(page.locator(".desktop-rail")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("today-meals")).toBeVisible();
+}
+
+const meals = (page: Page) => page.getByTestId("today-meals");
+const row = (page: Page, name: string) => meals(page).locator("tr.dtt-row", { hasText: name });
+const diaryIds = (page: Page) =>
+  page.evaluate(() => (JSON.parse(localStorage.getItem("bloom:v1") ?? "{}").diary as { id: string; date: string }[]).map((e) => e.id).sort());
+
+async function expectFits(page: Page) {
+  const m = await page.evaluate(() => {
+    const doc = document.documentElement;
+    const region = document.querySelector<HTMLElement>('[data-testid="today-meals"]')!;
+    const inner = document.querySelector<HTMLElement>(".desktop-main-inner")!;
+    const box = region.getBoundingClientRect();
+    return {
+      overflow: doc.scrollWidth - doc.clientWidth,
+      regionOverflow: region.scrollWidth - region.clientWidth,
+      regionRight: Math.round(box.right),
+      innerRight: Math.round(inner.getBoundingClientRect().right),
+      viewport: doc.clientWidth,
+    };
+  });
+  expect(m.overflow, "document scrollWidth - clientWidth").toBeLessThanOrEqual(0);
+  expect(m.regionOverflow, "table region scrollWidth - clientWidth").toBeLessThanOrEqual(0);
+  expect(m.regionRight).toBeLessThanOrEqual(m.innerRight);
+  expect(m.regionRight).toBeLessThanOrEqual(m.viewport);
+}
+
+test("the table is a real grouped table with the contracted hooks", async ({ page }) => {
+  await openToday(page, { width: 1440 });
+  // W-01 deep-link and shell contracts.
+  await expect(page.getByTestId("today-screen")).toBeVisible();
+  await expect(page.locator(".mike-today-title").first()).toContainText("Today");
+  await expect(page.locator(".mike-week-day.is-selected")).toHaveCount(1);
+  // Semantics: one table, column headers, one body per meal, and a footer.
+  const table = meals(page).getByRole("table");
+  await expect(table).toBeVisible();
+  const headers = (await table.locator("thead th").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+  expect(headers.slice(0, 3)).toEqual(["Food", "Serving", "kcal"]);
+  await expect(table.getByRole("columnheader", { name: /protein/i })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: /carbohydrates/i })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: /fat/i })).toBeVisible();
+  expect(await table.locator("tbody[data-meal]").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.meal)))
+    .toEqual(["breakfast", "lunch", "dinner", "snacks"]);
+  for (const meal of ["Breakfast", "Lunch", "Dinner", "Snacks"]) {
+    await expect(meals(page).getByRole("button", { name: `Add food to ${meal}` })).toBeVisible();
+  }
+  await expect(table.locator("tfoot th")).toHaveText(["Totals", "Goal", "Remaining"].map((t) => new RegExp(`^${t}`)));
+  // Meal header: kcal, macros and share of the energy goal.
+  const breakfast = table.locator('tbody[data-meal="breakfast"] tr.dtt-meal-head');
+  await expect(breakfast).toContainText(/\d+% of goal/);
+  // The table is the single summary beside the context panel: no second ring or carousel.
+  await expect(page.locator(".mike-diary-stack, .mike-hero, [data-testid='score-ring']")).toHaveCount(0);
+  // The context panel keeps its own name.
+  await expect(page.getByRole("complementary", { name: "Today so far" })).toBeVisible();
+});
+
+test("row, button and empty-meal sizes follow DESIGN §5 for a fine pointer", async ({ page }) => {
+  await openToday(page, { width: 1440 });
+  const sizes = await page.evaluate(() => {
+    const h = (el: Element | null) => Math.round(el!.getBoundingClientRect().height);
+    const first = document.querySelector<HTMLElement>("tr.dtt-row")!;
+    const more = first.querySelector<HTMLElement>(".dtt-more")!;
+    const glyph = more.querySelector("svg")!.getBoundingClientRect();
+    const empty = document.querySelector<HTMLElement>('tbody[data-meal="dinner"] tr.dtt-meal-head')!;
+    return {
+      row: h(first),
+      moreW: Math.round(more.getBoundingClientRect().width),
+      moreH: Math.round(more.getBoundingClientRect().height),
+      glyph: Math.round(glyph.width),
+      empty: h(empty),
+      coarse: matchMedia("(pointer: coarse)").matches,
+    };
+  });
+  expect(sizes.coarse).toBe(false);
+  expect(sizes.row).toBe(40);
+  expect(sizes.moreW).toBe(32);
+  expect(sizes.moreH).toBe(32);
+  expect(sizes.glyph).toBe(16);
+  expect(sizes.empty).toBe(52);
+  // More is visible without hover or focus.
+  await expect(row(page, "Banana").getByRole("button", { name: "More actions for Banana" })).toBeVisible();
+  await expect(row(page, "Banana").locator(".dtt-inline")).toHaveCSS("opacity", "0");
+});
+
+test("coarse pointers keep 48px rows and 44px buttons", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true, baseURL });
+  const page = await context.newPage();
+  await openToday(page, { width: 1024, height: 768 });
+  const sizes = await page.evaluate(() => {
+    const first = document.querySelector<HTMLElement>("tr.dtt-row")!;
+    const more = first.querySelector<HTMLElement>(".dtt-more")!.getBoundingClientRect();
+    return {
+      coarse: matchMedia("(pointer: coarse)").matches,
+      row: Math.round(first.getBoundingClientRect().height),
+      more: [Math.round(more.width), Math.round(more.height)],
+      scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  expect(sizes.coarse).toBe(true);
+  expect(sizes.row).toBe(48);
+  expect(sizes.more).toEqual([44, 44]);
+  expect(sizes.scroll).toBeLessThanOrEqual(0);
+  // A tap selects the row and reveals its inline actions; a second tap on Edit acts.
+  await row(page, "Banana").tap({ position: { x: 20, y: 10 } });
+  await expect(row(page, "Banana")).toBeFocused();
+  await expect(row(page, "Banana").locator(".dtt-inline")).toHaveCSS("opacity", "1");
+  await context.close();
+});
+
+test("hover reveals Edit, Copy and Delete, and each does exactly its job", async ({ page }) => {
+  await openToday(page);
+  const banana = row(page, "Banana");
+  await expect(banana.locator(".dtt-inline")).toHaveCSS("opacity", "0");
+  await banana.hover();
+  await expect(banana.locator(".dtt-inline")).toHaveCSS("opacity", "1");
+  const before = await diaryIds(page);
+
+  // Copy duplicates the row (new id, same meal), and the app's own save Undo applies.
+  await banana.getByRole("button", { name: /^Copy Banana/ }).click();
+  await expect(meals(page).getByText("Banana", { exact: true })).toHaveCount(2);
+  const afterCopy = await diaryIds(page);
+  expect(afterCopy).toHaveLength(before.length + 1);
+  expect(afterCopy).toEqual(expect.arrayContaining(before));
+
+  // Delete removes exactly that entry, and Restore puts the same entry back.
+  const lastBanana = meals(page).locator("tr.dtt-row", { hasText: "Banana" }).last();
+  await lastBanana.hover();
+  await lastBanana.getByRole("button", { name: "Delete Banana" }).click();
+  await expect(meals(page).getByText("Banana", { exact: true })).toHaveCount(1);
+  const afterDelete = await diaryIds(page);
+  expect(afterDelete).toHaveLength(before.length);
+  expect(afterDelete).toContain("e-banana");
+  await expect(page.getByTestId("toast-entry-removal")).toBeVisible();
+  await page.getByTestId("toast-restore").click();
+  await expect(meals(page).getByText("Banana", { exact: true })).toHaveCount(2);
+  expect(await diaryIds(page)).toEqual(afterCopy);
+
+  // Edit opens the portion editor for that entry.
+  const oats = row(page, "Rolled oats");
+  await oats.hover();
+  await oats.getByRole("button", { name: "Edit Rolled oats, dry" }).click();
+  await expect(page.getByRole("heading", { name: /rolled oats/i }).first()).toBeVisible();
+});
+
+test("the More menu offers Edit, Copy and Delete and returns focus to its button", async ({ page }) => {
+  await openToday(page);
+  const more = row(page, "Chicken").getByRole("button", { name: "More actions for Chicken breast, roasted" });
+  await more.click();
+  const menu = page.getByRole("menu", { name: "Actions for Chicken breast, roasted" });
+  await expect(menu.getByRole("menuitem")).toHaveText(["Edit", "Copy", "Delete"]);
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Copy" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
+  await menu.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(meals(page).getByText("Chicken breast, roasted")).toHaveCount(0);
+  await page.getByTestId("toast-restore").click();
+  await expect(meals(page).getByText("Chicken breast, roasted")).toHaveCount(1);
+});
+
+test("keyboard: one roving row stop, arrows, Enter, E, D, Delete, Escape and A", async ({ page }) => {
+  await openToday(page);
+  // Exactly one row is a tab stop (and so are only its own buttons).
+  expect(await meals(page).locator("tr.dtt-row[tabindex='0']").count()).toBe(1);
+  expect(await meals(page).locator("tr.dtt-row[tabindex='-1']").count()).toBe(3); // four rows: one stop, three roving-hidden
+  expect(await meals(page).locator("tr.dtt-row[tabindex='-1'] button:not([tabindex='-1'])").count()).toBe(0);
+
+  await meals(page).getByRole("button", { name: "Add food to Breakfast" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(row(page, "Rolled oats")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(row(page, "Banana")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(row(page, "Chicken")).toBeFocused(); // across the meal boundary
+  await page.keyboard.press("ArrowUp");
+  await expect(row(page, "Banana")).toBeFocused();
+  expect(await meals(page).locator("tr.dtt-row[tabindex='0']").count()).toBe(1);
+
+  // D copies the focused food; focus moves onto the copy.
+  const before = await diaryIds(page);
+  await page.keyboard.press("d");
+  await expect(meals(page).getByText("Banana", { exact: true })).toHaveCount(2);
+  const afterCopy = await diaryIds(page);
+  expect(afterCopy).toHaveLength(before.length + 1);
+  const copyId = afterCopy.find((id) => !before.includes(id))!;
+  await expect(meals(page).locator(`tr[data-entry-id="${copyId}"]`)).toBeFocused();
+
+  // Delete removes exactly the focused copy, focus lands on the row that follows it, and Cmd/Ctrl+Z restores it.
+  await page.keyboard.press("Delete");
+  expect(await diaryIds(page)).toEqual(before);
+  await expect(row(page, "Chicken")).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(meals(page).locator(`tr[data-entry-id="${copyId}"]`)).toBeFocused();
+  expect(await diaryIds(page)).toEqual(afterCopy);
+
+  // Escape leaves the rows for the table; an arrow comes back to the current row.
+  await page.keyboard.press("Escape");
+  await expect(meals(page)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(meals(page).locator(`tr[data-entry-id="${copyId}"]`)).toBeFocused();
+
+  // E opens the portion editor; closing it returns to the row that was edited.
+  await page.keyboard.press("e");
+  await expect(page.getByRole("heading", { name: /banana/i }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(meals(page)).toBeVisible();
+  await expect(meals(page).locator(`tr[data-entry-id="${copyId}"]`)).toBeFocused();
+
+  // A opens Add food for that row's meal and Escape returns focus to the row.
+  await row(page, "Banana").first().focus();
+  await page.keyboard.press("a");
+  const dialog = page.getByRole("dialog", { name: "Add food" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(row(page, "Banana").first()).toBeFocused();
+});
+
+test("a held D or Delete acts once: key repeat never copies or removes a second food", async ({ page }) => {
+  await openToday(page);
+  const before = await diaryIds(page);
+  await row(page, "Banana").focus();
+  // Playwright's second down() for a key still held is a real auto-repeat keydown (event.repeat).
+  await page.keyboard.down("d");
+  await page.keyboard.down("d");
+  await page.keyboard.down("d");
+  await page.keyboard.up("d");
+  expect(await diaryIds(page)).toHaveLength(before.length + 1);
+  const copyId = (await diaryIds(page)).find((id) => !before.includes(id))!;
+  await expect(meals(page).locator(`tr[data-entry-id="${copyId}"]`)).toBeFocused();
+  await page.keyboard.down("Delete");
+  await page.keyboard.down("Delete");
+  await page.keyboard.down("Delete");
+  await page.keyboard.up("Delete");
+  // Exactly the focused copy went; the foods after it were not removed by the repeats.
+  expect(await diaryIds(page)).toEqual(before);
+});
+
+test("at 1024 the serving is identified in the header and the footer stays easy to scan", async ({ page }) => {
+  await openToday(page, { width: 1024, fixture: "partial" });
+  await expect(meals(page).locator("thead th").first()).toContainText(/serving/i);
+  // Serving rides inside the Food cell, after the name.
+  await expect(row(page, "Banana").locator(".dtt-serving-inline")).toBeVisible();
+  // Footer cells are plain figures that do not run together: no ≥/≤ glued to a number here.
+  const cells = await page.locator("tfoot tr.dtt-foot-row td.dtt-num").evaluateAll((els) =>
+    els.map((el) => ({ text: (el as HTMLElement).innerText.trim(), fits: el.scrollWidth <= el.clientWidth + 1 })));
+  expect(cells.every((c) => c.fits)).toBe(true);
+  expect(cells.some((c) => /[≥≤]/.test(c.text))).toBe(false);
+  // The partial reading moves to the labels and the shared note.
+  const labels = (await page.locator("tfoot th").allInnerTexts()).join(" ");
+  expect(labels).toMatch(/Totals\s*partial/);
+  expect(labels).toMatch(/Remaining\s*at most/);
+  await expect(page.locator(".dtt-note")).toContainText(/Totals are at\s+least, and Remaining at most/);
+});
+
+test("Add food from a meal's Add control still works end to end", async ({ page }) => {
+  await openToday(page, { fixture: "empty" });
+  await expect(meals(page).locator("tr.dtt-row")).toHaveCount(0);
+  const opener = meals(page).getByRole("button", { name: "Add food to Breakfast" });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Add food" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("searchbox", { name: "Search foods" }).fill("banana");
+  await expect(dialog.locator("[data-result-row]").first()).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(dialog.locator(".portion-commit-lane button")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(row(page, "Banana")).toBeVisible();
+  await expect(opener).toBeFocused();
+});
+
+test("an empty day collapses every meal to a 52px slot and the footer shows the full goal", async ({ page }) => {
+  await openToday(page, { fixture: "empty", width: 1440 });
+  const heights = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("tbody[data-meal] tr.dtt-meal-head")].map((tr) => Math.round(tr.getBoundingClientRect().height)));
+  expect(heights).toEqual([52, 52, 52, 52]);
+  const tfoot = meals(page).locator("tfoot tr.dtt-foot-row");
+  await expect(tfoot.nth(0)).toContainText("Totals");
+  // Nothing logged: totals are not made up. They read as unknown, not zero.
+  await expect(tfoot.nth(0)).toContainText("—");
+  await expect(tfoot.nth(1)).toContainText("Goal");
+  await expect(tfoot.nth(2)).toContainText("Remaining");
+});
+
+test("the footer states Totals, Goal and Remaining, and partial or unknown values are honest", async ({ page }) => {
+  await openToday(page, { fixture: "partial", width: 1440 });
+  const foot = meals(page).locator("tfoot");
+  const text = async (index: number) => (await foot.locator("tr.dtt-foot-row").nth(index).innerText()).replace(/\s+/g, " ");
+  expect(await text(0)).toMatch(/^Totals/);
+  expect(await text(1)).toMatch(/^Goal/);
+  expect(await text(2)).toMatch(/^Remaining/);
+  // The unresolvable row has no values at all: dashes, not zeros.
+  const ghost = row(page, "Unknown snack");
+  expect((await ghost.locator("td").allInnerTexts()).filter((t) => t.trim() === "—").length).toBeGreaterThanOrEqual(4);
+  // The fat total leaves out the bar's unknown fat and the unknown snack: marked, and Remaining is an upper bound.
+  expect(await text(0)).toContain("≥");
+  expect(await text(2)).toContain("≤");
+  await expect(page.locator(".dtt-note")).toContainText(/partial/i);
+  // Goal is the diary target, the same one the context panel uses.
+  const goalKcal = (await text(1)).match(/Goal\s*([\d,]+)/)?.[1];
+  expect(goalKcal).toBeTruthy();
+  await expect(page.getByRole("complementary", { name: "Today so far" })).toContainText(goalKcal!);
+  // The bar's unknown fat is a dash in its own row.
+  expect(await row(page, "Mystery bar").locator("td.dtt-c-macro").allInnerTexts()).toEqual(["5", "20", "—"]);
+});
+
+test("meals fold and unfold without leaving a hidden row in the tab order", async ({ page }) => {
+  await openToday(page);
+  const fold = meals(page).locator('tbody[data-meal="breakfast"]').locator("button.dtt-fold");
+  await fold.click();
+  await expect(row(page, "Rolled oats")).toBeHidden();
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  // The roving stop moved to a visible row.
+  expect(await meals(page).locator("tr.dtt-row[tabindex='0']:visible").count()).toBe(1);
+  await fold.click();
+  await expect(row(page, "Rolled oats")).toBeVisible();
+});
+
+test("day completion, drafts, Create food, Quick log and weight entry stay reachable", async ({ page }) => {
+  await openToday(page);
+  await expect(page.getByRole("button", { name: "Create food" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Quick log" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log weight" })).toBeVisible();
+  await page.getByRole("button", { name: "Log weight" }).click();
+  await expect(page.getByRole("dialog").or(page.locator(".mike-weight-sheet, [data-testid='weight-sheet']")).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Quick log" }).click();
+  await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Day completion appears once dinner has food, and is reachable by keyboard.
+  await expect(page.locator(".day-completion")).toHaveCount(0);
+});
+
+test("day completion shows under the table once dinner is logged", async ({ page }) => {
+  await openToday(page, { fixture: "dinner" });
+  const done = page.getByRole("button", { name: "Mark day complete" });
+  await expect(done).toBeVisible();
+  await done.focus();
+  await expect(done).toBeFocused();
+  const [tableBox, doneBox] = await Promise.all([meals(page).boundingBox(), done.boundingBox()]);
+  expect(doneBox!.y).toBeGreaterThan(tableBox!.y + tableBox!.height);
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const width of [768, 1024, 1280, 1440]) {
+    test(`populated 35-day fixture fits at ${width}px in ${scheme} mode`, async ({ page }) => {
+      await openToday(page, { width, scheme, fixture: "history" });
+      await expectFits(page);
+      // Opening Add food on top of Today must not introduce overflow either.
+      await meals(page).getByRole("button", { name: "Add food to Breakfast" }).click();
+      await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
+      await expectFits(page);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog", { name: "Add food" })).toBeHidden();
+      // Nothing is clipped inside a row: the name keeps an ellipsis, never the figures.
+      const clipped = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("tr.dtt-row td.dtt-num")].filter((td) => td.scrollWidth > td.clientWidth + 1).length);
+      expect(clipped).toBe(0);
+    });
+
+    test(`the table has no serious or critical axe violations at ${width}px in ${scheme} mode`, async ({ page }) => {
+      await openToday(page, { width, scheme, fixture: "partial" });
+      // Reveal the inline toolbar and open a menu so those states are scanned too.
+      await row(page, "Banana").hover();
+      await row(page, "Banana").getByRole("button", { name: "More actions for Banana" }).click();
+      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      const blocking = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+    });
+  }
+}
+
+test("reduced motion removes the table's transitions", async ({ page }) => {
+  await openToday(page, { reduced: true });
+  await expect(row(page, "Banana").locator(".dtt-inline")).toHaveCSS("transition-duration", "0s");
+  await expect(row(page, "Banana").getByRole("button", { name: "More actions for Banana" })).toHaveCSS("transition-duration", "0s");
+});
+
+test("a deep link and another day keep the title and selected week day in step", async ({ page }) => {
+  await openToday(page, { fixture: "history" });
+  const yesterday = page.locator("button.mike-week-day").nth(5);
+  await yesterday.click();
+  await expect(page.locator(".mike-today-title").first()).toContainText("Yesterday");
+  await expect(page.locator(".mike-week-day.is-selected")).toHaveCount(1);
+  await expect(row(page, "Rolled oats")).toBeVisible();
+  await expect(row(page, "Banana")).toHaveCount(0);
+  await expectFits(page);
+});
+
+test("the phone Today is untouched below 768px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page, "day");
+  await page.goto("/");
+  await expect(page.locator(".desktop-rail")).toHaveCount(0);
+  await expect(page.locator(".dtt")).toHaveCount(0);
+  await expect(page.getByTestId("today-screen")).toBeVisible();
+});

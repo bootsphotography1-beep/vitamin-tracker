@@ -36,6 +36,7 @@ import { SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { NUTRIENTS } from "./data/nutrients";
 import { DesktopAddFood } from "./components/desktop/DesktopAddFood";
 import { DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
+import { DesktopTodayTable } from "./components/desktop/DesktopTodayTable";
 import { DesktopTrends, DesktopTrendsContext } from "./components/desktop/DesktopTrends";
 import { DesktopMikeContext, DesktopMikePage } from "./components/desktop/DesktopMike";
 import { DesktopYouContext, DesktopYouPage, applyAppearance, applySavedAppearance } from "./components/desktop/DesktopYou";
@@ -54,7 +55,6 @@ import {
   VV_VISIBLE,
   type ViewportReading,
 } from "./lib/keyboardViewport";
-import { Button } from "./components/ui/Button";
 import { Icon } from "./components/ui/Icon";
 import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
@@ -1349,20 +1349,11 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
 }
 
 function DesktopDiary() {
-  const { dispatch } = useAppState();
-
   return (
     <>
-      <div className="desktop-diary-head">
-        <div className="desktop-diary-actions">
-          <Button variant="secondary" onClick={() => dispatch({ type: "openCustom" })}>
-            Create food
-          </Button>
-        </div>
-      </div>
       <UndoRow />
       <SavedMealUndo />
-      <DiaryScreen />
+      <DesktopTodayTable />
     </>
   );
 }
