@@ -1,7 +1,7 @@
 import type { CapturedBarcode } from "./barcodeCapture";
 
 interface NativeBarcodePlugin {
-  startScan(): Promise<({ status: "matched" } & CapturedBarcode) | { status: "cancelled" | "unavailable" }>;
+  startScan(): Promise<({ status: "matched" } & CapturedBarcode) | { status: "cancelled" } | { status: "unavailable"; reason?: "permission_denied" | string }>;
   cancelScan(): Promise<void>;
 }
 

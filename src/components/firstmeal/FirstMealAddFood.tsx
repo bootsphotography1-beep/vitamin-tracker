@@ -197,8 +197,8 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                 });
               }
             },
-            onCreateCustom: () => {
-              dispatch({ type: "openCustom" });
+            onCreateCustom: (customDraft) => {
+              dispatch({ type: "openCustom", draft: customDraft });
             },
           }}
         />

@@ -1927,8 +1927,12 @@ export function groundProviderReply(
           : fiber;
     if (!numbersClose(pool, value)) return null;
   }
-  for (const match of text.matchAll(GROUNDED_TIME_RE)) {
-    if (!numbersClose(prep, Number(match[1]))) return null;
+  // Prep times are only checked against cards that are actually shown; in
+  // card-free coaching "20 minutes" is ordinary everyday advice.
+  if (suggestions.length > 0) {
+    for (const match of text.matchAll(GROUNDED_TIME_RE)) {
+      if (!numbersClose(prep, Number(match[1]))) return null;
+    }
   }
   if (UNVERIFIED_NUTRITION.test(text.replace(GROUNDED_KCAL_RE, "").replace(GROUNDED_MACRO_RE, ""))) return null;
   return text;

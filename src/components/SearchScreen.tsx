@@ -36,6 +36,7 @@ import {
   type RowTapState,
 } from "../lib/keyboardViewport";
 import { CompactMacros } from "./CompactMacroLine";
+import type { CustomFoodDraft } from "../lib/labelOcr";
 
 const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).BarcodeScan);
 
@@ -50,7 +51,7 @@ export interface SearchDraftProps {
   onQueryChange: (query: string) => void;
   onSelect: (food: Food) => void;
   onQuickAdd?: (food: Food, grams: number) => void;
-  onCreateCustom: () => void;
+  onCreateCustom: (draft?: CustomFoodDraft) => void;
 }
 
 /** The class published while a keyboard is up AND a query is present. The
@@ -498,7 +499,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
           onSelect={(food) => { setScannerOpen(false); selectFood(food); }}
           onCreateWithDraft={(customDraft) => {
             setScannerOpen(false);
-            if (draft) draft.onCreateCustom();
+            if (draft) draft.onCreateCustom(customDraft);
             else dispatch({ type: "openCustom", draft: customDraft });
           }}
           onCreate={() => {
@@ -510,7 +511,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
       ) : null}
       </DeferredScreen>
 
-      {draft ? <button type="button" className="mike-row-action search-secondary" onClick={draft.onCreateCustom}>Create a private food</button> : null}
+      {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>Create a private food</button> : null}
 
       {state.foodLogDraftError ? (
         <p className="foodlog-error" role="alert">{state.foodLogDraftError}</p>

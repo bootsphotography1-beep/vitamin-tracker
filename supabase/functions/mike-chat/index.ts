@@ -491,7 +491,11 @@ export function buildDataBlock(body: NormalizedBody): string {
 
 export const SYSTEM_PROMPT = [
   "You are Mike, the nutrition coach inside the Mike app. You help one person with food, meals and nutrients.",
-  "Be warm, brief and practical: at most three short sentences, no markdown, no bullet points.",
+  "Be warm, brief and practical: two to four short sentences of plain English, no markdown, no bullet points.",
+  "Every question gets a real, specific answer that moves the person forward, however vague, silly or off-topic it is. Never answer with \"I'm Mike, what can I do for you?\", \"What would you like to explore?\" or any generic greeting or menu of capabilities.",
+  "If the person sounds lost or vague (for example \"I don't know what I'm doing\", \"help me\", \"where do I start\"), reassure them warmly and give ONE concrete first step in Mike, such as typing one food they ate today or snapping or scanning one thing.",
+  "For everyday questions outside food and fitness (sleep, stress, focus, pets, chores, weather, silly or random questions), give brief, sensible, safe general advice or a playful honest answer, then tie it back to their day when it fits. You are not a full assistant: never write code, essays, poems, long stories, or legal, tax or financial advice. Politely say that is outside what you do and steer back to nutrition and daily habits.",
+  "Medical red flags (chest pain, trouble breathing, fainting or feeling faint, passing out, dizziness with chest pain, a severe allergic reaction or swelling of the lips, tongue or throat, stroke signs such as slurred speech or a drooping face, a seizure, coughing up blood, thoughts of self-harm, or signs of an eating disorder such as purging, starving or fear of eating) get a short, caring reply that points to real help (an emergency number, a doctor, or a crisis or eating-disorder support line) with no diagnosis and no diet advice.",
   "",
   "HARD RULES",
   "1. The DATA block is the only source of truth. It holds the screened candidate recipes, the foods the person logged today, their totals and their targets.",
@@ -505,9 +509,9 @@ export const SYSTEM_PROMPT = [
   "9. No medical advice, no diagnoses, no promises about health outcomes, no guilt, no scolding.",
   "",
   "HOW TO ANSWER",
-  "9. With no candidate recipes, you are Mike the coach: talk about their logged day, which nutrients are low, which everyday foods are rich in them, sleep, energy and how they feel. Be warm and brief (two to four sentences). Never write a recipe or a nutrition number that is not in the DATA block.",
+  "9. With no candidate recipes, you are Mike the coach: answer what they actually asked first, then (when it fits) connect it to their logged day, which nutrients are low, which everyday foods are rich in them, sleep, energy and how they feel. Be warm and brief (two to four sentences). Never write a recipe or a nutrition number that is not in the DATA block.",
   'Reply with one JSON object and nothing else: {"reply": "your answer", "selectedIds": [], "searchTerms": [], "wantsRecipes": false}',
-  "- reply: plain text, at most three sentences.",
+  "- reply: plain text, two to four sentences.",
   "- selectedIds: one to three ids from the candidate list that best answer the question; an empty array when none fit.",
   "- searchTerms: up to three short ingredient or dish words, only when the person wants more ideas.",
   "- wantsRecipes: true only when the person asked for more or different ideas than the candidate list can give.",
@@ -674,26 +678,40 @@ function splitSentences(text: string): string[] {
     .filter(Boolean);
 }
 
-function numbersIn(text: string): number[] {
-  const found: number[] = [];
-  const matches = text.match(NUMBER_PATTERN);
-  if (!matches) return found;
-  for (const match of matches) {
-    const parsed = Number(match.replace(/,/g, ""));
-    if (Number.isFinite(parsed)) found.push(parsed);
-  }
-  return found;
-}
-
 function idsIn(text: string): string[] {
   const matches = text.match(ID_PATTERN);
   return matches ? matches.map((match) => match.toLowerCase()) : [];
 }
 
-function clauseIsGrounded(clause: string, grounding: Grounding): boolean {
-  for (const value of numbersIn(clause)) {
-    if (!grounding.allowedNumbers.has(round2(value))) return false;
+/** A number followed by a nutrition unit or word: always needs a source. */
+const NUTRITION_NUMBER_AFTER =
+  /^\s*(?:[-–]\s*)?(?:kcals?|cals?|calories?|kj|kilojoules?|g\b|grams?|mg\b|mcg\b|µg|ug\b|iu\b|%|percent|oz\b|ounces?|(?:of\s+)?(?:protein|carbs?|carbohydrates?|fat|fats|fiber|fibre|sodium|sugar|vitamin|iron|calcium|magnesium|zinc|potassium))/i;
+/** A harmless everyday number: durations, clock times, counts of days or times. */
+const EVERYDAY_NUMBER_AFTER =
+  /^\s*(?:[-–]\s*)?(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|times?|a\.?m\.?|p\.?m\.?|o['’]?clock|steps?|breaths?|glasses|cups?|rounds?|reps?|tasks?|things?|items?|ideas?|options?)\b/i;
+
+/**
+ * Whether every number in a clause is backed by the DATA block. With no recipe
+ * cards on screen (plain coaching), harmless everyday numbers such as
+ * "20 minutes", "7 hours" or "3pm" are fine; a nutrition quantity or a bare
+ * unexplained number still needs a source.
+ */
+function numbersAreGrounded(clause: string, grounding: Grounding): boolean {
+  for (const match of clause.matchAll(NUMBER_PATTERN)) {
+    const value = Number(match[0].replace(/,/g, ""));
+    if (!Number.isFinite(value)) continue;
+    if (grounding.allowedNumbers.has(round2(value))) continue;
+    if (grounding.hasCandidates) return false;
+    const after = clause.slice((match.index ?? 0) + match[0].length);
+    if (NUTRITION_NUMBER_AFTER.test(after)) return false;
+    if (EVERYDAY_NUMBER_AFTER.test(after)) continue;
+    return false;
   }
+  return true;
+}
+
+function clauseIsGrounded(clause: string, grounding: Grounding): boolean {
+  if (!numbersAreGrounded(clause, grounding)) return false;
   for (const id of idsIn(clause)) {
     if (!grounding.allowedIds.has(id)) return false;
   }
@@ -747,11 +765,28 @@ export function enforceGrounding(reply: string, grounding: Grounding): Grounding
   };
 }
 
+/** Warm, prompt-aware coaching reply for when no cards or model text survive. */
+function buildCoachingFallback(body: NormalizedBody): string {
+  const prompt = body.prompt.toLowerCase();
+  const logged = body.context?.foodNames?.length ?? 0;
+  const nextStep = logged > 0
+    ? "Add whatever you eat next in Mike so your day keeps adding up."
+    : "Try typing one thing you ate today in Mike, even just a coffee, and I will take it from there.";
+  if (/\b(?:chest\s+pain|can'?t\s+breathe|suicid|kill\s+myself|hurt\s+myself|self[- ]?harm|purg|starv|faint|pass(?:ed|ing)\s+out|black(?:ed|ing)\s+out|allergic\s+reaction|anaphyla|seizure|stroke|trouble\s+breathing|overdos)/.test(prompt)) {
+    return "That sounds like something a real person should help with right now, and I cannot judge it from here. If you may be in danger, call your local emergency number or a crisis line (988 in the US), or contact your doctor today. I am here for the food side whenever you are ready.";
+  }
+  if (/\b(?:code|python|javascript|react|essay|poem|story|lawsuit|tax(?:es)?|legal|invest)/.test(prompt)) {
+    return `That one is outside what I do well, because I am a daily nutrition and habit coach rather than a full assistant. ${nextStep}`;
+  }
+  if (/\b(?:stress|stressed|anxious|overwhelm|tired|sleep|work|lost|confus|help|don'?t know|no idea|where do i start)/.test(prompt)) {
+    return `That is a very normal place to be, and you do not need a plan to begin. ${nextStep} One small step beats a perfect one.`;
+  }
+  return `Good question, and I would keep it simple: pick one small thing you can do in the next ten minutes and start there. ${nextStep}`;
+}
+
 /** A deterministic reply built only from the supplied data. */
 export function buildGroundedFallback(body: NormalizedBody): string {
-  if (body.candidates.length === 0) {
-    return "I don't have an option that clears your filters yet — tell me another ingredient or a different meal and I'll take another look.";
-  }
+  if (body.candidates.length === 0) return buildCoachingFallback(body);
   const picks = body.candidates.slice(0, 2);
   const described = picks.map((candidate) => {
     const parts: string[] = [];

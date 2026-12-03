@@ -328,9 +328,33 @@ export function MikeNotesPage() {
     const current = stateRef.current;
     try {
       const kind = classifyNoteLine(text, { customFoods: current.customFoods });
+      const answerQuestion = async (questionText: string) => {
+        const context = getChatContext();
+        const history: AppleIntelligenceHistoryTurn[] = getDayNote(store, date).entries
+          .filter((entry) => entry.id !== line.id && (entry.kind === "user" || entry.kind === "mike"))
+          .slice(-12)
+          .map((entry) => ({
+            role: entry.kind === "user" ? "user" as const : "mike" as const,
+            text: (entry as NoteUserEntry).text,
+          }));
+        const reply = await askMike({
+          prompt: questionText,
+          diet: current.preferences.diet,
+          exclusions: current.preferences.exclusions,
+          profile,
+          focusNutrients: context.lowNutrients,
+          history,
+          previousRecipeIds: [],
+          previousSuggestions: [],
+          signal: controller.signal,
+          context,
+        });
+        if (controller.signal.aborted) return;
+        addMikeReply(date, reply.reply, line.id);
+      };
       if (kind.kind === "food") {
         const catalog = loadedCatalogFoods();
-        const resolved = await resolveNoteFoodLine(text, {
+        const resolved = await resolveNoteFoodLine(kind.foodText ?? text, {
           customFoods: current.customFoods,
           ...(catalog ? { catalogFoods: catalog } : {}),
           signal: controller.signal,
@@ -371,29 +395,9 @@ export function MikeNotesPage() {
         } else {
           addMikeReply(date, resolved.followUp, line.id, true);
         }
+        if (kind.question && !controller.signal.aborted) await answerQuestion(kind.question);
       } else if (kind.kind === "question") {
-        const context = getChatContext();
-        const history: AppleIntelligenceHistoryTurn[] = getDayNote(store, date).entries
-          .filter((entry) => entry.id !== line.id && (entry.kind === "user" || entry.kind === "mike"))
-          .slice(-12)
-          .map((entry) => ({
-            role: entry.kind === "user" ? "user" as const : "mike" as const,
-            text: (entry as NoteUserEntry).text,
-          }));
-        const reply = await askMike({
-          prompt: text,
-          diet: current.preferences.diet,
-          exclusions: current.preferences.exclusions,
-          profile,
-          focusNutrients: context.lowNutrients,
-          history,
-          previousRecipeIds: [],
-          previousSuggestions: [],
-          signal: controller.signal,
-          context,
-        });
-        if (controller.signal.aborted) return;
-        addMikeReply(date, reply.reply, line.id);
+        await answerQuestion(text);
       } else {
         addMikeReply(date, kind.followUp, line.id, true);
       }

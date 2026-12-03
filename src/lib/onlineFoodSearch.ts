@@ -446,7 +446,9 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   if (!nut || typeof nut !== "object") return null;
 
   const per100g: NutrientRecord = {};
-  const kcal = readNum(nut, "energy-kcal_100g");
+  const kcalDirect = readNum(nut, "energy-kcal_100g");
+  const kj = readNum(nut, "energy_100g");
+  const kcal = kcalDirect ?? (kj !== undefined ? kj / 4.184 : undefined);
   if (kcal !== undefined) per100g.energy = roundNutrient(kcal);
   const protein = readNum(nut, "proteins_100g");
   if (protein !== undefined) per100g.protein = roundNutrient(protein);
@@ -784,13 +786,12 @@ async function lookupBarcodeInOpenFoodFacts(
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; foods: Food[] }> {
   const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity";
-  const url = `${OFF_PRODUCT_URL}/${encodeURIComponent(scan.searchTerm)}.json?fields=${fields}`;
   const nativeHttp = getNativeCapacitorHttp();
-
-  let status = 0;
-  let data: unknown = null;
-
-  if (nativeHttp) {
+  for (const term of barcodeSearchTerms(scan)) {
+    const url = `${OFF_PRODUCT_URL}/${encodeURIComponent(term)}.json?fields=${fields}`;
+    let status = 0;
+    let data: unknown = null;
+    if (nativeHttp) {
     const resp = await raceWithAbort(
       nativeHttp({
         method: "GET",
@@ -804,24 +805,24 @@ async function lookupBarcodeInOpenFoodFacts(
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     status = resp.status;
     // Check status BEFORE parsing JSON so a plain-text 404 doesn't throw.
-    if (status === 404) return { ok: true, foods: [] };
+    if (status === 404) continue;
     if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
     data = typeof resp.data === "string" ? JSON.parse(resp.data) : resp.data;
-  } else {
+    } else {
     const res = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json" },
       signal,
     });
     status = res.status;
-    if (status === 404) return { ok: true, foods: [] };
+    if (status === 404) continue;
     if (!res.ok) throw new Error(`HTTP ${status}`);
     data = await res.json();
-  }
+    }
 
   const payload = data as { status?: number; code?: string; product?: OffProduct } | null;
   if (!payload || typeof payload !== "object") throw new Error("Unexpected OFF payload");
-  if (payload.status === 0 || !payload.product) return { ok: true, foods: [] };
+  if (payload.status === 0 || !payload.product) continue;
 
   const rawProd = payload.product;
   // Require a GTIN explicitly returned by Open Food Facts — never copy the
@@ -833,13 +834,15 @@ async function lookupBarcodeInOpenFoodFacts(
         ? payload.code.trim()
         : "";
   if (!prodCode || !matchesProductBarcode(scan, prodCode)) {
-    return { ok: true, foods: [] };
+    continue;
   }
   const food = mapOpenFoodFactsItem({ ...rawProd, code: prodCode });
   if (!food || !food.gtinUpc || !matchesProductBarcode(scan, food.gtinUpc)) {
-    return { ok: true, foods: [] };
+    continue;
   }
   return { ok: true, foods: [food] };
+  }
+  return { ok: true, foods: [] };
 }
 
 async function lookupBarcodeInUsdaFdc(

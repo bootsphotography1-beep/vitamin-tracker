@@ -752,6 +752,8 @@ function AskMikeRecipesPanel({
     return found && found.messages.length > 0 ? found : null;
   });
   const [input, setInput] = useState("");
+  const inputRef = useRef(input);
+  inputRef.current = input;
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
@@ -984,11 +986,11 @@ function AskMikeRecipesPanel({
       appendMessage({ id: nextId("u"), role: "user", text: prompt, lookingFor: activeLookingFor });
       recordChatSent();
 
-      const dispatchAskMike = () => {
+      const dispatchAskMike = (askPrompt: string = prompt) => {
         setLoadingRecipes(Boolean(plan) || isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched));
         const context = getChatContext();
         askMike({
-          prompt,
+          prompt: askPrompt,
           diet,
           exclusions,
           profile,
@@ -1092,6 +1094,10 @@ function AskMikeRecipesPanel({
               thoughts: ["Matched spoken foods against verified USDA and your saved foods."],
               thinkingMs: performance.now() - startedAt,
             });
+            if (voicePlan.question) {
+              dispatchAskMike(voicePlan.question);
+              return;
+            }
             if (abortRef.current === controller) {
               abortRef.current = null;
               if (aliveRef.current) setBusy(false);
@@ -1322,7 +1328,7 @@ function AskMikeRecipesPanel({
     const active = speechRef.current;
     speechRef.current = null;
     setListening(false);
-    let captured = input;
+    let captured = inputRef.current;
     if (active) {
       try {
         const finalText = await active.stop();
@@ -1337,7 +1343,7 @@ function AskMikeRecipesPanel({
     } else {
       requestAnimationFrame(focusComposer);
     }
-  }, [focusComposer, input, runQuery]);
+  }, [focusComposer, runQuery]);
 
   const cancelVoiceCapture = useCallback(async () => {
     const active = speechRef.current;

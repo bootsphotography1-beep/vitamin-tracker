@@ -210,6 +210,12 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
         ))}
       </div>
 
+      {resolvedRows.some(({ item, food }) => !food || !item.checked) && (
+        <p role="status" className="mike-voice-unmatched-notice" data-testid="voice-log-unmatched-notice">
+          Some items still need a match or selection. They won’t be included when you log this meal.
+        </p>
+      )}
+
       <ul className="mike-voice-items">
         {resolvedRows.map(({ item, food, scaled }) => {
           const matched = food !== null && scaled !== null;

@@ -6,6 +6,7 @@ import { analyzeNutritionLabelPhoto, cloudLabelOcrAvailable, type CustomFoodDraf
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
 import type { CustomFood } from "../lib/storage";
 import { sourceLineFor } from "../data/catalogAccess";
+import { canonicalizeProductBarcode } from "../../backend/food-data/gtin";
 import { FieldIcon } from "./ui/FieldIcon";
 import { MikeSelect } from "./ui/MikeSelect";
 
@@ -40,6 +41,7 @@ export function BarcodeScan({
   const [digits, setDigits] = useState("");
   const [shortFormat, setShortFormat] = useState<"ean8" | "upc_e" | "">("");
   const [error, setError] = useState("");
+  const [cameraPermissionDenied, setCameraPermissionDenied] = useState(false);
   const [foods, setFoods] = useState<Food[]>([]);
   const [ocrReading, setOcrReading] = useState(false);
   const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null);
@@ -127,7 +129,9 @@ export function BarcodeScan({
       setOcrPreviewUrl(null);
     }
     try {
-      const draft = await ocrAnalyzer(file, digits, controller.signal);
+      const barcode = canonicalizeProductBarcode(digits, shortFormat ? { format: shortFormat } : {});
+      const canonical = "searchTerm" in barcode ? barcode.searchTerm : digits;
+      const draft = await ocrAnalyzer(file, canonical, controller.signal);
       if (controller.signal.aborted) return;
       setOcrReading(false);
       if (onCreateWithDraft) {
@@ -143,7 +147,8 @@ export function BarcodeScan({
   };
 
   const openManualWithBarcode = () => {
-    const clean = digits.replace(/\D/g, "");
+    const barcode = canonicalizeProductBarcode(digits, shortFormat ? { format: shortFormat } : {});
+    const clean = "searchTerm" in barcode ? barcode.searchTerm : digits.replace(/\D/g, "");
     if (onCreateWithDraft && clean) {
       close(() =>
         onCreateWithDraft({
@@ -169,10 +174,13 @@ export function BarcodeScan({
           if (capture.signal.aborted) return;
           if (result.status === "matched") search(result);
           else if (result.status === "cancelled") close();
-          else setPage("no-camera");
+          else {
+            setCameraPermissionDenied(result.status === "unavailable" && result.reason === "permission_denied");
+            setPage("no-camera");
+          }
         })
       : startBarcodeCapture(video.current, search, capture.signal);
-    void started.catch(() => { if (!capture.signal.aborted) setPage("no-camera"); });
+    void started.catch(() => { if (!capture.signal.aborted) { setCameraPermissionDenied(false); setPage("no-camera"); } });
     return () => {
       capture.abort();
       if (camera.current === capture) camera.current = null;
@@ -304,11 +312,11 @@ export function BarcodeScan({
           </>
         ) : page === "no-camera" ? (
           <>
-            <p className="fm-body">Camera access is unavailable here. Enter the digits under the barcode to look up the food.</p>
+            <p className="fm-body">{cameraPermissionDenied ? "Camera permission is off. Allow camera access in Settings to scan, or enter the digits under the barcode." : "Camera access is unavailable here. Enter the digits under the barcode to look up the food."}</p>
             <button type="button" className="mike-button mike-button-full" onClick={() => show("manual")}>Enter barcode manually</button>
             <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => close()}>Search foods</button>
           </>
-        ) : page === "not-found" ? (
+        ) : page === "not-found" || page === "unavailable" ? (
           <div className="mike-barcode-not-found" data-testid="barcode-not-found">
             {digits ? <p className="barcode-digits mike-barcode-pill">{digits}</p> : null}
             {ocrReading ? (
@@ -325,9 +333,7 @@ export function BarcodeScan({
               </div>
             ) : (
               <>
-                <p className="fm-body">
-                  Take a photo of the Nutrition Facts label and Mike will fill it in for you.
-                </p>
+                <p className="fm-body">{page === "unavailable" ? "We couldn’t reach barcode lookup. You can still add this food from its nutrition label." : "Take a photo of the Nutrition Facts label and Mike will fill it in for you."}</p>
                 {ocrError ? <p className="fm-error" role="alert">{ocrError}</p> : null}
                 <input
                   ref={fileInput}
@@ -347,6 +353,7 @@ export function BarcodeScan({
                   <FieldIcon name="camera" size={18} />
                   <span>Take photo of nutrition label</span>
                 </button>
+                <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => { lookup.current?.abort(); setPage("checking"); search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined }); }}>Retry lookup</button>
                 <button
                   type="button"
                   className="mike-button mike-button-full mike-button-quiet"
@@ -366,12 +373,7 @@ export function BarcodeScan({
           </div>
         ) : (
           <>
-            <p className="fm-body">
-              Try again later, search by name, or use the nutrition label to create a food.
-            </p>
-            <button type="button" className="mike-button mike-button-full" onClick={() => close()}>Search foods</button>
-            <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => show("manual")}>Enter barcode again</button>
-            <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={openManualWithBarcode}>Create a private food</button>
+            <p className="fm-body">Try again later, search by name, or use the nutrition label to create a food.</p>
           </>
         )}
       </div>
