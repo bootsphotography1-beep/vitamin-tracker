@@ -11,6 +11,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
  * Clock is fixed at 13:30 America/Denver. */
 
 const EVIDENCE =
+  process.env.MIKE_PHASE_A_EVIDENCE ??
   "/Users/fin/AI agents brain/Agents/projects/native-apps/vitamin-tracker/assets/2026-11-30-phase-A-evidence";
 const AXE_LOG = `${EVIDENCE}/axe-results.txt`;
 mkdirSync(EVIDENCE, { recursive: true });
