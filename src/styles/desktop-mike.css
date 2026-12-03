@@ -1,0 +1,306 @@
+/* Desktop Mike page and docked Ask Mike (W-09; synthesis §6 wireframe 5, D16–D18).
+ * Tokens come from app.css (Stone & Tide, light and dark). No new tokens, no violet. */
+
+.dmk-page,
+.dmk-context {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  color: var(--mike-ink);
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.dmk-head { display: grid; gap: 6px; }
+
+.dmk-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.dmk-title:focus { outline: none; }
+
+.dmk-sub,
+.dmk-body {
+  margin: 0;
+  color: var(--mike-ink-2);
+}
+.dmk-muted { color: var(--mike-ink-3); }
+
+.dmk-section-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.dmk-block { display: grid; gap: 12px; }
+
+.dmk-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dmk-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 16px;
+  background: var(--mike-surface);
+}
+
+.dmk-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.dmk-card-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.dmk-meta {
+  color: var(--mike-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Track and fill: a 6 px bar, percent of the general daily value (clamped). */
+.dmk-bar {
+  block-size: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--mike-track);
+}
+.dmk-bar-fill {
+  block-size: 100%;
+  max-inline-size: 100%;
+  border-radius: inherit;
+  background: var(--mike-accent);
+  transition: inline-size var(--mike-duration-medium) var(--mike-ease-standard);
+}
+
+.dmk-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dmk-try-label {
+  color: var(--mike-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dmk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 999px;
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dmk-add,
+.dmk-open,
+.dmk-why-toggle,
+.dmk-send {
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dmk-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 32px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mike-surface);
+  color: var(--mike-accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dmk-open {
+  min-block-size: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 14px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dmk-why-toggle {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mike-accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dmk-chevron { transition: transform var(--mike-duration-small) var(--mike-ease-standard); }
+.dmk-chevron.is-open { transform: rotate(180deg); }
+
+.dmk-why {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.dmk-notice,
+.dmk-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dmk-notice {
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+}
+.dmk-error {
+  background: var(--mike-validation-bg);
+  color: var(--mike-validation);
+}
+
+/* Thread: user turns on the accent tint, Mike's turns on the sunken well. */
+.dmk-thread {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-height: 120px;
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+.dmk-bubble {
+  display: grid;
+  gap: 4px;
+  max-inline-size: 92%;
+  padding: 10px 12px;
+  border-radius: 14px;
+}
+.dmk-bubble--user {
+  justify-self: end;
+  background: var(--mike-accent-soft);
+}
+.dmk-bubble--mike {
+  justify-self: start;
+  background: var(--mike-sunken);
+}
+.dmk-bubble-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.dmk-composer {
+  display: grid;
+  gap: 8px;
+}
+
+.dmk-label {
+  color: var(--mike-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dmk-input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 12px 14px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 14px;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  font: inherit;
+  resize: vertical;
+}
+.dmk-input::placeholder { color: var(--mike-ink-3); }
+.dmk-input:disabled { color: var(--mike-ink-3); background: var(--mike-sunken); cursor: not-allowed; }
+
+.dmk-send {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font-weight: 600;
+}
+.dmk-send:disabled { opacity: 0.45; cursor: not-allowed; }
+.dmk-kbd {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+/* Focus ring: 2 px accent, 2 px offset, on every control here (D8). */
+.dmk-add:focus-visible,
+.dmk-open:focus-visible,
+.dmk-why-toggle:focus-visible,
+.dmk-send:focus-visible,
+.dmk-input:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+/* Pointer-aware targets (D7): 32 px for a fine pointer, 44 px for a coarse one. */
+@media (pointer: coarse) {
+  .dmk-add,
+  .dmk-open,
+  .dmk-why-toggle { min-block-size: 44px; }
+  .dmk-add { padding: 0 12px 0 10px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dmk-add:hover,
+  .dmk-open:hover { background: var(--mike-sunken); }
+  .dmk-send:hover:not(:disabled) { opacity: 0.88; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dmk-bar-fill,
+  .dmk-chevron { transition: none; }
+}
