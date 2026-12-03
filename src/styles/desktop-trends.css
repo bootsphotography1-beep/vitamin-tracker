@@ -4,17 +4,17 @@
 .desktop-trends-page h2 { font-size:18px; margin:0 0 12px; }
 .desktop-trends-segment,.desktop-trends-range { align-items:center; background:var(--mike-sunken); border-radius:14px; display:flex; gap:4px; padding:4px; }
 .desktop-trends-segment button,.desktop-trends-range button { background:transparent; border:0; border-radius:10px; color:var(--mike-ink-2); cursor:pointer; font:inherit; min-height:40px; padding:8px 14px; }
-.desktop-trends-segment button[aria-pressed="true"],.desktop-trends-range button[aria-pressed="true"] { background:var(--mike-surface); color:var(--mike-accent-text); box-shadow:0 0 0 1px var(--mike-rule); }
+.desktop-trends-segment button[aria-pressed="true"],.desktop-trends-range button[aria-pressed="true"] { background:var(--mike-surface); color:var(--mike-accent-text); }
 .desktop-trends-range { justify-self:start; } .desktop-trends-range span { color:var(--mike-ink-2); font-size:13px; margin:0 10px; }
 .desktop-trends-history,.desktop-trends-footnote,.desktop-trends-page .desktop-trends-note { color:var(--mike-ink-2); font-size:13px; line-height:1.45; margin:0; }
 .desktop-trends-charts { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); }
-.desktop-trends-chart-card { background:var(--mike-surface); border:1px solid var(--mike-rule); border-radius:16px; min-width:0; padding:16px; }
+.desktop-trends-chart-card { background:var(--mike-surface); border: 0; border-radius:16px; min-width:0; padding:16px; }
 .desktop-trends-chart-card h2 { font-size:15px; margin:0 0 8px; }
 .desktop-trends-chart-note { color:var(--mike-ink-2); font-size:12px; margin:0 0 8px; }
 .desktop-trends-chart-card .trend-chart { min-height:0; }
-.desktop-trends-table-wrap { min-width:0; overflow:auto; background:var(--mike-surface); border:1px solid var(--mike-rule); border-radius:16px; }
+.desktop-trends-table-wrap { min-width:0; overflow:auto; background:var(--mike-surface); border: 0; border-radius:16px; }
 .desktop-trends-table { border-collapse:collapse; min-width:420px; text-align:left; width:100%; }
-.desktop-trends-table th,.desktop-trends-table td { border-bottom:1px solid var(--mike-rule); padding:9px 12px; font-size:13px; font-variant-numeric:tabular-nums; }
+.desktop-trends-table th,.desktop-trends-table td { padding:9px 12px; font-size:13px; font-variant-numeric:tabular-nums; }
 .desktop-trends-table thead th { color:var(--mike-ink-2); font-size:12px; font-weight:600; }
 .desktop-trends-table tbody tr:last-child th,.desktop-trends-table tbody tr:last-child td { border-bottom:0; }
 .desktop-trends-table .desktop-trends-group th { background:var(--mike-sunken); color:var(--mike-ink); font-size:14px; padding:9px 12px; }
@@ -35,11 +35,11 @@
 .desktop-trends-back { display:inline-flex; align-items:center; gap:6px; font-size:13px; justify-self:start; min-height:40px; }
 .desktop-trends-date { color:var(--mike-ink-2); font-size:13px; margin:0; }
 .desktop-trends-stats { display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr)); }
-.desktop-trends-stats span,.desktop-trends-reference { background:var(--mike-surface); border:1px solid var(--mike-rule); border-radius:16px; padding:16px; }
+.desktop-trends-stats span,.desktop-trends-reference { background:var(--mike-surface); border: 0; border-radius:16px; padding:16px; }
 .desktop-trends-stats small { color:var(--mike-ink-2); display:block; font-size:12px; margin-bottom:6px; }
 .desktop-trends-stats b { font-variant-numeric:tabular-nums; }
 .desktop-trends-contributors ul { list-style:none; margin:0; padding:0; }
-.desktop-trends-contributors li { border-bottom:1px solid var(--mike-rule); display:flex; justify-content:space-between; gap:16px; padding:10px 0; }
+.desktop-trends-contributors li { display:flex; justify-content:space-between; gap:16px; padding:10px 0; }
 .desktop-trends-contributors b { font-variant-numeric:tabular-nums; }
 .desktop-trends-contributors p,.desktop-trends-reference p { color:var(--mike-ink-2); font-size:14px; line-height:1.45; }
 .desktop-trends-reference h2 { font-size:16px; }

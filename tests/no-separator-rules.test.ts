@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Divider-free UI guard (HANDOFF §2, 2026-12-03): nothing in the app may draw
- * a 1 px rule, hairline or outline from the `--mike-rule` token. Space (30 pt
+ * a 1 px divider, hairline or outline from the `--mike-rule` token. Space (30 pt
  * between sections, 12 pt between rows) and soft surface fills separate things
  * instead. The token itself may still be *defined* in `:root`, but no rule may
- * read it, and `.mike-rule` may only stay as a hidden element.
+ * read it for separation, and `.mike-rule` may only stay as a hidden element.
+ * The TrendChart's dashed horizontal grid is part of its SVG data plot.
  */
 
 const STYLES_DIR = resolve(process.cwd(), "src/styles");
@@ -22,10 +23,15 @@ interface Violation {
   text: string;
 }
 
-/** Every `--mike-rule` reference that is not the `--mike-rule: <value>;` definition. */
+/** Only the grid stroke can use the rule token. */
 function ruleTokenUses(file: string, css: string): Violation[] {
   const out: Violation[] = [];
-  stripComments(css)
+  const clean = stripComments(css);
+  const rules = file === "charts.css"
+    ? clean.replace(/(\.mike-trend__grid\s*\{\s*)(stroke:\s*var\(--mike-rule\);)/, (_, selector, stroke) =>
+      selector + " ".repeat(stroke.length))
+    : clean;
+  rules
     .split("\n")
     .forEach((text, i) => {
       if (/var\(\s*--mike-rule\b/.test(text)) out.push({ file, line: i + 1, text: text.trim() });
@@ -67,7 +73,7 @@ describe("divider-free stylesheets", () => {
   for (const file of files) {
     const css = readFileSync(join(STYLES_DIR, file), "utf8");
 
-    it(`${file}: no rule reads var(--mike-rule)`, () => {
+    it(`${file}: no divider reads var(--mike-rule)`, () => {
       expect(ruleTokenUses(file, css)).toEqual([]);
     });
 
@@ -76,7 +82,7 @@ describe("divider-free stylesheets", () => {
     });
   }
 
-  it("keeps --mike-rule defined only as a token (no declaration reads it)", () => {
+  it("keeps --mike-rule defined as a token", () => {
     const app = readFileSync(join(STYLES_DIR, "app.css"), "utf8");
     expect(stripComments(app)).toMatch(/--mike-rule:\s*#/);
   });

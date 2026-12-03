@@ -10,7 +10,7 @@
 .phone-shell .phone-trend-charts > .mike-trend {
   min-width: 0;
   padding: 16px;
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 16px;
   background: var(--mike-surface);
 }
@@ -42,7 +42,7 @@
   gap: 7px;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 12px;
   color: var(--mike-ink);
   background: var(--mike-sunken);

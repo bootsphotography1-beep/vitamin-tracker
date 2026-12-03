@@ -14,7 +14,7 @@
   position: sticky;
   top: 24px;
   background: var(--mike-surface);
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 16px;
   padding: 20px 12px;
 }
@@ -85,7 +85,7 @@
 
 .desktop-you-card {
   background: var(--mike-surface);
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 16px;
   padding: 20px 22px;
 }
@@ -198,7 +198,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 14px;
   background: var(--mike-surface);
   color: var(--mike-ink);
@@ -228,7 +228,7 @@
 /* Status panel (right column, 288 px at 1440). */
 .desktop-you-context {
   background: var(--mike-surface);
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 16px;
   padding: 20px;
   color: var(--mike-ink);

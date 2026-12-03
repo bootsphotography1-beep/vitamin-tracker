@@ -120,7 +120,8 @@
 }
 
 .mike-trend__tick {
-  stroke: var(--mike-rule);
+  stroke: var(--mike-ink-3);
+  stroke-opacity: 0.5;
   stroke-width: 1;
 }
 
@@ -237,7 +238,7 @@
   z-index: 2;
   min-width: 132px;
   padding: 8px 10px;
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 12px;
   background: var(--mike-surface);
   color: var(--mike-ink);
@@ -282,7 +283,7 @@
 
 .mike-trend__note--empty {
   padding: 28px 16px;
-  border: 1px dashed var(--mike-rule);
+  border: 0;
   border-radius: 16px;
   background: var(--mike-sunken);
   text-align: center;
@@ -412,7 +413,7 @@
 
 .mike-trend-insights__card {
   padding: 14px 16px 6px;
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 16px;
   background: var(--mike-surface);
 }
@@ -452,13 +453,8 @@
   align-items: center;
   column-gap: 14px;
   min-height: 48px;
-  border-top: 1px solid var(--mike-rule);
   font-size: 13px;
   font-weight: 500;
-}
-
-.mike-trend-insights__row:first-child {
-  border-top: 0;
 }
 
 .mike-trend-insights__period {
