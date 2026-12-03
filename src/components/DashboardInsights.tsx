@@ -2,6 +2,8 @@ import { useId } from "react";
 import { formatShort } from "../lib/dates";
 import type { DashboardInsightDay, DashboardInsights as DashboardInsightsModel } from "../lib/dashboardInsights";
 import { formatGroupedInteger } from "./macroTotalsModel";
+import { TrendChart } from "./charts/TrendChart";
+import { Icon } from "./ui/Icon";
 
 interface DashboardInsightsProps {
   model: DashboardInsightsModel;
@@ -107,7 +109,7 @@ export function DashboardInsights({ model, targetKcal, weightText, onNavigateNut
           </span>
           <span className="mike-insight-foot">
             <strong>{formatGroupedInteger(completeEnergy(model.selectedDay))} kcal today</strong>
-            <span className="mike-insight-arrow" aria-hidden="true">›</span>
+            <span className="mike-insight-arrow" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
           </span>
           {partial ? <span className="mike-insight-range">Some foods did not list all macros</span> : null}
         </button>
@@ -125,7 +127,7 @@ export function DashboardInsights({ model, targetKcal, weightText, onNavigateNut
           <EnergyChart days={model.days} target={targetKcal} />
           <span className="mike-insight-foot">
             <strong>Weight: {weightText}</strong>
-            <span className="mike-insight-arrow" aria-hidden="true">›</span>
+            <span className="mike-insight-arrow" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
           </span>
         </button>
         <span className="sr-only" id={energyDescription}>
@@ -134,6 +136,16 @@ export function DashboardInsights({ model, targetKcal, weightText, onNavigateNut
             : "No days with complete calorie data in this range."}
         </span>
       </div>
+      <section className="phone-trend-charts" aria-label="Energy and macro trends">
+        <TrendChart label="Energy" unit="kcal" points={model.days.map((day) => ({ date: day.dateKey, value: completeEnergy(day) }))} target={targetKcal} />
+        {([
+          ["Protein", "protein", "proteinComplete"],
+          ["Carbs", "carbs", "carbsComplete"],
+          ["Fat", "fat", "fatComplete"],
+        ] as const).map(([label, key, complete]) => (
+          <TrendChart key={key} label={label} unit="g" smoothing="none" points={model.days.map((day) => ({ date: day.dateKey, value: day[complete] ? day[key] : null }))} />
+        ))}
+      </section>
     </section>
   );
 }

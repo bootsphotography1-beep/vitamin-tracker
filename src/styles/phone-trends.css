@@ -1,0 +1,54 @@
+/* Phone-only chart presentation; desktop keeps its existing dashboard layout. */
+.phone-trend-charts { display: none; }
+
+.phone-shell .phone-trend-charts {
+  display: grid;
+  gap: 16px;
+  margin-block: 16px;
+}
+
+.phone-shell .phone-trend-charts > .mike-trend {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 16px;
+  background: var(--mike-surface);
+}
+
+.phone-shell .mike-insights-grid { display: none; }
+
+.phone-shell .mike-weight-tile {
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.phone-shell .mike-weight-tile-chart {
+  width: 100%;
+  min-width: 0;
+  margin-block: 4px;
+}
+
+.phone-shell .mike-weight-tile-chart .mike-trend__stats,
+.phone-shell .mike-weight-tile-chart .mike-trend__range,
+.phone-shell .mike-weight-tile-chart .mike-trend__note { display: none; }
+
+.phone-shell .mike-weight-tile-chart .mike-trend__plot { min-height: 92px; }
+
+.phone-shell .mike-weight-log-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 12px;
+  color: var(--mike-ink);
+  background: var(--mike-sunken);
+  font: inherit;
+}
+
+@media (max-width: 360px) {
+  .phone-shell .phone-trend-charts > .mike-trend { padding: 12px; }
+}

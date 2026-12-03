@@ -360,6 +360,7 @@ export function DiaryScreen() {
                 sleepMinutes={sleepMinutes}
                 latestWeightKg={weightTrend?.latestKg ?? null}
                 weightAvg7dKg={weightTrend?.avg7dKg ?? null}
+                weightSeries={mergedWeights}
                 onOpenWeightLog={() => setWeightSheetOpen(true)}
               />
             ),
@@ -413,7 +414,7 @@ export function DiaryScreen() {
         <div className="diary-saved-actions">
           <button type="button" className="text-link diary-meal-jump" onClick={() => viewMeal(savedMeal)}>
             View logged {labelMeal(savedMeal).toLowerCase()}
-            <span aria-hidden="true">↓</span>
+            <Icon name="chevronDown" size={16} />
           </button>
           <SavedMealUndo />
         </div>

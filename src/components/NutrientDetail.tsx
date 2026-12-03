@@ -8,6 +8,8 @@ import { scaleFood, type NutrientTotal } from "../lib/nutrition";
 import type { DiaryEntry } from "../lib/storage";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { buildReferenceRow, usesDriTable } from "./reference/referenceState";
+import { TrendChart, type TrendPoint } from "./charts/TrendChart";
+import { Icon } from "./ui/Icon";
 
 interface NutrientDetailProps {
   date: string;
@@ -15,12 +17,13 @@ interface NutrientDetailProps {
   entries: DiaryEntry[];
   getFood: (id: string) => Food | undefined;
   profile: NutritionProfile;
+  trendPoints?: readonly TrendPoint[];
   onBack: () => void;
   onSelectEntry?: (entry: DiaryEntry) => void;
 }
 
 /** One detail template, backed by the registry and the selected day's entries. */
-export function NutrientDetail({ date, total, entries, getFood, profile, onBack, onSelectEntry }: NutrientDetailProps) {
+export function NutrientDetail({ date, total, entries, getFood, profile, trendPoints = [], onBack, onSelectEntry }: NutrientDetailProps) {
   const { id, label, unit } = total;
   const definition = NUTRIENT_MAP[id];
   const education = MICRONUTRIENT_EDUCATION[id];
@@ -51,7 +54,7 @@ export function NutrientDetail({ date, total, entries, getFood, profile, onBack,
 
   return (
     <article className="nutrient-detail" data-testid="nutrient-detail" data-nutrient={id}>
-      <button type="button" className="mike-row-action nutrient-detail-back" onClick={onBack}>‹ Daily nutrients</button>
+      <button type="button" className="mike-row-action nutrient-detail-back" onClick={onBack}><Icon name="chevronLeft" size={16} /> Daily nutrients</button>
       <header className="nutrient-detail-title">
         <h1 ref={heading} className="mike-page-title" tabIndex={-1}>{label}</h1>
         <p className="mike-note">{formatShort(date)}</p>
@@ -62,6 +65,9 @@ export function NutrientDetail({ date, total, entries, getFood, profile, onBack,
         <div><dt>{referenceLabel}</dt><dd>{reference.referenceText}</dd></div>
       </dl>
       <p className="mike-note">{coverage}</p>
+      <section className="phone-trend-charts" aria-label={`${label} history`}>
+        <TrendChart label={label} unit={unit} points={trendPoints} target={reference.reference ?? undefined} smoothing="none" />
+      </section>
       {reference.note ? <p className="mike-note">{reference.note}</p> : null}
       {definition.referenceFormNote ? <p className="mike-note">{definition.referenceFormNote}</p> : null}
       {usesDriTable(profile) && details.driCaveat ? <p className="mike-note">{details.driCaveat}</p> : null}
@@ -104,7 +110,7 @@ export function NutrientDetail({ date, total, entries, getFood, profile, onBack,
                     </span>
                     <span className="nutrient-detail-food-val">
                       {formatAmountWithUnit(value, unit)}
-                      <span className="nutrient-detail-chevron" aria-hidden="true">›</span>
+                      <span className="nutrient-detail-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
                     </span>
                   </button>
                 ) : (

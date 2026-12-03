@@ -29,6 +29,7 @@ import { WeeklySupplementSection } from "./WeeklySupplementSection";
 import { SlideStackView } from "./motion/SlideStackView";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { recordTrendsOpened } from "../lib/gettingStartedModel";
+import { addDays } from "../lib/dates";
 
 const STATS_TABS = [
   { id: "summary", label: "Summary" },
@@ -115,12 +116,18 @@ export function NutrientsScreen() {
   }, [preview, state.nutrientDetail]);
 
   if (state.nutrientDetail) {
+    const nutrientHistory = Array.from({ length: 30 }, (_, index) => addDays(date, index - 29)).map((day) => {
+      const dayEntries = state.diary.filter((entry) => entry.date === day);
+      const dayTotal = computeTotals(dayEntries, getFood).totals[state.nutrientDetail!];
+      return { date: day, value: dayTotal.complete ? dayTotal.sum : null };
+    });
     return <NutrientDetail
       date={date}
       total={totals.totals[state.nutrientDetail]}
       entries={entries}
       getFood={getFood}
       profile={profile}
+      trendPoints={nutrientHistory}
       onBack={() => dispatch({ type: "closeNutrient" })}
       onSelectEntry={(entry) => dispatch({
         type: "openPortion",

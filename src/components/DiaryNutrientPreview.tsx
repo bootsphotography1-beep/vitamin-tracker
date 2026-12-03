@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { NutrientMap } from "./NutrientMap";
-import { formatSleepDuration } from "../lib/bodyMetrics";
+import { formatSleepDuration, type MergedWeightPoint } from "../lib/bodyMetrics";
 import { MikeFigure, type MikeFigureExpression } from "./motion/MikeFigure";
 import { formatWeight, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
 import {
@@ -14,7 +14,10 @@ import {
 import { ScoreRing3D, useScoreRing3D, type ScoreRing3DHandle } from "./ScoreRing3D";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
+import { TrendChart } from "./charts/TrendChart";
+import { Icon } from "./ui/Icon";
 import "../styles/score-ring-3d.css";
+import "../styles/phone-trends.css";
 
 export { segmentTargetPoint } from "./ScoreRing3D";
 import { segmentTopColor } from "./ScoreRing3D";
@@ -256,7 +259,7 @@ export function DiaryNutrientPreview({
         </div>
         <button type="button" className="mike-score-low" onClick={onSeeAll} data-testid="score-low">
           <span className="mike-score-low-text"><span className="mike-score-low-label">Low today</span> {lowText}</span>
-          <span className="mike-score-low-chevron" aria-hidden="true">›</span>
+          <span className="mike-score-low-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
         </button>
         </div>
         {pages.map((page) => (
@@ -397,6 +400,7 @@ export interface BodyTilesProps {
   sleepMinutes?: number | null;
   latestWeightKg?: number | null;
   weightAvg7dKg?: number | null;
+  weightSeries?: readonly MergedWeightPoint[];
   unitSystem?: UnitSystem;
   onOpenWeightLog?: () => void;
 }
@@ -410,6 +414,7 @@ export function BodyTiles({
   sleepMinutes = null,
   latestWeightKg = null,
   weightAvg7dKg = null,
+  weightSeries = [],
   unitSystem,
   onOpenWeightLog,
 }: BodyTilesProps) {
@@ -456,20 +461,13 @@ export function BodyTiles({
         <span className="mike-tile-caption">{sleepCaption}</span>
       </div>
       {onOpenWeightLog ? (
-        <button
-          type="button"
-          className="mike-today-tile mike-today-tile--btn"
-          data-tile="weight"
-          data-testid="body-tile-weight"
-          onClick={onOpenWeightLog}
-        >
+        <div className="mike-today-tile mike-weight-tile" data-tile="weight">
           <span className="mike-today-kicker">Weight</span>
           <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
-          <span className="mike-tile-caption">
-            {weightCaption}
-            <span className="mike-tile-chevron" aria-hidden="true">›</span>
-          </span>
-        </button>
+          <span className="mike-tile-caption">{weightCaption}</span>
+          <TrendChart label="Weight" unit={units === "imperial" ? "lb" : "kg"} points={[...weightSeries].sort((a, b) => a.date.localeCompare(b.date)).map((point) => ({ date: point.date, value: units === "imperial" ? point.kg * 2.2046226218 : point.kg }))} compact showRange={false} showInsights={false} showLegend={false} className="mike-weight-tile-chart" />
+          <button type="button" className="mike-weight-log-action" data-testid="body-tile-weight" onClick={onOpenWeightLog}><Icon name="edit" size={16} /> Log weight</button>
+        </div>
       ) : (
         <div className="mike-today-tile" data-tile="weight">
           <span className="mike-today-kicker">Weight</span>
