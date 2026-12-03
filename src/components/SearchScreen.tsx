@@ -81,11 +81,13 @@ function useKeyboardOpen(): boolean {
 }
 
 /** Add-food search over the offline catalogue and My foods. */
-export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
+export function SearchScreen({ draft, desktop = false, startInBarcode = false }: { draft?: SearchDraftProps; desktop?: boolean; startInBarcode?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const filterName = useId();
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine">("results");
   const closeScanner = useCallback(() => setScannerOpen(false), []);
+  useEffect(() => { if (desktop && startInBarcode) setScannerOpen(true); }, [desktop, startInBarcode]);
   const autoScan = !draft && state.search.open && state.search.autoScan;
   useEffect(() => {
     if (!autoScan) return;
@@ -95,7 +97,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     }
   }, [autoScan, dispatch]);
   const query = draft ? draft.query : state.search.query;
-  const tab = draft ? "all" : state.search.tab;
+  const tab = draft ? "all" : desktop ? (desktopTab === "mine" ? "my" : "all") : state.search.tab;
   const hasQuery = query.trim().length > 0;
   const needsCatalog = hasQuery && tab === "all";
   const [catalogFoods, setCatalogFoods] = useState(loadedCatalogFoods);
@@ -263,11 +265,19 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     return combined.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
   }, [all, curated, hasQuery, query, tab, diaryFrequency, hideExcluded, state.preferences.exclusions, usualStandings, usualWeights, getFood]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
+  const desktopRecents = useMemo(() => {
+    const seen = new Set<string>();
+    return [...state.diary].sort((a, b) => b.addedAt - a.addedAt).filter((entry) => {
+      if (seen.has(entry.foodId)) return false;
+      seen.add(entry.foodId);
+      return Boolean(getFood(entry.foodId));
+    }).slice(0, 12);
+  }, [state.diary, getFood]);
   const hidden = results.length - shown.length;
   /* The #1 hit carries the badge only when it is the usual pick. */
   // results are promoted so the strongest usual food is first (see promoteUsual).
   const usualTop = results[0] ? usualStandings.find((standing) => standing.foodId === results[0].id) : undefined;
-  const selectFood = (food: Food) => {
+  const selectFood = (food: Food, presetGrams?: number) => {
     // Remember what this query was resolved to: typing it again ranks this food first.
     if (query.trim()) recordUsualPick(query, food.id, { meal: destinationMeal });
     haptic("selection");
@@ -296,7 +306,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         query: source?.query ?? query,
         tab: source?.tab ?? tab,
         food: { foodId: food.id, name: food.name, qualifier: food.qualifier, per100g: { ...food.per100g } },
-        amount: String(chosenServing?.grams ?? 100),
+        amount: String(presetGrams ?? chosenServing?.grams ?? 100),
         mode: "grams",
         servingLabel: "",
         servingGrams: 0,
@@ -312,7 +322,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     // silently change between the two surfaces. The meal stays editable there.
     dispatch({
       type: "openPortion",
-      target: { foodId: food.id, meal: destinationMeal },
+      target: { foodId: food.id, meal: destinationMeal, ...(presetGrams ? { presetGrams } : {}) },
       continueDraft: hasSession,
     });
   };
@@ -411,6 +421,18 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
     };
   }, []);
 
+  const desktopInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!desktop || event.key !== "ArrowDown") return;
+    const first = document.querySelector<HTMLButtonElement>(".desktop-add-food [data-result-row]");
+    if (first) { event.preventDefault(); first.focus(); }
+  };
+  const desktopRowKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (desktop && event.key === "ArrowDown") {
+      event.preventDefault();
+      (event.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+    }
+  };
+
   return (
     <>
       {!draft ? <div className="screen-head">
@@ -458,6 +480,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
               }
             }}
             autoComplete="off"
+            onKeyDown={desktopInputKeyDown}
           />
           {query.length > 0 && (
             <button
@@ -489,6 +512,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
       {scannerOpen ? (
         <BarcodeScan
           customFoods={state.customFoods}
+          desktop={desktop}
           onClose={closeScanner}
           onSelect={(food) => { setScannerOpen(false); selectFood(food); }}
           onCreateWithDraft={(customDraft) => {
@@ -511,7 +535,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         <p className="foodlog-error" role="alert">{state.foodLogDraftError}</p>
       ) : null}
 
-      {!draft ? (
+      {!draft && !desktop ? (
         <div className="chip-row search-secondary" role="radiogroup" aria-label="Food catalogue">
           {([
             { value: "all", label: "All foods" },
@@ -538,6 +562,14 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </div>
       ) : null}
 
+      {desktop ? (
+        <div className="desktop-search-tabs" role="tablist" aria-label="Food search results">
+          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Mine"] ] as const).map(([value, label]) => (
+            <button key={value} type="button" role="tab" aria-selected={desktopTab === value} className={desktopTab === value ? "is-active" : ""} onClick={() => setDesktopTab(value)}>{label}</button>
+          ))}
+        </div>
+      ) : null}
+
       {state.preferences.exclusions.length > 0 ? (
         <div className="search-allergen-bar search-secondary">
           <p className="search-allergen-disclosure" role="status">
@@ -556,10 +588,10 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
           </button>
         </div>
       ) : null}
-      <div className="search-results-head">
-        <p className="search-section-label search-secondary">Food results</p>
-      </div>
-      <div className="food-search-results">
+      {!desktop || desktopTab === "results" || desktopTab === "mine" ? <div className="search-results-head">
+        <p className="search-section-label search-secondary">{desktopTab === "mine" ? "My foods" : "Food results"}</p>
+      </div> : null}
+      {!desktop || desktopTab === "results" || desktopTab === "mine" ? <div className="food-search-results">
         {shown.map((f, index) => {
           const energy = f.per100g.energy;
           const knownEnergy = typeof energy === "number" && Number.isFinite(energy);
@@ -571,6 +603,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
               type="button"
               className={`food-row search-result${usual ? " is-usual" : ""}`}
               data-result-row={f.id}
+              onKeyDown={desktopRowKeyDown}
               {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
             >
               <span className={`search-result-icon${photo ? " has-photo" : ""}`} aria-hidden="true">
@@ -602,7 +635,16 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
             </button>
           );
         })}
-      </div>
+      </div> : null}
+
+      {desktop && desktopTab === "recent" ? <div className="food-search-results">{desktopRecents.map((entry) => {
+        const food = getFood(entry.foodId);
+        return food ? <button key={`${entry.foodId}-${entry.addedAt}`} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, entry.grams)}><span className="food-content"><span className="food-name">{food.name}</span><span className="food-sub">Recent · {entry.grams} g</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * entry.grams / 100)} kcal</span></button> : null;
+      })}</div> : null}
+      {desktop && desktopTab === "saved" ? <div className="food-search-results">{[...state.savedPortions].sort((a,b) => b.savedAt-a.savedAt).map((portion) => {
+        const food = getFood(portion.foodId);
+        return food ? <button key={portion.id} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, portion.grams)}><span className="food-content"><span className="food-name">{portion.name || food.name}</span><span className="food-sub">Saved portion · {portion.grams} g</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * portion.grams / 100)} kcal</span></button> : null;
+      })}</div> : null}
 
       {hidden > 0 ? (
         <p className="food-search-more search-secondary">

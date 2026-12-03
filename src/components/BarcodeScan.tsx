@@ -29,6 +29,7 @@ export function BarcodeScan({
   onCreateWithDraft,
   customFoods,
   ocrAnalyzer = analyzeNutritionLabelPhoto,
+  desktop = false,
 }: {
   onClose: () => void;
   onSelect: (food: Food) => void;
@@ -36,6 +37,7 @@ export function BarcodeScan({
   onCreateWithDraft?: (draft: CustomFoodDraft) => void;
   customFoods?: CustomFood[];
   ocrAnalyzer?: (source: string | Blob, gtinUpc?: string, signal?: AbortSignal) => Promise<CustomFoodDraft>;
+  desktop?: boolean;
 }) {
   const [page, setPage] = useState<ScanPage>("camera");
   const [digits, setDigits] = useState("");
@@ -50,11 +52,34 @@ export function BarcodeScan({
   const title = useRef<HTMLHeadingElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const barcodeImageInput = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const lookup = useRef<AbortController | null>(null);
   const camera = useRef<AbortController | null>(null);
   const ocrAbort = useRef<AbortController | null>(null);
   const isShortCode = /^[0-9]{8}$/.test(digits.replace(/[\s-]/g, ""));
+  const [barcodeImageError, setBarcodeImageError] = useState("");
+
+  const handleBarcodeImage = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBarcodeImageError("");
+    const imageUrl = URL.createObjectURL(file);
+    try {
+      const { BarcodeFormat, BrowserMultiFormatReader } = await import("@zxing/browser");
+      const result = await new BrowserMultiFormatReader().decodeFromImageUrl(imageUrl);
+      const formats = new Map<number, CapturedBarcode["format"]>([
+        [BarcodeFormat.EAN_8, "ean8"], [BarcodeFormat.EAN_13, "ean13"],
+        [BarcodeFormat.UPC_A, "upc12"], [BarcodeFormat.UPC_E, "upc_e"],
+      ]);
+      search({ digits: result.getText(), format: formats.get(result.getBarcodeFormat()) });
+    } catch {
+      setBarcodeImageError("We couldn’t read a barcode from that image. Try another image or enter the printed digits.");
+    } finally {
+      URL.revokeObjectURL(imageUrl);
+    }
+  };
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -165,7 +190,7 @@ export function BarcodeScan({
   };
 
   useEffect(() => {
-    if (page !== "camera" || !video.current) return;
+    if (desktop || page !== "camera" || !video.current) return;
     const capture = new AbortController();
     camera.current = capture;
     const native = nativeBarcodePlugin();
@@ -228,13 +253,18 @@ export function BarcodeScan({
         </div>
         {page === "camera" ? (
           <>
-            <p className="fm-body">Center the lines inside the frame.</p>
-            <div className="barcode-preview">
+            <p className="fm-body">{desktop ? "Choose an image containing a barcode, or enter the printed digits." : "Center the lines inside the frame."}</p>
+            {desktop ? null : <div className="barcode-preview">
               <video ref={video} muted playsInline aria-hidden="true" />
               <svg className="barcode-guide" viewBox="0 0 232 112" aria-hidden="true">
                 <path d="M3 27V14A11 11 0 0 1 14 3h21m162 0h21a11 11 0 0 1 11 11v13m0 58v13a11 11 0 0 1-11 11h-21m-162 0H14A11 11 0 0 1 3 98V85" />
               </svg>
-            </div>
+            </div>}
+            {desktop ? <>
+              <input ref={barcodeImageInput} type="file" accept="image/*" className="sr-only" data-testid="barcode-image-input" onChange={handleBarcodeImage} />
+              <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => barcodeImageInput.current?.click()}>Choose barcode image</button>
+              {barcodeImageError ? <p role="alert" className="fm-error">{barcodeImageError}</p> : null}
+            </> : null}
             <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => show("manual")}>Enter barcode manually</button>
           </>
         ) : page === "manual" ? (
@@ -339,7 +369,7 @@ export function BarcodeScan({
                   ref={fileInput}
                   type="file"
                   accept="image/*"
-                  capture="environment"
+                  {...(desktop ? {} : { capture: "environment" })}
                   className="sr-only"
                   data-testid="barcode-label-photo-input"
                   onChange={handleLabelPhotoChange}
@@ -351,7 +381,7 @@ export function BarcodeScan({
                   onClick={() => fileInput.current?.click()}
                 >
                   <Icon name="camera" size={18} />
-                  <span>Take photo of nutrition label</span>
+                  <span>{desktop ? "Choose a nutrition label photo" : "Take photo of nutrition label"}</span>
                 </button>
                 <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => { lookup.current?.abort(); setPage("checking"); search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined }); }}>Retry lookup</button>
                 <button

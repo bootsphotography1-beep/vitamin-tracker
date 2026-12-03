@@ -201,7 +201,7 @@ function MacroColumns({
 /** Portion editor: photo, name, portion controls, then calories, the calorie
  *  split and macros, then micronutrients below the fold. A solid summary pins
  *  once the calorie block scrolls away, and the sticky CTA logs the portion. */
-export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
+export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraftProps; desktop?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const recovery = useFoodLogRecovery();
   const { profile } = useNutritionProfile();
@@ -260,6 +260,10 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   const heroRef = useRef<HTMLElement>(null);
   const [heroPassed, setHeroPassed] = useState(false);
   const foodId = food?.id;
+  useEffect(() => {
+    if (!desktop || !foodId || target?.entryId) return;
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".desktop-portion .portion-commit-lane button")?.focus({ preventScroll: true }));
+  }, [desktop, foodId, target?.entryId]);
   useEffect(() => {
     const node = heroRef.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
@@ -594,7 +598,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
   }));
 
   return (
-    <div className="food-detail">
+    <div className={`food-detail${desktop ? " desktop-portion" : ""}`}>
       {/* 1 · Photo, or the neutral glyph when no photo is on record. */}
       <div className="food-detail-photo">
         {photo ? (

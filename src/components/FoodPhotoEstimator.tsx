@@ -50,6 +50,8 @@ export interface FoodPhotoEstimatorProps {
   onDirectLog?: (food: Food, estimatedGrams: number) => void;
   /** Logs every confirmed line of a Gemini photo scan at once. */
   onLogMany?: (items: { food: Food; grams: number }[]) => void;
+  /** Desktop presents a normal file chooser without claiming camera access. */
+  desktop?: boolean;
 }
 
 const MACRO_TILES: { id: NutrientId; label: string; tone: "protein" | "carbs" | "fat" }[] = [
@@ -87,6 +89,7 @@ export function FoodPhotoEstimator({
   onApplyEstimate,
   onDirectLog,
   onLogMany,
+  desktop = false,
 }: FoodPhotoEstimatorProps) {
   const [photoLines, setPhotoLines] = useState<PhotoMealLine[] | null>(null);
   const [selectedFood, setSelectedFood] = useState<Food | null>(null);
@@ -453,7 +456,7 @@ export function FoodPhotoEstimator({
           className="estimator-file-input"
           type="file"
           accept="image/*"
-          capture="environment"
+          {...(desktop ? {} : { capture: "environment" })}
           data-testid="estimator-photo-input"
           onChange={chooseWebPhoto}
           style={{ display: "none" }}
@@ -486,7 +489,7 @@ export function FoodPhotoEstimator({
 
         {/* STAGE 1: Clean Cal AI camera-first capture stage (collapses while manual picker is open so results have generous room at AXL) */}
         {!photoUrl && !showResultView && !pickerOpen ? (
-          <section className="calai-stage" aria-label="Meal camera">
+          <section className="calai-stage" aria-label={desktop ? "Choose a food photo" : "Meal camera"}>
             <div className="calai-viewfinder" aria-hidden="true">
               <span className="calai-corner calai-corner-tl" />
               <span className="calai-corner calai-corner-tr" />
@@ -496,10 +499,10 @@ export function FoodPhotoEstimator({
                 <Icon name="camera" size={28} />
               </div>
               <p className="calai-viewfinder-title">
-                {analyzing ? "Reading your plate…" : "Point at your plate or snack"}
+                {analyzing ? "Reading your plate…" : desktop ? "Choose a clear food photo" : "Point at your plate or snack"}
               </p>
               <p className="calai-viewfinder-sub">
-                Identifies your food &amp; estimates grams, calories, and macros on-device.
+                {desktop ? "Choose a photo from your files. Review the food match and portion before adding it." : "Identifies your food &amp; estimates grams, calories, and macros on-device."}
               </p>
             </div>
 
@@ -510,10 +513,10 @@ export function FoodPhotoEstimator({
                 style={{ minHeight: 48 }}
                 data-testid="estimator-photo-trigger"
                 disabled={analyzing}
-                onClick={() => void captureWithNativeVision("camera")}
+                onClick={() => desktop ? fileInput.current?.click() : void captureWithNativeVision("camera")}
               >
                 <Icon name="camera" size={18} />
-                {analyzing ? "Analyzing…" : "Take photo"}
+                {analyzing ? "Analyzing…" : desktop ? "Choose food photo" : "Take photo"}
               </button>
               <button
                 type="button"
