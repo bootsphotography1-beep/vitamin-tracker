@@ -161,8 +161,8 @@ export interface AppState {
   dismissedConfirmationId: string | null;
   /** Ids of rows put back by an EXPLICIT restore (Undo of a removal). Transient
    *  and never persisted: Today reads it on mount so a restored row appears
-   *  with no new-log event and no celebration. Cleared by the next action that
-   *  changes the diary. */
+   *  with no new-log event and no celebration. Cleared when the diary, date,
+   *  or view changes. */
   restoredEntryIds?: readonly string[];
   toast: ToastState | null;
   storageError: string | null;
@@ -468,24 +468,16 @@ function createdEntryIds(state: AppState, entries: DiaryEntry[]): string[] {
   return entries.filter((e) => !known.has(e.id)).map((e) => e.id);
 }
 
-/** Any diary change that is not itself an explicit restore ends the transient
- *  restore marker, so a later ordinary add can never inherit it. */
+/** Keep restore motion scoped to the diary and view that received the rows. */
 export function reducer(state: AppState, action: Action): AppState {
   const next = reduceCore(state, action);
-  if (next.restoredEntryIds && next.restoredEntryIds === state.restoredEntryIds && next.diary !== state.diary) {
+  if (
+    next.restoredEntryIds && next.restoredEntryIds === state.restoredEntryIds &&
+    (next.diary !== state.diary || next.selectedDate !== state.selectedDate || next.view !== state.view)
+  ) {
     return { ...next, restoredEntryIds: undefined };
   }
   return next;
-}
-
-/** Insert rows keeping addedAt order. One row is a linear splice into an
- *  already-sorted diary instead of a copy + full sort. */
-function mergeSorted(diary: DiaryEntry[], entries: DiaryEntry[]): DiaryEntry[] {
-  if (entries.length !== 1) return sortedDiary([...diary, ...entries]);
-  const entry = entries[0];
-  let at = diary.length;
-  while (at > 0 && diary[at - 1].addedAt > entry.addedAt) at -= 1;
-  return [...diary.slice(0, at), entry, ...diary.slice(at)];
 }
 
 function reduceCore(state: AppState, action: Action): AppState {
@@ -784,7 +776,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       if (fresh.length === 0) return { ...state, toast: null };
       return {
         ...state,
-        diary: mergeSorted(state.diary, fresh),
+        diary: sortedDiary([...state.diary, ...fresh]),
         toast: null,
         restoredEntryIds: fresh.map((entry) => entry.id),
       };
@@ -1285,10 +1277,13 @@ export function useDiaryRecovery() {
     if (entries.length === 0) return { ok: true, error: null };
     const disk = readRawState();
     if (!disk) return { ok: false, error: "That entry couldn't be restored. Try again." };
-    const stored = new Map(disk.diary.map((candidate) => [candidate.id, candidate]));
+    const entryIds = new Set(entries.map((entry) => entry.id));
+    const stored = new Map(
+      disk.diary.filter((entry) => entryIds.has(entry.id)).map((entry) => [entry.id, entry]),
+    );
     const missing = entries.filter((entry) => !stored.has(entry.id));
     if (missing.length > 0) {
-      const error = saveState({ ...disk, diary: mergeSorted(disk.diary, missing) });
+      const error = saveState({ ...disk, diary: sortedDiary([...disk.diary, ...missing]) });
       if (error) return { ok: false, error };
     }
     dispatch({ type: "restoredEntries", entries: entries.map((entry) => stored.get(entry.id) ?? entry) });

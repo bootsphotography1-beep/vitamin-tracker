@@ -28,7 +28,7 @@ describe("explicit restore: durable before publish, explicit-only marker", () =>
     vi.unstubAllGlobals();
   });
 
-  it("marks restored rows transiently and clears the mark on the next diary change", () => {
+  it("marks restored rows transiently and clears the mark when leaving the date or view", () => {
     const state: AppState = { ...initialAppState(), diary: [entry("a", 5)] };
     const restored = reducer(state, { type: "restoredEntries", entries: [entry("b", 1)] });
     expect(restored.diary.map((e) => e.id)).toEqual(["b", "a"]);
@@ -40,6 +40,8 @@ describe("explicit restore: durable before publish, explicit-only marker", () =>
     // An ordinary diary change ends the mark.
     const removed = reducer(restored, { type: "removeEntry", entryId: "a" });
     expect(removed.restoredEntryIds).toBeUndefined();
+    expect(reducer(restored, { type: "setDate", date: "2026-11-15" }).restoredEntryIds).toBeUndefined();
+    expect(reducer(restored, { type: "navigate", view: "recommendations" }).restoredEntryIds).toBeUndefined();
   });
 
   it("marks a silent first-meal restore and the undoToast restore", () => {
@@ -73,14 +75,14 @@ describe("explicit restore: durable before publish, explicit-only marker", () =>
   }
 
   it("writes first, then shows the row; a repeat is idempotent", async () => {
-    expect(saveState({ ...defaultState(), diary: [entry("a", 5)] })).toBeNull();
+    expect(saveState({ ...defaultState(), diary: [entry("a", 5), entry("c", 3)] })).toBeNull();
     const { seen, unmount } = await mount();
     await act(async () => {
       expect(seen.recovery!.restoreEntry(entry("b", 1))).toEqual({ ok: true, error: null });
     });
     // Durable already, and visible, in the same turn.
-    expect(readRawState()!.diary.map((e) => e.id)).toEqual(["b", "a"]);
-    expect(seen.state!.diary.map((e) => e.id)).toEqual(["b", "a"]);
+    expect(readRawState()!.diary.map((e) => e.id)).toEqual(["b", "c", "a"]);
+    expect(seen.state!.diary.map((e) => e.id)).toEqual(["b", "c", "a"]);
     expect(seen.state!.restoredEntryIds).toEqual(["b"]);
     expect(seen.state!.logReward).toBeNull();
     await act(async () => { seen.recovery!.restoreEntry(entry("b", 1)); });
