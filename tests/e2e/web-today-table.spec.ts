@@ -11,7 +11,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 test.setTimeout(90_000);
 
-type Fixture = "empty" | "day" | "dinner" | "partial" | "history";
+type Fixture = "empty" | "day" | "dinner" | "partial" | "over" | "history";
 
 async function seed(page: Page, fixture: Fixture) {
   await page.addInitScript((kind) => {
@@ -32,7 +32,9 @@ async function seed(page: Page, fixture: Fixture) {
         entry("e-chicken", today, "usda-171477", "Chicken breast, roasted", 85, "lunch", 3),
       );
       if (kind !== "day") diary.push(entry("e-bar", today, "custom-bar", "Mystery bar", 50, "lunch", 4));
-      if (kind === "partial") diary.push(entry("e-ghost", today, "usda-not-in-catalogue", "Unknown snack", 30, "snacks", 5));
+      if (kind === "partial" || kind === "over") diary.push(entry("e-ghost", today, "usda-not-in-catalogue", "Unknown snack", 30, "snacks", 5));
+      // Over the energy goal while the total is still partial (the unknown snack reports nothing).
+      if (kind === "over") diary.push(entry("e-feast", today, "custom-feast", "Feast", 100, "dinner", 6));
       if (kind === "day" || kind === "dinner") diary.push(entry("e-apple", today, "usda-171688", "Apple, with skin", 100, "snacks", 5));
       if (kind === "dinner") diary.push(entry("e-rice", today, "usda-169704", "Brown rice, cooked", 150, "dinner", 6));
     }
@@ -51,7 +53,10 @@ async function seed(page: Page, fixture: Fixture) {
       customFoods: kind === "empty" || kind === "day" || kind === "dinner" ? [] : [{
         id: "custom-bar", name: "Mystery bar", servingGrams: 50, servingLabel: "1 bar",
         perServing: { energy: 200, protein: 5, carbohydrates: 20 }, createdAt: 1,
-      }],
+      }, ...(kind === "over" ? [{
+        id: "custom-feast", name: "Feast", servingGrams: 100, servingLabel: "1 plate",
+        perServing: { energy: 9000, protein: 5, carbohydrates: 20 }, createdAt: 1,
+      }] : [])],
       preferences: { diet: "none", exclusions: [] },
       demo: false,
       savedPortions: [],
@@ -73,6 +78,8 @@ async function openToday(
   await expect(page.getByTestId("today-meals")).toBeVisible();
 }
 
+// The shell keeps a closed Add food dialog with its own copy of the editor; only the shown heading counts.
+const editor = (page: Page) => page.locator("[data-testid='portion']:visible");
 const meals = (page: Page) => page.getByTestId("today-meals");
 const row = (page: Page, name: string) => meals(page).locator("tr.dtt-row", { hasText: name });
 const diaryIds = (page: Page) =>
@@ -290,6 +297,80 @@ test("keyboard: one roving row stop, arrows, Enter, E, D, Delete, Escape and A",
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(row(page, "Banana").first()).toBeFocused();
+});
+
+test("Backspace does not delete a row; Delete does", async ({ page }) => {
+  await openToday(page);
+  const before = await diaryIds(page);
+  await row(page, "Banana").focus();
+  await page.keyboard.press("Backspace");
+  expect(await diaryIds(page)).toEqual(before);
+  await expect(page.getByTestId("toast-entry-removal")).toHaveCount(0);
+  await page.keyboard.press("Delete");
+  expect(await diaryIds(page)).toHaveLength(before.length - 1);
+});
+
+for (const how of ["E", "Enter", "double-click"] as const) {
+  test(`${how} opens the portion editor with focus inside it; Escape closes it and focus returns to the row`, async ({ page }) => {
+    await openToday(page);
+    const banana = row(page, "Banana");
+    if (how === "double-click") await banana.dblclick();
+    else {
+      await banana.focus();
+      await page.keyboard.press(how === "E" ? "e" : "Enter");
+    }
+    const heading = editor(page);
+    await expect(heading).toBeVisible();
+    // Focus is inside the editor (its heading), not left on <body>.
+    await expect(heading).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(meals(page)).toBeVisible();
+    await expect(editor(page)).toHaveCount(0);
+    await expect(row(page, "Banana")).toBeFocused();
+    // The row is live again: Escape then reaches the table, as before.
+    await page.keyboard.press("Escape");
+    await expect(meals(page)).toBeFocused();
+  });
+}
+
+test("Escape in the portion editor asks before dropping a changed amount, and Save returns focus to the row", async ({ page }) => {
+  await openToday(page);
+  await row(page, "Banana").focus();
+  await page.keyboard.press("e");
+  await expect(editor(page)).toBeFocused();
+  // Change the amount, then Escape from the heading: the discard dialog opens, the editor stays.
+  const amount = page.locator("[data-mike-amount-editor] input, input[inputmode='decimal']").first();
+  await amount.fill("200");
+  await editor(page).focus();
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("alertdialog");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(editor(page)).toBeVisible();
+  // Save: back on the table, focus on the edited row.
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(meals(page)).toBeVisible();
+  await expect(row(page, "Banana")).toBeFocused();
+});
+
+test("past the goal a partial Remaining reads 'over by at least', with no ≤ beside a minus", async ({ page }) => {
+  for (const width of [1440, 1024]) {
+    await openToday(page, { fixture: "over", width });
+    const remaining = meals(page).locator("tfoot tr.dtt-foot-row").nth(2);
+    const kcal = remaining.locator("td.dtt-c-kcal");
+    await expect(kcal).toHaveClass(/is-over/);
+    await expect(kcal).toHaveText(/^\s*over by at least\s+[\d,]+\s*$/);
+    await expect(kcal).not.toContainText(/[≤−]/);
+    // Plain words fit their cell: nothing spills into a neighbour or off the table.
+    const fit = await remaining.locator("td.dtt-num").evaluateAll((els) =>
+      els.map((el) => el.scrollWidth <= el.clientWidth + 1));
+    expect(fit.every(Boolean)).toBe(true);
+    await expectFits(page);
+    // Unknown stays a dash, and an under-goal partial column keeps its at-most mark.
+    // Totals stay "at least": the ≥ mark in the wide view, folded into the words in the narrow one.
+    expect(await meals(page).locator("tfoot tr.dtt-foot-row").nth(0).locator("td.dtt-c-kcal").innerText()).toMatch(width >= 1280 ? /≥/ : /at least/);
+    await expect(page.locator(".dtt-note")).toContainText(/over by at least/);
+  }
 });
 
 test("a held D or Delete acts once: key repeat never copies or removes a second food", async ({ page }) => {

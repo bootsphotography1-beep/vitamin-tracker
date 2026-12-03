@@ -126,8 +126,62 @@ function sameIds(a: readonly DiaryEntry[], b: readonly DiaryEntry[]): boolean {
 /** After an edit the table unmounts (the portion editor takes the page). It
  *  comes back to the row that was edited, but only soon after: a person who
  *  wandered elsewhere is never pulled onto a row. */
-let returnToEntry: { id: string; until: number } | null = null;
+let returnToEntry: { id: string; meal: MealSlot; until: number } | null = null;
 const RETURN_WINDOW_MS = 120_000;
+
+/** While the portion editor (a different screen, mounted by the shell) is open
+ *  from a row, the table is gone and cannot own the keyboard. This small
+ *  session moves focus onto the editor's heading when it appears and lets
+ *  Escape close it through its own Close button (so unsaved changes still ask
+ *  first). It ends when the table is back, or when the editor goes away. */
+let editorSession: { stop: () => void } | null = null;
+
+function endEditorSession() {
+  editorSession?.stop();
+  editorSession = null;
+}
+
+function beginEditorSession() {
+  endEditorSession();
+  const expires = Date.now() + RETURN_WINDOW_MS;
+  let seen = false;
+  let timer: number | null = null;
+  // The shell also keeps a closed Add food dialog (with its own copy of the editor) in the page: only the shown one counts.
+  const shown = (selector: string) =>
+    [...document.querySelectorAll<HTMLElement>(`.food-detail ${selector}`)].find((el) => !el.closest("dialog:not([open])")) ?? null;
+  const heading = () => shown("[data-testid='portion']");
+  const stop = () => {
+    if (timer != null) window.clearInterval(timer);
+    document.removeEventListener("keydown", onKeyDown);
+  };
+  const poll = () => {
+    if (Date.now() > expires) return endEditorSession();
+    const node = heading();
+    if (!node) {
+      if (seen) endEditorSession(); // the editor was closed another way
+      return;
+    }
+    if (!seen) {
+      seen = true;
+      node.focus({ preventScroll: true });
+    }
+  };
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
+    if (Date.now() > expires || !heading()) return;
+    // A native dialog (discard changes, measuring guide) and a text field own their own Escape.
+    if (document.querySelector("dialog[open]")) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && target.closest("input, textarea, select, [role='menu'], [role='listbox']")) return;
+    const close = shown(".food-detail-close");
+    if (!close) return;
+    event.preventDefault();
+    close.click();
+  }
+  document.addEventListener("keydown", onKeyDown);
+  timer = window.setInterval(poll, 40);
+  editorSession = { stop };
+}
 
 interface FocusRequest {
   /** The row to focus once it is in the table. */
@@ -235,14 +289,20 @@ export function DesktopTodayTable() {
 
   // Back from the portion editor: land on the row that was edited.
   useLayoutEffect(() => {
+    endEditorSession();
     const target = returnToEntry;
     if (!target) return;
     returnToEntry = null;
     if (Date.now() > target.until) return;
     const row = rowElement(target.id);
-    if (!row) return;
-    setActiveId(target.id);
-    row.focus({ preventScroll: true });
+    if (row) {
+      setActiveId(target.id);
+      row.focus({ preventScroll: true });
+      return;
+    }
+    // The row is gone (changed elsewhere): land on its meal's Add control.
+    const add = wrapRef.current?.querySelector<HTMLElement>(`[data-meal="${target.meal}"] [data-add-meal]`);
+    (add ?? wrapRef.current)?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -262,11 +322,12 @@ export function DesktopTodayTable() {
       setCustomMeal({ meal: entry.meal, editing: { entry, food: quick } });
       return;
     }
-    returnToEntry = { id: entry.id, until: Date.now() + RETURN_WINDOW_MS };
+    returnToEntry = { id: entry.id, meal: entry.meal, until: Date.now() + RETURN_WINDOW_MS };
     dispatch({
       type: "openPortion",
       target: { foodId: entry.foodId, meal: entry.meal, entryId: entry.id, presetGrams: entry.grams },
     });
+    beginEditorSession();
   };
 
   const copyEntry = (entry: DiaryEntry) => {
@@ -312,7 +373,7 @@ export function DesktopTodayTable() {
     const key = event.key.toLowerCase();
     // A held key repeats keydown. Copy, Delete and Edit are one action per press:
     // holding D or Delete must never copy or remove a second food.
-    if (event.repeat && (event.key === "Enter" || key === "e" || key === "d" || event.key === "Delete" || event.key === "Backspace")) {
+    if (event.repeat && (event.key === "Enter" || key === "e" || key === "d" || event.key === "Delete")) {
       event.preventDefault();
       return;
     }
@@ -322,7 +383,7 @@ export function DesktopTodayTable() {
     } else if (key === "d") {
       event.preventDefault();
       copyEntry(entry);
-    } else if (event.key === "Delete" || event.key === "Backspace") {
+    } else if (event.key === "Delete") {
       event.preventDefault();
       removeEntry(entry);
     } else if (event.key === "Escape") {
@@ -468,7 +529,7 @@ export function DesktopTodayTable() {
         {anyPartial ? (
           <p id={noteId} className="dtt-note">
             Partial: a sum counts only the logged foods that report that value (≥ in the wide view), so Totals are at
-            least, and Remaining at most, what is shown. {EM_DASH} means no logged food reports it.
+            least, and Remaining at most (or, past the goal, over by at least), what is shown. {EM_DASH} means no logged food reports it.
           </p>
         ) : null}
       </section>
@@ -883,7 +944,8 @@ function MenuItem({ icon, destructive = false, testId, onSelect, children }: {
 }
 
 /** Totals, Goal and Remaining for the day. Unknown stays `—`; a partial sum is
- *  marked ≥, and the Remaining beside it ≤ (the true figure can only be lower). */
+ *  marked ≥, and the Remaining beside it ≤ (the true figure can only be lower).
+ *  Past the goal, a partial overage reads "over by at least" instead. */
 function Footer({ totals, targets, trackOnly, percent }: {
   totals: Record<NutrientId, NutrientTotal>;
   targets: { energy: number; protein: number; carbohydrates: number; totalFat: number };
@@ -896,6 +958,8 @@ function Footer({ totals, targets, trackOnly, percent }: {
   ];
   const amounts = columns.map((column) => ({ ...column, amount: amountOf(totals[column.id]), goal: targets[column.id] }));
   const partialDay = amounts.some(({ amount }) => amount.partial);
+  // "At most" only describes a partial column that is still under its goal.
+  const partialUnder = amounts.some(({ amount, goal }) => amount.partial && amount.value != null && !trackOnly && goal - amount.value >= 0);
 
   return (
     <tfoot>
@@ -928,7 +992,7 @@ function Footer({ totals, targets, trackOnly, percent }: {
       <tr className="dtt-foot-row">
         <th scope="row" className="dtt-c-food">
           Remaining{" "}
-          {partialDay ? <span className="dtt-foot-sub dtt-narrow-only">at most</span> : null}
+          {partialUnder ? <span className="dtt-foot-sub dtt-narrow-only">at most</span> : null}
         </th>
         <td className="dtt-c-serving" />
         {amounts.map(({ id, unit, amount, goal }) => {
@@ -938,14 +1002,19 @@ function Footer({ totals, targets, trackOnly, percent }: {
             <td key={id} className={`dtt-num ${id === "energy" ? "dtt-c-kcal" : "dtt-c-macro"}${over ? " is-over" : ""}`}>
               {left == null ? EM_DASH : (
                 <>
-                  {amount.partial ? <><span className="dtt-ge" aria-hidden="true">≤</span><span className="sr-only">at most </span></> : null}
                   {over ? (
+                    // Over the goal already: a partial total can only be higher, so the
+                    // overage is a lower bound. Said in words, never a ≤ beside a minus.
+                    <span className="dtt-over">
+                      over by {amount.partial ? "at least " : ""}
+                      <span className="dtt-over-amount">{unit === "kcal" ? formatKcal(-left) : formatGrams(-left)}</span>
+                    </span>
+                  ) : (
                     <>
-                      <span aria-hidden="true">−</span>
-                      <span className="sr-only">over by </span>
-                      {unit === "kcal" ? formatKcal(-left) : formatGrams(-left)}
+                      {amount.partial ? <><span className="dtt-ge" aria-hidden="true">≤</span><span className="sr-only">at most </span></> : null}
+                      {unit === "kcal" ? formatKcal(left) : formatGrams(left)}
                     </>
-                  ) : unit === "kcal" ? formatKcal(left) : formatGrams(left)}
+                  )}
                 </>
               )}
             </td>

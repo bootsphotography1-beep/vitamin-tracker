@@ -148,8 +148,19 @@ describe("DesktopTodayTable", () => {
     expect(ids()).toEqual(before);
     // The next row now holds focus; a repeated Delete from the same held key must not remove it.
     await press(rowOf("chicken"), "Delete", { repeat: true });
+    expect(ids()).toEqual(before);
+  });
+
+  it("Backspace never deletes a row (DESIGN.md §5 lists only Delete)", async () => {
+    await mount();
+    const before = ids();
+    await act(async () => rowOf("chicken").focus());
+    await press(rowOf("chicken"), "Backspace");
     await press(rowOf("chicken"), "Backspace", { repeat: true });
     expect(ids()).toEqual(before);
+    expect(observed!.state.toast?.undoEntry).toBeFalsy();
+    await press(rowOf("chicken"), "Delete");
+    expect(ids()).not.toContain("chicken");
   });
 
   it("Ctrl+Z restores the last deleted entry from the keyboard", async () => {
@@ -171,6 +182,84 @@ describe("DesktopTodayTable", () => {
     await act(async () => observed!.dispatch({ type: "closePortion" }));
     await press(rowOf("oats"), "e");
     expect(observed!.state.portion).toMatchObject({ entryId: "oats" });
+  });
+
+  describe("the portion editor opened from a row", () => {
+    /** Stands in for the shell: the editor takes the page, as PortionScreen does
+     *  (heading, Close button), and the table comes back when it closes. */
+    function Shell() {
+      const { state, dispatch } = useAppState();
+      observed = { state, dispatch } as ReturnType<typeof useAppState>;
+      if (state.portion) {
+        return (
+          <div className="food-detail desktop-portion">
+            <button type="button" className="food-detail-close" aria-label="Close" onClick={() => dispatch({ type: "closePortion" })}>x</button>
+            <h1 className="heading" tabIndex={-1} data-testid="portion">Portion</h1>
+          </div>
+        );
+      }
+      return <DesktopTodayTable />;
+    }
+    const mountShell = async () => {
+      host = document.createElement("div");
+      document.body.appendChild(host);
+      root = createRoot(host);
+      await act(async () => root.render(<AppStateProvider><Shell /></AppStateProvider>));
+    };
+    const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 120)); });
+
+    for (const how of ["Enter", "e", "double-click"] as const) {
+      it(`${how} moves focus into the editor, Escape closes it and focus returns to the row`, async () => {
+        await mountShell();
+        await act(async () => rowOf("banana").focus());
+        if (how === "double-click") {
+          await act(async () => rowOf("banana").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true })));
+        } else {
+          await press(rowOf("banana"), how);
+        }
+        expect(observed!.state.portion).toMatchObject({ entryId: "banana" });
+        await settle();
+        expect(document.activeElement).toBe(host.querySelector('[data-testid="portion"]'));
+        // Escape from there closes the editor.
+        await press(document.activeElement!, "Escape");
+        expect(observed!.state.portion).toBeNull();
+        expect(document.activeElement).toBe(rowOf("banana"));
+      });
+    }
+
+    it("Escape leaves a focused text field alone, and an open dialog keeps its own Escape", async () => {
+      await mountShell();
+      await act(async () => rowOf("banana").focus());
+      await press(rowOf("banana"), "e");
+      await settle();
+      const field = document.createElement("input");
+      host.querySelector(".food-detail")!.appendChild(field);
+      await press(field, "Escape");
+      expect(observed!.state.portion).not.toBeNull();
+      const dialog = document.createElement("dialog");
+      dialog.setAttribute("open", "");
+      host.appendChild(dialog);
+      await press(document.body, "Escape");
+      expect(observed!.state.portion).not.toBeNull();
+      dialog.remove();
+      await press(document.body, "Escape");
+      expect(observed!.state.portion).toBeNull();
+      expect(document.activeElement).toBe(rowOf("banana"));
+    });
+
+    it("the Close button returns focus to the row too, and a later Escape elsewhere does nothing", async () => {
+      await mountShell();
+      await act(async () => rowOf("oats").focus());
+      await press(rowOf("oats"), "Enter");
+      await settle();
+      await act(async () => host.querySelector<HTMLButtonElement>(".food-detail-close")!.click());
+      expect(document.activeElement).toBe(rowOf("oats"));
+      // The session ended with the table's return: no stray Escape handler is left behind.
+      await act(async () => observed!.dispatch({ type: "openSearch", meal: "lunch" }));
+      expect(observed!.state.portion).toBeNull();
+      await press(document.body, "Escape");
+      expect(observed!.state.portion).toBeNull();
+    });
   });
 
   it("the meal Add control opens search for that meal, and More actions menu works from the keyboard", async () => {
@@ -208,6 +297,31 @@ describe("DesktopTodayTable", () => {
     expect(host.querySelector("tfoot")?.textContent).toContain("≤");
     expect(host.querySelector(".dtt-note")?.textContent).toMatch(/partial/i);
     expect(host.querySelector("tfoot .is-totals")?.textContent).toMatch(/partial/);
+  });
+
+  it("past the goal, a partial Remaining says 'over by at least' and never puts ≤ beside a minus", async () => {
+    localStorage.clear();
+    seed(
+      [
+        entry("ghost", "usda-not-in-catalogue", "Unknown snack", 30, "snacks", 5),
+        entry("feast", "custom-feast", "Feast", 100, "dinner", 6),
+      ],
+      [{ id: "custom-feast", name: "Feast", servingGrams: 100, servingLabel: "1 plate", perServing: { energy: 9000, protein: 5, carbohydrates: 20 }, createdAt: 1 }],
+    );
+    await mount();
+    const [totals, , remaining] = [...host.querySelectorAll("tfoot tr.dtt-foot-row")];
+    const kcalCell = remaining.querySelector("td.dtt-c-kcal")!;
+    expect(kcalCell.classList.contains("is-over")).toBe(true);
+    expect(kcalCell.textContent?.replace(/\s+/g, " ").trim()).toMatch(/^over by at least [\d,]+$/);
+    expect(kcalCell.textContent).not.toMatch(/[≤−-]/);
+    expect(remaining.querySelector("td.dtt-c-kcal .dtt-ge")).toBeNull();
+    // The Totals cell still marks the partial sum with ≥, and an unknown value is a dash.
+    expect(totals.querySelector("td.dtt-c-kcal")?.textContent).toContain("≥");
+    expect(remaining.querySelector("td.dtt-c-macro:last-of-type, td.dtt-c-macro")?.textContent).not.toMatch(/≤.*over/);
+    // An under-goal partial column keeps the at-most mark. Fat is unknown for the feast, so it stays partial but known.
+    const cells = [...remaining.querySelectorAll("td.dtt-num")].map((td) => td.textContent?.replace(/\s+/g, " ").trim() ?? "");
+    for (const text of cells) expect(text).not.toMatch(/≤\s*(over|−)/);
+    expect(cells.some((text) => text.startsWith("≤"))).toBe(true);
   });
 
   it("folding a meal removes its rows from the roving order", async () => {

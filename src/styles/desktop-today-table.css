@@ -298,6 +298,19 @@
 .dtt-foot-row th { text-align: left; white-space: nowrap; }
 .dtt-foot-sub { margin-left: 8px; font-weight: 500; }
 .dtt-foot-row .is-over { color: var(--mike-validation); }
+/* A partial overage reads in words ("over by at least 39"). The column is narrow,
+   so the words stack beneath each other and the row grows to hold them. */
+.dtt-foot-row td:has(.dtt-over) { height: auto; padding-block: 4px; }
+.dtt-over {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  text-align: right;
+  white-space: normal;
+}
+.dtt-over-amount { display: block; font-size: 15px; font-weight: 600; line-height: 18px; }
 .dtt-note {
   margin: 0;
   padding: 8px 12px 4px;
