@@ -8,7 +8,9 @@ import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { SearchScreen } from "../src/components/SearchScreen";
 import { SigninScreen } from "../src/components/SigninScreen";
-import { RecommendationsScreen } from "../src/components/RecommendationsScreen";
+import { MealIdeasSection } from "../src/components/MealIdeasSection";
+import { useMikeChatContext } from "../src/components/MikeNotesPage";
+import { useNutritionProfile } from "../src/components/reference/useNutritionProfile";
 import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup";
 import { FOOD_MAP } from "../src/data/foods";
 import { CATALOG_FOODS } from "../src/data/catalog";
@@ -36,6 +38,14 @@ import { STORAGE_KEY } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
 import type { ExclusionTag, Food } from "../src/data/foodTypes";
 import { installLegacyRecipeBridge, removeLegacyRecipeBridge } from "./legacyRecipeBridge";
+
+/** The Mike tab is now the notes page; the recipe chat that used to sit on it
+ *  (still behind the weekly-plan chat) is mounted directly here. */
+function AskMikeRecipesPanel() {
+  const { profile } = useNutritionProfile();
+  const getChatContext = useMikeChatContext();
+  return createElement(MealIdeasSection, { profile, getChatContext });
+}
 
 beforeEach(installLegacyRecipeBridge);
 afterEach(removeLegacyRecipeBridge);
@@ -183,7 +193,7 @@ describe("R56 · Preference-tailored delicious high-nutrient meal suggestions", 
       }),
     );
 
-    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    const mounted = mount(withProviders(createElement(AskMikeRecipesPanel)));
     try {
       const section = mounted.host.querySelector('[data-testid="meal-ideas-section"]')!;
       expect(section).not.toBeNull();
@@ -431,7 +441,7 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
       }),
     }) as unknown as Response);
 
-    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    const mounted = mount(withProviders(createElement(AskMikeRecipesPanel)));
     try {
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
       expect(panel).not.toBeNull();
@@ -464,7 +474,7 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
       diary: [{ id: "today-oats", date: todayKey(), foodId: food.id, grams: 100, name: food.name, meal: "breakfast", addedAt: 1 }],
     }));
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    const mounted = mount(withProviders(createElement(AskMikeRecipesPanel)));
     try {
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
       const input = panel.querySelector<HTMLTextAreaElement>('[aria-label="Talk to Mike"]')!;
@@ -713,7 +723,7 @@ describe("R57 · Apple Intelligence on-device recipe bridge", () => {
   it("renders Mike’s recipe drafts without model branding and carries recent conversation", async () => {
     const plugin = installAppleIntelligence();
     mockThemealDb([]);
-    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    const mounted = mount(withProviders(createElement(AskMikeRecipesPanel)));
     try {
       await settle(4);
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
@@ -1052,7 +1062,7 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
           signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
         }),
     );
-    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    const mounted = mount(withProviders(createElement(AskMikeRecipesPanel)));
     try {
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
       const input = panel.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
@@ -1095,7 +1105,7 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
 
   it("Ask Mike · keeps model availability out of the chat interface", async () => {
     installAi({ availability: { available: false, reason: "modelNotReady" } });
-    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    const mounted = mount(withProviders(createElement(AskMikeRecipesPanel)));
     try {
       await settle(4);
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
@@ -1120,7 +1130,7 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
     }
 
     const mounted = mount(
-      withProviders(createElement("div", null, createElement(RecommendationsScreen), createElement(SearchProbe))),
+      withProviders(createElement("div", null, createElement(AskMikeRecipesPanel), createElement(SearchProbe))),
     );
     try {
       const panel = mounted.host.querySelector('[data-testid="ask-mike-recipes"]')!;
@@ -1157,7 +1167,7 @@ describe("R59 · fail-closed detection, Apple Intelligence safety and Ask Mike U
   it("Ask Mike · suggestion triggers contain no block-level HTML descendants", async () => {
     installAi();
     mockThemealDb();
-    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    const mounted = mount(withProviders(createElement(AskMikeRecipesPanel)));
     try {
       await settle(4);
       const input = mounted.host.querySelector<HTMLTextAreaElement>(".mike-ask-input")!;
@@ -2219,7 +2229,7 @@ describe("R66 · `toast for <duration>` requires a time unit", () => {
       json: async () => ({ results: [], meals: [], recipes: [] }),
     } as unknown as Response);
 
-    const mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    const mounted = mount(withProviders(createElement(AskMikeRecipesPanel)));
     try {
       const section = mounted.host.querySelector('[data-testid="meal-ideas-section"]')!;
       const restingDropdown = section.querySelector<HTMLButtonElement>('[data-testid="eat-better-looking-for"]')!;

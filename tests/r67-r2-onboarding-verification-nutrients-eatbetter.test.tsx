@@ -16,7 +16,9 @@ import {
   NUTRIENTS_FAMILIARITY_KEY,
   readNutrientsFamiliarity,
 } from "../src/components/EssentialNutrientsTutorial";
-import { RecommendationsScreen } from "../src/components/RecommendationsScreen";
+import { MealIdeasSection } from "../src/components/MealIdeasSection";
+import { useMikeChatContext } from "../src/components/MikeNotesPage";
+import { useNutritionProfile } from "../src/components/reference/useNutritionProfile";
 import {
   estimateNutritionTargets,
   type NutritionTargets,
@@ -42,6 +44,14 @@ import { todayKey } from "../src/lib/dates";
 import { saveUnitSystem } from "../src/components/nutrition-setup/units";
 import { cssSection } from "./cssSection";
 import { installLegacyRecipeBridge, removeLegacyRecipeBridge } from "./legacyRecipeBridge";
+
+/** The Mike tab is now the notes page; the recipe chat that used to sit on it
+ *  (still behind the weekly-plan chat) is mounted directly here. */
+function AskMikeRecipesPanel() {
+  const { profile } = useNutritionProfile();
+  const getChatContext = useMikeChatContext();
+  return createElement(MealIdeasSection, { profile, getChatContext });
+}
 
 beforeEach(installLegacyRecipeBridge);
 afterEach(removeLegacyRecipeBridge);
@@ -495,7 +505,7 @@ describe("R67 · Req 9–10: Eat Better Chat-First, Dropdown Filter, Live Thinki
       JSON.stringify({ version: 1, diary: [], preferences: { diet: "none", exclusions: ["dairy"] } }),
     );
 
-    mounted = mount(withProviders(createElement(RecommendationsScreen)));
+    mounted = mount(withProviders(createElement(AskMikeRecipesPanel)));
     const section = mounted.host.querySelector('[data-testid="meal-ideas-section"]')!;
 
     // Zero pre-chat cards, zero chips, zero old meal tabs

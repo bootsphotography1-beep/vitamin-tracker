@@ -3,7 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider } from "../src/state/AppStateContext";
-import { RecommendationsScreen } from "../src/components/RecommendationsScreen";
+import { MealIdeasSection } from "../src/components/MealIdeasSection";
+import { useMikeChatContext } from "../src/components/MikeNotesPage";
+import { useNutritionProfile } from "../src/components/reference/useNutritionProfile";
 import { FOODS } from "../src/data/foods";
 import { FOOD_SCALE_PROMPT } from "../src/lib/mikeChat";
 import { startSpeechCapture, SpeechCaptureError } from "../src/lib/nativeSpeech";
@@ -17,6 +19,14 @@ import {
 } from "../src/lib/voiceFoodLog";
 import { parseVoiceLogResult } from "../supabase/functions/mike-chat/foodLogParser";
 import { handleRequest } from "../supabase/functions/mike-chat/index";
+
+/** The Mike tab is now the notes page; the recipe chat that used to sit on it
+ *  (still behind the weekly-plan chat) is mounted directly here. */
+function AskMikeRecipesPanel() {
+  const { profile } = useNutritionProfile();
+  const getChatContext = useMikeChatContext();
+  return createElement(MealIdeasSection, { profile, getChatContext });
+}
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
 
@@ -307,7 +317,7 @@ describe("Phase 4 WS 9: Native speech bridge + Talk to Mike VoiceFoodLogCard UI"
       },
     };
 
-    const host = mount(createElement(Providers, null, createElement(RecommendationsScreen)));
+    const host = mount(createElement(Providers, null, createElement(AskMikeRecipesPanel)));
 
     const restInput = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Talk to Mike"]')!;
     expect(restInput.placeholder).toBe("Tell Mike what you ate, or ask a question…");

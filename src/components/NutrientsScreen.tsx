@@ -25,6 +25,7 @@ import {
   readNutrientsFamiliarity,
   type NutrientsFamiliarity,
 } from "./EssentialNutrientsTutorial";
+import { WeeklySupplementSection } from "./WeeklySupplementSection";
 import { SlideStackView } from "./motion/SlideStackView";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { recordTrendsOpened } from "../lib/gettingStartedModel";
@@ -214,6 +215,9 @@ export function NutrientsScreen() {
 
             <NutrientTable totals={totals.totals} profile={profile} onOpen={openNutrient} />
           </div>
+
+          {/* Moved here from the Mike tab, unchanged. */}
+          <WeeklySupplementSection />
 
           <EssentialNutrientsTutorial
             open={tutorialOpen}
