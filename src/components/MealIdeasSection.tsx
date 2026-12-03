@@ -1063,6 +1063,22 @@ function AskMikeRecipesPanel({
               signal: controller.signal,
             });
             if (!aliveRef.current || controller.signal.aborted) return;
+            if (voicePlan.intent === "unclear") {
+              // An absurd amount is asked about, never logged.
+              appendMessage({
+                id: nextId("m"),
+                role: "mike",
+                text: voicePlan.reply,
+                lookingFor: activeLookingFor,
+                thoughts: ["Checked the amount before logging."],
+                thinkingMs: performance.now() - startedAt,
+              });
+              if (abortRef.current === controller) {
+                abortRef.current = null;
+                if (aliveRef.current) setBusy(false);
+              }
+              return;
+            }
             if (voicePlan.intent !== "log_food") {
               dispatchAskMike();
               return;
