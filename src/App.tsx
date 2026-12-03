@@ -334,6 +334,24 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   const footerRemovalToast = removalInFooter && baseRoute === "diary" && !isAddFoodSheetOpen;
 
   const page = useRef<HTMLDivElement>(null);
+  const phoneFooter = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const content = page.current;
+    const toast = phoneFooter.current?.querySelector<HTMLElement>(".toast-removal");
+    if (!footerRemovalToast || !content || !toast) return;
+
+    // Keep the last rows reachable beneath the overlay without resizing the viewport.
+    const updateClearance = () => {
+      content.style.setProperty("--mike-removal-toast-clearance", `${toast.offsetHeight + 6}px`);
+    };
+    updateClearance();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateClearance);
+    observer?.observe(toast);
+    return () => {
+      observer?.disconnect();
+      content.style.removeProperty("--mike-removal-toast-clearance");
+    };
+  }, [footerRemovalToast, suspended]);
   const stageRef = useRef<HTMLDivElement>(null);
   const neighborRef = useRef<HTMLDivElement | null>(null);
   const blend = useRef<RouteBlend>(null);
@@ -897,7 +915,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           </RouteBlend>
         </div>
       </div>
-      <footer className={footerRemovalToast ? "phone-bottom has-removal-toast" : "phone-bottom"}>
+      <footer ref={phoneFooter} className={footerRemovalToast ? "phone-bottom has-removal-toast" : "phone-bottom"}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />

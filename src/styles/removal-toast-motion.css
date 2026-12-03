@@ -9,11 +9,6 @@
  * footer's top edge, so the footer keeps one height whether or not a removal
  * toast is on screen, and the viewport above it never resizes.
  *
- * Pointer handling: the toast box itself passes touches through to the
- * scroller beneath it, so swipes and scrolls still reach the list. Only its
- * own buttons (Restore, Undo, Dismiss, Try again) take taps. While Mike chat
- * is open the footer is inert, so the buttons are inert too.
- *
  * Specificity: these rules sit above the older static-footer rules in app.css
  * (`.phone-bottom .toast-removal`) without depending on stylesheet order.
  */
@@ -22,6 +17,14 @@
  * the content above the footer must not be clipped by that box. */
 .phone-bottom.has-removal-toast {
   overflow: visible;
+}
+
+.phone-shell[data-route="diary"] .mike-refresh-surface .page-content {
+  padding-bottom: max(calc(96px + var(--safe-bottom)), var(--mike-removal-toast-clearance, 0px));
+}
+
+html[data-mike-large-text] .phone-shell[data-route="diary"] .mike-refresh-surface .page-content {
+  padding-bottom: max(calc(152px + var(--safe-bottom)), var(--mike-removal-toast-clearance, 0px));
 }
 
 .phone-bottom .toast.toast-removal {
@@ -35,14 +38,6 @@
   transform: none;
   max-height: 40dvh;
   overflow-y: auto;
-  pointer-events: none;
-}
-
-.phone-bottom .toast.toast-removal .toast-action,
-.phone-bottom .toast.toast-removal button {
-  pointer-events: auto;
-}
-
-.phone-shell[data-mike-chat-open="true"] .phone-bottom .toast.toast-removal button {
-  pointer-events: none;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
