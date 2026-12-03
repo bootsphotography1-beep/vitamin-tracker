@@ -63,7 +63,7 @@ import { recipeVerdict, recordRecipeFeedback, type TasteVerdict } from "../lib/r
 import { mikeRecipesEnabled } from "../lib/mikeFeatures";
 import { resolveReference } from "./reference/referenceState";
 import { Button } from "./ui/Button";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import { Toast } from "./Toast";
 import { MikeMascot } from "./motion/MikeMascot";
@@ -255,7 +255,7 @@ function RecipeSuggestionCard({
             </span>
           ) : null}
         </span>
-        <span className="mike-suggestion-chevron"><FieldIcon name="arrow" size={18} /></span>
+        <span className="mike-suggestion-chevron"><Icon name="arrow" size={18} /></span>
       </button>
       <div className="mike-taste-bar" role="group" aria-label={`Your take on ${recipe.title}`}>
         <button
@@ -265,7 +265,7 @@ function RecipeSuggestionCard({
           data-testid={`recipe-like-${recipe.id}`}
           onClick={() => giveFeedback("like")}
         >
-          <FieldIcon name="heart" size={16} filled={verdict === "like"} />
+          <Icon name="heart" size={16} filled={verdict === "like"} />
           {verdict === "like" ? "Liked" : "Like"}
         </button>
         <button
@@ -579,7 +579,7 @@ function ChatComposer({
         }}
       >
         <span className="mike-mic-ring" aria-hidden="true" />
-        <FieldIcon name="mic" size={18} />
+        <Icon name="mic" size={18} />
       </button>
       {listening ? (
         <div className="mike-voice-listen-actions">
@@ -602,7 +602,7 @@ function ChatComposer({
         </div>
       ) : (
         <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
-          <FieldIcon name="arrowUp" size={18} />
+          <Icon name="arrowUp" size={18} />
         </button>
       )}
     </>
@@ -682,7 +682,7 @@ function HistoryDrawer({ id, sessions, activeId, onOpen, onDelete, onNew, onClos
             data-testid="mike-chat-drawer-close"
             onClick={onClose}
           >
-            <FieldIcon name="close" size={20} />
+            <Icon name="close" size={20} />
           </button>
         </div>
         {visible.length === 0 ? (
@@ -714,7 +714,7 @@ function HistoryDrawer({ id, sessions, activeId, onOpen, onDelete, onNew, onClos
                   data-testid={`mike-chat-delete-${session.id}`}
                   onClick={() => onDelete(session.id)}
                 >
-                  <FieldIcon name="trash" size={16} />
+                  <Icon name="trash" size={16} />
                 </button>
               </li>
             ))}
@@ -1559,7 +1559,7 @@ function AskMikeRecipesPanel({
                       aria-controls={drawerOpen ? historyDrawerId : undefined}
                       onClick={() => setDrawerOpen(true)}
                     >
-                      <FieldIcon name="history" size={18} />
+                      <Icon name="history" size={18} />
                       Chats{savedCount > 0 ? ` (${savedCount})` : ""}
                     </button> : null}
                     <button
@@ -1569,7 +1569,7 @@ function AskMikeRecipesPanel({
                       aria-label="New chat"
                       onClick={startNewChat}
                     >
-                      <FieldIcon name="plus" size={20} />
+                      <Icon name="plus" size={20} />
                     </button>
                   </div>
                   <div className="mike-chat-fs-title">
@@ -1585,7 +1585,7 @@ function AskMikeRecipesPanel({
                     data-testid="mike-chat-close"
                     onClick={closeChat}
                   >
-                    <FieldIcon name="close" size={20} />
+                    <Icon name="close" size={20} />
                   </button>
                 </header>
 
@@ -1645,7 +1645,7 @@ function AskMikeRecipesPanel({
                           setInput(text);
                           focusComposer();
                         }}>
-                          <FieldIcon name={icon} size={18} />
+                          <Icon name={icon} size={18} />
                           {label}
                         </button>
                       </li>

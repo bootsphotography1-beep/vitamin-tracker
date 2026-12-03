@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { haptic } from "../lib/haptics";
 import { lineCalories, type PhotoMealLine } from "../lib/geminiVision";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 
 const STEP_GRAMS = 10;
 
@@ -66,7 +66,7 @@ export function PhotoMealReview({ lines, mealLabel, photoUrl, onChange, onLog, o
                     aria-label={`Less ${line.food.name}`}
                     onClick={() => update(index, { grams: Math.max(STEP_GRAMS, line.grams - STEP_GRAMS) })}
                   >
-                    <FieldIcon name="minus" size={16} />
+                    <Icon name="minus" size={16} />
                   </button>
                   <input
                     className="photo-review-grams"
@@ -85,7 +85,7 @@ export function PhotoMealReview({ lines, mealLabel, photoUrl, onChange, onLog, o
                     aria-label={`More ${line.food.name}`}
                     onClick={() => update(index, { grams: Math.min(3000, line.grams + STEP_GRAMS) })}
                   >
-                    <FieldIcon name="plus" size={16} />
+                    <Icon name="plus" size={16} />
                   </button>
                   <span className="photo-review-kcal">{kcal == null ? "—" : `${Math.round(kcal)} kcal`}</span>
                 </div>

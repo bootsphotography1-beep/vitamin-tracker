@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "./motion/useReducedMotion";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 
 export interface SubjectBounds {
   x: number;
@@ -637,7 +637,7 @@ export function FoodParticleReveal({
         >
           {phase === "settled" ? (
             <span className="food-particle-check" aria-hidden="true">
-              <FieldIcon name="check" size={12} />
+              <Icon name="check" size={12} />
             </span>
           ) : (
             <span className="food-particle-dot" aria-hidden="true" />

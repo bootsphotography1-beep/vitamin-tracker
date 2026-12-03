@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { FoodParticleReveal } from "./FoodParticleReveal";
 import { trackEvent } from "../lib/analytics";
 import { matchingExclusionLabels } from "../lib/allergens";
@@ -443,7 +443,7 @@ export function FoodPhotoEstimator({
             aria-label="Close"
             onClick={onClose}
           >
-            <FieldIcon name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </header>
         <div ref={scrollArea} className="estimator-scroll">
@@ -493,7 +493,7 @@ export function FoodPhotoEstimator({
               <span className="calai-corner calai-corner-bl" />
               <span className="calai-corner calai-corner-br" />
               <div className="calai-viewfinder-icon">
-                <FieldIcon name="camera" size={28} />
+                <Icon name="camera" size={28} />
               </div>
               <p className="calai-viewfinder-title">
                 {analyzing ? "Reading your plate…" : "Point at your plate or snack"}
@@ -512,7 +512,7 @@ export function FoodPhotoEstimator({
                 disabled={analyzing}
                 onClick={() => void captureWithNativeVision("camera")}
               >
-                <FieldIcon name="camera" size={18} />
+                <Icon name="camera" size={18} />
                 {analyzing ? "Analyzing…" : "Take photo"}
               </button>
               <button

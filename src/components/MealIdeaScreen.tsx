@@ -13,7 +13,7 @@ import {
 import { NUTRIENT_MAP } from "../data/nutrients";
 import { formatTime12h } from "../lib/localTime";
 import { Button } from "./ui/Button";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { PlanStateCard } from "./PlanStateCard";
 
 /** For your next meal (v5 context: light/dark mealIdea).
@@ -42,7 +42,7 @@ export function MealIdeaScreen() {
             aria-label="Close"
             onClick={() => dispatch({ type: "closeMealIdea" })}
           >
-            <FieldIcon name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
         <PlanStateCard tone="soft" title="This idea is not available right now">
@@ -106,7 +106,7 @@ export function MealIdeaScreen() {
           aria-label="Close"
           onClick={() => dispatch({ type: "closeMealIdea" })}
         >
-          <FieldIcon name="close" size={18} />
+          <Icon name="close" size={18} />
         </button>
       </div>
       <p className="screen-sub">

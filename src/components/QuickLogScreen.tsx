@@ -19,8 +19,7 @@ import {
   type RecentShortcut,
   type SavedShortcut,
 } from "../lib/quickLog";
-import { ThemedIcon } from "./ui/ThemedIcon";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { QuickLogActions } from "./StickyActions";
 import { haptic } from "../lib/haptics";
 import type { Food } from "../data/foodTypes";
@@ -102,7 +101,7 @@ function LaterDayConfirmation({
           aria-label="Close"
           onClick={() => dispatch({ type: "reviewQuickLogMeal", reviewing: false })}
         >
-          <FieldIcon name="close" size={18} />
+          <Icon name="close" size={18} />
         </button>
       </div>
       <p className="fm-body">
@@ -142,7 +141,7 @@ function LogHead() {
         aria-label="Close"
         onClick={() => dispatch({ type: "closeQuickLog" })}
       >
-        <FieldIcon name="close" size={18} />
+        <Icon name="close" size={18} />
       </button>
     </div>
   );
@@ -187,7 +186,7 @@ function LogSearchField() {
         dispatch({ type: "openSearch" });
       }}
     >
-      <FieldIcon name="search" size={18} />
+      <Icon name="search" size={18} />
       <span>Search foods, brands, recipes</span>
     </button>
   );
@@ -208,7 +207,7 @@ function LogActions() {
           dispatch({ type: "openSearch", autoScan: true });
         }}
       >
-        <FieldIcon name="scan" size={22} />
+        <Icon name="scan" size={22} />
         <span>Scan</span>
       </button>
       <button
@@ -220,7 +219,7 @@ function LogActions() {
           dispatch({ type: "openMikeChat" });
         }}
       >
-        <FieldIcon name="mikeChat" size={22} />
+        <Icon name="mikeChat" size={22} />
         <span>Ask Mike</span>
       </button>
     </div>
@@ -279,7 +278,7 @@ function LogUsuals({ getFood }: { getFood: (id: string) => Food | undefined }) {
                 });
               }}
             >
-              <FieldIcon name="plus" size={18} />
+              <Icon name="plus" size={18} />
             </button>
           </div>
         );
@@ -303,7 +302,7 @@ function Destination() {
           aria-label="Previous day"
           onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, -1) })}
         >
-          <ThemedIcon light="/design-assets/v4/e509f.svg" dark="/design-assets/v4/d7c92.svg" width={20} height={20} style={{ transform: "rotate(180deg)" }} />
+          <Icon name="chevronLeft" size={20} />
         </button>
         <div className="date-button">
           <p className="date-title">
@@ -317,7 +316,7 @@ function Destination() {
           disabled={isFuture(date)}
           onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, 1) })}
         >
-          <ThemedIcon light="/design-assets/v4/eff3b.svg" dark="/design-assets/v4/1b921.svg" width={20} height={20} />
+          <Icon name="chevronRight" size={20} />
         </button>
       </div>
     </div>
@@ -352,7 +351,7 @@ function kcalLine(food: Food | undefined, grams: number) {
 function SelectionMark() {
   return (
     <span className="ql-selection-mark" aria-hidden="true">
-      <FieldIcon name="check" size={16} /> Selected
+      <Icon name="check" size={16} /> Selected
     </span>
   );
 }

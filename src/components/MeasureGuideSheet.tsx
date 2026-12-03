@@ -8,7 +8,7 @@ import {
 import { FOOD_SCALE_PROMPT } from "../lib/mikeChat";
 import { useAppState } from "../state/AppStateContext";
 import { recordMeasuringGuideOpened } from "../lib/gettingStartedModel";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import "../styles/guidance.css";
 
 export interface MeasureGuideSheetProps {
@@ -102,7 +102,7 @@ export function MeasureGuideSheet({
             aria-label="Close measuring guide"
             onClick={onClose}
           >
-            <FieldIcon name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
 
@@ -112,9 +112,9 @@ export function MeasureGuideSheet({
           data-testid="measure-sheet-ask-mike"
           onClick={askMikeAboutScale}
         >
-          <FieldIcon name="scale" size={18} />
+          <Icon name="scale" size={18} />
           <span>Using a food scale? Ask Mike</span>
-          <FieldIcon name="arrow" size={16} />
+          <Icon name="arrow" size={16} />
         </button>
 
         <div className="mike-guide-sheet__panel" data-testid={`measure-sheet-panel-${guide.id}`}>
@@ -153,7 +153,7 @@ export function MeasureGuideSheet({
               </span>
             </span>
             <span className="mike-guide-sheet__video-ext" aria-hidden="true">
-              <FieldIcon name="external" size={16} />
+              <Icon name="external" size={16} />
             </span>
           </a>
         </div>

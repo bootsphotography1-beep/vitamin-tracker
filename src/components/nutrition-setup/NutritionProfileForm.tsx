@@ -21,7 +21,7 @@ import {
 import { formatNumber, groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
 import type { NutritionProfileDraft } from "../reference/useNutritionProfile";
-import { FieldIcon } from "../ui/FieldIcon";
+import { Icon } from "../ui/Icon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
 import { WeightGoalWheel } from "./WeightGoalWheel";
@@ -461,7 +461,7 @@ export function NutritionProfileForm({
                     <span className="ns-choice-hint">{option.hint}</span>
                   </span>
                   <span className="ns-choice-check" aria-hidden="true">
-                    <FieldIcon name="check" size={16} />
+                    <Icon name="check" size={16} />
                   </span>
                 </button>
               );
@@ -498,7 +498,7 @@ export function NutritionProfileForm({
             // the Apple Health activity off below.
             <div className="ns-health-card" data-testid="ns-profile-activity-health" data-state="set">
               <span className="ns-health-card-icon" aria-hidden="true">
-                <FieldIcon name="heart" size={18} />
+                <Icon name="heart" size={18} />
               </span>
               <div className="ns-health-card-copy">
                 <p className="ns-health-card-label">Set by Apple Health</p>
@@ -536,7 +536,7 @@ export function NutritionProfileForm({
                     >
                       <span>{o.label}</span>
                       <span className="ns-choice-check" aria-hidden="true">
-                        <FieldIcon name="check" size={14} />
+                        <Icon name="check" size={14} />
                       </span>
                     </button>
                   );

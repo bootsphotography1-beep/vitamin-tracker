@@ -1,0 +1,33 @@
+/* Mike's original unified line icon system. */
+.mike-icon-button {
+  inline-size: 32px;
+  block-size: 32px;
+  min-inline-size: 32px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--mike-ink);
+  background: var(--mike-sunken);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mike-icon-button:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
+.mike-icon-button:active { transform: scale(.985); }
+.mike-icon-button.mike-meal-add,
+.mike-icon-button.mike-meal-more {
+  inline-size: 32px;
+  block-size: 32px;
+  min-inline-size: 32px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+}
+@media (pointer: coarse) {
+  .mike-icon-button { inline-size: 44px; block-size: 44px; min-inline-size: 44px; }
+  .mike-icon-button.mike-meal-add,
+  .mike-icon-button.mike-meal-more { inline-size: 44px; block-size: 44px; min-inline-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mike-icon-button { transition: none !important; }
+}

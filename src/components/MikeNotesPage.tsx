@@ -44,7 +44,7 @@ import { MikeMascot } from "./motion/MikeMascot";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { NoteLoggedDropdown } from "./NoteLoggedDropdown";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import "../styles/mike-notes.css";
 import "../styles/notes-row-motion.css";
 
@@ -697,7 +697,7 @@ export function MikeNotesPage() {
             data-testid="note-mic"
             onClick={() => { void (listening ? stopDictation() : startDictation()); }}
           >
-            <FieldIcon name="mic" size={22} />
+            <Icon name="mic" size={22} />
           </button>
         </div>
         {speechError ? <p className="mike-note-hint" role="status">{speechError}</p> : null}

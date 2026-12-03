@@ -20,7 +20,7 @@ import { exportTextFile } from "../lib/nativeShare";
 import type { NutritionProfile } from "../lib/nutrientReference";
 import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 
 export interface DataExportPanelProps {
   profile: NutritionProfile;
@@ -194,12 +194,12 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
           disabled={busy}
           onClick={() => void exportCsv()}
         >
-          <span className="settings-row-icon" data-icon="download"><FieldIcon name="download" size={20} /></span>
+          <span className="settings-row-icon" data-icon="download"><Icon name="download" size={20} /></span>
           <span className="settings-row-copy">
             <strong>Export diary (CSV)</strong>
             <span>A spreadsheet of every meal, macro, vitamin and mineral.</span>
           </span>
-          <FieldIcon name="arrow" />
+          <Icon name="arrow" />
         </button>
 
         <button
@@ -209,12 +209,12 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
           disabled={busy}
           onClick={() => void exportJson()}
         >
-          <span className="settings-row-icon" data-icon="download"><FieldIcon name="download" size={20} /></span>
+          <span className="settings-row-icon" data-icon="download"><Icon name="download" size={20} /></span>
           <span className="settings-row-copy">
             <strong>Export full backup (JSON)</strong>
             <span>Your diary, custom foods, recipes and settings.</span>
           </span>
-          <FieldIcon name="arrow" />
+          <Icon name="arrow" />
         </button>
 
         <button
@@ -224,12 +224,12 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
           disabled={busy}
           onClick={() => fileInputRef.current?.click()}
         >
-          <span className="settings-row-icon" data-icon="upload"><FieldIcon name="upload" size={20} /></span>
+          <span className="settings-row-icon" data-icon="upload"><Icon name="upload" size={20} /></span>
           <span className="settings-row-copy">
             <strong>Restore from backup</strong>
             <span>Bring back a backup file.</span>
           </span>
-          <FieldIcon name="arrow" />
+          <Icon name="arrow" />
         </button>
       </section>
 

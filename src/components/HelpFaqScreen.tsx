@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FOOD_SCALE_PROMPT } from "../lib/mikeChat";
 import { useAppState } from "../state/AppStateContext";
 import { MikeMascot } from "./motion/MikeMascot";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import {
   FOOD_SCALE_PICKS,
   amazonScaleUrl,
@@ -181,7 +181,7 @@ export function HelpFaqScreen() {
           aria-label="Close"
           onClick={close}
         >
-          <FieldIcon name="close" size={18} />
+          <Icon name="close" size={18} />
         </button>
       </div>
 
@@ -216,9 +216,9 @@ export function HelpFaqScreen() {
             dispatch({ type: "openMikeChat", prompt: FOOD_SCALE_PROMPT });
           }}
         >
-          <FieldIcon name="scale" size={18} />
+          <Icon name="scale" size={18} />
           <span>Ask Mike how to use a food scale</span>
-          <FieldIcon name="arrow" size={16} />
+          <Icon name="arrow" size={16} />
         </button>
       </section>
 
@@ -278,7 +278,7 @@ export function HelpFaqScreen() {
                 </span>
               </span>
               <span className="mike-guide-video-arrow" aria-hidden="true">
-                <FieldIcon name="external" size={16} />
+                <Icon name="external" size={16} />
               </span>
             </a>
           </section>
@@ -317,7 +317,7 @@ export function HelpFaqScreen() {
                 <span className="mike-scale-pick-desc">{pick.highlight}</span>
               </span>
               <span className="mike-scale-pick-arrow" aria-hidden="true">
-                <FieldIcon name="external" size={16} />
+                <Icon name="external" size={16} />
               </span>
             </a>
           ))}

@@ -16,7 +16,7 @@ import {
   type WeekdayIndex,
   type WeeklyPlanChatSelection,
 } from "../lib/weeklyMealPlan";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 
 interface Props {
   onAskMike(selection: WeeklyPlanChatSelection): void;
@@ -54,7 +54,7 @@ function PlannerSheet({ title, children, onClose }: { title: string; children: R
       <header>
         <h3 id={titleId}>{title}</h3>
         <button type="button" className="mmp-icon-button" aria-label="Close" onClick={onClose}>
-          <FieldIcon name="close" />
+          <Icon name="close" />
         </button>
       </header>
       {children}
@@ -100,14 +100,14 @@ export function WeeklyMealPlanView({ onAskMike, onOpenPreferences, onLogMeal }: 
       <nav className="mmp-week" aria-label="Choose week">
         <button type="button" className="mmp-icon-button mmp-prev" aria-label="Previous week"
           data-testid="meal-plan-prev-week" onClick={() => changeWeek(0)} disabled={offset === 0}
-        ><FieldIcon name="arrow" /></button>
+        ><Icon name="arrow" /></button>
         <div aria-live="polite">
           <strong>{offset === 0 ? "This Week" : "Next Week"}</strong>
           <span>{shortDate(weekStartKey)} – {shortDate(weekEndKey)}</span>
         </div>
         <button type="button" className="mmp-icon-button" aria-label="Next week"
           data-testid="meal-plan-next-week" onClick={() => changeWeek(1)} disabled={offset === 1}
-        ><FieldIcon name="arrow" /></button>
+        ><Icon name="arrow" /></button>
       </nav>
 
       <section className="mmp-controls">
@@ -190,7 +190,7 @@ export function WeeklyMealPlanView({ onAskMike, onOpenPreferences, onLogMeal }: 
                     })}>Swap with Mike</button>
                     <button type="button" className="mmp-icon-button" aria-label={`Remove ${meal.title}`}
                       onClick={() => planner.removeMeal(weekStartKey, day.dateKey, meal.id)}
-                    ><FieldIcon name="close" /></button>
+                    ><Icon name="close" /></button>
                   </div>
                 </div>
               );

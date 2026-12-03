@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { NoteLoggedItem, NoteLogRef } from "../lib/mikeNotes";
 import { labelMeal } from "../state/AppStateContext";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import "../styles/mike-notes.css";
 import "../styles/notes-row-motion.css";
 
@@ -61,7 +61,7 @@ export function NoteLoggedDropdown({
           disabled={leaving}
           onClick={onToggle}
         >
-          <span className="mike-note-logged-check"><FieldIcon name="check" size={16} /></span>
+          <span className="mike-note-logged-check"><Icon name="check" size={16} /></span>
           <span className="mike-note-logged-title">Logged to {meal}</span>
           {totalText ? <span className="mike-note-logged-kcal">{totalText}</span> : null}
           <svg

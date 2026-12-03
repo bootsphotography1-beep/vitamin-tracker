@@ -7,7 +7,7 @@ import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode"
 import type { CustomFood } from "../lib/storage";
 import { sourceLineFor } from "../data/catalogAccess";
 import { canonicalizeProductBarcode } from "../../backend/food-data/gtin";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 
 type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-found" | "unavailable";
@@ -223,7 +223,7 @@ export function BarcodeScan({
             aria-label="Close"
             onClick={() => close()}
           >
-            <FieldIcon name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
         {page === "camera" ? (
@@ -350,7 +350,7 @@ export function BarcodeScan({
                   data-testid="barcode-take-label-photo"
                   onClick={() => fileInput.current?.click()}
                 >
-                  <FieldIcon name="camera" size={18} />
+                  <Icon name="camera" size={18} />
                   <span>Take photo of nutrition label</span>
                 </button>
                 <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => { lookup.current?.abort(); setPage("checking"); search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined }); }}>Retry lookup</button>

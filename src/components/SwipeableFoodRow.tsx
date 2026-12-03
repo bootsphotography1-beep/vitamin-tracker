@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent, type TransitionEvent } from "react";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { useReducedMotion } from "./motion/useReducedMotion";
 
 export interface SwipeableFoodRowProps {
@@ -294,7 +294,7 @@ export function SwipeableFoodRow({
                 triggerRemove();
               }}
             >
-              <FieldIcon name="trash" size={18} />
+              <Icon name="trash" size={18} />
               <span>Delete</span>
             </button>
           </div>

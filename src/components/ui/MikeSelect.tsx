@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { FieldIcon } from "./FieldIcon";
+import { Icon } from "./Icon";
 
 export interface MikeSelectOption {
   value: string;
@@ -403,7 +403,7 @@ export function MikeSelect({
                         ) : null}
                       </span>
                       <span className={`mike-dropdown-check${selected ? " is-visible" : ""}`} aria-hidden="true">
-                        {selected ? <FieldIcon name="check" size={14} /> : null}
+                        {selected ? <Icon name="check" size={14} /> : null}
                       </span>
                     </button>
                   );

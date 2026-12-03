@@ -12,7 +12,7 @@ import { haptic } from "../lib/haptics";
 import { DiaryActions, QuickLogActions } from "./StickyActions";
 import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { TrackingStreaks } from "./TrackingStreaks";
 import {
   STREAKS_VISIBLE_KEY,
@@ -157,7 +157,7 @@ export function AppHeader({
             else dispatch({ type: "navigate", view: "preferences" });
           }}
         >
-          <FieldIcon name="user" size={18} />
+          <Icon name="account" size={18} />
         </button>
       </div>
     </header>
@@ -455,7 +455,7 @@ export function BottomNav({ onNavigate, onAdd }: {
       data-tour="log-plus"
       onClick={openLog}
     >
-      <FieldIcon name="plus" size={28} />
+      <Icon name="plus" size={24} />
     </button>
     </div>
   );
@@ -477,10 +477,10 @@ function activeNavId(view: View): NavItemId | null {
   return item ? item.id : null;
 }
 
-const NAV_TAB_ICON: Record<NavItemId, "home" | "trends" | "mikeChat"> = {
-  diary: "home",
+const NAV_TAB_ICON: Record<NavItemId, "today" | "trends" | "mike"> = {
+  diary: "today",
   nutrients: "trends",
-  recommendations: "mikeChat",
+  recommendations: "mike",
 };
 
 function NavTab({
@@ -504,7 +504,7 @@ function NavTab({
     >
       <span className="nav-icon field-nav-icon" aria-hidden="true">
         {/* Only the house fills when it is the current tab. */}
-        <FieldIcon name={NAV_TAB_ICON[item.id]} filled={active && item.id === "diary"} />
+        <Icon name={NAV_TAB_ICON[item.id]} />
       </span>
       <span className="nav-label">{item.label}</span>
     </button>

@@ -4,7 +4,7 @@ import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { submitBarcodeLabel } from "../lib/labelOcr";
 import type { CustomFood } from "../lib/storage";
 import { Button } from "./ui/Button";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
 import { MikeSelect } from "./ui/MikeSelect";
 import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
@@ -106,7 +106,7 @@ export function CustomFoodScreen({
           aria-label="Close"
           onClick={() => dispatch({ type: "closeCustom" })}
         >
-          <FieldIcon name="close" size={18} />
+          <Icon name="close" size={18} />
         </button>
       </div>
       <p className="screen-sub">Use the nutrition label.</p>

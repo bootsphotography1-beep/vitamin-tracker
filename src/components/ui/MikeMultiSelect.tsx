@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { FieldIcon } from "./FieldIcon";
+import { Icon } from "./Icon";
 
 export interface MikeMultiSelectOption {
   value: string;
@@ -348,7 +348,7 @@ export function MikeMultiSelect({
                       >
                         <span className="mike-dropdown-option-main">
                           <span className={`mike-dropdown-box${selected ? " is-checked" : ""}`} aria-hidden="true">
-                            {selected ? <FieldIcon name="check" size={13} /> : null}
+                            {selected ? <Icon name="check" size={13} /> : null}
                           </span>
                           <span className="mike-dropdown-option-text">{opt.label}</span>
                           {opt.detail ? (

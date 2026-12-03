@@ -18,10 +18,9 @@ import {
   usualExplanation,
   usualStandingsForQuery,
 } from "../lib/usualFoods";
-import { ThemedIcon } from "./ui/ThemedIcon";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { mealTitle } from "./firstmeal/firstMealFormat";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { formatShort } from "../lib/dates";
 import { newFoodLogDraftId, searchIsDirty, type FoodLogDraft } from "../lib/foodLogDraft";
 import { DirtyExitDialog } from "./FoodLogDraft";
@@ -422,7 +421,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
           aria-label="Close"
           onClick={requestClose}
         >
-          <FieldIcon name="close" size={18} />
+          <Icon name="close" size={18} />
         </button>
       </div> : null}
       {draft ? null : (
@@ -442,12 +441,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
         </label>
         <div className={`search-field${query.length > 0 ? " has-clear" : ""}`}>
           <span className="search-icon" aria-hidden="true">
-            <ThemedIcon
-              light="/design-assets/v4/search-light-0.svg"
-              dark="/design-assets/v4/search-dark-0.svg"
-              width={16.5}
-              height={16.5}
-            />
+            <Icon name="search" size={16} />
           </span>
           <input
             id="food-search"
@@ -580,7 +574,7 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
               {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
             >
               <span className={`search-result-icon${photo ? " has-photo" : ""}`} aria-hidden="true">
-                {photo ? <img src={photo} alt="" loading="lazy" /> : <FieldIcon name="leaf" size={17} />}
+                {photo ? <img src={photo} alt="" loading="lazy" /> : <Icon name="leaf" size={17} />}
               </span>
               <span className="food-content">
                 <span className="food-name-line">

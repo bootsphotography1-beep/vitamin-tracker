@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { MEALS, type MealSlot } from "../../lib/nutrition";
 import { MikeMascot } from "../motion/MikeMascot";
 import { MikeWordmark } from "../motion/MikeWordmark";
-import { FieldIcon } from "../ui/FieldIcon";
+import { Icon } from "../ui/Icon";
 import { MealIcon } from "../ui/MealIcon";
 import { mealTitleLower } from "./firstMealFormat";
 
@@ -82,7 +82,7 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
                   <span className="fm-option-sub">Selected</span>
                 ) : null}
               </span>
-              <FieldIcon name={selected ? "check" : "arrow"} />
+              <Icon name={selected ? "check" : "arrow"} />
             </button>
           );
         })}

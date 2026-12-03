@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
 import { useNutritionProfile, type NutritionProfileDraft } from "../reference/useNutritionProfile";
-import { FieldIcon } from "../ui/FieldIcon";
+import { Icon } from "../ui/Icon";
 import { AppleHealthActivitySection } from "./AppleHealthPanel";
 import { NutritionProfileForm } from "./NutritionProfileForm";
 
@@ -75,7 +75,7 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
           aria-label="Close"
           onClick={onClose}
         >
-          <FieldIcon name="close" size={18} />
+          <Icon name="close" size={18} />
         </button>
       </div>
 

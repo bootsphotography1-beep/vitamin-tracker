@@ -26,7 +26,7 @@ import { clearTabScroll } from "./AppShell";
 import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
@@ -388,7 +388,7 @@ export function DiaryScreen() {
                   setDayContextTags(toggleDayContextTag(date, opt.id));
                 }}
               >
-                {active ? <FieldIcon name="check" size={14} /> : null}
+                {active ? <Icon name="check" size={14} /> : null}
                 <span>{opt.label}</span>
               </button>
             );
@@ -614,7 +614,7 @@ export function MealGroup({
         </button>
         <button
           type="button"
-          className="mike-meal-more"
+          className="mike-meal-more mike-icon-button"
           data-testid={`meal-more-${meal}`}
           aria-label={`More options for ${label}`}
           aria-haspopup="menu"
@@ -623,18 +623,18 @@ export function MealGroup({
             setMenuOpen(true);
           }}
         >
-          <FieldIcon name="more" size={20} />
+          <Icon name="more" size={20} />
         </button>
         <button
           type="button"
-          className="mike-meal-add"
+          className="mike-meal-add mike-icon-button"
           aria-label={`Add food to ${label}`}
           onClick={() => {
             haptic("light");
             dispatch({ type: "openSearch", meal });
           }}
         >
-          <FieldIcon name="plus" size={18} />
+          <Icon name="plus" size={18} />
         </button>
       </div>
       <div
@@ -682,7 +682,7 @@ export function MealGroup({
             <div className="mike-sheet-head">
               <h2 className="mike-sheet-title">{label}</h2>
               <button type="button" className="mike-close-btn" aria-label="Close" onClick={() => setMenuOpen(false)}>
-                <FieldIcon name="close" size={18} />
+                <Icon name="close" size={18} />
               </button>
             </div>
             <div className="mike-meal-menu-list">
@@ -694,7 +694,7 @@ export function MealGroup({
                   data-testid={`meal-menu-repeat-${meal}`}
                   onClick={repeatYesterday}
                 >
-                  <span className="mike-meal-menu-icon" aria-hidden="true"><FieldIcon name="history" size={18} /></span>
+                  <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="history" size={18} /></span>
                   <span className="mike-meal-menu-copy">
                     <strong>Repeat yesterday’s {label.toLowerCase()}</strong>
                     <span>
@@ -713,7 +713,7 @@ export function MealGroup({
                   setCopyOpen(true);
                 }}
               >
-                <span className="mike-meal-menu-icon" aria-hidden="true"><FieldIcon name="copy" size={18} /></span>
+                <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="copy" size={18} /></span>
                 <span className="mike-meal-menu-copy">
                   <strong>Copy from another day…</strong>
                 </span>
@@ -729,7 +729,7 @@ export function MealGroup({
                   setCustomMealOpen(true);
                 }}
               >
-                <span className="mike-meal-menu-icon" aria-hidden="true"><FieldIcon name="plus" size={18} /></span>
+                <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="plus" size={18} /></span>
                 <span className="mike-meal-menu-copy">
                   <strong>Add custom meal…</strong>
                 </span>
@@ -746,7 +746,7 @@ export function MealGroup({
                     setMenuOpen(false);
                   }}
                 >
-                  <span className="mike-meal-menu-icon" aria-hidden="true"><FieldIcon name="trash" size={18} /></span>
+                  <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="trash" size={18} /></span>
                   <span className="mike-meal-menu-copy">
                     <strong>Clear {label.toLowerCase()}</strong>
                   </span>

@@ -11,7 +11,7 @@ import { filterFoods } from "../lib/search";
 import type { CustomFood, CustomRecipe, CustomRecipeIngredient, DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { CompactMacros } from "./CompactMacroLine";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
 
 export interface CustomMealSheetProps {
@@ -338,7 +338,7 @@ export function CustomMealSheet({
                   : `Quick ${mealLabel.toLowerCase()}`}
           </h2>
           <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
-            <FieldIcon name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
 
@@ -351,7 +351,7 @@ export function CustomMealSheet({
               onClick={() => setStep("ingredients")}
             >
               <span className="mike-choice-icon" aria-hidden="true">
-                <FieldIcon name="leaf" size={20} />
+                <Icon name="leaf" size={20} />
               </span>
               <span className="mike-choice-copy">
                 <strong>Add all ingredients</strong>
@@ -365,7 +365,7 @@ export function CustomMealSheet({
               onClick={() => setStep("quick")}
             >
               <span className="mike-choice-icon" aria-hidden="true">
-                <FieldIcon name="target" size={20} />
+                <Icon name="target" size={20} />
               </span>
               <span className="mike-choice-copy">
                 <strong>Just enter protein, carbs &amp; fat</strong>
@@ -428,7 +428,7 @@ export function CustomMealSheet({
                           aria-label={`Remove ${ing.name}`}
                           onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
                         >
-                          <FieldIcon name="close" size={16} />
+                          <Icon name="close" size={16} />
                         </button>
                       </div>
                     </div>

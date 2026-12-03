@@ -3,7 +3,7 @@ import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { Button } from "./ui/Button";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import { MikeMultiSelect } from "./ui/MikeMultiSelect";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
@@ -289,7 +289,7 @@ function SettingsRow({ id, title, detail, icon, actionLabel, testId, onClick }: 
   id?: string;
   title: string;
   detail: string;
-  icon: ComponentProps<typeof FieldIcon>["name"];
+  icon: ComponentProps<typeof Icon>["name"];
   actionLabel: string;
   testId?: string;
   onClick: () => void;
@@ -297,9 +297,9 @@ function SettingsRow({ id, title, detail, icon, actionLabel, testId, onClick }: 
   const detailId = useId();
   return (
     <button id={id} type="button" className="settings-row" data-testid={testId} aria-label={`${title}, ${actionLabel}`} aria-describedby={detailId} onClick={onClick}>
-      <span className="settings-row-icon" data-icon={icon}><FieldIcon name={icon} size={20} /></span>
+      <span className="settings-row-icon" data-icon={icon}><Icon name={icon} size={20} /></span>
       <span className="settings-row-copy"><strong>{title}</strong><span id={detailId}>{detail}</span></span>
-      <FieldIcon name="arrow" />
+      <Icon name="arrow" />
     </button>
   );
 }
@@ -334,7 +334,7 @@ function SoundEffectsRow() {
       aria-describedby={detailId}
       onClick={toggle}
     >
-      <span className="settings-row-icon" data-icon="sound"><FieldIcon name="sound" size={20} /></span>
+      <span className="settings-row-icon" data-icon="sound"><Icon name="sound" size={20} /></span>
       <span className="settings-row-copy">
         <strong>Sound effects</strong>
         <span id={detailId}>{on ? "On · taps, chimes and the welcome" : "Off · haptics only"}</span>
@@ -394,7 +394,7 @@ function StreaksSettingsRows() {
         aria-describedby={visibleDetailId}
         onClick={toggleVisible}
       >
-        <span className="settings-row-icon" data-icon="flame"><FieldIcon name="flame" size={20} /></span>
+        <span className="settings-row-icon" data-icon="flame"><Icon name="flame" size={20} /></span>
         <span className="settings-row-copy">
           <strong>Daily streaks</strong>
           <span id={visibleDetailId}>Show your streak in the header.</span>
@@ -411,7 +411,7 @@ function StreaksSettingsRows() {
           aria-describedby={popupsDetailId}
           onClick={togglePopups}
         >
-          <span className="settings-row-icon" data-icon="flame"><FieldIcon name="flame" size={20} /></span>
+          <span className="settings-row-icon" data-icon="flame"><Icon name="flame" size={20} /></span>
           <span className="settings-row-copy">
             <strong>Streak pop-ups</strong>
             <span id={popupsDetailId}>A reminder on your first meal each day.</span>

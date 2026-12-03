@@ -11,7 +11,7 @@ import {
 import { MIKE_CHAT_HISTORY_KEY } from "../lib/mikeChatHistory";
 import { setPendingHelpAnchor, type MeasuringGuideAnchor } from "../data/measuringGuides";
 import { MeasureGuideSheet } from "./MeasureGuideSheet";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { useAppState } from "../state/AppStateContext";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import "../styles/getting-started.css";
@@ -102,7 +102,7 @@ export function GettingStartedChecklist() {
               data-testid="getting-started-dismiss"
               onClick={dismissGettingStarted}
             >
-              <FieldIcon name="close" size={16} />
+              <Icon name="close" size={16} />
             </button>
           </div>
 
@@ -124,7 +124,7 @@ export function GettingStartedChecklist() {
                     className={`mike-gs-badge${step.done ? " is-done" : ""}`}
                     aria-hidden="true"
                   >
-                    {step.done ? <FieldIcon name="check" size={14} /> : step.number}
+                    {step.done ? <Icon name="check" size={14} /> : step.number}
                   </span>
                   <span className="mike-gs-step-title">
                     {step.title}

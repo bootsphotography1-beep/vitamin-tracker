@@ -1,7 +1,7 @@
 import { useAppState } from "../state/AppStateContext";
 import { addDays, formatLong, formatShort, isFuture, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
-import { ThemedIcon } from "./ui/ThemedIcon";
+import { Icon } from "./ui/Icon";
 
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -94,13 +94,7 @@ export function DateNav({ compact = false }: { compact?: boolean }) {
   return (
     <div className="date-row">
       <button type="button" className="date-arrow" aria-label="Previous day" onClick={() => dispatch({ type: "setDate", date: addDays(date, -1) })}>
-        <ThemedIcon
-          light="/design-assets/v4/e509f.svg"
-          dark="/design-assets/v4/d7c92.svg"
-          width={22}
-          height={22}
-          style={{ transform: "rotate(180deg)" }}
-        />
+<Icon name="chevronLeft" size={20} />
       </button>
       <div className="date-button">
         <p className={`date-title${compact ? " date-title-compact" : ""}`}>
@@ -114,12 +108,7 @@ export function DateNav({ compact = false }: { compact?: boolean }) {
         disabled={isFuture(date)}
         onClick={() => dispatch({ type: "setDate", date: addDays(date, 1) })}
       >
-        <ThemedIcon
-          light="/design-assets/v4/eff3b.svg"
-          dark="/design-assets/v4/1b921.svg"
-          width={22}
-          height={22}
-        />
+<Icon name="chevronRight" size={20} />
       </button>
     </div>
   );

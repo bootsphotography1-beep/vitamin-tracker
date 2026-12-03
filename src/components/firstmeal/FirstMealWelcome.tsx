@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { useReducedMotion } from "../motion/useReducedMotion";
-import { FieldIcon } from "../ui/FieldIcon";
+import { Icon } from "../ui/Icon";
 import tileFigToast from "../../assets/welcome/tile-fig-toast.jpg";
 import tileWaffles from "../../assets/welcome/tile-waffles.jpg";
 import tilePasta from "../../assets/welcome/tile-pasta.jpg";
@@ -235,7 +235,7 @@ export function FirstMealWelcome({
           aria-label="Close"
           onClick={onExit}
         >
-          <FieldIcon name="close" size={18} />
+          <Icon name="close" size={18} />
         </button>
       ) : null}
 

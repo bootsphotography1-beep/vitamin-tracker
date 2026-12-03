@@ -34,7 +34,7 @@ import { cue } from "../../lib/sfx";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { MikeMascot } from "../motion/MikeMascot";
-import { FieldIcon } from "../ui/FieldIcon";
+import { Icon } from "../ui/Icon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeMultiSelect } from "../ui/MikeMultiSelect";
 import { AppleHealthPanel } from "./AppleHealthPanel";
@@ -778,7 +778,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                     >
                       <span>{option.label}</span>
                       <span className="ns-choice-check" aria-hidden="true">
-                        <FieldIcon name="check" size={16} />
+                        <Icon name="check" size={16} />
                       </span>
                     </button>
                   );
@@ -1091,7 +1091,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                         <span className="ns-choice-hint">{option.hint}</span>
                       </span>
                       <span className="ns-choice-check" aria-hidden="true">
-                        <FieldIcon name="check" size={16} />
+                        <Icon name="check" size={16} />
                       </span>
                     </button>
                   );
@@ -1181,7 +1181,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               <div className="ns-field">
                 <div className="ns-health-card" role="status" data-testid="ns-activity-health" data-state="set">
                   <span className="ns-health-card-icon" aria-hidden="true">
-                    <FieldIcon name="heart" size={18} />
+                    <Icon name="heart" size={18} />
                   </span>
                   <div className="ns-health-card-copy">
                     <p className="ns-health-card-label">Apple Health sets your activity level</p>
@@ -1198,7 +1198,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               <div className="ns-field">
                 <div className="ns-health-card" role="status" data-testid="ns-activity-health" data-state="waiting">
                   <span className="ns-health-card-icon" aria-hidden="true">
-                    <FieldIcon name="heart" size={18} />
+                    <Icon name="heart" size={18} />
                   </span>
                   <div className="ns-health-card-copy">
                     <p className="ns-health-card-label">Apple Health will set your activity level</p>
@@ -1229,7 +1229,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                   >
                     <span>Yes, sync Apple Health workouts</span>
                     <span className="ns-choice-check" aria-hidden="true">
-                      <FieldIcon name="check" size={16} />
+                      <Icon name="check" size={16} />
                     </span>
                   </button>
                   <button
@@ -1243,7 +1243,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                   >
                     <span>No, set activity manually</span>
                     <span className="ns-choice-check" aria-hidden="true">
-                      <FieldIcon name="check" size={16} />
+                      <Icon name="check" size={16} />
                     </span>
                   </button>
                 </div>
@@ -1277,7 +1277,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                         >
                           <span>{option.label}</span>
                           <span className="ns-choice-check" aria-hidden="true">
-                            <FieldIcon name="check" size={14} />
+                            <Icon name="check" size={14} />
                           </span>
                         </button>
                       );

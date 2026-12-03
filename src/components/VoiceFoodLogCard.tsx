@@ -16,7 +16,7 @@ import { usualWeightsForQuery } from "../lib/usualFoods";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { CompactMacros } from "./CompactMacroLine";
 import { CustomMealSheet } from "./CustomMealSheet";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 
 export interface VoiceFoodLogCardProps {
   voiceLog: PersistedVoiceLog;
@@ -196,7 +196,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
       <div className="mike-voice-card is-logged" data-testid="voice-log-card-logged">
         <div className="mike-voice-logged-row">
           <span className="mike-voice-logged-check" aria-hidden="true">
-            <FieldIcon name="check" size={16} />
+            <Icon name="check" size={16} />
           </span>
           <span className="mike-voice-logged-text">Logged to {labelMeal(voiceLog.loggedMeal)}</span>
           <button

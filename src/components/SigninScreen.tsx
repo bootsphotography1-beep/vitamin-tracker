@@ -3,7 +3,7 @@ import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { MikeWordmark } from "./motion/MikeWordmark";
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
@@ -213,7 +213,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
           {(mode === "signin" || onboarding) && subtitle ? <p className="screen-sub">{subtitle}</p> : null}
           {summaryNote ? (
             <p className="signin-receipt">
-              <FieldIcon name="check" size={19} />
+              <Icon name="check" size={19} />
               <span>{summaryNote}</span>
             </p>
           ) : null}

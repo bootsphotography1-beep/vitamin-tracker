@@ -10,7 +10,7 @@ import { buildProgressRow } from "./nutrientProgressModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../data/nutrients";
 import { Button } from "./ui/Button";
-import { FieldIcon } from "./ui/FieldIcon";
+import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
 import { MealIcon } from "./ui/MealIcon";
 import { MikeSelect, type MikeSelectOption } from "./ui/MikeSelect";
@@ -316,7 +316,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
             aria-label="Close"
             onClick={closePortion}
           >
-            <FieldIcon name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
         <p className="screen-sub">This food is no longer available.</p>
@@ -601,7 +601,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
           <img src={photo} alt={`Photo of ${food.name}`} />
         ) : (
           <span className="food-detail-glyph" aria-hidden="true">
-            <FieldIcon name="leaf" size={36} />
+            <Icon name="leaf" size={36} />
           </span>
         )}
         {draft ? null : (
@@ -617,7 +617,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
               requestClose();
             }}
           >
-            <FieldIcon name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         )}
       </div>
@@ -644,7 +644,7 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
                 data-testid="portion-remove-entry"
                 onClick={() => setRemoveOpen(true)}
               >
-                <FieldIcon name="trash" size={16} />
+                <Icon name="trash" size={16} />
                 <span>Remove entry</span>
               </button>
             ) : null}
