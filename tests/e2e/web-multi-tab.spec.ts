@@ -38,8 +38,15 @@ async function seedContext(context: BrowserContext) {
   }, { today: TODAY });
 }
 
-async function openTab(context: BrowserContext): Promise<Page> {
+async function openTab(context: BrowserContext, options?: { delayDiaryEvents: boolean }): Promise<Page> {
   const page = await context.newPage();
+  if (options?.delayDiaryEvents) {
+    await page.addInitScript(() => {
+      window.addEventListener("storage", (event) => {
+        if (event.key === "bloom:v1") event.stopImmediatePropagation();
+      }, true);
+    });
+  }
   await page.setViewportSize(DESKTOP);
   await page.goto("/");
   await expect(page.locator(".desktop-rail")).toBeVisible();
@@ -106,9 +113,8 @@ test("a change made in one tab appears in the other, with a notice that does not
 test("a tab that has not heard yet still never drops the other tab's food when it saves", async ({ context }) => {
   await seedContext(context);
   const tabA = await openTab(context);
-  const tabB = await openTab(context);
   // Tab B is deaf to the event, as in the instant before it is delivered.
-  await tabB.evaluate(() => window.addEventListener("storage", (e) => e.stopImmediatePropagation(), true));
+  const tabB = await openTab(context, { delayDiaryEvents: true });
 
   await writeFromOtherTab(tabA, { add: { id: "from-a", name: "Rolled oats, dry", foodId: "usda-173904", grams: 40 } });
   await expect(tabB.getByTestId("today-meals").getByText("Rolled oats, dry")).toBeHidden();
