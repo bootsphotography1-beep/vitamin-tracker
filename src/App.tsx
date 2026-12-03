@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
 import { ReminderProvider } from "./state/ReminderContext";
@@ -24,7 +24,6 @@ import { useReducedMotion } from "./components/motion/useReducedMotion";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { cloneForMotion, RouteBlend, RoutePreviewContext, type SwipeRelease } from "./components/motion/RouteBlend";
 import { registerNutrientHopHost, takeNutrientHop } from "./components/motion/nutrientMapHop";
-import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
 import { AddFoodSheet } from "./components/AddFoodSheet";
 import { PostOnboardingHelpCoach } from "./components/PostOnboardingHelpCoach";
@@ -34,8 +33,13 @@ import { refreshAppleHealthActivityIfDue } from "./lib/appleHealth";
 import { installSfxUnlock } from "./lib/sfx";
 import type { SigninScreenProps } from "./components/SigninScreen";
 import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/StickyActions";
+import { NUTRIENTS } from "./data/nutrients";
+import { DesktopAddFood } from "./components/desktop/DesktopAddFood";
+import { DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
+import { DesktopTrends, DesktopTrendsContext } from "./components/desktop/DesktopTrends";
+import { DesktopMikeContext, DesktopMikePage } from "./components/desktop/DesktopMike";
+import { DesktopYouContext, DesktopYouPage, applyAppearance, applySavedAppearance } from "./components/desktop/DesktopYou";
 import { StorageBanner, Toast } from "./components/Toast";
-import { useFoodResolver } from "./lib/foods";
 import { todayKey } from "./lib/dates";
 import {
   computeKeyboardGeometry,
@@ -50,9 +54,6 @@ import {
   VV_VISIBLE,
   type ViewportReading,
 } from "./lib/keyboardViewport";
-import { computeTotals, percentOfDailyValue } from "./lib/nutrition";
-import { NUTRIENTS } from "./data/nutrients";
-import { NutrientCard } from "./components/ui/NutrientCard";
 import { Button } from "./components/ui/Button";
 import { Icon } from "./components/ui/Icon";
 import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
@@ -106,6 +107,20 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
 
   // Sound effects need the audio engine woken by a first touch.
   useEffect(() => installSfxUnlock(), []);
+
+  // Web only: the saved appearance applies on desktop and tablet widths. The
+  // phone layout and the native iOS shell keep their own appearance.
+  const appearanceApplied = useRef(false);
+  useLayoutEffect(() => {
+    const nativeShell = Boolean((window as unknown as { webkit?: { messageHandlers?: object } }).webkit?.messageHandlers);
+    if (desktop && !nativeShell) {
+      applySavedAppearance();
+      appearanceApplied.current = true;
+    } else if (appearanceApplied.current) {
+      applyAppearance("system");
+      appearanceApplied.current = false;
+    }
+  }, [desktop]);
 
   useEffect(() => {
     // Signal the native iOS launch veil once fonts are ready and two frames
@@ -1107,58 +1122,153 @@ function MobileBaseContent() {
   }
 }
 
-/** Routes the visible page on desktop: overlays first, then tab views. */
-function PageContent() {
-  const { state } = useAppState();
-  if (state.search.open) return <SearchScreen />;
-  if (state.portion) return <PortionScreen />;
-  if (state.customOpen) return <CustomFoodScreen />;
-  if (state.quickLog.open) return <QuickLogScreen />;
-  switch (state.view) {
+/** Shell sections. The rail highlights the parent section for every sub-page (D21). */
+type ShellSection = "today" | "trends" | "mike" | "you";
+
+function sectionOf(view: View): ShellSection {
+  switch (view) {
     case "nutrients":
-      return <NutrientsScreen />;
+      return "trends";
     case "recommendations":
-      return <RecommendationsScreen />;
+    case "dailyPlan":
+    case "mealIdea":
+      return "mike";
     case "preferences":
     case "rhythm":
     case "reminders":
     case "timing":
-      return <PreferencesScreen />;
     case "education":
-      return <EducationScreen />;
     case "account":
-      return <AccountScreen />;
     case "signin":
-      return <SigninScreen initialMode={state.signinMode} />;
-    case "mealIdea":
-      return <MealIdeaScreen />;
     case "help":
-      return <HelpFaqScreen />;
+      return "you";
     default:
-      return <DiaryScreen />;
+      return "today";
   }
 }
 
-function DesktopApp() {
+/** Two fixed width presets, so the layout does not jump between pages (D1). */
+const SECTION_PRESET: Record<ShellSection, "S" | "W"> = { today: "S", trends: "W", mike: "S", you: "W" };
+const SECTION_MAIN_LABEL: Record<ShellSection, string> = { today: "Today", trends: "Trends", mike: "Mike", you: "You" };
+/** The context panel's name. On Today it stays "Today so far" (W-03 locators). */
+const SECTION_PANEL_LABEL: Record<ShellSection, string> = { today: "Today so far", trends: "Trends filters", mike: "Ask Mike", you: "This browser" };
+
+/** Routes the visible page on desktop. Add food is a dialog driven by `state.search`,
+ *  so it never replaces the page underneath. */
+function DesktopPage() {
   const { state } = useAppState();
+  const addOpen = state.search.open;
+  if (state.portion && !addOpen) return <PortionScreen />;
+  if (state.customOpen && !addOpen) return <CustomFoodScreen />;
+  if (state.quickLog.open) return <QuickLogScreen />;
+  switch (state.view) {
+    case "nutrients":
+      return <DesktopTrends />;
+    case "recommendations":
+    case "dailyPlan":
+      return <DesktopMikePage />;
+    case "mealIdea":
+      return <MealIdeaScreen />;
+    case "preferences":
+    case "rhythm":
+    case "reminders":
+    case "timing":
+      return <DesktopYouPage><PreferencesScreen /></DesktopYouPage>;
+    case "education":
+      return <DesktopYouPage><EducationScreen /></DesktopYouPage>;
+    case "account":
+      return <DesktopYouPage><AccountScreen /></DesktopYouPage>;
+    case "signin":
+      return <DesktopYouPage><SigninScreen initialMode={state.signinMode} /></DesktopYouPage>;
+    case "help":
+      return <DesktopYouPage><HelpFaqScreen /></DesktopYouPage>;
+    default:
+      return <DesktopDiary />;
+  }
+}
+
+/** The right-hand context column for each section. */
+function DesktopContext({ section }: { section: ShellSection }) {
+  switch (section) {
+    case "trends":
+      return <DesktopTrendsContext />;
+    case "mike":
+      return <DesktopMikeContext />;
+    case "you":
+      return <DesktopYouContext />;
+    default:
+      return <DesktopTodaySummary />;
+  }
+}
+
+/** True while typing or inside any modal, where single-key shortcuts must not fire. */
+function isTypingOrModal(target: EventTarget | null): boolean {
+  const el = target instanceof HTMLElement ? target : null;
+  if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return true;
+  return document.querySelector("dialog[open]") != null;
+}
+
+function DesktopApp() {
+  const { state, dispatch } = useAppState();
   const tablet = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
   const [contextOpen, setContextOpen] = useState(false);
   const contextRef = useRef<HTMLElement>(null);
+  const railAddRef = useRef<HTMLButtonElement>(null);
+  /** The control that opened Add food. The dialog returns focus here on close. */
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const section = sectionOf(state.view);
+  const addOpen = state.search.open;
+
+  // Remember the last real control clicked (meal rows, the rail, ⋯ menus), so
+  // Add food returns focus to the row that opened it.
+  useEffect(() => {
+    const remember = (event: MouseEvent) => {
+      const control = (event.target as Element | null)?.closest?.("button, a[href], [role='button']");
+      if (control instanceof HTMLElement && !control.closest("dialog")) returnFocusRef.current = control;
+    };
+    document.addEventListener("click", remember, true);
+    return () => document.removeEventListener("click", remember, true);
+  }, []);
+
+  const openAdd = useCallback((invoker?: Element | null) => {
+    const active = invoker instanceof HTMLElement && invoker !== document.body ? invoker : null;
+    returnFocusRef.current = active ?? returnFocusRef.current ?? railAddRef.current;
+    dispatch({ type: "openSearch" });
+  }, [dispatch]);
+
   useEffect(() => {
     if (contextOpen && tablet) {
       contextRef.current?.querySelector<HTMLButtonElement>(".tablet-context-close")?.focus();
     }
   }, [contextOpen, tablet]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && contextOpen) {
+      // Add food's native dialog owns Escape while it is open.
+      if (event.key === "Escape" && contextOpen && !addOpen) {
         setContextOpen(false);
         document.querySelector<HTMLButtonElement>(".tablet-context-toggle")?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [contextOpen]);
+  }, [contextOpen, addOpen]);
+
+  useEffect(() => {
+    // `A` and `/` open Add food (search has focus there). Skipped while typing,
+    // inside a modal, or when another overlay is already showing.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key !== "a" && event.key !== "A" && event.key !== "/") return;
+      if (isTypingOrModal(event.target)) return;
+      if (state.quickLog.open || state.portion || state.customOpen || state.mikeChatOpen) return;
+      event.preventDefault();
+      openAdd(document.activeElement);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openAdd, state.quickLog.open, state.portion, state.customOpen, state.mikeChatOpen]);
+
   useEffect(() => {
     window.scrollTo(0, 0);
     const vp = document.querySelector(".desktop-main-inner");
@@ -1169,63 +1279,73 @@ function DesktopApp() {
   useLayoutEffect(() => {
     if (logMotionId) scrollTodayToTop();
   }, [logMotionId]);
-  const overlay = state.search.open || state.portion != null || state.customOpen;
   // Desktop has no dock and no thumb zone: the commit bar is inline and only
   // rendered while Quick Log is the visible page.
-  const showQuickLogBar = state.quickLog.open && !state.quickLog.reviewingMeal && !overlay;
+  const showQuickLogBar = state.quickLog.open && !state.quickLog.reviewingMeal && !addOpen;
+  const panelLabel = SECTION_PANEL_LABEL[section];
   return (
-    <div className="desktop-shell" data-context-open={contextOpen} data-preset={state.view === "diary" ? "S" : "W"}>
-      <DesktopRail />
-      <main className="desktop-main">
+    <div className="desktop-shell" data-context-open={contextOpen} data-preset={SECTION_PRESET[section]} data-section={section}>
+      <DesktopRail section={section} addOpen={addOpen} addRef={railAddRef} onAdd={() => openAdd(railAddRef.current)} />
+      <main className="desktop-main" aria-label={SECTION_MAIN_LABEL[section]}>
         <StorageBanner />
         <button className="tablet-context-toggle" type="button" aria-expanded={contextOpen} aria-controls="desktop-context" onClick={() => setContextOpen((open) => !open)}>
-          <Icon name="today" size={20} /><span>Today so far</span>
+          <Icon name="today" size={20} /><span>{panelLabel}</span>
         </button>
         <div className="desktop-main-inner">
           <DeferredScreen>
-            {overlay || state.view !== "diary" || state.quickLog.open ? <PageContent /> : <DesktopDiary />}
+            <DesktopPage />
           </DeferredScreen>
           {showQuickLogBar ? <DesktopQuickLogActions /> : null}
         </div>
       </main>
-      <aside ref={contextRef} id="desktop-context" className="desktop-panel" aria-label="Today so far" aria-hidden={tablet && !contextOpen}>
+      <DesktopAddFood open={addOpen} onClose={() => undefined} returnFocusRef={returnFocusRef} />
+      <aside ref={contextRef} id="desktop-context" className="desktop-panel" aria-label={panelLabel} aria-hidden={tablet && !contextOpen}>
         <button className="tablet-context-close" type="button" onClick={() => {
           setContextOpen(false);
           document.querySelector<HTMLButtonElement>(".tablet-context-toggle")?.focus();
-        }} aria-label="Close Today so far"><Icon name="close" size={20} /></button>
-        <GuidancePanel />
+        }} aria-label={`Close ${panelLabel}`}><Icon name="close" size={20} /></button>
+        <DesktopContext section={section} />
       </aside>
     </div>
   );
 }
 
-function DesktopRail() {
-  const { state, dispatch } = useAppState();
-  const tabs: { view: typeof state.view; label: string; glyph: "today" | "trends" | "mike" | "you" }[] = [
-    { view: "diary", label: "Today", glyph: "today" },
-    { view: "nutrients", label: "Trends", glyph: "trends" },
-    { view: "recommendations", label: "Mike", glyph: "mike" },
-    { view: "preferences", label: "You", glyph: "you" },
+function DesktopRail({ section, addOpen, addRef, onAdd }: {
+  section: ShellSection;
+  addOpen: boolean;
+  addRef: RefObject<HTMLButtonElement>;
+  onAdd: () => void;
+}) {
+  const { dispatch } = useAppState();
+  const tabs: { section: ShellSection; view: View; label: string; glyph: "today" | "trends" | "mike" | "you" }[] = [
+    { section: "today", view: "diary", label: "Today", glyph: "today" },
+    { section: "trends", view: "nutrients", label: "Trends", glyph: "trends" },
+    { section: "mike", view: "recommendations", label: "Mike", glyph: "mike" },
+    { section: "you", view: "preferences", label: "You", glyph: "you" },
   ];
   return (
     <nav className="desktop-rail" aria-label="Main">
       <AppHeader />
       <div className="rail-nav">
-        {tabs.map((t) => (
-          <button
-            key={t.view}
-            type="button"
-            className={`rail-item${state.view === t.view ? " rail-item-active" : ""}`}
-            aria-current={state.view === t.view ? "page" : undefined}
-            onClick={() => dispatch({ type: "navigate", view: t.view })}
-          >
-            <Icon className="rail-glyph" name={t.glyph} size={24} /><span className="rail-label">{t.label}</span>
-          </button>
-        ))}
+        {tabs.map((t) => {
+          const active = section === t.section;
+          return (
+            <button
+              key={t.section}
+              type="button"
+              className={`rail-item${active ? " rail-item-active" : ""}`}
+              aria-current={active ? "page" : undefined}
+              onClick={() => dispatch({ type: "navigate", view: t.view })}
+            >
+              <Icon className="rail-glyph" name={t.glyph} size={24} /><span className="rail-label">{t.label}</span>
+            </button>
+          );
+        })}
       </div>
-      <button className="rail-item rail-add" type="button" aria-label="Add food" onClick={() => dispatch({ type: "openSearch" })}>
+      <button ref={addRef} className="rail-item rail-add" type="button" aria-label="Add food" aria-haspopup="dialog" aria-expanded={addOpen} onClick={onAdd}>
         <Icon name="plus" size={20} /><span className="rail-label">Add food</span>
       </button>
+      <p className="rail-local-note">Saved in this browser only</p>
     </nav>
   );
 }
@@ -1237,7 +1357,6 @@ function DesktopDiary() {
     <>
       <div className="desktop-diary-head">
         <div className="desktop-diary-actions">
-          <Button onClick={() => dispatch({ type: "openSearch" })}>Add food</Button>
           <Button variant="secondary" onClick={() => dispatch({ type: "openCustom" })}>
             Create food
           </Button>
@@ -1248,62 +1367,6 @@ function DesktopDiary() {
       <DiaryScreen />
     </>
   );
-}
-
-function GuidancePanel() {
-  const { state, dispatch } = useAppState();
-  const getFood = useFoodResolver(state.customFoods);
-  const date = state.selectedDate;
-  const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
-  const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
-
-  return (
-    <>
-      <p className="panel-title">Today so far</p>
-      <section className="card panel-card">
-        <p className="summary-label">Calories</p>
-        <p className="stat-value">{totals.kcal == null ? "—" : `${Math.round(totals.kcal)} kcal`}</p>
-        <div className="panel-stats">
-          <div className="stat">
-            <p className="stat-value">{totals.totals.protein.sum == null ? "—" : `${Math.round(totals.totals.protein.sum * 10) / 10} g`}</p>
-            <p className="stat-label">Protein</p>
-          </div>
-          <div className="stat">
-            <p className="stat-value">{totals.totals.fiber.sum == null ? "—" : `${Math.round(totals.totals.fiber.sum * 10) / 10} g`}</p>
-            <p className="stat-label">Fiber</p>
-          </div>
-        </div>
-      </section>
-      <div className="panel-nutrients">
-        {NUTRIENTS.filter((n) => n.id !== "energy").map((n) => (
-          <NutrientCard key={n.id} total={totals.totals[n.id]} />
-        ))}
-      </div>
-      <section className="card rec-preview">
-        <button type="button" className="rec-preview-title" onClick={() => dispatch({ type: "navigate", view: "recommendations" })}>
-          <span className="rec-preview-text">{entries.length === 0 ? "Ideas appear once you log food" : "Find foods to round out today"}</span>
-          <Icon name="chevronRight" size={20} />
-        </button>
-        <p className="card-body">
-          {entries.length === 0
-            ? "Add a meal to see your daily totals."
-            : lowestPct(totals) == null
-              ? "Some logged foods don’t report all vitamins yet."
-              : `Lowest vitamin target so far: ${Math.round(lowestPct(totals)!) }%.`}
-        </p>
-      </section>
-    </>
-  );
-}
-
-function lowestPct(totals: ReturnType<typeof computeTotals>): number | null {
-  let min: number | null = null;
-  for (const n of NUTRIENTS) {
-    const pct = percentOfDailyValue(totals.totals[n.id]);
-    if (pct == null) continue;
-    if (min == null || pct < min) min = pct;
-  }
-  return min;
 }
 
 function useMediaQuery(query: string): boolean {

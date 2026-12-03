@@ -1,15 +1,51 @@
-/* Tablet shell (768–1023px). The same DesktopApp tree is used above 1024px. */
+/* Desktop and tablet shell (W-11 polish). Colours come from the tokens in
+   app.css §0, so light, dark and the data-theme override apply unchanged.
+   Wide (≥1024px): rail 216 · main · context, 24px gaps and margins, capped at
+   1440px and centred. Tablet (768–1023px): icon rail · main · drawer.
+   Presets: S (Today, Add, Mike) keeps a 760px column; W (Trends, You) an 840px one. */
+
+/* Tablet toggle and drawer close are tablet-only. */
 .tablet-context-toggle,
 .tablet-context-close { display: none; }
 
+/* Keyboard focus: a 2px accent ring on every control in the shell (D8). */
+.desktop-shell :is(button, a[href], input, select, textarea, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+/* Hover states for the rail; the page controls keep their own. */
+.desktop-shell .rail-item:hover { background: var(--mike-sunken); }
+.desktop-shell .rail-item-active:hover { background: var(--mike-accent-soft); }
+
+.rail-local-note {
+  margin: 0;
+  padding: 0 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mike-ink-2);
+}
+
+/* Parent highlight: Add food shows as open while its dialog is up. */
+.desktop-shell .rail-add[aria-expanded="true"] { background: var(--mike-accent-soft); color: var(--mike-accent-text); }
+
 @media (min-width: 1024px) {
   .desktop-shell {
-    grid-template-columns: 216px minmax(0, 1fr) minmax(288px, 28vw);
-    max-width: none;
+    grid-template-columns: 216px minmax(0, 1fr) minmax(288px, 320px);
+    gap: 24px;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 0 24px;
+    min-width: 0;
   }
-  .desktop-shell[data-preset="S"] { grid-template-columns: 216px minmax(0, 760px) minmax(288px, 368px); }
-  .desktop-shell[data-preset="W"] { grid-template-columns: 216px minmax(0, 840px) minmax(288px, 288px); }
-  .desktop-main { min-width: 0; }
+  .desktop-shell[data-preset="S"] { grid-template-columns: 216px minmax(0, 1fr) minmax(288px, 360px); }
+  .desktop-shell[data-preset="W"] { grid-template-columns: 216px minmax(0, 1fr) minmax(288px, 320px); }
+  .desktop-main { min-width: 0; overflow-x: clip; }
+  .desktop-shell[data-preset="S"] .desktop-main-inner { max-width: 760px; margin-inline: auto; width: 100%; }
+  .desktop-shell[data-preset="W"] .desktop-main-inner { max-width: 840px; margin-inline: auto; width: 100%; }
+  .desktop-main-inner { min-width: 0; }
+  .desktop-panel { min-width: 0; }
+  .rail-add { margin-top: auto; }
 }
 
 @media (min-width: 768px) and (max-width: 1023px) {
@@ -18,6 +54,7 @@
     gap: 16px;
     padding: 0 16px;
     max-width: none;
+    min-width: 0;
   }
   .desktop-rail {
     align-items: center;
@@ -34,9 +71,11 @@
     place-items: center;
     text-align: center;
   }
+  .rail-add { width: 48px; height: 48px; min-height: 48px; padding: 4px; display: grid; place-items: center; }
   .rail-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .rail-local-note { display: none; }
   .rail-glyph { font-size: 22px; line-height: 1; }
-  .desktop-main { min-width: 0; }
+  .desktop-main { min-width: 0; overflow-x: clip; }
   .desktop-main-inner { min-width: 0; padding-inline: 16px; }
   .tablet-context-toggle {
     position: sticky;
@@ -48,13 +87,15 @@
     min-height: 44px;
     margin: 8px 0 0 16px;
     padding: 0 14px;
-    border: 1px solid var(--mike-rule);
+    border: 0;
     border-radius: 14px;
     color: var(--mike-ink);
     background: var(--mike-surface);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
     font: inherit;
     cursor: pointer;
   }
+  .tablet-context-toggle:hover { background: var(--mike-sunken); }
   .tablet-context-toggle:focus-visible,
   .tablet-context-close:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
   .desktop-panel {
@@ -66,7 +107,6 @@
     padding: 64px 20px 24px;
     overflow-y: auto;
     background: var(--mike-canvas);
-    border-left: 1px solid var(--mike-rule);
     box-shadow: -16px 0 40px rgb(0 0 0 / 14%);
     transform: translateX(105%);
     visibility: hidden;
@@ -94,6 +134,22 @@
   }
 }
 
+/* Fine pointer (mouse, trackpad): 40px rows and 32px glyph buttons. */
+@media (pointer: fine) {
+  .desktop-shell .rail-item { min-height: 40px; }
+  .desktop-shell .rail-add { min-height: 40px; }
+  .tablet-context-close { width: 32px; height: 32px; }
+}
+
+/* Coarse pointer (iPad): 48px rows and controls. */
+@media (pointer: coarse) {
+  .desktop-shell .rail-item,
+  .desktop-shell .rail-add { min-height: 48px; }
+  .tablet-context-close { width: 48px; height: 48px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .desktop-panel { transition: none; }
+  .desktop-panel,
+  .desktop-shell .rail-item,
+  .tablet-context-toggle { transition: none; }
 }
