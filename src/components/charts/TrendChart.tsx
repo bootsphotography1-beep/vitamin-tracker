@@ -516,7 +516,7 @@ export function TrendInsights(props: TrendInsightsProps) {
     const vals = daily.flatMap((d) => (d.trend === null ? [] : [d.trend]));
     return autoDecimals(vals.length ? Math.max(...vals) - Math.min(...vals) : 0);
   }, [daily, props.decimals]);
-  const model = useMemo(() => buildInsights(daily, smoothing, decimals, props.steadyBelow), [daily, smoothing, decimals, props.steadyBelow]);
+  const model = useMemo(() => buildInsights(daily, decimals, props.steadyBelow), [daily, decimals, props.steadyBelow]);
   const Heading = `h${props.headingLevel ?? 3}` as "h2" | "h3" | "h4";
   const through = model.anchorDate ? formatRangeCaption(model.anchorDate, model.anchorDate) : null;
 

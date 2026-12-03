@@ -6,8 +6,7 @@
  *
  *  Honesty rules the model enforces:
  *  - A missing or non-finite value is `null`, never 0, and breaks the line.
- *  - The trend is only ever *computed* on days that have a value; days between
- *    two values are bridged only when the gap is short (MAX_BRIDGE_DAYS).
+ *  - The trend is computed on days with a value and leaves gaps on other days.
  *  - Ranges longer than the logged history are reported as unavailable. */
 
 import { formatShort, isValidKey } from "../../lib/dates";
@@ -43,8 +42,6 @@ export const TREND_RANGES: readonly TrendRangeDef[] = [
 /** 7-day EMA: alpha = 2 / (N + 1). */
 export const EMA_DAYS = 7;
 export const EMA_ALPHA = 2 / (EMA_DAYS + 1);
-/** Two logged days further apart than this are not joined by the trend line. */
-export const MAX_BRIDGE_DAYS = 7;
 /** Point markers appear only when the trend has this many points or fewer. */
 export const MARKER_LIMIT = 45;
 export const INSIGHT_PERIODS = [3, 7, 14, 30] as const;
@@ -288,35 +285,7 @@ export function historyStatus(loggedDays: number): HistoryStatus {
   return "ok";
 }
 
-// ---------- trend lookup (insights) ----------
-
-/** Value of a series at any day index: the real value on a known day, a straight
- *  interpolation between two known days no more than `bridge` days apart, else null. */
-export function makeTrendLookup(daily: readonly DailyPoint[], bridge: number): (index: number) => number | null {
-  const prev: number[] = new Array(daily.length).fill(-1);
-  const next: number[] = new Array(daily.length).fill(-1);
-  let last = -1;
-  for (let i = 0; i < daily.length; i += 1) {
-    if (daily[i].trend !== null) last = i;
-    prev[i] = last;
-  }
-  last = -1;
-  for (let i = daily.length - 1; i >= 0; i -= 1) {
-    if (daily[i].trend !== null) last = i;
-    next[i] = last;
-  }
-  return (index) => {
-    if (index < 0 || index >= daily.length) return null;
-    const own = daily[index].trend;
-    if (own !== null) return own;
-    const p = prev[index];
-    const n = next[index];
-    if (p < 0 || n < 0 || n - p > bridge) return null;
-    const a = daily[p].trend as number;
-    const b = daily[n].trend as number;
-    return a + ((b - a) * (index - p)) / (n - p);
-  };
-}
+// ---------- insights ----------
 
 export interface InsightRow {
   readonly days: number;
@@ -332,10 +301,6 @@ export interface InsightsModel {
   readonly rows: readonly InsightRow[];
 }
 
-export function bridgeFor(smoothing: TrendSmoothing): number {
-  return smoothing === "ema" ? MAX_BRIDGE_DAYS : 1;
-}
-
 export function directionOf(change: number, decimals: number, steadyBelow?: number): TrendDirection {
   const limit = steadyBelow ?? 0.5 * 10 ** -decimals;
   if (Math.abs(change) < limit) return "steady";
@@ -344,7 +309,6 @@ export function directionOf(change: number, decimals: number, steadyBelow?: numb
 
 export function buildInsights(
   daily: readonly DailyPoint[],
-  smoothing: TrendSmoothing,
   decimals: number,
   steadyBelow?: number,
 ): InsightsModel {
@@ -358,12 +322,11 @@ export function buildInsights(
   if (anchor < 0) {
     return { anchorDate: null, rows: INSIGHT_PERIODS.map((days) => ({ days, change: null, direction: null, spark: [] })) };
   }
-  const at = makeTrendLookup(daily, bridgeFor(smoothing));
-  const end = at(anchor) as number;
+  const end = daily[anchor].trend as number;
   const rows = INSIGHT_PERIODS.map((days): InsightRow => {
     const spark: (number | null)[] = [];
-    for (let i = anchor - days; i <= anchor; i += 1) spark.push(at(i));
-    const start = at(anchor - days);
+    for (let i = anchor - days; i <= anchor; i += 1) spark.push(daily[i]?.trend ?? null);
+    const start = spark[0];
     if (start === null) return { days, change: null, direction: null, spark };
     const change = end - start;
     return { days, change, direction: directionOf(change, decimals, steadyBelow), spark };
@@ -424,15 +387,14 @@ export function monotonePath(pts: readonly XY[]): string {
   return d;
 }
 
-/** Index runs of known values; a run breaks when two known days are more than
- *  `maxGap` days apart (1 = break at every missing day). */
-export function knownRuns(window: readonly DailyPoint[], key: "raw" | "trend", maxGap: number): number[][] {
+/** Index runs of consecutive known values. */
+export function knownRuns(window: readonly DailyPoint[], key: "raw" | "trend"): number[][] {
   const runs: number[][] = [];
   let cur: number[] = [];
   let lastIdx = -1;
   for (let i = 0; i < window.length; i += 1) {
     if (window[i][key] === null) continue;
-    if (cur.length && i - lastIdx > maxGap) {
+    if (cur.length && i - lastIdx > 1) {
       runs.push(cur);
       cur = [];
     }
@@ -586,8 +548,7 @@ export function layoutTrend(input: TrendLayoutInput): TrendLayout | null {
     });
   }
 
-  const bridge = bridgeFor(smoothing);
-  const trendRuns = knownRuns(window, "trend", bridge);
+  const trendRuns = knownRuns(window, "trend");
   const trendPaths = trendRuns
     .filter((run) => run.length >= 2)
     .map((run) => monotonePath(run.map((i) => ({ x: xOf(i), y: yOf(window[i].trend as number) }))));
@@ -598,7 +559,7 @@ export function layoutTrend(input: TrendLayoutInput): TrendLayout | null {
   const rawPaths: string[] = [];
   const rawDots: XY[] = [];
   if (smoothing === "ema") {
-    for (const run of knownRuns(window, "raw", 1)) {
+    for (const run of knownRuns(window, "raw")) {
       if (run.length >= 2) rawPaths.push(run.map((i, k) => `${k ? "L" : "M"}${num(xOf(i))} ${num(yOf(window[i].raw as number))}`).join(""));
       else rawDots.push({ x: xOf(run[0]), y: yOf(window[run[0]].raw as number) });
     }

@@ -261,15 +261,13 @@ describe("layoutTrend", () => {
     expect(at(46).showMarkers).toBe(false);
   });
 
-  it("breaks the raw line at every unlogged day and the trend after a week-plus gap", () => {
+  it("breaks both the raw line and the trend line at every gap", () => {
     const pts = series(40, (i) => (i >= 10 && i <= 12 ? null : i >= 20 && i <= 29 ? null : 100 + i));
     const win = windowDaily(buildDaily(pts), "All");
     const l = layoutTrend({ ...base, window: win })!;
-    // raw: 0–9, 13–19, 30–39
     expect(l.rawPaths).toHaveLength(3);
-    // trend: 3-day hole is bridged, the 10-day hole (> 7) is not
-    expect(l.trendPaths).toHaveLength(2);
-    expect(knownRuns(win, "trend", 7).map((r) => [r[0], r[r.length - 1]])).toEqual([[0, 19], [30, 39]]);
+    expect(l.trendPaths).toHaveLength(3);
+    expect(knownRuns(win, "trend").map((r) => [r[0], r[r.length - 1]])).toEqual([[0, 9], [13, 19], [30, 39]]);
   });
 
   it("draws an isolated logged day as a dot instead of losing it", () => {
@@ -320,7 +318,7 @@ describe("layoutTrend", () => {
 describe("insights", () => {
   it("reports signed change over 3, 7, 14 and 30 days from the trend, with a direction", () => {
     const daily = buildDaily(series(60, (i) => 100 + i * 2), "ema");
-    const m = buildInsights(daily, "ema", 0);
+    const m = buildInsights(daily, 0);
     expect(m.anchorDate).toBe("2026-11-30");
     expect(m.rows.map((r) => r.days)).toEqual([...INSIGHT_PERIODS]);
     for (const row of m.rows) {
@@ -328,19 +326,19 @@ describe("insights", () => {
       expect(row.direction).toBe("up");
       expect(row.spark).toHaveLength(row.days + 1);
     }
-    const down = buildInsights(buildDaily(series(60, (i) => 300 - i * 2)), "ema", 0);
+    const down = buildInsights(buildDaily(series(60, (i) => 300 - i * 2)), 0);
     expect(down.rows.every((r) => r.direction === "down" && (r.change as number) < 0)).toBe(true);
   });
 
   it("calls a change that rounds to nothing Steady, not Up or Down", () => {
-    const m = buildInsights(buildDaily(series(40, () => 80)), "ema", 1);
+    const m = buildInsights(buildDaily(series(40, () => 80)), 1);
     expect(m.rows.every((r) => r.direction === "steady")).toBe(true);
-    const custom = buildInsights(buildDaily(series(40, (i) => 80 + i * 0.01)), "ema", 1, 5);
+    const custom = buildInsights(buildDaily(series(40, (i) => 80 + i * 0.01)), 1, 5);
     expect(custom.rows.every((r) => r.direction === "steady")).toBe(true);
   });
 
   it("says nothing instead of guessing when the history is shorter than the period", () => {
-    const m = buildInsights(buildDaily(series(10, (i) => i)), "ema", 0);
+    const m = buildInsights(buildDaily(series(10, (i) => i)), 0);
     expect(m.rows.find((r) => r.days === 7)?.change).not.toBeNull();
     expect(m.rows.find((r) => r.days === 14)?.change).toBeNull();
     expect(m.rows.find((r) => r.days === 14)?.direction).toBeNull();
@@ -349,13 +347,22 @@ describe("insights", () => {
 
   it("anchors on the newest logged day when today is missing", () => {
     const pts = series(40, (i) => (i >= 37 ? null : 100 + i));
-    const m = buildInsights(buildDaily(pts), "ema", 0);
+    const m = buildInsights(buildDaily(pts), 0);
     expect(m.anchorDate).toBe("2026-11-27");
     expect(m.rows[0].change).not.toBeNull();
   });
 
+  it("leaves insight gaps blank, including a missing comparison endpoint", () => {
+    const points = series(12, (index) => index === 8 ? null : 100 + index);
+    const { rows } = buildInsights(buildDaily(points), 0);
+    expect(rows[0].spark[0]).toBeNull();
+    expect(rows[0].change).toBeNull();
+    expect(rows[1].spark[4]).toBeNull();
+    expect(rows[1].change).not.toBeNull();
+  });
+
   it("returns empty rows for no data", () => {
-    const m = buildInsights([], "ema", 0);
+    const m = buildInsights([], 0);
     expect(m.anchorDate).toBeNull();
     expect(m.rows.every((r) => r.change === null)).toBe(true);
   });
