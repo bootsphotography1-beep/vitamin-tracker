@@ -437,7 +437,10 @@ export function PortionScreen({ draft }: { draft?: PortionDraftProps } = {}) {
 
   const save = () => {
     if (error) return;
-    haptic("success");
+    // A NEW log has no celebration step: the app goes straight back to Today and
+    // the log-to-ring motion (LogToRingMotion) fires the success haptic at 0 ms,
+    // so it is not fired twice. An edit and a draft row keep their own tick.
+    if (!isNewPortion) haptic("success");
     if (draft) {
       const basis: ServingBasis = mode === "servings" && selectedServing
         ? { kind: "serving", label: selectedServing.label, grams: selectedServing.grams }

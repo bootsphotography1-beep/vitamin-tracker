@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { labelMeal, useAppState } from "../state/AppStateContext";
+import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
@@ -31,6 +31,9 @@ import { FieldIcon } from "./ui/FieldIcon";
 import { SwipeableFoodRow } from "./SwipeableFoodRow";
 import { EM_DASH } from "./macroTotalsModel";
 import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
+import { LogToRingMotion } from "./LogToRingMotion";
+import { RoutePreviewContext } from "./motion/RouteBlend";
+import { FULL_MOTION, ROW_HIGHLIGHT_MS, buildLogMotionPlan, ringFrameAt, type RingFrame } from "../lib/logRingMotion";
 import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
 import { foodPhotoFor } from "../lib/foodPhotos";
@@ -55,6 +58,31 @@ import {
   setAppleHealthEnabled,
 } from "../lib/appleHealth";
 
+/** The entry whose row wears the accent-soft highlight for 1.6 s after a log. */
+const JustLoggedContext = createContext<string | null>(null);
+
+/** Marks the row a new log created for ROW_HIGHLIGHT_MS, from the moment the log
+ *  motion starts. It runs on its own timer, so a tap that finishes the motion
+ *  early does not cut the highlight short, and it plays even while the row is
+ *  off screen (it is still fading when the person scrolls to it). */
+function useJustLoggedEntry(pending: PendingLogMotion | null): string | null {
+  const [mark, setMark] = useState<{ motionId: string; entryId: string; active: boolean } | null>(null);
+  if (pending && pending.id !== mark?.motionId) {
+    setMark({ motionId: pending.id, entryId: pending.entry.id, active: true });
+  }
+  const motionId = mark?.motionId;
+  const active = mark?.active ?? false;
+  useEffect(() => {
+    if (!motionId || !active) return undefined;
+    const timer = window.setTimeout(
+      () => setMark((current) => (current && current.motionId === motionId ? { ...current, active: false } : current)),
+      ROW_HIGHLIGHT_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [motionId, active]);
+  return mark?.active ? mark.entryId : null;
+}
+
 /** Today v3: an open canvas of hairline-separated sections. The header carries
  *  the streak pill (no reward badges), a week strip, the
  *  micronutrient hero, calories left with macro columns, Mike's tip, the body
@@ -64,6 +92,27 @@ export function DiaryScreen() {
   const getFood = useFoodResolver(state.customFoods);
   const { profile } = useNutritionProfile();
   const date = state.selectedDate;
+
+  /* The log-to-ring motion. The ring starts from its state BEFORE the log (so
+   * the first paint never flashes the new score), then LogToRingMotion feeds it
+   * the score, the segment landings and the glow pulses as the storyboard runs.
+   * A swipe preview of this tab never plays it. */
+  const previewing = useContext(RoutePreviewContext);
+  const pending = state.pendingLogMotion;
+  const motion = !previewing && pending && pending.entry.date === date ? pending : null;
+  const motionPlan = useMemo(
+    () => (motion ? buildLogMotionPlan(motion.previousEntries, motion.entry, getFood, profile) : null),
+    [motion, getFood, profile],
+  );
+  const startRing = useMemo(
+    () => (motion && motionPlan ? ringFrameAt(motionPlan, 0, FULL_MOTION, motion.startedAt) : null),
+    [motion, motionPlan],
+  );
+  const [ringFrame, setRingFrame] = useState<{ id: string; frame: RingFrame } | null>(null);
+  const ring = motion && ringFrame?.id === motion.id ? ringFrame.frame : startRing;
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const justLoggedId = useJustLoggedEntry(previewing ? null : pending);
+
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
   const hasEntries = entries.length > 0;
@@ -163,7 +212,21 @@ export function DiaryScreen() {
   };
 
   return (
+    <JustLoggedContext.Provider value={justLoggedId}>
     <div className="mike-diary-stack mike-today" data-testid="today-screen">
+      {motion && motionPlan ? (
+        <LogToRingMotion
+          motion={motion}
+          plan={motionPlan}
+          stageRef={stageRef}
+          getFood={getFood}
+          onFrame={(frame) => setRingFrame({ id: motion.id, frame })}
+          onDone={() => {
+            setRingFrame(null);
+            dispatch({ type: "dismissLogMotion", id: motion.id });
+          }}
+        />
+      ) : null}
       <PinnedSummary visible={pinned} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
 
@@ -187,6 +250,10 @@ export function DiaryScreen() {
         macros={macros}
         hasEntries={hasEntries}
         heroRef={heroRef}
+        displayScoreOverride={ring?.displayScoreOverride}
+        segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
+        segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
+        stageRef={stageRef}
         onSeeAll={() => {
           clearTabScroll("nutrients");
           dispatch({ type: "navigate", view: "nutrients" });
@@ -274,6 +341,7 @@ export function DiaryScreen() {
 
       <DayCompletion entries={entries} energy={totals.totals.energy} />
     </div>
+    </JustLoggedContext.Provider>
   );
 }
 
@@ -631,6 +699,7 @@ function FoodList({
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const rowPrefix = useId();
+  const justLoggedId = useContext(JustLoggedContext);
   const [openRowId, setOpenRowId] = useState<string | null>(null);
   return (
     <div className="mike-meal-rows">
@@ -644,7 +713,7 @@ function FoodList({
         const energyId = `${rowPrefix}-${e.id}-energy`;
         const timeLabel = formatLogTime(e.addedAt);
         return (
-          <div key={e.id}>
+          <div key={e.id} data-just-logged={justLoggedId === e.id ? "true" : undefined}>
             {i > 0 && <hr className="mike-rule" />}
             <SwipeableFoodRow
               entryId={e.id}

@@ -107,6 +107,20 @@ export function rewardMatches(reward: LogReward | null, entryIds: string[]): boo
   return reward.entryIds.every((id) => wanted.has(id));
 }
 
+/** The transient log-to-ring motion (design handoff §3). It is raised ONLY by a
+ *  new, durable `saveEntry` (a row that did not exist before), never by an edit,
+ *  a Quick Log batch or the Mike notes. It is never persisted.
+ *
+ *  `previousEntries` is the diary as it stood BEFORE the log, so the animation
+ *  can compare the ring before and after. `id` is unique per log. */
+export interface PendingLogMotion {
+  id: string;
+  entry: DiaryEntry;
+  previousEntries: DiaryEntry[];
+  /** Epoch ms of the save: a motion that is not picked up promptly is stale. */
+  startedAt: number;
+}
+
 export interface AppState {
   diary: DiaryEntry[];
   completedDays: string[];
@@ -141,6 +155,9 @@ export interface AppState {
   /** The transient save signal. Null until a confirmed new save, and cleared
    *  by Undo or by an action that invalidates the saved rows. */
   logReward: LogReward | null;
+  /** The log-to-ring animation to play on Today. Transient, never persisted;
+   *  cleared when it ends, on a tap, or when the rows it describes change. */
+  pendingLogMotion: PendingLogMotion | null;
   dismissedConfirmationId: string | null;
   toast: ToastState | null;
   storageError: string | null;
@@ -214,6 +231,7 @@ export const initialAppState = (): AppState => {
     lastLog: null,
     // Transient: a reward never survives a reload.
     logReward: null,
+    pendingLogMotion: null,
     dismissedConfirmationId: null,
     toast: null,
     firstMeal: loaded.state.firstMeal ?? null,
@@ -259,6 +277,9 @@ export type Action =
   | { type: "undoToast" }
   | { type: "undoLastLog"; eventId?: string }
   | { type: "dismissSaveConfirmation"; id: string }
+  /** The log-to-ring motion ended (or a tap finished it). With an `id`, only
+   *  that motion is dismissed, so a late dismissal never cancels a newer log. */
+  | { type: "dismissLogMotion"; id?: string }
   | { type: "dismissToast" }
   | { type: "saveCustomFood"; food: CustomFood; fromFirstMeal?: boolean }
   | { type: "updateCustomFood"; food: CustomFood; entryId?: string; entryName?: string }
@@ -464,7 +485,13 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     }
     case "setDate": {
-      return withSave(state, { selectedDate: action.date, dayRewardDate: null, nutrientDetail: null, quickLog: { ...state.quickLog, reviewingMeal: false } });
+      return withSave(state, {
+        selectedDate: action.date,
+        dayRewardDate: null,
+        nutrientDetail: null,
+        pendingLogMotion: null,
+        quickLog: { ...state.quickLog, reviewingMeal: false },
+      });
     }
     case "openPortion": {
       return {
@@ -602,9 +629,28 @@ export function reducer(state: AppState, action: Action): AppState {
       // that records the row. Drafts are read fresh from disk so an unrelated
       // deferred log (or a checkpoint written after this render) survives.
       const drafts = draftsForSave(state, action.draftId);
+      // A NEW row has no celebration step: the app goes straight back to Today
+      // and the log-to-ring motion plays there. An edit of an existing row
+      // starts no motion and stays where it is.
+      const startsMotion = created.length > 0;
       const next = withSave(state, {
         diary,
-        selectedDate: state.quickLog.open ? action.entry.date : state.selectedDate,
+        ...(startsMotion
+          ? {
+              view: "diary" as const,
+              nutrientDetail: null,
+              mealIdeaKey: null,
+              mikeChatOpen: false,
+              customOpen: false,
+              pendingLogMotion: {
+                id: `log-motion-${action.entry.id}`,
+                entry: action.entry,
+                previousEntries: state.diary.filter((e) => e.date === action.entry.date),
+                startedAt: Date.now(),
+              },
+            }
+          : {}),
+        selectedDate: startsMotion || state.quickLog.open ? action.entry.date : state.selectedDate,
         portion: null,
         search: { ...state.search, open: false },
         quickLog: { ...state.quickLog, open: false },
@@ -686,6 +732,7 @@ export function reducer(state: AppState, action: Action): AppState {
         // Editing or removing a logged row is not a celebration: the reward
         // for it, if any, is dropped.
         logReward: withoutReward(state, [action.entryId]),
+        pendingLogMotion: null,
         toast: {
           kind: "info",
           message: "Entry removed",
@@ -716,6 +763,7 @@ export function reducer(state: AppState, action: Action): AppState {
           toast: null,
           lastLog: null,
           logReward: withoutReward(state, toast.undoIds),
+          pendingLogMotion: null,
         });
       }
       if (toast.undoEntry) {
@@ -755,12 +803,17 @@ export function reducer(state: AppState, action: Action): AppState {
         dismissedConfirmationId: null,
         // Undo takes the rows back, so the reward for them is withdrawn.
         logReward: withoutReward(state, state.lastLog.ids),
+        pendingLogMotion: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "dismissSaveConfirmation":
       return state.logReward?.id === action.id && state.dismissedConfirmationId !== action.id
         ? { ...state, dismissedConfirmationId: action.id }
+        : state;
+    case "dismissLogMotion":
+      return state.pendingLogMotion && (action.id === undefined || state.pendingLogMotion.id === action.id)
+        ? { ...state, pendingLogMotion: null }
         : state;
     case "dismissToast":
       return { ...state, toast: null };
@@ -828,6 +881,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const next = withSave(state, {
         diary: removeIds(state.diary, removedIds),
         logReward: withoutReward(state, removedIds),
+        pendingLogMotion: null,
         toast: {
           kind: "info",
           message: `Cleared ${mealName}`,
@@ -854,6 +908,7 @@ export function reducer(state: AppState, action: Action): AppState {
           completedDays: readCompletedDays(incoming.completedDays, diary),
           lastLog: null,
           logReward: null,
+          pendingLogMotion: null,
           toast: { kind: "success", message: "Restored backup" },
         });
         return next.storageError ? failedWrite(state, next.storageError) : next;
@@ -874,6 +929,7 @@ export function reducer(state: AppState, action: Action): AppState {
         customRecipes,
         savedPortions,
         completedDays,
+        pendingLogMotion: null,
         toast: { kind: "success", message: "Merged backup into your diary" },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
@@ -887,10 +943,10 @@ export function reducer(state: AppState, action: Action): AppState {
     case "retrySave":
       return withSave(state, {});
     case "loadDemo":
-      return withSave(state, { diary: action.entries, demo: true, logReward: null });
+      return withSave(state, { diary: action.entries, demo: true, logReward: null, pendingLogMotion: null });
     case "clearDemo": {
       const diary = state.diary.filter((e) => !e.id.startsWith("demo-"));
-      return withSave(state, { diary, demo: false, logReward: null, toast: { kind: "info", message: "Sample diary cleared" } });
+      return withSave(state, { diary, demo: false, logReward: null, pendingLogMotion: null, toast: { kind: "info", message: "Sample diary cleared" } });
     }
     case "openNutrient":
       return { ...state, nutrientDetail: action.nutrientId };
@@ -1011,7 +1067,12 @@ export function reducer(state: AppState, action: Action): AppState {
       // A refresh RE-READS what is on disk, and it never writes: the diary
       // is the only thing that changes. The selected day, the tab, the
       // drafts, the search and the transient signals are all untouched.
-      return { ...state, diary: sortedDiary(action.diary), completedDays: readCompletedDays(state.completedDays, action.diary) };
+      return {
+        ...state,
+        diary: sortedDiary(action.diary),
+        completedDays: readCompletedDays(state.completedDays, action.diary),
+        pendingLogMotion: null,
+      };
     }
     case "firstMealSync": {
       // PURE mirror of a durable write that already happened on disk.

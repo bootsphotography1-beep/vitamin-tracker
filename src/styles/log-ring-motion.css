@@ -1,0 +1,131 @@
+/* Log → Today motion (design handoff §3, storyboard 203:888 / frame 06).
+ *
+ * LogToRingMotion.tsx drives every moving value (card transform, particle
+ * positions) from a pure timeline; this file only owns what those elements
+ * look like and two small coordination rules. Nothing here draws a divider,
+ * a hairline or an outline: the card sits on a surface fill with a soft shadow. */
+
+/* ---- The overlay: above the sheet that is closing, never in the way of taps ---- */
+
+.log-motion-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 14px calc(var(--safe-bottom, 0px) + 176px);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* ---- The floating food card: surface fill, radius 16, soft elevation ---- */
+
+.log-motion-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: min(100%, 374px);
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  box-shadow: var(--mike-shadow);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.log-motion-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.log-motion-name {
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-motion-sub {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-motion-kcal {
+  flex: none;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  color: var(--mike-ink-2);
+}
+
+/* ---- Nutrient particles: an 8 pt accent dot with a soft glow ---- */
+
+.log-motion-particle {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--mike-accent);
+  box-shadow: 0 0 6px 1px var(--mike-accent);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+@supports (color: color-mix(in srgb, red 40%, transparent)) {
+  .log-motion-particle {
+    box-shadow:
+      0 0 6px 1px var(--mike-accent),
+      0 0 14px 4px color-mix(in srgb, var(--mike-accent) 40%, transparent);
+  }
+}
+
+/* ---- While the card is on screen, the save confirmation waits its turn ---- *
+ * The Undo row would sit under the floating card for the first 1.6 s. It stays
+ * in the accessibility tree (so the confirmation is still announced) and fades
+ * in the moment the motion ends. */
+
+.phone-shell .phone-bottom .sticky-actions {
+  transition: opacity 180ms linear;
+}
+
+.phone-shell[data-log-motion="true"] .phone-bottom .sticky-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+/* ---- The new meal row: accent-soft fades to none over 1.6 s ---- *
+ * It plays whether or not the row is on screen, so it is still fading (or just
+ * finished) when the person scrolls down to it. */
+
+.mike-today .mike-meal-rows [data-just-logged="true"] .mike-food-swipe-fg {
+  border-radius: 12px;
+  animation: log-row-highlight 1600ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes log-row-highlight {
+  from {
+    background-color: var(--mike-accent-soft);
+  }
+  to {
+    background-color: var(--mike-surface);
+  }
+}

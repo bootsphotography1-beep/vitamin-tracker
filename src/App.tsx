@@ -10,6 +10,7 @@ import {
   BottomNav,
   RouteFooterContext,
   TabPanel,
+  clearTabScroll,
   rememberTabScroll,
   savedTabScroll,
   restoreTabScroll,
@@ -246,6 +247,21 @@ function FirstMealHost({
   );
 }
 
+/** A new log lands the app on the TOP of Today: whatever scroll position the
+ *  screen was left at, and whatever position a tab switch just restored, the
+ *  hero ring must be in view for the log-to-ring motion. */
+function scrollTodayToTop(scroller?: HTMLElement | null): void {
+  window.scrollTo(0, 0);
+  const viewports = new Set<HTMLElement>();
+  if (scroller) viewports.add(scroller);
+  document.querySelectorAll<HTMLElement>(".scroll-viewport, .desktop-main-inner").forEach((node) => viewports.add(node));
+  viewports.forEach((node) => {
+    node.scrollTop = 0;
+  });
+  // The next visit to Today starts at the top too, not at a stale position.
+  clearTabScroll("diary");
+}
+
 function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removalInFooter: boolean }) {
   const { state, dispatch } = useAppState();
   // The main scroller: drives the dynamic scroll-reactive Mike wordmark.
@@ -287,6 +303,14 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     window.addEventListener("mike:open-tutorial", openTutorial);
     return () => window.removeEventListener("mike:open-tutorial", openTutorial);
   }, [dispatch, state.view]);
+
+  /* A new log goes straight back to Today, scrolled to the top. This layout
+   * effect sits above RoutePresentation, so it runs after the tab's saved scroll
+   * was restored in the same commit and wins over it. */
+  const logMotionId = state.pendingLogMotion?.id ?? null;
+  useLayoutEffect(() => {
+    if (logMotionId) scrollTodayToTop(scroller);
+  }, [logMotionId, scroller]);
 
   const tabIndex = PRIMARY_TABS.indexOf(state.view);
   const isAddFoodSheetOpen =
@@ -820,6 +844,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       data-route={route}
       data-sheet-open={isAddFoodSheetOpen ? "true" : undefined}
       data-mike-chat-open={state.mikeChatOpen ? "true" : undefined}
+      data-log-motion={state.pendingLogMotion ? "true" : undefined}
     >
       <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || state.mikeChatOpen || undefined}>
         <AppHeader
@@ -827,7 +852,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           scrollTitle={headerScrollTitle(baseRoute, state.view)}
           onNavigate={navigateTab}
           scroller={scroller}
-          logRewardId={state.logReward?.id ?? null}
+          logRewardId={state.logReward?.kind === "first-meal" ? state.logReward.id : null}
           dayRewardDismissals={state.dayRewardDismissals}
           active={!suspended && !isAddFoodSheetOpen && !state.mikeChatOpen}
         />
@@ -1089,6 +1114,11 @@ function DesktopApp() {
     const vp = document.querySelector(".desktop-main-inner");
     if (vp) (vp as HTMLElement).scrollTop = 0;
   }, [state.view, state.search.open, state.portion, state.customOpen, state.quickLog.open]);
+  // A new log lands on the top of Today so the ring is in view for its motion.
+  const logMotionId = state.pendingLogMotion?.id ?? null;
+  useLayoutEffect(() => {
+    if (logMotionId) scrollTodayToTop();
+  }, [logMotionId]);
   const overlay = state.search.open || state.portion != null || state.customOpen;
   // Desktop has no dock and no thumb zone: the commit bar is inline and only
   // rendered while Quick Log is the visible page.
