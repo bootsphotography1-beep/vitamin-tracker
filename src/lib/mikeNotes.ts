@@ -425,8 +425,12 @@ export function migrateChatSessionsToNotes(store: MikeNotesStore = emptyStore())
     days: { ...store.days },
   };
   const cutoff = getDayCutoffHour();
-  for (const session of loadSessions()) {
-    const timestamp = session.createdAt > 0 ? session.createdAt : session.updatedAt;
+  const stamp = (session: { createdAt: number; updatedAt: number }) =>
+    session.createdAt > 0 ? session.createdAt : session.updatedAt;
+  // loadSessions() is newest-first; notes read oldest-first within a day.
+  const sessions = [...loadSessions()].sort((a, b) => stamp(a) - stamp(b));
+  for (const session of sessions) {
+    const timestamp = stamp(session);
     const dateKey = timestamp > 0 ? localDateKey(new Date(timestamp), cutoff) : todayKey();
     const existing = result.days[dateKey] ?? { date: dateKey, entries: [], updatedAt: 0 };
     const entries = [...existing.entries];
@@ -473,7 +477,6 @@ export function migrateChatSessionsToNotes(store: MikeNotesStore = emptyStore())
 
 const QUESTION_START =
   /^(?:what|why|how|when|where|who|which|can|could|should|would|is|are|do|does|did|am\s+i|tell\s+me|explain|describe|rate|compare|check)\b/i;
-const GREETING_OR_THANKS = /^(?:hi|hello|hey|thanks|thank\s+you)\b/i;
 const BARE_MEAL =
   /^(?:(?:please\s+)?(?:log|record|add|track)\s+)?(?:my\s+|our\s+)?(breakfast|brunch|lunch|dinner|supper|snacks?)\s*[.!]?$/i;
 const LOG_LEAD =
@@ -520,48 +523,66 @@ function mealLabel(word: string): string {
   return lower;
 }
 
+const VAGUE_LINE =
+  /^(?:something|anything|stuff|food|nothing|idk|i\s+don'?t\s+know|not\s+sure|hm+|um+|uh+|maybe(?:\s+later)?|later|ok(?:ay)?|nvm|never\s*mind|test)\s*[.!?…]*$/i;
+const GREETING_LEAD =
+  /^(?:hi|hello|hey|yo|thanks|thank\s+you|thx|good\s+(?:morning|afternoon|evening))\b[\s,.!:-]*/i;
+
 /** Decide whether a typed note line is a food log, a question, or unclear. */
 export function classifyNoteLine(
   line: string,
   options: ClassifyNoteLineOptions = {},
 ): NoteLineClassification {
   const clean = line.trim();
-  if (!clean) return { kind: "unclear", followUp: "What would you like to log or ask?" };
+  const generic: NoteLineClassification = {
+    kind: "unclear",
+    followUp: "What would you like to log or ask?",
+  };
+  if (!clean) return generic;
 
-  if (
-    clean.endsWith("?") ||
-    isFoodScaleQuestion(clean) ||
-    isMikeRecipeRequest(clean) ||
-    QUESTION_START.test(clean) ||
-    GREETING_OR_THANKS.test(clean)
-  ) {
-    return { kind: "question" };
-  }
-
+  // A bare meal word ("breakfast", "log my lunch") must be checked before the
+  // recipe router, which reads it as a request for meal ideas.
   const bareMeal = BARE_MEAL.exec(clean);
   if (bareMeal) {
     return { kind: "unclear", followUp: `What did you have for ${mealLabel(bareMeal[1])}?` };
   }
+  if (VAGUE_LINE.test(clean)) return generic;
 
-  const parsed = parseFoodLogLocally(clean);
-  const quantity = QUANTITY.test(clean);
-  const compound = COMPOUND.test(clean);
-  const lead = LOG_LEAD.test(clean);
-  const tokens = foodTokenCount(clean, knownFoodTokens(options));
+  if (clean.endsWith("?") || isFoodScaleQuestion(clean) || QUESTION_START.test(clean)) {
+    return { kind: "question" };
+  }
+
+  // A greeting or thanks is a chat line unless food follows it ("hey, 2 eggs").
+  const greeting = GREETING_LEAD.exec(clean);
+  const rest = greeting ? clean.slice(greeting[0].length).trim() : clean;
+  const known = knownFoodTokens(options);
+  if (greeting && !QUANTITY.test(rest) && foodTokenCount(rest, known) === 0) {
+    return { kind: "question" };
+  }
+
+  // `voiceFoodLog` owns "does this read as a food log". Only when it does not
+  // may the (deliberately loose) recipe router claim the line.
+  if (!isLikelyFoodLogUtterance(rest) && isMikeRecipeRequest(rest)) return { kind: "question" };
+
+  const parsed = parseFoodLogLocally(rest);
+  const quantity = QUANTITY.test(rest);
+  const compound = COMPOUND.test(rest);
+  const lead = LOG_LEAD.test(rest);
+  const tokens = foodTokenCount(rest, known);
 
   // Explicit quantity, a lead-in, a compound line or two recognisable foods
   // are all enough to log without another question.
   if (
     parsed.items.length > 0 &&
-    (quantity || lead || compound || parsed.items.length > 1 || (tokens >= 2 && isLikelyFoodLogUtterance(clean)))
+    (quantity || lead || compound || parsed.items.length > 1 || (tokens >= 2 && isLikelyFoodLogUtterance(rest)))
   ) {
     return { kind: "food" };
   }
   if (parsed.items.length > 0 && tokens >= 2) return { kind: "food" };
 
-  // A lone food word is still ambiguous: ask for the portion instead of
-  // quietly inventing one.
-  if (parsed.items.length === 1 && tokens <= 1 && !quantity && !lead && !compound) {
+  // A lone known food word is still ambiguous: ask for the portion instead of
+  // quietly inventing one. Anything else ("idk", "hmm") gets the generic ask.
+  if (parsed.items.length === 1 && tokens === 1 && !quantity && !lead && !compound) {
     const query = parsed.items[0].query.trim();
     if (query) return { kind: "unclear", followUp: `How many ${query}?` };
   }
