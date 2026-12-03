@@ -32,7 +32,7 @@
   margin-top: var(--mike-space-12, 12px);
   padding: var(--mike-space-12, 12px) var(--mike-space-18, 18px);
   background: var(--mike-surface);
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 16px;
   color: var(--mike-text);
   text-decoration: none;

@@ -21,7 +21,7 @@
   box-sizing: border-box;
   background: var(--mike-surface);
   color: var(--mike-text);
-  border-top: 1px solid var(--mike-rule);
+  border-top: 0;
   border-radius: 20px 20px 0 0;
   padding: 10px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   display: flex;
@@ -39,7 +39,7 @@
   }
 
   .mike-guide-sheet {
-    border: 1px solid var(--mike-rule);
+    border: 0;
     border-radius: 20px;
     padding: 14px 24px 24px;
   }
@@ -49,7 +49,7 @@
   width: 36px;
   height: 4px;
   border-radius: 999px;
-  background: var(--mike-rule);
+  background: var(--mike-track);
   margin: 0 auto 2px;
   flex-shrink: 0;
 }
@@ -79,7 +79,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  border: 1px solid var(--mike-rule);
+  border: 0;
   background: var(--mike-quiet);
   color: var(--mike-text);
   cursor: pointer;
@@ -103,7 +103,7 @@
   padding: 4px;
   border-radius: 14px;
   background: var(--mike-quiet);
-  border: 1px solid var(--mike-rule);
+  border: 0;
 }
 
 .mike-guide-sheet__tab {
@@ -132,7 +132,7 @@
 .mike-guide-sheet__tab[aria-selected="true"] {
   background: var(--mike-surface);
   color: var(--mike-text);
-  border-color: var(--mike-rule);
+  
 }
 
 .mike-guide-sheet__tab:active {
@@ -173,7 +173,7 @@
   gap: 12px;
   padding: 12px 14px;
   border-radius: 16px;
-  border: 1px solid var(--mike-rule);
+  border: 0;
   background: var(--mike-surface);
 }
 
@@ -223,7 +223,7 @@
   gap: 12px;
   padding: 10px 14px;
   border-radius: 16px;
-  border: 1px solid var(--mike-rule);
+  border: 0;
   background: var(--mike-quiet);
   color: var(--mike-text);
   text-decoration: none;
@@ -323,7 +323,7 @@
 .mike-guide-sheet__btn--secondary {
   background: var(--mike-quiet);
   color: var(--mike-text);
-  border-color: var(--mike-rule);
+  
 }
 
 .mike-field-label-row {
