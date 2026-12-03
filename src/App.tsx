@@ -1192,7 +1192,7 @@ function DesktopApp() {
         <button className="tablet-context-close" type="button" onClick={() => {
           setContextOpen(false);
           document.querySelector<HTMLButtonElement>(".tablet-context-toggle")?.focus();
-        }} aria-label="Close Today so far">×</button>
+        }} aria-label="Close Today so far"><Icon name="close" size={20} /></button>
         <GuidancePanel />
       </aside>
     </div>
