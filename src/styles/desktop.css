@@ -38,8 +38,8 @@
     padding: 0 24px;
     min-width: 0;
   }
-  .desktop-shell[data-preset="S"] { grid-template-columns: 216px minmax(0, 1fr) minmax(288px, 360px); }
-  .desktop-shell[data-preset="W"] { grid-template-columns: 216px minmax(0, 1fr) minmax(288px, 320px); }
+  .desktop-shell[data-preset="S"] { grid-template-columns: 216px minmax(0, 1fr) clamp(288px, 26vw, 368px); }
+  .desktop-shell[data-preset="W"] { grid-template-columns: 216px minmax(0, 1fr) 288px; }
   .desktop-main { min-width: 0; overflow-x: clip; }
   .desktop-shell[data-preset="S"] .desktop-main-inner { max-width: 760px; margin-inline: auto; width: 100%; }
   .desktop-shell[data-preset="W"] .desktop-main-inner { max-width: 840px; margin-inline: auto; width: 100%; }
