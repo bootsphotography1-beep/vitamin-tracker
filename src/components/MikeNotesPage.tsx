@@ -152,7 +152,7 @@ function NoteUserLine({
   entry: NoteUserEntry;
   reading: boolean;
   onCommit: (text: string) => void;
-  onEmptied: () => void;
+  onEmptied: () => boolean;
 }) {
   const [value, setValue] = useState(entry.text);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -166,8 +166,7 @@ function NoteUserLine({
       return;
     }
     if (!clean) {
-      setValue(entry.text);
-      onEmptied();
+      if (onEmptied()) setValue(entry.text);
       return;
     }
     onCommit(clean);
@@ -515,12 +514,13 @@ export function MikeNotesPage() {
     const date = selected;
     if (linkedLoggedEntryIds(getDayNote(store, date), lineId).length > 0) {
       setConfirmLineId(lineId);
-      return;
+      return true;
     }
     leaveThen(`line:${lineId}`, [lineId], () => {
       removeNoteEntry(store, date, lineId);
       commit();
     });
+    return false;
   }, [commit, leaveThen, selected, store]);
 
   // "Remove food" takes the line, its linked Logged blocks and their diary rows
@@ -537,7 +537,7 @@ export function MikeNotesPage() {
     leaveThen(`line:${lineId}`, [lineId, ...linkedLogIds], () => {
       removeDiaryEntries(diaryRowIds);
       removeNoteEntry(store, date, lineId, removeFood);
-      setConfirmLineId(null);
+      setConfirmLineId((current) => current === lineId ? null : current);
       commit();
     });
   }, [commit, leaveThen, removeDiaryEntries, selected, store]);
