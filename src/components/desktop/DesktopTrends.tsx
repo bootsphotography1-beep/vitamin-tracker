@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { NUTRIENT_MAP, type NutrientId } from "../../data/nutrients";
 import { addDays, formatShort, todayKey } from "../../lib/dates";
 import { useFoodResolver } from "../../lib/foods";
@@ -33,7 +33,7 @@ export function DesktopTrendsContext() {
 
 function Sparkline({ points, label }: { points: TrendRow["points"]; label: string }) {
   const values = points.flatMap((p) => p.value == null ? [] : [p.value]);
-  if (values.length < 2) return <span className="desktop-trends-empty-spark" aria-label={`${label}: not enough reported values`}>—</span>;
+  if (values.length < 2) return <span className="desktop-trends-empty-spark" role="img" aria-label={`${label}: not enough reported values`}>—</span>;
   const min = Math.min(...values), max = Math.max(...values), spread = max - min || 1;
   const path = points.flatMap((point, i) => point.value == null ? [] : [
     `${points[i - 1]?.value != null ? "L" : "M"}${(i / Math.max(1, points.length - 1) * 100).toFixed(1)},${(20 - (point.value - min) / spread * 17).toFixed(1)}`,
@@ -110,7 +110,30 @@ export function DesktopTrends() {
     {mode === "Daily" ? <p className="desktop-trends-date">Daily nutrients · {formatShort(state.selectedDate)}</p> : null}
     <div className="desktop-trends-range" role="group" aria-label="Date range">{([7, 30, 90] as TrendsRange[]).map((range) => <button key={range} type="button" aria-pressed={filters.range === range} onClick={() => updateStore({ range })}>{range}d</button>)}<span>{formatShort(addDays(today, 1 - filters.range))} – {formatShort(today)}</span></div>
     <p className="desktop-trends-history">Showing {new Set(state.diary.map((entry) => entry.date).filter((date) => date >= addDays(today, 1 - filters.range) && date <= today)).size} logged calendar days of local history. Unlogged days and unknown amounts remain blank.</p>
-    <div className="desktop-trends-table-wrap"><table className="desktop-trends-table"><thead><tr><th>Nutrient</th><th>{mode === "Daily" ? "% of target" : "Avg vs target"}</th><th>{mode === "Daily" ? "Amount" : "Average"}</th><th>{mode === "Daily" ? "Met" : "Days met"}</th><th>{mode === "Daily" ? "Trend" : "Daily trend"}</th></tr></thead><tbody>{groups.map((group) => { const groupRows = visible.filter((row) => row.group === group); return groupRows.length ? <Fragment key={group}><tr className="desktop-trends-group"><th colSpan={5}>{group}</th></tr>{groupRows.map((row) => <Row key={row.id} row={row} onOpen={open} />)}</Fragment> : null; })}</tbody></table></div>
+    {visible.length ? (
+      <div className="desktop-trends-table-wrap" role="region" aria-label="Nutrient trends" tabIndex={0}>
+        <table className="desktop-trends-table">
+          <thead>
+            <tr>
+              <th scope="col">Nutrient</th>
+              <th scope="col">{mode === "Daily" ? "% of target" : "Avg vs target"}</th>
+              <th scope="col">{mode === "Daily" ? "Amount" : "Average"}</th>
+              <th scope="col">{mode === "Daily" ? "Met" : "Days met"}</th>
+              <th scope="col">{mode === "Daily" ? "Trend" : "Daily trend"}</th>
+            </tr>
+          </thead>
+          {groups.map((group) => {
+            const groupRows = visible.filter((row) => row.group === group);
+            return groupRows.length ? (
+              <tbody key={group}>
+                <tr className="desktop-trends-group"><th scope="rowgroup" colSpan={5}>{group}</th></tr>
+                {groupRows.map((row) => <Row key={row.id} row={row} onOpen={open} />)}
+              </tbody>
+            ) : null;
+          })}
+        </table>
+      </div>
+    ) : <p className="desktop-trends-note">No nutrients match these filters.</p>}
     <p className="desktop-trends-footnote">Days met counts complete logged amounts at or above the reference target. A dash means the amount or comparable target is unknown.</p>
     <section className="desktop-trends-charts" aria-label="Daily trends">{chartRows.map((row) => <section className="desktop-trends-chart-card" key={row.id}><h2>{row.label}</h2><TrendChart points={historyPoints(row.id)} label={row.label} unit={row.unit} target={row.target ?? undefined} compact smoothing={row.id === "energy" ? "ema" : "none"} showLegend /></section>)}
       <section className="desktop-trends-chart-card"><h2>Weight</h2><p className="desktop-trends-chart-note">Manual weight entries · this browser</p><TrendChart points={weightPoints} label="Weight" unit={units === "imperial" ? "lb" : "kg"} compact showLegend /></section></section>
