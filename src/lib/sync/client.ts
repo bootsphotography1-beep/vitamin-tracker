@@ -1,0 +1,417 @@
+/** Sync core · plain-`fetch` Supabase REST (PostgREST) client.
+ *
+ *  Same style as `supabaseAuth.ts`: no `@supabase/supabase-js`, a hard
+ *  timeout, injected `fetch` and credentials, nothing logged. Every query
+ *  carries an explicit `owner_id=eq.<user>` filter on top of RLS, and every
+ *  request refuses to run when the injected credentials belong to another
+ *  user than the one this client was built for.
+ *
+ *  WRITE SEMANTICS (no RPC, no schema change assumed):
+ *   - insert: `POST ?on_conflict=… ` + `Prefer: resolution=ignore-duplicates`
+ *     = insert-if-absent. Returns [] when the row already exists.
+ *   - update: `PATCH` with a compare-and-set filter
+ *       or=(edit_version.lt.N, and(edit_version.eq.N, updated_at.lt.T))
+ *     so a stale device can never overwrite a newer remote row. Returns []
+ *     when the remote row is already as new or newer.
+ *   Plain upsert (`merge-duplicates`) is deliberately NOT used: it would
+ *   overwrite a newer row, and `edit_version` is not server-incremented. */
+
+import {
+  CUSTOM_FOOD_COLUMNS,
+  SyncError,
+  isRemoteIdentity,
+  parseTime,
+  toIso,
+  type CredentialsProvider,
+  type CustomFoodRow,
+  type CustomNutrientKey,
+  type DayRow,
+  type EntryRow,
+  type GuestMigrationRow,
+  type PullCursor,
+  type SyncCustomFood,
+  type SyncDay,
+  type SyncEntry,
+  type SyncTable,
+} from "./types";
+
+export interface PullRequest {
+  /** First page: inclusive lower bound on updated_at (cursor minus overlap). */
+  from?: string;
+  /** Later pages: keyset strictly after this (updated_at, id). */
+  after?: PullCursor;
+  limit: number;
+}
+
+export interface SyncClient {
+  ensureDay(date: string, timezone: string): Promise<DayRow>;
+  getDaysByIds(ids: string[]): Promise<DayRow[]>;
+  patchDay(date: string, body: { completed_at: string | null; updated_at: string }): Promise<DayRow | null>;
+  getDay(date: string): Promise<DayRow | null>;
+  insertCustomFood(row: CustomFoodRow): Promise<CustomFoodRow | null>;
+  patchCustomFood(row: CustomFoodRow): Promise<CustomFoodRow | null>;
+  getCustomFood(clientId: string): Promise<CustomFoodRow | null>;
+  getCustomFoodsByIds(ids: string[]): Promise<CustomFoodRow[]>;
+  insertEntry(row: EntryRow): Promise<EntryRow | null>;
+  patchEntry(row: EntryRow): Promise<EntryRow | null>;
+  getEntry(clientEntryId: string): Promise<EntryRow | null>;
+  pull(table: "custom_foods", request: PullRequest): Promise<CustomFoodRow[]>;
+  pull(table: "diary_days", request: PullRequest): Promise<DayRow[]>;
+  pull(table: "diary_entries", request: PullRequest): Promise<EntryRow[]>;
+  getMigration(clientMigrationId: string): Promise<GuestMigrationRow | null>;
+  insertMigration(clientMigrationId: string): Promise<GuestMigrationRow | null>;
+  completeMigration(clientMigrationId: string, counts: Record<string, number>, completedAt: string): Promise<GuestMigrationRow | null>;
+}
+
+export interface SyncClientConfig {
+  /** Supabase project URL (no trailing slash needed). */
+  baseUrl: string;
+  /** Public anon/publishable key only. */
+  anonKey: string;
+  /** The signed-in user this client acts for. */
+  ownerId: string;
+  getCredentials: CredentialsProvider;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
+/* ------------------------------------------------------------------ mappers */
+
+const CUSTOM_KEYS = Object.keys(CUSTOM_FOOD_COLUMNS) as CustomNutrientKey[];
+
+/** Never serialises an `undefined`/NaN amount as a number: unknown stays null. */
+function amount(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+export function entryToRow(entry: SyncEntry, ownerId: string, dayId: string, foodRefId: string | null, updatedAt: string): EntryRow {
+  return {
+    owner_id: ownerId,
+    diary_day_id: dayId,
+    client_entry_id: entry.clientEntryId,
+    food_ref_type: entry.refType,
+    food_ref_id: entry.refType === "custom" ? foodRefId : null,
+    food_name: entry.name,
+    food_qualifier: entry.qualifier,
+    food_source: entry.source,
+    fdc_id: entry.fdcId,
+    catalogue_version: entry.catalogueVersion,
+    per_100g_snapshot: entry.per100gSnapshot,
+    servings_snapshot: entry.servingsSnapshot ?? null,
+    grams: entry.grams,
+    meal: entry.meal,
+    added_at: entry.addedAt,
+    updated_at: updatedAt,
+    edit_version: entry.editVersion,
+    deleted_at: entry.deletedAt,
+  };
+}
+
+export function entryFromRow(row: EntryRow, date: string, customClientId: string | null): SyncEntry {
+  return {
+    clientEntryId: row.client_entry_id,
+    date,
+    refType: row.food_ref_type,
+    customFoodClientId: row.food_ref_type === "custom" ? customClientId : null,
+    name: row.food_name,
+    qualifier: row.food_qualifier ?? null,
+    source: row.food_source,
+    fdcId: row.fdc_id ?? null,
+    catalogueVersion: row.catalogue_version ?? null,
+    per100gSnapshot: row.per_100g_snapshot ?? {},
+    servingsSnapshot: row.servings_snapshot ?? null,
+    grams: Number(row.grams),
+    meal: row.meal,
+    addedAt: row.added_at,
+    updatedAt: row.updated_at,
+    editVersion: Number(row.edit_version),
+    deletedAt: row.deleted_at ?? null,
+  };
+}
+
+export function customFoodToRow(food: SyncCustomFood, ownerId: string, updatedAt: string): CustomFoodRow {
+  const row: CustomFoodRow = {
+    owner_id: ownerId,
+    client_entry_id: food.clientId,
+    name: food.name,
+    serving_grams: food.servingGrams,
+    serving_label: food.servingLabel,
+    energy: null,
+    protein: null,
+    fiber: null,
+    calcium: null,
+    iron: null,
+    magnesium: null,
+    vitamin_c: null,
+    vitamin_d: null,
+    vitamin_b12: null,
+    folate_dfe: null,
+    created_at: food.createdAt,
+    updated_at: updatedAt,
+    edit_version: food.editVersion,
+    deleted_at: food.deletedAt,
+  };
+  for (const key of CUSTOM_KEYS) row[CUSTOM_FOOD_COLUMNS[key]] = amount(food.perServing[key]);
+  return row;
+}
+
+export function customFoodFromRow(row: CustomFoodRow): SyncCustomFood {
+  const perServing: SyncCustomFood["perServing"] = {};
+  for (const key of CUSTOM_KEYS) {
+    const value = row[CUSTOM_FOOD_COLUMNS[key]];
+    perServing[key] = value == null ? null : Number(value);
+  }
+  return {
+    clientId: row.client_entry_id ?? row.id ?? "",
+    name: row.name,
+    servingGrams: Number(row.serving_grams),
+    servingLabel: row.serving_label,
+    perServing,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    editVersion: Number(row.edit_version),
+    deletedAt: row.deleted_at ?? null,
+  };
+}
+
+export function dayFromRow(row: DayRow): SyncDay {
+  return { date: row.local_date, timezone: row.timezone, completedAt: row.completed_at ?? null, updatedAt: row.updated_at };
+}
+
+/** `or=(edit_version.lt.N,and(edit_version.eq.N,updated_at.lt.T))`. */
+export function casFilter(editVersion: number, updatedAt: string): string {
+  return `(edit_version.lt.${editVersion},and(edit_version.eq.${editVersion},updated_at.lt.${updatedAt}))`;
+}
+
+/** `or=(updated_at.gt.X,and(updated_at.eq.X,id.gt.Y))` — strict keyset step. */
+export function keysetFilter(after: PullCursor): string {
+  return `(updated_at.gt.${after.updatedAt},and(updated_at.eq.${after.updatedAt},id.gt.${after.id}))`;
+}
+
+/** Cursor minus an overlap window, as an inclusive lower bound. */
+export function overlapFrom(cursor: PullCursor, overlapMs: number): string {
+  const t = parseTime(cursor.updatedAt);
+  return Number.isFinite(t) ? toIso(t - overlapMs) : cursor.updatedAt;
+}
+
+/* ------------------------------------------------------------------ errors */
+
+function errorFromResponse(status: number, body: unknown): SyncError {
+  const obj = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  const code = typeof obj.code === "string" ? obj.code : null;
+  // Server messages can echo row data; keep only the machine code and status.
+  const detail = code ? ` (${code})` : "";
+  if (status === 401) return new SyncError("auth", `Your sign-in expired${detail}.`, status, code);
+  if (status === 403) return new SyncError("forbidden", `The account was refused this change${detail}.`, status, code);
+  if (status === 408) return new SyncError("timeout", "The sync service timed out.", status, code);
+  if (status === 429) return new SyncError("rate-limit", "The sync service asked us to slow down.", status, code);
+  if (status >= 500) return new SyncError("server", `The sync service had a problem (${status}).`, status, code);
+  // PostgREST answers an FK violation (23503) with 409 too, so the code decides first.
+  if (code === "23503") return new SyncError("dependency", `A related row is not on the server yet${detail}.`, status, code);
+  if (status === 409 || code === "23505") return new SyncError("conflict", `A matching row already exists${detail}.`, status, code);
+  if (status === 404 || code?.startsWith("PGRST2")) {
+    return new SyncError("client", `A sync table is missing on the server — its migration may not be applied${detail}.`, status, code);
+  }
+  return new SyncError("client", `The server rejected this change${detail}.`, status, code);
+}
+
+/* ------------------------------------------------------------------ client */
+
+export function createSyncClient(config: SyncClientConfig): SyncClient {
+  const base = config.baseUrl.replace(/\/+$/, "");
+  const doFetch = config.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
+  const timeoutMs = config.timeoutMs ?? 15_000;
+  const owner = config.ownerId;
+
+  async function credentials(forceRefresh = false) {
+    const creds = await config.getCredentials(forceRefresh ? { forceRefresh: true } : undefined);
+    if (!creds) throw new SyncError("signed-out", "Not signed in.");
+    if (!isRemoteIdentity(creds)) throw new SyncError("signed-out", "This account is only stored on this device.");
+    if (creds.userId !== owner) throw new SyncError("owner-mismatch", "The signed-in account changed.");
+    return creds;
+  }
+
+  async function send(
+    method: "GET" | "POST" | "PATCH",
+    table: string,
+    query: URLSearchParams,
+    body: unknown,
+    prefer: string | null,
+    retryAuth: boolean,
+  ): Promise<unknown[]> {
+    const creds = await credentials(!retryAuth);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
+    try {
+      const qs = query.toString();
+      response = await doFetch(`${base}/rest/v1/${table}${qs ? `?${qs}` : ""}`, {
+        method,
+        headers: {
+          apikey: config.anonKey,
+          Authorization: `Bearer ${creds.accessToken}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          ...(prefer ? { Prefer: prefer } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      const aborted = error instanceof Error && error.name === "AbortError";
+      throw new SyncError(aborted ? "timeout" : "network", aborted ? "The sync service did not answer in time." : "Couldn’t reach the sync service.");
+    } finally {
+      clearTimeout(timer);
+    }
+    const data: unknown = await response.json().catch(() => null);
+    if (response.status === 401 && retryAuth) return send(method, table, query, body, prefer, false);
+    if (!response.ok) throw errorFromResponse(response.status, data);
+    return Array.isArray(data) ? data : data == null ? [] : [data];
+  }
+
+  const params = (entries: Record<string, string>) => new URLSearchParams(entries);
+  const REP = "return=representation";
+  const IGNORE = "resolution=ignore-duplicates,return=representation";
+
+  async function first<T>(rows: Promise<unknown[]>): Promise<T | null> {
+    return ((await rows)[0] as T | undefined) ?? null;
+  }
+
+  function getDay(date: string): Promise<DayRow | null> {
+    return first<DayRow>(send("GET", "diary_days", params({ owner_id: `eq.${owner}`, local_date: `eq.${date}`, limit: "1" }), undefined, null, true));
+  }
+
+  return {
+    async ensureDay(date, timezone) {
+      const inserted = await first<DayRow>(
+        send(
+          "POST",
+          "diary_days",
+          params({ on_conflict: "owner_id,local_date" }),
+          // A day created only to hold entries carries no content, so it is stamped at the epoch:
+          // any real write (a completion) must beat it in the `updated_at.lt` compare-and-set, even
+          // when this device's clock is behind the server's `now()` default.
+          { owner_id: owner, local_date: date, timezone, updated_at: new Date(0).toISOString() },
+          IGNORE,
+          true,
+        ),
+      );
+      if (inserted) return inserted;
+      const existing = await getDay(date);
+      if (!existing) throw new SyncError("conflict", "The day row is not readable yet.");
+      return existing;
+    },
+    getDay,
+    getDaysByIds(ids) {
+      if (!ids.length) return Promise.resolve([]);
+      return send("GET", "diary_days", params({ owner_id: `eq.${owner}`, id: `in.(${ids.join(",")})` }), undefined, null, true) as Promise<DayRow[]>;
+    },
+    patchDay(date, body) {
+      return first<DayRow>(
+        send(
+          "PATCH",
+          "diary_days",
+          params({ owner_id: `eq.${owner}`, local_date: `eq.${date}`, updated_at: `lt.${body.updated_at}` }),
+          body,
+          REP,
+          true,
+        ),
+      );
+    },
+    insertCustomFood(row) {
+      return first<CustomFoodRow>(send("POST", "custom_foods", params({ on_conflict: "owner_id,client_entry_id" }), row, IGNORE, true));
+    },
+    patchCustomFood(row) {
+      // Mutable body: everything except identity and created_at.
+      const { id: _id, owner_id: _owner, client_entry_id: _client, created_at: _created, ...body } = row;
+      void _id; void _owner; void _client; void _created;
+      return first<CustomFoodRow>(
+        send(
+          "PATCH",
+          "custom_foods",
+          params({ owner_id: `eq.${owner}`, client_entry_id: `eq.${row.client_entry_id}`, or: casFilter(row.edit_version, row.updated_at) }),
+          body,
+          REP,
+          true,
+        ),
+      );
+    },
+    getCustomFood(clientId) {
+      return first<CustomFoodRow>(
+        send("GET", "custom_foods", params({ owner_id: `eq.${owner}`, client_entry_id: `eq.${clientId}`, limit: "1" }), undefined, null, true),
+      );
+    },
+    getCustomFoodsByIds(ids) {
+      if (!ids.length) return Promise.resolve([]);
+      return send("GET", "custom_foods", params({ owner_id: `eq.${owner}`, id: `in.(${ids.join(",")})` }), undefined, null, true) as Promise<CustomFoodRow[]>;
+    },
+    insertEntry(row) {
+      return first<EntryRow>(send("POST", "diary_entries", params({ on_conflict: "owner_id,client_entry_id" }), row, IGNORE, true));
+    },
+    patchEntry(row) {
+      // ONLY the columns the immutable-snapshot trigger allows to change.
+      const body = {
+        grams: row.grams,
+        meal: row.meal,
+        added_at: row.added_at,
+        updated_at: row.updated_at,
+        edit_version: row.edit_version,
+        deleted_at: row.deleted_at,
+      };
+      return first<EntryRow>(
+        send(
+          "PATCH",
+          "diary_entries",
+          params({
+            owner_id: `eq.${owner}`,
+            client_entry_id: `eq.${row.client_entry_id}`,
+            // A row that is on another day is not this entry: never "move" it (immutable).
+            diary_day_id: `eq.${row.diary_day_id}`,
+            or: casFilter(row.edit_version, row.updated_at),
+          }),
+          body,
+          REP,
+          true,
+        ),
+      );
+    },
+    getEntry(clientEntryId) {
+      return first<EntryRow>(
+        send("GET", "diary_entries", params({ owner_id: `eq.${owner}`, client_entry_id: `eq.${clientEntryId}`, limit: "1" }), undefined, null, true),
+      );
+    },
+    pull(table: SyncTable, request: PullRequest) {
+      const query = params({ owner_id: `eq.${owner}`, order: "updated_at.asc,id.asc", limit: String(request.limit) });
+      if (request.after) query.set("or", keysetFilter(request.after));
+      else if (request.from) query.set("updated_at", `gte.${request.from}`);
+      return send("GET", table, query, undefined, null, true) as Promise<never>;
+    },
+    getMigration(clientMigrationId) {
+      return first<GuestMigrationRow>(
+        send("GET", "guest_migrations", params({ user_id: `eq.${owner}`, client_migration_id: `eq.${clientMigrationId}`, limit: "1" }), undefined, null, true),
+      );
+    },
+    insertMigration(clientMigrationId) {
+      const row: GuestMigrationRow = {
+        user_id: owner,
+        client_migration_id: clientMigrationId,
+        status: "pending",
+        imported_counts: null,
+        completed_at: null,
+      };
+      return first<GuestMigrationRow>(send("POST", "guest_migrations", params({ on_conflict: "user_id,client_migration_id" }), row, IGNORE, true));
+    },
+    completeMigration(clientMigrationId, counts, completedAt) {
+      return first<GuestMigrationRow>(
+        send(
+          "PATCH",
+          "guest_migrations",
+          params({ user_id: `eq.${owner}`, client_migration_id: `eq.${clientMigrationId}` }),
+          { status: "completed", imported_counts: counts, completed_at: completedAt },
+          REP,
+          true,
+        ),
+      );
+    },
+  };
+}

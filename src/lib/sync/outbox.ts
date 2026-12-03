@@ -1,0 +1,489 @@
+/** Sync core · durable, owner-scoped outbox + persisted sync state.
+ *
+ *  Guarantees (each one is asserted in tests/sync-outbox.test.ts):
+ *   - OWNER SCOPED: the storage key contains the owner id; one account's
+ *     queue is never read, pushed or cleared by another account.
+ *   - DURABLE-FIRST: every mutation is read-modify-write against storage,
+ *     so a second tab's enqueue is not clobbered by this tab's later write.
+ *   - NEVER DROPS FOOD: when localStorage rejects a write (quota, blocked),
+ *     the queue is kept in a memory shadow, tried on the optional fallback
+ *     store, and re-persisted on the next mutation. `durable` reports the
+ *     truth. A corrupt payload is quarantined, not deleted.
+ *   - IDEMPOTENT RETRY: an op is only removed after the server confirmed it.
+ *     A partial push leaves the unconfirmed ops queued. Re-enqueueing the
+ *     same key coalesces to the newest state and bumps `rev` so an in-flight
+ *     older push can never delete the newer op.
+ *   - FAILURES ARE PARKED, NOT DELETED: a permanently rejected op becomes
+ *     `blocked` (kept, visible, retryable by `retryBlocked`). */
+
+import type { SyncCustomFood, SyncDay, SyncEntry, PullCursor, SyncTable } from "./types";
+import { parseTime, SyncError } from "./types";
+import { compareVersions } from "./merge";
+
+export interface KeyValueStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** In-memory store (tests, or when localStorage is unavailable). */
+export function createMemoryStore(): KeyValueStore & { dump(): Record<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key)! : null),
+    setItem: (key, value) => void map.set(key, String(value)),
+    removeItem: (key) => void map.delete(key),
+    dump: () => Object.fromEntries(map),
+  };
+}
+
+/** `window.localStorage` as a KeyValueStore, or null when blocked. */
+export function browserStore(): KeyValueStore | null {
+  try {
+    const store = (globalThis as { localStorage?: Storage }).localStorage;
+    return store ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ ops */
+
+export type OutboxKind = "entry" | "custom_food" | "day";
+
+interface OpBase {
+  /** Stable queue identity: `${kind}:${naturalKey}`. */
+  key: string;
+  ownerId: string;
+  /** Monotonic enqueue order (FIFO). */
+  seq: number;
+  /** Bumped whenever the payload is replaced (coalescing). */
+  rev: number;
+  enqueuedAt: number;
+  attempts: number;
+  nextAttemptAt: number;
+  status: "pending" | "blocked";
+  lastError: string | null;
+  lastErrorKind: string | null;
+  /** The `updated_at` actually sent, stamped once at first attempt so every
+   *  retry is byte-identical and the cursor orders by ARRIVAL, not edit time. */
+  wireUpdatedAt: string | null;
+  /** Tagged ops belong to the guest migration with this client id. */
+  migration: string | null;
+}
+export type OutboxOp =
+  | (OpBase & { kind: "entry"; payload: SyncEntry })
+  | (OpBase & { kind: "custom_food"; payload: SyncCustomFood })
+  | (OpBase & { kind: "day"; payload: SyncDay });
+
+export type OutboxInput =
+  | { kind: "entry"; payload: SyncEntry; migration?: string | null }
+  | { kind: "custom_food"; payload: SyncCustomFood; migration?: string | null }
+  | { kind: "day"; payload: SyncDay; migration?: string | null };
+
+export function opKey(input: OutboxInput): string {
+  switch (input.kind) {
+    case "entry":
+      return `entry:${input.payload.clientEntryId}`;
+    case "custom_food":
+      return `custom_food:${input.payload.clientId}`;
+    default:
+      return `day:${input.payload.date}`;
+  }
+}
+
+/** Exponential backoff with jitter. `random` in [0,1). Capped. */
+export function backoffDelay(attempts: number, random: () => number = Math.random, baseMs = 2_000, capMs = 5 * 60_000): number {
+  const exp = Math.min(capMs, baseMs * 2 ** Math.max(0, attempts - 1));
+  return Math.round(exp * (0.5 + random() * 0.5));
+}
+
+export interface OutboxStatus {
+  pending: number;
+  blocked: number;
+  /** False when the last write could not reach storage (memory shadow only). */
+  durable: boolean;
+}
+
+export interface EnqueueResult {
+  op: OutboxOp;
+  /** The op is on storage (primary or fallback). False = memory shadow only. */
+  durable: boolean;
+}
+
+export interface OutboxOptions {
+  ownerId: string;
+  store: KeyValueStore;
+  /** Tried when the primary store rejects a write (e.g. sessionStorage). */
+  fallback?: KeyValueStore | null;
+  now?: () => number;
+  random?: () => number;
+}
+
+export interface Outbox {
+  enqueue(input: OutboxInput): EnqueueResult;
+  list(): OutboxOp[];
+  /** Ops ready to try: pending and past their backoff (or all pending when `force`). */
+  due(force?: boolean): OutboxOp[];
+  /** Remove after a confirmed push. No-op when the op was replaced meanwhile (`rev`). */
+  complete(key: string, rev: number): boolean;
+  /** Record a retryable failure: attempts++ and schedule the next try. */
+  recordFailure(key: string, rev: number, error: SyncError, maxAttempts?: number): "retry" | "blocked";
+  /** Park an op after a permanent rejection. Never deletes it. */
+  block(key: string, rev: number, error: SyncError): void;
+  /** Stamp the wire `updated_at` once; returns the stamped value. */
+  stampWire(key: string, rev: number, value: string): string;
+  /** Re-open blocked ops (e.g. after a server fix) with attempts reset. */
+  retryBlocked(): number;
+  status(): OutboxStatus;
+  countMigration(migration: string): number;
+}
+
+const OUTBOX_VERSION = 1;
+
+export function outboxStorageKey(ownerId: string): string {
+  return `mike:sync:outbox:v${OUTBOX_VERSION}:${ownerId}`;
+}
+
+function parseOps(raw: string | null, ownerId: string): { ops: OutboxOp[]; corrupt: boolean } {
+  if (!raw) return { ops: [], corrupt: false };
+  try {
+    const parsed = JSON.parse(raw) as { version?: number; ownerId?: string; ops?: unknown };
+    if (parsed.version !== OUTBOX_VERSION || !Array.isArray(parsed.ops)) return { ops: [], corrupt: true };
+    // A payload for another owner is never ours to read.
+    if (parsed.ownerId !== ownerId) return { ops: [], corrupt: false };
+    const ops = (parsed.ops as OutboxOp[]).filter(
+      (op) => op && typeof op.key === "string" && op.ownerId === ownerId && typeof op.kind === "string" && op.payload,
+    );
+    return { ops, corrupt: false };
+  } catch {
+    return { ops: [], corrupt: true };
+  }
+}
+
+/** Newest payload wins when the same key exists in two stores/tabs. */
+function newerPayload(a: OutboxOp, b: OutboxOp): OutboxOp {
+  if (a.kind === "day" && b.kind === "day") {
+    return parseTime(a.payload.updatedAt) >= parseTime(b.payload.updatedAt) ? a : b;
+  }
+  if (a.kind !== "day" && b.kind !== "day") {
+    return compareVersions(a.payload, b.payload as typeof a.payload) >= 0 ? a : b;
+  }
+  return a;
+}
+
+export function createOutbox(options: OutboxOptions): Outbox {
+  const { ownerId, store } = options;
+  const fallback = options.fallback ?? null;
+  const now = options.now ?? (() => Date.now());
+  const random = options.random ?? Math.random;
+  const key = outboxStorageKey(ownerId);
+  /** Ops that could not be written anywhere; merged back on every load. */
+  let shadow: OutboxOp[] = [];
+  let durable = true;
+
+  function read(source: KeyValueStore | null): OutboxOp[] {
+    if (!source) return [];
+    let raw: string | null = null;
+    try {
+      raw = source.getItem(key);
+    } catch {
+      return [];
+    }
+    const { ops, corrupt } = parseOps(raw, ownerId);
+    if (corrupt && raw) {
+      // Quarantine instead of overwriting: a damaged queue may still be recoverable by hand.
+      try {
+        source.setItem(`${key}:corrupt:${now()}`, raw);
+      } catch {
+        // Nothing more can be done.
+      }
+    }
+    return ops;
+  }
+
+  function load(): OutboxOp[] {
+    const byKey = new Map<string, OutboxOp>();
+    for (const op of [...read(store), ...read(fallback), ...shadow]) {
+      const existing = byKey.get(op.key);
+      if (!existing) byKey.set(op.key, op);
+      else {
+        const winner = newerPayload(existing, op);
+        const base = winner === existing ? existing : op;
+        byKey.set(op.key, { ...base, rev: Math.max(existing.rev, op.rev), seq: Math.min(existing.seq, op.seq) });
+      }
+    }
+    return [...byKey.values()].sort((a, b) => a.seq - b.seq);
+  }
+
+  function persist(ops: OutboxOp[]): boolean {
+    const body = JSON.stringify({ version: OUTBOX_VERSION, ownerId, ops });
+    for (const target of [store, fallback]) {
+      if (!target) continue;
+      try {
+        target.setItem(key, body);
+        if (target !== store) {
+          // Primary rejected it; make sure a stale primary copy cannot resurrect removed ops.
+          try {
+            store.removeItem(key);
+          } catch {
+            // Primary is unusable; the fallback holds the truth.
+          }
+        }
+        shadow = [];
+        durable = true;
+        return true;
+      } catch {
+        // try the next store
+      }
+    }
+    shadow = ops;
+    durable = false;
+    return false;
+  }
+
+  function mutate<T>(fn: (ops: OutboxOp[]) => T): T {
+    const ops = load();
+    const result = fn(ops);
+    persist(ops);
+    return result;
+  }
+
+  function nextSeq(ops: OutboxOp[]): number {
+    return ops.reduce((max, op) => Math.max(max, op.seq), 0) + 1;
+  }
+
+  return {
+    enqueue(input) {
+      const op = mutate((ops) => {
+        const k = opKey(input);
+        const existing = ops.find((op) => op.key === k);
+        const base: OpBase = {
+          key: k,
+          ownerId,
+          seq: existing?.seq ?? nextSeq(ops),
+          rev: (existing?.rev ?? 0) + 1,
+          enqueuedAt: existing?.enqueuedAt ?? now(),
+          // A fresh edit gets a fresh chance: reset backoff and un-block.
+          attempts: 0,
+          nextAttemptAt: 0,
+          status: "pending",
+          lastError: null,
+          lastErrorKind: null,
+          wireUpdatedAt: null,
+          migration: input.migration ?? existing?.migration ?? null,
+        };
+        let op: OutboxOp;
+        if (existing && existing.kind === input.kind && existing.kind !== "day" && input.kind !== "day") {
+          // Never let an older edit replace a newer queued one (out-of-order callers).
+          const keepExisting = compareVersions(existing.payload, input.payload as typeof existing.payload) > 0;
+          op = keepExisting ? { ...existing, rev: base.rev } : ({ ...base, kind: input.kind, payload: input.payload } as OutboxOp);
+        } else {
+          op = { ...base, kind: input.kind, payload: input.payload } as OutboxOp;
+        }
+        if (existing) ops[ops.indexOf(existing)] = op;
+        else ops.push(op);
+        return op;
+      });
+      return { op, durable };
+    },
+    list: () => load(),
+    due(force = false) {
+      const t = now();
+      return load().filter((op) => op.status === "pending" && (force || op.nextAttemptAt <= t));
+    },
+    complete(opKeyValue, rev) {
+      return mutate((ops) => {
+        const index = ops.findIndex((op) => op.key === opKeyValue);
+        if (index < 0 || ops[index].rev !== rev) return false;
+        ops.splice(index, 1);
+        return true;
+      });
+    },
+    recordFailure(opKeyValue, rev, error, maxAttempts = 8) {
+      return mutate((ops) => {
+        const op = ops.find((item) => item.key === opKeyValue);
+        if (!op || op.rev !== rev) return "retry" as const;
+        op.attempts += 1;
+        op.lastError = error.message;
+        op.lastErrorKind = error.kind;
+        // Connectivity errors never park an op: food stays queued for as long as it takes.
+        const parks = !error.stopsRun && op.attempts >= maxAttempts;
+        if (parks) {
+          op.status = "blocked";
+          return "blocked" as const;
+        }
+        op.nextAttemptAt = now() + backoffDelay(op.attempts, random);
+        return "retry" as const;
+      });
+    },
+    block(opKeyValue, rev, error) {
+      mutate((ops) => {
+        const op = ops.find((item) => item.key === opKeyValue);
+        if (!op || op.rev !== rev) return;
+        op.status = "blocked";
+        op.lastError = error.message;
+        op.lastErrorKind = error.kind;
+      });
+    },
+    stampWire(opKeyValue, rev, value) {
+      return mutate((ops) => {
+        const op = ops.find((item) => item.key === opKeyValue);
+        if (!op || op.rev !== rev) return value;
+        if (!op.wireUpdatedAt) op.wireUpdatedAt = value;
+        return op.wireUpdatedAt;
+      });
+    },
+    retryBlocked() {
+      return mutate((ops) => {
+        let count = 0;
+        for (const op of ops) {
+          if (op.status !== "blocked") continue;
+          op.status = "pending";
+          op.attempts = 0;
+          op.nextAttemptAt = 0;
+          count += 1;
+        }
+        return count;
+      });
+    },
+    status() {
+      const ops = load();
+      return {
+        pending: ops.filter((op) => op.status === "pending").length,
+        blocked: ops.filter((op) => op.status === "blocked").length,
+        durable,
+      };
+    },
+    countMigration(migration) {
+      return load().filter((op) => op.migration === migration).length;
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ sync state */
+
+export interface SyncState {
+  version: 1;
+  cursors: Partial<Record<SyncTable, PullCursor>>;
+  /** local_date → diary_days.id */
+  dayIds: Record<string, string>;
+  /** diary_days.id → local_date */
+  dayDates: Record<string, string>;
+  /** custom food client id → custom_foods.id */
+  customIds: Record<string, string>;
+  /** custom_foods.id → client id */
+  customClientIds: Record<string, string>;
+  lastSyncedAt: number | null;
+  lastFullPullAt: number | null;
+}
+
+export function emptySyncState(): SyncState {
+  return { version: 1, cursors: {}, dayIds: {}, dayDates: {}, customIds: {}, customClientIds: {}, lastSyncedAt: null, lastFullPullAt: null };
+}
+
+export interface SyncStateStore {
+  read(): SyncState;
+  /** Returns false when storage rejected the write (state stays in memory; a
+   *  later pull just re-fetches the overlap, which is idempotent). */
+  update(fn: (state: SyncState) => void): boolean;
+  reset(): void;
+}
+
+export function createSyncStateStore(ownerId: string, store: KeyValueStore): SyncStateStore {
+  const key = `mike:sync:state:v1:${ownerId}`;
+  let memory: SyncState | null = null;
+  function read(): SyncState {
+    try {
+      const raw = store.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SyncState;
+        if (parsed && parsed.version === 1 && typeof parsed.cursors === "object") {
+          memory = { ...emptySyncState(), ...parsed };
+          return memory;
+        }
+      }
+    } catch {
+      // fall through to memory/empty
+    }
+    return memory ?? emptySyncState();
+  }
+  return {
+    read,
+    update(fn) {
+      const next = read();
+      fn(next);
+      memory = next;
+      try {
+        store.setItem(key, JSON.stringify(next));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    reset() {
+      memory = null;
+      try {
+        store.removeItem(key);
+      } catch {
+        // nothing to clear
+      }
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ guest marker */
+
+/** Device-level marker for the local (guest) diary. One id per device diary:
+ *  `guest_migrations(user_id, client_migration_id)` is unique, so the same
+ *  guest diary can never be imported twice, and a diary already claimed by
+ *  one account is never unioned into a different account. */
+export interface GuestMarker {
+  version: 1;
+  clientMigrationId: string;
+  createdAt: number;
+  /** Auth user id that claimed this diary, null while unclaimed. */
+  claimedBy: string | null;
+  status: "unclaimed" | "pending" | "completed";
+  completedAt: number | null;
+  importedCounts: Record<string, number> | null;
+}
+
+export const GUEST_MARKER_KEY = "mike:sync:guest-marker:v1";
+
+export function readGuestMarker(store: KeyValueStore): GuestMarker | null {
+  try {
+    const raw = store.getItem(GUEST_MARKER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as GuestMarker;
+    if (parsed?.version === 1 && typeof parsed.clientMigrationId === "string" && parsed.clientMigrationId) return parsed;
+  } catch {
+    // unreadable marker: treated as missing; ensureGuestMarker will mint a new one
+  }
+  return null;
+}
+
+export function writeGuestMarker(store: KeyValueStore, marker: GuestMarker): boolean {
+  try {
+    store.setItem(GUEST_MARKER_KEY, JSON.stringify(marker));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function ensureGuestMarker(store: KeyValueStore, newId: () => string, now: number): GuestMarker {
+  const existing = readGuestMarker(store);
+  if (existing) return existing;
+  const marker: GuestMarker = {
+    version: 1,
+    clientMigrationId: newId(),
+    createdAt: now,
+    claimedBy: null,
+    status: "unclaimed",
+    completedAt: null,
+    importedCounts: null,
+  };
+  writeGuestMarker(store, marker);
+  return marker;
+}

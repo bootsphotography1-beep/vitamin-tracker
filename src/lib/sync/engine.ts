@@ -1,0 +1,695 @@
+/** Sync core · engine: push the outbox, pull by cursor, merge, first-sign-in
+ *  union. Plan §8.3. Standalone: it is handed its client, storage, lock,
+ *  credentials and an `applyRemote` callback, and touches no React state.
+ *
+ *  M2 wiring (S-02/S-03) only has to:
+ *   1. build the engine once per signed-in user (`createSyncEngine`),
+ *   2. call `enqueueEntry` / `enqueueCustomFood` / `enqueueDay` after each
+ *      local mutation (mapping local → `SyncEntry` is theirs),
+ *   3. merge `applyRemote(batch)` into state with `mergeEntries` & friends,
+ *   4. call `syncNow(reason)` on sign-in, focus, visibility, a 60 s tick
+ *      while visible and the manual button (`startAutoSync` wires the
+ *      triggers), and render `getStatus()` truthfully.
+ *
+ *  DELIVERY GUARANTEE: an op leaves the outbox only after the server
+ *  confirmed it (or proved it already holds the same or newer version).
+ *  Anything else — offline, 5xx, expired token, a crash mid-push, a thrown
+ *  `applyRemote` — leaves it queued with backoff. The cursor only advances
+ *  after `applyRemote` resolved for that page.
+ *
+ *  KNOWN SCHEMA LIMITS (no server change assumed; see types.ts header):
+ *   - `updated_at` is a client clock and no trigger maintains it. To make
+ *     the pull cursor order by ARRIVAL, the wire `updated_at` is stamped at
+ *     first push attempt (max(now, edit time)) and kept identical on every
+ *     retry. Pulls also re-read an overlap window (default 2 min) to absorb
+ *     small clock skew; the merge is idempotent so the overlap is free.
+ *     Residual risk: a device whose clock is wrong by MORE than the overlap
+ *     can publish rows older than another device's cursor. `fullPull()`
+ *     (no cursor) is the repair and runs on every first sign-in. A server
+ *     `before update … set updated_at = now()` trigger would remove the risk.
+ *   - Guaranteed idempotency uses the existing unique keys only:
+ *     (owner_id, client_entry_id), (owner_id, local_date),
+ *     (user_id, client_migration_id). */
+
+import type { SyncLock } from "./lock";
+import {
+  ensureGuestMarker,
+  readGuestMarker,
+  writeGuestMarker,
+  type GuestMarker,
+  type KeyValueStore,
+  type Outbox,
+  type OutboxOp,
+  type SyncStateStore,
+} from "./outbox";
+import {
+  customFoodFromRow,
+  customFoodToRow,
+  dayFromRow,
+  entryFromRow,
+  entryToRow,
+  overlapFrom,
+  type SyncClient,
+  type PullRequest,
+} from "./client";
+import { unionDiaries, type UnionResult } from "./merge";
+import {
+  SyncError,
+  isRemoteIdentity,
+  isUuid,
+  parseTime,
+  toIso,
+  toSyncError,
+  type CredentialsProvider,
+  type CustomFoodRow,
+  type DayRow,
+  type EntryRow,
+  type PullCursor,
+  type SyncCustomFood,
+  type SyncDay,
+  type SyncEntry,
+  type SyncTable,
+} from "./types";
+
+/** One page of remote rows, already mapped to domain types. The app merges
+ *  these into its own state (`mergeEntries`, `mergeCustomFoods`, `mergeDay`)
+ *  and MUST make that durable before resolving; the cursor moves after. */
+export interface RemoteBatch {
+  customFoods: SyncCustomFood[];
+  days: SyncDay[];
+  entries: SyncEntry[];
+}
+
+export type SyncReason = "signin" | "focus" | "visibility" | "interval" | "online" | "manual" | "enqueue";
+export type SyncPhase = "signed-out" | "idle" | "syncing" | "offline" | "error";
+
+export interface SyncStatus {
+  phase: SyncPhase;
+  /** Epoch ms of the last FULL round trip (everything pushed, pull applied). */
+  lastSyncedAt: number | null;
+  pending: number;
+  blocked: number;
+  /** False while queued work only lives in memory (storage refused it). */
+  durable: boolean;
+  error: { kind: string; message: string } | null;
+  migration: "none" | "pending" | "completed";
+}
+
+export interface SyncRunResult {
+  skipped: "locked" | "throttled" | "signed-out" | null;
+  pushed: number;
+  /** Ops where the server already held the same or a newer version. */
+  superseded: number;
+  /** Ops that failed this run and stay queued. */
+  failed: number;
+  blocked: number;
+  pulled: { customFoods: number; days: number; entries: number };
+  /** Remote rows seen during this run (only when `collect` was requested). */
+  collected: RemoteBatch | null;
+  error: SyncError | null;
+}
+
+export interface FirstSignInInput {
+  localEntries: readonly SyncEntry[];
+  localCustomFoods: readonly SyncCustomFood[];
+  localDays?: readonly SyncDay[];
+}
+
+export interface FirstSignInResult {
+  status: "synced" | "pending" | "already-migrated" | "skipped";
+  reason?: "claimed-by-other-account";
+  /** Union of the local diary and the account diary (null until the pull finished). */
+  union: UnionResult | null;
+  run: SyncRunResult | null;
+  clientMigrationId: string;
+}
+
+export interface SyncEngineConfig {
+  ownerId: string;
+  client: SyncClient;
+  outbox: Outbox;
+  state: SyncStateStore;
+  lock: SyncLock;
+  getCredentials: CredentialsProvider;
+  applyRemote: (batch: RemoteBatch) => void | Promise<void>;
+  /** Where the guest marker lives (device-level, NOT owner scoped). */
+  guestStore: KeyValueStore;
+  now?: () => number;
+  random?: () => number;
+  newId?: () => string;
+  timezone?: () => string;
+  pageSize?: number;
+  overlapMs?: number;
+  maxAttempts?: number;
+  /** Focus/visibility/interval triggers are skipped inside this window. */
+  minIntervalMs?: number;
+  maxPages?: number;
+}
+
+export interface SyncEngine {
+  enqueueEntry(entry: SyncEntry): { durable: boolean };
+  enqueueCustomFood(food: SyncCustomFood): { durable: boolean };
+  enqueueDay(day: SyncDay): { durable: boolean };
+  syncNow(reason?: SyncReason, options?: { force?: boolean }): Promise<SyncRunResult>;
+  /** Pull everything (no cursor). The repair for clock-skew misses. */
+  fullPull(): Promise<SyncRunResult>;
+  firstSignIn(input: FirstSignInInput): Promise<FirstSignInResult>;
+  retryBlocked(): number;
+  getStatus(): SyncStatus;
+  subscribe(listener: (status: SyncStatus) => void): () => void;
+}
+
+function emptyRun(): SyncRunResult {
+  return { skipped: null, pushed: 0, superseded: 0, failed: 0, blocked: 0, pulled: { customFoods: 0, days: 0, entries: 0 }, collected: null, error: null };
+}
+
+function cursorOf(row: { updated_at: string; id?: string }): PullCursor {
+  return { updatedAt: row.updated_at, id: row.id ?? "" };
+}
+
+function cursorAfter(a: PullCursor, b: PullCursor): boolean {
+  const ta = parseTime(a.updatedAt);
+  const tb = parseTime(b.updatedAt);
+  if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta > tb;
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt;
+  return a.id > b.id;
+}
+
+export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
+  if (!isUuid(config.ownerId)) {
+    // On-device accounts (`acct-…`) have no remote identity: never sync them.
+    throw new SyncError("signed-out", "Only a signed-in cloud account can sync.");
+  }
+  const { ownerId, client, outbox, state, lock } = config;
+  const now = config.now ?? (() => Date.now());
+  const newId =
+    config.newId ??
+    (() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${now().toString(16)}-${Math.random().toString(16).slice(2)}`));
+  const timezone = config.timezone ?? (() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  const pageSize = config.pageSize ?? 200;
+  const overlapMs = config.overlapMs ?? 120_000;
+  const maxAttempts = config.maxAttempts ?? 8;
+  const minIntervalMs = config.minIntervalMs ?? 15_000;
+  const maxPages = config.maxPages ?? 500;
+
+  const listeners = new Set<(status: SyncStatus) => void>();
+  let phase: SyncPhase = "idle";
+  let lastError: SyncError | null = null;
+  let inflight: Promise<SyncRunResult> | null = null;
+  let rerun: SyncReason | null = null;
+
+  /* ------------------------------------------------------------ status */
+
+  function migrationState(): SyncStatus["migration"] {
+    const marker = readGuestMarker(config.guestStore);
+    if (!marker || marker.claimedBy !== ownerId) return "none";
+    return marker.status === "completed" ? "completed" : "pending";
+  }
+
+  function getStatus(): SyncStatus {
+    const box = outbox.status();
+    return {
+      phase,
+      lastSyncedAt: state.read().lastSyncedAt,
+      pending: box.pending,
+      blocked: box.blocked,
+      durable: box.durable,
+      error: lastError ? { kind: lastError.kind, message: lastError.message } : null,
+      migration: migrationState(),
+    };
+  }
+
+  function emit(): void {
+    const snapshot = getStatus();
+    for (const listener of listeners) {
+      try {
+        listener(snapshot);
+      } catch {
+        // A broken listener must not break sync.
+      }
+    }
+  }
+
+  function setPhase(next: SyncPhase, error: SyncError | null = null): void {
+    phase = next;
+    lastError = error;
+    emit();
+  }
+
+  /* ------------------------------------------------------------ credentials */
+
+  async function gate(): Promise<void> {
+    let creds = null;
+    try {
+      creds = await config.getCredentials();
+    } catch {
+      creds = null;
+    }
+    if (!isRemoteIdentity(creds)) throw new SyncError("signed-out", "Sign in to sync.");
+    if (creds.userId !== ownerId) throw new SyncError("owner-mismatch", "The signed-in account changed.");
+  }
+
+  /* ------------------------------------------------------------ push */
+
+  async function dayIdFor(date: string): Promise<string> {
+    const known = state.read().dayIds[date];
+    if (known) return known;
+    const row = await client.ensureDay(date, timezone());
+    rememberDay(row);
+    return row.id;
+  }
+
+  function rememberDay(row: DayRow): void {
+    state.update((s) => {
+      s.dayIds[row.local_date] = row.id;
+      s.dayDates[row.id] = row.local_date;
+    });
+  }
+
+  function rememberCustom(row: CustomFoodRow): void {
+    if (!row.id) return;
+    const clientId = row.client_entry_id ?? row.id;
+    state.update((s) => {
+      s.customIds[clientId] = row.id as string;
+      s.customClientIds[row.id as string] = clientId;
+    });
+  }
+
+  async function resolveCustomId(clientId: string): Promise<string> {
+    const cached = state.read().customIds[clientId];
+    if (cached) return cached;
+    let row = await client.getCustomFood(clientId);
+    if (!row) {
+      // Not on the server yet: push the queued custom food first (dependency order).
+      const queued = outbox.list().find((op) => op.key === `custom_food:${clientId}` && op.status === "pending");
+      if (queued) {
+        await pushOp(queued);
+        outbox.complete(queued.key, queued.rev);
+        row = await client.getCustomFood(clientId);
+      }
+    }
+    if (!row?.id) throw new SyncError("dependency", "A custom food used by this entry is not on the server yet.");
+    rememberCustom(row);
+    return row.id;
+  }
+
+  function wireStamp(op: OutboxOp): string {
+    return outbox.stampWire(op.key, op.rev, toIso(Math.max(now(), parseTime(op.payload.updatedAt) || 0)));
+  }
+
+  type PushOutcome = "done" | "superseded";
+
+  async function pushEntry(op: Extract<OutboxOp, { kind: "entry" }>): Promise<PushOutcome> {
+    const entry = op.payload;
+    const stamp = wireStamp(op);
+    const dayId = await dayIdFor(entry.date);
+    const foodRefId = entry.refType === "custom" && entry.customFoodClientId ? await resolveCustomId(entry.customFoodClientId) : null;
+    if (entry.refType === "custom" && !foodRefId) throw new SyncError("client", "A custom entry has no custom food id.");
+    const row = entryToRow(entry, ownerId, dayId, foodRefId, stamp);
+
+    if (await client.insertEntry(row)) return "done";
+    if (await client.patchEntry(row)) return "done";
+
+    // Neither wrote: the row exists and is as new or newer. Decide which.
+    const remote = await client.getEntry(entry.clientEntryId);
+    if (!remote) throw new SyncError("conflict", "The entry is not readable yet.");
+    if (remote.diary_day_id !== dayId) {
+      throw new SyncError("client", "This entry already exists on another day; the snapshot is immutable. Create a new entry instead.");
+    }
+    const remoteEntry = entryFromRow(remote, entry.date, entry.customFoodClientId);
+    const same =
+      remoteEntry.editVersion === entry.editVersion &&
+      (remoteEntry.deletedAt != null) === (entry.deletedAt != null) &&
+      remoteEntry.grams === entry.grams &&
+      remoteEntry.meal === entry.meal;
+    if (same) return "done"; // a retried push whose first reply was lost
+    await deliver({ customFoods: [], days: [], entries: [remoteEntry] });
+    return "superseded";
+  }
+
+  async function pushCustomFood(op: Extract<OutboxOp, { kind: "custom_food" }>): Promise<PushOutcome> {
+    const food = op.payload;
+    const row = customFoodToRow(food, ownerId, wireStamp(op));
+    const written = (await client.insertCustomFood(row)) ?? (await client.patchCustomFood(row));
+    if (written) {
+      rememberCustom(written);
+      return "done";
+    }
+    const remote = await client.getCustomFood(food.clientId);
+    if (!remote) throw new SyncError("conflict", "The custom food is not readable yet.");
+    rememberCustom(remote);
+    const remoteFood = customFoodFromRow(remote);
+    if (remoteFood.editVersion === food.editVersion && (remoteFood.deletedAt != null) === (food.deletedAt != null)) return "done";
+    await deliver({ customFoods: [remoteFood], days: [], entries: [] });
+    return "superseded";
+  }
+
+  async function pushDay(op: Extract<OutboxOp, { kind: "day" }>): Promise<PushOutcome> {
+    const day = op.payload;
+    const row = await client.ensureDay(day.date, day.timezone || timezone());
+    rememberDay(row);
+    if ((row.completed_at ?? null) === day.completedAt) return "done";
+    const patched = await client.patchDay(day.date, { completed_at: day.completedAt, updated_at: wireStamp(op) });
+    if (patched) return "done";
+    await deliver({ customFoods: [], days: [dayFromRow(row)], entries: [] });
+    return "superseded";
+  }
+
+  async function pushOp(op: OutboxOp): Promise<PushOutcome> {
+    if (op.kind === "entry") return pushEntry(op);
+    if (op.kind === "custom_food") return pushCustomFood(op);
+    return pushDay(op);
+  }
+
+  /** Hand remote rows to the app. A throw keeps everything queued/uncursored. */
+  async function deliver(batch: RemoteBatch): Promise<void> {
+    try {
+      await config.applyRemote(batch);
+    } catch (error) {
+      throw new SyncError("apply", error instanceof Error ? `Couldn’t save synced entries on this device: ${error.message}` : "Couldn’t save synced entries on this device.");
+    }
+  }
+
+  async function push(force: boolean, result: SyncRunResult): Promise<void> {
+    // FIFO, custom foods before the entries that may point at them.
+    const due = outbox
+      .due(force)
+      .sort((a, b) => (a.kind === "custom_food" ? 0 : 1) - (b.kind === "custom_food" ? 0 : 1) || a.seq - b.seq);
+    for (const op of due) {
+      try {
+        const outcome = await pushOp(op);
+        outbox.complete(op.key, op.rev);
+        if (outcome === "done") result.pushed += 1;
+        else result.superseded += 1;
+      } catch (raw) {
+        const error = toSyncError(raw);
+        result.error = error;
+        if (error.kind === "signed-out" || error.kind === "owner-mismatch" || error.kind === "auth") throw error;
+        if (error.stopsRun) {
+          outbox.recordFailure(op.key, op.rev, error, maxAttempts);
+          result.failed += 1;
+          throw error;
+        }
+        if (!error.retryable) {
+          outbox.block(op.key, op.rev, error);
+          result.blocked += 1;
+          continue;
+        }
+        const next = outbox.recordFailure(op.key, op.rev, error, maxAttempts);
+        if (next === "blocked") result.blocked += 1;
+        else result.failed += 1;
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------ pull */
+
+  async function unknownDayDates(rows: EntryRow[]): Promise<void> {
+    const missing = [...new Set(rows.map((row) => row.diary_day_id).filter((id) => !state.read().dayDates[id]))];
+    if (!missing.length) return;
+    for (const row of await client.getDaysByIds(missing)) rememberDay(row);
+  }
+
+  async function unknownCustomIds(rows: EntryRow[]): Promise<void> {
+    const missing = [
+      ...new Set(
+        rows
+          .filter((row) => row.food_ref_type === "custom" && row.food_ref_id && !state.read().customClientIds[row.food_ref_id])
+          .map((row) => row.food_ref_id as string),
+      ),
+    ];
+    if (!missing.length) return;
+    for (const row of await client.getCustomFoodsByIds(missing)) rememberCustom(row);
+  }
+
+  async function pullTable(table: SyncTable, full: boolean, result: SyncRunResult, collect: RemoteBatch | null): Promise<void> {
+    let cursor = full ? undefined : state.read().cursors[table];
+    let request: PullRequest = { limit: pageSize, ...(cursor ? { from: overlapFrom(cursor, overlapMs) } : {}) };
+    for (let page = 0; page < maxPages; page += 1) {
+      const rows = (await client.pull(table as "diary_entries", request)) as Array<CustomFoodRow | DayRow | EntryRow>;
+      if (!rows.length) return;
+
+      const batch: RemoteBatch = { customFoods: [], days: [], entries: [] };
+      if (table === "custom_foods") {
+        for (const row of rows as CustomFoodRow[]) {
+          rememberCustom(row);
+          batch.customFoods.push(customFoodFromRow(row));
+        }
+      } else if (table === "diary_days") {
+        for (const row of rows as DayRow[]) {
+          rememberDay(row);
+          batch.days.push(dayFromRow(row));
+        }
+      } else {
+        const entries = rows as EntryRow[];
+        await unknownDayDates(entries);
+        await unknownCustomIds(entries);
+        for (const row of entries) {
+          const date = state.read().dayDates[row.diary_day_id];
+          const customClient = row.food_ref_id ? state.read().customClientIds[row.food_ref_id] ?? null : null;
+          if (!date || (row.food_ref_type === "custom" && !customClient)) {
+            // Never skip a row we cannot place: hold the cursor and retry.
+            throw new SyncError("dependency", "A synced entry points at a day or custom food that is not readable yet.");
+          }
+          batch.entries.push(entryFromRow(row, date, customClient));
+        }
+      }
+      await deliver(batch);
+      result.pulled.customFoods += batch.customFoods.length;
+      result.pulled.days += batch.days.length;
+      result.pulled.entries += batch.entries.length;
+      if (collect) {
+        collect.customFoods.push(...batch.customFoods);
+        collect.days.push(...batch.days);
+        collect.entries.push(...batch.entries);
+      }
+
+      const last = cursorOf(rows[rows.length - 1] as { updated_at: string; id?: string });
+      if (!cursor || cursorAfter(last, cursor)) {
+        cursor = last;
+        state.update((s) => {
+          s.cursors[table] = last;
+        });
+      }
+      if (rows.length < pageSize) return;
+      request = { limit: pageSize, after: last };
+    }
+  }
+
+  async function pull(full: boolean, result: SyncRunResult, collect: RemoteBatch | null): Promise<void> {
+    // Customs → days → entries: an entry can always be placed when it arrives.
+    await pullTable("custom_foods", full, result, collect);
+    await pullTable("diary_days", full, result, collect);
+    await pullTable("diary_entries", full, result, collect);
+    if (full) state.update((s) => void (s.lastFullPullAt = now()));
+  }
+
+  /* ------------------------------------------------------------ guest migration */
+
+  async function ensureMigrationRow(marker: GuestMarker): Promise<void> {
+    await client.insertMigration(marker.clientMigrationId); // ignore-duplicates: safe on every run
+  }
+
+  async function finalizeMigration(): Promise<void> {
+    const marker = readGuestMarker(config.guestStore);
+    if (!marker || marker.claimedBy !== ownerId || marker.status !== "pending") return;
+    if (outbox.countMigration(marker.clientMigrationId) > 0) return; // some local food is not on the server yet
+    const counts = marker.importedCounts ?? {};
+    const done = await client.completeMigration(marker.clientMigrationId, counts, toIso(now()));
+    if (!done) throw new SyncError("conflict", "The migration record is not readable yet.");
+    writeGuestMarker(config.guestStore, { ...marker, status: "completed", completedAt: now() });
+  }
+
+  /* ------------------------------------------------------------ run */
+
+  async function execute(reason: SyncReason, force: boolean, full: boolean, collect: boolean, pullFirst = false): Promise<SyncRunResult> {
+    const result = emptyRun();
+    if (collect) result.collected = { customFoods: [], days: [], entries: [] };
+    const last = state.read().lastSyncedAt;
+    const background = reason === "focus" || reason === "visibility" || reason === "interval";
+    if (!force && background && last != null && now() - last < minIntervalMs && outbox.status().pending === 0) {
+      result.skipped = "throttled";
+      return result;
+    }
+    try {
+      await gate();
+    } catch (error) {
+      const err = toSyncError(error);
+      result.skipped = "signed-out";
+      result.error = err;
+      setPhase(err.kind === "signed-out" ? "signed-out" : "error", err.kind === "signed-out" ? null : err);
+      return result;
+    }
+
+    const outcome = await lock.run(`outbox:${ownerId}`, async () => {
+      setPhase("syncing");
+      try {
+        const marker = readGuestMarker(config.guestStore);
+        if (marker && marker.claimedBy === ownerId && marker.status === "pending") await ensureMigrationRow(marker);
+        // First sign-in reads the account BEFORE pushing, so "what the account already had"
+        // is observable (the union report) and the local diary can adopt it first.
+        if (pullFirst) await pull(full, result, result.collected);
+        await push(force || reason === "manual" || reason === "signin", result);
+        await pull(pullFirst ? false : full, result, pullFirst ? null : result.collected);
+        await finalizeMigration();
+        const box = outbox.status();
+        if (box.blocked > 0) {
+          result.error = result.error ?? new SyncError("client", "Some entries couldn’t be synced. Tap retry.");
+          setPhase("error", result.error);
+        } else if (box.pending > 0) {
+          // Waiting out a backoff (or a dependency): honest about it, not "synced".
+          setPhase(result.error?.stopsRun ? "offline" : "error", result.error);
+        } else {
+          state.update((s) => void (s.lastSyncedAt = now()));
+          result.error = null;
+          setPhase("idle");
+        }
+      } catch (raw) {
+        const error = toSyncError(raw);
+        result.error = error;
+        const connectivity = ["network", "timeout", "server", "rate-limit"].includes(error.kind);
+        if (error.kind === "signed-out") setPhase("signed-out");
+        else setPhase(connectivity ? "offline" : "error", error);
+      }
+    });
+    if (!outcome.acquired) {
+      result.skipped = "locked";
+      emit();
+    }
+    return result;
+  }
+
+  function syncNow(reason: SyncReason = "manual", options: { force?: boolean } = {}): Promise<SyncRunResult> {
+    if (inflight) {
+      // One run at a time per engine. A trigger that arrives mid-run is
+      // remembered so the work it announced is not lost.
+      if (reason !== "interval" && reason !== "focus" && reason !== "visibility") rerun = reason;
+      return inflight;
+    }
+    const start = (why: SyncReason): Promise<SyncRunResult> => {
+      const running = execute(why, options.force ?? (why === "manual" || why === "signin"), false, false).finally(() => {
+        inflight = null;
+        if (rerun) {
+          const next = rerun;
+          rerun = null;
+          void syncNow(next, options);
+        }
+      });
+      inflight = running;
+      return running;
+    };
+    return start(reason);
+  }
+
+  async function fullPull(): Promise<SyncRunResult> {
+    if (inflight) await inflight;
+    const running = execute("manual", true, true, false).finally(() => {
+      inflight = null;
+    });
+    inflight = running;
+    return running;
+  }
+
+  async function firstSignIn(input: FirstSignInInput): Promise<FirstSignInResult> {
+    const marker = ensureGuestMarker(config.guestStore, newId, now());
+    const id = marker.clientMigrationId;
+    if (marker.claimedBy && marker.claimedBy !== ownerId) {
+      // This diary was already adopted by another account: never leak it into this one.
+      return { status: "skipped", reason: "claimed-by-other-account", union: null, run: null, clientMigrationId: id };
+    }
+    if (marker.claimedBy === ownerId && marker.status === "completed") {
+      return { status: "already-migrated", union: null, run: null, clientMigrationId: id };
+    }
+
+    const counts = {
+      entries: input.localEntries.length,
+      custom_foods: input.localCustomFoods.length,
+      days: (input.localDays ?? []).length,
+    };
+    // Claim BEFORE enqueueing so a crash between the two cannot hand the diary to a second account.
+    if (!writeGuestMarker(config.guestStore, { ...marker, claimedBy: ownerId, status: "pending", importedCounts: counts })) {
+      return { status: "pending", union: null, run: null, clientMigrationId: id };
+    }
+    for (const food of input.localCustomFoods) outbox.enqueue({ kind: "custom_food", payload: food, migration: id });
+    for (const day of input.localDays ?? []) outbox.enqueue({ kind: "day", payload: day, migration: id });
+    for (const entry of input.localEntries) outbox.enqueue({ kind: "entry", payload: entry, migration: id });
+    emit();
+
+    // The migration run is a FULL pull so nothing the account already holds is missed.
+    if (inflight) await inflight;
+    const running = execute("signin", true, true, true, true).finally(() => {
+      inflight = null;
+    });
+    inflight = running;
+    const run = await running;
+
+    const completed = readGuestMarker(config.guestStore)?.status === "completed";
+    const union = run.collected && !run.error && !run.skipped ? unionDiaries(input.localEntries, run.collected.entries) : null;
+    return { status: completed ? "synced" : "pending", union, run, clientMigrationId: id };
+  }
+
+  /* ------------------------------------------------------------ public */
+
+  function afterEnqueue(result: { durable: boolean }): { durable: boolean } {
+    emit();
+    return { durable: result.durable };
+  }
+
+  return {
+    enqueueEntry: (entry) => afterEnqueue(outbox.enqueue({ kind: "entry", payload: entry })),
+    enqueueCustomFood: (food) => afterEnqueue(outbox.enqueue({ kind: "custom_food", payload: food })),
+    enqueueDay: (day) => afterEnqueue(outbox.enqueue({ kind: "day", payload: day })),
+    syncNow,
+    fullPull,
+    firstSignIn,
+    retryBlocked() {
+      const count = outbox.retryBlocked();
+      emit();
+      return count;
+    },
+    getStatus,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ triggers */
+
+export interface AutoSyncOptions {
+  intervalMs?: number;
+  win?: Pick<Window, "addEventListener" | "removeEventListener">;
+  doc?: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">;
+  setIntervalFn?: (fn: () => void, ms: number) => unknown;
+  clearIntervalFn?: (handle: unknown) => void;
+}
+
+/** Wire the plan's triggers: focus, visibility change, online, every 60 s
+ *  while visible. Returns `stop()`. Manual "Sync now" and sign-in are the
+ *  caller's own `engine.syncNow("manual" | "signin")`. */
+export function startAutoSync(engine: Pick<SyncEngine, "syncNow">, options: AutoSyncOptions = {}): () => void {
+  const win = options.win ?? (typeof window !== "undefined" ? window : undefined);
+  const doc = options.doc ?? (typeof document !== "undefined" ? document : undefined);
+  const setTimer = options.setIntervalFn ?? ((fn, ms) => setInterval(fn, ms));
+  const clearTimer = options.clearIntervalFn ?? ((handle) => clearInterval(handle as ReturnType<typeof setInterval>));
+  const visible = () => !doc || doc.visibilityState !== "hidden";
+  const run = (reason: SyncReason) => void engine.syncNow(reason).catch(() => undefined);
+  const onFocus = () => run("focus");
+  const onVisibility = () => {
+    if (visible()) run("visibility");
+  };
+  const onOnline = () => run("online");
+  win?.addEventListener("focus", onFocus);
+  win?.addEventListener("online", onOnline);
+  doc?.addEventListener("visibilitychange", onVisibility);
+  const timer = setTimer(() => {
+    if (visible()) run("interval");
+  }, options.intervalMs ?? 60_000);
+  return () => {
+    win?.removeEventListener("focus", onFocus);
+    win?.removeEventListener("online", onOnline);
+    doc?.removeEventListener("visibilitychange", onVisibility);
+    clearTimer(timer);
+  };
+}

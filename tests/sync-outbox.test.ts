@@ -1,0 +1,479 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  GUEST_MARKER_KEY,
+  SyncError,
+  backoffDelay,
+  createLeaseLock,
+  createMemoryStore,
+  createOutbox,
+  createSyncEngine,
+  createSyncStateStore,
+  createWebLock,
+  editEntry,
+  ensureGuestMarker,
+  outboxStorageKey,
+  readGuestMarker,
+  writeGuestMarker,
+  type KeyValueStore,
+  type RemoteBatch,
+  type SyncClient,
+  type SyncEntry,
+} from "../src/lib/sync";
+
+/* S-01 outbox, retry/backoff, lock and storage-failure behaviour. No network:
+ * the engine tests use a stub SyncClient. */
+
+const OWNER = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const T0 = Date.parse("2026-12-03T10:00:00.000Z");
+
+function entry(id: string, over: Partial<SyncEntry> = {}): SyncEntry {
+  return {
+    clientEntryId: id,
+    date: "2026-12-01",
+    refType: "catalogue",
+    customFoodClientId: null,
+    name: "Lentils",
+    qualifier: null,
+    source: "usda",
+    fdcId: null,
+    catalogueVersion: null,
+    per100gSnapshot: { energy: 116, iron: null },
+    servingsSnapshot: null,
+    grams: 100,
+    meal: "dinner",
+    addedAt: "2026-12-01T18:00:00.000Z",
+    updatedAt: "2026-12-01T18:00:00.000Z",
+    editVersion: 1,
+    deletedAt: null,
+    ...over,
+  };
+}
+
+/** A store whose writes can be made to fail, like a full or blocked localStorage. */
+function flakyStore(inner = createMemoryStore()) {
+  const control = { failWrites: false, failKeys: null as RegExp | null };
+  const store: KeyValueStore & { inner: ReturnType<typeof createMemoryStore>; control: typeof control } = {
+    inner,
+    control,
+    getItem: (key) => inner.getItem(key),
+    setItem: (key, value) => {
+      if (control.failWrites && (!control.failKeys || control.failKeys.test(key))) {
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      }
+      inner.setItem(key, value);
+    },
+    removeItem: (key) => inner.removeItem(key),
+  };
+  return store;
+}
+
+/* ================================================================== outbox */
+
+describe("outbox: owner scoped and durable", () => {
+  it("is scoped per owner: one account never sees, pushes or clears another's queue", () => {
+    const store = createMemoryStore();
+    const a = createOutbox({ ownerId: OWNER, store });
+    const b = createOutbox({ ownerId: OTHER, store });
+    a.enqueue({ kind: "entry", payload: entry("a1") });
+    expect(b.list()).toHaveLength(0);
+    b.enqueue({ kind: "entry", payload: entry("b1") });
+    expect(a.list().map((op) => op.key)).toEqual(["entry:a1"]);
+    expect(outboxStorageKey(OWNER)).toContain(OWNER);
+    expect(outboxStorageKey(OWNER)).not.toBe(outboxStorageKey(OTHER));
+
+    // even if a payload for another owner is copied under this owner's key, it is ignored
+    store.setItem(outboxStorageKey(OWNER), store.getItem(outboxStorageKey(OTHER))!);
+    expect(createOutbox({ ownerId: OWNER, store }).list()).toHaveLength(0);
+  });
+
+  it("survives a reload and keeps FIFO order", () => {
+    const store = createMemoryStore();
+    const first = createOutbox({ ownerId: OWNER, store });
+    first.enqueue({ kind: "entry", payload: entry("e1") });
+    first.enqueue({ kind: "custom_food", payload: { clientId: "cf", name: "x", servingGrams: 1, servingLabel: "1", perServing: {}, createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z", editVersion: 1, deletedAt: null } });
+    first.enqueue({ kind: "entry", payload: entry("e2") });
+    const reloaded = createOutbox({ ownerId: OWNER, store });
+    expect(reloaded.list().map((op) => op.key)).toEqual(["entry:e1", "custom_food:cf", "entry:e2"]);
+  });
+
+  it("coalesces a key to its newest state, bumps rev, and never lets an older edit replace a newer one", () => {
+    const outbox = createOutbox({ ownerId: OWNER, store: createMemoryStore() });
+    const v1 = entry("e1");
+    const v2 = editEntry(v1, { grams: 200 }, T0);
+    const v3 = editEntry(v2, { grams: 300 }, T0 + 1);
+    outbox.enqueue({ kind: "entry", payload: v1 });
+    outbox.enqueue({ kind: "entry", payload: v3 });
+    const stale = outbox.enqueue({ kind: "entry", payload: v2 }); // out-of-order caller
+    expect(outbox.list()).toHaveLength(1);
+    const op = outbox.list()[0];
+    expect(op.kind === "entry" && op.payload.editVersion).toBe(3);
+    expect(stale.op.rev).toBe(3);
+  });
+
+  it("an in-flight push cannot delete a newer op that replaced it meanwhile (rev guard)", () => {
+    const outbox = createOutbox({ ownerId: OWNER, store: createMemoryStore() });
+    const v1 = entry("e1");
+    const inflight = outbox.enqueue({ kind: "entry", payload: v1 }).op;
+    outbox.enqueue({ kind: "entry", payload: editEntry(v1, { grams: 999 }, T0) }); // user edits while push is in flight
+    expect(outbox.complete(inflight.key, inflight.rev)).toBe(false);
+    expect(outbox.list()).toHaveLength(1);
+    expect(outbox.list()[0].payload).toMatchObject({ grams: 999 });
+  });
+
+  it("two tabs doing read-modify-write do not clobber each other", () => {
+    const store = createMemoryStore();
+    const tabA = createOutbox({ ownerId: OWNER, store });
+    const tabB = createOutbox({ ownerId: OWNER, store });
+    tabA.enqueue({ kind: "entry", payload: entry("a") });
+    tabB.enqueue({ kind: "entry", payload: entry("b") });
+    const a = tabA.list().find((op) => op.key === "entry:a")!;
+    tabA.complete(a.key, a.rev);
+    expect(tabB.list().map((op) => op.key)).toEqual(["entry:b"]);
+    tabA.enqueue({ kind: "entry", payload: entry("c") });
+    expect(tabB.list().map((op) => op.key).sort()).toEqual(["entry:b", "entry:c"]);
+  });
+
+  it("quarantines a corrupt payload instead of crashing or deleting it", () => {
+    const store = createMemoryStore();
+    store.setItem(outboxStorageKey(OWNER), "{not json");
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => 42 });
+    expect(outbox.list()).toEqual([]);
+    expect(store.getItem(`${outboxStorageKey(OWNER)}:corrupt:42`)).toBe("{not json");
+    outbox.enqueue({ kind: "entry", payload: entry("e1") }); // and the queue works again
+    expect(outbox.list()).toHaveLength(1);
+  });
+});
+
+describe("outbox: backoff and failure handling", () => {
+  it("backs off exponentially with jitter, capped", () => {
+    const mid = () => 0.5;
+    const delays = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20].map((n) => backoffDelay(n, mid));
+    expect(delays[0]).toBe(1500); // 2000 * (0.5 + 0.5*0.5)
+    for (let i = 1; i < 9; i += 1) expect(delays[i]).toBeGreaterThanOrEqual(delays[i - 1]);
+    expect(delays.at(-1)).toBe(Math.round(5 * 60_000 * 0.75));
+    expect(backoffDelay(3, () => 0)).toBe(4000); // floor of the jitter band
+    expect(backoffDelay(3, () => 0.999)).toBeLessThanOrEqual(8000);
+  });
+
+  it("schedules the next attempt and honours it unless forced", () => {
+    const clock = { t: T0 };
+    const outbox = createOutbox({ ownerId: OWNER, store: createMemoryStore(), now: () => clock.t, random: () => 0.5 });
+    const op = outbox.enqueue({ kind: "entry", payload: entry("e1") }).op;
+    expect(outbox.due()).toHaveLength(1);
+    outbox.recordFailure(op.key, op.rev, new SyncError("network", "offline"));
+    expect(outbox.due()).toHaveLength(0);
+    expect(outbox.due(true)).toHaveLength(1); // manual "Sync now" overrides the wait
+    clock.t += 1500;
+    expect(outbox.due()).toHaveLength(1);
+    expect(outbox.list()[0]).toMatchObject({ attempts: 1, lastErrorKind: "network" });
+  });
+
+  it("connectivity failures never park an op; other retryable ones park only after maxAttempts; park keeps the food", () => {
+    const outbox = createOutbox({ ownerId: OWNER, store: createMemoryStore() });
+    const op = outbox.enqueue({ kind: "entry", payload: entry("e1") }).op;
+    for (let i = 0; i < 20; i += 1) expect(outbox.recordFailure(op.key, op.rev, new SyncError("server", "503"), 3)).toBe("retry");
+    expect(outbox.status()).toMatchObject({ pending: 1, blocked: 0 });
+
+    const fresh = outbox.enqueue({ kind: "entry", payload: entry("e2") }).op;
+    const dep = new SyncError("dependency", "fk");
+    expect(outbox.recordFailure(fresh.key, fresh.rev, dep, 3)).toBe("retry");
+    expect(outbox.recordFailure(fresh.key, fresh.rev, dep, 3)).toBe("retry");
+    expect(outbox.recordFailure(fresh.key, fresh.rev, dep, 3)).toBe("blocked");
+    expect(outbox.status()).toMatchObject({ pending: 1, blocked: 1 });
+    expect(outbox.list()).toHaveLength(2); // parked, never deleted
+    expect(outbox.retryBlocked()).toBe(1);
+    expect(outbox.list().find((o) => o.key === fresh.key)).toMatchObject({ status: "pending", attempts: 0 });
+  });
+
+  it("a fresh edit un-parks and resets backoff for its key", () => {
+    const outbox = createOutbox({ ownerId: OWNER, store: createMemoryStore() });
+    const v1 = entry("e1");
+    const op = outbox.enqueue({ kind: "entry", payload: v1 }).op;
+    outbox.block(op.key, op.rev, new SyncError("forbidden", "no"));
+    expect(outbox.status().blocked).toBe(1);
+    outbox.enqueue({ kind: "entry", payload: editEntry(v1, { grams: 5 }, T0) });
+    expect(outbox.status()).toMatchObject({ pending: 1, blocked: 0 });
+  });
+
+  it("stamps the wire updated_at once so every retry is byte-identical", () => {
+    const outbox = createOutbox({ ownerId: OWNER, store: createMemoryStore() });
+    const op = outbox.enqueue({ kind: "entry", payload: entry("e1") }).op;
+    expect(outbox.stampWire(op.key, op.rev, "2026-12-03T10:00:00.000Z")).toBe("2026-12-03T10:00:00.000Z");
+    expect(outbox.stampWire(op.key, op.rev, "2026-12-03T11:00:00.000Z")).toBe("2026-12-03T10:00:00.000Z");
+  });
+});
+
+describe("outbox: storage failure never drops food", () => {
+  it("keeps the op in memory when localStorage is full, reports durable:false, and persists it once storage works again", () => {
+    const store = flakyStore();
+    const outbox = createOutbox({ ownerId: OWNER, store });
+    store.control.failWrites = true;
+    const result = outbox.enqueue({ kind: "entry", payload: entry("e1") });
+    expect(result.durable).toBe(false);
+    expect(outbox.list()).toHaveLength(1); // still queued and retryable
+    expect(outbox.status()).toMatchObject({ pending: 1, durable: false });
+
+    store.control.failWrites = false;
+    outbox.enqueue({ kind: "entry", payload: entry("e2") });
+    expect(outbox.status().durable).toBe(true);
+    expect(createOutbox({ ownerId: OWNER, store }).list().map((op) => op.key)).toEqual(["entry:e1", "entry:e2"]);
+  });
+
+  it("falls back to a second store before resorting to memory, and reads both after a reload", () => {
+    const primary = flakyStore();
+    const fallback = createMemoryStore();
+    const outbox = createOutbox({ ownerId: OWNER, store: primary, fallback });
+    primary.control.failWrites = true;
+    expect(outbox.enqueue({ kind: "entry", payload: entry("e1") }).durable).toBe(true);
+    const reloaded = createOutbox({ ownerId: OWNER, store: primary, fallback });
+    expect(reloaded.list().map((op) => op.key)).toEqual(["entry:e1"]);
+    // removing it also works against the fallback copy
+    const op = reloaded.list()[0];
+    expect(reloaded.complete(op.key, op.rev)).toBe(true);
+    expect(createOutbox({ ownerId: OWNER, store: primary, fallback }).list()).toHaveLength(0);
+  });
+
+  it("a push still succeeds from the memory shadow when the outbox cannot be written, and nothing is lost on partial failure", async () => {
+    const store = flakyStore();
+    const client = stubClient();
+    const engine = engineFor(client, { store });
+    store.control.failWrites = true;
+    expect(engine.enqueueEntry(entry("e1")).durable).toBe(false);
+    expect(engine.enqueueEntry(entry("e2")).durable).toBe(false);
+    expect(engine.getStatus()).toMatchObject({ pending: 2, durable: false });
+
+    client.insertEntry.mockRejectedValueOnce(new SyncError("network", "offline"));
+    const failed = await engine.syncNow("manual");
+    expect(failed.error?.kind).toBe("network");
+    expect(engine.getStatus().pending).toBe(2); // memory shadow still holds both
+
+    const ok = await engine.syncNow("manual");
+    expect(ok.error).toBeNull();
+    expect(ok.pushed).toBe(2);
+    expect(engine.getStatus().pending).toBe(0);
+  });
+});
+
+/* ================================================================== engine retry (stub client) */
+
+function stubClient() {
+  const inserted: string[] = [];
+  const client = {
+    ensureDay: vi.fn(async (date: string) => ({ id: "day-1", owner_id: OWNER, local_date: date, timezone: "UTC", completed_at: null, updated_at: "1970-01-01T00:00:00.000Z" })),
+    getDaysByIds: vi.fn(async () => []),
+    getDay: vi.fn(async () => null),
+    patchDay: vi.fn(async () => null),
+    insertCustomFood: vi.fn(async () => null),
+    patchCustomFood: vi.fn(async () => null),
+    getCustomFood: vi.fn(async () => null),
+    getCustomFoodsByIds: vi.fn(async () => []),
+    insertEntry: vi.fn(async (row: { client_entry_id: string }) => {
+      inserted.push(row.client_entry_id);
+      return row as never;
+    }),
+    patchEntry: vi.fn(async () => null),
+    getEntry: vi.fn(async () => null),
+    pull: vi.fn(async () => []),
+    getMigration: vi.fn(async () => null),
+    insertMigration: vi.fn(async () => null),
+    completeMigration: vi.fn(async () => ({}) as never),
+  };
+  return Object.assign(client, { inserted }) as typeof client & { inserted: string[] } & SyncClient;
+}
+
+function engineFor(
+  client: ReturnType<typeof stubClient>,
+  options: { store?: KeyValueStore; clock?: { t: number }; owner?: string; applyRemote?: (batch: RemoteBatch) => void } = {},
+) {
+  const store = options.store ?? createMemoryStore();
+  const clock = options.clock ?? { t: T0 };
+  const owner = options.owner ?? OWNER;
+  const now = () => clock.t;
+  return createSyncEngine({
+    ownerId: owner,
+    client,
+    outbox: createOutbox({ ownerId: owner, store, now, random: () => 0.5 }),
+    state: createSyncStateStore(owner, store),
+    lock: createLeaseLock(store, { now, sleep: async () => undefined, token: () => `h-${Math.random()}` }),
+    getCredentials: async () => ({ userId: owner, accessToken: "token-x" }),
+    applyRemote: options.applyRemote ?? (() => undefined),
+    guestStore: createMemoryStore(),
+    now,
+    timezone: () => "UTC",
+    newId: () => "marker",
+  });
+}
+
+describe("engine retry: partial push is resumable", () => {
+  it("confirms ops one by one: a failure mid-batch leaves ONLY the unconfirmed ops queued, and nothing is pushed twice", async () => {
+    const clock = { t: T0 };
+    const client = stubClient();
+    const engine = engineFor(client, { clock });
+    engine.enqueueEntry(entry("e1"));
+    engine.enqueueEntry(entry("e2"));
+    engine.enqueueEntry(entry("e3"));
+    client.insertEntry
+      .mockImplementationOnce(async (row) => { client.inserted.push(row.client_entry_id); return row as never; })
+      .mockRejectedValueOnce(new SyncError("server", "503", 503));
+
+    const first = await engine.syncNow("manual");
+    expect(first.pushed).toBe(1);
+    expect(first.error?.kind).toBe("server");
+    expect(engine.getStatus()).toMatchObject({ pending: 2, phase: "offline" });
+    expect(client.inserted).toEqual(["e1"]);
+
+    // background retry respects backoff; a manual sync overrides it
+    clock.t += 100;
+    const background = await engine.syncNow("interval");
+    expect(background.pushed).toBe(1); // e3 never failed, so it is due; e2 is still waiting out its backoff
+    expect(engine.getStatus().pending).toBe(1);
+    const manual = await engine.syncNow("manual");
+    expect(manual.error).toBeNull();
+    expect(manual.pushed).toBe(1);
+    expect([...client.inserted].sort()).toEqual(["e1", "e2", "e3"]); // each exactly once: e1 was not re-sent
+    expect(client.inserted).toHaveLength(3);
+    expect(engine.getStatus()).toMatchObject({ pending: 0, phase: "idle" });
+  });
+
+  it("a backoff window passing lets the background trigger retry on its own", async () => {
+    const clock = { t: T0 };
+    const client = stubClient();
+    const engine = engineFor(client, { clock });
+    engine.enqueueEntry(entry("e1"));
+    client.insertEntry.mockRejectedValueOnce(new SyncError("network", "offline"));
+    await engine.syncNow("manual");
+    clock.t += 10 * 60_000; // well past any capped backoff
+    const result = await engine.syncNow("interval");
+    expect(result.pushed).toBe(1);
+  });
+
+  it("a 4xx rejection parks that op but the rest of the batch still flows", async () => {
+    const client = stubClient();
+    const engine = engineFor(client);
+    engine.enqueueEntry(entry("bad"));
+    engine.enqueueEntry(entry("good"));
+    client.insertEntry.mockRejectedValueOnce(new SyncError("client", "400", 400, "23514"));
+    const result = await engine.syncNow("manual");
+    expect(result.blocked).toBe(1);
+    expect(result.pushed).toBe(1);
+    expect(client.inserted).toEqual(["good"]);
+    expect(engine.getStatus()).toMatchObject({ blocked: 1, pending: 0, phase: "error" });
+    expect(engine.getStatus().lastSyncedAt).toBeNull();
+  });
+
+  it("state storage failing only costs a re-read of the overlap, never a lost op", async () => {
+    const store = flakyStore();
+    const client = stubClient();
+    const engine = engineFor(client, { store });
+    engine.enqueueEntry(entry("e1"));
+    store.control.failKeys = /sync:state/;
+    store.control.failWrites = true;
+    const result = await engine.syncNow("manual");
+    expect(result.error).toBeNull();
+    expect(result.pushed).toBe(1);
+  });
+});
+
+/* ================================================================== lock */
+
+describe("single-writer lock", () => {
+  it("grants one holder at a time and releases after success AND after a throw", async () => {
+    const store = createMemoryStore();
+    let n = 0;
+    const lock = createLeaseLock(store, { sleep: async () => undefined, token: () => `h-${(n += 1)}` });
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    const first = lock.run("outbox", async () => { await hold; return "a"; });
+    await vi.waitFor(() => expect(Object.keys(store.dump())).toHaveLength(1));
+    expect(await lock.run("outbox", async () => "b")).toEqual({ acquired: false });
+    release();
+    expect(await first).toEqual({ acquired: true, value: "a" });
+    expect(Object.keys(store.dump())).toHaveLength(0);
+
+    await expect(lock.run("outbox", async () => { throw new Error("push blew up"); })).rejects.toThrow("push blew up");
+    expect(Object.keys(store.dump())).toHaveLength(0); // released despite the throw
+    expect(await lock.run("outbox", async () => "c")).toEqual({ acquired: true, value: "c" });
+  });
+
+  it("recovers from a crashed holder once its lease expires, and ignores a corrupt lease", async () => {
+    const store = createMemoryStore();
+    const clock = { t: T0 };
+    let n = 0;
+    const lock = () => createLeaseLock(store, { ttlMs: 30_000, now: () => clock.t, sleep: async () => undefined, token: () => `h-${(n += 1)}` });
+    store.setItem("mike:sync:lease:v1:outbox", JSON.stringify({ holder: "dead-tab", expiresAt: T0 + 30_000 }));
+    expect(await lock().run("outbox", async () => "x")).toEqual({ acquired: false });
+    clock.t += 30_001;
+    expect(await lock().run("outbox", async () => "x")).toEqual({ acquired: true, value: "x" });
+    store.setItem("mike:sync:lease:v1:outbox", "garbage");
+    expect(await lock().run("outbox", async () => "y")).toEqual({ acquired: true, value: "y" });
+  });
+
+  it("when storage is full it degrades to an in-process mutex instead of stalling sync", async () => {
+    const store = flakyStore();
+    store.control.failWrites = true;
+    const lock = createLeaseLock(store, { sleep: async () => undefined });
+    let release!: () => void;
+    const first = lock.run("outbox", () => new Promise<string>((resolve) => (release = () => resolve("ran"))));
+    expect(await lock.run("outbox", async () => "second")).toEqual({ acquired: false }); // still one writer per context
+    release();
+    expect(await first).toEqual({ acquired: true, value: "ran" });
+    await expect(lock.run("outbox", async () => { throw new Error("x"); })).rejects.toThrow("x");
+    expect(await lock.run("outbox", async () => "again")).toEqual({ acquired: true, value: "again" });
+  });
+
+  it("two contenders racing in the same tick: exactly one wins the lease", async () => {
+    const store = createMemoryStore();
+    let n = 0;
+    const make = () => createLeaseLock(store, { sleep: async () => undefined, token: () => `h-${(n += 1)}` });
+    let ran = 0;
+    const results = await Promise.all([make(), make(), make()].map((lock) => lock.run("outbox", async () => (ran += 1))));
+    expect(results.filter((r) => r.acquired)).toHaveLength(1);
+    expect(ran).toBe(1);
+  });
+
+  it("Web Locks adapter: non-blocking, exclusive, releases on throw", async () => {
+    const held = new Set<string>();
+    const manager = {
+      request: vi.fn(async (name: string, _o: unknown, cb: (lock: unknown) => Promise<unknown>) => {
+        if (held.has(name)) return cb(null);
+        held.add(name);
+        try {
+          return await cb({});
+        } finally {
+          held.delete(name);
+        }
+      }),
+    };
+    const lock = createWebLock(manager as never);
+    let release!: () => void;
+    const first = lock.run("outbox:u", () => new Promise<string>((resolve) => (release = () => resolve("done"))));
+    expect(await lock.run("outbox:u", async () => "second")).toEqual({ acquired: false });
+    release();
+    expect(await first).toEqual({ acquired: true, value: "done" });
+    await expect(lock.run("outbox:u", async () => { throw new Error("x"); })).rejects.toThrow("x");
+    expect(held.size).toBe(0);
+    expect(manager.request.mock.calls[0][1]).toMatchObject({ ifAvailable: true, mode: "exclusive" });
+  });
+});
+
+/* ================================================================== guest marker */
+
+describe("guest marker (guest_migrations client id) schema", () => {
+  it("is minted once per device diary and persists unchanged", () => {
+    const store = createMemoryStore();
+    const first = ensureGuestMarker(store, () => "migration-1", T0);
+    expect(first).toMatchObject({ version: 1, clientMigrationId: "migration-1", claimedBy: null, status: "unclaimed", completedAt: null, importedCounts: null });
+    expect(ensureGuestMarker(store, () => "migration-2", T0 + 1).clientMigrationId).toBe("migration-1");
+    writeGuestMarker(store, { ...first, claimedBy: OWNER, status: "pending" });
+    expect(readGuestMarker(store)).toMatchObject({ claimedBy: OWNER, status: "pending" });
+    expect(Object.keys(store.dump())).toEqual([GUEST_MARKER_KEY]);
+  });
+
+  it("a corrupt marker is replaced instead of crashing sign-in", () => {
+    const store = createMemoryStore();
+    store.setItem(GUEST_MARKER_KEY, "{oops");
+    expect(readGuestMarker(store)).toBeNull();
+    expect(ensureGuestMarker(store, () => "fresh", T0).clientMigrationId).toBe("fresh");
+  });
+});
