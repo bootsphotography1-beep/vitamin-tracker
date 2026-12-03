@@ -12,9 +12,7 @@ export interface SwipeableFoodRowProps {
   /** The row was just put back by an explicit restore: it mounts already
    *  expanding from a visible sliver, on the same frame it appears. */
   entering?: boolean;
-  /** Fires when a removal starts (true) and when a rejected removal brings the
-   *  row back (false), so the list can collapse its own end padding with the
-   *  last row. */
+  /** Lets the list collapse its own end padding with its last row. */
   onRemovingChange?: (removing: boolean) => void;
   /** Hairline above the row (every row but the first in its meal). It is
    *  display:none, but it lives inside the motion wrapper so its footprint
@@ -116,8 +114,6 @@ export function SwipeableFoodRow({
     if (settleTick === 0) return;
     removingRef.current = false;
     setRemoving(false);
-    onRemovingChange?.(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settleTick]);
 
   const triggerRemove = () => {
@@ -131,6 +127,7 @@ export function SwipeableFoodRow({
     const commit = () => {
       if (commitRef.current !== commit) return;
       commitRef.current = null;
+      onRemovingChange?.(false);
       onDelete();
       setSettleTick((tick) => tick + 1);
     };
@@ -269,7 +266,7 @@ export function SwipeableFoodRow({
     }
   };
 
-  const motionClass = `mike-food-swipe-motion${removing && !reduced ? " is-collapsing" : ""}${entering && !reduced ? " is-entering" : ""}`;
+  const motionClass = `mike-food-swipe-motion${removing && !reduced ? " is-collapsing" : ""}${entering && !removing && !reduced ? " is-entering" : ""}`;
 
   return (
     <div className={motionClass} onTransitionEnd={onMotionTransitionEnd}>

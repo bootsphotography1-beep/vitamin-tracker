@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { labelMeal, useAppState, type AppState, type PendingLogMotion } from "../state/AppStateContext";
+import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
@@ -131,13 +131,12 @@ export function DiaryScreen() {
   const { profile } = useNutritionProfile();
   const date = state.selectedDate;
 
-  /* Explicit restore only (the state marker is cleared by the next diary
-   * change). While the restored row expands, the Today summary keeps the
+  /* Explicit restore only. While the restored row expands, the Today summary keeps the
    * figures it had before the restore, so the row is the first thing to move.
    * The hold ends after the row motion; new logs and removals never hold (a
    * removal only reaches the diary after its collapse has finished). */
   const reduced = useReducedMotion();
-  const restoredIds = (state as AppState & { restoredEntryIds?: readonly string[] }).restoredEntryIds ?? EMPTY_IDS;
+  const restoredIds = state.restoredEntryIds ?? EMPTY_IDS;
   const [settledRestore, setSettledRestore] = useState<readonly string[] | null>(null);
   const restoring = !reduced && restoredIds.length > 0 && settledRestore !== restoredIds;
   useEffect(() => {
@@ -798,7 +797,8 @@ function FoodList({
   const [openRowId, setOpenRowId] = useState<string | null>(null);
   // The last row of a meal is leaving: the list's bottom padding collapses
   // with it instead of vanishing when the empty meal commits.
-  const [clearing, setClearing] = useState(false);
+  const [removingRows, setRemovingRows] = useState<ReadonlySet<string>>(() => new Set());
+  const clearing = entries.length === 1 && removingRows.has(entries[0].id);
   return (
     <div className={`mike-meal-rows${clearing ? " is-clearing" : ""}`}>
       {entries.map((e, i) => {
@@ -824,7 +824,15 @@ function FoodList({
               tabHidden={tabHidden}
               ruleAbove={i > 0}
               entering={restoredRows.includes(e.id)}
-              onRemovingChange={(removing) => setClearing(removing && entries.length === 1)}
+              onRemovingChange={(removing) => {
+                setRemovingRows((current) => {
+                  if (current.has(e.id) === removing) return current;
+                  const next = new Set(current);
+                  if (removing) next.add(e.id);
+                  else next.delete(e.id);
+                  return next;
+                });
+              }}
             >
               <button
                 type="button"
