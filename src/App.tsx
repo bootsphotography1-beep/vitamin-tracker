@@ -57,6 +57,7 @@ import { ThemedIcon } from "./components/ui/ThemedIcon";
 import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { useFirstMeal } from "./state/useFirstMeal";
+import "./styles/removal-toast-motion.css";
 
 const CustomFoodScreen = deferredScreen(async () => (await import("./components/CustomFoodScreen")).CustomFoodScreen);
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
@@ -327,6 +328,10 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     : state.customOpen ? "custom"
     : state.quickLog.open ? state.quickLog.reviewingMeal ? "repeat-meal" : "quick-log"
     : state.nutrientDetail ?? state.view;
+  /* The removal toast is mounted in the footer only on Today and only while no
+   * add sheet covers it. It is an overlay anchored above the footer (see
+   * removal-toast-motion.css), so its mount never changes the footer height. */
+  const footerRemovalToast = removalInFooter && baseRoute === "diary" && !isAddFoodSheetOpen;
 
   const page = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -892,13 +897,13 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           </RouteBlend>
         </div>
       </div>
-      <footer className="phone-bottom">
+      <footer className={footerRemovalToast ? "phone-bottom has-removal-toast" : "phone-bottom"}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
         ) : null}
         <BottomActionLayer />
-        {removalInFooter && baseRoute === "diary" && !isAddFoodSheetOpen ? <Toast /> : null}
+        {footerRemovalToast ? <Toast /> : null}
         {showHelpCoach && baseRoute === "diary" && !isAddFoodSheetOpen && !isEditingPortion && !removalInFooter ? (
           <PostOnboardingHelpCoach
             onOpenHelp={() => {
