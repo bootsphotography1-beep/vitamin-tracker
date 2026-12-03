@@ -98,6 +98,7 @@ export function AppHeader({
   logRewardId,
   dayRewardDismissals,
   active,
+  suppressStreakPopups = false,
 }: {
   headerRef?: (node: HTMLElement | null) => void;
   scrollTitle?: string;
@@ -109,6 +110,7 @@ export function AppHeader({
   logRewardId?: string | null;
   dayRewardDismissals?: number;
   active?: boolean;
+  suppressStreakPopups?: boolean;
 }) {
   const { state, dispatch } = useAppState();
   // Isolate mascot mood inside the header leaf so scrolling never re-renders
@@ -145,7 +147,7 @@ export function AppHeader({
         ) : null}
       </div>
       <div className="mike-header-stats">
-        <HeaderStreaks />
+        <HeaderStreaks suppressAutomaticPopup={suppressStreakPopups} />
         <button
           type="button"
           className="mike-header-avatar"
@@ -165,7 +167,7 @@ export function AppHeader({
 }
 
 /** Header streak counter, hidden completely when the user turns streaks off in Settings. */
-function HeaderStreaks() {
+function HeaderStreaks({ suppressAutomaticPopup = false }: { suppressAutomaticPopup?: boolean }) {
   const [visible, setVisible] = useState(isStreaksVisible);
 
   useEffect(() => {
@@ -182,7 +184,7 @@ function HeaderStreaks() {
   }, []);
 
   if (!visible) return null;
-  return <TrackingStreaks compact />;
+  return <TrackingStreaks compact suppressAutomaticPopup={suppressAutomaticPopup} />;
 }
 
 /** The single accessible content panel. A dock tap fades in the new contents. */

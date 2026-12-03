@@ -5,8 +5,6 @@ async function prepareDesktop(page: import("@playwright/test").Page, width = 128
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme });
   await page.addInitScript(() => {
-    const now = new Date();
-    localStorage.setItem("mike:streak-committed-date:v1", `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
     if (localStorage.getItem("bloom:v1") != null) return;
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1,
@@ -25,12 +23,13 @@ async function prepareDesktop(page: import("@playwright/test").Page, width = 128
   await page.goto("/");
 }
 
-test("desktop Add food uses a split modal and supports the result-to-portion keyboard flow", async ({ page }) => {
+test("desktop Add food returns keyboard focus after a fresh streak-day log", async ({ page }) => {
   await prepareDesktop(page);
   await expect(page.locator(".desktop-rail")).toBeVisible({ timeout: 15_000 });
   const opener = page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" });
   await opener.focus();
   await expect(opener).toBeFocused();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("mike:streak-committed-date:v1"))).toBeNull();
   await page.keyboard.press("a");
   const dialog = page.getByRole("dialog", { name: "Add food" });
   await expect(dialog).toBeVisible();

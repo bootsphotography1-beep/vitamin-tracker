@@ -31,6 +31,7 @@
 .desktop-search-tabs button[aria-selected="true"] { color: var(--mike-accent-text); box-shadow: inset 0 -2px var(--mike-accent); }
 .desktop-add-results .food-search-results { display: grid; gap: 4px; }
 .desktop-add-results .food-row { min-height: 56px; border-radius: 10px; cursor: pointer; }
+.desktop-add-results .mike-macro-key { color: var(--mike-ink-2); }
 .desktop-add-results .food-row:focus-visible, .desktop-add-dialog :focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
 .desktop-add-context { min-width: 0; min-height: 0; overflow: auto; padding: 22px 22px 86px; background: var(--mike-surface); }
 .desktop-add-empty { display: grid; min-height: 260px; align-content: center; justify-items: center; text-align: center; color: var(--mike-ink-2); }

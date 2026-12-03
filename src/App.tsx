@@ -1228,9 +1228,9 @@ function DesktopApp() {
   const openAdd = useCallback((invoker?: Element | null) => {
     const active = invoker instanceof HTMLElement && invoker !== document.body ? invoker : null;
     returnFocusRef.current = active ?? returnFocusRef.current ?? railAddRef.current;
-    const opener = active?.closest<HTMLElement>("[aria-label]") ?? active;
-    const label = opener?.getAttribute("aria-label") ?? "";
-    const meal = /\bAdd food to (Breakfast|Lunch|Dinner|Snacks)\b/i.exec(label)?.[1]?.toLowerCase();
+    // W-05's meal section exposes the stable data-meal contract around its
+    // row controls; use it instead of parsing translated accessible names.
+    const meal = active?.closest<HTMLElement>("[data-meal]")?.dataset.meal;
     dispatch({
       type: "openSearch",
       meal: meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined,
@@ -1323,7 +1323,7 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
   ];
   return (
     <nav className="desktop-rail" aria-label="Main">
-      <AppHeader />
+      <AppHeader suppressStreakPopups />
       <div className="rail-nav">
         {tabs.map((t) => {
           const active = section === t.section;

@@ -81,8 +81,11 @@ function zoneSignature(): string {
  *  diary day is being browsed. */
 export function TrackingStreaks({
   compact = false,
+  suppressAutomaticPopup = false,
 }: {
   compact?: boolean;
+  /** Desktop Add food is modal; keep its focus return uninterrupted after a log. */
+  suppressAutomaticPopup?: boolean;
 } = {}) {
   const { state, dispatch } = useAppState();
   const preview = useContext(RoutePreviewContext);
@@ -213,7 +216,7 @@ export function TrackingStreaks({
       // Auto-open the Streak Commitment sheet at most once per local day,
       // only when a fresh real save grew the day streak and we are not in a
       // route preview.
-      if (changed.days && !preview && streaksVisible && popupsEnabled) {
+      if (changed.days && !preview && !suppressAutomaticPopup && streaksVisible && popupsEnabled) {
         const today = todayKey();
         if (readCommittedDate() !== today) {
           writeCommittedDate(today);

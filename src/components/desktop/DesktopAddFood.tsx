@@ -37,7 +37,6 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const openingControl = useRef<HTMLElement | null>(null);
-  const openingControlLabel = useRef<string | null>(null);
   const [mode, setMode] = useState<DesktopAddFoodMode>("Search");
   const [foods, setFoods] = useState(loadedCatalogFoods() ?? FOODS);
   const [voiceText, setVoiceText] = useState("");
@@ -51,10 +50,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     window.setTimeout(() => {
       const target = origin?.isConnected
         ? origin
-        : openingControlLabel.current
-          ? [...document.querySelectorAll<HTMLElement>("button, a[href], [role='button']")]
-            .find((control) => control.getAttribute("aria-label") === openingControlLabel.current)
-          : null;
+        : null;
       if (target) {
         target.focus({ preventScroll: true });
         return;
@@ -74,7 +70,6 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     if (!dialog) return;
     if (open && !dialog.open) {
       openingControl.current = returnFocusRef?.current ?? null;
-      openingControlLabel.current = openingControl.current?.getAttribute("aria-label") ?? null;
       dialog.showModal();
       requestAnimationFrame(() => {
         if (!dialog.open) return;
