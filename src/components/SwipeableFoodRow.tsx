@@ -9,6 +9,13 @@ export interface SwipeableFoodRowProps {
   onOpenChange: (open: boolean) => void;
   onDelete: () => void;
   tabHidden?: boolean;
+  /** The row was just put back by an explicit restore: it mounts already
+   *  expanding from a visible sliver, on the same frame it appears. */
+  entering?: boolean;
+  /** Hairline above the row (every row but the first in its meal). It is
+   *  display:none, but it lives inside the motion wrapper so its footprint
+   *  collapses and expands with the row. */
+  ruleAbove?: boolean;
   children: ReactNode;
 }
 
@@ -16,6 +23,10 @@ const REVEAL_WIDTH = 88;
 const OPEN_THRESHOLD = 44;
 const FULL_DELETE_RATIO = 0.56;
 const LOCK_SLOP = 8;
+
+/** Duration of the delete collapse and the restore expansion, in ms. The
+ *  Diary waits on the same value before it lets the Today summary move. */
+export const ROW_MOTION_MS = 220;
 
 /**
  * iOS-style swipe-left-to-delete wrapper for logged Diary food rows.
@@ -28,6 +39,11 @@ const LOCK_SLOP = 8;
  *   - Releasing past 44 px snaps open with spring overshoot to reveal Delete;
  *     full swipe past 56% width (or fast left flick) removes immediately with
  *     the app's Undo toast.
+ *
+ * Removal: the row slides out and its whole footprint collapses over
+ * ROW_MOTION_MS. The delete is dispatched only after the collapse, so the
+ * score and the persisted diary change once the gap has closed. A rejected
+ * delete brings the row back rather than leaving it hidden.
  */
 export function SwipeableFoodRow({
   entryId,
@@ -36,6 +52,8 @@ export function SwipeableFoodRow({
   onOpenChange,
   onDelete,
   tabHidden,
+  entering = false,
+  ruleAbove = false,
   children,
 }: SwipeableFoodRowProps) {
   const reduced = useReducedMotion();
@@ -45,6 +63,9 @@ export function SwipeableFoodRow({
   const [settling, setSettling] = useState(false);
   const [commitReady, setCommitReady] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Bumped right after a delete is dispatched. If the row is still mounted
+  // when that commit lands, the delete was rejected (see the effect below).
+  const [settleTick, setSettleTick] = useState(0);
 
   const gesture = useRef<{
     id: number;
@@ -59,6 +80,9 @@ export function SwipeableFoodRow({
   } | null>(null);
   const suppressClickUntil = useRef(0);
   const commitReadyRef = useRef(false);
+  // A ref, not state, so a second tap or a new touch within the same
+  // frame cannot start a second removal.
+  const removingRef = useRef(false);
 
   // Sync visual transform whenever `isOpen` changes externally (e.g., another row opens)
   useEffect(() => {
@@ -71,24 +95,39 @@ export function SwipeableFoodRow({
     return () => window.clearTimeout(timer);
   }, [isOpen, dragging, removing]);
 
+  // The delete was dispatched and this row is still mounted, so the store
+  // refused it (for example a failed durable write). Bring the row back: the
+  // reset also re-runs the sync effect above, which restores its resting
+  // transform.
+  useEffect(() => {
+    if (settleTick === 0) return;
+    removingRef.current = false;
+    setRemoving(false);
+  }, [settleTick]);
+
   const triggerRemove = () => {
-    if (removing) return;
+    if (removingRef.current) return;
+    removingRef.current = true;
     setRemoving(true);
     setDragging(false);
     setCommitReady(false);
     commitReadyRef.current = false;
     onOpenChange(false);
-    if (reduced) {
+    const commit = () => {
       onDelete();
+      setSettleTick((tick) => tick + 1);
+    };
+    if (reduced) {
+      commit();
       return;
     }
-    window.setTimeout(() => {
-      onDelete();
-    }, 200);
+    // Not cancelled on unmount: a tap that was confirmed still deletes, even
+    // if the person has already moved to another tab.
+    window.setTimeout(commit, ROW_MOTION_MS);
   };
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (removing || event.touches.length !== 1 || document.documentElement.hasAttribute("data-mike-voice-over")) return;
+    if (removingRef.current || event.touches.length !== 1 || document.documentElement.hasAttribute("data-mike-voice-over")) return;
     const touch = event.touches[0];
     setSettling(false);
     gesture.current = {
@@ -204,39 +243,46 @@ export function SwipeableFoodRow({
     }
   };
 
+  const motionClass = `mike-food-swipe-motion${removing && !reduced ? " is-collapsing" : ""}${entering && !reduced ? " is-entering" : ""}`;
+
   return (
-    <div
-      ref={wrapRef}
-      className={`mike-food-swipe${dragging ? " is-dragging" : ""}${settling ? " is-settling" : ""}${isOpen ? " is-open" : ""}${commitReady ? " is-commit" : ""}${removing ? " is-removing" : ""}`}
-      data-testid={`diary-swipe-row-${entryId}`}
-      data-swipe-open={isOpen ? "true" : undefined}
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={finishGesture}
-      onTouchCancel={finishGesture}
-    >
-      <div className="mike-food-swipe-tray" aria-hidden={!isOpen}>
-        <button
-          type="button"
-          className="mike-food-swipe-delete"
-          data-testid={`diary-delete-${entryId}`}
-          aria-label={`Delete ${entryName}`}
-          tabIndex={tabHidden || !isOpen ? -1 : 0}
-          onClick={(event) => {
-            event.stopPropagation();
-            triggerRemove();
-          }}
+    <div className={motionClass}>
+      <div className="mike-food-swipe-motion-inner">
+        {ruleAbove ? <hr className="mike-rule" /> : null}
+        <div
+          ref={wrapRef}
+          className={`mike-food-swipe${dragging ? " is-dragging" : ""}${settling ? " is-settling" : ""}${isOpen ? " is-open" : ""}${commitReady ? " is-commit" : ""}${removing ? " is-removing" : ""}`}
+          data-testid={`diary-swipe-row-${entryId}`}
+          data-swipe-open={isOpen ? "true" : undefined}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={finishGesture}
+          onTouchCancel={finishGesture}
         >
-          <FieldIcon name="trash" size={18} />
-          <span>Delete</span>
-        </button>
-      </div>
-      <div
-        ref={fgRef}
-        className="mike-food-swipe-fg"
-        onClickCapture={onForegroundClickCapture}
-      >
-        {children}
+          <div className="mike-food-swipe-tray" aria-hidden={!isOpen}>
+            <button
+              type="button"
+              className="mike-food-swipe-delete"
+              data-testid={`diary-delete-${entryId}`}
+              aria-label={`Delete ${entryName}`}
+              tabIndex={tabHidden || !isOpen ? -1 : 0}
+              onClick={(event) => {
+                event.stopPropagation();
+                triggerRemove();
+              }}
+            >
+              <FieldIcon name="trash" size={18} />
+              <span>Delete</span>
+            </button>
+          </div>
+          <div
+            ref={fgRef}
+            className="mike-food-swipe-fg"
+            onClickCapture={onForegroundClickCapture}
+          >
+            {children}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -11117,9 +11117,41 @@ html.kb-open .mike-add-sheet-footer {
 }
 
 .mike-food-swipe.is-removing .mike-food-swipe-fg {
-  transition: transform 210ms cubic-bezier(0.32, 0, 0.67, 0), opacity 190ms ease;
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease-out;
   transform: translate3d(-104%, 0, 0) !important;
   opacity: 0;
+}
+
+/* Row footprint. The wrapper holds the separator and the swipe row, so a
+   delete collapses the whole gap (1fr -> 0fr) on the same 220 ms curve as the
+   slide-out. A restored row grows from a visible 24 px sliver on its first
+   frame, so it is never an empty box, then opens to its full height. */
+.mike-food-swipe-motion {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mike-food-swipe-motion-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mike-food-swipe-motion.is-collapsing {
+  grid-template-rows: 0fr;
+}
+
+.mike-food-swipe-motion.is-entering .mike-food-swipe-motion-inner {
+  animation: mike-food-row-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@keyframes mike-food-row-enter {
+  from {
+    max-height: 24px;
+  }
+  to {
+    max-height: 240px;
+  }
 }
 
 /* =========================================================================
@@ -11190,8 +11222,13 @@ html.kb-open .mike-add-sheet-footer {
   .phone-shell[data-mike-chat-open="true"] .mike-dock-spring-wrap,
   .mike-add-sheet-backdrop,
   .mike-food-swipe.is-settling .mike-food-swipe-fg,
-  .mike-food-swipe.is-removing .mike-food-swipe-fg {
+  .mike-food-swipe.is-removing .mike-food-swipe-fg,
+  .mike-food-swipe-motion {
     transition: none !important;
+  }
+
+  .mike-food-swipe-motion.is-entering .mike-food-swipe-motion-inner {
+    animation: none !important;
   }
 }
 

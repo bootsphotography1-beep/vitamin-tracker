@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
+import { labelMeal, useAppState, type AppState, type PendingLogMotion } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
@@ -28,7 +28,8 @@ import { FoodLogResumeCard } from "./FoodLogDraft";
 import { GettingStartedChecklist } from "./GettingStartedChecklist";
 import { DayCompletion } from "./DayCompletion";
 import { FieldIcon } from "./ui/FieldIcon";
-import { SwipeableFoodRow } from "./SwipeableFoodRow";
+import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
+import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
 import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
 import { LogToRingMotion } from "./LogToRingMotion";
@@ -60,6 +61,15 @@ import {
 
 /** The entry whose row wears the accent-soft highlight for 1.6 s after a log. */
 const JustLoggedContext = createContext<string | null>(null);
+
+const EMPTY_IDS: readonly string[] = [];
+
+/** Ids of the rows an explicit restore has just put back. Non-empty only while
+ *  the restore motion runs, so FoodList mounts those rows already expanding. */
+const RestoredRowsContext = createContext<readonly string[]>(EMPTY_IDS);
+
+/** Extra time after the row motion before the Today summary moves. */
+const RESTORE_SUMMARY_PAD_MS = 40;
 
 /** Marks the row a new log created for ROW_HIGHLIGHT_MS, from the moment the log
  *  motion starts. It runs on its own timer, so a tap that finishes the motion
@@ -93,6 +103,27 @@ export function DiaryScreen() {
   const { profile } = useNutritionProfile();
   const date = state.selectedDate;
 
+  /* Explicit restore only (the state marker is cleared by the next diary
+   * change). While the restored row expands, the Today summary keeps the
+   * figures it had before the restore, so the row is the first thing to move.
+   * The hold ends after the row motion; new logs and removals never hold. */
+  const reduced = useReducedMotion();
+  const restoredIds = (state as AppState & { restoredEntryIds?: readonly string[] }).restoredEntryIds ?? EMPTY_IDS;
+  const [settledRestore, setSettledRestore] = useState<readonly string[] | null>(null);
+  const restoring = !reduced && restoredIds.length > 0 && settledRestore !== restoredIds;
+  useEffect(() => {
+    if (!restoring) return undefined;
+    const timer = window.setTimeout(
+      () => setSettledRestore(restoredIds),
+      ROW_MOTION_MS + RESTORE_SUMMARY_PAD_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [restoring, restoredIds]);
+  // Lags one render behind the diary during a restore, so the urgent render
+  // that paints the restored row never recomputes totals, score or the week.
+  const deferredDiary = useDeferredValue(state.diary);
+  const summaryDiary = restoring ? deferredDiary : state.diary;
+
   /* The log-to-ring motion. The ring starts from its state BEFORE the log (so
    * the first paint never flashes the new score), then LogToRingMotion feeds it
    * the score, the segment landings and the glow pulses as the storyboard runs.
@@ -114,8 +145,9 @@ export function DiaryScreen() {
   const justLoggedId = useJustLoggedEntry(previewing ? null : pending);
 
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
-  const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
-  const hasEntries = entries.length > 0;
+  const summaryEntries = useMemo(() => summaryDiary.filter((entry) => entry.date === date), [summaryDiary, date]);
+  const totals = useMemo(() => computeTotals(summaryEntries, getFood), [summaryEntries, getFood]);
+  const hasEntries = summaryEntries.length > 0;
   const targets = selectDiaryTargets(profile);
   const trackOnly = profile.goal === "track-only";
   const score = useMemo(
@@ -126,14 +158,14 @@ export function DiaryScreen() {
   const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly);
   const previousWeekScore = useMemo(() => {
     const scoreOn = (key: string) => {
-      const dayEntries = state.diary.filter((entry) => entry.date === key);
+      const dayEntries = summaryDiary.filter((entry) => entry.date === key);
       if (dayEntries.length === 0) return null;
       return buildMicronutrientScore(computeTotals(dayEntries, getFood).totals, profile, true).score;
     };
     return averageScore(Array.from({ length: 7 }, (_, index) => scoreOn(addDays(date, -(index + 1)))));
-  }, [state.diary, getFood, profile, date]);
+  }, [summaryDiary, getFood, profile, date]);
   const deltaText = scoreDeltaText(score.score, previousWeekScore);
-  const dayMicros = entries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0);
+  const dayMicros = summaryEntries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0);
   const receipt = state.firstMeal?.receipt;
   const savedMeal = receipt && !receipt.undone && receipt.date === date
     ? entries.find((entry) => receipt.entryIds.includes(entry.id))?.meal
@@ -213,6 +245,7 @@ export function DiaryScreen() {
 
   return (
     <JustLoggedContext.Provider value={justLoggedId}>
+    <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
     <div className="mike-diary-stack mike-today" data-testid="today-screen">
       {motion && motionPlan ? (
         <LogToRingMotion
@@ -339,8 +372,9 @@ export function DiaryScreen() {
 
       <LastAdditionRecovery />
 
-      <DayCompletion entries={entries} energy={totals.totals.energy} />
+      <DayCompletion entries={summaryEntries} energy={totals.totals.energy} />
     </div>
+    </RestoredRowsContext.Provider>
     </JustLoggedContext.Provider>
   );
 }
@@ -700,6 +734,7 @@ function FoodList({
   const getFood = useFoodResolver(state.customFoods);
   const rowPrefix = useId();
   const justLoggedId = useContext(JustLoggedContext);
+  const restoredRows = useContext(RestoredRowsContext);
   const [openRowId, setOpenRowId] = useState<string | null>(null);
   return (
     <div className="mike-meal-rows">
@@ -714,7 +749,6 @@ function FoodList({
         const timeLabel = formatLogTime(e.addedAt);
         return (
           <div key={e.id} data-just-logged={justLoggedId === e.id ? "true" : undefined}>
-            {i > 0 && <hr className="mike-rule" />}
             <SwipeableFoodRow
               entryId={e.id}
               entryName={e.name}
@@ -725,6 +759,8 @@ function FoodList({
                 dispatch({ type: "removeEntry", entryId: e.id });
               }}
               tabHidden={tabHidden}
+              ruleAbove={i > 0}
+              entering={restoredRows.includes(e.id)}
             >
               <button
                 type="button"
