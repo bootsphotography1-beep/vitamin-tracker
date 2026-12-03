@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { NutrientMap } from "./NutrientMap";
 import { formatSleepDuration } from "../lib/bodyMetrics";
 import { MikeFigure, type MikeFigureExpression } from "./motion/MikeFigure";
@@ -113,15 +113,18 @@ export interface DiaryNutrientPreviewProps {
   stageRef?: Ref<HTMLDivElement>;
   /** Tap a tile in the expanded nutrient map: open that nutrient's detail. */
   onOpenNutrient?: (id: NutrientId) => void;
+  /** More pages swiped to sideways on the score card (Mike's tip, sleep & weight). */
+  pages?: { id: string; label: string; node: ReactNode }[];
 }
 
 /** The hero score and the calories-left block. */
 export function DiaryNutrientPreview({
   score, deltaText, calories, macros, hasEntries, heroRef, onSeeAll,
-  displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef, onOpenNutrient,
+  displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef, onOpenNutrient, pages = [],
 }: DiaryNutrientPreviewProps) {
   const ring = useScoreRing3D();
   const [mapOpen, setMapOpen] = useState(false);
+  const [heroPage, setHeroPage] = useState(0);
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
   const setStage = useCallback((el: HTMLDivElement | null) => {
@@ -153,6 +156,18 @@ export function DiaryNutrientPreview({
   return (
     <>
       <section className="mike-today-section mike-today-hero" data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
+        <div
+          className="mike-hero-carousel"
+          data-page-swipe-ignore
+          data-testid="score-carousel"
+          aria-roledescription="carousel"
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            const next = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+            if (next !== heroPage) setHeroPage(next);
+          }}
+        >
+        <div className="mike-hero-page" aria-label="Score" data-testid="score-page-ring">
         <div className="mike-today-row">
           <h2 id="mike-today-score-title" className="mike-today-section-title">Micronutrient score</h2>
           {deltaText === EM_DASH ? null : (
@@ -222,6 +237,20 @@ export function DiaryNutrientPreview({
           <span className="mike-score-low-text"><span className="mike-score-low-label">Low today</span> {lowText}</span>
           <span className="mike-score-low-chevron" aria-hidden="true">›</span>
         </button>
+        </div>
+        {pages.map((page) => (
+          <div key={page.id} className="mike-hero-page mike-hero-page-extra" aria-label={page.label} data-testid={`score-page-${page.id}`}>
+            {page.node}
+          </div>
+        ))}
+        </div>
+        {pages.length > 0 ? (
+          <div className="mike-hero-dots" aria-hidden="true">
+            {[{ id: "ring" }, ...pages].map((page, index) => (
+              <span key={page.id} className={`mike-hero-dot${index === heroPage ? " is-on" : ""}`} />
+            ))}
+          </div>
+        ) : null}
       </section>
 
       <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros">
@@ -329,10 +358,10 @@ export function mikeTipText(score: MicronutrientScore, hasEntries: boolean): str
   return "Nothing measured is low. Nice.";
 }
 
-export function MikeTip({ text, expression }: { text: string; expression: MikeFigureExpression }) {
+export function MikeTip({ text, expression, size = 66 }: { text: string; expression: MikeFigureExpression; size?: number }) {
   return (
     <section className="mike-today-section mike-today-tip" aria-label="Mike tip">
-      <MikeFigure expression={expression} size={66} />
+      <MikeFigure expression={expression} size={size} />
       <div className="mike-tip-body">
         <p className="mike-tip-name">Mike</p>
         <p className="mike-tip-text">{text}</p>

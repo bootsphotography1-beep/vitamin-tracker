@@ -337,24 +337,37 @@ export function DiaryScreen() {
           dispatch({ type: "navigate", view: "nutrients" });
           dispatch({ type: "openNutrient", nutrientId });
         }}
+        pages={[
+          {
+            id: "mike",
+            label: "Mike's tip",
+            node: (
+              <MikeTip
+                text={mikeTipText(score, hasEntries)}
+                expression={score.lowLabels.length > 0 ? "curious" : "happy"}
+                size={128}
+              />
+            ),
+          },
+          {
+            id: "body",
+            label: "Sleep and weight",
+            node: (
+              <BodyTiles
+                appleHealthConnected={healthOn}
+                onConnect={connectHealth}
+                sleepMinutes={sleepMinutes}
+                latestWeightKg={weightTrend?.latestKg ?? null}
+                weightAvg7dKg={weightTrend?.avg7dKg ?? null}
+                onOpenWeightLog={() => setWeightSheetOpen(true)}
+              />
+            ),
+          },
+        ]}
         onSeeAll={() => {
           clearTabScroll("nutrients");
           dispatch({ type: "navigate", view: "nutrients" });
         }}
-      />
-
-      <MikeTip
-        text={mikeTipText(score, hasEntries)}
-        expression={score.lowLabels.length > 0 ? "curious" : "happy"}
-      />
-
-      <BodyTiles
-        appleHealthConnected={healthOn}
-        onConnect={connectHealth}
-        sleepMinutes={sleepMinutes}
-        latestWeightKg={weightTrend?.latestKg ?? null}
-        weightAvg7dKg={weightTrend?.avg7dKg ?? null}
-        onOpenWeightLog={() => setWeightSheetOpen(true)}
       />
 
       <section className="mike-day-context" aria-label="Today was" data-testid="day-context-section">

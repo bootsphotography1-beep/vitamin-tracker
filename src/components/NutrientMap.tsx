@@ -13,7 +13,7 @@ import "../styles/nutrient-map.css";
 
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 const OPEN_MS = 520;
-const CLOSE_MS = 380;
+const CLOSE_MS = 260;
 const STAGGER_MS = 14;
 const SEGMENT_PX = 22;
 
@@ -86,8 +86,12 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
     const root = rootRef.current;
     const done = () => { onClose(); after?.(); };
     if (!root?.animate) { done(); return; }
+    // The title and backdrop leave at once so nothing lingers over Today; the
+    // tiles carry on flying back into the ring.
+    const head = root.querySelector<HTMLElement>(".nm-head");
+    head?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: "linear", fill: "both" });
     const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: reduced ? 140 : CLOSE_MS, delay: reduced ? 0 : Math.min(200, segments.length * 6), easing: "linear", fill: "both",
+      duration: reduced ? 120 : 240, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "both",
     });
     if (!reduced) {
       tileRefs.current.forEach((tile, index) => {
@@ -95,7 +99,7 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
         if (!tile || !inner?.animate) return;
         inner.animate(
           [{ transform: "translate3d(0, 0, 0) scale(1) rotateY(0deg)" }, { transform: ringFrame(tile, index) }],
-          { duration: CLOSE_MS, delay: (segments.length - 1 - index) * 6, easing: EASE, fill: "both" },
+          { duration: CLOSE_MS, delay: (segments.length - 1 - index) * 2, easing: EASE, fill: "both" },
         );
       });
     }

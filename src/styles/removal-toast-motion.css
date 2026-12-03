@@ -20,11 +20,11 @@
 }
 
 .phone-shell[data-route="diary"] .mike-refresh-surface .page-content {
-  padding-bottom: max(calc(96px + var(--safe-bottom)), var(--mike-removal-toast-clearance, 0px));
+  padding-bottom: max(24px, var(--mike-removal-toast-clearance, 0px));
 }
 
 html[data-mike-large-text] .phone-shell[data-route="diary"] .mike-refresh-surface .page-content {
-  padding-bottom: max(calc(152px + var(--safe-bottom)), var(--mike-removal-toast-clearance, 0px));
+  padding-bottom: max(24px, var(--mike-removal-toast-clearance, 0px));
 }
 
 .phone-bottom .toast.toast-removal {

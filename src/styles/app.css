@@ -18748,3 +18748,57 @@ html[data-mike-large-text] .mike-nt-skip {
 .mike-today .mike-food-energy-val { font-size: 14px; line-height: 18px; }
 .mike-today .mike-food-energy-unit { font-size: 11px; }
 .mike-today .mike-food-micros { font-size: 11px; line-height: 15px; }
+
+/* 2026-12-03 owner: Mike's tip and sleep & weight live on the score card as
+ * sideways pages instead of stacked on Today. Native scroll-snap so the swipe
+ * feels like iOS; the 3D ring turns with the swipe. */
+.mike-hero-carousel {
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  margin: 0 -18px;
+}
+.mike-hero-carousel::-webkit-scrollbar { display: none; }
+.mike-hero-page {
+  flex: 0 0 100%;
+  min-width: 0;
+  padding: 0 18px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.mike-hero-page-extra {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.mike-hero-page-extra > * { margin: 0; }
+.mike-hero-dots { display: flex; justify-content: center; gap: 6px; padding-top: 12px; }
+.mike-hero-dot { width: 6px; height: 6px; border-radius: 3px; background: var(--mike-ink-3); opacity: 0.35; transition: opacity 200ms linear, transform 200ms var(--mike-ease-standard); }
+.mike-hero-dot.is-on { opacity: 1; transform: scale(1.25); }
+
+/* The pinned summary appeared and left over 600 ms, so it sat over the page
+ * while the ring scrolled back in. Quick in, quicker out. */
+.mike-today-pin-bar { transition: opacity 120ms linear, transform 140ms var(--mike-ease-standard); }
+.mike-today-pin-bar:not(.is-visible) { transition-duration: 70ms, 70ms; }
+
+/* The score card's side pages fill the card: Mike's tip stands big and centred;
+ * sleep & weight tiles stack large. */
+.mike-hero-page-extra .mike-today-tip {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+  padding: 0;
+}
+.mike-hero-page-extra .mike-tip-name { font-size: 14px; }
+.mike-hero-page-extra .mike-tip-text { font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; max-width: 300px; }
+.mike-hero-page-extra .mike-today-tiles { display: grid; grid-template-columns: 1fr; gap: 28px; }
+.mike-hero-page-extra .mike-today-health { gap: 16px; text-align: center; align-items: center; }
+
+/* Page bottom: the Today stack and the page both padded for the dock, which
+ * left ~230 pt of empty scroll under Snacks. The page padding alone clears it. */
+.mike-diary-stack.mike-today { padding-bottom: 16px; }
