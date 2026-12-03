@@ -986,11 +986,11 @@ function AskMikeRecipesPanel({
       appendMessage({ id: nextId("u"), role: "user", text: prompt, lookingFor: activeLookingFor });
       recordChatSent();
 
-      const dispatchAskMike = () => {
+      const dispatchAskMike = (askPrompt: string = prompt) => {
         setLoadingRecipes(Boolean(plan) || isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched));
         const context = getChatContext();
         askMike({
-          prompt,
+          prompt: askPrompt,
           diet,
           exclusions,
           profile,
@@ -1051,7 +1051,7 @@ function AskMikeRecipesPanel({
         /^(?:log\b|record\b|add\b|track\b|(?:i|we)\s+(?:just\s+)?(?:had|ate|drank|finished)\b|just\s+(?:had|ate|drank)\b)/i.test(prompt);
       const wantsRecipes = isMikeRecipeRequest(prompt, history, activeLookingFor, modeSwitched);
 
-      if (!plan && (explicitLogVerb || (isLikelyFoodLogUtterance(prompt) || (!wantsRecipes && isLikelyFoodLogUtterance(prompt))))) {
+      if (!plan && (explicitLogVerb || (!wantsRecipes && isLikelyFoodLogUtterance(prompt)))) {
         const startedAt = performance.now();
         setLoadingRecipes(false);
         setThoughts(["Matching foods to your diary database…"]);
@@ -1094,6 +1094,10 @@ function AskMikeRecipesPanel({
               thoughts: ["Matched spoken foods against verified USDA and your saved foods."],
               thinkingMs: performance.now() - startedAt,
             });
+            if (voicePlan.question) {
+              dispatchAskMike(voicePlan.question);
+              return;
+            }
             if (abortRef.current === controller) {
               abortRef.current = null;
               if (aliveRef.current) setBusy(false);

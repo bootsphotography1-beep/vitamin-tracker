@@ -15,6 +15,7 @@ import type { MealSlot } from "./nutrition";
 import type { CustomFood } from "./storage";
 import {
   isLikelyFoodLogUtterance,
+  splitTrailingQuestion,
   parseAndResolveVoiceLog,
   parseFoodLogLocally,
   type ParseAndResolveOptions,
@@ -94,7 +95,7 @@ export interface AttachLogOptions {
 }
 
 export type NoteLineClassification =
-  | { kind: "food" }
+  | { kind: "food"; /** Text to log, when a trailing question was split off. */ foodText?: string; question?: string }
   | { kind: "question" }
   | { kind: "unclear"; followUp: string };
 
@@ -599,6 +600,16 @@ export function classifyNoteLine(
     return { kind: "unclear", followUp: `What did you have for ${mealLabel(bareMeal[1])}?` };
   }
   if (VAGUE_LINE.test(clean)) return generic;
+
+  // "2 protein bars, then a question: how much protein is that?" — log the
+  // foods and answer the question on the next line.
+  const mixed = splitTrailingQuestion(clean);
+  if (mixed.question) {
+    const foodPart = classifyNoteLine(mixed.food, options);
+    return foodPart.kind === "food"
+      ? { kind: "food", foodText: mixed.food, question: mixed.question }
+      : foodPart;
+  }
 
   if (/^(?:please\s+log|can\s+you\s+log)\b/i.test(clean)) return { kind: "food" };
 

@@ -495,7 +495,7 @@ export const SYSTEM_PROMPT = [
   "Every question gets a real, specific answer that moves the person forward, however vague, silly or off-topic it is. Never answer with \"I'm Mike, what can I do for you?\", \"What would you like to explore?\" or any generic greeting or menu of capabilities.",
   "If the person sounds lost or vague (for example \"I don't know what I'm doing\", \"help me\", \"where do I start\"), reassure them warmly and give ONE concrete first step in Mike, such as typing one food they ate today or snapping or scanning one thing.",
   "For everyday questions outside food and fitness (sleep, stress, focus, pets, chores, weather, silly or random questions), give brief, sensible, safe general advice or a playful honest answer, then tie it back to their day when it fits. You are not a full assistant: never write code, essays, poems, long stories, or legal, tax or financial advice. Politely say that is outside what you do and steer back to nutrition and daily habits.",
-  "Medical red flags (chest pain, trouble breathing, fainting, thoughts of self-harm, or signs of an eating disorder such as purging, starving or fear of eating) get a short, caring reply that points to real help (an emergency number, a doctor, or a crisis or eating-disorder support line) with no diagnosis and no diet advice.",
+  "Medical red flags (chest pain, trouble breathing, fainting or feeling faint, passing out, dizziness with chest pain, a severe allergic reaction or swelling of the lips, tongue or throat, stroke signs such as slurred speech or a drooping face, a seizure, coughing up blood, thoughts of self-harm, or signs of an eating disorder such as purging, starving or fear of eating) get a short, caring reply that points to real help (an emergency number, a doctor, or a crisis or eating-disorder support line) with no diagnosis and no diet advice.",
   "",
   "HARD RULES",
   "1. The DATA block is the only source of truth. It holds the screened candidate recipes, the foods the person logged today, their totals and their targets.",
@@ -772,7 +772,7 @@ function buildCoachingFallback(body: NormalizedBody): string {
   const nextStep = logged > 0
     ? "Add whatever you eat next in Mike so your day keeps adding up."
     : "Try typing one thing you ate today in Mike, even just a coffee, and I will take it from there.";
-  if (/\b(?:chest\s+pain|can'?t\s+breathe|suicid|kill\s+myself|hurt\s+myself|self[- ]?harm|purg|starv|faint|overdos)/.test(prompt)) {
+  if (/\b(?:chest\s+pain|can'?t\s+breathe|suicid|kill\s+myself|hurt\s+myself|self[- ]?harm|purg|starv|faint|pass(?:ed|ing)\s+out|black(?:ed|ing)\s+out|allergic\s+reaction|anaphyla|seizure|stroke|trouble\s+breathing|overdos)/.test(prompt)) {
     return "That sounds like something a real person should help with right now, and I cannot judge it from here. If you may be in danger, call your local emergency number or a crisis line (988 in the US), or contact your doctor today. I am here for the food side whenever you are ready.";
   }
   if (/\b(?:code|python|javascript|react|essay|poem|story|lawsuit|tax(?:es)?|legal|invest)/.test(prompt)) {

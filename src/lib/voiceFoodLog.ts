@@ -44,12 +44,15 @@ export interface VoiceLogPlan {
   mealSlot: MealSlot;
   reply: string;
   items: VoiceLogResolvedItem[];
+  /** A trailing question to answer on the next line after the log. */
+  question?: string;
 }
 
 const QUESTION_START =
   /^(?:what|why|how|when|where|who|which|can|could|should|would|is|are|do|does|did|am\s+i|tell\s+me|explain|describe|rate|compare|check)\b/i;
 const RECIPE_PHRASE =
   /\b(?:recipes?|ideas?|suggestions?|suggest|recommend|what\s+(?:should|can|could)\s+i\s+(?:eat|cook|make)|find\s+(?:a|me|some)|looking\s+for|craving|high[- ]iron\s+dinner|quick\s+breakfast|quick\s+and\s+easy|high[- ]protein\s+(?:breakfast|lunch|dinner|meal))\b/i;
+const RECIPE_OPENER = /^(?:something|anything|some\s+ideas?|ideas?\s+for|what\s+(?:can|could|should)\s+i\s+(?:make|cook|eat))\b/i;
 const GREETING_OR_THANKS = /^(?:hi|hello|hey|yo|thanks|thank\s+you|thx|good\s+(?:morning|afternoon|evening))\b/i;
 const LOG_LEAD =
   /^(?:log\b|record\b|add\b|track\b|(?:i|we)\s+(?:just\s+)?(?:had|ate|drank|finished)\b|just\s+(?:had|ate|drank)\b|had\s+|ate\s+|drank\s+|for\s+(?:breakfast|lunch|dinner|supper|snacks?)\b|my\s+(?:breakfast|lunch|dinner|snacks?)\s+was\b)/i;
@@ -75,11 +78,14 @@ export function inferMealSlotFromText(text: string, now: Date = new Date()): Mea
 export function isLikelyFoodLogUtterance(prompt: string): boolean {
   const clean = prompt.trim();
   if (!clean) return false;
+  const split = splitTrailingQuestion(clean);
+  if (split.question) return isLikelyFoodLogUtterance(split.food);
   if (isFoodScaleQuestion(clean)) return false;
   if (GREETING_OR_THANKS.test(clean) && !LOG_LEAD.test(clean)) return false;
   if (LOG_LEAD.test(clean) || /^(?:please\s+log|can\s+you\s+log)\b/i.test(clean)) return true;
   if (clean.endsWith("?") || QUESTION_START.test(clean)) return false;
-  if (RECIPE_PHRASE.test(clean)) return false;
+  if (RECIPE_PHRASE.test(clean) || RECIPE_OPENER.test(clean)) return false;
+  if (/^\d+(?:\.\d+)?\s+[a-z]/i.test(clean) && !/\?/.test(clean.slice(0, clean.length - 1))) return true;
   if (MEAL_CONTEXT_PATTERN.test(clean) || QUANTITY_UNIT_PATTERN.test(clean)) return true;
   // Short comma/"and" food lists like "chicken, rice and broccoli" or "scrambled eggs, butter"
   if (/\b\d+(?:\.\d+)?(?:g|grams?|ml|oz)\b/i.test(clean)) return true;
@@ -135,7 +141,7 @@ const DEFAULT_FOOD_GRAMS: Array<{ re: RegExp; unit: string; grams: number }> = [
   { re: /\bcoffee|tea|latte\b/i, unit: "cup", grams: 240 },
   { re: /\bmilk\b/i, unit: "cup", grams: 244 },
   { re: /\byogurt\b/i, unit: "cup", grams: 170 },
-  { re: /\boat(?:s|meal)\b/i, unit: "cup cooked", grams: 234 },
+  { re: /\b(?:oats?|oatmeal|porridge)\b/i, unit: "cup cooked", grams: 234 },
   { re: /\brice\b/i, unit: "cup cooked", grams: 158 },
   { re: /\bchicken\b/i, unit: "serving", grams: 140 },
   { re: /\bsalmon|fish|tuna\b/i, unit: "fillet", grams: 140 },
@@ -168,7 +174,7 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   const mixed = rest.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\s+/);
   const fracMatch = rest.match(/^(\d+)\s*\/\s*(\d+)\s*/);
   const numMatch = rest.match(/^(\d+(?:\.\d+)?)(?=\s|[a-z])/i);
-  const wordMatch = rest.match(/^(a\s+couple(?:\s+of)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|half|quarter)\s+/i);
+  const wordMatch = rest.match(/^(a\s+couple(?:\s+of)?|a\s+few(?:\s+of)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|half|quarter)\s+/i);
 
   if (mixed) {
     quantity = Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
@@ -181,7 +187,7 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
     quantity = Math.max(0.1, Number(numMatch[1]));
     rest = rest.slice(numMatch[0].length).trim();
   } else if (wordMatch) {
-    quantity = NUMBER_WORDS[wordMatch[1].toLowerCase()] ?? 2;
+    quantity = /^a\s+few/i.test(wordMatch[1]) ? 3 : (NUMBER_WORDS[wordMatch[1].toLowerCase()] ?? 2);
     rest = rest.slice(wordMatch[0].length).trim();
     if (/^and\s+a\s+half\b/i.test(rest)) { quantity += 0.5; rest = rest.replace(/^and\s+a\s+half\s*/i, ""); }
     if (wordMatch[1].toLowerCase() === "half") rest = rest.replace(/^a\s+/i, "");
@@ -202,7 +208,7 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   }
 
   // Size adjectives when no explicit weight/cup unit was given
-  rest = rest.replace(/^(?:large|medium|small|whole|big|little)\s+/i, "").trim();
+  rest = rest.replace(/^(?:an?|the|some)\s+/i, "").replace(/^(?:large|medium|small|whole|big|little)\s+/i, "").trim();
   const query = rest.trim();
   if (!query) return null;
 
@@ -226,11 +232,96 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
 /** Split compound utterances while protecting two-word phrases with "and"/"with" like
  *  "mac and cheese". */
 function splitFoodClauses(cleaned: string): string[] {
-  const placeholder = cleaned.replace(/\bmac\s+and\s+cheese\b/gi, "mac__and__cheese").replace(/\b(coffee|tea)\s+with\s+(?:a\s+)?(milk|cream)\b/gi,"$1, 2 tbsp $2");
+  const placeholder = cleaned.replace(/\bmac\s+and\s+cheese\b/gi, "mac__and__cheese").replace(/\bhalf\s+and\s+half\b/gi, "half__and__half").replace(/\b(coffee|tea)\s+with\s+(?:a\s+)?(milk|cream)\b/gi,"$1, 2 tbsp $2");
   return placeholder
     .split(/\s*(?:,|;|\band\b|\bwith\b|\bplus\b|\s&\s|\n|\.\s+)\s*/i)
     .map((part) => part.replace(/__(and|with)__/g, " $1 ").trim())
     .filter((part) => part.length > 0);
+}
+
+
+const SMALL_NUMBERS: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50,
+  sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const NUMBER_WORD_RUN =
+  /\b(?:(?:a|one|two|three|four|five|six|seven|eight|nine)\s+(?:hundred|thousand)|hundred|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?:[\s-]+(?:(?:a|one|two|three|four|five|six|seven|eight|nine)\s+)?(?:hundred|thousand|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b)*/gi;
+
+function numberRunValue(run: string): number | null {
+  const words = run.toLowerCase().split(/[\s-]+/).filter((w) => w && w !== "and");
+  let total = 0;
+  let current = 0;
+  let any = false;
+  for (const w of words) {
+    if (w === "a") { current = 1; continue; }
+    if (w === "hundred") { current = (current || 1) * 100; any = true; continue; }
+    if (w === "thousand") { total += (current || 1) * 1000; current = 0; any = true; continue; }
+    const v = SMALL_NUMBERS[w];
+    if (v === undefined) return null;
+    current += v;
+    any = true;
+  }
+  return any ? total + current : null;
+}
+
+/**
+ * Turn spoken quantities into digits before a line is split into foods, so
+ * "and" inside a quantity ("one and a half cups", "two hundred and fifty
+ * grams") can never be mistaken for the "and" between two foods.
+ */
+export function normalizeSpokenQuantities(text: string): string {
+  let out = text.replace(/\bhalf\s+and\s+half\b/gi, "half__and__half");
+  // "a cup and a half of rice" -> "1.5 cup of rice"
+  out = out.replace(
+    /\b(a|an|one|two|three|\d+(?:\.\d+)?)\s+(cups?|tablespoons?|tbsp|teaspoons?|tsp|bowls?|slices?|pieces?|scoops?|servings?|handfuls?)\s+and\s+a\s+half\b/gi,
+    (_m, n: string, unit: string) => {
+      const base = /^\d/.test(n) ? Number(n) : (SMALL_NUMBERS[n.toLowerCase()] ?? 1);
+      return `${base + 0.5} ${unit}`;
+    },
+  );
+  // "one and a half", "2 and a half", "two and a half" -> 1.5 / 2.5
+  out = out.replace(
+    /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+and\s+(?:a\s+)?half\b/gi,
+    (_m, n: string) => String((/^\d/.test(n) ? Number(n) : SMALL_NUMBERS[n.toLowerCase()]) + 0.5),
+  );
+  // "a quarter"/"three quarters" stay as words for the leading-quantity parser;
+  // "a half" / "half a" -> 0.5
+  out = out.replace(/\b(?:a\s+half|half\s+an?)\b(?:\s+of)?/gi, "0.5");
+  out = out.replace(/\bhalf\s+of\s+(?=an?\s|\d)/gi, "0.5 ");
+  out = out.replace(/\b(hundred|thousand)\s+and\s+(?=(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b)/gi, "$1 ");
+  // hundreds / tens: "a hundred", "two hundred and fifty", "twenty five"
+  out = out.replace(NUMBER_WORD_RUN, (run) => {
+    // Plain small words are left to the leading-quantity parser ("two eggs").
+    if (!/hundred|thousand/i.test(run) && !/\s|-/.test(run.trim())) return run;
+    const value = numberRunValue(run);
+    return value === null ? run : String(value);
+  });
+  return out.replace(/half__and__half/g, "half and half");
+}
+
+const TRAILING_QUESTION =
+  /(?:^|[,;.:!]\s*|\s+(?:and|then|also)\s+)(?:(?:and\s+|then\s+|also\s+)*(?:(?:a|one)\s+(?:quick\s+)?question\s*[:,-]?\s*|question\s*[:,-]?\s*)?)((?:how|what|whats|what['’]s|why|when|which|where|who|can|could|should|would|is|are|do|does|am\s+i|tell\s+me|explain|compare)\b[^]*)$/i;
+
+/** Split "2 protein bars, then a question: how much protein is that?" into
+ *  the food part and the trailing question. */
+export function splitTrailingQuestion(text: string): { food: string; question: string | null } {
+  const clean = text.trim();
+  const match = TRAILING_QUESTION.exec(clean);
+  if (!match || match.index === undefined) return { food: clean, question: null };
+  const question = match[1].trim();
+  const food = clean
+    .slice(0, match.index)
+    .replace(/[\s,;:.!-]+$/g, "")
+    .replace(/\b(?:and|then|also)\s*$/i, "")
+    .replace(/[\s,;:.!-]+$/g, "")
+    .trim();
+  const hasMarker = /question/i.test(match[0]);
+  if (!food || (!hasMarker && !question.endsWith("?") && question.split(/\s+/).length < 3)) {
+    return { food: clean, question: null };
+  }
+  return { food, question: question.endsWith("?") ? question : `${question}?` };
 }
 
 const BARE_MEAL_PROMPT = /^(?:my\s+)?(?:breakfast|lunch|dinner|supper|snacks?)$/i;
@@ -243,7 +334,13 @@ export function parseFoodLogLocally(
   mealSlot: MealSlot;
   items: VoiceLogParseItem[];
   reply: string;
+  /** A question that followed the foods ("…, how much protein is that?"). */
+  question?: string;
 } {
+  const split = splitTrailingQuestion(text);
+  if (split.question) {
+    return { ...parseFoodLogLocally(split.food, now), question: split.question };
+  }
   const mealSlot = inferMealSlotFromText(text, now);
   const slotTitle = mealSlot[0].toUpperCase() + mealSlot.slice(1);
   if (BARE_MEAL_PROMPT.test(text.replace(/^(?:please\s+)?(?:log|record|add|track)\s+/i, "").trim())) {
@@ -254,7 +351,7 @@ export function parseFoodLogLocally(
       reply: `Sure — tell me what you had for ${slotTitle}, and I’ll look up each item to check before logging.`,
     };
   }
-  const stripped = stripLoggingFraming(text);
+  const stripped = normalizeSpokenQuantities(stripLoggingFraming(text));
   if (!stripped || BARE_MEAL_PROMPT.test(stripped)) {
     return {
       intent: "log_food",
@@ -278,25 +375,111 @@ export function parseFoodLogLocally(
   };
 }
 
-function queryFallbacks(query: string): string[] {
+function queryFallbacks(query: string, unit = ""): string[] {
   const clean = query.trim().toLowerCase().replace(/,\s*/g, " ").replace(/\s+/g," ");
-  const candidates = [clean];
+  const withoutModifiers = clean
+    .replace(/\b(?:black|fresh|raw|cooked|steamed|grilled|roasted|baked|plain|unsweetened|salted|unsalted|fillets?|portion)\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const base = withoutModifiers || clean;
+  const preferred: string[] = [];
   const mapped: string[] = [];
-  if (/\bsourdough\s+toast\b|\btoast\b/.test(clean)) mapped.push("sourdough bread", "bread");
+  const asked = /\b(?:raw|dry|dried|uncooked)\b/.test(clean);
+
+  if (/\bfrench\s+toast\b/.test(clean)) {
+    // a real dish: keep as asked
+  } else if (/\btoast(?:ed)?\b/.test(clean)) {
+    const kind = /\b(?:sourdough|whole\s*(?:wheat|grain)|rye|white|brown)\b/.exec(clean)?.[0];
+    if (kind) preferred.push(`${kind} bread`);
+    preferred.push("toasted bread", "bread");
+    mapped.push("sourdough bread");
+  }
+  if (/\b(?:oatmeal|porridge)\b/.test(clean) || (/^(?:rolled\s+|old[- ]fashioned\s+)?oats?$/.test(clean) && /^(?:bowl|serving|cup)$/i.test(unit))) {
+    preferred.push("oatmeal cooked with water", "oatmeal cooked", "oatmeal");
+  }
+  if (!asked && /^(?:white\s+|brown\s+|basmati\s+|jasmine\s+)?rice$/.test(clean)) preferred.push(`${clean} cooked`, "rice cooked");
+  if (!asked && /^(?:pasta|spaghetti|noodles?|macaroni|penne|quinoa|couscous)$/.test(clean)) preferred.push(`${clean} cooked`);
   if (/\bscrambled\s+eggs?\b/.test(clean)) mapped.push("egg", "eggs");
   if (/\bblack\s+coffee\b/.test(clean)) mapped.push("coffee");
   if (/\b(?:latte|espresso|coffee)\b/.test(clean)) mapped.push("coffee");
   if (/\b(?:oatmeal|oats)\b/.test(clean)) mapped.push("oats", "oatmeal");
   if (/\bpb\b/.test(clean)) mapped.push("peanut butter");
-  const withoutModifiers = clean
-    .replace(/\b(?:black|fresh|raw|cooked|steamed|grilled|roasted|baked|plain|unsweetened|salted|unsalted)\b/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const candidates = [...preferred];
+  // Plain toast/oatmeal queries must not fall back to the raw word ("French toast", dry oats).
+  if (preferred.length === 0 || !/^(?:toast|toasted|oatmeal|porridge)\b/.test(clean)) candidates.push(clean);
   if (withoutModifiers && withoutModifiers !== clean) candidates.push(withoutModifiers);
   candidates.push(...mapped);
-  const words = (withoutModifiers || clean).split(/\s+/).filter((w) => w.length >= 3);
+  const words = base.split(/\s+/).filter((w) => w.length >= 3);
   if (words.length > 1) candidates.push(words[words.length - 1]);
   return [...new Set(candidates.filter(Boolean))];
+}
+
+const NAME_MODIFIER_OK = new Set([
+  "cooked", "raw", "dry", "fresh", "plain", "whole", "wheat", "white", "brown", "grain", "rolled",
+  "boiled", "hard", "soft", "scrambled", "fried", "poached", "roasted", "baked", "grilled", "steamed",
+  "salted", "unsalted", "sweet", "lowfat", "low", "fat", "nonfat", "reduced", "skim", "with", "without",
+  "skin", "water", "toasted", "brewed", "prepared", "large", "medium", "small", "lean", "boneless",
+  "skinless", "breast", "greek", "atlantic", "farmed", "wild", "regular", "ripe", "sliced", "of", "and",
+  "in", "the", "a", "an", "s", "sourdough", "rye", "whole-wheat", "long", "grain", "instant", "quick",
+]);
+const NAME_TRAILING_REJECT = new Set([
+  "bran", "powder", "flour", "cake", "cookie", "cookies", "bar", "bars", "spread", "sauce", "oil",
+  "juice", "pie", "pudding", "bread", "beans", "mix", "substitute", "dressing", "chips",
+]);
+
+function stemWord(w: string): string {
+  return w.replace(/(?:ies)$/, "y").replace(/(?:es)$/, (m) => m).replace(/s$/, "");
+}
+function nameTokens(segment: string): string[] {
+  return segment.toLowerCase().split(/[^a-z]+/).filter(Boolean).map(stemWord);
+}
+
+/** True when the food's name is the thing that was asked for: an exact or
+ *  word-boundary match where no other food word modifies it ("Peanut butter"
+ *  is not "butter", "Oat bran" is not "oats"). */
+export function isStrictNameMatch(foodName: string, query: string): boolean {
+  const q = nameTokens(query).filter((t) => !NAME_MODIFIER_OK.has(t) || nameTokens(query).length === 1);
+  if (q.length === 0) return true;
+  const head = q[q.length - 1];
+  const asked = new Set(nameTokens(query));
+  for (const segment of foodName.split(",")) {
+    const tokens = nameTokens(segment);
+    const at = tokens.indexOf(head);
+    if (at < 0) continue;
+    const before = tokens.slice(0, at);
+    const after = tokens.slice(at + 1);
+    if (before.every((t) => asked.has(t) || NAME_MODIFIER_OK.has(t)) &&
+        after.every((t) => asked.has(t) || !NAME_TRAILING_REJECT.has(t))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Keep household-unit portions realistic for the matched entry: a bowl of a
+ *  dense (dry) food is not 250 g, and a "fillet" is not a whole 350 g side. */
+function sanePortion(
+  food: Food,
+  item: VoiceLogParseItem,
+  portion: { quantity: number; unit: string; unitGrams: number; grams: number },
+): { quantity: number; unit: string; unitGrams: number; grams: number } {
+  const unit = item.unit.toLowerCase();
+  const kcalPer100 = scaleFood(food, 100).energy ?? 0;
+  const qty = Math.max(0.25, item.quantity);
+  if (unit === "bowl" && kcalPer100 > 250) {
+    const unitGrams = /cereal|granola|muesli|oat/i.test(food.name) ? 45 : 60;
+    return { quantity: item.quantity, unit: "bowl", unitGrams, grams: Math.round(qty * unitGrams) };
+  }
+  const householdUnit = ["fillet", "serving", "slice", "handful", "pat", "scoop"].includes(unit);
+  if (householdUnit && item.estimatedGrams > 0 && portion.grams > item.estimatedGrams * 1.8) {
+    return {
+      quantity: item.quantity,
+      unit: item.unit,
+      unitGrams: Math.max(1, Math.round((item.estimatedGrams / qty) * 10) / 10),
+      grams: Math.round(item.estimatedGrams),
+    };
+  }
+  return portion;
 }
 
 function resolvePortion(food: Food, item: VoiceLogParseItem): {
@@ -366,7 +549,7 @@ export async function resolveVoiceFoodItems(
   const customIds = new Set(customFoodsConverted.map((c) => c.id));
   const catalog = options.catalogFoods ?? loadedCatalogFoods() ?? FOODS;
   const pool = [...customFoodsConverted, ...catalog];
-  const needsFullCatalog = !options.catalogFoods && !loadedCatalogFoods() && parsedItems.some((item) => !queryFallbacks(item.query).some((q) => filterFoods(pool, q, "all", { usual: usualWeightsForQuery(item.query) }).length));
+  const needsFullCatalog = !options.catalogFoods && !loadedCatalogFoods() && parsedItems.some((item) => !queryFallbacks(item.query, item.unit).some((q) => filterFoods(pool, q, "all", { usual: usualWeightsForQuery(item.query) }).some((hit) => isStrictNameMatch(hit.name, q))));
   const fullCatalog = needsFullCatalog ? await loadCatalog().catch(() => null) : null;
 
   return Promise.all(
@@ -376,29 +559,26 @@ export async function resolveVoiceFoodItems(
       let matched: Food | null = null;
       let isOnlineMatch = false;
 
-      for (const candidateQuery of queryFallbacks(item.query)) {
-        const hits = filterFoods(pool, candidateQuery, "all", { usual });
-        if (hits.length > 0) {
-          matched = hits[0];
-          break;
-        }
-      }
-
-      if (!matched && fullCatalog) {
-        try {
-          const expandedPool = [...customFoodsConverted, ...fullCatalog];
-          for (const candidateQuery of queryFallbacks(item.query)) {
-            const hits = filterFoods(expandedPool, candidateQuery, "all", { usual });
-            if (hits.length > 0) {
-              matched = hits[0];
-              break;
-            }
+      const candidates = queryFallbacks(item.query, item.unit);
+      const pools: Array<readonly Food[]> = [pool];
+      if (fullCatalog) pools.push([...customFoodsConverted, ...fullCatalog]);
+      let looseMatch: Food | null = null;
+      // Exact / word-boundary names win over substring hits; a food whose name
+      // only contains the word as a modifier ("Peanut butter" for "butter") is
+      // used only when nothing better exists anywhere.
+      for (const candidateQuery of candidates) {
+        for (const candidatePool of pools) {
+          const hits = filterFoods([...candidatePool], candidateQuery, "all", { usual });
+          if (hits.length === 0) continue;
+          const strict = hits.find((hit) => customIds.has(hit.id) || isStrictNameMatch(hit.name, candidateQuery));
+          if (strict) {
+            matched = strict;
+            break;
           }
-        } catch {
-          // ignore catalog chunk load errors offline
+          looseMatch ??= hits[0];
         }
+        if (matched) break;
       }
-
       if (!matched && !options.offlineOnly) {
         try {
           const online = await searchOnlineFoods(item.query, { signal: options.signal });
@@ -411,6 +591,8 @@ export async function resolveVoiceFoodItems(
           if (error instanceof DOMException && error.name === "AbortError") throw error;
         }
       }
+
+      if (!matched && looseMatch) matched = looseMatch;
 
       if (!matched) {
         return {
@@ -431,7 +613,7 @@ export async function resolveVoiceFoodItems(
         };
       }
 
-      const portion = resolvePortion(matched, item);
+      const portion = sanePortion(matched, item, resolvePortion(matched, item));
       const scaled = scaleFood(matched, portion.grams);
       const sourceLabel = customIds.has(matched.id)
         ? "Your custom food"
@@ -473,6 +655,11 @@ export async function parseAndResolveVoiceLog(
 ): Promise<VoiceLogPlan> {
   const now = options.now ?? new Date();
   let parsed: VoiceLogResult | null = null;
+  const split = splitTrailingQuestion(prompt);
+  if (split.question) {
+    const foodPlan = await parseAndResolveVoiceLog(split.food, options);
+    return foodPlan.intent === "log_food" ? { ...foodPlan, question: split.question } : foodPlan;
+  }
 
   const route = options.offlineOnly ? null : cloudRoute();
   if (route && (typeof navigator === "undefined" || navigator.onLine !== false)) {
