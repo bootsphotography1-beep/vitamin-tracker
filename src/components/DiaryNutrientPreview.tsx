@@ -11,7 +11,7 @@ import {
   type MicronutrientScore,
   type MicronutrientSegment,
 } from "./diaryNutrientPreviewModel";
-import { ScoreRing3D, useScoreRing3D } from "./ScoreRing3D";
+import { ScoreRing3D, useScoreRing3D, type ScoreRing3DHandle } from "./ScoreRing3D";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
 import "../styles/score-ring-3d.css";
@@ -112,7 +112,7 @@ export interface DiaryNutrientPreviewProps {
   /** The `.mike-score-stage` element; feed its rect to `segmentTargetPoint`. */
   stageRef?: Ref<HTMLDivElement>;
   /** Tap a tile in the expanded nutrient map: open that nutrient's detail. */
-  onOpenNutrient?: (id: NutrientId) => void;
+  onOpenNutrient?: (id: NutrientId, map: HTMLDivElement) => void;
   /** More pages swiped to sideways on the score card (Mike's tip, sleep & weight). */
   pages?: { id: string; label: string; node: ReactNode }[];
 }
@@ -126,8 +126,23 @@ export function DiaryNutrientPreview({
   const [mapOpen, setMapOpen] = useState(false);
   const [heroPage, setHeroPage] = useState(0);
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
+  const ringRef = useRef<ScoreRing3DHandle | null>(null);
+  const stageElRef = useRef<HTMLDivElement | null>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
+  /** The first `count` ring segments leave (3D mesh and flat arc alike) while the
+   *  centre text fades out with them; 0 restores the whole ring and its text. */
+  const setHiddenSegments = useCallback((count: number) => {
+    ringRef.current?.setHiddenSegments(count);
+    const stageNode = stageElRef.current;
+    if (!stageNode) return;
+    const paths = stageNode.querySelectorAll<SVGPathElement>(".mike-score-seg");
+    // `visibility`, not `opacity`: the segments' own entry animation owns their opacity.
+    paths.forEach((path, index) => { path.style.visibility = index < count ? "hidden" : ""; });
+    const centre = stageNode.querySelector<HTMLElement>(".mike-score-center");
+    if (centre) centre.style.opacity = count > 0 && paths.length > 0 ? String(Math.max(0, 1 - count / paths.length)) : "";
+  }, []);
   const setStage = useCallback((el: HTMLDivElement | null) => {
+    stageElRef.current = el;
     setStageEl(el);
     if (typeof stageRef === "function") stageRef(el);
     else if (stageRef && typeof stageRef === "object") (stageRef as { current: HTMLDivElement | null }).current = el;
@@ -178,10 +193,11 @@ export function DiaryNutrientPreview({
          *  no WebGL, a lost context) and the placeholder while three loads. The
          *  centre text is DOM over the canvas, so VoiceOver reads one label. */}
         <div
-          className={`mike-score-stage${ring.enabled ? " is-3d" : ""}${ring.ready ? " is-3d-ready" : ""}`}
+          className={`mike-score-stage${ring.enabled ? " is-3d" : ""}${ring.ready ? " is-3d-ready" : ""}${mapOpen ? " is-map-open" : ""}`}
           ref={setStage}
           role="button"
-          tabIndex={0}
+          tabIndex={mapOpen ? -1 : 0}
+          aria-hidden={mapOpen || undefined}
           aria-label={coverLabel}
           aria-describedby="mike-score-open-hint"
           aria-haspopup="dialog"
@@ -203,6 +219,7 @@ export function DiaryNutrientPreview({
           <MicronutrientRing segments={resolvedSegments} />
           {ring.enabled ? (
             <ScoreRing3D
+              ref={ringRef}
               segments={resolvedSegments}
               pulseTimestamps={segmentPulseTimestamps}
               onReady={ring.onReady}
@@ -219,9 +236,13 @@ export function DiaryNutrientPreview({
           <NutrientMap
             segments={resolvedSegments}
             stage={stageEl}
+            setHiddenSegments={setHiddenSegments}
             coveredText={hasEntries ? `${covered} of ${score.total} covered · tap one for details` : "Log food to fill these in"}
             onClose={() => setMapOpen(false)}
-            onOpenNutrient={(id) => onOpenNutrient?.(id)}
+            onOpenNutrient={(id, map) => {
+              if (onOpenNutrient) onOpenNutrient(id, map);
+              else setMapOpen(false);
+            }}
           />
         ) : null}
         <p className="mike-score-caption">

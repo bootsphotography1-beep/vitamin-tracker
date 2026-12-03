@@ -25,6 +25,16 @@ export function cloneForMotion(source: HTMLElement): HTMLElement {
   return clone;
 }
 
+/** One explicit forward hop that replaces the default cross-blend: the detail
+ * slides in over an opaque, inert copy of the outgoing screen (`snapshot`), which
+ * shifts and fades. The old pane is never cloned for it. */
+export interface RouteHop {
+  snapshot: HTMLElement | null;
+  durationMs: number;
+  easing: string;
+  outgoingShift: string;
+}
+
 interface RouteBlendProps {
   routeKey: string;
   enabled: boolean;
@@ -33,6 +43,8 @@ interface RouteBlendProps {
   children: ReactNode;
   /** Local stacks commit synchronously. The shell plays after Suspense reveals its content. */
   direction?: 1 | -1;
+  /** Called once per route change; a returned hop opts that change out of the default blend. */
+  takeHop?: (routeKey: string) => RouteHop | null;
 }
 
 /** Capture the old DOM in React's before-mutation phase, including route changes
@@ -44,11 +56,21 @@ export class RouteBlend extends Component<RouteBlendProps> {
   private outgoing: Animation | undefined;
   private pending: HTMLDivElement | null = null;
   private interruptedFrame: Keyframe | undefined;
+  /** An adopted hop waiting for its destination to be ready (see `playHop`). */
+  private hop: RouteHop | null = null;
 
   getSnapshotBeforeUpdate(previous: RouteBlendProps) {
+    if (previous.routeKey === this.props.routeKey) return null;
+    const hop = this.props.takeHop?.(this.props.routeKey) ?? null;
+    // A hop that never played belongs to a route that has already been left.
+    this.clearHop();
+    if (hop) {
+      this.adoptHop(hop);
+      return null;
+    }
     const pane = this.props.paneRef.current;
     const container = this.container.current;
-    if (!this.props.enabled || previous.routeKey === this.props.routeKey || !pane?.animate || !container) return null;
+    if (!this.props.enabled || !pane?.animate || !container) return null;
     if (this.pending) return null;
 
     if (this.incoming?.playState === "running") {
@@ -79,6 +101,7 @@ export class RouteBlend extends Component<RouteBlendProps> {
   }
 
   componentDidUpdate() {
+    if (this.hop) return;
     if (!this.props.enabled) {
       this.cancelAnimations();
       this.pending = null;
@@ -100,6 +123,95 @@ export class RouteBlend extends Component<RouteBlendProps> {
 
   componentWillUnmount() {
     this.cancelAnimations();
+    this.clearHop();
+  }
+
+  private clearHop() {
+    this.hop?.snapshot?.remove();
+    this.hop = null;
+  }
+
+  private adoptHop(hop: RouteHop) {
+    const pane = this.props.paneRef.current;
+    pane?.style.removeProperty("transform");
+    pane?.style.removeProperty("opacity");
+    this.cancelAnimations();
+    this.pending = null;
+    this.interruptedFrame = undefined;
+    this.hop = hop;
+  }
+
+  /** Plays (or, when `instant`, settles) the adopted hop once its destination is
+   * on screen. Returns false when there is no hop, so the caller plays the default blend. */
+  playHop(instant: boolean) {
+    const hop = this.hop;
+    if (!hop) return false;
+    this.hop = null;
+    const pane = this.props.paneRef.current;
+    const container = this.container.current;
+    const snapshot = hop.snapshot;
+    if (instant || !pane?.animate || !container) {
+      snapshot?.remove();
+      return true;
+    }
+
+    const scroller = container.closest<HTMLElement>(".scroll-viewport, .desktop-main-inner");
+    let overlay: HTMLDivElement | null = null;
+    if (snapshot) {
+      // Under the incoming pane, clipped to the page area, and laid out exactly
+      // as the full-screen original so the map does not jump when it moves in.
+      overlay = document.createElement("div");
+      overlay.className = "mike-blend-outgoing mike-blend-hop";
+      overlay.setAttribute("inert", "");
+      overlay.setAttribute("aria-hidden", "true");
+      if (scroller) {
+        overlay.style.top = `${this.visibleOffset(container, scroller)}px`;
+        overlay.style.height = `${scroller.clientHeight}px`;
+      }
+      container.append(overlay);
+      const rect = overlay.getBoundingClientRect();
+      Object.assign(snapshot.style, {
+        position: "absolute",
+        inset: "auto",
+        zIndex: "auto",
+        boxSizing: "border-box",
+        left: `${-rect.left}px`,
+        top: `${-rect.top}px`,
+        width: `${window.innerWidth}px`,
+        height: `${window.innerHeight}px`,
+      });
+      overlay.append(snapshot);
+      this.overlay = overlay;
+    }
+
+    pane.classList.add("is-route-hop-in");
+    if (scroller) pane.style.minHeight = `${scroller.clientHeight}px`;
+    const timing = { duration: hop.durationMs, easing: hop.easing };
+    this.incoming = pane.animate([{ transform: "translate3d(100%, 0, 0)" }, { transform: "translate3d(0, 0, 0)" }], timing);
+    const settle = () => {
+      pane.classList.remove("is-route-hop-in");
+      pane.style.removeProperty("min-height");
+    };
+    this.incoming.addEventListener("finish", settle, { once: true });
+    this.incoming.addEventListener("cancel", settle, { once: true });
+
+    if (overlay) {
+      const held = overlay;
+      this.outgoing = held.animate(
+        [
+          { transform: "translate3d(0, 0, 0)", opacity: 1 },
+          { transform: `translate3d(${hop.outgoingShift}, 0, 0)`, opacity: 0 },
+        ],
+        { ...timing, fill: "forwards" },
+      );
+      const remove = () => {
+        held.remove();
+        if (this.overlay === held) this.overlay = null;
+      };
+      this.outgoing.addEventListener("finish", remove, { once: true });
+      this.outgoing.addEventListener("cancel", remove, { once: true });
+    }
+    return true;
   }
 
   interrupt() {

@@ -6,10 +6,24 @@
   display: flex;
   flex-direction: column;
   padding: calc(env(safe-area-inset-top, 0px) + 18px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
-  background: color-mix(in srgb, var(--mike-canvas) 94%, transparent);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  /* No fill of its own: Today stays visible through the hole in .nm-backdrop. */
+  background: transparent;
 }
+/* Today dims to the canvas colour (200ms, run from NutrientMap) everywhere except a
+   circle over the score ring. The hole stays while the ring unwinds and closes when the
+   last segment leaves (--nm-hole-r is driven per frame). */
+.nm-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--mike-canvas);
+  -webkit-mask-image: radial-gradient(circle at var(--nm-hole-x, 50%) var(--nm-hole-y, 30%), transparent var(--nm-hole-r, 0px), #000 calc(var(--nm-hole-r, 0px) + 1px));
+  mask-image: radial-gradient(circle at var(--nm-hole-x, 50%) var(--nm-hole-y, 30%), transparent var(--nm-hole-r, 0px), #000 calc(var(--nm-hole-r, 0px) + 1px));
+}
+/* Reduced motion / no Web Animations: instant, opaque, ring untouched underneath. */
+.nm-backdrop.is-opaque { -webkit-mask-image: none; mask-image: none; }
+.nm-content { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* A tile waits invisible until its launch frame. */
+.nm-tile[data-waiting="true"] .nm-tile-inner { visibility: hidden; }
 .nm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 0 4px 14px; }
 .nm-title { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--mike-ink); }
 .nm-sub { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--mike-ink-2); }
@@ -38,6 +52,7 @@
   padding: 0;
   border: 0;
   background: none;
+  -webkit-transform-style: preserve-3d;
   transform-style: preserve-3d;
   will-change: transform;
   font: inherit;
@@ -58,7 +73,7 @@
   padding: 9px 9px 8px;
   background: color-mix(in srgb, var(--nm-c) 14%, var(--mike-surface));
 }
-.nm-back { background: var(--nm-c); transform: rotateY(180deg); }
+.nm-back { background: color-mix(in srgb, var(--nm-c) 82%, var(--mike-surface)); transform: rotateY(180deg); }
 .nm-label {
   font-size: 12px;
   line-height: 15px;
@@ -74,4 +89,6 @@
 .nm-bar { display: block; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--nm-c) 22%, transparent); overflow: hidden; }
 .nm-bar-fill { display: block; height: 100%; width: var(--nm-fill); border-radius: 2px; background: var(--nm-c); }
 .mike-score-stage[role="button"] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* The ring stays visible under the map while it unwinds; it just can't be tapped. */
+.mike-score-stage.is-map-open { pointer-events: none; }
 .mike-score-stage[role="button"]:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 6px; border-radius: 50%; }

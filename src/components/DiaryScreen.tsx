@@ -33,6 +33,7 @@ import { EM_DASH } from "./macroTotalsModel";
 import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
 import { LogToRingMotion } from "./LogToRingMotion";
 import { RoutePreviewContext } from "./motion/RouteBlend";
+import { armNutrientHop } from "./motion/nutrientMapHop";
 import { FULL_MOTION, ROW_HIGHLIGHT_MS, buildLogMotionPlan, ringFrameAt, type RingFrame } from "../lib/logRingMotion";
 import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
@@ -331,11 +332,11 @@ export function DiaryScreen() {
         segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
         segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
         stageRef={stageRef}
-        onOpenNutrient={(nutrientId) => {
-          // The nutrient detail lives under Trends: go there, then open it.
+        onOpenNutrient={(nutrientId, map) => {
+          // Pin the outgoing map before entering the detail under Trends in one commit.
+          armNutrientHop(nutrientId, map);
           clearTabScroll("nutrients");
-          dispatch({ type: "navigate", view: "nutrients" });
-          dispatch({ type: "openNutrient", nutrientId });
+          dispatch({ type: "openNutrient", nutrientId, fromMap: true });
         }}
         pages={[
           {

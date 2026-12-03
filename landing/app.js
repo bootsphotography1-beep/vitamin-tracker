@@ -29,7 +29,7 @@
   const appStoreLink = document.getElementById("testflight-appstore-link");
   const resetBtn = document.getElementById("unlock-reset");
   const confirmation = unlockedEl?.querySelector(".signup-confirmation");
-  const headerEl = document.getElementById("site-header");
+  const dock = document.getElementById("signup-dock");
 
   if (!form || !emailInput || !submitBtn || !errorEl || !unlockedEl) return;
 
@@ -255,57 +255,34 @@
     });
   }
 
-  if (headerEl && typeof ResizeObserver !== "undefined") {
-    const observer = new ResizeObserver(() => {
-      document.documentElement.style.setProperty("--bar-height", `${headerEl.offsetHeight}px`);
-    });
-    observer.observe(headerEl);
-  }
-
-  // Browsers with scroll timelines animate the camera entirely in CSS.
-  const camera = document.getElementById("phone-camera");
-  const hasScrollTimeline = window.CSS?.supports("(animation-timeline: scroll()) and (animation-range: 0px 320px)");
-  if (camera && typeof window.matchMedia === "function" && !hasScrollTimeline) {
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const angles = [
-      [5, 8, 49, -12, -25, 1.12],
-      [3, 11, 22, -6, -10, 1.24],
-      [-5, 15, 0, 0, 0, 1.6],
-    ];
-    let scrollDistance = 0;
-    let queuedFrame = 0;
-
-    function drawCamera() {
-      queuedFrame = 0;
-      if (motion.matches) {
-        camera.style.removeProperty("transform");
-        return;
-      }
-
-      const progress = Math.min(1, Math.max(0, window.scrollY / scrollDistance));
-      const segment = progress < .46 ? 0 : 1;
-      const time = segment === 0 ? progress / .46 : (progress - .46) / .54;
-      const [x, y, tilt, yaw, roll, scale] = angles[segment].map(
-        (value, index) => value + (angles[segment + 1][index] - value) * time,
-      );
-      camera.style.transform = `translate3d(${x}%, ${y}%, 0) rotateX(${tilt}deg) rotateY(${yaw}deg) rotateZ(${roll}deg) scale(${scale})`;
-    }
-
-    function requestCameraFrame() {
-      if (!queuedFrame) queuedFrame = window.requestAnimationFrame(drawCamera);
-    }
-
-    function measureCamera() {
-      scrollDistance = Math.min(520, Math.max(255, window.innerWidth * .34));
-      requestCameraFrame();
-    }
-
-    window.addEventListener("scroll", requestCameraFrame, { passive: true });
-    window.addEventListener("resize", measureCamera, { passive: true });
-    motion.addEventListener?.("change", requestCameraFrame);
-    measureCamera();
-  }
-
   restoreUnlock();
+
+  if (dock) {
+    const syncDockHeight = () => {
+      const height = dock.offsetHeight;
+      if (height) document.documentElement.style.setProperty("--dock-height", `${height}px`);
+    };
+    syncDockHeight();
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncDockHeight).observe(dock);
+  }
+
+  const visualViewport = window.visualViewport;
+  if (dock && visualViewport) {
+    let keyboardInset = 0;
+    const keepDockAboveKeyboard = () => {
+      const editing = document.activeElement?.matches("input, textarea, [contenteditable='true']");
+      const inset = editing && visualViewport.scale === 1
+        ? Math.max(0, Math.round(window.innerHeight - visualViewport.height - visualViewport.offsetTop))
+        : 0;
+      if (inset === keyboardInset) return;
+      keyboardInset = inset;
+      dock.style.setProperty("--keyboard-inset", `${inset}px`);
+    };
+    visualViewport.addEventListener("resize", keepDockAboveKeyboard);
+    visualViewport.addEventListener("scroll", keepDockAboveKeyboard);
+    document.addEventListener("focusin", keepDockAboveKeyboard);
+    document.addEventListener("focusout", () => requestAnimationFrame(keepDockAboveKeyboard));
+  }
+
   track("beta_page_view");
 })();

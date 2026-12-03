@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { ExtrudeGeometry, Mesh, MeshStandardMaterial, Sprite, Texture } from "three";
 import type { NutrientId } from "../data/nutrients";
 import {
@@ -276,10 +276,12 @@ interface SegmentNode {
   /** True for a landing hit (timestamp changed): adds the 1 → 1.25 → 1 glow. */
   flare: boolean;
   lastPulseTs: number | undefined;
+  hidden: boolean;
 }
 
 interface Engine {
   update(segments: MicronutrientSegment[], pulses: PulseMap): void;
+  setHiddenSegments(count: number): void;
   dispose(): void;
 }
 
@@ -476,7 +478,7 @@ function createEngine(
       id, mesh, top, side, halo,
       coverage, from: coverage, to: coverage,
       pulseStart: null, flare: false,
-      lastPulseTs: pulses?.[id],
+      lastPulseTs: pulses?.[id], hidden: false,
     };
     nodes.push(node);
     nodeById.set(id, node);
@@ -485,6 +487,8 @@ function createEngine(
   /** Draw one segment at `coverage`. `emissive` / `bloom` are the resting values
    *  (possibly mid-tween); `flare` is 0..1 and drives the landing glow. */
   function paint(node: SegmentNode, coverage: number, emissive: number, bloom: number, flare: number) {
+    node.mesh.visible = !node.hidden;
+    if (node.halo) node.halo.visible = !node.hidden && node.halo.material.opacity > 0.003;
     const glow = 1 + (SCORE_RING_GLOW_PEAK - 1) * flare; // 1 → 1.25 → 1
     const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
     const sideHex = segmentSideColor(coverage, dark);
@@ -500,7 +504,7 @@ function createEngine(
       node.halo.material.color.setHex(palette.accent);
       node.halo.material.blending = dark ? AdditiveBlending : NormalBlending;
       node.halo.material.opacity = clamp(strength * (dark ? 0.5 : 0.3), 0, 1);
-      node.halo.visible = node.halo.material.opacity > 0.003;
+      node.halo.visible = !node.hidden && node.halo.material.opacity > 0.003;
       node.halo.scale.set(HALO_SIZE * glow, HALO_SIZE * glow, 1);
     }
   }
@@ -593,6 +597,15 @@ function createEngine(
     if (disposed) return;
     if (typeof document !== "undefined" && document.hidden) return;
     if (rafId == null) rafId = requestAnimationFrame(tick);
+  }
+
+  function renderImmediately() {
+    if (disposed || (typeof document !== "undefined" && document.hidden)) return;
+    renderer.render(scene, camera);
+    if (!announced) {
+      announced = true;
+      hooks.onFrame();
+    }
   }
 
   function resize() {
@@ -750,6 +763,17 @@ function createEngine(
   resize();
 
   return {
+    setHiddenSegments(count) {
+      const hiddenCount = clamp(Math.floor(Number.isFinite(count) ? count : 0), 0, nodes.length);
+      nodes.forEach((node, index) => {
+        node.hidden = index < hiddenCount;
+        node.mesh.visible = !node.hidden;
+        if (node.halo) node.halo.visible = !node.hidden && node.halo.material.opacity > 0.003;
+      });
+      // The caller can run in the same rAF as a tile animation. Draw now so the
+      // hidden geometry is committed before the browser's next paint.
+      renderImmediately();
+    },
     update(next, nextPulses) {
       const now = performance.now();
       let changed = false;
@@ -819,12 +843,26 @@ export interface ScoreRing3DProps {
   onFallback?: (reason: ScoreRing3DFallbackReason, error?: Error) => void;
 }
 
+export interface ScoreRing3DHandle {
+  /** Hide the first N segments in visual order, or restore all with 0. */
+  setHiddenSegments(count: number): void;
+}
+
 /** Mounts the canvas and runs the engine. Render it only while 3D is allowed. */
-export function ScoreRing3D({ segments, pulseTimestamps, onReady, onFallback }: ScoreRing3DProps) {
+export const ScoreRing3D = forwardRef<ScoreRing3DHandle, ScoreRing3DProps>(function ScoreRing3D(
+  { segments, pulseTimestamps, onReady, onFallback }, ref,
+) {
   const holderRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<Engine | null>(null);
+  const hiddenSegmentsRef = useRef(0);
   const latest = useRef({ segments, pulseTimestamps, onReady, onFallback });
   latest.current = { segments, pulseTimestamps, onReady, onFallback };
+  useImperativeHandle(ref, () => ({
+    setHiddenSegments(count: number) {
+      hiddenSegmentsRef.current = count;
+      engineRef.current?.setHiddenSegments(count);
+    },
+  }), []);
 
   useEffect(() => {
     const holder = holderRef.current;
@@ -841,6 +879,7 @@ export function ScoreRing3D({ segments, pulseTimestamps, onReady, onFallback }: 
               onContextLost: () => latest.current.onFallback?.("context-lost", new Error("webglcontextlost")),
             },
           );
+          engineRef.current.setHiddenSegments(hiddenSegmentsRef.current);
         } catch (error) {
           holder.textContent = "";
           latest.current.onFallback?.("unavailable", asError(error));
@@ -860,7 +899,7 @@ export function ScoreRing3D({ segments, pulseTimestamps, onReady, onFallback }: 
   }, [segments, pulseTimestamps]);
 
   return <div className="score-ring-3d" data-testid="score-ring-3d" ref={holderRef} aria-hidden="true" />;
-}
+});
 
 export interface ScoreRing3DMode {
   /** 3D is allowed and nothing has failed: mount <ScoreRing3D /> and size the stage for it. */

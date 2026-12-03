@@ -302,7 +302,7 @@ export type Action =
   | { type: "retrySave" }
   | { type: "loadDemo"; entries: DiaryEntry[] }
   | { type: "clearDemo" }
-  | { type: "openNutrient"; nutrientId: NutrientId }
+  | { type: "openNutrient"; nutrientId: NutrientId; fromMap?: boolean }
   | { type: "closeNutrient" }
   | { type: "openMealIdea"; occurrenceKey: string }
   | { type: "closeMealIdea" }
@@ -1040,8 +1040,10 @@ function reduceCore(state: AppState, action: Action): AppState {
       const diary = state.diary.filter((e) => !e.id.startsWith("demo-"));
       return withSave(state, { diary, demo: false, logReward: null, pendingLogMotion: null, toast: { kind: "info", message: "Sample diary cleared" } });
     }
-    case "openNutrient":
-      return { ...state, nutrientDetail: action.nutrientId };
+    case "openNutrient": {
+      const next = action.fromMap ? reduceCore(state, { type: "navigate", view: "nutrients" }) : state;
+      return { ...next, nutrientDetail: action.nutrientId };
+    }
     case "closeNutrient":
       return { ...state, nutrientDetail: null };
     case "openMealIdea":

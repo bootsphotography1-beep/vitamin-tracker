@@ -10850,6 +10850,16 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   overflow: clip;
 }
 
+/* Nutrient map → detail hop: the outgoing map sits UNDER the incoming pane, which
+   is opaque and at least a screen tall while it slides in (320ms). */
+.mike-blend-hop {
+  z-index: 0;
+}
+
+.page-content.is-route-hop-in {
+  background: var(--mike-canvas);
+}
+
 .mike-blend-outgoing *,
 .mike-pager-neighbor * {
   animation: none !important;

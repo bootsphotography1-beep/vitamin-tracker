@@ -7,17 +7,57 @@ import { haptic } from "../lib/haptics";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import "../styles/nutrient-map.css";
 
-/* Tap the score ring: its 28 squares flip over and fly out of the ring into a
- * full-screen grid, one tile per nutrient, coloured like the ring (red missing →
- * amber → green covered). Close, and they fly back into the ring. */
-
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-const OPEN_MS = 520;
+/** One tile's flight, ring segment -> grid slot. */
+const OPEN_MS = 420;
 const CLOSE_MS = 260;
-const STAGGER_MS = 14;
+/** Gap between two tile launches; capped so the last tile lands by OPEN_TOTAL_MAX_MS. */
+const STAGGER_MS = 12;
+const OPEN_TOTAL_MAX_MS = 850;
+/** The tile is face-up (rotateY 0) by this fraction of its own flight. */
+const FACE_UP_AT = 0.4;
+/** The tile starts this far turned (never edge-on at 90°, so it is never a thin solid sliver)
+ *  and stays face-forward: the labelled front is visible for the whole flight. cos(55°) ≈ 0.57. */
+const FLIP_FROM_DEG = 55;
+/** Opacity at launch; reaches 1 at FADE_IN_AT of the flight so the first small frames are soft. */
+const FADE_FROM = 0.4;
+const FADE_IN_AT = 0.25;
+/** Today dims to --mike-canvas this fast, everywhere except the ring's hole. */
+const DIM_MS = 200;
+/** The hole closes this fast once the last segment has left. */
+const HOLE_CLOSE_MS = 160;
 const SEGMENT_PX = 22;
-
+const FLIGHT_SAMPLES = 14;
 const hexCss = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
+
+/** y(x) of cubic-bezier(0.2, 0.8, 0.2, 1), solved so the flight can be sampled into
+ *  linear keyframes: that lets the flip finish at 40% of the *time* while the move
+ *  keeps the owner's easing (a keyframe offset alone would be in eased progress). */
+function ease(t: number): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const [x1, y1, x2, y2] = [0.2, 0.8, 0.2, 1];
+  const axis = (a: number, b: number, u: number) => 3 * a * (1 - u) * (1 - u) * u + 3 * b * (1 - u) * u * u + u * u * u;
+  let lo = 0, hi = 1, u = t;
+  for (let i = 0; i < 24; i++) {
+    u = (lo + hi) / 2;
+    if (axis(x1, x2, u) < t) lo = u; else hi = u;
+  }
+  return axis(y1, y2, u);
+}
+
+function flightKeyframes(dx: number, dy: number, scale: number): Keyframe[] {
+  return Array.from({ length: FLIGHT_SAMPLES + 1 }, (_, i) => {
+    const time = i / FLIGHT_SAMPLES;
+    const move = ease(time);
+    const turn = FLIP_FROM_DEG * (1 - ease(Math.min(1, time / FACE_UP_AT)));
+    return {
+      offset: time,
+      opacity: FADE_FROM + (1 - FADE_FROM) * Math.min(1, time / FADE_IN_AT),
+      transform: `translate3d(${(dx * (1 - move)).toFixed(2)}px, ${(dy * (1 - move)).toFixed(2)}px, 0) scale(${(scale + (1 - scale) * move).toFixed(4)}) rotateY(${turn.toFixed(2)}deg)`,
+    };
+  });
+}
 
 function prefersDark(): boolean {
   const attr = document.documentElement.getAttribute("data-theme");
@@ -36,75 +76,146 @@ export function nutrientMapStatus(segment: MicronutrientSegment): { percent: str
 
 export interface NutrientMapProps {
   segments: MicronutrientSegment[];
-  /** The ring's stage: tiles start from (and return to) their segment on it. */
   stage: HTMLElement | null;
   coveredText: string;
   onClose: () => void;
-  onOpenNutrient: (id: NutrientId) => void;
+  onOpenNutrient: (id: NutrientId, map: HTMLDivElement) => void;
+  setHiddenSegments: (count: number) => void;
 }
 
-export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutrient }: NutrientMapProps) {
+export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutrient, setHiddenSegments }: NutrientMapProps) {
   const reduced = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const tileRefs = useRef<(HTMLDivElement | null)[]>([]);
   const closeRef = useRef<HTMLButtonElement>(null);
   const closing = useRef(false);
+  const launched = useRef(0);
+  const raf = useRef<number | null>(null);
+  const holeRadius = useRef(0);
+  const animations = useRef<Animation[]>([]);
   const dark = prefersDark();
+  // The flight starts once per open; a parent re-render must never restart it.
+  const latest = useRef({ segments, setHiddenSegments });
+  latest.current = { segments, setHiddenSegments };
+  const canAnimate = !reduced && typeof Element.prototype.animate === "function";
 
-  /** Transform that puts a tile back on its ring segment, face down. */
+  const setHole = (root: HTMLElement, radius: number) => {
+    root.style.setProperty("--nm-hole-r", `${radius.toFixed(1)}px`);
+  };
+
   const ringFrame = useCallback((tile: HTMLElement, index: number) => {
-    if (!stage) return "scale(0.2) rotateY(180deg)";
-    const start = segmentTargetPoint(stage.getBoundingClientRect(), index, segments.length, segments[index]?.coverage ?? 0);
+    if (!stage) return `scale(0.2) rotateY(${FLIP_FROM_DEG}deg)`;
+    const start = segmentTargetPoint(stage.getBoundingClientRect(), index, latest.current.segments.length, latest.current.segments[index]?.coverage ?? 0);
     const rect = tile.getBoundingClientRect();
     const dx = start.x - (rect.left + rect.width / 2);
     const dy = start.y - (rect.top + rect.height / 2);
     const s = SEGMENT_PX / Math.max(1, rect.width);
-    return `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${s.toFixed(3)}) rotateY(180deg)`;
-  }, [stage, segments]);
+    return `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${s.toFixed(3)}) rotateY(${FLIP_FROM_DEG}deg)`;
+  }, [stage]);
 
   useLayoutEffect(() => {
     haptic("light");
     closeRef.current?.focus({ preventScroll: true });
     const root = rootRef.current;
-    if (!root?.animate) return;
-    root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 160 : 260, easing: "linear", fill: "both" });
-    if (reduced) return;
-    tileRefs.current.forEach((tile, index) => {
-      const inner = tile?.firstElementChild as HTMLElement | null;
-      if (!tile || !inner?.animate) return;
-      inner.animate(
-        [{ transform: ringFrame(tile, index) }, { transform: "translate3d(0, 0, 0) scale(1) rotateY(0deg)" }],
-        { duration: OPEN_MS, delay: index * STAGGER_MS, easing: EASE, fill: "both" },
-      );
+    const backdrop = backdropRef.current;
+    if (!root || !canAnimate || !stage) return;
+    const count = latest.current.segments.length;
+    launched.current = 0;
+    // Capture all geometry before any tile animation or ring change.
+    const stageBox = stage.getBoundingClientRect();
+    const metrics = tileRefs.current.map((tile, index) => {
+      if (!tile) return null;
+      const rect = tile.getBoundingClientRect();
+      const point = segmentTargetPoint(stageBox, index, count, latest.current.segments[index]?.coverage ?? 0);
+      return {
+        tile,
+        inner: tile.firstElementChild as HTMLElement | null,
+        dx: point.x - (rect.left + rect.width / 2),
+        dy: point.y - (rect.top + rect.height / 2),
+        scale: SEGMENT_PX / Math.max(1, rect.width),
+      };
     });
-  }, [reduced, ringFrame]);
+    const holeR = Math.max(stageBox.width, stageBox.height) / 2 + 4;
+    holeRadius.current = holeR;
+    root.style.setProperty("--nm-hole-x", `${(stageBox.left + stageBox.width / 2).toFixed(1)}px`);
+    root.style.setProperty("--nm-hole-y", `${(stageBox.top + stageBox.height / 2).toFixed(1)}px`);
+    setHole(root, holeR);
+    // Today dims to the canvas colour, fast, except over the ring.
+    if (backdrop?.animate) {
+      animations.current.push(backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DIM_MS, easing: EASE, fill: "both" }));
+    }
+    // Launch one tile at a time; tile i and ring segment i switch on the same callback.
+    const stagger = Math.min(STAGGER_MS, (OPEN_TOTAL_MAX_MS - OPEN_MS) / Math.max(1, count - 1));
+    let next = 0;
+    let startTime: number | null = null;
+    let lastLaunchAt: number | null = null;
+    const frame = (time: number) => {
+      if (closing.current) return;
+      startTime ??= time;
+      const due = Math.min(count, Math.floor((time - startTime) / stagger) + 1);
+      while (next < due) {
+        const index = next++;
+        launched.current = index + 1;
+        latest.current.setHiddenSegments(index + 1);
+        const metric = metrics[index];
+        if (!metric?.tile || !metric.inner) continue;
+        delete metric.tile.dataset.waiting;
+        animations.current.push(metric.inner.animate(flightKeyframes(metric.dx, metric.dy, metric.scale), { duration: OPEN_MS, easing: "linear", fill: "both" }));
+        if (index === count - 1) lastLaunchAt = time;
+      }
+      if (lastLaunchAt != null) {
+        // The last segment has left: the hole closes, nothing of Today's ring is left to show.
+        const closed = Math.min(1, (time - lastLaunchAt) / HOLE_CLOSE_MS);
+        setHole(root, holeR * (1 - ease(closed)));
+        if (closed >= 1) { root.dataset.openSettled = "true"; return; }
+      }
+      raf.current = requestAnimationFrame(frame);
+    };
+    tileRefs.current.forEach((tile) => { if (tile) tile.dataset.waiting = "true"; });
+    // The first tile goes out in this same commit, before the first paint.
+    frame(performance.now());
+    return () => {
+      if (raf.current != null) cancelAnimationFrame(raf.current);
+      animations.current.forEach((animation) => animation.cancel());
+      animations.current = [];
+      latest.current.setHiddenSegments(0);
+    };
+  }, [canAnimate, stage]);
 
-  const close = useCallback((after?: () => void) => {
+  const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
     haptic("selection");
     const root = rootRef.current;
-    const done = () => { onClose(); after?.(); };
-    if (!root?.animate) { done(); return; }
-    // The title and backdrop leave at once so nothing lingers over Today; the
-    // tiles carry on flying back into the ring.
+    if (raf.current != null) cancelAnimationFrame(raf.current);
+    if (!canAnimate || !root?.animate) {
+      animations.current.forEach((animation) => animation.cancel());
+      latest.current.setHiddenSegments(0);
+      onClose();
+      return;
+    }
+    // Reopen the hole so the ring is seen filling back in under the fading map.
+    if (holeRadius.current) setHole(root, holeRadius.current);
     const head = root.querySelector<HTMLElement>(".nm-head");
     head?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: "linear", fill: "both" });
-    const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: reduced ? 120 : 240, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "both",
+    const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLOSE_MS, easing: "cubic-bezier(0.4, 0, 1, 1)" });
+    tileRefs.current.forEach((tile, index) => {
+      if (!tile || index >= launched.current) return;
+      const inner = tile.firstElementChild as HTMLElement | null;
+      if (!inner?.animate) return;
+      inner.animate([{ transform: getComputedStyle(inner).transform }, { transform: ringFrame(tile, index) }], { duration: CLOSE_MS, easing: EASE, fill: "both" });
     });
-    if (!reduced) {
-      tileRefs.current.forEach((tile, index) => {
-        const inner = tile?.firstElementChild as HTMLElement | null;
-        if (!tile || !inner?.animate) return;
-        inner.animate(
-          [{ transform: "translate3d(0, 0, 0) scale(1) rotateY(0deg)" }, { transform: ringFrame(tile, index) }],
-          { duration: CLOSE_MS, delay: (segments.length - 1 - index) * 2, easing: EASE, fill: "both" },
-        );
-      });
-    }
-    fade.onfinish = done;
-  }, [onClose, reduced, ringFrame, segments.length]);
+    const returnCount = launched.current;
+    const start = performance.now();
+    const reveal = (time: number) => {
+      const elapsed = Math.min(1, (time - start) / CLOSE_MS);
+      latest.current.setHiddenSegments(Math.round(returnCount * (1 - elapsed)));
+      if (elapsed < 1) raf.current = requestAnimationFrame(reveal);
+    };
+    raf.current = requestAnimationFrame(reveal);
+    fade.onfinish = () => { latest.current.setHiddenSegments(0); onClose(); };
+  }, [canAnimate, onClose, ringFrame]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
@@ -112,45 +223,37 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
     return () => window.removeEventListener("keydown", onKey);
   }, [close]);
 
+  useEffect(() => () => {
+    if (raf.current != null) cancelAnimationFrame(raf.current);
+    latest.current.setHiddenSegments(0);
+  }, []);
+
   return createPortal(
     <div className="nm-root" ref={rootRef} role="dialog" aria-modal="true" aria-labelledby="nm-title" data-testid="nutrient-map" data-page-swipe-ignore>
-      <div className="nm-head">
-        <div>
-          <h2 id="nm-title" className="nm-title">Your nutrients today</h2>
-          <p className="nm-sub">{coveredText}</p>
+      <div className={`nm-backdrop${canAnimate ? "" : " is-opaque"}`} ref={backdropRef} aria-hidden="true" />
+      <div className="nm-content">
+        <div className="nm-head">
+          <div><h2 id="nm-title" className="nm-title">Your nutrients today</h2><p className="nm-sub">{coveredText}</p></div>
+          <button type="button" className="nm-close" ref={closeRef} onClick={close} aria-label="Close" data-testid="nutrient-map-close">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
         </div>
-        <button type="button" className="nm-close" ref={closeRef} onClick={() => close()} aria-label="Close" data-testid="nutrient-map-close">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
-        </button>
-      </div>
-      <div className="nm-grid" data-testid="nutrient-map-grid">
-        {segments.map((segment, index) => {
-          const color = hexCss(segmentTopColor(segment.coverage, dark));
-          const status = nutrientMapStatus(segment);
-          return (
-            <div key={segment.id} className="nm-tile" ref={(el) => { tileRefs.current[index] = el; }}>
-              <button
-                type="button"
-                className="nm-tile-inner"
-                style={{ "--nm-c": color, "--nm-fill": `${Math.round(Math.min(1, Math.max(0, segment.coverage)) * 100)}%` } as CSSProperties}
+        <div className="nm-grid" data-testid="nutrient-map-grid">
+          {segments.map((segment, index) => {
+            const color = hexCss(segmentTopColor(segment.coverage, dark));
+            const status = nutrientMapStatus(segment);
+            return <div key={segment.id} className="nm-tile" ref={(el) => { tileRefs.current[index] = el; }}>
+              <button type="button" className="nm-tile-inner" style={{ "--nm-c": color, "--nm-fill": `${Math.round(Math.min(1, Math.max(0, segment.coverage)) * 100)}%` } as CSSProperties}
                 aria-label={`${segment.label}: ${status.percent === "—" ? "no data yet" : `${status.percent} of your target, ${status.word.toLowerCase()}`}`}
-                data-testid={`nutrient-map-tile-${segment.id}`}
-                data-state={segment.state}
-                onClick={() => close(() => onOpenNutrient(segment.id))}
-              >
-                <span className="nm-face nm-front">
-                  <span className="nm-label">{segment.label}</span>
-                  <span className="nm-pct">{status.percent}</span>
-                  <span className="nm-word">{status.word}</span>
-                  <span className="nm-bar" aria-hidden="true"><span className="nm-bar-fill" /></span>
-                </span>
+                data-testid={`nutrient-map-tile-${segment.id}`} data-state={segment.state}
+                onClick={() => { const map = rootRef.current; if (!closing.current && map) { haptic("selection"); onOpenNutrient(segment.id, map); } }}>
+                <span className="nm-face nm-front"><span className="nm-label">{segment.label}</span><span className="nm-pct">{status.percent}</span><span className="nm-word">{status.word}</span><span className="nm-bar" aria-hidden="true"><span className="nm-bar-fill" /></span></span>
                 <span className="nm-face nm-back" aria-hidden="true" />
               </button>
-            </div>
-          );
-        })}
+            </div>;
+          })}
+        </div>
       </div>
-    </div>,
-    document.body,
+    </div>, document.body,
   );
 }

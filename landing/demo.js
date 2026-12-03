@@ -75,7 +75,11 @@
   const yogurt = app.querySelector('[data-add-food="yogurt"]');
   const ring = get("sim-ring-segments");
   const entries = ["breakfast"];
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const replyDelayMs = 1500;
   let selectedPrompt = null;
+  let replyTimer = null;
+  let panelSlide = null;
 
   const segments = nutrientRows.map((_, index) => {
     const angle = (index / nutrientRows.length) * 360;
@@ -147,12 +151,24 @@
   }
 
   function switchView(view, focus = false) {
+    const previousIndex = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+    const nextIndex = tabs.findIndex((tab) => tab.dataset.view === view);
     for (const tab of tabs) {
       const active = tab.dataset.view === view;
       tab.setAttribute("aria-selected", String(active));
       tab.tabIndex = active ? 0 : -1;
       get(tab.getAttribute("aria-controls")).hidden = !active;
       if (active && focus) tab.focus({ preventScroll: true });
+    }
+
+    if (nextIndex !== previousIndex && !reducedMotion?.matches) {
+      const panel = get(tabs[nextIndex].getAttribute("aria-controls"));
+      const direction = Math.sign(nextIndex - previousIndex);
+      panelSlide?.cancel();
+      panelSlide = panel.animate?.(
+        [{ transform: `translateX(${direction * 48}px)` }, { transform: "translateX(0)" }],
+        { duration: 290, easing: "cubic-bezier(.22, 1, .36, 1)" },
+      );
     }
   }
 
@@ -176,8 +192,14 @@
     prompts.forEach((prompt) => prompt.setAttribute("aria-pressed", String(prompt === selectedPrompt)));
     question.hidden = !selectedPrompt;
     question.textContent = selectedPrompt?.textContent.trim() ?? "";
+    reply.classList.toggle("chat-thinking", replyTimer !== null);
     if (!selectedPrompt) {
       reply.textContent = "Pick a question about your sample diary.";
+      return;
+    }
+
+    if (replyTimer !== null) {
+      reply.textContent = "Thinking…";
       return;
     }
 
@@ -206,11 +228,20 @@
       : "Pick a few different foods to keep building on what you’ve logged.";
   }
 
+  function queueReply() {
+    clearTimeout(replyTimer);
+    replyTimer = setTimeout(() => {
+      replyTimer = null;
+      renderReply();
+    }, replyDelayMs);
+    renderReply();
+  }
+
   function addFood(id) {
     entries.push(id);
     day = summarize(entries);
     renderToday();
-    if (selectedPrompt) renderReply();
+    if (selectedPrompt) queueReply();
     reset.hidden = false;
     switchView("today", true);
     get("demo-notice").textContent = `${foods[id].name} logged. Micronutrient score ${day.score} of 100.`;
@@ -248,11 +279,13 @@
   });
   prompts.forEach((prompt) => prompt.addEventListener("click", () => {
     selectedPrompt = prompt;
-    renderReply();
+    queueReply();
   }));
   reset.addEventListener("click", () => {
     entries.length = 1;
     day = breakfast;
+    clearTimeout(replyTimer);
+    replyTimer = null;
     selectedPrompt = null;
     search.value = "";
     scan.hidden = false;
