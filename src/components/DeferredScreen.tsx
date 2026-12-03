@@ -1,14 +1,25 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Component, createElement, lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 
 export function deferredScreen<Props extends object>(load: () => Promise<(props: Props) => ReactNode>) {
   let pending: Promise<{ default: (props: Props) => ReactNode }> | undefined;
+  let loaded: ComponentType<Props> | undefined;
   const get = () => pending ??= load().then((component) => {
+    loaded = component as ComponentType<Props>;
     return { default: component };
   }, (error: unknown) => {
     pending = undefined;
     throw error;
   });
-  return Object.assign(lazy(get), { preload: () => { void get().catch(() => {}); } });
+  const Lazy = lazy(get) as unknown as ComponentType<Props>;
+  /* A screen whose code is already loaded (the tabs are preloaded at idle) renders
+   * in the same commit instead of suspending once through React.lazy. That one
+   * suspended frame let a swiped page snap back to rest before its transition
+   * started. The choice is made once per mount so a screen never remounts. */
+  function Deferred(props: Props) {
+    const [Direct] = useState(() => loaded);
+    return createElement(Direct ?? Lazy, props);
+  }
+  return Object.assign(Deferred, { preload: () => { void get().catch(() => {}); } });
 }
 
 function ScreenLoading() {

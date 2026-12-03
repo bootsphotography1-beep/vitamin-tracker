@@ -124,6 +124,36 @@
   caret-color: var(--mike-accent);
 }
 
+/* Notes wrap like a document: a hidden copy of the text (data-value) sizes the
+ * box, so a long line drops to the next line instead of scrolling sideways in a
+ * one-row field. No JS measuring (it failed in WKWebView). */
+.mike-note-grow {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.mike-note-grow::after {
+  content: attr(data-value);
+  visibility: hidden;
+  grid-area: 1 / 1;
+  min-width: 0;
+  font-size: 17px;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  pointer-events: none;
+}
+.mike-note-grow > .mike-note-edit,
+.mike-note-grow > .mike-note-input {
+  grid-area: 1 / 1;
+  height: 100%;
+  min-height: 26px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .mike-note-input::placeholder {
   color: var(--mike-ink-3);
   opacity: 1;

@@ -29,6 +29,8 @@ export const SCORE_RING_PULSE_MS = 260;
 export const SCORE_RING_STIFFNESS = 220;
 export const SCORE_RING_DAMPING = 22;
 export const SCORE_RING_DRAG_MAX_DEG = 18;
+/** Radians per second of spin added per pixel scrolled (scroll down → the ring looks down). */
+export const SCORE_RING_SCROLL_GAIN = 0.045;
 export const SCORE_RING_SIDE_BRIGHTNESS = 0.55;
 export const SCORE_RING_FULL_EMISSIVE = 0.25;
 export const SCORE_RING_GLOW_PEAK = 1.25;
@@ -546,6 +548,8 @@ function createEngine(
 
     const springingX = integrate(offsetX, dt);
     const springingY = integrate(offsetY, dt);
+    offsetX.value = clamp(offsetX.value, -limit, limit);
+    offsetY.value = clamp(offsetY.value, -limit, limit);
     group.rotation.x = -SCORE_RING_TILT_DEG * RAD + offsetX.value;
     group.rotation.y = offsetY.value;
 
@@ -641,6 +645,61 @@ function createEngine(
     canvas.classList.remove("is-dragging");
     requestRender();
   };
+  /* The ring follows the user: while a finger is down anywhere on the page it
+   * turns to look at it, and scrolling tips it the way the page moves (scroll
+   * down, it looks down; a sideways swipe turns it left or right). Both spring
+   * back to rest. */
+  let gazeId: number | null = null;
+  let visible = true;
+  const gazeLimit = limit * 0.8;
+  const lookAt = (clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const w = Math.max(1, (window.innerWidth || rect.width) / 2);
+    const h = Math.max(1, (window.innerHeight || rect.height) / 2);
+    offsetY.target = clamp((clientX - cx) / w, -1, 1) * gazeLimit;
+    offsetX.target = clamp((clientY - cy) / h, -1, 1) * gazeLimit;
+    requestRender();
+  };
+  const onGazeDown = (event: PointerEvent) => {
+    if (dragging || event.target === canvas || !visible) return;
+    gazeId = event.pointerId;
+    lookAt(event.clientX, event.clientY);
+  };
+  const onGazeMove = (event: PointerEvent) => {
+    if (dragging || gazeId == null || event.pointerId !== gazeId) return;
+    lookAt(event.clientX, event.clientY);
+  };
+  const onGazeUp = (event: PointerEvent) => {
+    if (gazeId == null || event.pointerId !== gazeId) return;
+    gazeId = null;
+    if (!dragging) {
+      offsetX.target = 0;
+      offsetY.target = 0;
+      requestRender();
+    }
+  };
+  const scrollSeen = new WeakMap<object, { top: number; left: number }>();
+  const onAnyScroll = (event: Event) => {
+    const el = (event.target instanceof Element ? event.target : document.scrollingElement) as Element | null;
+    if (!el || dragging) return;
+    const now = { top: el.scrollTop, left: el.scrollLeft };
+    const was = scrollSeen.get(el);
+    scrollSeen.set(el, now);
+    if (!was || !visible) return;
+    const dy = clamp(now.top - was.top, -60, 60);
+    const dx = clamp(now.left - was.left, -60, 60);
+    if (dy === 0 && dx === 0) return;
+    offsetX.velocity = clamp(offsetX.velocity + dy * SCORE_RING_SCROLL_GAIN, -6, 6);
+    offsetY.velocity = clamp(offsetY.velocity + dx * SCORE_RING_SCROLL_GAIN, -6, 6);
+    requestRender();
+  };
+  const seenObserver = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((entries) => { visible = entries.some((entry) => entry.isIntersecting); })
+    : null;
+  seenObserver?.observe(canvas);
+
   const onContextLost = (event: Event) => {
     event.preventDefault();
     hooks.onContextLost();
@@ -657,6 +716,11 @@ function createEngine(
   };
 
   canvas.addEventListener("pointerdown", onPointerDown);
+  window.addEventListener("pointerdown", onGazeDown, { passive: true });
+  window.addEventListener("pointermove", onGazeMove, { passive: true });
+  window.addEventListener("pointerup", onGazeUp, { passive: true });
+  window.addEventListener("pointercancel", onGazeUp, { passive: true });
+  window.addEventListener("scroll", onAnyScroll, { capture: true, passive: true });
   window.addEventListener("pointermove", onPointerMove);
   window.addEventListener("pointerup", onPointerUp);
   window.addEventListener("pointercancel", onPointerUp);
@@ -708,6 +772,12 @@ function createEngine(
     dispose() {
       disposed = true;
       canvas.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerdown", onGazeDown);
+      window.removeEventListener("pointermove", onGazeMove);
+      window.removeEventListener("pointerup", onGazeUp);
+      window.removeEventListener("pointercancel", onGazeUp);
+      window.removeEventListener("scroll", onAnyScroll, { capture: true });
+      seenObserver?.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);

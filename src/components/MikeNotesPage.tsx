@@ -1,7 +1,7 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
+  
   useMemo,
   useRef,
   useState,
@@ -153,12 +153,6 @@ function NoteUserLine({
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => setValue(entry.text), [entry.text]);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
 
   const finish = () => {
     const clean = value.trim();
@@ -176,6 +170,7 @@ function NoteUserLine({
 
   return (
     <div className="mike-note-row" data-testid="note-user-line">
+      <div className="mike-note-grow" data-value={`${value} `}>
       <textarea
         ref={ref}
         className="mike-note-text mike-note-edit"
@@ -194,6 +189,7 @@ function NoteUserLine({
           }
         }}
       />
+      </div>
       {reading ? (
         <span className="mike-note-pulse" role="status" aria-label="Mike is reading" data-testid="note-pulse">
           <span className="mike-note-pulse-dot" />
@@ -280,12 +276,6 @@ export function MikeNotesPage() {
     };
   }, []);
 
-  useLayoutEffect(() => {
-    const el = activeRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
-  }, [draft]);
 
   const selectDay = useCallback((dateKey: string) => {
     haptic("selection");
@@ -610,6 +600,7 @@ export function MikeNotesPage() {
 
         <div className={`mike-note-row mike-note-active${draft ? " has-text" : ""}`} data-testid="note-active-line">
           <span className="mike-note-caret" aria-hidden="true" />
+          <div className="mike-note-grow" data-value={`${draft || PLACEHOLDER} `}>
           <textarea
             ref={activeRef}
             className="mike-note-text mike-note-input"
@@ -626,6 +617,7 @@ export function MikeNotesPage() {
             }}
             onKeyDown={onActiveKeyDown}
           />
+          </div>
           <button
             type="button"
             className={`mike-note-mic${listening ? " is-listening" : ""}`}

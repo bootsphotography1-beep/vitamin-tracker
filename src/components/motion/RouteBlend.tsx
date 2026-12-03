@@ -86,6 +86,14 @@ export class RouteBlend extends Component<RouteBlendProps> {
     } else if (this.pending && this.props.direction) {
       this.play(this.props.direction);
     } else if (this.pending) {
+      // The shell plays after Suspense reveals the new screen. Until then the
+      // outgoing snapshot holds the frame it was released at instead of
+      // jumping back to rest.
+      const held = this.interruptedFrame;
+      if (held) {
+        this.pending.style.transform = String(held.transform ?? "");
+        this.pending.style.opacity = String(held.opacity ?? "");
+      }
       this.mountOverlay(this.pending);
     }
   }
@@ -105,6 +113,8 @@ export class RouteBlend extends Component<RouteBlendProps> {
 
     this.pending = null;
     this.mountOverlay(overlay);
+    overlay.style.removeProperty("transform");
+    overlay.style.removeProperty("opacity");
     const enter = release?.incoming ?? slideFrame(`${16 * direction}%`, 0.985, 0);
     const exit = release?.exit ?? slideFrame(`${-16 * direction}%`, 0.985, 0);
     const start = release?.outgoing ?? this.interruptedFrame ?? restingFrame;

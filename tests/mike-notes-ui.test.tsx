@@ -488,3 +488,27 @@ describe("Trends · Vitamin guide and 7-day vitamin check", () => {
     expect(host.querySelector('[data-testid="probe"]')?.getAttribute("data-view")).toBe("education");
   });
 });
+
+describe("Mike notes: long lines wrap like a document", () => {
+  it("sizes the active line from a hidden copy of its text, so it grows instead of scrolling sideways", () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    const input = activeInput(host);
+    const grow = input.parentElement!;
+    expect(grow.classList.contains("mike-note-grow")).toBe(true);
+    // Empty: the copy holds the placeholder, so the empty line is as tall as its hint.
+    expect(grow.dataset.value).toContain("Type what you ate, or ask Mike anything");
+    const long = "I had two scrambled eggs with cheddar, a slice of sourdough toast with butter, a banana and a large oat milk latte";
+    setValue(input, long);
+    expect(grow.dataset.value).toBe(`${long} `);
+    // No JS height pinning that could freeze the field at one row.
+    expect(input.style.height).toBe("");
+  });
+
+  it("wraps in CSS: the grow box and the textarea share one grid cell with pre-wrap text", () => {
+    const css = readFileSync(resolve(__dirname, "../src/styles/mike-notes.css"), "utf8");
+    expect(css).toMatch(/\.mike-note-grow\s*\{[^}]*display:\s*grid/);
+    expect(css).toMatch(/\.mike-note-grow::after\s*\{[^}]*content:\s*attr\(data-value\)/);
+    expect(css).toMatch(/\.mike-note-grow::after\s*\{[^}]*white-space:\s*pre-wrap/);
+    expect(css).toMatch(/\.mike-note-grow > \.mike-note-input\s*\{[^}]*grid-area:\s*1 \/ 1/);
+  });
+});

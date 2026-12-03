@@ -204,10 +204,21 @@ export function useInteractiveTabSwipe({
     const settleDock = () => {
       if (dockWrapRef.current?.style.transform) playDockSpringRebound(dockWrapRef.current, 3, reduced);
     };
-    const commit = () => {
+    const commit = (keepCurrent = false) => {
       suppressClickUntil.current = Date.now() + 400;
       settleDock();
-      clearFrames();
+      if (keepCurrent) {
+        // Leave the released page exactly where the finger left it: the route
+        // blend snapshots that frame in the same commit and animates on from it.
+        // Clearing it first painted the old page back at rest for a frame or two.
+        const current = currentRef.current;
+        paintFrame(stageRef.current);
+        paintFrame(neighborRef.current);
+        paintFrame(dockWrapRef.current);
+        requestAnimationFrame(() => { if (current?.style.transform) paintFrame(current); });
+      } else {
+        clearFrames();
+      }
       onNeighborPeek(null);
     };
 
@@ -221,7 +232,7 @@ export function useInteractiveTabSwipe({
     if (active.mode !== "edge-back" && !cancelled && enabled && canGo(direction) &&
       (Math.abs(dx) >= 56 || (active.mode === "tab" && Math.abs(active.vx) >= 0.35 && Math.abs(dx) >= 24)) &&
       Math.abs(dx) > Math.abs(dy) * 1.1) {
-      commit();
+      commit(true);
       onCommitSwipe(direction, active.peekDir === direction ? release : undefined);
       return;
     }
