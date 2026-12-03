@@ -13,6 +13,7 @@ import {
   isRemoteIdentity,
   keysetFilter,
   mergeCustomFood,
+  mergeDay,
   mergeEntries,
   mergeEntry,
   packServingsSnapshot,
@@ -78,6 +79,12 @@ function createFakeSupabase() {
     /** Do the next write to this table, then lose the response (the client sees a network error). */
     dropResponseFor: null as string | null,
     gate: null as Promise<void> | null,
+    /** Answer EVERY request with this status (a real outage). */
+    failAll: null as number | null,
+    /** client_entry_ids whose entry writes always answer 500 (a deterministic row failure). */
+    poison: new Set<string>(),
+    /** Answer the next request with headers and a body that never finishes. */
+    stallBody: false,
   };
   let counter = 0;
   const uuid = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
@@ -191,6 +198,14 @@ function createFakeSupabase() {
     log.push({ method, table, query, body, authorization: headers.Authorization ?? null, apikey: headers.apikey ?? null });
     if (control.gate) await control.gate;
     if (control.offline) throw new TypeError("Failed to fetch");
+    if (control.stallBody) {
+      control.stallBody = false;
+      return { ok: true, status: 200, text: () => new Promise<string>(() => undefined), json: () => new Promise(() => undefined) } as unknown as Response;
+    }
+    if (control.failAll) return json(control.failAll, { code: "PGRST000", message: "down" });
+    if (control.poison.size && table === "diary_entries" && (method === "POST" || method === "PATCH") && control.poison.has(body?.client_entry_id)) {
+      return json(500, { code: "XX000", message: "row-specific failure" });
+    }
     const failure = control.failNext.shift();
     if (failure) return json(failure, { code: "PGRST000", message: "boom" });
 
@@ -314,6 +329,8 @@ interface DeviceOptions {
   clock?: { t: number };
   pageSize?: number;
   overlapMs?: number;
+  timeoutMs?: number;
+  maxAttempts?: number;
   getCredentials?: Parameters<typeof createSyncClient>[0]["getCredentials"];
   applyRemote?: (batch: RemoteBatch) => void | Promise<void>;
 }
@@ -332,7 +349,7 @@ function device(server: Fake, options: DeviceOptions = {}) {
   const applied: RemoteBatch[] = [];
   const engine = createSyncEngine({
     ownerId: owner,
-    client: createSyncClient({ baseUrl: BASE_URL, anonKey: "anon-test-key", ownerId: owner, getCredentials, fetchImpl: server.fetch }),
+    client: createSyncClient({ baseUrl: BASE_URL, anonKey: "anon-test-key", ownerId: owner, getCredentials, fetchImpl: server.fetch, timeoutMs: options.timeoutMs }),
     outbox: createOutbox({ ownerId: owner, store, now, random: () => 0.5 }),
     state: createSyncStateStore(owner, store),
     lock: createLeaseLock(store, { now, sleep: async () => undefined, token: () => `holder-${(holderCounter += 1)}` }),
@@ -343,6 +360,7 @@ function device(server: Fake, options: DeviceOptions = {}) {
     timezone: () => "UTC",
     pageSize: options.pageSize,
     overlapMs: options.overlapMs ?? 0,
+    maxAttempts: options.maxAttempts,
     applyRemote: async (batch) => {
       if (options.applyRemote) await options.applyRemote(batch);
       applied.push(batch);
@@ -1019,16 +1037,22 @@ describe("startAutoSync (focus, visibility, online, 60 s while visible)", () => 
 /* ================================================================== status truthfulness */
 
 describe("status is truthful", () => {
-  it("offline -> 'offline', server error -> offline-class, recovery -> idle with a fresh lastSyncedAt", async () => {
+  it("offline -> 'offline', server error -> 'error' (the service answered), recovery -> idle with a fresh lastSyncedAt", async () => {
     const server = createFakeSupabase();
     const d = device(server);
     const seen: string[] = [];
     d.engine.subscribe((status) => seen.push(status.phase));
     d.engine.enqueueEntry(entry("e1"));
+    server.control.offline = true;
+    const off = await d.engine.syncNow("manual");
+    expect(off.error?.kind).toBe("network");
+    expect(d.engine.getStatus()).toMatchObject({ phase: "offline", pending: 1, lastSyncedAt: null });
+    server.control.offline = false;
+    d.clock.t += 60_000;
     server.control.failNext = [503];
     const r = await d.engine.syncNow("manual");
     expect(r.error?.kind).toBe("server");
-    expect(d.engine.getStatus()).toMatchObject({ phase: "offline", pending: 1, lastSyncedAt: null });
+    expect(d.engine.getStatus()).toMatchObject({ phase: "error", pending: 1, lastSyncedAt: null, error: { kind: "server" } });
     d.clock.t += 10_000;
     ok(await d.engine.syncNow("manual"));
     expect(d.engine.getStatus()).toMatchObject({ phase: "idle", pending: 0, lastSyncedAt: d.clock.t });
@@ -1037,3 +1061,231 @@ describe("status is truthful", () => {
     expect(seen.at(-1)).toBe("idle");
   });
 });
+
+
+/* ================================================================== round-3 regressions (S-01 review findings) */
+
+describe("client: the request bound covers the response body", () => {
+  it("a 200 whose body never finishes times out instead of holding the lease forever", async () => {
+    const server = createFakeSupabase();
+    const d = device(server, { timeoutMs: 25 });
+    d.engine.enqueueEntry(entry("e1"));
+    server.control.stallBody = true;
+    const stalled = await d.engine.syncNow("manual");
+    expect(stalled.error?.kind).toBe("timeout");
+    expect(d.engine.getStatus()).toMatchObject({ phase: "offline", pending: 1, error: { kind: "timeout" } });
+    // the lease was released: the next run is not "locked" and the op lands
+    d.clock.t += 60_000;
+    const next = ok(await d.engine.syncNow("manual"));
+    expect(next.skipped).toBeNull();
+    expect(next.pushed).toBe(1);
+    expect(server.db.diary_entries).toHaveLength(1);
+  });
+
+  it("client level: the same stalled body rejects with a timeout SyncError", async () => {
+    const stalled = (() => ({ ok: true, status: 200, text: () => new Promise<string>(() => undefined) }) as unknown as Response);
+    const client = createSyncClient({
+      baseUrl: BASE_URL, anonKey: "anon-test-key", ownerId: OWNER, timeoutMs: 20,
+      getCredentials: async () => ({ userId: OWNER, accessToken: `token-${OWNER}` }),
+      fetchImpl: (async () => stalled()) as unknown as typeof fetch,
+    });
+    await expect(client.getDay("2026-12-01")).rejects.toMatchObject({ kind: "timeout" });
+  });
+});
+
+describe("push: a row-specific 5xx must not starve everything else", () => {
+  it("other ops push and the pull runs; the bad op backs off, is reported, and parks after bounded retries", async () => {
+    const server = createFakeSupabase();
+    const phone = device(server);
+    const web = device(server, { maxAttempts: 3 });
+    const day = server.seedDay(OWNER, "2026-12-01");
+    server.seedEntry(OWNER, day.id as string, "remote-1", "2026-12-03T09:00:00.000Z");
+    server.control.poison.add("bad");
+    web.engine.enqueueEntry(entry("bad"));
+    web.engine.enqueueEntry(entry("good-1"));
+    web.engine.enqueueEntry(entry("good-2"));
+
+    const first = await web.engine.syncNow("manual");
+    expect(first.pushed).toBe(2);
+    expect(first.failed).toBe(1);
+    expect(first.error?.kind).toBe("server");
+    expect(web.local.has("remote-1")).toBe(true); // the pull still ran
+    expect(server.db.diary_entries.map((row) => row.client_entry_id).sort()).toEqual(["good-1", "good-2", "remote-1"]);
+    expect(web.engine.getStatus()).toMatchObject({ phase: "error", pending: 1, error: { kind: "server" } });
+
+    // forced runs keep retrying only the bad op; healthy traffic keeps flowing around it
+    web.engine.enqueueEntry(entry("good-3"));
+    for (let i = 0; i < 4; i += 1) {
+      web.clock.t += 10 * 60_000;
+      await web.engine.syncNow("manual");
+    }
+    expect(server.db.diary_entries.some((row) => row.client_entry_id === "good-3")).toBe(true);
+    expect(web.engine.getStatus()).toMatchObject({ blocked: 1, pending: 0, phase: "error" }); // parked, kept, visible
+    expect(web.engine.getStatus().error?.message).toBeTruthy();
+    expect(phone.engine.getStatus().pending).toBe(0);
+
+    // after the server is fixed, retry re-opens it and it lands
+    server.control.poison.clear();
+    expect(web.engine.retryBlocked()).toBe(1);
+    ok(await web.engine.syncNow("manual"));
+    expect(server.db.diary_entries.some((row) => row.client_entry_id === "bad")).toBe(true);
+    expect(web.engine.getStatus()).toMatchObject({ blocked: 0, pending: 0, phase: "idle" });
+  });
+
+  it("a genuine outage (every request 5xx) stops after a few tries per run and NEVER parks food", async () => {
+    const server = createFakeSupabase();
+    const d = device(server, { maxAttempts: 3 });
+    for (const id of ["a", "b", "c", "d", "e"]) d.engine.enqueueEntry(entry(id));
+    server.control.failAll = 503;
+    for (let i = 0; i < 10; i += 1) {
+      d.clock.t += 10 * 60_000;
+      const result = await d.engine.syncNow("manual");
+      expect(result.error?.kind).toBe("server");
+    }
+    expect(server.calls("POST", "diary_days").length).toBeLessThanOrEqual(10 * 3 + 3); // a run gives up after 3 in a row
+    expect(d.engine.getStatus()).toMatchObject({ pending: 5, blocked: 0, phase: "error" });
+    server.control.failAll = null;
+    d.clock.t += 10 * 60_000;
+    expect(ok(await d.engine.syncNow("manual")).pushed).toBe(5);
+  });
+
+  it("a request that gets no answer still stops the whole run immediately (offline behaviour unchanged)", async () => {
+    const server = createFakeSupabase();
+    const d = device(server);
+    for (const id of ["a", "b", "c"]) d.engine.enqueueEntry(entry(id));
+    server.control.offline = true;
+    const result = await d.engine.syncNow("manual");
+    expect(result.error?.kind).toBe("network");
+    expect(server.log).toHaveLength(1);
+    expect(d.engine.getStatus()).toMatchObject({ phase: "offline", pending: 3 });
+  });
+});
+
+describe("status: pending-only runs say why", () => {
+  it("a background run that skips an op still in backoff reports the recorded failure, not an error with no error", async () => {
+    const server = createFakeSupabase();
+    const d = device(server);
+    d.engine.enqueueEntry(entry("e1"));
+    server.control.failAll = 503;
+    await d.engine.syncNow("manual");
+    server.control.failAll = null;
+    d.clock.t += 100; // inside the backoff window: e1 is not due
+    const background = await d.engine.syncNow("interval");
+    expect(background.pushed).toBe(0);
+    expect(d.engine.getStatus()).toMatchObject({ phase: "error", pending: 1, error: { kind: "server" } });
+    expect(d.engine.getStatus().error?.message).toBeTruthy();
+    expect(d.engine.getStatus().lastSyncedAt).toBeNull();
+  });
+
+  it("a connectivity failure waiting out its backoff stays 'offline'", async () => {
+    const server = createFakeSupabase();
+    const d = device(server);
+    d.engine.enqueueEntry(entry("e1"));
+    server.control.offline = true;
+    await d.engine.syncNow("manual");
+    server.control.offline = false;
+    d.clock.t += 100;
+    await d.engine.syncNow("interval");
+    expect(d.engine.getStatus()).toMatchObject({ phase: "offline", pending: 1, error: { kind: "network" } });
+  });
+});
+
+describe("push conflicts are surfaced (remote still wins)", () => {
+  it("reports the superseded local edit with both sides, and a lost-reply retry is NOT a conflict", async () => {
+    const server = createFakeSupabase();
+    const phone = device(server);
+    const web = device(server);
+    const v1 = entry("e1");
+    phone.engine.enqueueEntry(v1);
+    ok(await phone.engine.syncNow("manual"));
+    ok(await web.engine.syncNow("manual"));
+    web.clock.t += 60_000;
+    web.engine.enqueueEntry(editEntry(editEntry(v1, { grams: 250 }, web.clock.t), { grams: 300 }, web.clock.t + 1));
+    ok(await web.engine.syncNow("manual"));
+
+    phone.clock.t += 120_000;
+    phone.engine.enqueueEntry(editEntry(v1, { grams: 150 }, phone.clock.t));
+    const result = ok(await phone.engine.syncNow("manual"));
+    expect(result.superseded).toBe(1);
+    expect(result.conflicts).toHaveLength(1);
+    expect(result.conflicts[0]).toMatchObject({
+      kind: "entry",
+      key: "entry:e1",
+      material: true,
+      local: { grams: 150, editVersion: 2 },
+      remote: { grams: 300, editVersion: 3 },
+    });
+    expect(phone.local.get("e1")?.grams).toBe(300); // the remote row still wins
+
+    const lost = createFakeSupabase();
+    const d = device(lost);
+    d.engine.enqueueEntry(entry("e9"));
+    lost.control.dropResponseFor = "diary_entries";
+    await d.engine.syncNow("manual");
+    const retry = ok(await d.engine.syncNow("manual"));
+    expect(retry.conflicts).toEqual([]);
+  });
+});
+
+describe("diary day: updated_at precedence (§8.3), same rule as mergeDay", () => {
+  it("an older offline completion edit does NOT clobber a newer edit already on the server, and is reported", async () => {
+    const server = createFakeSupabase();
+    const phone = device(server, { clock: { t: Date.parse("2026-12-03T10:00:00.000Z") } });
+    const web = device(server, { clock: { t: Date.parse("2026-12-03T12:00:00.000Z") } }); // syncs later than the phone
+    phone.engine.enqueueDay(completed("2026-12-01T21:30:00.000Z", "2026-12-03T09:30:00.000Z"));
+    ok(await phone.engine.syncNow("manual"));
+    expect(server.db.diary_days[0].completed_at).toContain("2026-12-01T21:30:00");
+
+    // made offline BEFORE the phone's edit, but only synced after it
+    web.engine.enqueueDay(completed("2026-12-01T20:00:00.000Z", "2026-12-03T09:00:00.000Z"));
+    const result = ok(await web.engine.syncNow("manual"));
+    expect(result.superseded).toBe(1);
+    expect(result.conflicts[0]).toMatchObject({ kind: "day", key: "day:2026-12-01", local: { completedAt: "2026-12-01T20:00:00.000Z" } });
+    expect(server.db.diary_days[0].completed_at).toContain("2026-12-01T21:30:00"); // untouched
+    expect(server.calls("PATCH", "diary_days")).toHaveLength(1); // only the phone's own patch
+    expect(web.applied.flatMap((batch) => batch.days)).toContainEqual(expect.objectContaining({ completedAt: expect.stringContaining("2026-12-01T21:30:00") }));
+  });
+
+  it("a genuinely later edit still wins even though the other device synced first", async () => {
+    const server = createFakeSupabase();
+    const phone = device(server, { clock: { t: Date.parse("2026-12-03T10:00:00.000Z") } });
+    const web = device(server, { clock: { t: Date.parse("2026-12-03T12:00:00.000Z") } });
+    phone.engine.enqueueDay(completed("2026-12-01T21:30:00.000Z", "2026-12-03T09:30:00.000Z"));
+    ok(await phone.engine.syncNow("manual"));
+    web.engine.enqueueDay(completed("2026-12-01T22:00:00.000Z", "2026-12-03T10:30:00.000Z")); // made after the phone's stamp
+    const result = ok(await web.engine.syncNow("manual"));
+    expect(result.conflicts).toEqual([]);
+    expect(server.db.diary_days[0].completed_at).toContain("2026-12-01T22:00:00");
+  });
+});
+
+describe("timestamps compare as instants, not text", () => {
+  it("re-queuing a completion the server already holds (different spelling of the same instant) sends no PATCH", async () => {
+    const server = createFakeSupabase();
+    const d = device(server);
+    d.engine.enqueueDay(completed("2026-12-01T21:00:00.000Z", "2026-12-02T08:00:00.000Z"));
+    ok(await d.engine.syncNow("manual"));
+    expect(server.db.diary_days[0].completed_at).toBe("2026-12-01T21:00:00.000000+00:00"); // Postgres spelling
+    const patches = server.calls("PATCH", "diary_days").length;
+    d.engine.enqueueDay(completed("2026-12-01T21:00:00.000Z", "2026-12-02T09:00:00.000Z"));
+    const result = ok(await d.engine.syncNow("manual"));
+    expect(result.pushed).toBe(1);
+    expect(server.calls("PATCH", "diary_days")).toHaveLength(patches);
+  });
+
+  it("merge rules treat the same instant in two spellings as the same content", () => {
+    const local = entry("e1", { addedAt: "2026-12-01T12:00:00.000Z" });
+    const remote = entry("e1", { addedAt: "2026-12-01T12:00:00.000000+00:00" });
+    expect(mergeEntry(local, remote)).toMatchObject({ source: "same", overridden: null });
+    expect(
+      mergeDay(
+        { date: "d", timezone: "UTC", completedAt: "2026-12-01T21:00:00.000Z", updatedAt: "2026-12-02T00:00:00.000Z" },
+        { date: "d", timezone: "UTC", completedAt: "2026-12-01T21:00:00+00:00", updatedAt: "2026-12-02T00:00:01.000Z" },
+      ),
+    ).toMatchObject({ source: "same", overridden: null });
+  });
+});
+
+function completed(iso: string, updatedAt: string) {
+  return { date: "2026-12-01", timezone: "UTC", completedAt: iso, updatedAt };
+}

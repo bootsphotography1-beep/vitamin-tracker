@@ -251,6 +251,17 @@ export function parseTime(value: string | null | undefined): number {
   return value ? Date.parse(value) : Number.NaN;
 }
 
+/** True when two timestamps name the same instant, however they are written
+ *  (`…Z` vs Postgres `…+00:00`, different fractional digits). Both null = same;
+ *  an unparseable value only equals an identical string. */
+export function sameInstant(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (a == null || b == null) return a == null && b == null;
+  if (a === b) return true;
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  return Number.isFinite(ta) && Number.isFinite(tb) && ta === tb;
+}
+
 const MIKE_SERVINGS_KEY = "mike";
 
 /** `servings_snapshot` is an immutable jsonb with no schema: carry the app's

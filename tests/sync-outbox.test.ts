@@ -68,6 +68,13 @@ function flakyStore(inner = createMemoryStore()) {
   return store;
 }
 
+/** Every quarantined copy in a store (their keys are content-addressed). */
+function corruptCopies(store: { dump(): Record<string, string> }): string[] {
+  return Object.entries(store.dump())
+    .filter(([key]) => key.includes(":corrupt:"))
+    .map(([, value]) => value);
+}
+
 /* ================================================================== outbox */
 
 describe("outbox: owner scoped and durable", () => {
@@ -139,7 +146,7 @@ describe("outbox: owner scoped and durable", () => {
     store.setItem(outboxStorageKey(OWNER), "{not json");
     const outbox = createOutbox({ ownerId: OWNER, store, now: () => 42 });
     expect(outbox.list()).toEqual([]);
-    expect(store.getItem(`${outboxStorageKey(OWNER)}:corrupt:42`)).toBe("{not json");
+    expect(corruptCopies(store)).toEqual(["{not json"]);
     outbox.enqueue({ kind: "entry", payload: entry("e1") }); // and the queue works again
     expect(outbox.list()).toHaveLength(1);
   });
@@ -164,8 +171,7 @@ describe("outbox: owner scoped and durable", () => {
     outbox.enqueue({ kind: "entry", payload: entry("new") }); // persist rewrites the key
     const rewritten = JSON.parse(store.getItem(outboxStorageKey(OWNER))!);
     expect(rewritten.ops.map((op: { key: string }) => op.key)).toEqual(["entry:good", "entry:new"]);
-    expect(store.getItem(`${outboxStorageKey(OWNER)}:corrupt:77`)).toBe(raw); // the malformed record survives verbatim
-    expect(Object.keys(store.dump()).filter((k) => k.includes(":corrupt:"))).toHaveLength(1);
+    expect(corruptCopies(store)).toEqual([raw]); // the malformed record survives verbatim, exactly once
   });
 
   it("when quarantine storage fails, the damaged payload is never overwritten and valid ops stay queued", () => {
@@ -183,7 +189,7 @@ describe("outbox: owner scoped and durable", () => {
     // Once quarantine storage works, the copy is made and the queue persists normally.
     store.control.failWrites = false;
     outbox.enqueue({ kind: "entry", payload: entry("later") });
-    expect(inner.getItem(`${outboxStorageKey(OWNER)}:corrupt:5`)).toBe(raw);
+    expect(corruptCopies(inner)).toEqual([raw]);
     const stored = JSON.parse(inner.getItem(outboxStorageKey(OWNER))!);
     expect(stored.ops.map((op: { key: string }) => op.key).sort()).toEqual(["entry:good", "entry:later", "entry:new"]);
     expect(outbox.status().durable).toBe(true);
@@ -199,6 +205,111 @@ describe("outbox: owner scoped and durable", () => {
     expect(result.durable).toBe(false);
     expect(outbox.list()).toHaveLength(1);
     expect(inner.getItem(outboxStorageKey(OWNER))).toBe("{not json");
+  });
+});
+
+describe("outbox: stale fallback and quarantine copies (round-3 review)", () => {
+  /** A store that can be told to refuse both writes and removals, like a locked-up sessionStorage. */
+  function stubbornStore() {
+    const inner = createMemoryStore();
+    const control = { stuck: false };
+    const store: KeyValueStore & { inner: typeof inner; control: typeof control } = {
+      inner,
+      control,
+      getItem: (key) => inner.getItem(key),
+      setItem: (key, value) => {
+        if (control.stuck) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+        inner.setItem(key, value);
+      },
+      removeItem: (key) => {
+        if (control.stuck) throw new DOMException("denied", "SecurityError");
+        inner.removeItem(key);
+      },
+    };
+    return store;
+  }
+
+  it("a stale fallback copy that cannot be cleared never resurrects confirmed ops after a reload", () => {
+    const primary = flakyStore();
+    const fallback = stubbornStore();
+    const outbox = createOutbox({ ownerId: OWNER, store: primary, fallback });
+    primary.control.failWrites = true;
+    outbox.enqueue({ kind: "entry", payload: entry("e1") }); // only the fallback has it
+    expect(JSON.parse(fallback.getItem(outboxStorageKey(OWNER))!).ops).toHaveLength(1);
+
+    primary.control.failWrites = false;
+    fallback.control.stuck = true; // from now on the fallback can neither be rewritten nor cleared
+    outbox.enqueue({ kind: "entry", payload: entry("e2") }); // primary recovers
+    const e1 = outbox.list().find((op) => op.key === "entry:e1")!;
+    expect(outbox.complete(e1.key, e1.rev)).toBe(true); // e1 was confirmed by the server
+
+    expect(JSON.parse(fallback.getItem(outboxStorageKey(OWNER))!).ops.map((op: { key: string }) => op.key)).toEqual(["entry:e1"]); // still stale on disk
+    const reloaded = createOutbox({ ownerId: OWNER, store: primary, fallback });
+    expect(reloaded.list().map((op) => op.key)).toEqual(["entry:e2"]); // confirmed e1 stays gone
+    expect(reloaded.status()).toMatchObject({ pending: 1, durable: true });
+  });
+
+  it("when the fallback can be written it is mirrored or cleared once the primary works again", () => {
+    const primary = flakyStore();
+    const fallback = createMemoryStore();
+    const outbox = createOutbox({ ownerId: OWNER, store: primary, fallback });
+    primary.control.failWrites = true;
+    outbox.enqueue({ kind: "entry", payload: entry("e1") });
+    primary.control.failWrites = false;
+    const e1 = outbox.list()[0];
+    outbox.complete(e1.key, e1.rev);
+    expect(JSON.parse(fallback.getItem(outboxStorageKey(OWNER))!).ops).toEqual([]); // mirrored: no stale op left
+    expect(createOutbox({ ownerId: OWNER, store: primary, fallback }).list()).toEqual([]);
+  });
+
+  it("a stale PRIMARY (unwritable, still readable) does not resurrect ops that moved on in the fallback", () => {
+    const primary = flakyStore();
+    const fallback = createMemoryStore();
+    const outbox = createOutbox({ ownerId: OWNER, store: primary, fallback });
+    outbox.enqueue({ kind: "entry", payload: entry("e1") }); // primary holds e1
+    primary.control.failWrites = true;
+    const e1 = outbox.list()[0];
+    outbox.complete(e1.key, e1.rev); // primary rejects: fallback now holds the empty queue
+    const reloaded = createOutbox({ ownerId: OWNER, store: primary, fallback });
+    expect(reloaded.list()).toEqual([]);
+  });
+
+  it("the same damaged payload is quarantined once across restarts, never once per load", () => {
+    const store = createMemoryStore();
+    store.setItem(outboxStorageKey(OWNER), "{not json");
+    for (let boot = 0; boot < 4; boot += 1) {
+      const outbox = createOutbox({ ownerId: OWNER, store, now: () => T0 + boot * 1000 });
+      outbox.list();
+      outbox.status();
+    }
+    expect(corruptCopies(store)).toEqual(["{not json"]);
+  });
+
+  it("two different damaged payloads under a frozen clock keep BOTH copies (no overwrite)", () => {
+    const store = createMemoryStore();
+    const frozen = () => 100;
+    store.setItem(outboxStorageKey(OWNER), "{first damage");
+    createOutbox({ ownerId: OWNER, store, now: frozen }).list();
+    store.setItem(outboxStorageKey(OWNER), "{second damage");
+    createOutbox({ ownerId: OWNER, store, now: frozen }).list();
+    expect(corruptCopies(store).sort()).toEqual(["{first damage", "{second damage"]);
+  });
+
+  it("a failed quarantine does not leave an earlier copy overwritten, and succeeds later without duplicating", () => {
+    const inner = createMemoryStore();
+    const store = flakyStore(inner);
+    inner.setItem(outboxStorageKey(OWNER), "{broken-a");
+    createOutbox({ ownerId: OWNER, store, now: () => 7 }).list(); // copy A made
+    inner.setItem(outboxStorageKey(OWNER), "{broken-b");
+    store.control.failWrites = true;
+    store.control.failKeys = /:corrupt:/;
+    const blocked = createOutbox({ ownerId: OWNER, store, now: () => 7 });
+    expect(blocked.enqueue({ kind: "entry", payload: entry("x") }).durable).toBe(false);
+    expect(inner.getItem(outboxStorageKey(OWNER))).toBe("{broken-b"); // protected
+    expect(corruptCopies(inner)).toEqual(["{broken-a"]); // copy A intact
+    store.control.failWrites = false;
+    blocked.enqueue({ kind: "entry", payload: entry("y") });
+    expect(corruptCopies(inner).sort()).toEqual(["{broken-a", "{broken-b"]);
   });
 });
 
@@ -372,11 +483,11 @@ describe("engine retry: partial push is resumable", () => {
     engine.enqueueEntry(entry("e3"));
     client.insertEntry
       .mockImplementationOnce(async (row) => { client.inserted.push(row.client_entry_id); return row as never; })
-      .mockRejectedValueOnce(new SyncError("server", "503", 503));
+      .mockRejectedValueOnce(new SyncError("network", "offline"));
 
     const first = await engine.syncNow("manual");
     expect(first.pushed).toBe(1);
-    expect(first.error?.kind).toBe("server");
+    expect(first.error?.kind).toBe("network"); // no answer at all = the whole run stops
     expect(engine.getStatus()).toMatchObject({ pending: 2, phase: "offline" });
     expect(client.inserted).toEqual(["e1"]);
 

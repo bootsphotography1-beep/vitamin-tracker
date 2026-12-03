@@ -8,7 +8,14 @@
  *   - NEVER DROPS FOOD: when localStorage rejects a write (quota, blocked),
  *     the queue is kept in a memory shadow, tried on the optional fallback
  *     store, and re-persisted on the next mutation. `durable` reports the
- *     truth. A corrupt payload is quarantined, not deleted.
+ *     truth. A corrupt payload is quarantined, not deleted: the copy's key is
+ *     a hash of its content, so the same raw text is stored once across
+ *     reloads and restarts, and two different payloads never share a key.
+ *   - NO RESURRECTION: every persisted body carries a generation counter
+ *     (max seen + 1). A copy in the primary or fallback store whose
+ *     generation is lower than the newest copy is superseded and ignored, so
+ *     a stale fallback that could not be cleared can never bring back ops
+ *     that were already confirmed and removed.
  *   - IDEMPOTENT RETRY: an op is only removed after the server confirmed it.
  *     A partial push leaves the unconfirmed ops queued. Re-enqueueing the
  *     same key coalesces to the newest state and bumps `rev` so an in-flight
@@ -148,20 +155,35 @@ export function outboxStorageKey(ownerId: string): string {
 /** `corrupt` = the whole payload is unusable; `malformed` = how many individual
  *  records were skipped from an otherwise valid queue. Either one means the raw
  *  text holds something the next write would destroy, so the caller quarantines it. */
-function parseOps(raw: string | null, ownerId: string): { ops: OutboxOp[]; corrupt: boolean; malformed: number } {
-  if (!raw) return { ops: [], corrupt: false, malformed: 0 };
+function parseOps(raw: string | null, ownerId: string): { ops: OutboxOp[]; corrupt: boolean; malformed: number; gen: number } {
+  if (!raw) return { ops: [], corrupt: false, malformed: 0, gen: 0 };
   try {
-    const parsed = JSON.parse(raw) as { version?: number; ownerId?: string; ops?: unknown } | null;
-    if (!parsed || parsed.version !== OUTBOX_VERSION || !Array.isArray(parsed.ops)) return { ops: [], corrupt: true, malformed: 0 };
+    const parsed = JSON.parse(raw) as { version?: number; ownerId?: string; ops?: unknown; gen?: unknown } | null;
+    if (!parsed || parsed.version !== OUTBOX_VERSION || !Array.isArray(parsed.ops)) return { ops: [], corrupt: true, malformed: 0, gen: 0 };
     // A payload for another owner is never ours to read.
-    if (parsed.ownerId !== ownerId) return { ops: [], corrupt: false, malformed: 0 };
+    if (parsed.ownerId !== ownerId) return { ops: [], corrupt: false, malformed: 0, gen: 0 };
     const ops = (parsed.ops as OutboxOp[]).filter(
       (op) => op && typeof op.key === "string" && op.ownerId === ownerId && typeof op.kind === "string" && op.payload,
     );
-    return { ops, corrupt: false, malformed: parsed.ops.length - ops.length };
+    const gen = typeof parsed.gen === "number" && Number.isFinite(parsed.gen) && parsed.gen > 0 ? Math.floor(parsed.gen) : 0;
+    return { ops, corrupt: false, malformed: parsed.ops.length - ops.length, gen };
   } catch {
-    return { ops: [], corrupt: true, malformed: 0 };
+    return { ops: [], corrupt: true, malformed: 0, gen: 0 };
   }
+}
+
+/** Stable 53-bit content hash (cyrb53) → base36. Only used to name quarantine copies. */
+function contentHash(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ code, 2654435761);
+    h2 = Math.imul(h2 ^ code, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36) + text.length.toString(36);
 }
 
 /** Newest payload wins when the same key exists in two stores/tabs. */
@@ -190,15 +212,28 @@ export function createOutbox(options: OutboxOptions): Outbox {
    *  They are never overwritten or removed, so the damaged payload stays on disk. */
   const protectedStores = new Set<KeyValueStore>();
 
+  /** Copy `raw` to a content-addressed key. The same text maps to the same key
+   *  (found again after a reload = nothing new written); different text can never
+   *  overwrite an earlier copy, even on a hash collision or under a frozen clock. */
   function quarantine(source: KeyValueStore, raw: string): boolean {
     if (quarantined.has(raw)) return true;
-    const qKey = `${key}:corrupt:${now()}`;
+    const base = `${key}:corrupt:${contentHash(raw)}`;
     for (const target of [source, store, fallback]) {
       if (!target) continue;
       try {
-        target.setItem(qKey, raw);
-        quarantined.add(raw);
-        return true;
+        for (let n = 0; n < 8; n += 1) {
+          const qKey = n === 0 ? base : `${base}-${n}`;
+          const existing = target.getItem(qKey);
+          if (existing === raw) {
+            quarantined.add(raw);
+            return true;
+          }
+          if (existing == null) {
+            target.setItem(qKey, raw);
+            quarantined.add(raw);
+            return true;
+          }
+        }
       } catch {
         // try the next store
       }
@@ -206,15 +241,18 @@ export function createOutbox(options: OutboxOptions): Outbox {
     return false;
   }
 
-  function read(source: KeyValueStore | null): OutboxOp[] {
-    if (!source) return [];
+  /** Highest generation seen by the last `load()`; the next persist is one above it. */
+  let loadedGen = 0;
+
+  function read(source: KeyValueStore | null): { ops: OutboxOp[]; gen: number } {
+    if (!source) return { ops: [], gen: 0 };
     let raw: string | null = null;
     try {
       raw = source.getItem(key);
     } catch {
-      return [];
+      return { ops: [], gen: 0 };
     }
-    const { ops, corrupt, malformed } = parseOps(raw, ownerId);
+    const { ops, corrupt, malformed, gen } = parseOps(raw, ownerId);
     if (raw && (corrupt || malformed > 0)) {
       // Quarantine instead of overwriting: a damaged queue (or a damaged record
       // next to valid ones) may still be recoverable by hand. If no store accepts
@@ -224,12 +262,18 @@ export function createOutbox(options: OutboxOptions): Outbox {
     } else {
       protectedStores.delete(source);
     }
-    return ops;
+    return { ops, gen };
   }
 
   function load(): OutboxOp[] {
+    const copies = [read(store), read(fallback)];
+    loadedGen = Math.max(0, ...copies.map((copy) => copy.gen));
     const byKey = new Map<string, OutboxOp>();
-    for (const op of [...read(store), ...read(fallback), ...shadow]) {
+    // A copy older than the newest one was superseded by a later persist that had
+    // already merged it in: whatever it still lists was confirmed and removed since.
+    // The memory shadow is unwritten data and always counts.
+    const live = copies.filter((copy) => copy.gen === loadedGen).flatMap((copy) => copy.ops);
+    for (const op of [...live, ...shadow]) {
       const existing = byKey.get(op.key);
       if (!existing) byKey.set(op.key, op);
       else {
@@ -241,20 +285,38 @@ export function createOutbox(options: OutboxOptions): Outbox {
     return [...byKey.values()].sort((a, b) => a.seq - b.seq);
   }
 
+  /** Best effort: keep the other store identical, or empty, so a stale copy is not left around.
+   *  Correctness never depends on this succeeding (see the generation counter). */
+  function tidy(target: KeyValueStore | null, body: string): void {
+    if (!target || protectedStores.has(target)) return;
+    try {
+      if (target.getItem(key) == null) return;
+    } catch {
+      return;
+    }
+    try {
+      target.setItem(key, body);
+      return;
+    } catch {
+      // cannot mirror; try to clear it
+    }
+    try {
+      target.removeItem(key);
+    } catch {
+      // The generation counter makes the stale copy harmless.
+    }
+  }
+
   function persist(ops: OutboxOp[]): boolean {
-    const body = JSON.stringify({ version: OUTBOX_VERSION, ownerId, ops });
+    const gen = loadedGen + 1;
+    const body = JSON.stringify({ version: OUTBOX_VERSION, ownerId, gen, ops });
     for (const target of [store, fallback]) {
       if (!target || protectedStores.has(target)) continue;
       try {
         target.setItem(key, body);
-        if (target !== store && !protectedStores.has(store)) {
-          // Primary rejected it; make sure a stale primary copy cannot resurrect removed ops.
-          try {
-            store.removeItem(key);
-          } catch {
-            // Primary is unusable; the fallback holds the truth.
-          }
-        }
+        loadedGen = gen;
+        // The other copy now holds an older generation: mirror or clear it.
+        tidy(target === store ? fallback : store, body);
         shadow = [];
         durable = true;
         return true;

@@ -215,6 +215,26 @@ function errorFromResponse(status: number, body: unknown): SyncError {
   return new SyncError("client", `The server rejected this change${detail}.`, status, code);
 }
 
+/** Read the body, rejecting as soon as `signal` aborts even when the body stream
+ *  itself ignores the signal (some fetch shims and test doubles do). */
+function readBody(response: Response, signal: AbortSignal): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    response.text().then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /* ------------------------------------------------------------------ client */
 
 export function createSyncClient(config: SyncClientConfig): SyncClient {
@@ -241,8 +261,11 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
   ): Promise<unknown[]> {
     const creds = await credentials(!retryAuth);
     const controller = new AbortController();
+    // The bound covers headers AND the body: a server that answers 200 and then
+    // never finishes the body must not hold the sync lease forever.
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response: Response;
+    let text: string;
     try {
       const qs = query.toString();
       response = await doFetch(`${base}/rest/v1/${table}${qs ? `?${qs}` : ""}`, {
@@ -257,13 +280,19 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
+      text = await readBody(response, controller.signal);
     } catch (error) {
-      const aborted = error instanceof Error && error.name === "AbortError";
+      const aborted = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
       throw new SyncError(aborted ? "timeout" : "network", aborted ? "The sync service did not answer in time." : "Couldn’t reach the sync service.");
     } finally {
       clearTimeout(timer);
     }
-    const data: unknown = await response.json().catch(() => null);
+    let data: unknown = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = null;
+    }
     if (response.status === 401 && retryAuth) return send(method, table, query, body, prefer, false);
     if (!response.ok) throw errorFromResponse(response.status, data);
     return Array.isArray(data) ? data : data == null ? [] : [data];

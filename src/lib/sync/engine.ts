@@ -17,6 +17,13 @@
  *  `applyRemote` — leaves it queued with backoff. The cursor only advances
  *  after `applyRemote` resolved for that page.
  *
+ *  FAILURE ISOLATION: a request with no answer (network, timeout), a 429 or an
+ *  auth failure stops the run. A 5xx on one op does not: the run goes on to the
+ *  other ops and the pull, and only 3 back-to-back 5xx with no success between
+ *  count as an outage. A 5xx that keeps hitting one op after the pull worked is
+ *  parked (`blocked`, kept, `retryBlocked` reopens it) after `maxAttempts`.
+ *  Phases: "offline" = no answer at all; anything the service answered is "error".
+ *
  *  KNOWN SCHEMA LIMITS (no server change assumed; see types.ts header):
  *   - `updated_at` is a client clock and no trigger maintains it. To make
  *     the pull cursor order by ARRIVAL, the wire `updated_at` is stamped at
@@ -39,6 +46,7 @@ import {
   type GuestMarker,
   type KeyValueStore,
   type Outbox,
+  type OutboxKind,
   type OutboxOp,
   type SyncStateStore,
 } from "./outbox";
@@ -58,6 +66,7 @@ import {
   isRemoteIdentity,
   isUuid,
   parseTime,
+  sameInstant,
   toIso,
   toSyncError,
   type CredentialsProvider,
@@ -95,11 +104,27 @@ export interface SyncStatus {
   migration: "none" | "pending" | "completed";
 }
 
+/** A queued local edit that lost to a newer remote row at push time. By the §8.3
+ *  rules the remote row wins and has already been handed to `applyRemote`; this
+ *  record lets the caller show or log what the local edit was. Nothing is dropped
+ *  silently: `local` is the exact queued payload. */
+export interface PushConflict {
+  kind: OutboxKind;
+  /** Outbox key, e.g. `entry:<clientEntryId>`. */
+  key: string;
+  local: SyncEntry | SyncCustomFood | SyncDay;
+  remote: SyncEntry | SyncCustomFood | SyncDay;
+  /** True when the loser differed in grams/meal/name/serving/completion, or was live against a tombstone. */
+  material: boolean;
+}
+
 export interface SyncRunResult {
   skipped: "locked" | "throttled" | "signed-out" | null;
   pushed: number;
   /** Ops where the server already held the same or a newer version. */
   superseded: number;
+  /** Local edits that lost to a newer remote row this run (they count in `superseded` too). */
+  conflicts: PushConflict[];
   /** Ops that failed this run and stay queued. */
   failed: number;
   blocked: number;
@@ -160,7 +185,7 @@ export interface SyncEngine {
 }
 
 function emptyRun(): SyncRunResult {
-  return { skipped: null, pushed: 0, superseded: 0, failed: 0, blocked: 0, pulled: { customFoods: 0, days: 0, entries: 0 }, collected: null, error: null };
+  return { skipped: null, pushed: 0, superseded: 0, conflicts: [], failed: 0, blocked: 0, pulled: { customFoods: 0, days: 0, entries: 0 }, collected: null, error: null };
 }
 
 function cursorOf(row: { updated_at: string; id?: string }): PullCursor {
@@ -197,6 +222,8 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   let lastError: SyncError | null = null;
   let inflight: Promise<SyncRunResult> | null = null;
   let rerun: SyncReason | null = null;
+  /** The run in progress (one at a time per engine); push helpers report conflicts into it. */
+  let currentRun: SyncRunResult | null = null;
 
   /* ------------------------------------------------------------ status */
 
@@ -323,6 +350,13 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       remoteEntry.grams === entry.grams &&
       remoteEntry.meal === entry.meal;
     if (same) return "done"; // a retried push whose first reply was lost
+    currentRun?.conflicts.push({
+      kind: "entry",
+      key: op.key,
+      local: entry,
+      remote: remoteEntry,
+      material: (entry.deletedAt == null && remoteEntry.deletedAt != null) || entry.grams !== remoteEntry.grams || entry.meal !== remoteEntry.meal,
+    });
     await deliver({ customFoods: [], days: [], entries: [remoteEntry] });
     return "superseded";
   }
@@ -340,18 +374,47 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     rememberCustom(remote);
     const remoteFood = customFoodFromRow(remote);
     if (remoteFood.editVersion === food.editVersion && (remoteFood.deletedAt != null) === (food.deletedAt != null)) return "done";
+    currentRun?.conflicts.push({
+      kind: "custom_food",
+      key: op.key,
+      local: food,
+      remote: remoteFood,
+      material:
+        (food.deletedAt == null && remoteFood.deletedAt != null) ||
+        food.name !== remoteFood.name ||
+        food.servingGrams !== remoteFood.servingGrams ||
+        food.servingLabel !== remoteFood.servingLabel,
+    });
     await deliver({ customFoods: [remoteFood], days: [], entries: [] });
     return "superseded";
   }
 
+  /** Days have no edit_version, so precedence is `updated_at` alone (the same rule
+   *  `mergeDay` applies on pull): the later write wins. The edit's own time
+   *  (`payload.updatedAt`) is compared with the remote row's stamp BEFORE patching;
+   *  the arrival stamp sent on the wire is only the cursor-ordering device and must
+   *  not let an older offline edit overwrite a newer completion from another device.
+   *  GAP: the remote stamp is an arrival time, not the remote edit time, so a remote
+   *  edit that was made earlier but synced later still looks "newer". A real fix
+   *  needs an `edit_version` (or edited_at) column on diary_days. */
   async function pushDay(op: Extract<OutboxOp, { kind: "day" }>): Promise<PushOutcome> {
     const day = op.payload;
     const row = await client.ensureDay(day.date, day.timezone || timezone());
     rememberDay(row);
-    if ((row.completed_at ?? null) === day.completedAt) return "done";
-    const patched = await client.patchDay(day.date, { completed_at: day.completedAt, updated_at: wireStamp(op) });
-    if (patched) return "done";
-    await deliver({ customFoods: [], days: [dayFromRow(row)], entries: [] });
+    if (sameInstant(row.completed_at ?? null, day.completedAt)) return "done";
+    const remoteTime = parseTime(row.updated_at);
+    const editTime = parseTime(day.updatedAt);
+    const remoteIsNewer = Number.isFinite(remoteTime) && Number.isFinite(editTime) && remoteTime > editTime;
+    if (!remoteIsNewer) {
+      const patched = await client.patchDay(day.date, { completed_at: day.completedAt, updated_at: wireStamp(op) });
+      if (patched) return "done";
+    }
+    // Someone wrote a later stamp (or we raced one): read what is there now and let it win.
+    const latest = (await client.getDay(day.date)) ?? row;
+    if (sameInstant(latest.completed_at ?? null, day.completedAt)) return "done";
+    const remoteDay = dayFromRow(latest);
+    currentRun?.conflicts.push({ kind: "day", key: op.key, local: day, remote: remoteDay, material: true });
+    await deliver({ customFoods: [], days: [remoteDay], entries: [] });
     return "superseded";
   }
 
@@ -370,21 +433,44 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     }
   }
 
-  async function push(force: boolean, result: SyncRunResult): Promise<void> {
+  /** A 5xx on one op is ambiguous: a deterministic server-side failure for THAT row
+   *  (bad data, a constraint, a trigger) or a real outage. Treating it as an outage
+   *  starves every other op and every pull forever. So the run carries on past it and
+   *  only calls it systemic after this many back-to-back 5xx with no success between. */
+  const SYSTEMIC_SERVER_FAILURES = 3;
+
+  interface Suspect {
+    key: string;
+    rev: number;
+    error: SyncError;
+  }
+
+  async function push(force: boolean, result: SyncRunResult): Promise<Suspect[]> {
     // FIFO, custom foods before the entries that may point at them.
     const due = outbox
       .due(force)
       .sort((a, b) => (a.kind === "custom_food" ? 0 : 1) - (b.kind === "custom_food" ? 0 : 1) || a.seq - b.seq);
+    const suspects: Suspect[] = [];
+    let consecutiveServer = 0;
     for (const op of due) {
       try {
         const outcome = await pushOp(op);
         outbox.complete(op.key, op.rev);
+        consecutiveServer = 0;
         if (outcome === "done") result.pushed += 1;
         else result.superseded += 1;
       } catch (raw) {
         const error = toSyncError(raw);
         result.error = error;
         if (error.kind === "signed-out" || error.kind === "owner-mismatch" || error.kind === "auth") throw error;
+        if (error.kind === "server") {
+          outbox.recordFailure(op.key, op.rev, error, maxAttempts); // backoff, never parked here
+          result.failed += 1;
+          consecutiveServer += 1;
+          suspects.push({ key: op.key, rev: op.rev, error });
+          if (consecutiveServer >= SYSTEMIC_SERVER_FAILURES) throw error; // looks like an outage: stop hammering
+          continue;
+        }
         if (error.stopsRun) {
           outbox.recordFailure(op.key, op.rev, error, maxAttempts);
           result.failed += 1;
@@ -399,6 +485,22 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         if (next === "blocked") result.blocked += 1;
         else result.failed += 1;
       }
+    }
+    return suspects;
+  }
+
+  /** After the pull also worked, a 5xx that keeps coming back for one op is that op's
+   *  problem, not an outage: park it (kept, visible, `retryBlocked` reopens it) once its
+   *  retries are exhausted so it stops costing a request on every run. */
+  function parkIsolated(suspects: Suspect[], result: SyncRunResult): void {
+    if (!suspects.length) return;
+    const queue = outbox.list();
+    for (const suspect of suspects) {
+      const op = queue.find((item) => item.key === suspect.key && item.rev === suspect.rev);
+      if (!op || op.status !== "pending" || op.attempts < maxAttempts) continue;
+      outbox.block(suspect.key, suspect.rev, suspect.error);
+      result.blocked += 1;
+      result.failed = Math.max(0, result.failed - 1);
     }
   }
 
@@ -502,6 +604,20 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
 
   /* ------------------------------------------------------------ run */
 
+  /** "Offline" only for a request that never got an answer. A 5xx, a rate limit, an
+   *  expired token or a rejected row ARE answers from the service: they are errors. */
+  function phaseFor(error: SyncError): SyncPhase {
+    return error.kind === "network" || error.kind === "timeout" ? "offline" : "error";
+  }
+
+  /** The failure that is keeping queued work waiting, from the outbox's own record. */
+  function pendingError(): SyncError | null {
+    const waiting = outbox.list().filter((op) => op.status === "pending" && op.lastErrorKind);
+    if (!waiting.length) return null;
+    const worst = waiting.reduce((a, b) => (b.attempts > a.attempts ? b : a));
+    return new SyncError(worst.lastErrorKind as SyncError["kind"], worst.lastError ?? "Sync is waiting to retry.");
+  }
+
   async function execute(reason: SyncReason, force: boolean, full: boolean, collect: boolean, pullFirst = false): Promise<SyncRunResult> {
     const result = emptyRun();
     if (collect) result.collected = { customFoods: [], days: [], entries: [] };
@@ -522,6 +638,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     }
 
     const outcome = await lock.run(`outbox:${ownerId}`, async () => {
+      currentRun = result;
       setPhase("syncing");
       try {
         const marker = readGuestMarker(config.guestStore);
@@ -529,8 +646,9 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         // First sign-in reads the account BEFORE pushing, so "what the account already had"
         // is observable (the union report) and the local diary can adopt it first.
         if (pullFirst) await pull(full, result, result.collected);
-        await push(force || reason === "manual" || reason === "signin", result);
+        const suspects = await push(force || reason === "manual" || reason === "signin", result);
         await pull(pullFirst ? false : full, result, pullFirst ? null : result.collected);
+        parkIsolated(suspects, result);
         await finalizeMigration();
         const box = outbox.status();
         if (box.blocked > 0) {
@@ -538,7 +656,17 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
           setPhase("error", result.error);
         } else if (box.pending > 0) {
           // Waiting out a backoff (or a dependency): honest about it, not "synced".
-          setPhase(result.error?.stopsRun ? "offline" : "error", result.error);
+          // A run that skipped the failing op (it was not due yet) carries no error of its
+          // own, so report the one that parked it instead of an error-phase with no error.
+          const why = result.error ?? pendingError();
+          if (why) {
+            result.error = why;
+            setPhase(phaseFor(why), why);
+          } else {
+            // Work arrived mid-run and nothing has failed: not an error, and not "synced"
+            // either (lastSyncedAt stays put; `pending` tells the UI).
+            setPhase("idle");
+          }
         } else {
           state.update((s) => void (s.lastSyncedAt = now()));
           result.error = null;
@@ -547,9 +675,10 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       } catch (raw) {
         const error = toSyncError(raw);
         result.error = error;
-        const connectivity = ["network", "timeout", "server", "rate-limit"].includes(error.kind);
         if (error.kind === "signed-out") setPhase("signed-out");
-        else setPhase(connectivity ? "offline" : "error", error);
+        else setPhase(phaseFor(error), error);
+      } finally {
+        currentRun = null;
       }
     });
     if (!outcome.acquired) {

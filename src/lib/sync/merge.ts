@@ -6,7 +6,7 @@
  *  Nothing is ever dropped silently: every row that loses to a different
  *  winner is returned in `overridden` so a caller can surface it. */
 
-import { parseTime, toIso, type SyncCustomFood, type SyncDay, type SyncEntry } from "./types";
+import { parseTime, sameInstant, toIso, type SyncCustomFood, type SyncDay, type SyncEntry } from "./types";
 
 interface Versioned {
   editVersion: number;
@@ -48,7 +48,7 @@ export function sameEntryContent(a: SyncEntry, b: SyncEntry): boolean {
     (a.deletedAt != null) === (b.deletedAt != null) &&
     a.grams === b.grams &&
     a.meal === b.meal &&
-    a.addedAt === b.addedAt &&
+    sameInstant(a.addedAt, b.addedAt) &&
     a.date === b.date
   );
 }
@@ -60,8 +60,9 @@ export function mergeEntry(local: SyncEntry, remote: SyncEntry): MergeResult<Syn
   if (order === 0) {
     // Same version, same stamp, different content (two devices raced): pick
     // the same winner on every device so they converge instead of swapping.
-    const a = `${local.grams}|${local.meal}|${local.addedAt}`;
-    const b = `${remote.grams}|${remote.meal}|${remote.addedAt}`;
+    // Instants, not raw text: the same moment written two ways must not decide the winner.
+    const a = `${local.grams}|${local.meal}|${parseTime(local.addedAt) || local.addedAt}`;
+    const b = `${remote.grams}|${remote.meal}|${parseTime(remote.addedAt) || remote.addedAt}`;
     order = a < b ? -1 : 1;
   }
   const winnerIsLocal = order > 0;
@@ -164,7 +165,7 @@ export function mergeCustomFoods(local: readonly SyncCustomFood[], remote: reado
 export function mergeDay(local: SyncDay, remote: SyncDay): MergeResult<SyncDay> {
   const tl = parseTime(local.updatedAt);
   const tr = parseTime(remote.updatedAt);
-  if (local.completedAt === remote.completedAt && local.timezone === remote.timezone) {
+  if (sameInstant(local.completedAt, remote.completedAt) && local.timezone === remote.timezone) {
     return { value: local, source: "same", overridden: null };
   }
   const remoteWins = Number.isFinite(tr) && (!Number.isFinite(tl) || tr > tl);
