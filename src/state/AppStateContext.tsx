@@ -1,10 +1,11 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
 import { STORAGE_KEY, defaultState, hasDinnerLog, loadState, readCompletedDays, readFoodLogDrafts, readRawState, saveState, withFoodLogDrafts } from "../lib/storage";
-import { isValidKey } from "../lib/dates";
+import { isValidKey, todayKey } from "../lib/dates";
 import type { MealSlot } from "../lib/nutrition";
 import type { NutrientId } from "../data/nutrients";
-import { sanitizeFirstMeal, type FirstMealState } from "../lib/firstMeal";
+import { sanitizeFirstMeal, shouldShowFirstRun, type FirstMealState } from "../lib/firstMeal";
+import { parseWebPath, useWebRouteSync, webRoutingAvailable, type WebRoute } from "../lib/webRoutes";
 import {
   removeFoodLogDraft,
   upsertFoodLogDraft,
@@ -264,6 +265,9 @@ function localToday(): string {
 
 export type Action =
   | { type: "navigate"; view: View; signinMode?: "signup" | "signin" }
+  /** Put the reducer on the page a URL names (W-01). Used for the first load
+   *  and for Back/Forward; it persists nothing. */
+  | { type: "applyWebRoute"; route: WebRoute }
   | { type: "setDate"; date: string }
   | { type: "openPortion"; target: PortionTarget; /** SearchScreen continuing the same checkpointed session. */ continueDraft?: boolean }
   | { type: "closePortion" }
@@ -520,6 +524,72 @@ function accumulateRemoval(
   };
 }
 
+/** The state a URL names. It closes every transient overlay the URL cannot
+ *  describe (search, portion, custom food, Quick Log, Mike chat), then lands
+ *  on the page, exactly as the matching navigation would. Nothing is written
+ *  to storage: a URL is a view of the diary, never an edit of it. */
+export function applyWebRoute(state: AppState, route: WebRoute): AppState {
+  const closed: AppState = {
+    ...state,
+    search: { ...state.search, open: false, autoScan: undefined },
+    portion: null,
+    customOpen: false,
+    quickLog: state.quickLog.open ? { ...state.quickLog, open: false } : state.quickLog,
+    mikeChatOpen: false,
+    nutrientDetail: null,
+  };
+  const go = (view: View, signinMode?: "signup" | "signin") =>
+    reduceCore(closed, { type: "navigate", view, signinMode });
+  switch (route.kind) {
+    case "add":
+      return reduceCore(closed, { type: "openSearch" });
+    case "today":
+    case "day": {
+      const date = route.kind === "day" ? route.date : todayKey();
+      const nextDate =
+        route.kind === "today" && (state.selectedDate === date || state.selectedDate === localToday()) ? state.selectedDate : date;
+      const diary = go("diary");
+      if (diary.selectedDate === nextDate) return diary;
+      return {
+        ...diary,
+        selectedDate: nextDate,
+        dayRewardDate: null,
+        pendingLogMotion: null,
+        quickLog: { ...diary.quickLog, reviewingMeal: false },
+      };
+    }
+    case "trends":
+      return go("nutrients");
+    case "nutrient":
+      return { ...go("nutrients"), nutrientDetail: route.nutrient };
+    case "mike":
+      return go("recommendations");
+    case "idea":
+      return { ...go("mealIdea"), mealIdeaKey: route.key };
+    case "you":
+      if (route.section === null) return go("preferences");
+      if (route.section === "signin" || route.section === "signup") {
+        return go("signin", route.section);
+      }
+      return go(route.section);
+  }
+}
+
+/** The document's URL is read once, when the page loads. After that the app
+ *  owns it, so a later provider mount (a remount, a test) starts from the
+ *  default state instead of re-reading a URL it wrote itself. */
+let documentRouteConsumed = false;
+
+/** The first state of the provider: the stored diary on the page the URL
+ *  names. A phone-width window, the native shell and first-run onboarding all
+ *  start from the default page. */
+function initialAppStateForUrl(): AppState {
+  const base = initialAppState();
+  if (documentRouteConsumed || !webRoutingAvailable() || shouldShowFirstRun(base.firstMeal, base.diary)) return base;
+  const parsed = parseWebPath(window.location.pathname);
+  return parsed.route.kind === "today" ? base : applyWebRoute(base, parsed.route);
+}
+
 /** Keep restore motion scoped to the diary and view that received the rows. */
 export function reducer(state: AppState, action: Action): AppState {
   const next = reduceCore(state, action);
@@ -556,6 +626,8 @@ function reduceCore(state: AppState, action: Action): AppState {
         mikeChatOpen: false,
       };
     }
+    case "applyWebRoute":
+      return applyWebRoute(state, action.route);
     case "setDate": {
       return withSave(state, {
         selectedDate: action.date,
@@ -1221,7 +1293,26 @@ interface Ctx {
 const AppStateContext = createContext<Ctx | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [state, reduce] = useReducer(reducer, undefined, initialAppState);
+  const [state, reduce] = useReducer(reducer, undefined, initialAppStateForUrl);
+  useEffect(() => {
+    documentRouteConsumed = true;
+  }, []);
+  useWebRouteSync({
+    slice: {
+      view: state.view,
+      selectedDate: state.selectedDate,
+      searchOpen: state.search.open,
+      customOpen: state.customOpen,
+      quickLogOpen: state.quickLog.open,
+      portion: state.portion ? { editing: Boolean(state.portion.entryId) } : null,
+      nutrientDetail: state.nutrientDetail,
+      mealIdeaKey: state.mealIdeaKey,
+      signinMode: state.signinMode,
+    },
+    // First-run onboarding owns the screen; the URL stays as it was until it ends.
+    paused: shouldShowFirstRun(state.firstMeal, state.diary),
+    apply: (route) => reduce({ type: "applyWebRoute", route }),
+  });
   const prevHealthSyncRef = useRef<{ diary: DiaryEntry[]; demo: boolean } | null>(null);
 
   useEffect(() => {
