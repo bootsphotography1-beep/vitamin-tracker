@@ -1145,6 +1145,11 @@ function DesktopApp() {
   const [contextOpen, setContextOpen] = useState(false);
   const contextRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    if (contextOpen && tablet) {
+      contextRef.current?.querySelector<HTMLButtonElement>(".tablet-context-close")?.focus();
+    }
+  }, [contextOpen, tablet]);
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && contextOpen) {
         setContextOpen(false);
@@ -1184,7 +1189,10 @@ function DesktopApp() {
         </div>
       </main>
       <aside ref={contextRef} id="desktop-context" className="desktop-panel" aria-label="Today so far" aria-hidden={tablet && !contextOpen}>
-        <button className="tablet-context-close" type="button" onClick={() => setContextOpen(false)} aria-label="Close Today so far">×</button>
+        <button className="tablet-context-close" type="button" onClick={() => {
+          setContextOpen(false);
+          document.querySelector<HTMLButtonElement>(".tablet-context-toggle")?.focus();
+        }} aria-label="Close Today so far">×</button>
         <GuidancePanel />
       </aside>
     </div>
