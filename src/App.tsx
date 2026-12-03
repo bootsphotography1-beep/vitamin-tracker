@@ -23,6 +23,7 @@ import {
 import { useReducedMotion } from "./components/motion/useReducedMotion";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { cloneForMotion, RouteBlend, RoutePreviewContext, type SwipeRelease } from "./components/motion/RouteBlend";
+import { registerNutrientHopHost, takeNutrientHop } from "./components/motion/nutrientMapHop";
 import { SearchScreen } from "./components/SearchScreen";
 import { PortionScreen } from "./components/PortionScreen";
 import { AddFoodSheet } from "./components/AddFoodSheet";
@@ -503,6 +504,8 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     };
   }, [scroller, headerEl, baseRoute, state.view]);
 
+  useEffect(registerNutrientHopHost, []);
+
   const presentRoute = useCallback(() => {
     const from = previous.current;
     const nowPushed = isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0;
@@ -516,6 +519,8 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     swipeRelease.current = undefined;
     const scrubbed = dockScrubTarget.current === state.view;
     dockScrubTarget.current = null;
+    // The nutrient map → detail hop plays (or, with reduced motion, swaps) on its own.
+    if (blend.current?.playHop(scrubbed || reduced)) return;
     if (scrubbed || reduced) return;
 
     const tabSwitch = !from.isPushed && !nowPushed && from.tabIndex >= 0 && tabIndex >= 0;
@@ -892,6 +897,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
             routeKey={`${state.view}/${baseRoute}`}
             enabled={!reduced && dockScrubTarget.current !== state.view}
             paneRef={page}
+            takeHop={takeNutrientHop}
           >
             <div ref={stageRef} className="mike-pager-stage">
               <div ref={page} className="page-content mike-pager-current">

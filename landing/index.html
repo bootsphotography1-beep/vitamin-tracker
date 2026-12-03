@@ -5,73 +5,46 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Mike — The iPhone food diary for macros and micronutrients</title>
     <meta name="description" content="Log what you eat and see how it adds up across your macros and 28 vitamins and minerals. Try Mike in your browser and join the iPhone beta." />
-    <meta name="theme-color" content="#0e1012" />
+    <meta name="theme-color" content="#f4f5f6" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Mike — Try the iPhone food diary" />
     <meta property="og:description" content="Track 28 vitamins and minerals alongside your macros. Try Mike and join the iPhone beta." />
-    <meta property="og:image" content="./assets/brand/mike-icon.png" />
+    <meta property="og:image" content="./assets/brand/mike-mark.png" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Mike — Try the iPhone food diary" />
     <meta name="twitter:description" content="Track 28 vitamins and minerals alongside your macros. Try Mike and join the iPhone beta." />
-    <meta name="twitter:image" content="./assets/brand/mike-icon.png" />
-    <link rel="icon" type="image/png" href="./assets/brand/mike-icon.png" />
-    <link rel="apple-touch-icon" href="./assets/brand/mike-icon.png" />
+    <meta name="twitter:image" content="./assets/brand/mike-mark.png" />
+    <link rel="icon" type="image/png" href="./assets/brand/mike-mark.png" />
+    <link rel="apple-touch-icon" href="./assets/brand/mike-mark.png" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <header class="signup-bar" id="site-header">
-      <div class="shell signup-inner">
-        <a class="wordmark" href="#top" aria-label="Mike home">
-          <img src="./assets/brand/mike-wordmark.svg" alt="" width="28" height="37" />
-          <span>ike</span>
-        </a>
-        <div class="signup" id="beta-signup-card">
-          <form id="beta-form" aria-label="Join the TestFlight beta" method="post" novalidate>
-            <div class="signup-fields">
-              <label class="sr-only" for="beta-email">Email address</label>
-              <input id="beta-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="Email address" aria-describedby="beta-error" required />
-              <button class="signup-button" id="beta-submit" type="submit">Join TestFlight</button>
-            </div>
-            <div class="sr-only" aria-hidden="true" inert>
-              <label for="beta-company">Company</label>
-              <input id="beta-company" name="company" type="text" tabindex="-1" autocomplete="off" />
-            </div>
-            <p class="signup-error" id="beta-error" role="alert" hidden></p>
-          </form>
-          <div class="signup-complete" id="beta-unlocked" hidden>
-            <div class="signup-confirmation" tabindex="-1" role="status">
-              <strong id="unlock-title"></strong>
-              <p id="unlock-sub"></p>
-            </div>
-            <div class="signup-actions">
-              <a class="signup-button" id="open-testflight-link" href="#" target="_blank" rel="noopener noreferrer">Open in TestFlight</a>
-              <button class="signup-text-button" id="copy-link-btn" type="button">Copy link</button>
-              <button class="signup-text-button" id="unlock-reset" type="button">Use a different email</button>
-            </div>
-            <div id="unlock-steps" class="signup-steps">
-              <a id="testflight-appstore-link" href="https://apps.apple.com/app/testflight/id899247664" target="_blank" rel="noopener noreferrer">Install Apple’s TestFlight app</a>
-            </div>
-          </div>
-        </div>
-      </div>
-      <noscript><p class="shell signup-error">Enable JavaScript to join the TestFlight beta.</p></noscript>
-    </header>
-
+    <a class="skip-signup" href="#beta-signup-card">Skip to TestFlight signup</a>
     <main id="top">
-      <section class="hero" aria-labelledby="hero-heading">
-        <div class="shell hero-inner">
-          <div class="hero-copy">
-            <h1 id="hero-heading">See what’s<br /> in your food.</h1>
-            <p>Mike is an iPhone food diary for macros and 28 vitamins and minerals.</p>
-            <a class="tour-link" href="#demo-heading">Try the demo <span class="down-arrow" aria-hidden="true"></span></a>
-          </div>
-          <div class="camera-stage">
-            <div class="camera-light" aria-hidden="true"></div>
-            <div class="camera-depth">
-              <div class="phone-camera" id="phone-camera">
-                <div class="phone-shell">
-                  <img src="./assets/screens/10-today.png" alt="Mike’s Today screen showing a 28-segment micronutrient score and daily vitamin and mineral coverage" width="900" height="1956" fetchpriority="high" />
-                  <span class="phone-island" aria-hidden="true"></span>
+      <section class="hero" aria-labelledby="hero-heading" data-phone-tour>
+        <div class="hero-scene">
+          <div class="shell hero-inner">
+            <div class="hero-copy">
+              <h1 id="hero-heading">See what’s<br /> in your food.</h1>
+              <p>Mike is an iPhone food diary for macros and 28 vitamins and minerals.</p>
+              <div class="hero-actions">
+                <a class="tour-link" href="#demo-heading">Try the demo <span class="down-arrow" aria-hidden="true"></span></a>
+                <span class="tour-hint">Scroll to see Mike in action</span>
+              </div>
+            </div>
+            <div class="camera-stage" role="img" aria-label="Mike’s iPhone screens show a meal logged from a photo, the day’s micronutrient score, and an Ask Mike reply.">
+              <div class="camera-depth">
+                <div class="phone-camera" aria-hidden="true">
+                  <div class="phone-shell">
+                    <div class="phone-display">
+                      <div class="phone-screens">
+                        <img src="./assets/screens/tour-meal.jpg" alt="" width="540" height="1174" fetchpriority="high" />
+                        <img src="./assets/screens/tour-today.jpg" alt="" width="720" height="1564" decoding="async" />
+                        <img src="./assets/screens/tour-ask.jpg" alt="" width="720" height="1564" decoding="async" />
+                      </div>
+                      <span class="phone-island"></span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -184,11 +157,11 @@
                 <h3>Ask Mike</h3>
                 <p>Sample replies</p>
               </div>
-              <div class="chat" aria-live="polite" aria-atomic="true">
+              <div class="chat">
                 <p class="chat-question" id="demo-question" hidden></p>
                 <div class="chat-answer">
-                  <img src="./assets/brand/mike-wordmark.svg" alt="" width="23" height="30" />
-                  <p id="sim-chat-reply">Pick a question about your sample diary.</p>
+                  <img class="chat-avatar" src="./assets/brand/mike-mark.png" alt="" width="26" height="26" />
+                  <p id="sim-chat-reply" aria-live="polite" aria-atomic="true">Pick a question about your sample diary.</p>
                 </div>
               </div>
               <div class="ask-prompts" role="group" aria-label="Sample questions">
@@ -202,8 +175,40 @@
         </div>
       </section>
     </main>
+    <footer class="signup-dock" id="signup-dock" aria-label="TestFlight">
+      <div class="signup" id="beta-signup-card" tabindex="-1">
+        <form id="beta-form" aria-label="Join the TestFlight beta" method="post" novalidate>
+          <div class="signup-fields">
+            <label class="sr-only" for="beta-email">Email address</label>
+            <input id="beta-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="Email address" aria-describedby="beta-error" required />
+            <button class="signup-button" id="beta-submit" type="submit">Join TestFlight</button>
+          </div>
+          <div class="sr-only" aria-hidden="true" inert>
+            <label for="beta-company">Company</label>
+            <input id="beta-company" name="company" type="text" tabindex="-1" autocomplete="off" />
+          </div>
+          <p class="signup-error" id="beta-error" role="alert" hidden></p>
+        </form>
+        <div class="signup-complete" id="beta-unlocked" hidden>
+          <div class="signup-confirmation" tabindex="-1" role="status">
+            <strong id="unlock-title"></strong>
+            <p id="unlock-sub"></p>
+          </div>
+          <div class="signup-actions">
+            <a class="signup-button" id="open-testflight-link" href="#" target="_blank" rel="noopener noreferrer">Open in TestFlight</a>
+            <button class="signup-text-button" id="copy-link-btn" type="button">Copy link</button>
+            <button class="signup-text-button" id="unlock-reset" type="button">Use a different email</button>
+          </div>
+          <div id="unlock-steps" class="signup-steps">
+            <a id="testflight-appstore-link" href="https://apps.apple.com/app/testflight/id899247664" target="_blank" rel="noopener noreferrer">Install Apple’s TestFlight app</a>
+          </div>
+        </div>
+      </div>
+      <noscript><p class="signup-error">Enable JavaScript to join the TestFlight beta.</p></noscript>
+    </footer>
     <script src="./config.js"></script>
     <script src="./app.js" defer></script>
+    <script src="./tour.js" defer></script>
     <script src="./demo.js" defer></script>
   </body>
 </html>

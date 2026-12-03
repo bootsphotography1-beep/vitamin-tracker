@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, beforeEach, vi } from "vitest";
+import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -28,6 +28,10 @@ function mountLanding(endpoint = "https://ojnrfctypjfnvhslguuu.supabase.co/funct
 describe("landing/ TestFlight email gate", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("shows a validation error for an invalid email without calling fetch", async () => {
@@ -119,6 +123,7 @@ describe("landing/ TestFlight email gate", () => {
   });
 
   it("carries a logged lunch into Today and the Ask Mike reply, then resets the demo", () => {
+    vi.useFakeTimers();
     mountLanding();
 
     const scoreEl = document.getElementById("sim-score") as HTMLElement;
@@ -136,12 +141,43 @@ describe("landing/ TestFlight email gate", () => {
 
     askMike.click();
     lunchQuestion.click();
-    expect(document.getElementById("sim-chat-reply")?.textContent).toContain("from 9 to 34");
+    const reply = document.getElementById("sim-chat-reply");
+    expect(document.getElementById("demo-question")?.textContent).toBe("What changed at lunch?");
+    expect(reply?.textContent).toBe("Thinking…");
+    vi.advanceTimersByTime(1499);
+    expect(reply?.textContent).toBe("Thinking…");
+    vi.advanceTimersByTime(1);
+    expect(reply?.textContent).toContain("from 9 to 34");
     expect(document.getElementById("beta-form")?.hidden).toBe(false);
 
     document.getElementById("demo-reset")?.click();
     expect(scoreEl.textContent).toBe("9");
     expect(document.getElementById("panel-log")?.hidden).toBe(false);
+  });
+
+  it("replies to the latest prompt and drops the pending reply when the demo resets", () => {
+    vi.useFakeTimers();
+    mountLanding();
+
+    document.querySelector<HTMLButtonElement>('[data-add-food="bowl"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-show-view="ask"]')!.click();
+    const lowPrompt = document.querySelector<HTMLButtonElement>('[data-ask="low"]')!;
+    const nextPrompt = document.querySelector<HTMLButtonElement>('[data-ask="next"]')!;
+    const reply = document.getElementById("sim-chat-reply");
+
+    lowPrompt.click();
+    vi.advanceTimersByTime(1000);
+    nextPrompt.click();
+    vi.advanceTimersByTime(500);
+    expect(reply?.textContent).toBe("Thinking…");
+    vi.advanceTimersByTime(1000);
+    expect(reply?.textContent).toContain("Try adding");
+
+    lowPrompt.click();
+    document.getElementById("demo-reset")?.click();
+    vi.advanceTimersByTime(1500);
+    expect(reply?.textContent).toBe("Pick a question about your sample diary.");
+    expect(document.getElementById("demo-question")?.hidden).toBe(true);
   });
 
   it("filters the sample USDA foods and logs a result from the sample barcode", () => {
