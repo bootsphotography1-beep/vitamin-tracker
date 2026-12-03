@@ -39,9 +39,11 @@ export const SCORE_RING_MAX_PIXEL_RATIO = 2;
  *  after the perspective magnification. */
 export const SCORE_RING_VIEW_MARGIN = 24;
 
+/* Each segment is one nutrient. Missing = red, then less red and more green as
+ * the day covers it (owner, 2026-12-03): red → amber → green by coverage. */
 export const SCORE_RING_PALETTE = {
-  dark: { track: 0x25292d, accent: 0x5cc6cc },
-  light: { track: 0xeceef0, accent: 0x0a6c74 },
+  dark: { track: 0x25292d, accent: 0x3dd68c, missing: 0xe5484d, mid: 0xe9a23b },
+  light: { track: 0xeceef0, accent: 0x1f9254, missing: 0xd93036, mid: 0xc77a0a },
 } as const;
 
 const RAD = Math.PI / 180;
@@ -120,10 +122,11 @@ export function scaleHex(hex: number, factor: number): number {
   return (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
-/** Top face colour: Dark #25292D → #5CC6CC, Light #ECEEF0 → #0A6C74. */
+/** Top face colour by coverage: red (missing) → amber (half) → green (covered). */
 export function segmentTopColor(coverage: number, dark: boolean): number {
   const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
-  return mixHex(palette.track, palette.accent, coverage);
+  const k = clamp(coverage, 0, 1);
+  return k < 0.5 ? mixHex(palette.missing, palette.mid, k / 0.5) : mixHex(palette.mid, palette.accent, (k - 0.5) / 0.5);
 }
 
 /** Side walls sit at 55% of the face brightness. */

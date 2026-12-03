@@ -1,4 +1,5 @@
-import { useMemo, type CSSProperties, type Ref } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
+import { NutrientMap } from "./NutrientMap";
 import { formatSleepDuration } from "../lib/bodyMetrics";
 import { MikeFigure, type MikeFigureExpression } from "./motion/MikeFigure";
 import { formatWeight, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
@@ -16,6 +17,7 @@ import { EM_DASH } from "./macroTotalsModel";
 import "../styles/score-ring-3d.css";
 
 export { segmentTargetPoint } from "./ScoreRing3D";
+import { segmentTopColor } from "./ScoreRing3D";
 
 /** Today v3: the micronutrient hero, calories-left with three macro columns,
  *  the pinned summary, Mike's tip and the body-data tiles. Presentational:
@@ -45,6 +47,8 @@ export function segmentPath(index: number, count: number): string {
   return `M${from.x.toFixed(2)} ${from.y.toFixed(2)} A${RING_RADIUS} ${RING_RADIUS} 0 0 1 ${to.x.toFixed(2)} ${to.y.toFixed(2)}`;
 }
 
+const hexCss = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
+
 function MicronutrientRing({ segments }: { segments: MicronutrientSegment[] }) {
   return (
     <svg className="mike-score-ring" viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
@@ -54,7 +58,11 @@ function MicronutrientRing({ segments }: { segments: MicronutrientSegment[] }) {
           d={segmentPath(index, MICRONUTRIENT_RING_SEGMENTS)}
           className={`mike-score-seg is-${segment.state}`}
           data-segment={segment.state}
-          style={{ "--seg-index": index } as CSSProperties}
+          style={{
+            "--seg-index": index,
+            "--seg-c-l": hexCss(segmentTopColor(segment.coverage, false)),
+            "--seg-c-d": hexCss(segmentTopColor(segment.coverage, true)),
+          } as CSSProperties}
         />
       ))}
     </svg>
@@ -103,14 +111,24 @@ export interface DiaryNutrientPreviewProps {
   segmentPulseTimestamps?: Partial<Record<NutrientId, number>> | null;
   /** The `.mike-score-stage` element; feed its rect to `segmentTargetPoint`. */
   stageRef?: Ref<HTMLDivElement>;
+  /** Tap a tile in the expanded nutrient map: open that nutrient's detail. */
+  onOpenNutrient?: (id: NutrientId) => void;
 }
 
 /** The hero score and the calories-left block. */
 export function DiaryNutrientPreview({
   score, deltaText, calories, macros, hasEntries, heroRef, onSeeAll,
-  displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef,
+  displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef, onOpenNutrient,
 }: DiaryNutrientPreviewProps) {
   const ring = useScoreRing3D();
+  const [mapOpen, setMapOpen] = useState(false);
+  const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
+  const press = useRef<{ x: number; y: number } | null>(null);
+  const setStage = useCallback((el: HTMLDivElement | null) => {
+    setStageEl(el);
+    if (typeof stageRef === "function") stageRef(el);
+    else if (stageRef && typeof stageRef === "object") (stageRef as { current: HTMLDivElement | null }).current = el;
+  }, [stageRef]);
   const resolvedSegments = useMemo(() => {
     if (!segmentCoverageOverrides) return score.segments;
     return score.segments.map((segment) => {
@@ -146,9 +164,23 @@ export function DiaryNutrientPreview({
          *  centre text is DOM over the canvas, so VoiceOver reads one label. */}
         <div
           className={`mike-score-stage${ring.enabled ? " is-3d" : ""}${ring.ready ? " is-3d-ready" : ""}`}
-          ref={stageRef}
-          role="img"
+          ref={setStage}
+          role="button"
+          tabIndex={0}
           aria-label={coverLabel}
+          aria-describedby="mike-score-open-hint"
+          aria-haspopup="dialog"
+          onPointerDown={(event) => { press.current = { x: event.clientX, y: event.clientY }; }}
+          onClick={(event) => {
+            const start = press.current;
+            press.current = null;
+            // A drag that turned the 3D ring is not a tap.
+            if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
+            setMapOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setMapOpen(true); }
+          }}
           data-testid="score-stage"
           data-ring={ring.ready ? "3d" : "flat"}
           data-ring-reason={ring.ready ? undefined : ring.reason ?? undefined}
@@ -162,11 +194,21 @@ export function DiaryNutrientPreview({
               onFallback={ring.onFallback}
             />
           ) : null}
+          <span id="mike-score-open-hint" className="ms-sr-only">Opens every nutrient</span>
           <div className="mike-score-center">
             <span className="mike-score-number" data-testid="score-number">{scoreText}</span>
             <span className="mike-score-of">of 100</span>
           </div>
         </div>
+        {mapOpen ? (
+          <NutrientMap
+            segments={resolvedSegments}
+            stage={stageEl}
+            coveredText={hasEntries ? `${covered} of ${score.total} covered · tap one for details` : "Log food to fill these in"}
+            onClose={() => setMapOpen(false)}
+            onOpenNutrient={(id) => onOpenNutrient?.(id)}
+          />
+        ) : null}
         <p className="mike-score-caption">
           {hasEntries
             ? `${score.covered} of ${score.total} covered`

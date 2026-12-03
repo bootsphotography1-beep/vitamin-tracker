@@ -254,6 +254,12 @@ export function DiaryScreen() {
         segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
         segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
         stageRef={stageRef}
+        onOpenNutrient={(nutrientId) => {
+          // The nutrient detail lives under Trends: go there, then open it.
+          clearTabScroll("nutrients");
+          dispatch({ type: "navigate", view: "nutrients" });
+          dispatch({ type: "openNutrient", nutrientId });
+        }}
         onSeeAll={() => {
           clearTabScroll("nutrients");
           dispatch({ type: "navigate", view: "nutrients" });

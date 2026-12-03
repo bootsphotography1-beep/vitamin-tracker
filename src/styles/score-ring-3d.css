@@ -141,3 +141,11 @@
 .score-ring-3d-canvas.is-dragging {
   cursor: grabbing;
 }
+
+/* Each flat segment is coloured by its coverage like the 3D ring: red when the
+ * nutrient is missing, amber at half, green when covered (2026-12-03). */
+.mike-score-stage .mike-score-seg { stroke: var(--seg-c-l, var(--mike-track)); --seg-opacity: 1; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-score-stage .mike-score-seg { stroke: var(--seg-c-d, var(--mike-track)); }
+}
+:root[data-theme="dark"] .mike-score-stage .mike-score-seg { stroke: var(--seg-c-d, var(--mike-track)); }

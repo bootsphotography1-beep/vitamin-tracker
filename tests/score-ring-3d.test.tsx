@@ -331,15 +331,22 @@ describe("3D score ring · spec constants", () => {
     expect(segmentDepth(7)).toBe(14);
   });
 
-  it("mixes the top face from track to accent: Dark #25292D → #5CC6CC, Light #ECEEF0 → #0A6C74", () => {
-    expect(segmentTopColor(0, true)).toBe(0x25292d);
-    expect(segmentTopColor(1, true)).toBe(0x5cc6cc);
-    expect(segmentTopColor(0, false)).toBe(0xeceef0);
-    expect(segmentTopColor(1, false)).toBe(0x0a6c74);
+  it("colours each segment by coverage: red when missing, amber at half, green when covered", () => {
+    expect(segmentTopColor(0, true)).toBe(0xe5484d);
+    expect(segmentTopColor(0.5, true)).toBe(0xe9a23b);
+    expect(segmentTopColor(1, true)).toBe(0x3dd68c);
+    expect(segmentTopColor(0, false)).toBe(0xd93036);
+    expect(segmentTopColor(0.5, false)).toBe(0xc77a0a);
+    expect(segmentTopColor(1, false)).toBe(0x1f9254);
     expect(mixHex(0x000000, 0xffffff, 0.5)).toBe(0x808080);
-    // Halfway is a real mix, not either end.
-    expect(segmentTopColor(0.5, true)).toBe(mixHex(0x25292d, 0x5cc6cc, 0.5));
-    expect(segmentTopColor(0.5, true)).not.toBe(segmentTopColor(0, true));
+    // In between is a real mix, getting less red as coverage rises.
+    expect(segmentTopColor(0.25, true)).toBe(mixHex(0xe5484d, 0xe9a23b, 0.5));
+    expect(segmentTopColor(0.75, true)).toBe(mixHex(0xe9a23b, 0x3dd68c, 0.5));
+    const red = (hex: number) => (hex >> 16) & 0xff;
+    const green = (hex: number) => (hex >> 8) & 0xff;
+    expect(red(segmentTopColor(0, true)) - green(segmentTopColor(0, true))).toBeGreaterThan(
+      red(segmentTopColor(1, true)) - green(segmentTopColor(1, true)),
+    );
   });
 
   it("puts the side walls at 55% of the face brightness", () => {
@@ -503,7 +510,8 @@ describe("3D score ring · centre text and VoiceOver", () => {
     stubWebGL(false);
     const { host } = mount(hero(exampleScore(17, 62)));
     const stage = stageOf(host);
-    expect(stage.getAttribute("role")).toBe("img");
+    // Tappable: it opens the full-screen nutrient map.
+    expect(stage.getAttribute("role")).toBe("button");
     expect(stage.getAttribute("aria-label")).toBe("Micronutrient score 62 of 100, 17 of 28 nutrients covered");
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("62");
     expect(host.querySelector(".mike-score-of")?.textContent).toBe("of 100");
@@ -848,13 +856,13 @@ describe("3D score ring · the live ring", () => {
     expect(three.state.sprites[27].visible).toBe(false);
   });
 
-  it("uses the light palette (#ECEEF0 → #0A6C74) under the light theme", async () => {
+  it("uses the light palette (red #D93036 → green #1F9254) under the light theme", async () => {
     stubWebGL(true);
     stubReduceMotion(false);
     document.documentElement.setAttribute("data-theme", "light");
     mount(hero(exampleScore(2, 10)));
     await advance(80);
-    expect(three.state.meshes[0].material[0].color.hex).toBe(0x0a6c74);
+    expect(three.state.meshes[0].material[0].color.hex).toBe(segmentTopColor(1, false));
     expect(three.state.meshes[27].material[0].color.hex).toBe(segmentTopColor(0.2, false));
   });
 

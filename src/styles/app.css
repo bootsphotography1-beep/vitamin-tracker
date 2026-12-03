@@ -18677,3 +18677,23 @@ html[data-mike-large-text] .mike-nt-skip {
     animation: none !important;
   }
 }
+
+/* 2026-12-03 owner: logged-food text "takes up the entire box". One quieter
+ * size step, the name on one line (ellipsis) with the time beside it, and the
+ * kcal column narrower so the row reads as a row, not a paragraph. */
+.mike-today .mike-food-row { gap: 10px; min-height: 52px; padding: 5px 0; }
+.mike-today .mike-food-identity { min-width: 0; }
+.mike-today .mike-food-name-line { flex-wrap: nowrap; min-width: 0; gap: 6px; }
+.mike-today .mike-food-name {
+  font-size: 14px;
+  line-height: 18px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mike-today .mike-food-time { font-size: 11px; flex-shrink: 0; }
+.mike-today .mike-food-portion-sub { font-size: 12px; line-height: 16px; }
+.mike-today .mike-food-energy-val { font-size: 14px; line-height: 18px; }
+.mike-today .mike-food-energy-unit { font-size: 11px; }
+.mike-today .mike-food-micros { font-size: 11px; line-height: 15px; }
