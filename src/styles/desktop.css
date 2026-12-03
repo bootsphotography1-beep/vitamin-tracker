@@ -26,7 +26,10 @@
   color: var(--mike-ink-2);
 }
 
-/* Parent highlight: Add food shows as open while its dialog is up. */
+/* Add food is the rail's primary action. The expanded state shows its dialog is open. */
+.desktop-shell .rail-add,
+.desktop-shell .rail-add:hover { background: var(--mike-cta); color: var(--mike-on-cta); }
+.desktop-shell .rail-add:hover { opacity: 0.9; }
 .desktop-shell .rail-add[aria-expanded="true"] { background: var(--mike-accent-soft); color: var(--mike-accent-text); }
 
 @media (min-width: 1024px) {
