@@ -118,7 +118,9 @@ export interface FirstMealApi {
   retry(): CommitOutcome;
   undo(): UndoOutcome;
   /** Restore a scoped removal: put back the receipt and the exact rows that
-   *  deletion removed, in one durable write. Not a new save — no celebration. */
+   *  deletion removed, in one durable write (receipt, state and rows from one
+   *  disk read) and only then mirrored. Not a new save — no celebration, no
+   *  second add. A failed write changes nothing, so Restore stays retryable. */
   restore(rows: DiaryEntry[], draftId?: string): UndoOutcome;
 
   /* derived, read-only */
@@ -198,11 +200,10 @@ export function useFirstMeal(): FirstMealApi {
     const restorePlan = plan.plan;
     const restoredIds = new Set(restorePlan.restoredEntryIds);
     const restored = restorePlan.next.diary.filter((entry) => restoredIds.has(entry.id));
-    const out = write(
+    return write(
       restorePlan.next,
       { firstMeal: restorePlan.next.firstMeal ?? null, addEntries: restored, silent: true },
     );
-    return out;
   }, [write, diskPayload]);
 
   const api = useMemo<FirstMealApi>(() => ({

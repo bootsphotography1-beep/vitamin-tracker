@@ -27,7 +27,8 @@ import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
 import { FieldIcon } from "./ui/FieldIcon";
-import { SwipeableFoodRow } from "./SwipeableFoodRow";
+import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
+import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
 import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
 import { LogToRingMotion } from "./LogToRingMotion";
@@ -59,6 +60,43 @@ import {
 
 /** The entry whose row wears the accent-soft highlight for 1.6 s after a log. */
 const JustLoggedContext = createContext<string | null>(null);
+
+const EMPTY_IDS: readonly string[] = [];
+const EMPTY_ENTRIES: DiaryEntry[] = [];
+
+/** Ids of the rows an explicit restore has just put back. Non-empty only while
+ *  the restore motion runs, so FoodList mounts those rows already expanding. */
+const RestoredRowsContext = createContext<readonly string[]>(EMPTY_IDS);
+
+/** Extra time after the row motion before the Today summary moves. */
+const RESTORE_SUMMARY_PAD_MS = 40;
+
+function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+/** Returns the previous array while the new one holds the very same items, so
+ *  memos keyed on it skip work when a change elsewhere rebuilt the list. */
+function useStableList<T>(next: T[]): T[] {
+  const ref = useRef(next);
+  if (ref.current !== next && !sameItems(ref.current, next)) ref.current = next;
+  return ref.current;
+}
+
+/** One list per meal, each keeping its identity until one of its own rows
+ *  changes: restoring or removing a lunch row leaves the other meals' lists
+ *  (and their subtotal memos) untouched. */
+function useStableMealLists(entries: DiaryEntry[]): Record<string, DiaryEntry[]> {
+  const ref = useRef<Record<string, DiaryEntry[]>>({});
+  const next: Record<string, DiaryEntry[]> = {};
+  for (const m of MEALS) {
+    const list = mealOf(entries, m.id);
+    const prior = ref.current[m.id];
+    next[m.id] = prior && sameItems(prior, list) ? prior : list;
+  }
+  ref.current = next;
+  return next;
+}
 
 /** Marks the row a new log created for ROW_HIGHLIGHT_MS, from the moment the log
  *  motion starts. It runs on its own timer, so a tap that finishes the motion
@@ -92,6 +130,32 @@ export function DiaryScreen() {
   const { profile } = useNutritionProfile();
   const date = state.selectedDate;
 
+  /* Explicit restore only. While the restored row expands, the Today summary keeps the
+   * figures it had before the restore, so the row is the first thing to move.
+   * The hold ends after the row motion; new logs and removals never hold (a
+   * removal only reaches the diary after its collapse has finished). */
+  const reduced = useReducedMotion();
+  const restoredIds = state.restoredEntryIds ?? EMPTY_IDS;
+  const [settledRestore, setSettledRestore] = useState<readonly string[] | null>(null);
+  const restoring = !reduced && restoredIds.length > 0 && settledRestore !== restoredIds;
+  useEffect(() => {
+    if (!restoring) return undefined;
+    const timer = window.setTimeout(
+      () => setSettledRestore(restoredIds),
+      ROW_MOTION_MS + RESTORE_SUMMARY_PAD_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [restoring, restoredIds]);
+  // The diary as of the last render outside a restore. Holding that exact
+  // value (same identity) keeps the restore render's totals, score and week
+  // memos cached, so the render that paints the restored row computes none of
+  // them; the summary catches up once, after the row motion.
+  const liveDiary = useRef(state.diary);
+  useEffect(() => {
+    if (!restoring) liveDiary.current = state.diary;
+  });
+  const summaryDiary = restoring ? liveDiary.current : state.diary;
+
   /* The log-to-ring motion. The ring starts from its state BEFORE the log (so
    * the first paint never flashes the new score), then LogToRingMotion feeds it
    * the score, the segment landings and the glow pulses as the storyboard runs.
@@ -113,8 +177,10 @@ export function DiaryScreen() {
   const justLoggedId = useJustLoggedEntry(previewing ? null : pending);
 
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
-  const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
-  const hasEntries = entries.length > 0;
+  const mealLists = useStableMealLists(entries);
+  const summaryEntries = useMemo(() => summaryDiary.filter((entry) => entry.date === date), [summaryDiary, date]);
+  const totals = useMemo(() => computeTotals(summaryEntries, getFood), [summaryEntries, getFood]);
+  const hasEntries = summaryEntries.length > 0;
   const targets = selectDiaryTargets(profile);
   const trackOnly = profile.goal === "track-only";
   const score = useMemo(
@@ -123,16 +189,28 @@ export function DiaryScreen() {
   );
   const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries, trackOnly);
   const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly);
+  // Only the seven days before the selected one feed the weekly comparison, so
+  // a change to today's rows (restore, delete, log) leaves this list, and the
+  // scoring below, as it was.
+  const weekEntries = useStableList(
+    useMemo(() => {
+      const keys = new Set(Array.from({ length: 7 }, (_, index) => addDays(date, -(index + 1))));
+      return summaryDiary.filter((entry) => keys.has(entry.date));
+    }, [summaryDiary, date]),
+  );
   const previousWeekScore = useMemo(() => {
     const scoreOn = (key: string) => {
-      const dayEntries = state.diary.filter((entry) => entry.date === key);
+      const dayEntries = weekEntries.filter((entry) => entry.date === key);
       if (dayEntries.length === 0) return null;
       return buildMicronutrientScore(computeTotals(dayEntries, getFood).totals, profile, true).score;
     };
     return averageScore(Array.from({ length: 7 }, (_, index) => scoreOn(addDays(date, -(index + 1)))));
-  }, [state.diary, getFood, profile, date]);
+  }, [weekEntries, getFood, profile, date]);
   const deltaText = scoreDeltaText(score.score, previousWeekScore);
-  const dayMicros = entries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0);
+  const dayMicros = useMemo(
+    () => summaryEntries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0),
+    [summaryEntries, getFood],
+  );
   const receipt = state.firstMeal?.receipt;
   const savedMeal = receipt && !receipt.undone && receipt.date === date
     ? entries.find((entry) => receipt.entryIds.includes(entry.id))?.meal
@@ -212,6 +290,7 @@ export function DiaryScreen() {
 
   return (
     <JustLoggedContext.Provider value={justLoggedId}>
+    <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
     <div className="mike-diary-stack mike-today" data-testid="today-screen">
       {motion && motionPlan ? (
         <LogToRingMotion
@@ -336,15 +415,16 @@ export function DiaryScreen() {
         </div>
         <div className="diary-meals" data-testid="today-meals">
           {MEALS.map((m) => (
-            <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealOf(entries, m.id)} />
+            <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealLists[m.id]} />
           ))}
         </div>
       </section>
 
       <LastAdditionRecovery />
 
-      <DayCompletion entries={entries} energy={totals.totals.energy} />
+      <DayCompletion entries={summaryEntries} energy={totals.totals.energy} />
     </div>
+    </RestoredRowsContext.Provider>
     </JustLoggedContext.Provider>
   );
 }
@@ -397,17 +477,29 @@ export function MealGroup({
   const activeDate = date ?? state.selectedDate ?? todayKey();
   const getFood = useFoodResolver(state.customFoods);
   const isEmpty = entries.length === 0;
+  const restoredRows = useContext(RestoredRowsContext);
+  // An explicit restore is putting a row back in this meal right now.
+  const restoringHere = restoredRows.length > 0 && entries.some((e) => restoredRows.includes(e.id));
   const [collapsed, setCollapsed] = useState(isEmpty);
   const [menuOpen, setMenuOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [customMealOpen, setCustomMealOpen] = useState(false);
   const [editingQuick, setEditingQuick] = useState<{ entry: DiaryEntry; food: CustomFood } | null>(null);
-  const prevEmpty = useRef(isEmpty);
+  // Adjusted while rendering, not in an effect, so the group is open on the
+  // very render that mounts the first row (an effect would paint one clipped
+  // frame and then start a second, stacked animation).
+  const [prevEmpty, setPrevEmpty] = useState(isEmpty);
+  if (prevEmpty !== isEmpty) {
+    setPrevEmpty(isEmpty);
+    setCollapsed(isEmpty);
+  }
+  // An explicit restore also reveals a meal the person had folded away, once
+  // per restore.
+  const revealedRestore = useRef<readonly string[] | null>(null);
   useEffect(() => {
-    if (prevEmpty.current && !isEmpty) setCollapsed(false);
-    else if (!prevEmpty.current && isEmpty) setCollapsed(true);
-    prevEmpty.current = isEmpty;
-  }, [isEmpty]);
+    if (restoringHere) revealedRestore.current = restoredRows;
+  }, [restoringHere, restoredRows]);
+  if (collapsed && restoringHere && revealedRestore.current !== restoredRows) setCollapsed(false);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -424,10 +516,13 @@ export function MealGroup({
     return energy == null ? null : `${formatNumber(energy, "kcal")} kcal`;
   }, [entries, getFood]);
 
+  // Only the options menu reads yesterday, so nothing is computed while it is
+  // closed (every diary change used to filter the diary once per meal).
   const yesterdayEntries = useMemo(() => {
+    if (!menuOpen) return EMPTY_ENTRIES;
     const yesterday = addDays(activeDate, -1);
     return mealOf(state.diary.filter((e) => e.date === yesterday), meal);
-  }, [state.diary, activeDate, meal]);
+  }, [menuOpen, state.diary, activeDate, meal]);
 
   const yesterdayKcalText = useMemo(() => {
     if (yesterdayEntries.length === 0) return null;
@@ -532,6 +627,7 @@ export function MealGroup({
         id={listId}
         className="mike-meal-collapse"
         data-collapsed={collapsed ? "true" : "false"}
+        data-instant={restoringHere ? "true" : undefined}
         aria-hidden={collapsed}
       >
         <div className="mike-meal-collapse-inner">
@@ -704,21 +800,26 @@ function FoodList({
   const getFood = useFoodResolver(state.customFoods);
   const rowPrefix = useId();
   const justLoggedId = useContext(JustLoggedContext);
+  const restoredRows = useContext(RestoredRowsContext);
   const [openRowId, setOpenRowId] = useState<string | null>(null);
+  // The last row of a meal is leaving: the list's bottom padding collapses
+  // with it instead of vanishing when the empty meal commits.
+  const [removingRows, setRemovingRows] = useState<ReadonlySet<string>>(() => new Set());
+  const clearing = entries.length === 1 && removingRows.has(entries[0].id);
   return (
-    <div className="mike-meal-rows">
+    <div className={`mike-meal-rows${clearing ? " is-clearing" : ""}`}>
       {entries.map((e, i) => {
         const rawCustom = state.customFoods.find((c) => c.id === e.foodId);
         const isQuick = Boolean(rawCustom?.quickMacro);
         const food = getFood(e.foodId);
-        const kcal = food ? scaleFood(food, e.grams).energy : null;
+        const nutrients = food ? scaleFood(food, e.grams) : null;
+        const kcal = nutrients?.energy ?? null;
         const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
-        const micros = entryMicros(e, getFood);
+        const micros = nutrients ? countReportedMicros(nutrients) : 0;
         const energyId = `${rowPrefix}-${e.id}-energy`;
         const timeLabel = formatLogTime(e.addedAt);
         return (
           <div key={e.id} data-just-logged={justLoggedId === e.id ? "true" : undefined}>
-            {i > 0 && <hr className="mike-rule" />}
             <SwipeableFoodRow
               entryId={e.id}
               entryName={e.name}
@@ -729,6 +830,17 @@ function FoodList({
                 dispatch({ type: "removeEntry", entryId: e.id });
               }}
               tabHidden={tabHidden}
+              ruleAbove={i > 0}
+              entering={restoredRows.includes(e.id)}
+              onRemovingChange={(removing) => {
+                setRemovingRows((current) => {
+                  if (current.has(e.id) === removing) return current;
+                  const next = new Set(current);
+                  if (removing) next.add(e.id);
+                  else next.delete(e.id);
+                  return next;
+                });
+              }}
             >
               <button
                 type="button"

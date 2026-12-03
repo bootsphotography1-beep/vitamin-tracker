@@ -3,6 +3,7 @@ import type { NoteLoggedItem, NoteLogRef } from "../lib/mikeNotes";
 import { labelMeal } from "../state/AppStateContext";
 import { FieldIcon } from "./ui/FieldIcon";
 import "../styles/mike-notes.css";
+import "../styles/notes-row-motion.css";
 
 export interface NoteLoggedDropdownProps {
   log: NoteLogRef;
@@ -11,6 +12,8 @@ export interface NoteLoggedDropdownProps {
   open: boolean;
   /** True only for the one that was just logged: it slides open on mount. */
   appear?: boolean;
+  /** Sliding out after Undo or a delete: controls are locked until it is gone. */
+  leaving?: boolean;
   onToggle: () => void;
   onEditPortions: (item: NoteLoggedItem) => void;
   onUndo: () => void;
@@ -27,6 +30,7 @@ export function NoteLoggedDropdown({
   items,
   open,
   appear = false,
+  leaving = false,
   onToggle,
   onEditPortions,
   onUndo,
@@ -41,7 +45,12 @@ export function NoteLoggedDropdown({
   const meal = labelMeal(log.meal);
 
   return (
-    <div className={`mike-note-logged-wrap${appear ? " is-appearing" : ""}`} data-testid="note-logged">
+    <div
+      className={`mike-note-logged-wrap mike-note-motion${appear ? " is-appearing" : ""}${leaving ? " is-leaving" : ""}`}
+      data-testid="note-logged"
+      data-leaving={leaving ? "true" : undefined}
+      aria-hidden={leaving || undefined}
+    >
       <div className={`mike-note-logged${open ? " is-open" : ""}`} data-open={open ? "true" : "false"}>
         <button
           type="button"
@@ -49,6 +58,7 @@ export function NoteLoggedDropdown({
           aria-expanded={open}
           aria-controls={bodyId}
           data-testid="note-logged-toggle"
+          disabled={leaving}
           onClick={onToggle}
         >
           <span className="mike-note-logged-check"><FieldIcon name="check" size={16} /></span>
@@ -78,6 +88,7 @@ export function NoteLoggedDropdown({
                     type="button"
                     className="mike-note-logged-item"
                     tabIndex={open ? 0 : -1}
+                    disabled={leaving}
                     aria-label={`Edit portion of ${item.name}`}
                     data-testid="note-logged-item"
                     onClick={() => onEditPortions(item)}
@@ -95,6 +106,7 @@ export function NoteLoggedDropdown({
               <button
                 type="button"
                 tabIndex={open ? 0 : -1}
+                disabled={leaving}
                 data-testid="note-logged-edit"
                 onClick={() => items[0] && onEditPortions(items[0])}
               >
@@ -103,6 +115,7 @@ export function NoteLoggedDropdown({
               <button
                 type="button"
                 tabIndex={open ? 0 : -1}
+                disabled={leaving}
                 data-testid="note-logged-undo"
                 onClick={onUndo}
               >

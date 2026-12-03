@@ -239,7 +239,11 @@ describe("Mike notes page · food lines", () => {
     expect(diary.map((entry) => entry.id)).toContain(portionId);
 
     // Undo removes exactly what the line logged.
+    vi.useFakeTimers();
     click(buttonByText(dropdown, "Undo"));
+    expect(dropdown.getAttribute("data-leaving")).toBe("true");
+    expect(loadState().state.diary).toHaveLength(2);
+    act(() => vi.advanceTimersByTime(240));
     expect(loadState().state.diary).toHaveLength(0);
     expect(host.querySelector('[data-testid="note-logged"]')).toBeNull();
     const logs = loadNotesStore().days[todayKey()].entries.filter((entry) => entry.kind === "log");
@@ -294,7 +298,10 @@ describe("Mike notes page · food lines", () => {
     expect(prompt.textContent).toContain("Remove the logged food too?");
     expect(loadState().state.diary).toHaveLength(2);
 
+    vi.useFakeTimers();
     click(buttonByText(prompt, "Remove food"));
+    expect(loadState().state.diary).toHaveLength(2);
+    act(() => vi.advanceTimersByTime(240));
     expect(loadState().state.diary).toHaveLength(0);
     expect(host.querySelector('[data-testid="note-user-line"]')).toBeNull();
     expect(host.querySelector('[data-testid="note-logged"]')).toBeNull();
@@ -309,7 +316,9 @@ describe("Mike notes page · food lines", () => {
     const line = host.querySelector<HTMLTextAreaElement>('[data-testid="note-user-line"] textarea')!;
     setValue(line, "");
     blur(line);
+    vi.useFakeTimers();
     click(buttonByText(host.querySelector('[data-testid="note-delete-confirm"]')!, "Keep food"));
+    act(() => vi.advanceTimersByTime(240));
     expect(loadState().state.diary).toHaveLength(2);
     expect(host.querySelector('[data-testid="note-user-line"]')).toBeNull();
     expect(host.querySelector('[data-testid="note-logged"]')).not.toBeNull();
@@ -322,9 +331,12 @@ describe("Mike notes page · food lines", () => {
     saveNotesStore(store);
     const host = mount(withProviders(createElement(MikeNotesPage)));
     const line = host.querySelector<HTMLTextAreaElement>('[data-testid="note-user-line"] textarea')!;
+    vi.useFakeTimers();
     setValue(line, "");
     blur(line);
     expect(host.querySelector('[data-testid="note-delete-confirm"]')).toBeNull();
+    expect(line.value).toBe("");
+    act(() => vi.advanceTimersByTime(240));
     expect(host.querySelector('[data-testid="note-user-line"]')).toBeNull();
   });
 });
