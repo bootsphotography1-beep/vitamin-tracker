@@ -3,6 +3,22 @@ import { expect, test } from "@playwright/test";
 test("desktop Add food uses a split modal and supports the result-to-portion keyboard flow", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1") != null) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      customFoods: [],
+      preferences: { diet: "none", exclusions: [] },
+      demo: false,
+      savedPortions: [],
+      firstMeal: {
+        onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
+        draft: null,
+        receipt: null,
+      },
+    }));
+  });
   await page.goto("/");
   await expect(page.locator(".desktop-rail")).toBeVisible();
   const opener = page.locator(".desktop-rail").getByRole("button", { name: "Add food", exact: true });
@@ -22,7 +38,7 @@ test("desktop Add food uses a split modal and supports the result-to-portion key
   await page.keyboard.press("ArrowDown");
   await expect(result).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(dialog.getByTestId("portion")).toBeVisible();
+  await expect(dialog.getByRole("complementary", { name: "Portion details" }).locator(".desktop-portion")).toBeVisible();
   await expect(dialog.locator(".portion-commit-lane button")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();

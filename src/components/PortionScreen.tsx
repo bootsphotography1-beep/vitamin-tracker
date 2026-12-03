@@ -12,7 +12,6 @@ import { NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../data/nutrients";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
-import { MealIcon } from "./ui/MealIcon";
 import { MikeSelect, type MikeSelectOption } from "./ui/MikeSelect";
 import type { DiaryEntry, SavedPortion } from "../lib/storage";
 import { rowGrams, type DraftRowSnapshot, type ServingBasis } from "../lib/firstMeal";
@@ -594,7 +593,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const mealSelectOptions: MikeSelectOption[] = MEAL_OPTIONS.map((m) => ({
     value: m.id,
     label: m.label,
-    icon: <MealIcon meal={m.id} size={20} />,
+    icon: <span className="meal-icon" data-slot={m.id} aria-hidden="true"><Icon name={m.id} size={20} /></span>,
   }));
 
   return (

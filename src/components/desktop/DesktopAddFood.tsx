@@ -3,6 +3,7 @@ import { useAppState } from "../../state/AppStateContext";
 import { SearchScreen } from "../SearchScreen";
 import { PortionScreen } from "../PortionScreen";
 import { QuickLogScreen } from "../QuickLogScreen";
+import { DesktopQuickLogActions } from "../StickyActions";
 import { CustomFoodScreen } from "../CustomFoodScreen";
 import { FoodPhotoEstimator } from "../FoodPhotoEstimator";
 import { loadCatalog, loadedCatalogFoods } from "../../data/catalogAccess";
@@ -13,6 +14,15 @@ import { Icon } from "../ui/Icon";
 import "../../styles/desktop-add.css";
 
 export type DesktopAddFoodMode = "Search" | "Barcode" | "Photo" | "Voice" | "Quick log" | "Custom";
+
+const ADD_MODES = [
+  { label: "Search", icon: "search" },
+  { label: "Barcode", icon: "barcode" },
+  { label: "Photo", icon: "camera" },
+  { label: "Voice", icon: "mic" },
+  { label: "Quick log", icon: "quickLog" },
+  { label: "Custom", icon: "custom" },
+] as const;
 
 export interface DesktopAddFoodProps {
   open: boolean;
@@ -26,24 +36,42 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   const { state, dispatch } = useAppState();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const openingControl = useRef<HTMLElement | null>(null);
   const [mode, setMode] = useState<DesktopAddFoodMode>("Search");
   const [foods, setFoods] = useState(loadedCatalogFoods() ?? FOODS);
   const [voiceText, setVoiceText] = useState("");
   const [voiceError, setVoiceError] = useState("");
   const customFoods = state.customFoods.filter((food) => !food.quickMacro).map(customToFood);
+  const activeMode = state.customOpen ? "Custom"
+    : state.quickLog.open && !state.search.open && !state.portion ? "Quick log"
+    : mode;
   const restoreFocus = () => {
-    const origin = returnFocusRef?.current;
-    if (origin) requestAnimationFrame(() => origin.focus({ preventScroll: true }));
+    const origin = openingControl.current;
+    requestAnimationFrame(() => {
+      const target = origin?.isConnected ? origin : document.querySelector<HTMLElement>(".desktop-rail .rail-add");
+      target?.focus({ preventScroll: true });
+    });
   };
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      openingControl.current = returnFocusRef?.current ?? null;
       dialog.showModal();
-      requestAnimationFrame(() => dialog.querySelector<HTMLInputElement>('[type="search"]')?.focus({ preventScroll: true }) ?? titleRef.current?.focus({ preventScroll: true }));
-    } else if (!open && dialog.open) dialog.close();
-  }, [open]);
+      requestAnimationFrame(() => {
+        if (!dialog.open) return;
+        const target = dialog.querySelector<HTMLInputElement>('[type="search"]') ?? titleRef.current;
+        target?.focus({ preventScroll: true });
+      });
+    } else if (!open) {
+      if (dialog.open) {
+        dialog.close();
+        restoreFocus();
+      }
+      setMode("Search");
+    }
+  }, [open, returnFocusRef]);
 
   const lastLogRef = useRef(state.lastLog);
   useEffect(() => {
@@ -60,6 +88,16 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     dialogRef.current?.close();
     onClose();
     restoreFocus();
+  };
+
+  const selectMode = (next: DesktopAddFoodMode) => {
+    if (next === activeMode) return;
+    if (state.quickLog.open) dispatch({ type: "closeQuickLog" });
+    if (state.customOpen) dispatch({ type: "closeCustom" });
+    if (next === "Quick log") dispatch({ type: "openQuickLog", meal: state.search.meal });
+    else if (next === "Custom") dispatch({ type: "openCustom" });
+    else if (!state.search.open) dispatch({ type: "openSearch", meal: state.search.meal });
+    setMode(next === "Quick log" || next === "Custom" ? "Search" : next);
   };
 
   const beginVoice = () => {
@@ -87,27 +125,27 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   }, [state.customFoods]);
 
   return (
-    <dialog ref={dialogRef} className="desktop-add-dialog" aria-labelledby="desktop-add-title" onCancel={(event) => { event.preventDefault(); close(); }} onClose={restoreFocus}>
+    <dialog ref={dialogRef} className="desktop-add-dialog" aria-labelledby="desktop-add-title" onCancel={(event) => { event.preventDefault(); close(); }}>
       <div className="desktop-add-food" data-testid="desktop-add-food">
         <header className="desktop-add-header">
           <div><h1 id="desktop-add-title" ref={titleRef} tabIndex={-1}>Add food</h1><p>Saved on this device · no account required</p></div>
           <button type="button" className="mike-close-btn" aria-label="Close Add food" onClick={close}><Icon name="close" size={18} /></button>
         </header>
         <nav className="desktop-add-modes" aria-label="Add food method">
-          {(["Search", "Barcode", "Photo", "Voice", "Quick log", "Custom"] as const).map((item) => <button key={item} type="button" aria-pressed={mode === item} className={mode === item ? "is-active" : ""} onClick={() => {
-            if (item === "Quick log") { dispatch({ type: "openQuickLog" }); setMode(item); }
-            else if (item === "Custom") { dispatch({ type: "openCustom" }); setMode(item); }
-            else setMode(item);
-          }}>{item}</button>)}
+          {ADD_MODES.map(({ label, icon }) => (
+            <button key={label} type="button" aria-pressed={activeMode === label} className={activeMode === label ? "is-active" : ""} onClick={() => selectMode(label)}>
+              <Icon name={icon} size={16} />{label}
+            </button>
+          ))}
         </nav>
-        {mode === "Search" || mode === "Barcode" ? <div className="desktop-add-grid">
-          <section className="desktop-add-results" aria-label="Search and results"><SearchScreen desktop startInBarcode={mode === "Barcode"} /></section>
+        {activeMode === "Search" || activeMode === "Barcode" ? <div className="desktop-add-grid">
+          <section className="desktop-add-results" aria-label="Search and results"><SearchScreen desktop startInBarcode={activeMode === "Barcode"} /></section>
           <aside className="desktop-add-context" role="complementary" aria-label="Portion details">{state.portion ? <PortionScreen desktop /> : <div className="desktop-add-empty"><h2>Choose a food</h2><p>Its portion and day total will appear here.</p></div>}</aside>
         </div> : null}
-        {mode === "Photo" ? <FoodPhotoEstimator open desktop mealLabel={state.quickLog.open ? state.quickLog.meal : "today"} foods={[...customFoods, ...foods]} diet={state.preferences.diet} exclusions={state.preferences.exclusions} onClose={() => setMode("Search")} onApplyEstimate={(food, grams) => { dispatch({ type: "openPortion", target: { foodId: food.id, meal: state.search.meal ?? "breakfast", presetGrams: grams } }); setMode("Search"); }} onDirectLog={(food, grams) => dispatch({ type: "saveEntry", entry: { id: `entry-${Date.now().toString(36)}`, date: state.selectedDate ?? todayKey(), foodId: food.id, grams, name: food.name, qualifier: food.qualifier, meal: state.search.meal ?? "breakfast", addedAt: Date.now() } })} /> : null}
-        {mode === "Voice" ? <section className="desktop-add-mode-panel"><h2>Voice entry</h2><p>Say a food and amount. We’ll put the words into Search so you can choose the matching food and check its portion.</p><button className="mike-button" type="button" onClick={beginVoice}>Start voice entry</button>{voiceText ? <p role="status">Heard: {voiceText}</p> : null}{voiceError ? <p role="alert">{voiceError}</p> : null}</section> : null}
-        {mode === "Quick log" ? <section className="desktop-add-mode-panel"><QuickLogScreen /></section> : null}
-        {mode === "Custom" ? <section className="desktop-add-mode-panel"><CustomFoodScreen /></section> : null}
+        {activeMode === "Photo" ? <FoodPhotoEstimator open desktop mealLabel={state.quickLog.open ? state.quickLog.meal : "today"} foods={[...customFoods, ...foods]} diet={state.preferences.diet} exclusions={state.preferences.exclusions} onClose={() => setMode("Search")} onApplyEstimate={(food, grams) => { dispatch({ type: "openPortion", target: { foodId: food.id, meal: state.search.meal ?? "breakfast", presetGrams: grams } }); setMode("Search"); }} onDirectLog={(food, grams) => dispatch({ type: "saveEntry", entry: { id: `entry-${Date.now().toString(36)}`, date: state.selectedDate ?? todayKey(), foodId: food.id, grams, name: food.name, qualifier: food.qualifier, meal: state.search.meal ?? "breakfast", addedAt: Date.now() } })} /> : null}
+        {activeMode === "Voice" ? <section className="desktop-add-mode-panel"><h2>Voice entry</h2><p>Say a food and amount. We’ll put the words into Search so you can choose the matching food and check its portion.</p><button className="mike-button" type="button" onClick={beginVoice}>Start voice entry</button>{voiceText ? <p role="status">Heard: {voiceText}</p> : null}{voiceError ? <p role="alert">{voiceError}</p> : null}</section> : null}
+        {activeMode === "Quick log" ? <section className="desktop-add-mode-panel"><QuickLogScreen />{state.quickLog.open && !state.quickLog.reviewingMeal ? <DesktopQuickLogActions /> : null}</section> : null}
+        {activeMode === "Custom" ? <section className="desktop-add-mode-panel"><CustomFoodScreen /></section> : null}
       </div>
     </dialog>
   );

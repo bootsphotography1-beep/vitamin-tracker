@@ -32,7 +32,7 @@ import { dismissPostOnboardingHelp, shouldShowPostOnboardingHelp } from "./lib/f
 import { refreshAppleHealthActivityIfDue } from "./lib/appleHealth";
 import { installSfxUnlock } from "./lib/sfx";
 import type { SigninScreenProps } from "./components/SigninScreen";
-import { DesktopQuickLogActions, SavedMealUndo, UndoRow } from "./components/StickyActions";
+import { SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { NUTRIENTS } from "./data/nutrients";
 import { DesktopAddFood } from "./components/desktop/DesktopAddFood";
 import { DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
@@ -62,7 +62,6 @@ import { useFirstMeal } from "./state/useFirstMeal";
 import "./styles/removal-toast-motion.css";
 import "./styles/desktop.css";
 
-const CustomFoodScreen = deferredScreen(async () => (await import("./components/CustomFoodScreen")).CustomFoodScreen);
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
 const RecommendationsScreen = deferredScreen(async () => (await import("./components/RecommendationsScreen")).RecommendationsScreen);
 const PreferencesScreen = deferredScreen(async () => (await import("./components/PreferencesScreen")).PreferencesScreen);
@@ -70,7 +69,6 @@ const EducationScreen = deferredScreen(async () => (await import("./components/E
 const AccountScreen = deferredScreen(async () => (await import("./components/AccountScreen")).AccountScreen);
 const SigninScreen = deferredScreen<SigninScreenProps>(async () => (await import("./components/SigninScreen")).SigninScreen);
 const MealIdeaScreen = deferredScreen(async () => (await import("./components/MealIdeaScreen")).MealIdeaScreen);
-const QuickLogScreen = deferredScreen(async () => (await import("./components/QuickLogScreen")).QuickLogScreen);
 const HelpFaqScreen = deferredScreen(async () => (await import("./components/HelpFaqScreen")).HelpFaqScreen);
 
 export type WelcomeAction = "get-started" | "sign-in";
@@ -1155,12 +1153,9 @@ const SECTION_PANEL_LABEL: Record<ShellSection, string> = { today: "Today so far
 
 /** Routes the visible page on desktop. Add food is a dialog driven by `state.search`,
  *  so it never replaces the page underneath. */
-function DesktopPage() {
+function DesktopPage({ addOpen }: { addOpen: boolean }) {
   const { state } = useAppState();
-  const addOpen = state.search.open;
   if (state.portion && !addOpen) return <PortionScreen />;
-  if (state.customOpen && !addOpen) return <CustomFoodScreen />;
-  if (state.quickLog.open) return <QuickLogScreen />;
   switch (state.view) {
     case "nutrients":
       return <DesktopTrends />;
@@ -1217,7 +1212,7 @@ function DesktopApp() {
   /** The control that opened Add food. The dialog returns focus here on close. */
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const section = sectionOf(state.view);
-  const addOpen = state.search.open;
+  const addOpen = state.search.open || state.customOpen || state.quickLog.open || Boolean(state.portion && !state.portion.entryId);
 
   // Remember the last real control clicked (meal rows, the rail, ⋯ menus), so
   // Add food returns focus to the row that opened it.
@@ -1279,12 +1274,10 @@ function DesktopApp() {
   useLayoutEffect(() => {
     if (logMotionId) scrollTodayToTop();
   }, [logMotionId]);
-  // Desktop has no dock and no thumb zone: the commit bar is inline and only
-  // rendered while Quick Log is the visible page.
-  const showQuickLogBar = state.quickLog.open && !state.quickLog.reviewingMeal && !addOpen;
   const panelLabel = SECTION_PANEL_LABEL[section];
+  const preset = addOpen || state.nutrientDetail ? "S" : SECTION_PRESET[section];
   return (
-    <div className="desktop-shell" data-context-open={contextOpen} data-preset={SECTION_PRESET[section]} data-section={section}>
+    <div className="desktop-shell" data-context-open={contextOpen} data-preset={preset} data-section={section}>
       <DesktopRail section={section} addOpen={addOpen} addRef={railAddRef} onAdd={() => openAdd(railAddRef.current)} />
       <main className="desktop-main" aria-label={SECTION_MAIN_LABEL[section]}>
         <StorageBanner />
@@ -1293,9 +1286,8 @@ function DesktopApp() {
         </button>
         <div className="desktop-main-inner">
           <DeferredScreen>
-            <DesktopPage />
+            <DesktopPage addOpen={addOpen} />
           </DeferredScreen>
-          {showQuickLogBar ? <DesktopQuickLogActions /> : null}
         </div>
       </main>
       <DesktopAddFood open={addOpen} onClose={() => undefined} returnFocusRef={returnFocusRef} />
