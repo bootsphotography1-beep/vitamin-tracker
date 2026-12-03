@@ -4546,6 +4546,11 @@ html[data-mike-large-text] .estimator-result {
   overflow: hidden;
   min-height: 0;
 }
+/* An explicit restore opens its meal on the same frame, with no accordion
+   transition, so only the restored row animates (never two stacked motions). */
+.mike-meal-collapse[data-instant="true"] {
+  transition: none;
+}
 
 /* ---------- Cronometer-inspired Portion Form, Energy Ring & Running Daily Totals ---------- */
 .portion-form-rows {
@@ -8002,6 +8007,13 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 
 .mike-today .mike-meal-rows {
   padding: 0 0 12px;
+  transition: padding-bottom 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The only row of a meal is being removed: its end padding closes with the
+   row's footprint, so nothing jumps when the empty meal commits. */
+.mike-today .mike-meal-rows.is-clearing {
+  padding-bottom: 0;
 }
 
 .mike-today .mike-food-swipe {
@@ -11124,8 +11136,10 @@ html.kb-open .mike-add-sheet-footer {
 
 /* Row footprint. The wrapper holds the separator and the swipe row, so a
    delete collapses the whole gap (1fr -> 0fr) on the same 220 ms curve as the
-   slide-out. A restored row grows from a visible 24 px sliver on its first
-   frame, so it is never an empty box, then opens to its full height. */
+   slide-out. A restored row grows from 0.4 of its own height (a visible
+   sliver on its first frame, never an empty box) to its full height by
+   animating the fractional track, so the whole 220 ms is spent growing and a
+   tall accessible row is not capped. */
 .mike-food-swipe-motion {
   display: grid;
   grid-template-rows: 1fr;
@@ -11141,16 +11155,16 @@ html.kb-open .mike-add-sheet-footer {
   grid-template-rows: 0fr;
 }
 
-.mike-food-swipe-motion.is-entering .mike-food-swipe-motion-inner {
+.mike-food-swipe-motion.is-entering {
   animation: mike-food-row-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
 @keyframes mike-food-row-enter {
   from {
-    max-height: 24px;
+    grid-template-rows: 0.4fr;
   }
   to {
-    max-height: 240px;
+    grid-template-rows: 1fr;
   }
 }
 
@@ -11227,8 +11241,10 @@ html.kb-open .mike-add-sheet-footer {
     transition: none !important;
   }
 
-  .mike-food-swipe-motion.is-entering .mike-food-swipe-motion-inner {
+  .mike-food-swipe-motion.is-entering,
+  .mike-today .mike-meal-rows {
     animation: none !important;
+    transition: none !important;
   }
 }
 

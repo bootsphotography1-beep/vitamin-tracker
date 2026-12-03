@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent, type TransitionEvent } from "react";
 import { FieldIcon } from "./ui/FieldIcon";
 import { useReducedMotion } from "./motion/useReducedMotion";
 
@@ -12,6 +12,10 @@ export interface SwipeableFoodRowProps {
   /** The row was just put back by an explicit restore: it mounts already
    *  expanding from a visible sliver, on the same frame it appears. */
   entering?: boolean;
+  /** Fires when a removal starts (true) and when a rejected removal brings the
+   *  row back (false), so the list can collapse its own end padding with the
+   *  last row. */
+  onRemovingChange?: (removing: boolean) => void;
   /** Hairline above the row (every row but the first in its meal). It is
    *  display:none, but it lives inside the motion wrapper so its footprint
    *  collapses and expands with the row. */
@@ -27,6 +31,11 @@ const LOCK_SLOP = 8;
 /** Duration of the delete collapse and the restore expansion, in ms. The
  *  Diary waits on the same value before it lets the Today summary move. */
 export const ROW_MOTION_MS = 220;
+
+/** The collapse commits on its own transitionend. This bounds the wait when no
+ *  transitionend arrives (hidden tab, interrupted transition), just past the
+ *  collapse and inside the 240 ms the swipe tests allow. */
+const COLLAPSE_FALLBACK_MS = ROW_MOTION_MS + 12;
 
 /**
  * iOS-style swipe-left-to-delete wrapper for logged Diary food rows.
@@ -53,6 +62,7 @@ export function SwipeableFoodRow({
   onDelete,
   tabHidden,
   entering = false,
+  onRemovingChange,
   ruleAbove = false,
   children,
 }: SwipeableFoodRowProps) {
@@ -83,6 +93,9 @@ export function SwipeableFoodRow({
   // A ref, not state, so a second tap or a new touch within the same
   // frame cannot start a second removal.
   const removingRef = useRef(false);
+  // The pending commit of the current removal; whichever of transitionend or
+  // the fallback timer comes first runs it, exactly once.
+  const commitRef = useRef<(() => void) | null>(null);
 
   // Sync visual transform whenever `isOpen` changes externally (e.g., another row opens)
   useEffect(() => {
@@ -103,6 +116,8 @@ export function SwipeableFoodRow({
     if (settleTick === 0) return;
     removingRef.current = false;
     setRemoving(false);
+    onRemovingChange?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settleTick]);
 
   const triggerRemove = () => {
@@ -114,16 +129,27 @@ export function SwipeableFoodRow({
     commitReadyRef.current = false;
     onOpenChange(false);
     const commit = () => {
+      if (commitRef.current !== commit) return;
+      commitRef.current = null;
       onDelete();
       setSettleTick((tick) => tick + 1);
     };
+    commitRef.current = commit;
     if (reduced) {
       commit();
       return;
     }
+    onRemovingChange?.(true);
+    // The CSS collapse starts on the render after this tap, so a timer started
+    // here would end it early: commit when the footprint has actually closed.
     // Not cancelled on unmount: a tap that was confirmed still deletes, even
     // if the person has already moved to another tab.
-    window.setTimeout(commit, ROW_MOTION_MS);
+    window.setTimeout(commit, COLLAPSE_FALLBACK_MS);
+  };
+
+  const onMotionTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || event.propertyName !== "grid-template-rows") return;
+    commitRef.current?.();
   };
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
@@ -246,7 +272,7 @@ export function SwipeableFoodRow({
   const motionClass = `mike-food-swipe-motion${removing && !reduced ? " is-collapsing" : ""}${entering && !reduced ? " is-entering" : ""}`;
 
   return (
-    <div className={motionClass}>
+    <div className={motionClass} onTransitionEnd={onMotionTransitionEnd}>
       <div className="mike-food-swipe-motion-inner">
         {ruleAbove ? <hr className="mike-rule" /> : null}
         <div
