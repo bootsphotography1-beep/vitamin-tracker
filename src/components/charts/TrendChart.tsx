@@ -1,0 +1,610 @@
+/** TrendChart: the one hand-built SVG trend chart shared by web and phone
+ *  (web-version plan §8.2). No chart library. All colour comes from the
+ *  Stone & Tide tokens in src/styles/charts.css, so light/dark just work.
+ *
+ *  Contract:
+ *    <TrendChart points={[{ date: "2026-11-02", value: 2310 }, …]}
+ *                label="Energy" unit="kcal" target={2400} />
+ *  `points` may be sparse and may hold `null` values; both are shown as gaps,
+ *  never as zeros. Everything else is optional. */
+
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { Icon } from "../ui/Icon";
+import "../../styles/charts.css";
+import {
+  autoDecimals,
+  buildDaily,
+  buildInsights,
+  formatFullDate,
+  formatNumber,
+  formatRangeCaption,
+  formatSigned,
+  historyInfo,
+  historyStatus,
+  layoutTrend,
+  monotonePath,
+  rangeAvailability,
+  resolveRange,
+  stepIndex,
+  summarize,
+  windowDaily,
+  type DailyPoint,
+  type InsightRow,
+  type TrendDirection,
+  type TrendPoint,
+  type TrendRangeId,
+  type TrendSmoothing,
+} from "./trendChartModel";
+
+export type { TrendPoint, TrendRangeId, TrendSmoothing } from "./trendChartModel";
+
+export interface TrendChartLabels {
+  readonly average?: string;
+  readonly difference?: string;
+  /** The smoothed line (default "Trend"). */
+  readonly trend?: string;
+  /** The faint raw series (default "Daily"). */
+  readonly daily?: string;
+  readonly target?: string;
+  readonly band?: string;
+  readonly insights?: string;
+}
+
+export interface TrendChartProps {
+  readonly points: readonly TrendPoint[];
+  /** What is being charted, e.g. "Energy". Names the chart for assistive tech. */
+  readonly label: string;
+  /** Unit text shown after values, e.g. "kcal", "lbs". Unknown unit: pass "". */
+  readonly unit: string;
+  /** Dashed target line (nutrients). */
+  readonly target?: number;
+  /** Soft range band, only where a range is meaningful. */
+  readonly band?: { readonly min: number; readonly max: number };
+  /** Shorter plot, and no legend or Insights card unless asked for. For embedded cards. */
+  readonly compact?: boolean;
+  /** "ema" (default): 7-day EMA over faint raw values. "none": the values are the line. */
+  readonly smoothing?: TrendSmoothing;
+  /** Decimals for values; default is picked from the size of the data. */
+  readonly decimals?: number;
+  /** Controlled range. Omit for an uncontrolled control that starts on `defaultRange`. */
+  readonly range?: TrendRangeId;
+  readonly defaultRange?: TrendRangeId;
+  readonly onRangeChange?: (range: TrendRangeId) => void;
+  readonly showRange?: boolean;
+  readonly showLegend?: boolean;
+  readonly showInsights?: boolean;
+  /** Changes smaller than this (in the data's unit) read as "Steady". */
+  readonly steadyBelow?: number;
+  readonly headingLevel?: 2 | 3 | 4;
+  readonly labels?: TrendChartLabels;
+  readonly className?: string;
+}
+
+const DEFAULT_LABELS = {
+  average: "Average",
+  difference: "Difference",
+  trend: "Trend",
+  daily: "Daily",
+  target: "Target",
+  band: "Range",
+  insights: "Insights & data",
+} as const;
+
+const PLOT_HEIGHT = 240;
+const PLOT_HEIGHT_COMPACT = 150;
+const FALLBACK_WIDTH = 640;
+
+type ActiveSource = "pointer" | "keyboard";
+interface Active {
+  readonly index: number;
+  readonly source: ActiveSource;
+}
+
+export function TrendChart(props: TrendChartProps) {
+  const { points, label, unit, target, band, compact = false, smoothing = "ema" } = props;
+  const labels = { ...DEFAULT_LABELS, ...props.labels };
+  const uid = useId();
+  const rootRef = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(FALLBACK_WIDTH);
+  const [rangeState, setRangeState] = useState<TrendRangeId>(props.defaultRange ?? "1M");
+  const [active, setActive] = useState<Active | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const pointerType = useRef<string>("mouse");
+
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.round(el.getBoundingClientRect().width);
+      if (w > 0) setWidth(w);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const daily = useMemo(() => buildDaily(points, smoothing), [points, smoothing]);
+  const availability = useMemo(() => rangeAvailability(daily), [daily]);
+  const range = resolveRange(daily, props.range ?? rangeState);
+  const win = useMemo(() => windowDaily(daily, range), [daily, range]);
+  const summary = useMemo(() => summarize(win), [win]);
+  const history = useMemo(() => historyInfo(daily), [daily]);
+  const status = historyStatus(history.loggedDays);
+  const height = compact ? PLOT_HEIGHT_COMPACT : PLOT_HEIGHT;
+
+  const layout = useMemo(
+    () =>
+      layoutTrend({
+        window: win,
+        width,
+        height,
+        smoothing,
+        target,
+        band,
+        decimals: props.decimals,
+        maxXTicks: compact ? 4 : undefined,
+      }),
+    [win, width, height, smoothing, target, band, props.decimals, compact],
+  );
+  const decimals = layout?.decimals ?? props.decimals ?? autoDecimals(0);
+
+  // A new range or new data means any inspected day may no longer exist.
+  useEffect(() => setActive(null), [win]);
+
+  const chooseRange = (next: TrendRangeId) => {
+    setNotice(null);
+    if (props.range === undefined) setRangeState(next);
+    props.onRangeChange?.(next);
+  };
+
+  const lastLoggedIndex = useMemo(() => {
+    for (let i = win.length - 1; i >= 0; i -= 1) if (win[i].trend !== null) return i;
+    return Math.max(0, win.length - 1);
+  }, [win]);
+
+  const activeIndex = active && active.index < win.length ? active.index : null;
+  const activeDay: DailyPoint | null = activeIndex !== null ? win[activeIndex] : null;
+
+  const fmt = (v: number | null) => (v === null ? null : `${formatNumber(v, decimals)}${unit ? ` ${unit}` : ""}`);
+  const readout = (d: DailyPoint) => {
+    const rows: { name: string; text: string }[] = [];
+    if (smoothing === "ema") {
+      rows.push({ name: labels.daily, text: fmt(d.raw) ?? "Not logged" });
+      rows.push({ name: labels.trend, text: fmt(d.trend) ?? "—" });
+    } else {
+      rows.push({ name: labels.daily, text: fmt(d.raw) ?? "Not logged" });
+    }
+    return rows;
+  };
+
+  // ---- pointer / touch / keyboard ----
+  const indexFromPointer = (e: ReactPointerEvent<HTMLDivElement>): number => {
+    if (!layout) return 0;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const scale = rect.width > 0 ? layout.width / rect.width : 1;
+    return layout.indexAtX((e.clientX - rect.left) * scale);
+  };
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    pointerType.current = e.pointerType || "mouse";
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* capture is a nicety; hover and drag still work without it */
+    }
+    setActive({ index: indexFromPointer(e), source: "pointer" });
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    pointerType.current = e.pointerType || "mouse";
+    const pressing = e.pointerType !== "mouse" || e.buttons > 0;
+    if (e.pointerType !== "mouse" && !pressing) return;
+    setActive({ index: indexFromPointer(e), source: "pointer" });
+  };
+  const onPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    // A finger lifting ends the scrub; a mouse keeps the crosshair until it leaves.
+    if (e.pointerType !== "mouse") setActive((a) => (a?.source === "pointer" ? null : a));
+  };
+  const onPointerLeave = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse") setActive((a) => (a?.source === "pointer" ? null : a));
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      if (active) {
+        setActive(null);
+        e.stopPropagation();
+      }
+      return;
+    }
+    const base = activeIndex ?? lastLoggedIndex;
+    const next = stepIndex(base, win.length, e.key, e.shiftKey);
+    if (next === null) return;
+    e.preventDefault();
+    setActive({ index: next, source: "keyboard" });
+  };
+  const onFocus = () => setActive((a) => a ?? { index: lastLoggedIndex, source: "keyboard" });
+  const onBlur = () => setActive(null);
+
+  const average = summary.average;
+  const difference = summary.difference;
+  const showRange = (props.showRange ?? true) && status !== "empty";
+  const showLegend = (props.showLegend ?? !compact) && status !== "empty";
+  const showInsights = props.showInsights ?? !compact;
+  const caption = summary.startDate && summary.endDate ? formatRangeCaption(summary.startDate, summary.endDate) : "";
+  const hintId = `${uid}-hint`;
+  const liveText =
+    active?.source === "keyboard" && activeDay ? `${formatFullDate(activeDay.date)}. ${readout(activeDay).map((r) => `${r.name} ${r.text}`).join(". ")}` : "";
+
+  return (
+    <section ref={rootRef} className={`mike-trend${compact ? " mike-trend--compact" : ""}${props.className ? ` ${props.className}` : ""}`} aria-label={`${label} trend`}>
+      <div className="mike-trend__stats">
+        <dl className="mike-trend__stat">
+          <dt className="mike-trend__stat-label">{labels.average}</dt>
+          <dd className="mike-trend__stat-value">
+            <StatValue text={average === null ? null : formatNumber(average, decimals)} unit={unit} />
+          </dd>
+          {caption ? <dd className="mike-trend__caption">{caption}</dd> : null}
+        </dl>
+        <dl className="mike-trend__stat mike-trend__stat--end">
+          <dt className="mike-trend__stat-label">{labels.difference}</dt>
+          <dd className="mike-trend__stat-value">
+            <StatValue text={difference === null ? null : formatSigned(difference, decimals)} unit={unit} />
+          </dd>
+        </dl>
+      </div>
+
+      {status === "empty" || !layout ? (
+        <p className="mike-trend__note mike-trend__note--empty">No entries yet. Log a few days and your {label.toLowerCase()} trend will show up here.</p>
+      ) : (
+        <>
+          <div
+            className="mike-trend__plot"
+            style={{ height: layout.height }}
+            role="group"
+            tabIndex={0}
+            aria-label={`${label} chart`}
+            aria-roledescription="interactive chart"
+            aria-describedby={hintId}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerEnd}
+            onPointerCancel={onPointerEnd}
+            onPointerLeave={onPointerLeave}
+            onKeyDown={onKeyDown}
+            onFocus={onFocus}
+            onBlur={onBlur}
+          >
+            <svg className="mike-trend__svg" width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden="true" focusable="false">
+              {layout.bandRect ? <rect className="mike-trend__band" x={layout.plot.left} width={layout.plot.right - layout.plot.left} y={layout.bandRect.y} height={layout.bandRect.height} /> : null}
+              {layout.yTicks.map((t) => (
+                <g key={t.value}>
+                  <line className="mike-trend__grid" x1={layout.plot.left} x2={layout.plot.right} y1={t.y} y2={t.y} />
+                  <text className="mike-trend__axis" x={layout.width - 2} y={t.y} dy="0.32em" textAnchor="end">
+                    {t.label}
+                  </text>
+                </g>
+              ))}
+              {layout.targetY !== null ? (
+                <line className="mike-trend__target" x1={layout.plot.left} x2={layout.plot.right} y1={layout.targetY} y2={layout.targetY} />
+              ) : null}
+              {layout.xTicks.map((t) => (
+                <g key={t.index}>
+                  <line className="mike-trend__tick" x1={t.x} x2={t.x} y1={layout.plot.bottom} y2={layout.plot.bottom + 4} />
+                  <text className="mike-trend__axis" x={t.x} y={layout.plot.bottom + 19} textAnchor={t.anchor}>
+                    {t.label}
+                  </text>
+                </g>
+              ))}
+              {layout.rawPaths.map((d, i) => (
+                <path key={`raw-${range}-${i}`} className="mike-trend__raw" d={d} />
+              ))}
+              {layout.rawDots.map((p, i) => (
+                <circle key={`dot-${i}`} className="mike-trend__raw-dot" cx={p.x} cy={p.y} r={2} />
+              ))}
+              {layout.trendPaths.map((d, i) => (
+                <path key={`trend-${range}-${i}`} className="mike-trend__line" d={d} pathLength={1} />
+              ))}
+              {layout.showMarkers
+                ? layout.markers.map((m) => <circle key={`${range}-${m.index}`} className="mike-trend__marker" cx={m.x} cy={m.y} r={2.5} />)
+                : null}
+              {layout.targetY !== null ? (
+                <text className="mike-trend__target-label" x={layout.plot.right - 6} y={layout.targetY < layout.plot.top + 16 ? layout.targetY + 16 : layout.targetY - 6} textAnchor="end">
+                  {labels.target}
+                </text>
+              ) : null}
+              {activeDay && activeIndex !== null ? (
+                <g className="mike-trend__cross">
+                  <line className="mike-trend__cross-line" x1={layout.xOf(activeIndex)} x2={layout.xOf(activeIndex)} y1={layout.plot.top} y2={layout.plot.bottom} />
+                  {smoothing === "ema" && activeDay.raw !== null ? <circle className="mike-trend__cross-raw" cx={layout.xOf(activeIndex)} cy={layout.yOf(activeDay.raw)} r={3.5} /> : null}
+                  {activeDay.trend !== null ? <circle className="mike-trend__cross-dot" cx={layout.xOf(activeIndex)} cy={layout.yOf(activeDay.trend)} r={4.5} /> : null}
+                </g>
+              ) : null}
+            </svg>
+            {activeDay && activeIndex !== null ? (
+              <div
+                className={`mike-trend__tip${layout.xOf(activeIndex) > layout.width * 0.55 ? " mike-trend__tip--left" : ""}`}
+                style={{ left: layout.xOf(activeIndex) }}
+                aria-hidden="true"
+              >
+                <div className="mike-trend__tip-date">{formatFullDate(activeDay.date)}</div>
+                {readout(activeDay).map((r) => (
+                  <div key={r.name} className="mike-trend__tip-row">
+                    <span>{r.name}</span>
+                    <span className="mike-trend__tip-val">{r.text}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <p id={hintId} className="mike-trend__sr">
+            Use the left and right arrow keys to step through days, Shift with the arrows to jump a week, Home and End for the first and last day.
+          </p>
+          <div className="mike-trend__sr" role="status" aria-live="polite" aria-atomic="true">
+            {liveText}
+          </div>
+        </>
+      )}
+
+      {status === "single" ? <p className="mike-trend__note">One day logged so far. A trend needs a few more days.</p> : null}
+      {status === "short" ? (
+        <p className="mike-trend__note">Early read: only {history.loggedDays} days logged, so the line can still move a lot.</p>
+      ) : null}
+
+      {showRange ? (
+        <div className="mike-trend__range" role="group" aria-label={`${label} chart range`}>
+          {availability.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              className="mike-trend__range-btn"
+              aria-pressed={r.id === range}
+              aria-disabled={r.enabled ? undefined : true}
+              aria-describedby={r.enabled ? undefined : `${uid}-why-${r.id}`}
+              title={r.enabled ? r.name : undefined}
+              data-tip={r.reason ?? undefined}
+              onClick={() => {
+                if (r.enabled) chooseRange(r.id);
+                else setNotice(r.reason);
+              }}
+            >
+              {r.id}
+              {r.enabled ? null : (
+                <span id={`${uid}-why-${r.id}`} className="mike-trend__sr">
+                  {r.name} unavailable. {r.reason}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {notice ? (
+        <p className="mike-trend__note" role="status">
+          {notice}
+        </p>
+      ) : null}
+
+      {showLegend ? (
+        <ul className="mike-trend__legend" aria-label="Chart key">
+          <li className="mike-trend__legend-item">
+            <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
+              <path className="mike-trend__line mike-trend__line--sample" d="M1 5H23" />
+              <circle className="mike-trend__marker mike-trend__marker--sample" cx="12" cy="5" r="2.5" />
+            </svg>
+            {smoothing === "ema" ? labels.trend : labels.daily}
+          </li>
+          {smoothing === "ema" ? (
+            <li className="mike-trend__legend-item">
+              <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
+                <path className="mike-trend__raw mike-trend__raw--sample" d="M1 5H23" />
+              </svg>
+              {labels.daily}
+            </li>
+          ) : null}
+          {layout?.targetY != null ? (
+            <li className="mike-trend__legend-item">
+              <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
+                <path className="mike-trend__target" d="M1 5H23" />
+              </svg>
+              {labels.target}
+            </li>
+          ) : null}
+          {layout?.bandRect ? (
+            <li className="mike-trend__legend-item">
+              <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
+                <rect className="mike-trend__band mike-trend__band--sample" x="1" y="1" width="22" height="8" rx="2" />
+              </svg>
+              {labels.band}
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+
+      {showInsights && status !== "empty" ? (
+        <TrendInsights
+          points={points}
+          label={label}
+          unit={unit}
+          smoothing={smoothing}
+          decimals={props.decimals !== undefined ? props.decimals : decimals}
+          steadyBelow={props.steadyBelow}
+          headingLevel={props.headingLevel}
+          heading={labels.insights}
+        />
+      ) : null}
+
+      {status !== "empty" ? (
+        <table className="mike-trend__sr">
+          <caption>{`${label}, ${caption}`}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">{labels.daily}</th>
+              {smoothing === "ema" ? <th scope="col">{labels.trend}</th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {win.map((d) => (
+              <tr key={d.date}>
+                <th scope="row">{formatFullDate(d.date)}</th>
+                <td>{fmt(d.raw) ?? "Not logged"}</td>
+                {smoothing === "ema" ? <td>{fmt(d.trend) ?? "Not available"}</td> : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </section>
+  );
+}
+
+function StatValue({ text, unit }: { readonly text: string | null; readonly unit: string }) {
+  if (text === null) {
+    return (
+      <>
+        <span aria-hidden="true">—</span>
+        <span className="mike-trend__sr">Not enough data</span>
+      </>
+    );
+  }
+  return (
+    <>
+      {text}
+      {unit ? <span className="mike-trend__unit"> {unit}</span> : null}
+    </>
+  );
+}
+
+// ---------- Insights & data ----------
+
+export interface TrendInsightsProps {
+  readonly points: readonly TrendPoint[];
+  readonly label: string;
+  readonly unit: string;
+  readonly smoothing?: TrendSmoothing;
+  readonly decimals?: number;
+  readonly steadyBelow?: number;
+  readonly headingLevel?: 2 | 3 | 4;
+  readonly heading?: string;
+  readonly className?: string;
+}
+
+const DIRECTION: Record<TrendDirection, { icon: "trendUp" | "trendDown" | "steady"; word: string }> = {
+  up: { icon: "trendUp", word: "Up" },
+  down: { icon: "trendDown", word: "Down" },
+  steady: { icon: "steady", word: "Steady" },
+};
+
+/** The "Insights & data" card: change over 3, 7, 14 and 30 days, each with a
+ *  small sparkline, a signed change and a direction word. Neutral ink only:
+ *  up is not good and down is not bad. Every row ends on the newest day that
+ *  has a trend value, so a missed day today does not blank the card. */
+export function TrendInsights(props: TrendInsightsProps) {
+  const { points, label, unit, smoothing = "ema" } = props;
+  const daily = useMemo(() => buildDaily(points, smoothing), [points, smoothing]);
+  const decimals = useMemo(() => {
+    if (props.decimals !== undefined) return props.decimals;
+    const vals = daily.flatMap((d) => (d.trend === null ? [] : [d.trend]));
+    return autoDecimals(vals.length ? Math.max(...vals) - Math.min(...vals) : 0);
+  }, [daily, props.decimals]);
+  const model = useMemo(() => buildInsights(daily, smoothing, decimals, props.steadyBelow), [daily, smoothing, decimals, props.steadyBelow]);
+  const Heading = `h${props.headingLevel ?? 3}` as "h2" | "h3" | "h4";
+  const through = model.anchorDate ? formatRangeCaption(model.anchorDate, model.anchorDate) : null;
+
+  return (
+    <div className={`mike-trend-insights${props.className ? ` ${props.className}` : ""}`}>
+      <Heading className="mike-trend-insights__title">{props.heading ?? DEFAULT_LABELS.insights}</Heading>
+      <div className="mike-trend-insights__card">
+        <div className="mike-trend-insights__head">
+          <span className="mike-trend-insights__subtitle">{label} changes</span>
+          {through ? <span className="mike-trend-insights__through">Through {through}</span> : null}
+        </div>
+        <ul className="mike-trend-insights__rows">
+          {model.rows.map((row) => (
+            <InsightLine key={row.days} row={row} unit={unit} decimals={decimals} />
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function InsightLine({ row, unit, decimals }: { readonly row: InsightRow; readonly unit: string; readonly decimals: number }) {
+  const dir = row.direction ? DIRECTION[row.direction] : null;
+  return (
+    <li className="mike-trend-insights__row">
+      <span className="mike-trend-insights__period">{row.days}-day</span>
+      <Sparkline values={row.change === null ? [] : row.spark} />
+      <span className="mike-trend-insights__change">
+        {row.change === null ? (
+          <>
+            <span aria-hidden="true">—</span>
+            <span className="mike-trend__sr">No change available</span>
+          </>
+        ) : (
+          <>
+            {formatSigned(row.change, decimals)}
+            {unit ? <span className="mike-trend__unit"> {unit}</span> : null}
+          </>
+        )}
+      </span>
+      <span className="mike-trend-insights__dir">
+        {dir ? (
+          <>
+            <span className="mike-trend-insights__glyph" aria-hidden="true">
+              <Icon name={dir.icon} size={16} />
+            </span>
+            {dir.word}
+          </>
+        ) : (
+          "Not enough data"
+        )}
+      </span>
+    </li>
+  );
+}
+
+const SPARK_W = 64;
+const SPARK_H = 16;
+
+/** 64×16 line of the period's trend values. Unknown values break the line. */
+function Sparkline({ values }: { readonly values: readonly (number | null)[] }) {
+  const known = values.filter((v): v is number => v !== null);
+  if (known.length === 0) return <svg className="mike-trend-spark" width={SPARK_W} height={SPARK_H} viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} aria-hidden="true" focusable="false" />;
+  const lo = Math.min(...known);
+  const hi = Math.max(...known);
+  const pad = 2.5;
+  const x = (i: number) => pad + (values.length === 1 ? (SPARK_W - 2 * pad) / 2 : (i / (values.length - 1)) * (SPARK_W - 2 * pad));
+  const y = (v: number) => (hi - lo < 1e-9 ? SPARK_H / 2 : SPARK_H - pad - ((v - lo) / (hi - lo)) * (SPARK_H - 2 * pad));
+  const runs: { x: number; y: number }[][] = [];
+  let cur: { x: number; y: number }[] = [];
+  values.forEach((v, i) => {
+    if (v === null) {
+      if (cur.length) runs.push(cur);
+      cur = [];
+    } else {
+      cur.push({ x: x(i), y: y(v) });
+    }
+  });
+  if (cur.length) runs.push(cur);
+  return (
+    <svg className="mike-trend-spark" width={SPARK_W} height={SPARK_H} viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} aria-hidden="true" focusable="false">
+      {runs.map((run, i) =>
+        run.length >= 2 ? (
+          <path key={i} className="mike-trend-spark__line" d={monotonePath(run)} />
+        ) : (
+          <circle key={i} className="mike-trend-spark__dot" cx={run[0].x} cy={run[0].y} r={1.75} />
+        ),
+      )}
+    </svg>
+  );
+}

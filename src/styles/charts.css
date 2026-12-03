@@ -1,0 +1,526 @@
+/* TrendChart (src/components/charts/TrendChart.tsx) ===================
+   Stone & Tide tokens only (app.css §0). No hex colours live here, so light,
+   dark and `data-theme` overrides come for free. Type scale per web-version
+   plan §8.2: stat value 28/700, labels 13/500, axis 12/500, section 18/600. */
+
+.mike-trend {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  color: var(--mike-ink);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hidden but readable: hint, live readout, unavailable-range reasons, data table. */
+.mike-trend__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- header: Average / Difference + date caption ---- */
+.mike-trend__stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.mike-trend__stat {
+  margin: 0;
+  min-width: 0;
+}
+
+.mike-trend__stat--end {
+  text-align: right;
+}
+
+.mike-trend__stat-label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+.mike-trend__stat-value {
+  margin: 2px 0 0;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-trend__unit {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--mike-ink-2);
+}
+
+.mike-trend__caption {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-ink-3);
+}
+
+/* ---- plot ---- */
+.mike-trend__plot {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  cursor: crosshair;
+  /* Vertical swipes still scroll the page; horizontal drags scrub the chart. */
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mike-trend__plot:focus {
+  outline: none;
+}
+
+.mike-trend__plot:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+.mike-trend__svg {
+  display: block;
+  overflow: visible;
+  max-width: 100%;
+}
+
+.mike-trend__grid {
+  stroke: var(--mike-rule);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+
+.mike-trend__axis {
+  fill: var(--mike-ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-trend__tick {
+  stroke: var(--mike-rule);
+  stroke-width: 1;
+}
+
+.mike-trend__band {
+  fill: var(--mike-accent);
+  fill-opacity: 0.12;
+  stroke: none;
+}
+
+.mike-trend__target {
+  fill: none;
+  stroke: var(--mike-ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+
+.mike-trend__target-label {
+  fill: var(--mike-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  paint-order: stroke;
+  stroke: var(--mike-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.mike-trend__raw {
+  fill: none;
+  stroke: var(--mike-ink-3);
+  stroke-opacity: 0.45;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mike-trend__raw-dot {
+  fill: var(--mike-ink-3);
+  fill-opacity: 0.45;
+}
+
+.mike-trend__line {
+  fill: none;
+  stroke: var(--mike-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* pathLength="1" on the element: one dash as long as the path, drawn in. */
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: mike-trend-draw 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.mike-trend__marker {
+  fill: var(--mike-surface);
+  stroke: var(--mike-accent);
+  stroke-width: 1.5;
+  animation: mike-trend-markers 200ms ease-out 300ms both;
+}
+
+.mike-trend__line--sample,
+.mike-trend__marker--sample {
+  animation: none;
+  stroke-dasharray: none;
+}
+
+.mike-trend__band--sample {
+  fill-opacity: 0.12;
+}
+
+@keyframes mike-trend-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mike-trend-markers {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Crosshair */
+.mike-trend__cross {
+  pointer-events: none;
+}
+
+.mike-trend__cross-line {
+  stroke: var(--mike-ink-3);
+  stroke-width: 1;
+}
+
+.mike-trend__cross-dot {
+  fill: var(--mike-accent);
+  stroke: var(--mike-surface);
+  stroke-width: 2;
+}
+
+.mike-trend__cross-raw {
+  fill: var(--mike-surface);
+  stroke: var(--mike-ink-3);
+  stroke-width: 1.5;
+}
+
+.mike-trend__tip {
+  position: absolute;
+  top: 6px;
+  z-index: 2;
+  min-width: 132px;
+  padding: 8px 10px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 12px;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  transform: translateX(12px);
+  pointer-events: none;
+}
+
+.mike-trend__tip--left {
+  transform: translateX(calc(-100% - 12px));
+}
+
+.mike-trend__tip-date {
+  margin-bottom: 2px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mike-trend__tip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--mike-ink-2);
+  white-space: nowrap;
+}
+
+.mike-trend__tip-val {
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- notes (short history, empty, unavailable range) ---- */
+.mike-trend__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+.mike-trend__note--empty {
+  padding: 28px 16px;
+  border: 1px dashed var(--mike-rule);
+  border-radius: 16px;
+  background: var(--mike-sunken);
+  text-align: center;
+}
+
+/* ---- range control ---- */
+.mike-trend__range {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--mike-sunken);
+}
+
+.mike-trend__range-btn {
+  position: relative;
+  min-height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--mike-duration-micro, 120ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mike-trend__range-btn:active {
+  transform: scale(0.985);
+}
+
+.mike-trend__range-btn[aria-pressed="true"] {
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font-weight: 600;
+}
+
+.mike-trend__range-btn[aria-disabled="true"] {
+  color: var(--mike-ink-3);
+  cursor: not-allowed;
+}
+
+.mike-trend__range-btn:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 1px;
+}
+
+/* Why a range is unavailable, on hover or keyboard focus. */
+.mike-trend__range-btn[data-tip]:hover::after,
+.mike-trend__range-btn[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 3;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.mike-trend__range-btn[data-tip]:first-child:hover::after,
+.mike-trend__range-btn[data-tip]:first-child:focus-visible::after {
+  left: 0;
+  transform: none;
+}
+
+.mike-trend__range-btn[data-tip]:last-child:hover::after,
+.mike-trend__range-btn[data-tip]:last-child:focus-visible::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+@media (pointer: coarse) {
+  .mike-trend__range-btn {
+    min-height: 44px;
+  }
+}
+
+/* ---- legend ---- */
+.mike-trend__legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mike-trend__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+/* ---- Insights & data ---- */
+.mike-trend-insights {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.mike-trend-insights__title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--mike-ink);
+}
+
+.mike-trend-insights__card {
+  padding: 14px 16px 6px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 16px;
+  background: var(--mike-surface);
+}
+
+.mike-trend-insights__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 4px;
+}
+
+.mike-trend-insights__subtitle {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.mike-trend-insights__through {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-ink-3);
+}
+
+.mike-trend-insights__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mike-trend-insights__row {
+  display: grid;
+  grid-template-columns: 52px 64px minmax(0, 1fr) minmax(0, 118px);
+  align-items: center;
+  column-gap: 14px;
+  min-height: 48px;
+  border-top: 1px solid var(--mike-rule);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mike-trend-insights__row:first-child {
+  border-top: 0;
+}
+
+.mike-trend-insights__period {
+  color: var(--mike-ink-2);
+  white-space: nowrap;
+}
+
+.mike-trend-insights__change {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mike-trend-insights__dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mike-ink-2);
+}
+
+.mike-trend-insights__glyph {
+  display: inline-flex;
+  color: var(--mike-ink-2);
+}
+
+.mike-trend-spark {
+  display: block;
+  overflow: visible;
+}
+
+.mike-trend-spark__line {
+  fill: none;
+  stroke: var(--mike-ink-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mike-trend-spark__dot {
+  fill: var(--mike-ink-2);
+}
+
+@media (max-width: 420px) {
+  .mike-trend-insights__row {
+    grid-template-columns: 54px 64px minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+}
+
+/* Reduced motion: no draw-in, no marker fade. The chart simply appears. */
+@media (prefers-reduced-motion: reduce) {
+  .mike-trend__line,
+  .mike-trend__marker {
+    animation: none;
+  }
+  .mike-trend__range-btn {
+    transition: none;
+  }
+  .mike-trend__range-btn:active {
+    transform: none;
+  }
+}
