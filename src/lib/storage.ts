@@ -110,6 +110,11 @@ export interface PersistedState {
    *  earlier bloom:v1 payload loads unchanged; `foodLogDraft` above is kept as
    *  a legacy mirror of the oldest entry for older readers. */
   foodLogDrafts?: FoodLogDraft[];
+  /** W-02 · revision number. Every write moves it forward, so a tab can tell
+   *  that the blob changed since it last read it. Optional on the way in: a
+   *  payload written before W-02 has none. Never part of the sanitized state a
+   *  screen sees. */
+  rev?: number;
 }
 
 export const STORAGE_KEY = "bloom:v1";
@@ -132,17 +137,121 @@ export interface LoadResult {
 }
 
 export function loadState(): LoadResult {
+  const { stamp: _stamp, ...loaded } = loadStateWithStamp();
+  return loaded;
+}
+
+/** loadState plus the stamp of the very string it parsed, so a tab starts out
+ *  knowing exactly which revision its memory came from. */
+export function loadStateWithStamp(): LoadResult & { stamp: string } {
+  const unreadable = "Saved data was unreadable. Your entries here are kept for this session.";
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { state: defaultState(), error: null };
+    if (!raw) return { state: defaultState(), error: null, stamp: "" };
     const parsed = JSON.parse(raw) as PersistedState;
     if (!parsed || typeof parsed !== "object" || parsed.version !== 1 || !Array.isArray(parsed.diary)) {
-      return { state: defaultState(), error: "Saved data was unreadable. Your entries here are kept for this session." };
+      return { state: defaultState(), error: unreadable, stamp: stampOf(raw) };
     }
-    return { state: sanitize(parsed), error: null };
+    return { state: sanitize(parsed), error: null, stamp: stampOf(raw) };
   } catch {
-    return { state: defaultState(), error: "Saved data was unreadable. Your entries here are kept for this session." };
+    return { state: defaultState(), error: unreadable, stamp: "" };
   }
+}
+
+/** Small, stable checksum (FNV-1a, 32 bit) of a serialized blob. */
+function checksum(raw: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36) + ":" + raw.length.toString(36);
+}
+
+/** W-02 · the stamp of one raw bloom:v1 string: `r<rev>:<checksum of the
+ *  bytes>`, or `legacy:<checksum>` for a payload with no revision (from before
+ *  W-02). The checksum is in EVERY stamp, so a writer that rewrites the blob
+ *  but keeps the revision it read (an older build spreading the payload back)
+ *  still changes the stamp and is seen as "changed". The revision is always the
+ *  LAST field written, so it is read from the tail without parsing. Computed
+ *  from the string it is given, never from a second read. */
+export function stampOf(raw: string): string {
+  const rev = revOfRaw(raw);
+  return rev > 0 ? `r${rev}:${checksum(raw)}` : `legacy:${checksum(raw)}`;
+}
+
+function revOfRaw(raw: string): number {
+  const match = /,"rev":(\d{1,15})\}$/.exec(raw);
+  const rev = match ? Number(match[1]) : 0;
+  return Number.isSafeInteger(rev) ? rev : 0;
+}
+
+/** The revision number inside a stamp (0 for a legacy or empty stamp). */
+export function revOfStamp(stamp: string | undefined): number {
+  const match = /^r(\d+):/.exec(stamp ?? "");
+  return match ? Number(match[1]) : 0;
+}
+
+/** The blob on disk together with its stamp, from ONE read, so the payload and
+ *  the stamp always describe the same bytes. Null when absent or unreadable. */
+export function readSnapshot(): { raw: PersistedState; stamp: string } | null {
+  try {
+    const text = window.localStorage.getItem(STORAGE_KEY);
+    if (!text) return null;
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== "object" || (parsed as PersistedState).version !== 1 || !Array.isArray((parsed as PersistedState).diary)) {
+      return null;
+    }
+    return { raw: parsed as PersistedState, stamp: stampOf(text) };
+  } catch {
+    return null;
+  }
+}
+
+/** The stamp of what bloom:v1 holds right now ("" when nothing is stored). */
+export function readStamp(): string {
+  try {
+    const text = window.localStorage.getItem(STORAGE_KEY);
+    return text === null ? "" : stampOf(text);
+  } catch {
+    return "";
+  }
+}
+
+/** Three-way merge of two id-keyed lists against the list both were derived
+ *  from. Nothing is dropped unless one side deleted it and the other side did
+ *  not touch it: a local add, a remote add, a local edit and a remote edit all
+ *  survive, and an edit that meets a delete keeps the food. Rows keep the local
+ *  order; rows only the remote side has follow. */
+export function mergeById<T extends { id: string }>(
+  base: readonly T[],
+  local: readonly T[],
+  remote: readonly T[],
+  keep: (id: string) => boolean = () => false,
+): T[] {
+  const same = (a: T | undefined, b: T | undefined) => JSON.stringify(a) === JSON.stringify(b);
+  const byId = (list: readonly T[]) => new Map(list.map((row) => [row.id, row] as const));
+  const b = byId(base);
+  const r = byId(remote);
+  const out: T[] = [];
+  const seen = new Set<string>();
+  for (const row of local) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    const theirs = r.get(row.id);
+    const ours = b.get(row.id);
+    if (theirs) out.push(!b.has(row.id) || !same(row, ours) ? row : theirs);
+    else if (!b.has(row.id) || !same(row, ours) || keep(row.id)) out.push(row);
+    // else the other tab removed a row this tab never changed → it stays removed
+  }
+  for (const row of remote) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    const ours = b.get(row.id);
+    // Gone locally: a delete unless the other tab edited it since.
+    if (!b.has(row.id) || !same(row, ours)) out.push(row);
+  }
+  return out;
 }
 
 export function sanitizePersistedState(raw: unknown): PersistedState | null {
@@ -281,12 +390,23 @@ export function readRawState(): PersistedState | null {
 
 /** Returns null on success, or an error message. */
 export function saveState(state: PersistedState): string | null {
+  return commitState(state).error;
+}
+
+/** Writes the payload as ONE write, stamped with the next revision: one past
+ *  the blob on disk and one past `state.rev` (the revision the writer worked
+ *  from), so the number only ever moves forward. Returns the stamp the blob now
+ *  has (`readStamp()` returns the same), or null when nothing was written. */
+export function commitState(state: PersistedState): { error: string | null; stamp: string | null } {
   try {
-    const { completedDays: candidates, ...base } = state;
+    const { completedDays: candidates, rev: known, ...base } = state;
     const completedDays = readCompletedDays(candidates, state.diary);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(completedDays.length ? { ...base, completedDays } : base));
-    return null;
+    const onDisk = window.localStorage.getItem(STORAGE_KEY);
+    const rev = Math.max(onDisk ? revOfRaw(onDisk) : 0, typeof known === "number" && Number.isSafeInteger(known) ? known : 0) + 1;
+    const raw = JSON.stringify({ ...base, ...(completedDays.length ? { completedDays } : {}), rev });
+    window.localStorage.setItem(STORAGE_KEY, raw);
+    return { error: null, stamp: stampOf(raw) };
   } catch {
-    return "Your entry couldn't be saved. Your draft is still here.";
+    return { error: "Your entry couldn't be saved. Your draft is still here.", stamp: null };
   }
 }

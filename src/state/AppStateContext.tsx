@@ -1,6 +1,6 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
-import { STORAGE_KEY, defaultState, hasDinnerLog, loadState, readCompletedDays, readFoodLogDrafts, readRawState, saveState, withFoodLogDrafts } from "../lib/storage";
+import { STORAGE_KEY, commitState, defaultState, hasDinnerLog, loadStateWithStamp, mergeById, readCompletedDays, readFoodLogDrafts, readRawState, readSnapshot, revOfStamp, sanitizePersistedState, saveState, withFoodLogDrafts } from "../lib/storage";
 import { isValidKey, todayKey } from "../lib/dates";
 import type { MealSlot } from "../lib/nutrition";
 import type { NutrientId } from "../data/nutrients";
@@ -166,6 +166,13 @@ export interface AppState {
    *  or view changes. */
   restoredEntryIds?: readonly string[];
   toast: ToastState | null;
+  /** W-02 · "Changed in another tab". Its own notice, never the toast, so a
+   *  pending Undo is never replaced by it. Transient, never persisted. */
+  tabNotice?: { seq: number } | null;
+  /** W-02 · the bloom:v1 stamp this tab last read or wrote. A save that finds a
+   *  different stamp on disk merges instead of overwriting. Undefined = never
+   *  read (a hand-built state), which saves as before. */
+  diskRev?: string;
   storageError: string | null;
   /** First-run onboarding meal (M1). Mirrored from the durable write the
    *  useFirstMeal hook performs; the reducer never persists it inside a
@@ -219,7 +226,7 @@ export interface ToastState {
 }
 
 export const initialAppState = (): AppState => {
-  const loaded = loadState();
+  const loaded = loadStateWithStamp();
   const today = localToday();
   return {
     ...defaultState(),
@@ -243,6 +250,8 @@ export const initialAppState = (): AppState => {
     pendingLogMotion: null,
     dismissedConfirmationId: null,
     toast: null,
+    tabNotice: null,
+    diskRev: loaded.stamp,
     firstMeal: loaded.state.firstMeal ?? null,
     foodLogDrafts: readFoodLogDrafts(loaded.state),
     activeFoodLogDraftId: null,
@@ -339,7 +348,13 @@ export type Action =
   /** A pull-to-refresh RE-READ of the diary that is on disk.
    *  PURE: it never writes. The selected day, the tab, the drafts and the
    *  transient state are all left exactly as they were. */
-  | { type: "reloadDiary"; diary: DiaryEntry[] }
+  | {
+      type: "reloadDiary";
+      diary: DiaryEntry[];
+      /** W-02: set when another tab wrote bloom:v1. Carries what is on disk. */
+      external?: { state: PersistedState; rev: string };
+    }
+  | { type: "dismissTabNotice" }
   /** Pure mirror of an explicit restore AFTER its durable write succeeded.
    *  Merging is by exact id, so it is idempotent. */
   | { type: "restoredEntries"; entries: DiaryEntry[]; completedDays?: string[] }
@@ -391,15 +406,97 @@ export function toPersisted(state: AppState): PersistedState {
 
 function withSave(state: AppState, next: Partial<AppState>, restoreCompletedDays: readonly string[] = []): AppState {
   const merged = { ...state, ...next };
-  const payload = mergeWithDisk(persisted(merged), state);
+  return settleSave(merged, state, restoreCompletedDays);
+}
+
+/** The one reducer-side durable write. It merges with the disk twice: the
+ *  first-meal hook's writes (mergeWithDisk) and, when another tab moved the
+ *  blob on since this tab last read it, the other tab's changes
+ *  (mergeStaleWrite). Whatever the other tab changed is adopted into the
+ *  returned state, so a stale tab never overwrites food it had not seen. */
+function settleSave(merged: AppState, state: AppState, restoreCompletedDays: readonly string[] = []): AppState {
+  let payload = mergeWithDisk(persisted(merged), state);
   // An Undo of a removal carries the completions the removal dropped.
   if (restoreCompletedDays.length > 0) {
     payload.completedDays = [...(payload.completedDays ?? []), ...restoreCompletedDays];
   }
+  const stale = mergeStaleWrite(payload, state);
+  payload = stale.payload;
   const completedDays = readCompletedDays(payload.completedDays, payload.diary);
-  const error = saveState(payload);
+  const saved = commitState({ ...payload, rev: revOfStamp(state.diskRev) });
   const dayRewardDate = merged.dayRewardDate && completedDays.includes(merged.dayRewardDate) ? merged.dayRewardDate : null;
-  return { ...merged, completedDays, dayRewardDate, storageError: error };
+  const adopted: Partial<AppState> = stale.changed && !saved.error
+    ? {
+        diary: payload.diary,
+        customFoods: payload.customFoods,
+        customRecipes: payload.customRecipes ?? [],
+        savedPortions: payload.savedPortions,
+        preferences: payload.preferences,
+        foodLogDrafts: readFoodLogDrafts(payload),
+        tabNotice: { seq: (state.tabNotice?.seq ?? 0) + 1 },
+      }
+    : {};
+  return {
+    ...merged,
+    ...adopted,
+    completedDays,
+    dayRewardDate,
+    storageError: saved.error,
+    ...(saved.stamp !== null ? { diskRev: saved.stamp } : {}),
+  };
+}
+
+/** A draft write is the same guarded save, but it keeps its own error channel
+ *  (`foodLogDraftError`): the unreadable-data banner and the completed days
+ *  are not its business. */
+function draftSave(next: AppState, state: AppState): AppState {
+  const saved = settleSave(next, state);
+  return {
+    ...saved,
+    completedDays: next.completedDays,
+    dayRewardDate: next.dayRewardDate,
+    storageError: state.storageError,
+    foodLogDraftError: saved.storageError,
+  };
+}
+
+/** The stale-write guard. When the blob on disk carries a different revision
+ *  than this tab last saw, another tab (or a legacy writer) saved in between.
+ *  Rows are then merged by id against what this tab last knew, so another
+ *  tab's additions, edits and removals survive next to this tab's own. */
+function mergeStaleWrite(payload: PersistedState, state: AppState): { payload: PersistedState; changed: boolean } {
+  const snapshot = readSnapshot();
+  if (!snapshot || state.diskRev === undefined || snapshot.stamp === state.diskRev) return { payload, changed: false };
+  const disk = sanitizePersistedState(snapshot.raw);
+  if (!disk) return { payload, changed: false };
+  const drafts = readFoodLogDrafts(payload);
+  const diary = mergeById(state.diary, payload.diary, disk.diary);
+  const customFoods = mergeById(state.customFoods, payload.customFoods, disk.customFoods);
+  const customRecipes = mergeById(state.customRecipes, payload.customRecipes ?? [], disk.customRecipes ?? []);
+  const savedPortions = mergeById(state.savedPortions, payload.savedPortions, disk.savedPortions);
+  // An unfinished log being typed in this tab is never taken away from it.
+  const foodLogDrafts = mergeById(state.foodLogDrafts, drafts, readFoodLogDrafts(disk), (id) => id === state.activeFoodLogDraftId);
+  // A setting this action did not touch follows the other tab's newer value.
+  const preferences = same(payload.preferences, state.preferences) ? disk.preferences : payload.preferences;
+  const out: PersistedState = withFoodLogDrafts(
+    {
+      ...payload,
+      diary: same(diary, payload.diary) ? payload.diary : sortedDiary(diary),
+      customFoods,
+      ...(customRecipes.length ? { customRecipes } : {}),
+      savedPortions,
+      preferences,
+    },
+    foodLogDrafts,
+  );
+  if (!customRecipes.length) delete out.customRecipes;
+  const changed = !same(out.diary, payload.diary) || !same(customFoods, payload.customFoods) ||
+    !same(customRecipes, payload.customRecipes ?? []) || !same(savedPortions, payload.savedPortions);
+  return { payload: out, changed };
+}
+
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** Two writers share one bloom:v1 payload: the reducer (withSave, from its
@@ -681,8 +778,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       // list. A failed write keeps the input and says so.
       const drafts = upsertFoodLogDraft(state.foodLogDrafts, action.draft);
       const next = { ...state, foodLogDrafts: drafts, activeFoodLogDraftId: action.draft.id, foodLogDraftError: null };
-      const error = saveState(mergeWithDisk(persisted(next), state));
-      return { ...next, foodLogDraftError: error };
+      return draftSave(next, state);
     }
     case "clearFoodLogDraft": {
       // Clear exactly one log. An id identifies a session; `step` is kept for
@@ -700,8 +796,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         activeFoodLogDraftId: state.activeFoodLogDraftId === target.id ? null : state.activeFoodLogDraftId,
         foodLogDraftError: null,
       };
-      const error = saveState(mergeWithDisk(persisted(next), state));
-      return { ...next, foodLogDraftError: error };
+      return draftSave(next, state);
     }
     case "foodLogDraftsSync":
       // The durable write already happened in useFoodLogRecovery. Only the
@@ -1233,13 +1328,41 @@ function reduceCore(state: AppState, action: Action): AppState {
       // A refresh RE-READS what is on disk, and it never writes: the diary
       // is the only thing that changes. The selected day, the tab, the
       // drafts, the search and the transient signals are all untouched.
-      return {
+      const reloaded = {
         ...state,
         diary: sortedDiary(action.diary),
         completedDays: readCompletedDays(state.completedDays, action.diary),
         pendingLogMotion: null,
       };
+      const external = action.external;
+      if (!external) return reloaded;
+      // Another tab wrote bloom:v1. Adopt what it holds (the diary and the
+      // lists that carry food) and say so. The toast, and so any pending
+      // Undo, is left exactly as it was. Nothing is written.
+      if (external.rev === state.diskRev) return state;
+      const disk = external.state;
+      const diary = sortedDiary(disk.diary);
+      // Drafts only ever grow here: the other tab's unfinished logs appear and
+      // an unfinished log being typed in this tab is never replaced.
+      const drafts = mergeById(state.foodLogDrafts, state.foodLogDrafts, readFoodLogDrafts(disk), () => true)
+        .map((d) => state.foodLogDrafts.find((own) => own.id === d.id && own.id === state.activeFoodLogDraftId) ?? d);
+      const changed = !same(diary, state.diary) || !same(disk.customFoods, state.customFoods) ||
+        !same(disk.customRecipes ?? [], state.customRecipes) || !same(disk.savedPortions, state.savedPortions);
+      return {
+        ...reloaded,
+        diary,
+        completedDays: readCompletedDays(disk.completedDays, diary),
+        customFoods: disk.customFoods,
+        customRecipes: disk.customRecipes ?? [],
+        savedPortions: disk.savedPortions,
+        preferences: disk.preferences,
+        foodLogDrafts: drafts,
+        diskRev: external.rev,
+        ...(changed ? { tabNotice: { seq: (state.tabNotice?.seq ?? 0) + 1 } } : {}),
+      };
     }
+    case "dismissTabNotice":
+      return state.tabNotice ? { ...state, tabNotice: null } : state;
     case "firstMealSync": {
       // PURE mirror of a durable write that already happened on disk.
       // No withSave: the hook's saveState wrote the same payload first.
@@ -1313,6 +1436,27 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     paused: shouldShowFirstRun(state.firstMeal, state.diary),
     apply: (route) => reduce({ type: "applyWebRoute", route }),
   });
+  // W-02 · another tab wrote bloom:v1: re-read it and adopt what it holds.
+  // The `storage` event never fires in the tab that wrote, so this is only
+  // ever another tab (or a legacy writer). Reading the disk, not the event's
+  // newValue, keeps one source of truth and survives a cleared/blocked key.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== STORAGE_KEY) return;
+      const snapshot = readSnapshot();
+      const clean = snapshot ? sanitizePersistedState(snapshot.raw) : null;
+      if (!snapshot || !clean) return;
+      reduce({ type: "reloadDiary", diary: clean.diary, external: { state: clean, rev: snapshot.stamp } });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  const noticeSeq = state.tabNotice?.seq;
+  useEffect(() => {
+    if (noticeSeq === undefined) return;
+    const timer = window.setTimeout(() => reduce({ type: "dismissTabNotice" }), 6000);
+    return () => window.clearTimeout(timer);
+  }, [noticeSeq]);
   const prevHealthSyncRef = useRef<{ diary: DiaryEntry[]; demo: boolean } | null>(null);
 
   useEffect(() => {
@@ -1341,7 +1485,51 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const ctx = useMemo(() => ({ state, dispatch }), [state, dispatch]);
-  return <AppStateContext.Provider value={ctx}>{children}</AppStateContext.Provider>;
+  return (
+    <AppStateContext.Provider value={ctx}>
+      {children}
+      <TabChangeNotice visible={Boolean(state.tabNotice)} />
+    </AppStateContext.Provider>
+  );
+}
+
+/** W-02 · the "Changed in another tab" notice. A polite status line, not a
+ *  toast: it never takes the toast slot, so a pending Undo stays where it is,
+ *  and it cannot take a tap or focus. No motion, so reduced-motion needs no
+ *  special case. Existing Stone & Tide tokens in both themes; 13px / 500 is
+ *  the DESIGN Metadata/Labels size. The live region is always mounted so the
+ *  text is announced when it appears. */
+function TabChangeNotice({ visible }: { visible: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="tab-change-notice"
+      style={
+        visible
+          ? {
+              position: "fixed",
+              top: "calc(12px + env(safe-area-inset-top, 0px))",
+              left: "50%",
+              transform: "translateX(-50%)",
+              zIndex: 60,
+              padding: "8px 14px",
+              borderRadius: "var(--mike-radius-pill, 999px)",
+              background: "var(--mike-surface, #FFFFFF)",
+              color: "var(--mike-ink, #111417)",
+              boxShadow: "0 4px 16px rgba(17, 20, 23, 0.16)",
+              fontSize: 13,
+              fontWeight: 500,
+              lineHeight: "18px",
+              pointerEvents: "none",
+              whiteSpace: "nowrap",
+            }
+          : { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }
+      }
+    >
+      {visible ? "Changed in another tab" : ""}
+    </div>
+  );
 }
 
 export function useAppState(): Ctx {

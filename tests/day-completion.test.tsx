@@ -21,7 +21,12 @@ describe("durable day completion", () => {
   it("keeps the legacy serialized shape when there are no completions", () => {
     const legacy = defaultState();
     expect(saveState({ ...legacy, completedDays: [] })).toBeNull();
-    expect(readRawState()).toEqual(legacy);
+    // Every data field is exactly the legacy one and no completedDays field is
+    // written; the only addition is the optional W-02 revision number.
+    const { rev, ...stored } = readRawState()!;
+    expect(stored).toEqual(legacy);
+    expect("completedDays" in stored).toBe(false);
+    expect(Number.isInteger(rev) && rev! > 0).toBe(true);
     expect(loadState()).toEqual({ state: legacy, error: null });
   });
 
