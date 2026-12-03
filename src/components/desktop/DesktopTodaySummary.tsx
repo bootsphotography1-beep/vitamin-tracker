@@ -4,7 +4,9 @@ import { useFoodResolver } from "../../lib/foods";
 import { useAppState } from "../../state/AppStateContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { buildDiaryNutrientPreview, selectDiaryTargets } from "../diaryNutrientPreviewModel";
-import { FieldIcon } from "../ui/FieldIcon";
+import { formatAmountWithUnit } from "../macroTotalsModel";
+import { buildProgressRow } from "../nutrientProgressModel";
+import { Icon } from "../ui/Icon";
 import "../../styles/desktop-summary.css";
 
 /** Compact right-rail summary of the selected diary day. */
@@ -17,55 +19,58 @@ export function DesktopTodaySummary() {
   const totals = useMemo(() => computeTotals(entries, getFood).totals, [entries, getFood]);
   const model = useMemo(() => buildDiaryNutrientPreview(totals, profile), [totals, profile]);
   const targets = selectDiaryTargets(profile);
+  const readings = [...model.readings, ...model.extendedReadings].map(({ id }) => buildProgressRow(id, totals[id], profile));
   const energy = model.targetBars[0];
-  const energyValue = energy.percent == null ? "—" : mode === "eaten"
-    ? `${energy.text.split(" /")[0]} kcal`
-    : `${(targets.energy - (totals.energy?.sum ?? 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })} kcal`;
+  const consumedEnergy = totals.energy.sum;
+  const energyValue = consumedEnergy == null ? "—" : formatAmountWithUnit(
+    mode === "eaten" ? consumedEnergy : targets.energy - consumedEnergy,
+    "kcal",
+  );
 
   return (
-    <aside className="desktop-today-summary" aria-label="Today so far">
+    <section className="desktop-today-summary" aria-labelledby="desktop-summary-title">
       <header className="desktop-summary-heading">
-        <div><span className="desktop-summary-eyebrow">YOUR DAY</span><h2>Today so far</h2></div>
-        <button className="desktop-summary-icon" type="button" aria-label="Open nutrients" onClick={() => dispatch({ type: "navigate", view: "nutrients" })}><FieldIcon name="arrow" size={16} /></button>
+        <h2 id="desktop-summary-title">Today so far</h2>
+        <button className="desktop-summary-icon" type="button" aria-label="Open nutrients" onClick={() => dispatch({ type: "navigate", view: "nutrients" })}><Icon name="chevronRight" size={16} /></button>
       </header>
       <div className="desktop-summary-toggle" role="group" aria-label="Energy display">
         <button type="button" aria-pressed={mode === "eaten"} onClick={() => setMode("eaten")}>Eaten</button>
         <button type="button" aria-pressed={mode === "left"} onClick={() => setMode("left")}>Left</button>
       </div>
       <section className="desktop-summary-energy" aria-label="Energy">
-        <div className="desktop-summary-energy-line"><span><FieldIcon name="flame" size={17} /> Energy</span><strong>{energyValue}</strong></div>
+        <div className="desktop-summary-energy-line"><span><Icon name="energy" size={16} /> Energy</span><strong>{energyValue}</strong></div>
         <div className="desktop-summary-track" role="presentation"><i style={{ width: `${energy.fillPercent}%` }} /></div>
-        <div className="desktop-summary-caption"><span>{mode === "eaten" ? "Eaten" : "Remaining"}</span><span>{energy.percent == null ? "—" : `${energy.percent}% of ${targets.energy.toLocaleString()} kcal`}</span></div>
+        <div className="desktop-summary-caption">
+          <span>{energy.percent == null ? "—" : `${energy.percent}% of ${targets.energy.toLocaleString()} kcal logged`}</span>
+          {consumedEnergy != null && !totals.energy.complete ? <span>Partial data</span> : null}
+        </div>
       </section>
       <div className="desktop-summary-macros" aria-label="Macronutrients">
         {model.targetBars.slice(1).map((bar) => {
-          const value = bar.text.split(" /")[0];
-          const macroId = bar.id === "protein" ? "protein" : bar.id === "carbohydrates" ? "carbohydrates" : "totalFat";
-          const amount = totals[macroId]?.sum;
-          const goal = targets[macroId];
-          const remaining = amount == null || !Number.isFinite(amount) ? null : goal - amount;
-          const shown = mode === "eaten" ? value : remaining == null ? "—" : `${remaining < 0 ? "−" : ""}${Math.abs(remaining).toFixed(0)} g`;
+          const { sum, complete } = totals[bar.id];
+          const goal = targets[bar.id];
+          const shown = sum == null ? "—" : formatAmountWithUnit(mode === "eaten" ? sum : goal - sum, "g");
           return <div className={`desktop-summary-macro is-${bar.slug}`} key={bar.id}>
-            <div><span>{bar.label}</span><b>{shown}{mode === "eaten" && value !== "—" ? " g" : ""}</b></div>
+            <div><span>{bar.label}</span><b>{shown}</b></div>
             <div className="desktop-summary-track" role="presentation"><i style={{ width: `${bar.fillPercent}%` }} /></div>
-            <small>{bar.percent == null ? "—" : `${bar.percent}%`}{bar.text.includes("/") ? ` · ${bar.text.split("/")[1].trim()}` : ""}</small>
+            <small>{bar.percent == null ? "—" : `${bar.percent}% logged`} · {formatAmountWithUnit(goal, "g")} goal{sum != null && !complete ? " · Partial data" : ""}</small>
           </div>;
         })}
       </div>
       <section className="desktop-summary-micros" aria-labelledby="desktop-summary-micros-title">
         <h3 id="desktop-summary-micros-title">Micronutrients</h3>
-        {[...model.readings, ...model.extendedReadings].map((reading) => (
+        {readings.map((reading) => (
           <div className="desktop-summary-micro" key={reading.id}>
-            <div><span>{reading.label}{reading.partial && <em>partial</em>}</span><b>{reading.status === "no-data" ? "—" : `${Math.round(reading.fill * 100)}%`}</b></div>
+            <div><span>{reading.label}</span><b>{reading.percentText}</b></div>
             <div className="desktop-summary-track" role="presentation"><i style={{ width: `${Math.min(100, reading.fill * 100)}%` }} /></div>
-            <small>{reading.text}{reading.status !== "no-data" && reading.text !== "—" ? ` · ${reading.status === "no-reference" || reading.status === "different-forms" ? "amount" : "of daily target"}` : ""}</small>
+            <small>{reading.status === "no-data" ? "—" : reading.amountText}{reading.partial ? " · Partial data" : ""}</small>
           </div>
         ))}
       </section>
       <footer className="desktop-summary-links">
-        <button type="button" onClick={() => dispatch({ type: "navigate", view: "nutrients" })}>Trends <FieldIcon name="arrow" size={14} /></button>
-        <button type="button" onClick={() => dispatch({ type: "navigate", view: "recommendations" })}>Ask Mike <FieldIcon name="arrow" size={14} /></button>
+        <button type="button" onClick={() => dispatch({ type: "navigate", view: "nutrients" })}>Trends <Icon name="chevronRight" size={16} /></button>
+        <button type="button" onClick={() => dispatch({ type: "navigate", view: "recommendations" })}>Ask Mike <Icon name="chevronRight" size={16} /></button>
       </footer>
-    </aside>
+    </section>
   );
 }
