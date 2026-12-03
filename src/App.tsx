@@ -1228,7 +1228,13 @@ function DesktopApp() {
   const openAdd = useCallback((invoker?: Element | null) => {
     const active = invoker instanceof HTMLElement && invoker !== document.body ? invoker : null;
     returnFocusRef.current = active ?? returnFocusRef.current ?? railAddRef.current;
-    dispatch({ type: "openSearch" });
+    const opener = active?.closest<HTMLElement>("[aria-label]") ?? active;
+    const label = opener?.getAttribute("aria-label") ?? "";
+    const meal = /\bAdd food to (Breakfast|Lunch|Dinner|Snacks)\b/i.exec(label)?.[1]?.toLowerCase();
+    dispatch({
+      type: "openSearch",
+      meal: meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined,
+    });
   }, [dispatch]);
 
   useEffect(() => {

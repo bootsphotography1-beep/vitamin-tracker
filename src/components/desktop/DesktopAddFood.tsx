@@ -55,8 +55,17 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
           ? [...document.querySelectorAll<HTMLElement>("button, a[href], [role='button']")]
             .find((control) => control.getAttribute("aria-label") === openingControlLabel.current)
           : null;
-      const fallback = target ?? document.querySelector<HTMLElement>(".desktop-rail .rail-add");
-      fallback?.focus({ preventScroll: true });
+      if (target) {
+        target.focus({ preventScroll: true });
+        return;
+      }
+      const table = document.querySelector<HTMLElement>('[data-testid="today-meals"]');
+      if (table) {
+        if (!table.hasAttribute("tabindex")) table.tabIndex = -1;
+        table.focus({ preventScroll: true });
+        return;
+      }
+      document.querySelector<HTMLElement>('button[aria-label="Add food"]')?.focus({ preventScroll: true });
     }, 0);
   };
 
@@ -148,7 +157,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
         </nav>
         {activeMode === "Search" || activeMode === "Barcode" ? <div className="desktop-add-grid">
           <section className="desktop-add-results" aria-label="Search and results"><SearchScreen desktop startInBarcode={activeMode === "Barcode"} /></section>
-          <aside className="desktop-add-context" role="complementary" aria-label="Portion details">{state.portion ? <PortionScreen desktop /> : <div className="desktop-add-empty"><h2>Choose a food</h2><p>Its portion and day total will appear here.</p></div>}</aside>
+          <aside className="desktop-add-context" role="complementary" aria-label="Portion details" tabIndex={0}>{state.portion ? <PortionScreen desktop /> : <div className="desktop-add-empty"><h2>Choose a food</h2><p>Its portion and day total will appear here.</p></div>}</aside>
         </div> : null}
         {activeMode === "Photo" ? <FoodPhotoEstimator open desktop mealLabel={state.quickLog.open ? state.quickLog.meal : "today"} foods={[...customFoods, ...foods]} diet={state.preferences.diet} exclusions={state.preferences.exclusions} onClose={() => setMode("Search")} onApplyEstimate={(food, grams) => { dispatch({ type: "openPortion", target: { foodId: food.id, meal: state.search.meal ?? "breakfast", presetGrams: grams } }); setMode("Search"); }} onDirectLog={(food, grams) => dispatch({ type: "saveEntry", entry: { id: `entry-${Date.now().toString(36)}`, date: state.selectedDate ?? todayKey(), foodId: food.id, grams, name: food.name, qualifier: food.qualifier, meal: state.search.meal ?? "breakfast", addedAt: Date.now() } })} /> : null}
         {activeMode === "Voice" ? <section className="desktop-add-mode-panel"><h2>Voice entry</h2><p>Say a food and amount. We’ll put the words into Search so you can choose the matching food and check its portion.</p><button className="mike-button" type="button" onClick={beginVoice}>Start voice entry</button>{voiceText ? <p role="status">Heard: {voiceText}</p> : null}{voiceError ? <p role="alert">{voiceError}</p> : null}</section> : null}
