@@ -9,6 +9,7 @@ import { haptic } from "../lib/haptics";
 import { todayKey } from "../lib/dates";
 import { MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { filterFoods } from "../lib/search";
+import { implausibleAmount } from "../lib/voiceFoodLog";
 import type { PersistedVoiceLog, PersistedVoiceLogItem } from "../lib/mikeChatHistory";
 import type { DiaryEntry } from "../lib/storage";
 import { usualWeightsForQuery } from "../lib/usualFoods";
@@ -54,7 +55,27 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
     [voiceLog.items, getFood],
   );
 
-  const checkedMatched = resolvedRows.filter((row) => row.item.checked && row.food !== null);
+  // Items stored before the amount check can still hold an absurd count or
+  // weight. Those are not logged; the card asks instead.
+  const implausible = useMemo(
+    () =>
+      resolvedRows.map(({ item, food, scaled }) =>
+        item.checked && food
+          ? implausibleAmount({
+              spoken: item.spoken,
+              query: item.query,
+              quantity: item.quantity,
+              unit: item.unit,
+              grams: item.grams,
+              kcal: scaled?.energy ?? null,
+            })
+          : null,
+      ),
+    [resolvedRows],
+  );
+  const implausibleFollowUp = implausible.find((found) => found !== null)?.followUp ?? null;
+
+  const checkedMatched = resolvedRows.filter((row, index) => row.item.checked && row.food !== null && !implausible[index]);
 
   const swapPool = useMemo(() => {
     const custom = state.customFoods.filter((c) => !c.quickMacro).map(customToFood);
@@ -213,6 +234,12 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
       {resolvedRows.some(({ item, food }) => !food || !item.checked) && (
         <p role="status" className="mike-voice-unmatched-notice" data-testid="voice-log-unmatched-notice">
           Some items still need a match or selection. They won’t be included when you log this meal.
+        </p>
+      )}
+
+      {implausibleFollowUp && (
+        <p role="status" className="mike-voice-unmatched-notice" data-testid="voice-log-implausible-notice">
+          {implausibleFollowUp} Not logged yet.
         </p>
       )}
 

@@ -40,7 +40,8 @@ export interface VoiceLogResolvedItem {
 }
 
 export interface VoiceLogPlan {
-  intent: "log_food" | "question" | "recipe_request";
+  /** "unclear" means nothing is logged; `reply` is a follow-up question. */
+  intent: "log_food" | "question" | "recipe_request" | "unclear";
   mealSlot: MealSlot;
   reply: string;
   items: VoiceLogResolvedItem[];
@@ -218,7 +219,8 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
     gramsPerUnit = foodDefault?.grams ?? 100;
   }
 
-  const estimatedGrams = Math.min(5000, Math.max(1, Math.round(quantity * gramsPerUnit)));
+  // Not capped: an absurd amount must keep its real size so the follow-up can echo it.
+  const estimatedGrams = Math.max(1, Math.round(quantity * gramsPerUnit));
   return {
     spoken,
     query,
@@ -456,6 +458,54 @@ export function isStrictNameMatch(foodName: string, query: string): boolean {
   return false;
 }
 
+/** Units that measure weight or volume directly. Every other unit is a count. */
+const MASS_OR_VOLUME_UNITS = new Set(["g", "gram", "grams", "ml", "oz", "lb"]);
+export const MAX_COUNTABLE_QUANTITY = 24;
+export const MAX_PLAUSIBLE_GRAMS = 2500;
+export const MAX_PLAUSIBLE_KCAL = 3000;
+
+export interface ImplausibleAmount {
+  reason: "count" | "grams" | "kcal";
+  /** Short follow-up that echoes the amount and asks again. Nothing is logged. */
+  followUp: string;
+}
+
+function formatWeight(grams: number): string {
+  if (grams >= 1000) return `${Number((grams / 1000).toFixed(1))} kg`;
+  return `${Math.round(grams)} g`;
+}
+
+/**
+ * An amount nobody eats in one log line: a countable unit above 24, more than
+ * 2,500 g, or one item above 3,000 kcal. Returns the follow-up to show instead
+ * of logging, or null when the amount is plausible.
+ */
+export function implausibleAmount(item: {
+  spoken?: string;
+  query: string;
+  quantity: number;
+  unit: string;
+  grams: number;
+  kcal?: number | null;
+}): ImplausibleAmount | null {
+  const countable = !MASS_OR_VOLUME_UNITS.has(item.unit.trim().toLowerCase());
+  const spoken = item.spoken?.trim();
+  const label = spoken && spoken.length <= 60 ? spoken : `${Number(item.quantity.toFixed(2))} ${item.query}`;
+  if (countable && item.quantity > MAX_COUNTABLE_QUANTITY) {
+    return { reason: "count", followUp: `${label} is about ${formatWeight(item.grams)}. How many did you have?` };
+  }
+  if (item.grams > MAX_PLAUSIBLE_GRAMS) {
+    return { reason: "grams", followUp: `${label} is about ${formatWeight(item.grams)}. How much did you have?` };
+  }
+  if (item.kcal != null && item.kcal > MAX_PLAUSIBLE_KCAL) {
+    return {
+      reason: "kcal",
+      followUp: `${label} comes to about ${(Math.round(item.kcal / 100) * 100).toLocaleString("en-US")} kcal. How much did you have?`,
+    };
+  }
+  return null;
+}
+
 /** Keep household-unit portions realistic for the matched entry: a bowl of a
  *  dense (dry) food is not 250 g, and a "fillet" is not a whole 350 g side. */
 function sanePortion(
@@ -470,8 +520,9 @@ function sanePortion(
     const unitGrams = /cereal|granola|muesli|oat/i.test(food.name) ? 45 : 60;
     return { quantity: item.quantity, unit: "bowl", unitGrams, grams: Math.round(qty * unitGrams) };
   }
-  const householdUnit = ["fillet", "serving", "slice", "handful", "pat", "scoop"].includes(unit);
-  if (householdUnit && item.estimatedGrams > 0 && portion.grams > item.estimatedGrams * 1.8) {
+  // The resolved grams follow the parsed portion. A matched serving size must
+  // never multiply a count ("76 eggs" x a 100 g serving = 7600 g).
+  if (item.estimatedGrams >= 10 && portion.grams > item.estimatedGrams * 1.8) {
     return {
       quantity: item.quantity,
       unit: item.unit,
@@ -649,6 +700,10 @@ export interface ParseAndResolveOptions extends ResolveVoiceFoodOptions {
   now?: Date;
 }
 
+function unclearPlan(mealSlot: MealSlot, followUp: string): VoiceLogPlan {
+  return { intent: "unclear", mealSlot, reply: followUp, items: [] };
+}
+
 export async function parseAndResolveVoiceLog(
   prompt: string,
   options: ParseAndResolveOptions = {},
@@ -702,9 +757,37 @@ export async function parseAndResolveVoiceLog(
       }
     : local;
 
+  // Local and cloud items are checked the same way: an absurd count or weight is
+  // asked about, never logged.
+  for (const item of localOrCloud.items) {
+    const implausible = implausibleAmount({
+      spoken: item.spoken,
+      query: item.query,
+      quantity: item.quantity,
+      unit: item.unit,
+      grams: item.estimatedGrams,
+    });
+    if (implausible) return unclearPlan(localOrCloud.mealSlot, implausible.followUp);
+  }
+
   const resolvedItems = localOrCloud.items.length > 0
     ? await resolveVoiceFoodItems(localOrCloud.items, options)
     : [];
+
+  // Second gate on the matched portions: a food whose grams or kcal are absurd
+  // for the amount asked is not logged either.
+  for (const item of resolvedItems) {
+    if (!item.checked || !item.food) continue;
+    const implausible = implausibleAmount({
+      spoken: item.spoken,
+      query: item.query,
+      quantity: item.quantity,
+      unit: item.unit,
+      grams: item.grams,
+      kcal: item.calories,
+    });
+    if (implausible) return unclearPlan(localOrCloud.mealSlot, implausible.followUp);
+  }
 
   return {
     intent: "log_food",
