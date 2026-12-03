@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ExtrudeGeometry, Mesh, MeshStandardMaterial, Sprite, Texture } from "three";
 import type { NutrientId } from "../data/nutrients";
 import {
   MICRONUTRIENT_RING_SEGMENTS,
@@ -7,10 +8,14 @@ import {
 } from "./diaryNutrientPreviewModel";
 import { useReducedMotion } from "./motion/useReducedMotion";
 
-/* The WebGL score ring. Three.js is imported lazily, and only once we know
- * motion is allowed and a real WebGL context can be created. Everything renders
- * on demand: an rAF loop exists only while the ring is being dragged, springing
- * back, or playing a landing pulse. */
+/* The WebGL score ring (design handoff §4, spec 204:1191).
+ *
+ * Three.js is imported lazily, and only once we know motion is allowed and a real
+ * WebGL context can be created. Everything renders on demand: an rAF loop exists
+ * only while the ring is being dragged, springing back, or playing a landing
+ * pulse. The centre text is DOM (see DiaryNutrientPreview), never WebGL. */
+
+/* ---- Spec constants (points; one world unit = one design point) ---- */
 
 export const SCORE_RING_OUTER_RADIUS = 124;
 export const SCORE_RING_INNER_RADIUS = 96;
@@ -24,57 +29,176 @@ export const SCORE_RING_PULSE_MS = 260;
 export const SCORE_RING_STIFFNESS = 220;
 export const SCORE_RING_DAMPING = 22;
 export const SCORE_RING_DRAG_MAX_DEG = 18;
+export const SCORE_RING_SIDE_BRIGHTNESS = 0.55;
+export const SCORE_RING_FULL_EMISSIVE = 0.25;
+export const SCORE_RING_GLOW_PEAK = 1.25;
+export const SCORE_RING_MAX_PIXEL_RATIO = 2;
+/** Room around the ring in the view, so the near (bottom) edge never clips
+ *  after the perspective magnification. */
+export const SCORE_RING_VIEW_MARGIN = 24;
 
-const DARK_TRACK = 0x25292d;
-const DARK_ACCENT = 0x5cc6cc;
-const LIGHT_TRACK = 0xeceef0;
-const LIGHT_ACCENT = 0x0a6c74;
+export const SCORE_RING_PALETTE = {
+  dark: { track: 0x25292d, accent: 0x5cc6cc },
+  light: { track: 0xeceef0, accent: 0x0a6c74 },
+} as const;
 
 const RAD = Math.PI / 180;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
-const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-const depthFor = (coverage: number) => lerp(SCORE_RING_MIN_DEPTH, SCORE_RING_MAX_DEPTH, clamp(coverage, 0, 1));
-const baseEmissive = (coverage: number) => (coverage >= 1 ? 0.25 : 0);
 
-/** The camera distance that makes the ring fit the stage at fov 30°. */
-function cameraDistance(): number {
-  const viewSpan = 2 * (SCORE_RING_OUTER_RADIUS + 12);
-  return (viewSpan / 2) / Math.tan((SCORE_RING_FOV_DEG * RAD) / 2);
+/* ---- Pure helpers (exported so the spec values can be pinned in tests) ---- */
+
+/** The easing for a landing hit: cubic-bezier(.2,.8,.2,1). */
+export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (x: number) => number {
+  const cx = 3 * x1;
+  const bx = 3 * (x2 - x1) - cx;
+  const ax = 1 - cx - bx;
+  const cy = 3 * y1;
+  const by = 3 * (y2 - y1) - cy;
+  const ay = 1 - cy - by;
+  const sampleX = (t: number) => ((ax * t + bx) * t + cx) * t;
+  const sampleY = (t: number) => ((ay * t + by) * t + cy) * t;
+  const slopeX = (t: number) => (3 * ax * t + 2 * bx) * t + cx;
+  return (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 8; i += 1) {
+      const error = sampleX(t) - x;
+      if (Math.abs(error) < 1e-6) return sampleY(t);
+      const slope = slopeX(t);
+      if (Math.abs(slope) < 1e-6) break;
+      t -= error / slope;
+    }
+    let lo = 0;
+    let hi = 1;
+    t = x;
+    for (let i = 0; i < 24; i += 1) {
+      const error = sampleX(t) - x;
+      if (Math.abs(error) < 1e-6) break;
+      if (error > 0) hi = t; else lo = t;
+      t = (lo + hi) / 2;
+    }
+    return sampleY(t);
+  };
 }
 
-/** Viewport coordinates of the centre of a segment, including the 24° X-tilt
- *  projection. Ticket 5 uses this to fly landing particles into the right spot.
+export const landingEase = cubicBezier(0.2, 0.8, 0.2, 1);
+
+/** Extrusion depth: 8 pt when empty, rising to 14 pt at full coverage. */
+export function segmentDepth(coverage: number): number {
+  return lerp(SCORE_RING_MIN_DEPTH, SCORE_RING_MAX_DEPTH, clamp(coverage, 0, 1));
+}
+
+/** Emissive intensity of a top face: 0.25 at 100% coverage, none below. */
+export function segmentEmissive(coverage: number): number {
+  return coverage >= 1 ? SCORE_RING_FULL_EMISSIVE : 0;
+}
+
+/** Soft accent bloom, 0..1: only a fully covered segment glows at rest. */
+export function segmentBloom(coverage: number): number {
+  return coverage >= 1 ? 1 : 0;
+}
+
+/** Linear mix of two 0xRRGGBB colours, done on the sRGB channels so the ring
+ *  matches the design's mix(track, accent, coverage). */
+export function mixHex(from: number, to: number, t: number): number {
+  const k = clamp(t, 0, 1);
+  const channel = (shift: number) => {
+    const a = (from >> shift) & 0xff;
+    const b = (to >> shift) & 0xff;
+    return Math.round(a + (b - a) * k);
+  };
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+}
+
+/** Scale the brightness of a 0xRRGGBB colour (sRGB channels). */
+export function scaleHex(hex: number, factor: number): number {
+  const channel = (shift: number) => clamp(Math.round(((hex >> shift) & 0xff) * factor), 0, 255);
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+}
+
+/** Top face colour: Dark #25292D → #5CC6CC, Light #ECEEF0 → #0A6C74. */
+export function segmentTopColor(coverage: number, dark: boolean): number {
+  const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
+  return mixHex(palette.track, palette.accent, coverage);
+}
+
+/** Side walls sit at 55% of the face brightness. */
+export function segmentSideColor(coverage: number, dark: boolean): number {
+  return scaleHex(segmentTopColor(coverage, dark), SCORE_RING_SIDE_BRIGHTNESS);
+}
+
+/* ---- Camera and projection (shared by the renderer and segmentTargetPoint) ---- */
+
+/** Distance from the camera to the ring's centre at which the ring (plus margin)
+ *  fits the stage at fov 30°. A stage narrower than tall fits by width. */
+export function ringCameraDistance(aspect = 1): number {
+  const half = SCORE_RING_OUTER_RADIUS + SCORE_RING_VIEW_MARGIN;
+  const fit = half / Math.tan((SCORE_RING_FOV_DEG * RAD) / 2);
+  return aspect >= 1 || aspect <= 0 ? fit : fit / aspect;
+}
+
+/** Viewport coordinates of a point in the ring's own plane (x right, y up, z out
+ *  of the face), after the 24° tilt about X and the perspective camera.
  *  `stageRect` is the bounding rect of `.mike-score-stage`. */
-export function segmentTargetPoint(
-  stageRect: DOMRect,
-  segmentIndex: number,
-  totalSegments: number = MICRONUTRIENT_RING_SEGMENTS,
+export function projectRingPoint(
+  stageRect: { left: number; top: number; width: number; height: number },
+  x: number,
+  y: number,
+  z: number,
 ): { x: number; y: number } {
-  const step = (Math.PI * 2) / Math.max(1, totalSegments);
-  const angle = Math.PI / 2 - (segmentIndex + 0.5) * step;
-  const radius = (SCORE_RING_OUTER_RADIUS + SCORE_RING_INNER_RADIUS) / 2;
-  const x = radius * Math.cos(angle);
-  const y = radius * Math.sin(angle);
   const tilt = -SCORE_RING_TILT_DEG * RAD;
-  const tiltedY = y * Math.cos(tilt);
-  const tiltedZ = y * Math.sin(tilt);
-  const distance = Math.max(1, cameraDistance() - tiltedZ);
-  const halfHeight = distance * Math.tan((SCORE_RING_FOV_DEG * RAD) / 2);
-  const scale = stageRect.height / (2 * halfHeight);
+  const tiltedY = y * Math.cos(tilt) - z * Math.sin(tilt);
+  const tiltedZ = y * Math.sin(tilt) + z * Math.cos(tilt);
+  const aspect = stageRect.height > 0 ? stageRect.width / stageRect.height : 1;
+  const distance = Math.max(1, ringCameraDistance(aspect) - tiltedZ);
+  const scale = stageRect.height / (2 * Math.tan((SCORE_RING_FOV_DEG * RAD) / 2) * distance);
   return {
     x: stageRect.left + stageRect.width / 2 + x * scale,
     y: stageRect.top + stageRect.height / 2 - tiltedY * scale,
   };
 }
 
-function supportsWebGL(): boolean {
+/** The centre angle of a segment, in radians, counter-clockwise from 3 o'clock:
+ *  segment 0 starts at 12 o'clock and the ring runs clockwise. */
+export function segmentCenterAngle(segmentIndex: number, totalSegments: number): number {
+  const step = (Math.PI * 2) / Math.max(1, totalSegments);
+  return Math.PI / 2 - (segmentIndex + 0.5) * step;
+}
+
+/** Viewport coordinates of the centre of a segment's top face, including the
+ *  24° tilt. Ticket 5 uses this to fly landing particles into the right spot.
+ *  `coverage` sets the segment's height (the particle lands on the risen face,
+ *  so it defaults to full coverage). */
+export function segmentTargetPoint(
+  stageRect: DOMRect,
+  segmentIndex: number,
+  totalSegments: number = MICRONUTRIENT_RING_SEGMENTS,
+  coverage = 1,
+): { x: number; y: number } {
+  const angle = segmentCenterAngle(segmentIndex, totalSegments);
+  const radius = (SCORE_RING_OUTER_RADIUS + SCORE_RING_INNER_RADIUS) / 2;
+  return projectRingPoint(
+    stageRect,
+    radius * Math.cos(angle),
+    radius * Math.sin(angle),
+    segmentDepth(coverage),
+  );
+}
+
+/* ---- Capability checks ---- */
+
+export function supportsWebGL(): boolean {
   if (typeof document === "undefined") return false;
   try {
     const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+    const gl = (canvas.getContext("webgl2") || canvas.getContext("webgl")) as WebGLRenderingContext | null;
     // A truthy stub is not enough: real contexts can create shaders.
-    return Boolean(gl && typeof (gl as WebGLRenderingContext).createShader === "function");
+    const ok = Boolean(gl && typeof gl.createShader === "function");
+    // Hand the probe context back so it never counts against the page's limit.
+    try { gl?.getExtension?.("WEBGL_lose_context")?.loseContext(); } catch { /* best effort */ }
+    return ok;
   } catch {
     return false;
   }
@@ -94,7 +218,11 @@ function prefersDark(): boolean {
   }
 }
 
+/* ---- The engine ---- */
+
 type ThreeModule = typeof import("three");
+export type ScoreRing3DFallbackReason = "context-lost" | "unavailable";
+type PulseMap = Partial<Record<NutrientId, number>> | null | undefined;
 
 interface Spring {
   value: number;
@@ -104,42 +232,71 @@ interface Spring {
 
 interface SegmentNode {
   id: NutrientId;
-  mesh: import("three").Mesh<import("three").ExtrudeGeometry, import("three").MeshStandardMaterial[]>;
-  top: import("three").MeshStandardMaterial;
-  side: import("three").MeshStandardMaterial;
-  glow: import("three").Mesh<import("three").ExtrudeGeometry, import("three").MeshBasicMaterial>;
+  mesh: Mesh<ExtrudeGeometry, MeshStandardMaterial[]>;
+  top: MeshStandardMaterial;
+  side: MeshStandardMaterial;
+  halo: Sprite | null;
+  /** Coverage currently on screen (animates towards `to`). */
   coverage: number;
-  fromCoverage: number;
-  toCoverage: number;
+  from: number;
+  to: number;
   pulseStart: number | null;
+  /** True for a landing hit (timestamp changed): adds the 1 → 1.25 → 1 glow. */
+  flare: boolean;
   lastPulseTs: number | undefined;
 }
 
-export interface ScoreRing3DProps {
-  segments: MicronutrientSegment[];
-  /** The flat SVG ring, rendered whenever WebGL is unavailable or lost. */
-  fallback: ReactNode;
-  /** Timestamp (ms) of the latest landing hit per nutrient, for Ticket 5. */
-  pulseTimestamps?: Partial<Record<NutrientId, number>> | null;
-  onContextLost?: () => void;
+interface Engine {
+  update(segments: MicronutrientSegment[], pulses: PulseMap): void;
+  dispose(): void;
 }
 
-interface Engine {
-  updateSegments(segments: MicronutrientSegment[], pulses?: Partial<Record<NutrientId, number>> | null): void;
-  dispose(): void;
+interface EngineHooks {
+  /** The first frame has been drawn: the flat ring can cross-fade out. */
+  onFrame(): void;
+  onContextLost(): void;
+}
+
+/* The extrusion is built 1 unit deep and scaled in Z per segment, so a single
+ * geometry is shared by all 28 segments. */
+const BEVEL_THICKNESS = 0.15;
+const GEOMETRY_DEPTH = 1 + 2 * BEVEL_THICKNESS;
+const HALO_SIZE = 64;
+const HALO_BASE_Z = 1;
+const LANDING_FLASH_EMISSIVE = 0.14;
+const LANDING_FLASH_BLOOM = 0.55;
+
+/** A soft white radial falloff, tinted per theme through the sprite colour. */
+function makeHaloTexture(THREE: ThreeModule): Texture | null {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    if (!ctx || typeof ctx.createRadialGradient !== "function") return null;
+    const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, "rgba(255,255,255,1)");
+    gradient.addColorStop(0.35, "rgba(255,255,255,0.45)");
+    gradient.addColorStop(0.7, "rgba(255,255,255,0.1)");
+    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(canvas);
+  } catch {
+    return null;
+  }
 }
 
 function createEngine(
   THREE: ThreeModule,
   holder: HTMLDivElement,
   segments: MicronutrientSegment[],
-  pulses: Partial<Record<NutrientId, number>> | null | undefined,
-  onLost: () => void,
+  pulses: PulseMap,
+  hooks: EngineHooks,
 ): Engine {
   const {
-    WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Shape, ExtrudeGeometry,
-    CircleGeometry, MeshStandardMaterial, MeshBasicMaterial, AmbientLight,
-    DirectionalLight, Color, AdditiveBlending,
+    WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Shape, ExtrudeGeometry, MeshStandardMaterial,
+    SpriteMaterial, Sprite, AmbientLight, DirectionalLight, AdditiveBlending, NormalBlending,
   } = THREE;
 
   const canvas = document.createElement("canvas");
@@ -153,133 +310,150 @@ function createEngine(
     alpha: true,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0x000000, 0);
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(SCORE_RING_FOV_DEG, 1, 1, 2000);
-  camera.position.set(0, 0, cameraDistance());
+  const camera = new PerspectiveCamera(SCORE_RING_FOV_DEG, 1, 10, 2000);
+  camera.position.set(0, 0, ringCameraDistance(1));
   camera.lookAt(0, 0, 0);
 
+  /* The ring lives in a group tilted back 24° about X; dragging adds ±18° on top. */
   const group = new Group();
   group.rotation.x = -SCORE_RING_TILT_DEG * RAD;
   scene.add(group);
 
-  const ambient = new AmbientLight(0xffffff, 0.55);
-  const key = new DirectionalLight(0xffffff, 1.4); // key from top-left
+  /* Key light from the top-left, a soft fill from the front, and ambient so the
+   * top faces land on their spec colour (three ≥ r155 lights are not scaled by π). */
+  const ambient = new AmbientLight(0xffffff, 1.0);
+  const key = new DirectionalLight(0xffffff, 1.35);
   key.position.set(-180, 220, 280);
-  const fill = new DirectionalLight(0xffffff, 0.45); // soft front fill
+  const fill = new DirectionalLight(0xffffff, 0.55);
   fill.position.set(20, -60, 320);
   scene.add(ambient, key, fill);
 
-  // Soft contact shadow: three concentric translucent ellipses under the ring.
-  const shadowGeometry = new CircleGeometry(1, 48);
-  const shadowLayers: import("three").Mesh<import("three").CircleGeometry, import("three").MeshBasicMaterial>[] = [];
-  ([
-    [152, 36, 0.06], [118, 27, 0.09], [84, 18, 0.12],
-  ] as const).forEach(([w, h, opacity]) => {
-    const material = new MeshBasicMaterial({
-      color: 0x000000, transparent: true, opacity, depthWrite: false,
-    });
-    const mesh = new Mesh(shadowGeometry, material);
-    mesh.scale.set(w, h, 1);
-    mesh.position.set(0, -142, -24);
-    mesh.renderOrder = -1;
-    scene.add(mesh);
-    shadowLayers.push(mesh);
-  });
-
-  // One shared geometry, centred at 12 o'clock; each segment is only a Z
-  // rotation and a Z scale away from this shape.
-  const step = (Math.PI * 2) / Math.max(1, segments.length);
+  /* One shared geometry: segment 0 spans 12 o'clock → +12.86° clockwise, exactly
+   * like the flat ring. Every other segment is only a Z rotation away. */
+  const total = SCORE_NUTRIENT_IDS.length;
+  const step = (Math.PI * 2) / total;
   const gap = SCORE_RING_GAP_DEG * RAD;
-  const start = Math.PI / 2 - step / 2 + gap / 2;
-  const end = Math.PI / 2 + step / 2 - gap / 2;
+  const arcStart = Math.PI / 2 - step + gap / 2;
+  const arcEnd = Math.PI / 2 - gap / 2;
   const shape = new Shape();
-  shape.moveTo(SCORE_RING_OUTER_RADIUS * Math.cos(start), SCORE_RING_OUTER_RADIUS * Math.sin(start));
-  shape.absarc(0, 0, SCORE_RING_OUTER_RADIUS, start, end, false);
-  shape.lineTo(SCORE_RING_INNER_RADIUS * Math.cos(end), SCORE_RING_INNER_RADIUS * Math.sin(end));
-  shape.absarc(0, 0, SCORE_RING_INNER_RADIUS, end, start, true);
+  shape.moveTo(SCORE_RING_OUTER_RADIUS * Math.cos(arcStart), SCORE_RING_OUTER_RADIUS * Math.sin(arcStart));
+  shape.absarc(0, 0, SCORE_RING_OUTER_RADIUS, arcStart, arcEnd, false);
+  shape.lineTo(SCORE_RING_INNER_RADIUS * Math.cos(arcEnd), SCORE_RING_INNER_RADIUS * Math.sin(arcEnd));
+  shape.absarc(0, 0, SCORE_RING_INNER_RADIUS, arcEnd, arcStart, true);
   shape.closePath();
   const geometry = new ExtrudeGeometry(shape, {
     depth: 1,
     bevelEnabled: true,
-    bevelThickness: 0.12,
+    bevelThickness: BEVEL_THICKNESS,
     bevelSize: SCORE_RING_BEVEL,
+    // The wall stays on the 124 / 96 pt outline; only the lid is rounded in.
+    bevelOffset: -SCORE_RING_BEVEL,
     bevelSegments: 2,
-    curveSegments: 8,
+    curveSegments: 6,
   });
+  geometry.translate(0, 0, BEVEL_THICKNESS); // base sits on z = 0
 
-  const nodes: SegmentNode[] = [];
-  const ownedMaterials: import("three").Material[] = [];
+  const haloTexture = makeHaloTexture(THREE);
+  const radius = (SCORE_RING_OUTER_RADIUS + SCORE_RING_INNER_RADIUS) / 2;
+  const coverageById = new Map<NutrientId, number>();
+  segments.forEach((segment) => coverageById.set(segment.id, clamp(segment.coverage, 0, 1)));
+
   let dark = prefersDark();
-  let track = new Color(dark ? DARK_TRACK : LIGHT_TRACK);
-  let accent = new Color(dark ? DARK_ACCENT : LIGHT_ACCENT);
+  const nodes: SegmentNode[] = [];
+  const nodeById = new Map<NutrientId, SegmentNode>();
+  const ownedMaterials: Array<{ dispose(): void }> = [];
 
-  const mix = (coverage: number) => track.clone().lerp(accent, clamp(coverage, 0, 1));
-
-  segments.forEach((segment, index) => {
-    const coverage = clamp(segment.coverage, 0, 1);
-    const face = mix(coverage);
+  SCORE_NUTRIENT_IDS.forEach((id, index) => {
+    const coverage = coverageById.get(id) ?? 0;
+    const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
     const top = new MeshStandardMaterial({
-      color: face,
-      emissive: accent.clone(),
-      emissiveIntensity: baseEmissive(coverage),
+      color: segmentTopColor(coverage, dark),
+      emissive: palette.accent,
+      emissiveIntensity: segmentEmissive(coverage),
       metalness: 0.05,
       roughness: 0.5,
     });
     const side = new MeshStandardMaterial({
-      color: face.clone().multiplyScalar(0.55), // side walls at ~55% brightness
-      emissive: accent.clone(),
-      emissiveIntensity: baseEmissive(coverage) * 0.4,
+      color: segmentSideColor(coverage, dark),
+      emissive: segmentSideColor(coverage, dark),
+      emissiveIntensity: 0.35,
       metalness: 0.05,
       roughness: 0.7,
     });
-    const glow = new MeshBasicMaterial({
-      color: accent.clone(),
-      transparent: true,
-      opacity: coverage >= 1 ? 0.06 : 0,
-      depthWrite: false,
-      blending: AdditiveBlending,
-    });
     const mesh = new Mesh(geometry, [top, side]);
     mesh.rotation.z = -index * step;
-    mesh.scale.z = depthFor(coverage);
-    const glowMesh = new Mesh(geometry, glow);
-    glowMesh.rotation.z = mesh.rotation.z;
-    glowMesh.scale.set(1.035, 1.035, mesh.scale.z * 0.92);
-    glowMesh.position.z = -1;
-    group.add(glowMesh, mesh);
-    ownedMaterials.push(top, side, glow);
-    nodes.push({
-      id: segment.id,
-      mesh,
-      top,
-      side,
-      glow: glowMesh,
-      coverage,
-      fromCoverage: coverage,
-      toCoverage: coverage,
-      pulseStart: null,
-      lastPulseTs: pulses?.[segment.id],
-    });
+    mesh.scale.z = segmentDepth(coverage) / GEOMETRY_DEPTH;
+    group.add(mesh);
+    ownedMaterials.push(top, side);
+
+    let halo: Sprite | null = null;
+    if (haloTexture) {
+      const haloMaterial = new SpriteMaterial({
+        map: haloTexture,
+        color: palette.accent,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        // Depth-tested and seated on the base plane: the faces hide the middle of
+        // the sprite, so the bloom haloes the segment instead of washing it out.
+        depthTest: true,
+        blending: dark ? AdditiveBlending : NormalBlending,
+      });
+      halo = new Sprite(haloMaterial);
+      const angle = segmentCenterAngle(index, total);
+      halo.position.set(radius * Math.cos(angle), radius * Math.sin(angle), HALO_BASE_Z);
+      halo.scale.set(HALO_SIZE, HALO_SIZE, 1);
+      halo.renderOrder = 10;
+      halo.visible = false;
+      group.add(halo);
+      ownedMaterials.push(haloMaterial);
+    }
+
+    const node: SegmentNode = {
+      id, mesh, top, side, halo,
+      coverage, from: coverage, to: coverage,
+      pulseStart: null, flare: false,
+      lastPulseTs: pulses?.[id],
+    };
+    nodes.push(node);
+    nodeById.set(id, node);
   });
 
-  function applyTheme() {
-    dark = prefersDark();
-    track = new Color(dark ? DARK_TRACK : LIGHT_TRACK);
-    accent = new Color(dark ? DARK_ACCENT : LIGHT_ACCENT);
-    nodes.forEach((node) => {
-      const face = mix(node.coverage);
-      node.top.color.copy(face);
-      node.side.color.copy(face).multiplyScalar(0.55);
-      node.top.emissive.copy(accent);
-      node.side.emissive.copy(accent);
-      node.glow.material.color.copy(accent);
-    });
-    shadowLayers.forEach((layer) => { layer.material.opacity = dark ? 0.1 : 0.07; });
-    requestRender();
+  /** Draw one segment at `coverage`. `emissive` / `bloom` are the resting values
+   *  (possibly mid-tween); `flare` is 0..1 and drives the landing glow. */
+  function paint(node: SegmentNode, coverage: number, emissive: number, bloom: number, flare: number) {
+    const glow = 1 + (SCORE_RING_GLOW_PEAK - 1) * flare; // 1 → 1.25 → 1
+    const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
+    const sideHex = segmentSideColor(coverage, dark);
+    const depth = segmentDepth(coverage);
+    node.top.color.setHex(segmentTopColor(coverage, dark));
+    node.top.emissive.setHex(palette.accent);
+    node.top.emissiveIntensity = emissive * glow + LANDING_FLASH_EMISSIVE * flare;
+    node.side.color.setHex(sideHex);
+    node.side.emissive.setHex(sideHex);
+    node.mesh.scale.z = depth / GEOMETRY_DEPTH;
+    if (node.halo) {
+      const strength = bloom * glow + LANDING_FLASH_BLOOM * flare;
+      node.halo.material.color.setHex(palette.accent);
+      node.halo.material.blending = dark ? AdditiveBlending : NormalBlending;
+      node.halo.material.opacity = clamp(strength * (dark ? 0.5 : 0.3), 0, 1);
+      node.halo.visible = node.halo.material.opacity > 0.003;
+      node.halo.scale.set(HALO_SIZE * glow, HALO_SIZE * glow, 1);
+    }
   }
+
+  function settle(node: SegmentNode) {
+    node.coverage = node.to;
+    node.from = node.to;
+    node.pulseStart = null;
+    node.flare = false;
+    paint(node, node.coverage, segmentEmissive(node.coverage), segmentBloom(node.coverage), 0);
+  }
+
+  nodes.forEach(settle);
 
   const offsetX: Spring = { value: 0, target: 0, velocity: 0 };
   const offsetY: Spring = { value: 0, target: 0, velocity: 0 };
@@ -288,10 +462,13 @@ function createEngine(
   let rafId: number | null = null;
   let lastTime = 0;
   let dragging = false;
+  let pointerId: number | null = null;
   let startX = 0;
   let startY = 0;
   let baseX = 0;
   let baseY = 0;
+  let announced = false;
+  let disposed = false;
 
   function integrate(spring: Spring, dt: number): boolean {
     const acceleration = -SCORE_RING_STIFFNESS * (spring.value - spring.target)
@@ -308,7 +485,8 @@ function createEngine(
 
   function tick(now: number) {
     rafId = null;
-    const dt = lastTime === 0 ? 0 : Math.min(0.032, (now - lastTime) / 1000);
+    if (disposed) return;
+    const dt = lastTime === 0 ? 0 : Math.min(0.032, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
 
     const springingX = integrate(offsetX, dt);
@@ -316,39 +494,33 @@ function createEngine(
     group.rotation.x = -SCORE_RING_TILT_DEG * RAD + offsetX.value;
     group.rotation.y = offsetY.value;
 
-    let pulsing = false;
+    let animating = false;
     nodes.forEach((node) => {
       if (node.pulseStart == null) return;
-      const t = (now - node.pulseStart) / SCORE_RING_PULSE_MS;
+      const t = clamp((now - node.pulseStart) / SCORE_RING_PULSE_MS, 0, 1);
       if (t >= 1) {
-        node.coverage = node.toCoverage;
-        node.pulseStart = null;
-        const face = mix(node.coverage);
-        node.top.color.copy(face);
-        node.side.color.copy(face).multiplyScalar(0.55);
-        node.top.emissiveIntensity = baseEmissive(node.coverage);
-        node.side.emissiveIntensity = baseEmissive(node.coverage) * 0.4;
-        node.mesh.scale.z = depthFor(node.coverage);
-        node.glow.scale.z = node.mesh.scale.z * 0.92;
-        node.glow.material.opacity = node.coverage >= 1 ? 0.06 : 0;
+        settle(node);
         return;
       }
-      pulsing = true;
-      const eased = easeOutCubic(clamp(t, 0, 1));
-      node.coverage = lerp(node.fromCoverage, node.toCoverage, eased);
-      const glowFactor = 1 + 0.25 * Math.sin(Math.PI * clamp(t, 0, 1)); // 1 → 1.25 → 1
-      const face = mix(node.coverage);
-      node.top.color.copy(face);
-      node.side.color.copy(face).multiplyScalar(0.55);
-      node.top.emissiveIntensity = (node.coverage >= 1 ? 0.25 : 0.12) * glowFactor;
-      node.side.emissiveIntensity = node.top.emissiveIntensity * 0.4;
-      node.mesh.scale.z = depthFor(node.coverage);
-      node.glow.scale.z = node.mesh.scale.z * 0.92;
-      node.glow.material.opacity = 0.06 * glowFactor;
+      animating = true;
+      const eased = landingEase(t);
+      const coverage = lerp(node.from, node.to, eased);
+      paint(
+        node,
+        coverage,
+        lerp(segmentEmissive(node.from), segmentEmissive(node.to), eased),
+        lerp(segmentBloom(node.from), segmentBloom(node.to), eased),
+        node.flare ? Math.sin(Math.PI * t) : 0,
+      );
+      node.coverage = coverage;
     });
 
     renderer.render(scene, camera);
-    if (springingX || springingY || pulsing) {
+    if (!announced) {
+      announced = true;
+      hooks.onFrame();
+    }
+    if (springingX || springingY || animating) {
       rafId = requestAnimationFrame(tick);
     } else {
       lastTime = 0;
@@ -356,33 +528,48 @@ function createEngine(
   }
 
   function requestRender() {
+    if (disposed) return;
     if (typeof document !== "undefined" && document.hidden) return;
     if (rafId == null) rafId = requestAnimationFrame(tick);
   }
 
   function resize() {
-    const width = holder.clientWidth || 240;
-    const height = holder.clientHeight || 240;
+    const width = holder.clientWidth || 264;
+    const height = holder.clientHeight || 264;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, SCORE_RING_MAX_PIXEL_RATIO));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
+    camera.position.set(0, 0, ringCameraDistance(camera.aspect));
     camera.updateProjectionMatrix();
+    requestRender();
+  }
+
+  function applyTheme() {
+    dark = prefersDark();
+    nodes.forEach((node) => {
+      if (node.pulseStart == null) {
+        paint(node, node.coverage, segmentEmissive(node.coverage), segmentBloom(node.coverage), 0);
+      }
+    });
     requestRender();
   }
 
   const onPointerDown = (event: PointerEvent) => {
     dragging = true;
+    pointerId = event.pointerId;
     startX = event.clientX;
     startY = event.clientY;
     baseX = offsetX.value;
     baseY = offsetY.value;
-    canvas.style.cursor = "grabbing";
-    try { canvas.setPointerCapture(event.pointerId); } catch { /* not in happy-dom */ }
+    canvas.classList.add("is-dragging");
+    try { canvas.setPointerCapture(event.pointerId); } catch { /* not available everywhere */ }
   };
   const onPointerMove = (event: PointerEvent) => {
-    if (!dragging) return;
+    if (!dragging || (pointerId != null && event.pointerId !== pointerId)) return;
+    // A slow drag: 0.12° per pixel, clamped to ±18° on each axis.
     const dx = (event.clientX - startX) * 0.12 * RAD;
     const dy = (event.clientY - startY) * 0.12 * RAD;
-    offsetX.value = clamp(baseX - dy, -limit, limit);
+    offsetX.value = clamp(baseX + dy, -limit, limit);
     offsetY.value = clamp(baseY + dx, -limit, limit);
     offsetX.target = offsetX.value;
     offsetY.target = offsetY.value;
@@ -390,20 +577,22 @@ function createEngine(
     offsetY.velocity = 0;
     requestRender();
   };
-  const onPointerUp = () => {
-    if (!dragging) return;
+  const onPointerUp = (event: PointerEvent) => {
+    if (!dragging || (pointerId != null && event.pointerId !== pointerId)) return;
     dragging = false;
+    pointerId = null;
     offsetX.target = 0;
     offsetY.target = 0;
-    canvas.style.cursor = "grab";
+    canvas.classList.remove("is-dragging");
     requestRender();
   };
   const onContextLost = (event: Event) => {
     event.preventDefault();
-    onLost();
+    hooks.onContextLost();
   };
   const onVisibility = () => {
     if (document.hidden) {
+      // Backgrounded: stop the loop. Nothing else is running.
       if (rafId != null) cancelAnimationFrame(rafId);
       rafId = null;
       lastTime = 0;
@@ -429,47 +618,40 @@ function createEngine(
         ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     } catch { return null; }
   })();
-  const onThemeChange = () => applyTheme();
   if (media) {
-    if (typeof media.addEventListener === "function") media.addEventListener("change", onThemeChange);
-    else if (typeof media.addListener === "function") media.addListener(onThemeChange);
+    if (typeof media.addEventListener === "function") media.addEventListener("change", applyTheme);
+    else if (typeof media.addListener === "function") media.addListener(applyTheme);
   }
-  const mutations = typeof MutationObserver === "undefined" ? null
-    : new MutationObserver(onThemeChange);
+  const mutations = typeof MutationObserver === "undefined" ? null : new MutationObserver(applyTheme);
   mutations?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   resize();
-  applyTheme();
-  requestRender();
 
   return {
-    updateSegments(next, nextPulses) {
-      let changed = next.length !== nodes.length;
-      next.forEach((segment, index) => {
-        const node = nodes[index];
+    update(next, nextPulses) {
+      const now = performance.now();
+      let changed = false;
+      next.forEach((segment) => {
+        const node = nodeById.get(segment.id);
         if (!node) return;
-        if (node.id !== segment.id) changed = true;
         const coverage = clamp(segment.coverage, 0, 1);
         const ts = nextPulses?.[segment.id];
-        if (Math.abs(node.toCoverage - coverage) > 0.0001) {
-          node.fromCoverage = node.coverage;
-          node.toCoverage = coverage;
-          if (typeof ts === "number") {
-            node.pulseStart = performance.now();
-            node.lastPulseTs = ts;
-          }
-          changed = true;
-        } else if (typeof ts === "number" && ts !== node.lastPulseTs) {
-          node.fromCoverage = node.coverage;
-          node.toCoverage = coverage;
-          node.pulseStart = performance.now();
-          node.lastPulseTs = ts;
-          changed = true;
-        }
+        const landed = typeof ts === "number" && ts !== node.lastPulseTs;
+        const moved = Math.abs(node.to - coverage) > 0.0001;
+        node.lastPulseTs = ts;
+        if (!landed && !moved) return;
+        // A new timestamp is a landing hit; a coverage change on its own still
+        // tweens over the same 260 ms, just without the glow pulse.
+        node.from = node.coverage;
+        node.to = coverage;
+        node.pulseStart = now;
+        node.flare = landed;
+        changed = true;
       });
       if (changed) requestRender();
     },
     dispose() {
+      disposed = true;
       canvas.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
@@ -480,65 +662,94 @@ function createEngine(
       observer?.disconnect();
       mutations?.disconnect();
       if (media) {
-        if (typeof media.removeEventListener === "function") media.removeEventListener("change", onThemeChange);
-        else if (typeof media.removeListener === "function") media.removeListener(onThemeChange);
+        if (typeof media.removeEventListener === "function") media.removeEventListener("change", applyTheme);
+        else if (typeof media.removeListener === "function") media.removeListener(applyTheme);
       }
       if (rafId != null) cancelAnimationFrame(rafId);
       rafId = null;
       ownedMaterials.forEach((material) => material.dispose());
-      shadowGeometry.dispose();
+      haloTexture?.dispose();
       geometry.dispose();
       renderer.dispose();
+      // Free the GL context right away: iOS only allows a handful at a time.
+      renderer.forceContextLoss?.();
       canvas.remove();
     },
   };
 }
 
-export function ScoreRing3D({ segments, fallback, pulseTimestamps, onContextLost }: ScoreRing3DProps) {
+/* ---- React ---- */
+
+export interface ScoreRing3DProps {
+  segments: MicronutrientSegment[];
+  /** Timestamp (ms) of the latest landing hit per nutrient, for Ticket 5. A new
+   *  value makes that segment rise to its new height and colour with a glow. */
+  pulseTimestamps?: Partial<Record<NutrientId, number>> | null;
+  /** The first frame is on screen (true), or the ring went away (false). */
+  onReady?: (ready: boolean) => void;
+  /** WebGL context lost, or three could not start. The caller shows the flat ring. */
+  onFallback?: (reason: ScoreRing3DFallbackReason) => void;
+}
+
+/** Mounts the canvas and runs the engine. Render it only while 3D is allowed. */
+export function ScoreRing3D({ segments, pulseTimestamps, onReady, onFallback }: ScoreRing3DProps) {
   const holderRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<Engine | null>(null);
-  const segmentsRef = useRef(segments);
-  const pulsesRef = useRef(pulseTimestamps);
-  const lostRef = useRef(onContextLost);
-  segmentsRef.current = segments;
-  pulsesRef.current = pulseTimestamps;
-  lostRef.current = onContextLost;
-
-  const reducedMotion = useReducedMotion();
-  const [webgl] = useState(supportsWebGL);
-  const [failed, setFailed] = useState(false);
-  const enabled = !reducedMotion && webgl && !failed;
+  const latest = useRef({ segments, pulseTimestamps, onReady, onFallback });
+  latest.current = { segments, pulseTimestamps, onReady, onFallback };
 
   useEffect(() => {
-    if (!enabled || !holderRef.current) return;
+    const holder = holderRef.current;
+    if (!holder) return undefined;
     let cancelled = false;
     import("three")
       .then((THREE) => {
-        if (cancelled || !holderRef.current) return;
+        if (cancelled) return;
         try {
           engineRef.current = createEngine(
-            THREE, holderRef.current, segmentsRef.current, pulsesRef.current,
-            () => { setFailed(true); lostRef.current?.(); },
+            THREE, holder, latest.current.segments, latest.current.pulseTimestamps,
+            {
+              onFrame: () => latest.current.onReady?.(true),
+              onContextLost: () => latest.current.onFallback?.("context-lost"),
+            },
           );
         } catch {
-          setFailed(true);
+          holder.textContent = "";
+          latest.current.onFallback?.("unavailable");
         }
       })
-      .catch(() => { if (!cancelled) setFailed(true); });
+      .catch(() => { if (!cancelled) latest.current.onFallback?.("unavailable"); });
     return () => {
       cancelled = true;
       engineRef.current?.dispose();
       engineRef.current = null;
+      latest.current.onReady?.(false);
     };
-  }, [enabled]);
+  }, []);
 
   useEffect(() => {
-    engineRef.current?.updateSegments(segments, pulseTimestamps);
+    engineRef.current?.update(segments, pulseTimestamps);
   }, [segments, pulseTimestamps]);
 
-  if (!enabled) return <>{fallback}</>;
+  return <div className="score-ring-3d" data-testid="score-ring-3d" ref={holderRef} aria-hidden="true" />;
+}
 
-  return (
-    <div className="score-ring-3d" data-testid="score-ring-3d" ref={holderRef} aria-hidden="true" />
-  );
+export interface ScoreRing3DMode {
+  /** 3D is allowed and nothing has failed: mount <ScoreRing3D /> and size the stage for it. */
+  enabled: boolean;
+  /** The 3D canvas has drawn its first frame: cross-fade the flat ring out. */
+  ready: boolean;
+  onReady: (ready: boolean) => void;
+  onFallback: () => void;
+}
+
+/** Reduce Motion, no WebGL, or a lost context all land on the flat SVG ring. */
+export function useScoreRing3D(): ScoreRing3DMode {
+  const reducedMotion = useReducedMotion();
+  const [webgl] = useState(supportsWebGL);
+  const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const enabled = !reducedMotion && webgl && !failed;
+  const onFallback = useCallback(() => setFailed(true), []);
+  return { enabled, ready: enabled && ready, onReady: setReady, onFallback };
 }

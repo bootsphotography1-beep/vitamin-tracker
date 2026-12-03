@@ -6,21 +6,18 @@
  * file in sync with the imports in ScoreRing3D.tsx. */
 
 declare module "three" {
+  export const NormalBlending: number;
   export const AdditiveBlending: number;
-  export const DoubleSide: number;
 
   export class Color {
     constructor(hex?: number | string);
     r: number;
     g: number;
     b: number;
-    set(hex: number | string): this;
     setHex(hex: number): this;
+    getHex(): number;
     copy(color: Color): this;
     clone(): Color;
-    lerp(color: Color, alpha: number): this;
-    multiplyScalar(scalar: number): this;
-    getHex(): number;
   }
 
   export class Vector3 {
@@ -43,16 +40,13 @@ declare module "three" {
     rotation: Euler;
     scale: Vector3;
     visible: boolean;
-    userData: Record<string, unknown>;
-    children: Object3D[];
+    renderOrder: number;
     add(...objects: Object3D[]): this;
     remove(...objects: Object3D[]): this;
-    traverse(callback: (object: Object3D) => void): void;
   }
 
   export class Scene extends Object3D {
     constructor();
-    background: Color | null;
   }
 
   export class Group extends Object3D {
@@ -79,6 +73,7 @@ declare module "three" {
 
   export class BufferGeometry {
     dispose(): void;
+    translate(x: number, y: number, z: number): this;
   }
 
   export class ExtrudeGeometry extends BufferGeometry {
@@ -96,8 +91,12 @@ declare module "three" {
     );
   }
 
-  export class CircleGeometry extends BufferGeometry {
-    constructor(radius?: number, segments?: number);
+  export class Texture {
+    dispose(): void;
+  }
+
+  export class CanvasTexture extends Texture {
+    constructor(canvas: HTMLCanvasElement);
   }
 
   export class Material {
@@ -105,6 +104,8 @@ declare module "three" {
     opacity: number;
     transparent: boolean;
     depthWrite: boolean;
+    depthTest: boolean;
+    blending: number;
     dispose(): void;
   }
 
@@ -115,8 +116,6 @@ declare module "three" {
       emissiveIntensity?: number;
       metalness?: number;
       roughness?: number;
-      transparent?: boolean;
-      opacity?: number;
     });
     emissive: Color;
     emissiveIntensity: number;
@@ -124,23 +123,27 @@ declare module "three" {
     roughness: number;
   }
 
-  export class MeshBasicMaterial extends Material {
+  export class SpriteMaterial extends Material {
     constructor(params?: {
+      map?: Texture | null;
       color?: number | string | Color;
       transparent?: boolean;
       opacity?: number;
       depthWrite?: boolean;
+      depthTest?: boolean;
       blending?: number;
-      side?: number;
     });
-    blending: number;
+  }
+
+  export class Sprite extends Object3D {
+    constructor(material?: SpriteMaterial);
+    material: SpriteMaterial;
   }
 
   export class Mesh<Geometry = BufferGeometry, MaterialType = Material | Material[]> extends Object3D {
     constructor(geometry?: Geometry, material?: MaterialType);
     geometry: Geometry;
     material: MaterialType;
-    renderOrder: number;
   }
 
   export class AmbientLight extends Object3D {
@@ -166,12 +169,6 @@ declare module "three" {
     setClearColor(color: number | Color, alpha?: number): void;
     render(scene: Scene, camera: PerspectiveCamera): void;
     dispose(): void;
-    getContext(): WebGLRenderingContext | WebGL2RenderingContext | null;
+    forceContextLoss(): void;
   }
-
-  export const MathUtils: {
-    clamp(value: number, min: number, max: number): number;
-    lerp(x: number, y: number, t: number): number;
-    degToRad(degrees: number): number;
-  };
 }

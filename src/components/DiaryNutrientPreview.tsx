@@ -3,14 +3,14 @@ import { formatSleepDuration } from "../lib/bodyMetrics";
 import { MikeFigure, type MikeFigureExpression } from "./motion/MikeFigure";
 import { formatWeight, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
 import {
+  applySegmentCoverage,
   type CaloriesLeftModel,
   MICRONUTRIENT_RING_SEGMENTS,
   type MacroColumnModel,
   type MicronutrientScore,
   type MicronutrientSegment,
 } from "./diaryNutrientPreviewModel";
-import { ScoreRing3D } from "./ScoreRing3D";
-import { useReducedMotion } from "./motion/useReducedMotion";
+import { ScoreRing3D, useScoreRing3D } from "./ScoreRing3D";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
 import "../styles/score-ring-3d.css";
@@ -93,9 +93,15 @@ export interface DiaryNutrientPreviewProps {
   /** Ticket 5 integration hooks: the log animation can temporarily drive the
    *  displayed score, segment height/colour and landing glow without rebuilding
    *  the underlying diary model. */
+  /** The score shown in the centre while it counts up. `undefined` shows the
+   *  model's own score; `null` shows the em dash. */
   displayScoreOverride?: number | null;
+  /** Per-nutrient coverage (0..1) that replaces the model's, in 3D and flat. */
   segmentCoverageOverrides?: Partial<Record<NutrientId, number>> | null;
+  /** When a nutrient's timestamp changes its 3D segment plays the landing hit:
+   *  it rises to its new height and colour in 260 ms with a 1 → 1.25 → 1 glow. */
   segmentPulseTimestamps?: Partial<Record<NutrientId, number>> | null;
+  /** The `.mike-score-stage` element; feed its rect to `segmentTargetPoint`. */
   stageRef?: Ref<HTMLDivElement>;
 }
 
@@ -104,21 +110,24 @@ export function DiaryNutrientPreview({
   score, deltaText, calories, macros, hasEntries, heroRef, onSeeAll,
   displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef,
 }: DiaryNutrientPreviewProps) {
-  const reducedMotion = useReducedMotion();
+  const ring = useScoreRing3D();
   const resolvedSegments = useMemo(() => {
     if (!segmentCoverageOverrides) return score.segments;
     return score.segments.map((segment) => {
       const override = segmentCoverageOverrides[segment.id];
       if (typeof override !== "number" || !Number.isFinite(override)) return segment;
-      return { ...segment, coverage: Math.min(1, Math.max(0, override)) };
+      return applySegmentCoverage(segment, override);
     });
   }, [score.segments, segmentCoverageOverrides]);
 
   const shownScore = displayScoreOverride !== undefined ? displayScoreOverride : score.score;
-  const covered = resolvedSegments.filter((segment) => segment.coverage >= 1).length;
-  const coverLabel = shownScore == null
+  const scoreText = shownScore == null || !Number.isFinite(shownScore) ? EM_DASH : String(Math.round(shownScore));
+  const covered = segmentCoverageOverrides
+    ? resolvedSegments.filter((segment) => segment.coverage >= 1).length
+    : score.covered;
+  const coverLabel = scoreText === EM_DASH
     ? "Micronutrient score unavailable, log food to see your score"
-    : `Micronutrient score ${shownScore} of 100, ${covered} of ${score.total} nutrients covered`;
+    : `Micronutrient score ${scoreText} of 100, ${covered} of ${score.total} nutrients covered`;
 
   const lowText = score.lowLabels.length === 0
     ? (hasEntries ? "none measured" : EM_DASH)
@@ -132,10 +141,28 @@ export function DiaryNutrientPreview({
             <span className="mike-today-delta" data-testid="score-delta">{deltaText}</span>
           )}
         </div>
-        <div className="mike-score-stage">
-          <MicronutrientRing segments={score.segments} />
+        {/* The flat SVG ring is always in the DOM: it is the fallback (Reduce Motion,
+         *  no WebGL, a lost context) and the placeholder while three loads. The
+         *  centre text is DOM over the canvas, so VoiceOver reads one label. */}
+        <div
+          className={`mike-score-stage${ring.enabled ? " is-3d" : ""}${ring.ready ? " is-3d-ready" : ""}`}
+          ref={stageRef}
+          role="img"
+          aria-label={coverLabel}
+          data-testid="score-stage"
+          data-ring={ring.ready ? "3d" : "flat"}
+        >
+          <MicronutrientRing segments={resolvedSegments} />
+          {ring.enabled ? (
+            <ScoreRing3D
+              segments={resolvedSegments}
+              pulseTimestamps={segmentPulseTimestamps}
+              onReady={ring.onReady}
+              onFallback={ring.onFallback}
+            />
+          ) : null}
           <div className="mike-score-center">
-            <span className="mike-score-number" data-testid="score-number">{score.score ?? EM_DASH}</span>
+            <span className="mike-score-number" data-testid="score-number">{scoreText}</span>
             <span className="mike-score-of">of 100</span>
           </div>
         </div>

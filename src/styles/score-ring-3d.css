@@ -1,0 +1,143 @@
+/* Today's 3D score ring (design handoff §4, spec 204:1191; frames 05 and 09).
+ *
+ * The WebGL canvas is mounted by ScoreRing3D.tsx inside `.mike-score-stage`. This
+ * file owns three things:
+ *   1. the stage size and the contact shadow ellipse under the ring;
+ *   2. the DOM centre text (the score and "of 100" are never drawn by WebGL);
+ *   3. the cross-fade between the flat SVG ring and the 3D canvas.
+ *
+ * Nothing here draws a divider: the shadow is a soft gradient. */
+
+/* ---- Centre text: Bold 58/64 tabular score, Medium 15/20 "of 100" in ink-3 ---- */
+
+.mike-score-stage {
+  isolation: isolate;
+}
+
+.mike-score-stage .mike-score-center {
+  z-index: 3;
+  /* Drags go through to the canvas underneath. */
+  pointer-events: none;
+}
+
+.mike-score-stage .mike-score-number {
+  font-size: 58px;
+  line-height: 64px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.mike-score-stage .mike-score-of {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--mike-ink-3);
+}
+
+/* ---- Flat ring: segments cross-fade to their new state (also under Reduce Motion) ---- */
+
+.mike-score-stage .mike-score-seg {
+  transition:
+    stroke 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-score-stage .mike-score-seg {
+    animation: none;
+    transition: stroke 200ms linear, opacity 200ms linear;
+  }
+}
+
+/* ---- 3D stage ---- */
+
+.mike-score-stage.is-3d {
+  /* 264 pt puts the 248 pt ring at about 221 px, as in frame 05. */
+  width: 264px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  /* Room below for the contact shadow. */
+  margin: 4px auto 26px;
+  --score-ring-shadow: rgba(17, 20, 23, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-score-stage.is-3d {
+    --score-ring-shadow: rgba(0, 0, 0, 0.62);
+  }
+}
+
+:root[data-theme="dark"] .mike-score-stage.is-3d {
+  --score-ring-shadow: rgba(0, 0, 0, 0.62);
+}
+
+/* Contact shadow: a soft ellipse just under the ring's near edge. */
+.mike-score-stage.is-3d::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  width: 92%;
+  height: 15%;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, var(--score-ring-shadow), transparent);
+  filter: blur(7px);
+  opacity: 0;
+  transition: opacity 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.mike-score-stage.is-3d.is-3d-ready::after {
+  opacity: 1;
+}
+
+/* The flat ring stays in the DOM as the fallback and the loading placeholder; it
+ * is sized to the 3D ring's footprint so the cross-fade lines up. */
+.mike-score-stage.is-3d .mike-score-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 88%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mike-score-stage.is-3d.is-3d-ready .mike-score-ring {
+  opacity: 0;
+}
+
+/* The canvas holder fades in over the flat ring once the first frame is drawn. */
+.score-ring-3d {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mike-score-stage.is-3d-ready .score-ring-3d {
+  opacity: 1;
+}
+
+.score-ring-3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  /* Vertical swipes keep scrolling the page; sideways drags turn the ring. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.score-ring-3d-canvas.is-dragging {
+  cursor: grabbing;
+}

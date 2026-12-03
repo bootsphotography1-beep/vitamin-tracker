@@ -264,6 +264,21 @@ export interface MicronutrientScore {
   lowLabels: string[];
 }
 
+/** The flat ring's state for a segment whose coverage is driven from outside
+ *  (the log-to-ring animation). Mirrors `segmentStateOf`: full coverage reads as
+ *  covered, half or more as partial, anything above zero as low. A zero keeps
+ *  the segment's own state, so an unmeasured nutrient never turns into "low". */
+export function applySegmentCoverage(segment: MicronutrientSegment, coverage: number): MicronutrientSegment {
+  const next = Math.min(1, Math.max(0, Number.isFinite(coverage) ? coverage : 0));
+  if (next === segment.coverage) return segment;
+  let state: MicronutrientSegmentState = segment.state;
+  if (next >= 1) state = "covered";
+  else if (next >= 0.5) state = "partial";
+  else if (next > 0) state = "low";
+  else if (segment.state === "covered" || segment.state === "partial") state = "unknown";
+  return { ...segment, coverage: next, state };
+}
+
 function segmentStateOf(row: NutrientProgressRow): MicronutrientSegmentState {
   if (row.status === "reached") return "covered";
   if (row.status === "below") return row.fill >= 0.5 ? "partial" : "low";
