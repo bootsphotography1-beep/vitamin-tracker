@@ -246,6 +246,10 @@ export interface MicronutrientSegment {
   label: string;
   group: "vitamin" | "mineral";
   state: MicronutrientSegmentState;
+  /** 0..1 fill used by the 3D ring's height and colour. Zero for an empty day
+   *  or a nutrient with no usable reference (no-data / no-reference /
+   *  different-forms), so an unmeasured nutrient never looks covered. */
+  coverage: number;
 }
 
 export interface MicronutrientScore {
@@ -274,12 +278,21 @@ export function buildMicronutrientScore(
   hasEntries: boolean,
 ): MicronutrientScore {
   const rows = SCORE_NUTRIENT_IDS.map((id) => ({ row: buildProgressRow(id, totals[id], profile) }));
-  const segments: MicronutrientSegment[] = rows.map(({ row }) => ({
-    id: row.id,
-    label: row.label,
-    group: VITAMIN_ID.test(row.id) ? "vitamin" : "mineral",
-    state: hasEntries ? segmentStateOf(row) : "unknown",
-  }));
+  const segments: MicronutrientSegment[] = rows.map(({ row }) => {
+    const measurable = row.status !== "no-data"
+      && row.status !== "no-reference"
+      && row.status !== "different-forms";
+    const coverage = hasEntries && measurable && Number.isFinite(row.fill)
+      ? Math.min(1, Math.max(0, row.fill))
+      : 0;
+    return {
+      id: row.id,
+      label: row.label,
+      group: VITAMIN_ID.test(row.id) ? "vitamin" : "mineral",
+      state: hasEntries ? segmentStateOf(row) : "unknown",
+      coverage,
+    };
+  });
   const count = (state: MicronutrientSegmentState) => segments.filter((s) => s.state === state).length;
   const covered = count("covered");
   const partial = count("partial");

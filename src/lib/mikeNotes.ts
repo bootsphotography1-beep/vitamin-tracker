@@ -1,0 +1,598 @@
+/**
+ * Per-day Mike notes: the line-based note document behind the notes page.
+ *
+ * The document is deliberately tiny and local-only (like the diary): an
+ * ordered list of user lines, Mike replies and references to food that was
+ * logged from a line. Nothing here talks to the network; the line router only
+ * classifies text and delegates the real food work to `voiceFoodLog`.
+ */
+import { FOODS } from "../data/foods";
+import type { Food } from "../data/foodTypes";
+import { addDays, formatLong, getDayCutoffHour, isValidKey, localDateKey, todayKey } from "./dates";
+import { isFoodScaleQuestion, isMikeRecipeRequest } from "./mikeChat";
+import { loadSessions } from "./mikeChatHistory";
+import type { MealSlot } from "./nutrition";
+import type { CustomFood } from "./storage";
+import {
+  isLikelyFoodLogUtterance,
+  parseAndResolveVoiceLog,
+  parseFoodLogLocally,
+  type ParseAndResolveOptions,
+  type VoiceLogResolvedItem,
+} from "./voiceFoodLog";
+
+export const MIKE_NOTES_STORAGE_KEY = "mike:notes:v1";
+
+export interface NoteLoggedItem {
+  entryId: string;
+  foodId: string;
+  name: string;
+  portion: string;
+  kcal: number | null;
+}
+
+export interface NoteLogRef {
+  meal: MealSlot;
+  totalKcal: number | null;
+  entryIds: string[];
+  items: NoteLoggedItem[];
+  undone?: boolean;
+}
+
+export interface NoteUserEntry {
+  id: string;
+  kind: "user";
+  text: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface NoteMikeEntry {
+  id: string;
+  kind: "mike";
+  text: string;
+  createdAt: number;
+  replyToId?: string;
+  isClarification?: boolean;
+}
+
+export interface NoteLogEntry {
+  id: string;
+  kind: "log";
+  createdAt: number;
+  sourceLineId: string;
+  log: NoteLogRef;
+}
+
+export type NoteEntry = NoteUserEntry | NoteMikeEntry | NoteLogEntry;
+
+export interface NoteDayDocument {
+  date: string;
+  entries: NoteEntry[];
+  updatedAt: number;
+}
+
+export interface MikeNotesStore {
+  version: 1;
+  migratedChatHistory: boolean;
+  days: Record<string, NoteDayDocument>;
+}
+
+export interface AppendUserLineOptions {
+  id?: string;
+  createdAt?: number;
+}
+
+export interface AppendMikeReplyOptions extends AppendUserLineOptions {
+  replyToId?: string;
+  isClarification?: boolean;
+}
+
+export interface AttachLogOptions {
+  id?: string;
+  createdAt?: number;
+}
+
+export type NoteLineClassification =
+  | { kind: "food" }
+  | { kind: "question" }
+  | { kind: "unclear"; followUp: string };
+
+export interface ClassifyNoteLineOptions {
+  catalogFoods?: readonly Food[];
+  customFoods?: CustomFood[];
+}
+
+export type NoteFoodResolution =
+  | { kind: "logged"; mealSlot: MealSlot; items: VoiceLogResolvedItem[] }
+  | { kind: "unclear"; followUp: string };
+
+function storage(): Storage | null {
+  try {
+    if (typeof window === "undefined") return null;
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isMealSlot(value: unknown): value is MealSlot {
+  return value === "breakfast" || value === "lunch" || value === "dinner" || value === "snacks";
+}
+
+function finiteOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+export function emptyStore(): MikeNotesStore {
+  return { version: 1, migratedChatHistory: false, days: {} };
+}
+
+function readLoggedItem(value: unknown): NoteLoggedItem | null {
+  if (!isRecord(value)) return null;
+  if (
+    typeof value.entryId !== "string" ||
+    typeof value.foodId !== "string" ||
+    typeof value.name !== "string" ||
+    typeof value.portion !== "string"
+  ) {
+    return null;
+  }
+  return {
+    entryId: value.entryId,
+    foodId: value.foodId,
+    name: value.name,
+    portion: value.portion,
+    kcal: finiteOrNull(value.kcal),
+  };
+}
+
+function readLogRef(value: unknown): NoteLogRef | null {
+  if (!isRecord(value) || !isMealSlot(value.meal)) return null;
+  if (!Array.isArray(value.entryIds) || !value.entryIds.every((id) => typeof id === "string")) return null;
+  if (!Array.isArray(value.items)) return null;
+  const items = value.items
+    .map(readLoggedItem)
+    .filter((item): item is NoteLoggedItem => item !== null);
+  return {
+    meal: value.meal,
+    totalKcal: finiteOrNull(value.totalKcal),
+    entryIds: [...value.entryIds],
+    items,
+    ...(typeof value.undone === "boolean" ? { undone: value.undone } : {}),
+  };
+}
+
+function readEntry(value: unknown): NoteEntry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.createdAt !== "number" ||
+    !Number.isFinite(value.createdAt)
+  ) {
+    return null;
+  }
+  const base = { id: value.id, createdAt: value.createdAt };
+  if (value.kind === "user" && typeof value.text === "string") {
+    return {
+      ...base,
+      kind: "user",
+      text: value.text,
+      ...(finiteOrNull(value.updatedAt) != null ? { updatedAt: finiteOrNull(value.updatedAt)! } : {}),
+    };
+  }
+  if (value.kind === "mike" && typeof value.text === "string") {
+    return {
+      ...base,
+      kind: "mike",
+      text: value.text,
+      ...(typeof value.replyToId === "string" ? { replyToId: value.replyToId } : {}),
+      ...(typeof value.isClarification === "boolean" ? { isClarification: value.isClarification } : {}),
+    };
+  }
+  if (value.kind === "log" && typeof value.sourceLineId === "string") {
+    const log = readLogRef(value.log);
+    if (log) return { ...base, kind: "log", sourceLineId: value.sourceLineId, log };
+  }
+  return null;
+}
+
+function readDay(value: unknown, key: string): NoteDayDocument | null {
+  if (!isRecord(value) || !Array.isArray(value.entries)) return null;
+  return {
+    date: typeof value.date === "string" && isValidKey(value.date) ? value.date : key,
+    entries: value.entries.map(readEntry).filter((entry): entry is NoteEntry => entry !== null),
+    updatedAt: finiteOrNull(value.updatedAt) ?? 0,
+  };
+}
+
+function readStore(raw: unknown): MikeNotesStore {
+  if (!isRecord(raw) || raw.version !== 1) return emptyStore();
+  const days: Record<string, NoteDayDocument> = {};
+  if (isRecord(raw.days)) {
+    for (const [key, value] of Object.entries(raw.days)) {
+      const day = readDay(value, key);
+      if (day) days[day.date] = day;
+    }
+  }
+  return { version: 1, migratedChatHistory: raw.migratedChatHistory === true, days };
+}
+
+/** Reads the store, running the one-time chat migration when needed. */
+export function loadNotesStore(): MikeNotesStore {
+  let store: MikeNotesStore;
+  try {
+    store = readStore(JSON.parse(storage()?.getItem(MIKE_NOTES_STORAGE_KEY) ?? "null"));
+  } catch {
+    store = emptyStore();
+  }
+  if (!store.migratedChatHistory) {
+    store = migrateChatSessionsToNotes(store);
+    saveNotesStore(store);
+  }
+  return store;
+}
+
+export function saveNotesStore(store: MikeNotesStore): void {
+  try {
+    storage()?.setItem(MIKE_NOTES_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // quota/private mode: keep the in-memory copy, never throw at the caller
+  }
+}
+
+export function getDayNote(store: MikeNotesStore, dateKey: string): NoteDayDocument {
+  return store.days[dateKey] ?? { date: dateKey, entries: [], updatedAt: 0 };
+}
+
+function withDay(store: MikeNotesStore, dateKey: string, entries: NoteEntry[]): NoteDayDocument {
+  const day: NoteDayDocument = { date: dateKey, entries, updatedAt: Date.now() };
+  store.days[dateKey] = day;
+  return day;
+}
+
+function newId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function hasNoteContent(day: NoteDayDocument | undefined): boolean {
+  if (!day) return false;
+  return day.entries.some((entry) =>
+    entry.kind === "log" ? !entry.log.undone : entry.text.trim().length > 0,
+  );
+}
+
+/** Seven local-day keys, oldest first, ending with today (cutoff-aware). */
+export function lastSevenDays(todayDateKey?: string): string[] {
+  const end = todayDateKey && isValidKey(todayDateKey) ? todayDateKey : todayKey(getDayCutoffHour());
+  return Array.from({ length: 7 }, (_, index) => addDays(end, index - 6));
+}
+
+/** "Thursday, December 3" — the date stamp above the note body. */
+export function formatNoteDateStamp(dateKey: string): string {
+  if (!isValidKey(dateKey)) return dateKey;
+  return formatLong(dateKey).replace(/, \d{4}$/, "");
+}
+
+export function appendUserLine(
+  store: MikeNotesStore,
+  dateKey: string,
+  text: string,
+  options: AppendUserLineOptions = {},
+): NoteUserEntry {
+  const entry: NoteUserEntry = {
+    id: options.id ?? newId("note-u"),
+    kind: "user",
+    text,
+    createdAt: options.createdAt ?? Date.now(),
+  };
+  withDay(store, dateKey, [...getDayNote(store, dateKey).entries, entry]);
+  return entry;
+}
+
+export function appendMikeReply(
+  store: MikeNotesStore,
+  dateKey: string,
+  text: string,
+  options: AppendMikeReplyOptions = {},
+): NoteMikeEntry {
+  const entry: NoteMikeEntry = {
+    id: options.id ?? newId("note-m"),
+    kind: "mike",
+    text,
+    createdAt: options.createdAt ?? Date.now(),
+    ...(options.replyToId ? { replyToId: options.replyToId } : {}),
+    ...(options.isClarification ? { isClarification: true } : {}),
+  };
+  withDay(store, dateKey, [...getDayNote(store, dateKey).entries, entry]);
+  return entry;
+}
+
+/** Edits text in place. A line that already logged food is never re-logged. */
+export function updateUserLineText(
+  store: MikeNotesStore,
+  dateKey: string,
+  lineId: string,
+  text: string,
+): boolean {
+  const day = getDayNote(store, dateKey);
+  let changed = false;
+  const entries = day.entries.map((entry) => {
+    if (entry.kind === "user" && entry.id === lineId) {
+      changed = true;
+      return { ...entry, text, updatedAt: Date.now() };
+    }
+    return entry;
+  });
+  if (changed) withDay(store, dateKey, entries);
+  return changed;
+}
+
+export function updateMikeReplyText(
+  store: MikeNotesStore,
+  dateKey: string,
+  replyId: string,
+  text: string,
+): boolean {
+  const day = getDayNote(store, dateKey);
+  let changed = false;
+  const entries = day.entries.map((entry) => {
+    if (entry.kind === "mike" && entry.id === replyId) {
+      changed = true;
+      return { ...entry, text };
+    }
+    return entry;
+  });
+  if (changed) withDay(store, dateKey, entries);
+  return changed;
+}
+
+/** Diary entry ids still logged from this line (used for "remove logged food too?"). */
+export function linkedLoggedEntryIds(day: NoteDayDocument | undefined, lineId: string): string[] {
+  if (!day) return [];
+  const ids = new Set<string>();
+  for (const entry of day.entries) {
+    if (entry.kind !== "log" || entry.log.undone || entry.sourceLineId !== lineId) continue;
+    for (const id of entry.log.entryIds) ids.add(id);
+  }
+  return [...ids];
+}
+
+/** Removes a line; with `alsoRemoveLogs`, removes every log linked to it. */
+export function removeNoteEntry(
+  store: MikeNotesStore,
+  dateKey: string,
+  entryId: string,
+  alsoRemoveLogs = false,
+): boolean {
+  const day = getDayNote(store, dateKey);
+  const entries = day.entries.filter((entry) => {
+    if (entry.id === entryId) return false;
+    if (alsoRemoveLogs && entry.kind === "log" && entry.sourceLineId === entryId) return false;
+    return true;
+  });
+  if (entries.length === day.entries.length) return false;
+  withDay(store, dateKey, entries);
+  return true;
+}
+
+export function attachLogToLine(
+  store: MikeNotesStore,
+  dateKey: string,
+  lineId: string,
+  log: NoteLogRef,
+  options: AttachLogOptions = {},
+): NoteLogEntry {
+  const entry: NoteLogEntry = {
+    id: options.id ?? newId("note-log"),
+    kind: "log",
+    createdAt: options.createdAt ?? Date.now(),
+    sourceLineId: lineId,
+    log,
+  };
+  withDay(store, dateKey, [...getDayNote(store, dateKey).entries, entry]);
+  return entry;
+}
+
+export function markLogUndone(store: MikeNotesStore, dateKey: string, logEntryId: string): boolean {
+  const day = getDayNote(store, dateKey);
+  let changed = false;
+  const entries = day.entries.map((entry) => {
+    if (entry.kind === "log" && entry.id === logEntryId && !entry.log.undone) {
+      changed = true;
+      return { ...entry, log: { ...entry.log, undone: true } };
+    }
+    return entry;
+  });
+  if (changed) withDay(store, dateKey, entries);
+  return changed;
+}
+
+/**
+ * One-time, non-destructive migration of legacy chat sessions into day notes.
+ * The chat-history key is only ever read; the `migratedChatHistory` flag makes
+ * a second call a no-op.
+ */
+export function migrateChatSessionsToNotes(store: MikeNotesStore = emptyStore()): MikeNotesStore {
+  if (store.migratedChatHistory) return store;
+  const result: MikeNotesStore = {
+    version: 1,
+    migratedChatHistory: true,
+    days: { ...store.days },
+  };
+  const cutoff = getDayCutoffHour();
+  for (const session of loadSessions()) {
+    const timestamp = session.createdAt > 0 ? session.createdAt : session.updatedAt;
+    const dateKey = timestamp > 0 ? localDateKey(new Date(timestamp), cutoff) : todayKey();
+    const existing = result.days[dateKey] ?? { date: dateKey, entries: [], updatedAt: 0 };
+    const entries = [...existing.entries];
+    const createdAt = timestamp > 0 ? timestamp : Date.now();
+    let lastUserEntryId: string | null = null;
+
+    for (const message of session.messages) {
+      const id = `migrated-${message.id}`;
+      if (message.role === "user") {
+        entries.push({ id, kind: "user", text: message.text, createdAt });
+        lastUserEntryId = id;
+        continue;
+      }
+      entries.push({ id, kind: "mike", text: message.text, createdAt });
+      const voiceLog = message.voiceLog;
+      const entryIds = voiceLog?.loggedEntryIds ?? [];
+      if (voiceLog && entryIds.length > 0) {
+        entries.push({
+          id: `${id}-log`,
+          kind: "log",
+          createdAt,
+          sourceLineId: lastUserEntryId ?? id,
+          log: {
+            meal: voiceLog.loggedMeal ?? voiceLog.mealSlot,
+            // Legacy voice-log items never stored a calorie total, so do not
+            // invent one here — the diary remains the source of truth.
+            totalKcal: null,
+            entryIds: [...entryIds],
+            items: voiceLog.items.map((item, index) => ({
+              entryId: entryIds[index] ?? item.id,
+              foodId: item.foodId ?? "",
+              name: item.foodName ?? item.query ?? item.spoken,
+              portion: `${item.quantity} ${item.unit}`.trim(),
+              kcal: null,
+            })),
+          },
+        });
+      }
+    }
+    result.days[dateKey] = { date: dateKey, entries, updatedAt: Date.now() };
+  }
+  return result;
+}
+
+const QUESTION_START =
+  /^(?:what|why|how|when|where|who|which|can|could|should|would|is|are|do|does|did|am\s+i|tell\s+me|explain|describe|rate|compare|check)\b/i;
+const GREETING_OR_THANKS = /^(?:hi|hello|hey|thanks|thank\s+you)\b/i;
+const BARE_MEAL =
+  /^(?:(?:please\s+)?(?:log|record|add|track)\s+)?(?:my\s+|our\s+)?(breakfast|brunch|lunch|dinner|supper|snacks?)\s*[.!]?$/i;
+const LOG_LEAD =
+  /^(?:(?:please\s+)?(?:can\s+you\s+)?(?:log|record|add|track)\b|(?:i|we)\s+(?:just\s+)?(?:had|ate|drank)\b|just\s+(?:had|ate|drank)\b|had\b|ate\b|drank\b)/i;
+const QUANTITY =
+  /\b(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|couple|some)\b/i;
+const COMPOUND = /\b(?:and|with|plus|,)\b/i;
+const CORE_FOOD_WORDS =
+  /\b(?:eggs?|banana|apple|orange|oatmeal|oats?|coffee|tea|latte|toast|bread|sourdough|bagel|muffin|yogurt|milk|cheese|butter|chicken|turkey|beef|pork|bacon|salmon|tuna|fish|shrimp|prawn|tofu|rice|quinoa|pasta|noodles?|salad|caesar|broccoli|spinach|kale|greens|carrots?|potatoes?|avocado|almonds?|peanuts?|strawberr\w*|blueberr\w*|berries|beans?|lentils?|chickpeas?|soup|curry|stew|sandwich|wrap|burrito|pizza|granola|honey|oil)\b/gi;
+const GENERIC_NAME_WORDS = new Set([
+  "with", "cooked", "raw", "dry", "frozen", "fresh", "large", "medium", "small", "plain",
+  "sweet", "whole", "low", "fat", "skin", "food", "serving", "pieces", "piece", "water",
+  "dried", "boiled", "baked", "roasted", "prepared", "without", "salt", "hard", "soft",
+  "fluid", "canned", "drained", "commercially", "skinless", "boneless", "in", "the",
+]);
+
+function addFoodTokens(target: Set<string>, name: string): void {
+  for (const token of name.toLowerCase().split(/[^a-z]+/)) {
+    if (token.length >= 4 && !GENERIC_NAME_WORDS.has(token)) target.add(token);
+  }
+}
+
+function knownFoodTokens(options: ClassifyNoteLineOptions): Set<string> {
+  const tokens = new Set<string>();
+  for (const food of options.catalogFoods ?? FOODS) addFoodTokens(tokens, food.name);
+  for (const food of options.customFoods ?? []) addFoodTokens(tokens, food.name);
+  return tokens;
+}
+
+function foodTokenCount(text: string, known: Set<string>): number {
+  const found = new Set<string>();
+  for (const match of text.toLowerCase().match(CORE_FOOD_WORDS) ?? []) found.add(match);
+  for (const word of text.toLowerCase().split(/[^a-z]+/)) {
+    if (known.has(word)) found.add(word);
+  }
+  return found.size;
+}
+
+function mealLabel(word: string): string {
+  const lower = word.toLowerCase();
+  if (lower === "brunch") return "breakfast";
+  if (lower === "supper") return "dinner";
+  if (lower === "snack") return "snacks";
+  return lower;
+}
+
+/** Decide whether a typed note line is a food log, a question, or unclear. */
+export function classifyNoteLine(
+  line: string,
+  options: ClassifyNoteLineOptions = {},
+): NoteLineClassification {
+  const clean = line.trim();
+  if (!clean) return { kind: "unclear", followUp: "What would you like to log or ask?" };
+
+  if (
+    clean.endsWith("?") ||
+    isFoodScaleQuestion(clean) ||
+    isMikeRecipeRequest(clean) ||
+    QUESTION_START.test(clean) ||
+    GREETING_OR_THANKS.test(clean)
+  ) {
+    return { kind: "question" };
+  }
+
+  const bareMeal = BARE_MEAL.exec(clean);
+  if (bareMeal) {
+    return { kind: "unclear", followUp: `What did you have for ${mealLabel(bareMeal[1])}?` };
+  }
+
+  const parsed = parseFoodLogLocally(clean);
+  const quantity = QUANTITY.test(clean);
+  const compound = COMPOUND.test(clean);
+  const lead = LOG_LEAD.test(clean);
+  const tokens = foodTokenCount(clean, knownFoodTokens(options));
+
+  // Explicit quantity, a lead-in, a compound line or two recognisable foods
+  // are all enough to log without another question.
+  if (
+    parsed.items.length > 0 &&
+    (quantity || lead || compound || parsed.items.length > 1 || (tokens >= 2 && isLikelyFoodLogUtterance(clean)))
+  ) {
+    return { kind: "food" };
+  }
+  if (parsed.items.length > 0 && tokens >= 2) return { kind: "food" };
+
+  // A lone food word is still ambiguous: ask for the portion instead of
+  // quietly inventing one.
+  if (parsed.items.length === 1 && tokens <= 1 && !quantity && !lead && !compound) {
+    const query = parsed.items[0].query.trim();
+    if (query) return { kind: "unclear", followUp: `How many ${query}?` };
+  }
+  return { kind: "unclear", followUp: "Did you eat that, or are you asking a question?" };
+}
+
+/** Resolve a classified food line, keeping unmatched items as a follow-up. */
+export async function resolveNoteFoodLine(
+  line: string,
+  options: ParseAndResolveOptions = {},
+): Promise<NoteFoodResolution> {
+  const plan = await parseAndResolveVoiceLog(line, options);
+  if (plan.intent !== "log_food") {
+    return { kind: "unclear", followUp: plan.reply?.trim() || "Which food did you mean?" };
+  }
+  const items = plan.items.filter(
+    (item): item is VoiceLogResolvedItem => item.checked && item.food != null,
+  );
+  if (items.length === 0) {
+    const parsed = parseFoodLogLocally(line, options.now ?? new Date());
+    const query = parsed.items[0]?.query?.trim();
+    const isFoodWord = query
+      ? foodTokenCount(query, knownFoodTokens({
+          catalogFoods: options.catalogFoods,
+          customFoods: options.customFoods,
+        })) > 0
+      : false;
+    return {
+      kind: "unclear",
+      followUp: isFoodWord && query ? `How many ${query}?` : "Which food did you mean?",
+    };
+  }
+  return { kind: "logged", mealSlot: plan.mealSlot, items };
+}

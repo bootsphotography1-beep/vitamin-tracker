@@ -1,4 +1,4 @@
-import type { CSSProperties, Ref } from "react";
+import { useMemo, type CSSProperties, type Ref } from "react";
 import { formatSleepDuration } from "../lib/bodyMetrics";
 import { MikeFigure, type MikeFigureExpression } from "./motion/MikeFigure";
 import { formatWeight, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
@@ -9,7 +9,13 @@ import {
   type MicronutrientScore,
   type MicronutrientSegment,
 } from "./diaryNutrientPreviewModel";
+import { ScoreRing3D } from "./ScoreRing3D";
+import { useReducedMotion } from "./motion/useReducedMotion";
+import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
+import "../styles/score-ring-3d.css";
+
+export { segmentTargetPoint } from "./ScoreRing3D";
 
 /** Today v3: the micronutrient hero, calories-left with three macro columns,
  *  the pinned summary, Mike's tip and the body-data tiles. Presentational:
@@ -84,12 +90,36 @@ export interface DiaryNutrientPreviewProps {
   hasEntries: boolean;
   heroRef?: Ref<HTMLElement>;
   onSeeAll: () => void;
+  /** Ticket 5 integration hooks: the log animation can temporarily drive the
+   *  displayed score, segment height/colour and landing glow without rebuilding
+   *  the underlying diary model. */
+  displayScoreOverride?: number | null;
+  segmentCoverageOverrides?: Partial<Record<NutrientId, number>> | null;
+  segmentPulseTimestamps?: Partial<Record<NutrientId, number>> | null;
+  stageRef?: Ref<HTMLDivElement>;
 }
 
 /** The hero score and the calories-left block. */
 export function DiaryNutrientPreview({
   score, deltaText, calories, macros, hasEntries, heroRef, onSeeAll,
+  displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef,
 }: DiaryNutrientPreviewProps) {
+  const reducedMotion = useReducedMotion();
+  const resolvedSegments = useMemo(() => {
+    if (!segmentCoverageOverrides) return score.segments;
+    return score.segments.map((segment) => {
+      const override = segmentCoverageOverrides[segment.id];
+      if (typeof override !== "number" || !Number.isFinite(override)) return segment;
+      return { ...segment, coverage: Math.min(1, Math.max(0, override)) };
+    });
+  }, [score.segments, segmentCoverageOverrides]);
+
+  const shownScore = displayScoreOverride !== undefined ? displayScoreOverride : score.score;
+  const covered = resolvedSegments.filter((segment) => segment.coverage >= 1).length;
+  const coverLabel = shownScore == null
+    ? "Micronutrient score unavailable, log food to see your score"
+    : `Micronutrient score ${shownScore} of 100, ${covered} of ${score.total} nutrients covered`;
+
   const lowText = score.lowLabels.length === 0
     ? (hasEntries ? "none measured" : EM_DASH)
     : score.lowLabels.slice(0, 3).join(", ");
