@@ -38,7 +38,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
   const restore = () => {
     const payload = toast.restoreRemoved;
     if (!payload) return;
-    const outcome = firstMeal.restore(payload.rows, payload.draftId, toast);
+    const outcome = firstMeal.restore(payload.rows, payload.draftId);
     if (!outcome.ok) {
       setRestoreError(outcome.error ?? "That meal couldn't be restored.");
       return;
@@ -52,7 +52,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
   const restoreEntryRow = () => {
     const entry = toast.undoEntry;
     if (!entry) return;
-    const outcome = diaryRecovery.restoreEntry(entry, toast);
+    const outcome = diaryRecovery.restoreEntry(entry);
     if (!outcome.ok) {
       setRestoreError(outcome.error ?? "That entry couldn't be restored.");
     }
@@ -62,7 +62,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
   const restoreEntryBatch = () => {
     const entries = toast.undoEntries;
     if (!entries?.length) return;
-    const outcome = diaryRecovery.restoreEntries(entries, toast);
+    const outcome = diaryRecovery.restoreEntries(entries);
     if (!outcome.ok) setRestoreError(outcome.error ?? "That meal couldn't be restored.");
   };
 
