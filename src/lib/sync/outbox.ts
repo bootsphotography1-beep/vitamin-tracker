@@ -145,19 +145,22 @@ export function outboxStorageKey(ownerId: string): string {
   return `mike:sync:outbox:v${OUTBOX_VERSION}:${ownerId}`;
 }
 
-function parseOps(raw: string | null, ownerId: string): { ops: OutboxOp[]; corrupt: boolean } {
-  if (!raw) return { ops: [], corrupt: false };
+/** `corrupt` = the whole payload is unusable; `malformed` = how many individual
+ *  records were skipped from an otherwise valid queue. Either one means the raw
+ *  text holds something the next write would destroy, so the caller quarantines it. */
+function parseOps(raw: string | null, ownerId: string): { ops: OutboxOp[]; corrupt: boolean; malformed: number } {
+  if (!raw) return { ops: [], corrupt: false, malformed: 0 };
   try {
-    const parsed = JSON.parse(raw) as { version?: number; ownerId?: string; ops?: unknown };
-    if (parsed.version !== OUTBOX_VERSION || !Array.isArray(parsed.ops)) return { ops: [], corrupt: true };
+    const parsed = JSON.parse(raw) as { version?: number; ownerId?: string; ops?: unknown } | null;
+    if (!parsed || parsed.version !== OUTBOX_VERSION || !Array.isArray(parsed.ops)) return { ops: [], corrupt: true, malformed: 0 };
     // A payload for another owner is never ours to read.
-    if (parsed.ownerId !== ownerId) return { ops: [], corrupt: false };
+    if (parsed.ownerId !== ownerId) return { ops: [], corrupt: false, malformed: 0 };
     const ops = (parsed.ops as OutboxOp[]).filter(
       (op) => op && typeof op.key === "string" && op.ownerId === ownerId && typeof op.kind === "string" && op.payload,
     );
-    return { ops, corrupt: false };
+    return { ops, corrupt: false, malformed: parsed.ops.length - ops.length };
   } catch {
-    return { ops: [], corrupt: true };
+    return { ops: [], corrupt: true, malformed: 0 };
   }
 }
 
@@ -181,6 +184,27 @@ export function createOutbox(options: OutboxOptions): Outbox {
   /** Ops that could not be written anywhere; merged back on every load. */
   let shadow: OutboxOp[] = [];
   let durable = true;
+  /** Raw payloads already copied to a quarantine key (never write the same copy twice). */
+  const quarantined = new Set<string>();
+  /** Stores whose current raw text holds unreadable data we could NOT quarantine.
+   *  They are never overwritten or removed, so the damaged payload stays on disk. */
+  const protectedStores = new Set<KeyValueStore>();
+
+  function quarantine(source: KeyValueStore, raw: string): boolean {
+    if (quarantined.has(raw)) return true;
+    const qKey = `${key}:corrupt:${now()}`;
+    for (const target of [source, store, fallback]) {
+      if (!target) continue;
+      try {
+        target.setItem(qKey, raw);
+        quarantined.add(raw);
+        return true;
+      } catch {
+        // try the next store
+      }
+    }
+    return false;
+  }
 
   function read(source: KeyValueStore | null): OutboxOp[] {
     if (!source) return [];
@@ -190,14 +214,15 @@ export function createOutbox(options: OutboxOptions): Outbox {
     } catch {
       return [];
     }
-    const { ops, corrupt } = parseOps(raw, ownerId);
-    if (corrupt && raw) {
-      // Quarantine instead of overwriting: a damaged queue may still be recoverable by hand.
-      try {
-        source.setItem(`${key}:corrupt:${now()}`, raw);
-      } catch {
-        // Nothing more can be done.
-      }
+    const { ops, corrupt, malformed } = parseOps(raw, ownerId);
+    if (raw && (corrupt || malformed > 0)) {
+      // Quarantine instead of overwriting: a damaged queue (or a damaged record
+      // next to valid ones) may still be recoverable by hand. If no store accepts
+      // the copy, protect the original from the next persist so it is never lost.
+      if (quarantine(source, raw)) protectedStores.delete(source);
+      else protectedStores.add(source);
+    } else {
+      protectedStores.delete(source);
     }
     return ops;
   }
@@ -219,10 +244,10 @@ export function createOutbox(options: OutboxOptions): Outbox {
   function persist(ops: OutboxOp[]): boolean {
     const body = JSON.stringify({ version: OUTBOX_VERSION, ownerId, ops });
     for (const target of [store, fallback]) {
-      if (!target) continue;
+      if (!target || protectedStores.has(target)) continue;
       try {
         target.setItem(key, body);
-        if (target !== store) {
+        if (target !== store && !protectedStores.has(store)) {
           // Primary rejected it; make sure a stale primary copy cannot resurrect removed ops.
           try {
             store.removeItem(key);

@@ -143,6 +143,63 @@ describe("outbox: owner scoped and durable", () => {
     outbox.enqueue({ kind: "entry", payload: entry("e1") }); // and the queue works again
     expect(outbox.list()).toHaveLength(1);
   });
+
+  /** A persisted queue where one record is damaged and one is fine. */
+  function mixedQueue() {
+    const seed = createMemoryStore();
+    const writer = createOutbox({ ownerId: OWNER, store: seed, now: () => T0 });
+    writer.enqueue({ kind: "entry", payload: entry("good") });
+    const parsed = JSON.parse(seed.getItem(outboxStorageKey(OWNER))!);
+    parsed.ops.push({ key: "entry:bad", ownerId: OWNER, kind: "entry" }); // no payload
+    parsed.ops.push("garbage", null);
+    return { raw: JSON.stringify(parsed) };
+  }
+
+  it("quarantines the raw payload before a later write replaces a mixed valid/malformed queue", () => {
+    const { raw } = mixedQueue();
+    const store = createMemoryStore();
+    store.setItem(outboxStorageKey(OWNER), raw);
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => 77 });
+    expect(outbox.list().map((op) => op.key)).toEqual(["entry:good"]); // valid op preserved
+    outbox.enqueue({ kind: "entry", payload: entry("new") }); // persist rewrites the key
+    const rewritten = JSON.parse(store.getItem(outboxStorageKey(OWNER))!);
+    expect(rewritten.ops.map((op: { key: string }) => op.key)).toEqual(["entry:good", "entry:new"]);
+    expect(store.getItem(`${outboxStorageKey(OWNER)}:corrupt:77`)).toBe(raw); // the malformed record survives verbatim
+    expect(Object.keys(store.dump()).filter((k) => k.includes(":corrupt:"))).toHaveLength(1);
+  });
+
+  it("when quarantine storage fails, the damaged payload is never overwritten and valid ops stay queued", () => {
+    const { raw } = mixedQueue();
+    const inner = createMemoryStore();
+    inner.setItem(outboxStorageKey(OWNER), raw);
+    const store = flakyStore(inner);
+    store.control.failWrites = true;
+    store.control.failKeys = /:corrupt:/;
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => 5 });
+    const result = outbox.enqueue({ kind: "entry", payload: entry("new") });
+    expect(outbox.list().map((op) => op.key).sort()).toEqual(["entry:good", "entry:new"]);
+    expect(result.durable).toBe(false); // truthfully reported: only the memory shadow holds the new op
+    expect(inner.getItem(outboxStorageKey(OWNER))).toBe(raw); // damaged raw untouched on disk
+    // Once quarantine storage works, the copy is made and the queue persists normally.
+    store.control.failWrites = false;
+    outbox.enqueue({ kind: "entry", payload: entry("later") });
+    expect(inner.getItem(`${outboxStorageKey(OWNER)}:corrupt:5`)).toBe(raw);
+    const stored = JSON.parse(inner.getItem(outboxStorageKey(OWNER))!);
+    expect(stored.ops.map((op: { key: string }) => op.key).sort()).toEqual(["entry:good", "entry:later", "entry:new"]);
+    expect(outbox.status().durable).toBe(true);
+  });
+
+  it("a corrupt payload that cannot be quarantined is not overwritten either", () => {
+    const inner = createMemoryStore();
+    inner.setItem(outboxStorageKey(OWNER), "{not json");
+    const store = flakyStore(inner);
+    store.control.failWrites = true;
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => 9 });
+    const result = outbox.enqueue({ kind: "entry", payload: entry("e1") });
+    expect(result.durable).toBe(false);
+    expect(outbox.list()).toHaveLength(1);
+    expect(inner.getItem(outboxStorageKey(OWNER))).toBe("{not json");
+  });
 });
 
 describe("outbox: backoff and failure handling", () => {
