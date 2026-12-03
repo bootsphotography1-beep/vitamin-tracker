@@ -1,0 +1,136 @@
+/* Cold-start splash (HANDOFF §5 · 07-splash-dark.png / 08-splash-light.png).
+ * Canvas, a soft accent-soft glow, the full Mike mascot hopping, the "Mike"
+ * wordmark and three pulsing accent dots. No rules, no borders: the only
+ * separation is space. Everything is still under Reduce Motion.
+ *
+ * Geometry matches native LaunchScreen.storyboard / the SceneDelegate veil:
+ * the 150 pt mascot is centred horizontally and sits at centre-Y minus 38. */
+
+.cold-start-splash {
+  --cold-start-limb: #102B3F;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow: hidden;
+  background: var(--mike-canvas, #F4F5F6);
+  color: var(--mike-ink, #111417);
+  opacity: 1;
+  transition: opacity 240ms ease-out;
+  pointer-events: auto;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .cold-start-splash {
+    --cold-start-limb: #D8FCE4;
+  }
+}
+
+:root[data-theme="dark"] .cold-start-splash {
+  --cold-start-limb: #D8FCE4;
+}
+
+:root[data-theme="light"] .cold-start-splash {
+  --cold-start-limb: #102B3F;
+}
+
+.cold-start-splash.is-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Soft glow: 260 pt, blur 40, centred on the mascot + wordmark group. */
+.cold-start-splash__glow {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 18px);
+  width: 260px;
+  height: 260px;
+  margin: -130px 0 0 -130px;
+  border-radius: 50%;
+  background: var(--mike-accent-soft, #E3F1F2);
+  filter: blur(40px);
+  pointer-events: none;
+}
+
+/* The 150 pt mascot box top = centre-Y - 38 - 75, same as the storyboard mark. */
+.cold-start-splash__stack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 113px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cold-start-splash__mascot {
+  width: 150px;
+  height: 150px;
+  --mike-mascot-limb: var(--cold-start-limb);
+  transform-origin: 50% 100%;
+  animation: cold-start-hop 1.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.cold-start-splash__mascot > * {
+  display: block;
+  width: 150px;
+  height: 150px;
+}
+
+.cold-start-splash__wordmark {
+  margin: 28px 0 0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--mike-ink, #111417);
+}
+
+.cold-start-splash__dots {
+  display: flex;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.cold-start-splash__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mike-accent, #0A6C74);
+  opacity: var(--cold-start-dot, 1);
+  animation: cold-start-pulse 1.2s ease-in-out infinite;
+}
+
+.cold-start-splash__dot:nth-child(1) { --cold-start-dot: 1; animation-delay: 0ms; }
+.cold-start-splash__dot:nth-child(2) { --cold-start-dot: 0.6; animation-delay: 160ms; }
+.cold-start-splash__dot:nth-child(3) { --cold-start-dot: 0.3; animation-delay: 320ms; }
+
+@keyframes cold-start-hop {
+  0%, 55%, 100% { transform: translateY(0) scale(1, 1); }
+  10% { transform: translateY(0) scale(1.03, 0.97); }
+  30% { transform: translateY(-10px) scale(0.99, 1.02); }
+  45% { transform: translateY(0) scale(1.02, 0.98); }
+}
+
+@keyframes cold-start-pulse {
+  0%, 100% { opacity: var(--cold-start-dot, 1); transform: scale(1); }
+  50% { opacity: calc(var(--cold-start-dot, 1) * 0.45); transform: scale(0.85); }
+}
+
+/* Reduce Motion: completely still, but the canvas still cross-fades out. */
+@media (prefers-reduced-motion: reduce) {
+  .cold-start-splash__mascot,
+  .cold-start-splash__dot {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+.cold-start-splash.is-still .cold-start-splash__mascot,
+.cold-start-splash.is-still .cold-start-splash__dot {
+  animation: none !important;
+  transform: none !important;
+}

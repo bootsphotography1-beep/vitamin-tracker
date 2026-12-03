@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { AuthProvider } from "./state/AuthContext";
 import { App, type WelcomeAction } from "./App";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
@@ -18,9 +19,31 @@ await preloadCatalogFor([
 export interface AppBootstrapProps {
   initialWelcomeAction?: WelcomeAction | null;
   welcomeHandoff?: WelcomeHandoffState;
+  /** Fired once saved data is loaded (this module only evaluates after the
+   *  preload above) and the app has painted two frames. The cold-start splash
+   *  waits on it before cross-fading out. */
+  onReady?: () => void;
 }
 
-export default function AppBootstrap({ initialWelcomeAction, welcomeHandoff }: AppBootstrapProps) {
+export default function AppBootstrap({ initialWelcomeAction, welcomeHandoff, onReady }: AppBootstrapProps) {
+  useEffect(() => {
+    if (!onReady) return;
+    let cancelled = false;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (!cancelled) onReady();
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+    // Fire once per mount; onReady identity is not a trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <AuthProvider>
       <App initialWelcomeAction={initialWelcomeAction} welcomeHandoff={welcomeHandoff} />

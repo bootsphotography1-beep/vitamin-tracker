@@ -11,6 +11,7 @@ import { applyStoredMikeTheme } from "./lib/mikeCustomization";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import type { AppBootstrapProps } from "./AppBootstrap";
 import { initAnalytics, trackEvent } from "./lib/analytics";
+import { ColdStartSplash, isColdStartSplashHeld, markColdStartDone, shouldShowColdStartSplash } from "./components/ColdStartSplash";
 
 applyStoredMikeTheme();
 initAnalytics();
@@ -104,9 +105,43 @@ function FreshLaunchShell() {
   );
 }
 
+/** Returning-user cold start: the splash paints first, the app (and its saved
+ *  data) loads behind it, and the splash cross-fades out once the app has
+ *  painted (min 600 ms). Warm launches never reach this component. */
+function ColdStartRoot() {
+  const [AppMod, setAppMod] = useState<React.ComponentType<AppBootstrapProps> | null>(null);
+  const [appReady, setAppReady] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    import("./AppBootstrap").then((mod) => {
+      if (active) setAppMod(() => mod.default);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <>
+      {AppMod ? <AppMod onReady={() => setAppReady(true)} /> : null}
+      {splashDone ? null : <ColdStartSplash ready={appReady} onDone={() => setSplashDone(true)} />}
+    </>
+  );
+}
+
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 
-if (isFreshFirstLaunch()) {
+if (isColdStartSplashHeld() || (!isFreshFirstLaunch() && shouldShowColdStartSplash())) {
+  root.render(
+    <React.StrictMode>
+      <ColdStartRoot />
+    </React.StrictMode>,
+  );
+} else if (isFreshFirstLaunch()) {
+  // The welcome is the first thing a new user sees; there is no splash to wait behind.
+  markColdStartDone();
   root.render(
     <React.StrictMode>
       <FreshLaunchShell />

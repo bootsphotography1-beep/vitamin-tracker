@@ -73,8 +73,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         if let named = UIColor(named: "LaunchCanvas") { return named }
         return UIColor { trait in
             trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.047059, green: 0.054902, blue: 0.062745, alpha: 1.0)
-                : UIColor(red: 0.964706, green: 0.964706, blue: 0.956863, alpha: 1.0)
+                ? UIColor(red: 0.054902, green: 0.062745, blue: 0.070588, alpha: 1.0)
+                : UIColor(red: 0.956863, green: 0.960784, blue: 0.964706, alpha: 1.0)
         }
     }
 
@@ -117,49 +117,34 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         veil.isUserInteractionEnabled = true
         veil.translatesAutoresizingMaskIntoConstraints = false
 
-        // Luma minimal luminous aura: 220x220 container with 3 radial soft lobes.
+        // Stone & Tide splash (HANDOFF §5): one soft accent-soft glow (260 x 260,
+        // #12292B dark / #E3F1F2 light) behind the 150 x 150 LaunchMark. The mark
+        // sits at centerY - 38, exactly where LaunchScreen.storyboard and the web
+        // cold-start splash put it, so nothing moves between the three layers.
         let auraContainer = UIView()
         auraContainer.translatesAutoresizingMaskIntoConstraints = false
         auraContainer.isUserInteractionEnabled = false
-        auraContainer.alpha = 0
-        auraContainer.transform = CGAffineTransform(scaleX: 0.84, y: 0.84)
 
-        let isDark = traitCollection.userInterfaceStyle == .dark
-        let coralAlpha: CGFloat = isDark ? 0.42 : 0.50
-        let amberAlpha: CGFloat = isDark ? 0.40 : 0.46
-        let emeraldAlpha: CGFloat = isDark ? 0.38 : 0.44
-
-        func radialLayer(center: CGPoint, color: UIColor, alpha: CGFloat) -> CAGradientLayer {
-            let layer = CAGradientLayer()
-            layer.type = .radial
-            layer.colors = [color.withAlphaComponent(alpha).cgColor, color.withAlphaComponent(0).cgColor]
-            layer.locations = [0, 1]
-            layer.startPoint = center
-            // Radius reaches only the nearest edge so every edge fades to transparent.
-            let minEdge = min(center.x, 1.0 - center.x, center.y, 1.0 - center.y)
-            layer.endPoint = CGPoint(x: center.x, y: center.y + minEdge)
-            layer.frame = CGRect(x: 0, y: 0, width: 220, height: 220)
-            return layer
+        let glowColor = UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.070588, green: 0.160784, blue: 0.168627, alpha: 1.0) // #12292B
+                : UIColor(red: 0.890196, green: 0.945098, blue: 0.949020, alpha: 1.0) // #E3F1F2
         }
-
-        let coral = UIColor(red: 1.0, green: 0.4353, blue: 0.3490, alpha: 1.0) // #FF6F59
-        let amber = UIColor(red: 0.9608, green: 0.6824, blue: 0.2706, alpha: 1.0) // #F5AE45
-        let emerald = UIColor(red: 0.2196, green: 0.8196, blue: 0.5804, alpha: 1.0) // #38D194
-
-        let lobe1 = radialLayer(center: CGPoint(x: 0.35, y: 0.35), color: coral, alpha: coralAlpha)
-        let lobe2 = radialLayer(center: CGPoint(x: 0.42, y: 0.66), color: amber, alpha: amberAlpha)
-        let lobe3 = radialLayer(center: CGPoint(x: 0.66, y: 0.60), color: emerald, alpha: emeraldAlpha)
-
-        auraContainer.layer.addSublayer(lobe1)
-        auraContainer.layer.addSublayer(lobe2)
-        auraContainer.layer.addSublayer(lobe3)
+        let glow = CAGradientLayer()
+        glow.type = .radial
+        glow.colors = [
+            glowColor.resolvedColor(with: traitCollection).cgColor,
+            glowColor.resolvedColor(with: traitCollection).withAlphaComponent(0).cgColor,
+        ]
+        glow.locations = [0.35, 1]
+        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
+        glow.endPoint = CGPoint(x: 1.0, y: 1.0)
+        glow.frame = CGRect(x: 0, y: 0, width: 260, height: 260)
+        auraContainer.layer.addSublayer(glow)
 
         let markView = UIImageView(image: UIImage(named: "LaunchMark"))
         markView.contentMode = .scaleAspectFit
         markView.translatesAutoresizingMaskIntoConstraints = false
-        // The mark springs in from 92% while the aura blooms behind it.
-        markView.alpha = 0.85
-        markView.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
 
         veil.addSubview(auraContainer)
         veil.addSubview(markView)
@@ -171,53 +156,26 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             veil.topAnchor.constraint(equalTo: view.topAnchor),
             veil.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
+            // Glow is centred on the mascot + wordmark group (centerY - 18).
             auraContainer.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
-            auraContainer.centerYAnchor.constraint(equalTo: veil.centerYAnchor),
-            auraContainer.widthAnchor.constraint(equalToConstant: 220),
-            auraContainer.heightAnchor.constraint(equalToConstant: 220),
+            auraContainer.centerYAnchor.constraint(equalTo: veil.centerYAnchor, constant: -18),
+            auraContainer.widthAnchor.constraint(equalToConstant: 260),
+            auraContainer.heightAnchor.constraint(equalToConstant: 260),
 
             markView.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
-            markView.centerYAnchor.constraint(equalTo: veil.centerYAnchor),
-            markView.widthAnchor.constraint(equalToConstant: 104),
-            markView.heightAnchor.constraint(equalToConstant: 108),
+            markView.centerYAnchor.constraint(equalTo: veil.centerYAnchor, constant: -38),
+            markView.widthAnchor.constraint(equalToConstant: 150),
+            markView.heightAnchor.constraint(equalToConstant: 150),
         ])
 
         launchVeilView = veil
         launchMarkView = markView
         launchAuraView = auraContainer
 
-        if UIAccessibility.isReduceMotionEnabled {
-            launchSequenceDone = true
-            auraContainer.alpha = 1
-            auraContainer.transform = .identity
-            markView.alpha = 1
-            markView.transform = .identity
-            return
-        }
-
-        // Keep the storyboard mark aligned while the aura blooms behind it.
-        UIView.animate(withDuration: 0.55, delay: 0, options: [.curveEaseOut]) {
-            auraContainer.alpha = 1
-            auraContainer.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
-        }
-        UIView.animate(
-            withDuration: 0.55,
-            delay: 0,
-            usingSpringWithDamping: 0.82,
-            initialSpringVelocity: 0.4,
-            options: [.curveEaseOut]
-        ) {
-            markView.alpha = 1
-            markView.transform = .identity
-        } completion: { [weak self] _ in
-            guard let self, !self.launchVeilDismissed else { return }
-            // Hold a brief beat so the bloom lands before the veil dissolves.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                guard let self, !self.launchVeilDismissed else { return }
-                self.launchSequenceDone = true
-                self.completeLaunchRevealIfReady()
-            }
-        }
+        // No intro animation and no minimum hold of its own: the web cold-start
+        // splash owns the 600 ms minimum, so the veil only waits for web first
+        // paint and then dissolves. (No double hold, no jump.)
+        launchSequenceDone = true
     }
 
     func dismissLaunchVeil() {
@@ -233,8 +191,6 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         launchVeilFallback = nil
         guard let veil = launchVeilView else { return }
         launchVeilView = nil
-        let markView = launchMarkView
-        let auraView = launchAuraView
         launchMarkView = nil
         launchAuraView = nil
         if UIAccessibility.isReduceMotionEnabled {
@@ -242,12 +198,11 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             return
         }
         // Release touch blocking as soon as the app becomes visible during fade-out.
+        // The web splash underneath is laid out identically, so this is a plain
+        // dissolve with no movement.
         veil.isUserInteractionEnabled = false
-        UIView.animate(withDuration: 0.32, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+        UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
             veil.alpha = 0
-            // A gentle bloom-out: the mark and its aura grow as they dissolve.
-            markView?.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
-            auraView?.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
         } completion: { _ in
             veil.removeFromSuperview()
         }
