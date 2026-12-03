@@ -38,7 +38,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
   const restore = () => {
     const payload = toast.restoreRemoved;
     if (!payload) return;
-    const outcome = firstMeal.restore(payload.rows, payload.draftId);
+    const outcome = firstMeal.restore(payload.rows, payload.draftId, toast);
     if (!outcome.ok) {
       setRestoreError(outcome.error ?? "That meal couldn't be restored.");
       return;
@@ -52,10 +52,18 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
   const restoreEntryRow = () => {
     const entry = toast.undoEntry;
     if (!entry) return;
-    const outcome = diaryRecovery.restoreEntry(entry);
+    const outcome = diaryRecovery.restoreEntry(entry, toast);
     if (!outcome.ok) {
       setRestoreError(outcome.error ?? "That entry couldn't be restored.");
     }
+  };
+
+  /** A removed batch (Clear meal): same optimistic restore as one row. */
+  const restoreEntryBatch = () => {
+    const entries = toast.undoEntries;
+    if (!entries?.length) return;
+    const outcome = diaryRecovery.restoreEntries(entries, toast);
+    if (!outcome.ok) setRestoreError(outcome.error ?? "That meal couldn't be restored.");
   };
 
   const isRemoval = !!(toast.restoreRemoved || toast.undoEntry || toast.undoEntries?.length || toast.removal);
@@ -91,7 +99,7 @@ export function Toast({ inline = false }: { inline?: boolean } = {}) {
             type="button"
             className="toast-action"
             data-testid="toast-restore"
-            onClick={() => dispatch({ type: "undoToast" })}
+            onClick={restoreEntryBatch}
           >
             {toast.removal?.actionLabel ?? "Undo"}
           </button>

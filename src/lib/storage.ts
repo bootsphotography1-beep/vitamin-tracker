@@ -290,3 +290,61 @@ export function saveState(state: PersistedState): string | null {
     return "Your entry couldn't be saved. Your draft is still here.";
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* deferred durable writes (optimistic restore)                         */
+/* ------------------------------------------------------------------ */
+
+/** A durable write that was deliberately moved AFTER the next paint, so an
+ *  explicit restore answers the tap immediately instead of waiting for a
+ *  full-payload parse + stringify + setItem.
+ *
+ *  Safety rules: tasks run FIFO and exactly once; any other durable writer
+ *  calls `flushDurableWrites()` first (so it never reads a disk that is
+ *  missing a restore the user already sees); and the page flushes everything
+ *  when it is hidden or unloaded, so the window in which the data is only in
+ *  memory is a single frame, never a lifetime. A task reports its own
+ *  failure (the caller rolls the UI back) — the queue never swallows it. */
+const durableQueue: Array<() => void> = [];
+let durableListenersInstalled = false;
+
+function installDurableListeners(): void {
+  if (durableListenersInstalled || typeof window === "undefined") return;
+  durableListenersInstalled = true;
+  window.addEventListener("pagehide", flushDurableWrites);
+  window.addEventListener("beforeunload", flushDurableWrites);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushDurableWrites();
+  });
+}
+
+export function flushDurableWrites(): void {
+  // A task may enqueue nothing, but guard against re-entrancy anyway.
+  while (durableQueue.length > 0) {
+    const task = durableQueue.shift();
+    try {
+      task?.();
+    } catch {
+      // The task reports its own outcome; one failure must not strand the rest.
+    }
+  }
+}
+
+export function scheduleDurableWrite(task: () => void): void {
+  installDurableListeners();
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    const at = durableQueue.indexOf(once);
+    if (at >= 0) durableQueue.splice(at, 1);
+    task();
+  };
+  durableQueue.push(once);
+  // After the next paint; the timer is the fallback for a hidden tab where
+  // animation frames do not fire.
+  if (typeof window.requestAnimationFrame === "function") {
+    window.requestAnimationFrame(() => window.setTimeout(flushDurableWrites, 0));
+  }
+  window.setTimeout(flushDurableWrites, 150);
+}

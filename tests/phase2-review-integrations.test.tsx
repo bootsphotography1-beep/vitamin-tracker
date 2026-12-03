@@ -15,7 +15,7 @@ import * as sfx from "../src/lib/sfx";
 import { addDays, todayKey } from "../src/lib/dates";
 import { computeTotals } from "../src/lib/nutrition";
 import { getFoodResolver } from "../src/lib/foods";
-import { STORAGE_KEY, defaultState, loadState, sanitizeCustomRecipes, type PersistedState } from "../src/lib/storage";
+import { STORAGE_KEY, defaultState, flushDurableWrites, loadState, sanitizeCustomRecipes, type PersistedState } from "../src/lib/storage";
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
 
@@ -147,6 +147,9 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     expect(loadState().state.diary.filter((e) => e.date === today && e.meal === "breakfast")).toHaveLength(0);
 
     click(document.body.querySelector('[data-testid="toast-restore"]'));
+    // Restore is optimistic: the write follows the next paint (and any other
+    // durable writer flushes it first). Flush to assert the durable outcome.
+    act(() => flushDurableWrites());
     expect(loadState().state.diary.filter((e) => e.date === today && e.meal === "breakfast")).toHaveLength(1);
   });
 

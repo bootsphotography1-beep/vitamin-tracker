@@ -1,6 +1,6 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
-import { STORAGE_KEY, defaultState, hasDinnerLog, loadState, readCompletedDays, readFoodLogDrafts, readRawState, saveState, withFoodLogDrafts } from "../lib/storage";
+import { STORAGE_KEY, defaultState, hasDinnerLog, loadState, readCompletedDays, readFoodLogDrafts, flushDurableWrites, readRawState, saveState, scheduleDurableWrite, withFoodLogDrafts } from "../lib/storage";
 import { isValidKey } from "../lib/dates";
 import type { MealSlot } from "../lib/nutrition";
 import type { NutrientId } from "../data/nutrients";
@@ -159,6 +159,11 @@ export interface AppState {
    *  cleared when it ends, on a tap, or when the rows it describes change. */
   pendingLogMotion: PendingLogMotion | null;
   dismissedConfirmationId: string | null;
+  /** Ids of rows put back by an EXPLICIT restore (Undo of a removal). Transient
+   *  and never persisted: Today reads it on mount so a restored row appears
+   *  with no new-log event and no celebration. Cleared by the next action that
+   *  changes the diary. */
+  restoredEntryIds?: readonly string[];
   toast: ToastState | null;
   storageError: string | null;
   /** First-run onboarding meal (M1). Mirrored from the durable write the
@@ -328,6 +333,12 @@ export type Action =
    *  PURE: it never writes. The selected day, the tab, the drafts and the
    *  transient state are all left exactly as they were. */
   | { type: "reloadDiary"; diary: DiaryEntry[] }
+  /** Pure mirror of an explicit restore (optimistic, or after a confirmed
+   *  write). Merging is by exact id, so it is idempotent. */
+  | { type: "restoredEntries"; entries: DiaryEntry[] }
+  /** A deferred durable restore FAILED: take the optimistic rows back out and
+   *  put the same removal (with its error) on screen so Restore can retry. */
+  | { type: "restoreRollback"; entryIds: string[]; toast: ToastState }
   /** Mirror of a first-meal durable write that ALREADY happened (the
    *  useFirstMeal hook writes storage itself, once, then dispatches this).
    *  PURE: no saveState here — the new onboarding transaction paths never
@@ -460,7 +471,27 @@ function createdEntryIds(state: AppState, entries: DiaryEntry[]): string[] {
   return entries.filter((e) => !known.has(e.id)).map((e) => e.id);
 }
 
+/** Any diary change that is not itself an explicit restore ends the transient
+ *  restore marker, so a later ordinary add can never inherit it. */
 export function reducer(state: AppState, action: Action): AppState {
+  const next = reduceCore(state, action);
+  if (next.restoredEntryIds && next.restoredEntryIds === state.restoredEntryIds && next.diary !== state.diary) {
+    return { ...next, restoredEntryIds: undefined };
+  }
+  return next;
+}
+
+/** Insert rows keeping addedAt order. One row is a linear splice into an
+ *  already-sorted diary instead of a copy + full sort. */
+function mergeSorted(diary: DiaryEntry[], entries: DiaryEntry[]): DiaryEntry[] {
+  if (entries.length !== 1) return sortedDiary([...diary, ...entries]);
+  const entry = entries[0];
+  let at = diary.length;
+  while (at > 0 && diary[at - 1].addedAt > entry.addedAt) at -= 1;
+  return [...diary.slice(0, at), entry, ...diary.slice(at)];
+}
+
+function reduceCore(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "navigate": {
       const from = state.view;
@@ -747,10 +778,30 @@ export function reducer(state: AppState, action: Action): AppState {
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "restoredEntry":
-      // Pure mirror: the durable write happened in useDiaryRecovery, once.
-      return state.diary.some((entry) => entry.id === action.entry.id)
-        ? { ...state, toast: null }
-        : { ...state, diary: sortedDiary([...state.diary, action.entry]), toast: null };
+      return reduceCore(state, { type: "restoredEntries", entries: [action.entry] });
+    case "restoredEntries": {
+      // Pure mirror: the durable write is owned by useDiaryRecovery /
+      // useFirstMeal (optimistic: it follows the next paint).
+      const known = new Set(state.diary.map((entry) => entry.id));
+      const fresh = action.entries.filter((entry) => !known.has(entry.id));
+      if (fresh.length === 0) return { ...state, toast: null };
+      return {
+        ...state,
+        diary: mergeSorted(state.diary, fresh),
+        toast: null,
+        restoredEntryIds: fresh.map((entry) => entry.id),
+      };
+    }
+    case "restoreRollback": {
+      const ids = new Set(action.entryIds);
+      return {
+        ...state,
+        diary: state.diary.filter((entry) => !ids.has(entry.id)),
+        logReward: withoutReward(state, action.entryIds),
+        restoredEntryIds: undefined,
+        toast: action.toast,
+      };
+    }
     case "undoToast": {
       const toast = state.toast;
       if (!toast) return state;
@@ -775,7 +826,7 @@ export function reducer(state: AppState, action: Action): AppState {
         if (next.storageError) {
           return { ...state, toast: { ...toast, restoreError: next.storageError } };
         }
-        return next;
+        return { ...next, restoredEntryIds: [entry.id] };
       }
       if (toast.undoEntries && toast.undoEntries.length > 0) {
         const existingIds = new Set(state.diary.map((e) => e.id));
@@ -784,7 +835,7 @@ export function reducer(state: AppState, action: Action): AppState {
         if (next.storageError) {
           return { ...state, toast: { ...toast, restoreError: next.storageError } };
         }
-        return next;
+        return toRestore.length > 0 ? { ...next, restoredEntryIds: toRestore.map((e) => e.id) } : next;
       }
       return withSave(state, { toast: null });
     }
@@ -1099,7 +1150,16 @@ export function reducer(state: AppState, action: Action): AppState {
           : action.removeEntryIds
             ? withoutReward(state, action.removeEntryIds)
             : state.logReward;
-      return { ...state, diary, completedDays: readCompletedDays(state.completedDays, diary), firstMeal: action.firstMeal, logReward };
+      return {
+        ...state,
+        diary,
+        completedDays: readCompletedDays(state.completedDays, diary),
+        firstMeal: action.firstMeal,
+        logReward,
+        ...(action.silent && action.addEntries && action.addEntries.length > 0
+          ? { restoredEntryIds: action.addEntries.map((e) => e.id) }
+          : {}),
+      };
     }
     default:
       return state;
@@ -1172,6 +1232,7 @@ export function useFoodLogRecovery() {
   const { state, dispatch } = useAppState();
 
   const diskPayload = useCallback((): PersistedState => {
+    flushDurableWrites();
     const disk = readRawState();
     if (!disk) return toPersisted(state);
     // Onboarding is hook-owned: keep the disk value so a reducer-side draft
@@ -1192,11 +1253,13 @@ export function useFoodLogRecovery() {
   }, [diskPayload, dispatch]);
 
   const checkpoint = useCallback((draft: FoodLogDraft): FoodLogWriteOutcome => {
+    flushDurableWrites();
     const current = readFoodLogDrafts(readRawState());
     return persist(upsertFoodLogDraft(current, draft), draft.id);
   }, [persist]);
 
   const discard = useCallback((id: string | null): FoodLogWriteOutcome => {
+    flushDurableWrites();
     const current = readFoodLogDrafts(readRawState());
     const drafts = removeFoodLogDraft(current, id);
     if (drafts.length === current.length) {
@@ -1219,31 +1282,68 @@ export function useFoodLogRecovery() {
   return { checkpoint, discard, endSession };
 }
 
-/** Durable recovery for one removed Diary row.
+/** Durable recovery for removed Diary rows (one exact row, or a batch).
  *
  *  The write happens HERE, in an event handler, not inside the reducer:
  *  reducers may be double-invoked in development, and a retryable action must
- *  have a single synchronous outcome so a failed write can report the truth
- *  and leave the SAME removal on screen. The reducer only mirrors a write
- *  that already succeeded. */
+ *  have a single outcome so a failed write can report the truth and leave the
+ *  SAME removal on screen.
+ *
+ *  Latency: the full-payload read-modify-write (parse + stringify + setItem)
+ *  used to run BEFORE the row reappeared. With `recoverToast` the row
+ *  reappears at once (optimistic, marked in `restoredEntryIds`) and the write
+ *  follows the next paint through `scheduleDurableWrite`. If that write fails
+ *  the rows are taken back out and the same removal returns with its error,
+ *  so Restore stays retryable. Without `recoverToast` the old synchronous
+ *  contract (write, then mirror) is kept. */
 export function useDiaryRecovery() {
-  const { dispatch } = useAppState();
+  const { state, dispatch } = useAppState();
 
-  const restoreEntry = useCallback((entry: DiaryEntry): FoodLogWriteOutcome => {
+  /** The durable part, idempotent by exact id: a row already on disk is
+   *  never written twice. */
+  const writeRows = useCallback((entries: DiaryEntry[]): FoodLogWriteOutcome => {
+    flushDurableWrites();
     const disk = readRawState();
     if (!disk) return { ok: false, error: "That entry couldn't be restored. Try again." };
-    const existing = disk.diary.find((candidate) => candidate.id === entry.id);
-    if (existing) {
-      dispatch({ type: "restoredEntry", entry: existing });
-      return { ok: true, error: null };
-    }
-    const error = saveState({ ...disk, diary: sortedDiary([...disk.diary, entry]) });
-    if (error) return { ok: false, error };
-    dispatch({ type: "restoredEntry", entry });
-    return { ok: true, error: null };
-  }, [dispatch]);
+    const onDisk = new Set(disk.diary.map((candidate) => candidate.id));
+    const missing = entries.filter((entry) => !onDisk.has(entry.id));
+    if (missing.length === 0) return { ok: true, error: null };
+    const error = saveState({ ...disk, diary: mergeSorted(disk.diary, missing) });
+    return error ? { ok: false, error } : { ok: true, error: null };
+  }, []);
 
-  return { restoreEntry };
+  const restoreRows = useCallback((entries: DiaryEntry[], recoverToast?: ToastState): FoodLogWriteOutcome => {
+    if (entries.length === 0) return { ok: true, error: null };
+    if (!recoverToast) {
+      const outcome = writeRows(entries);
+      if (outcome.ok) dispatch({ type: "restoredEntries", entries });
+      return outcome;
+    }
+    const known = new Set(state.diary.map((entry) => entry.id));
+    const optimistic = entries.filter((entry) => !known.has(entry.id));
+    dispatch({ type: "restoredEntries", entries });
+    scheduleDurableWrite(() => {
+      const outcome = writeRows(entries);
+      if (outcome.ok) return;
+      dispatch({
+        type: "restoreRollback",
+        entryIds: optimistic.map((entry) => entry.id),
+        toast: { ...recoverToast, restoreError: outcome.error ?? "That entry couldn't be restored. Try again." },
+      });
+    });
+    return { ok: true, error: null };
+  }, [dispatch, state.diary, writeRows]);
+
+  const restoreEntry = useCallback(
+    (entry: DiaryEntry, recoverToast?: ToastState) => restoreRows([entry], recoverToast),
+    [restoreRows],
+  );
+  const restoreEntries = useCallback(
+    (entries: DiaryEntry[], recoverToast?: ToastState) => restoreRows(entries, recoverToast),
+    [restoreRows],
+  );
+
+  return { restoreEntry, restoreEntries };
 }
 
 /** Day completion is written once in the event handler. The reducer only
@@ -1252,6 +1352,7 @@ export function useDayCompletion() {
   const { state, dispatch } = useAppState();
   return (date: string, complete: boolean) => {
     if (date !== state.selectedDate || !isValidKey(date)) return;
+    flushDurableWrites();
     const disk = readRawState() ?? persisted(state);
     const current = readCompletedDays(disk.completedDays, disk.diary);
     if (!hasDinnerLog(disk.diary, date) || current.includes(date) === complete) return;

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
-import { useAppState, toPersisted } from "./AppStateContext";
-import { readRawState, saveState, type DiaryEntry, type PersistedState } from "../lib/storage";
+import { useAppState, toPersisted, type ToastState } from "./AppStateContext";
+import { flushDurableWrites, readRawState, saveState, scheduleDurableWrite, type DiaryEntry, type PersistedState } from "../lib/storage";
 import { todayKey } from "../lib/dates";
 import {
   addDraftRow,
@@ -118,8 +118,11 @@ export interface FirstMealApi {
   retry(): CommitOutcome;
   undo(): UndoOutcome;
   /** Restore a scoped removal: put back the receipt and the exact rows that
-   *  deletion removed, in one durable write. Not a new save — no celebration. */
-  restore(rows: DiaryEntry[], draftId?: string): UndoOutcome;
+   *  deletion removed, in one durable write. Not a new save — no celebration.
+   *  With `recoverToast` the rows reappear at once and the durable write
+   *  follows the next paint; a failure rolls them back and re-shows that
+   *  toast with the error, so Restore stays retryable. */
+  restore(rows: DiaryEntry[], draftId?: string, recoverToast?: ToastState): UndoOutcome;
 
   /* derived, read-only */
   /** The result for THIS batch only (its committed entry ids), with
@@ -146,6 +149,9 @@ export function useFirstMeal(): FirstMealApi {
    *  Unreadable disk falls back to the in-memory snapshot — the same
    *  behavior a plain reducer save has today. */
   const diskPayload = useCallback((): PersistedState => {
+    // A deferred restore the user already sees must be on disk before this
+    // writer builds its payload from disk.
+    flushDurableWrites();
     const disk = readRawState();
     return disk ? { ...disk, firstMeal: sanitizeFirstMeal(disk.firstMeal) } : toPersisted(state);
   }, [state]);
@@ -191,19 +197,39 @@ export function useFirstMeal(): FirstMealApi {
     return out.ok ? { ok: true, error: null } : { ok: false, error: out.error };
   }, [write, diskPayload]);
 
-  const restore = useCallback((rows: DiaryEntry[], draftId?: string): UndoOutcome => {
-    const plan = buildFirstMealRestore(diskPayload(), rows, draftId);
-    if (!plan.ok) return { ok: false, error: plan.error };
-    if (plan.plan.kind === "noop") return { ok: true, error: null };
-    const restorePlan = plan.plan;
-    const restoredIds = new Set(restorePlan.restoredEntryIds);
-    const restored = restorePlan.next.diary.filter((entry) => restoredIds.has(entry.id));
-    const out = write(
-      restorePlan.next,
-      { firstMeal: restorePlan.next.firstMeal ?? null, addEntries: restored, silent: true },
-    );
-    return out;
-  }, [write, diskPayload]);
+  const restore = useCallback((rows: DiaryEntry[], draftId?: string, recoverToast?: ToastState): UndoOutcome => {
+    const run = (): UndoOutcome => {
+      const plan = buildFirstMealRestore(diskPayload(), rows, draftId);
+      if (!plan.ok) return { ok: false, error: plan.error };
+      if (plan.plan.kind === "noop") return { ok: true, error: null };
+      const restorePlan = plan.plan;
+      const restoredIds = new Set(restorePlan.restoredEntryIds);
+      const restored = restorePlan.next.diary.filter((entry) => restoredIds.has(entry.id));
+      return write(
+        restorePlan.next,
+        { firstMeal: restorePlan.next.firstMeal ?? null, addEntries: restored, silent: true },
+      );
+    };
+    if (!recoverToast) return run();
+    // Optimistic: show the exact removed rows now (no new-log event, marked in
+    // restoredEntryIds), then do the full read-plan-write after the paint.
+    // The plan is a pure function of disk + these same rows, so it either
+    // restores exactly them or reports why it cannot — and then we roll back.
+    const known = new Set(state.diary.map((entry) => entry.id));
+    const optimistic = rows.filter((row) => !known.has(row.id)).map((row) => ({ ...row }));
+    if (optimistic.length === 0) return run();
+    dispatch({ type: "restoredEntries", entries: optimistic });
+    scheduleDurableWrite(() => {
+      const outcome = run();
+      if (outcome.ok) return;
+      dispatch({
+        type: "restoreRollback",
+        entryIds: optimistic.map((row) => row.id),
+        toast: { ...recoverToast, restoreError: outcome.error ?? "That meal couldn't be restored." },
+      });
+    });
+    return { ok: true, error: null };
+  }, [write, diskPayload, dispatch, state.diary]);
 
   const api = useMemo<FirstMealApi>(() => ({
     firstMeal: state.firstMeal,
