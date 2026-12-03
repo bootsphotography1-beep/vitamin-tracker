@@ -1,0 +1,12 @@
+{
+  // Cloudflare Pages project for the root Vite web app (`dist/`).
+  // Separate from the `mike-beta` landing project in wrangler.jsonc (`landing/`).
+  // Build settings (set in the Pages dashboard for this project, or passed to the CLI):
+  //   build command:   npm ci && npm run build
+  //   output dir:      dist
+  //   root directory:  / (repository root)
+  // Security headers live in public/_headers; SPA fallback lives in public/_redirects.
+  "name": "mike-web",
+  "compatibility_date": "2026-12-01",
+  "pages_build_output_dir": "./dist"
+}
