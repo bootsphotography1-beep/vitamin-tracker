@@ -1,3 +1,0 @@
-# SPA fallback: any path that is not a static file serves the app shell.
-# Needed once W-01 adds routes such as /day/:date, /trends and /mike.
-/*    /index.html   200

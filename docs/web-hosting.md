@@ -7,26 +7,21 @@ Config only. Nothing here deploys, changes accounts, or writes to Supabase.
 | Project | Source | Output | Config |
 |---|---|---|---|
 | `mike-beta` (existing, TestFlight landing) | `landing/` | `./landing` | `wrangler.jsonc` |
-| `mike-web` (new, this doc) | repo root, Vite app | `dist/` | `wrangler.app-pages.jsonc` |
+| `mike-web` (new) | repo root, Vite app | `dist/` | `hosting/web/wrangler.jsonc` |
 
 Keep them as two Pages projects. Do not point `mike-beta` at `dist/`.
 
 ## Build settings for `mike-web`
 
-Set these in the Cloudflare Pages dashboard for the new project:
+Use a separate Direct Upload project named `mike-web`. Build at the repository root with `npm ci && npm run build`. Vite outputs the web app to `dist/`.
 
-- Project name: `mike-web`
-- Production branch: `main`
-- Root directory: `/`
-- Build command: `npm ci && npm run build`
-- Build output directory: `dist`
-- Environment variables (build time, public values only): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and any other `VITE_*` names you need. Use the names from `.env.example`. Never put a service-role key or any other secret in a `VITE_*` variable, because Vite inlines it into the public bundle.
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are public build inputs. See `.env.example` for the remaining names. Vite inlines `VITE_*` variables into the public bundle. Keep service-role keys and other credentials out of those variables.
 
-Caveat: `wrangler.jsonc` at the root belongs to `mike-beta` and sets `pages_build_output_dir: ./landing`. If a Git-connected build for `mike-web` reads that file, it will publish the wrong folder. Verify the dashboard's output directory is `dist` after the first build. If in doubt, use Direct Upload: `npm run build`, then `wrangler pages deploy dist --project-name mike-web`. Check the `--config` behaviour before relying on `wrangler.app-pages.jsonc` with the CLI, since this was not verified.
+When a deployment is authorized, run `wrangler pages deploy --cwd hosting/web` from the repository root. Wrangler reads `hosting/web/wrangler.jsonc`, which points to the root build output. The root config belongs to the landing page. [Pages Wrangler configuration](https://developers.cloudflare.com/pages/functions/wrangler-configuration/) · [Wrangler Pages deploy](https://developers.cloudflare.com/workers/wrangler/commands/pages/#pages-deploy)
 
 ## Routing and headers
 
-- `public/_redirects` contains `/* /index.html 200`. Vite copies it into `dist/`. Static files are served first, so only unmatched paths fall back to the app shell. This is needed once W-01 adds URL routes.
+- Pages serves `index.html` for unmatched paths because the Vite output has no top-level `404.html`. This supports direct navigation to app routes and serves matched scripts, styles, and images normally. [Pages SPA rendering](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering)
 - `public/_headers` contains the Content-Security-Policy, `nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin`. `/assets/*` gets a one-year immutable cache, because Vite file names are content-hashed.
 - `vite preview` and `npm run dev` do not apply `_headers`. Check headers only on a Pages preview deploy or with `curl -sI`.
 
@@ -80,11 +75,11 @@ Do not include a trailing slash. Add a preview origin only if you need one. Set 
 
 ### 3. Pages project
 
-Create the `mike-web` project with the build settings above. Deploy only when you give the go-ahead.
+Create the separate `mike-web` Direct Upload project when you authorize deployment.
 
 ## Verification done in this change
 
 - `npx tsc --noEmit -p tsconfig.json`: passed.
-- `npx vite build --outDir <scratchpad>/dist-w04 --emptyOutDir`: passed. This was an alternate output directory, so the existing `dist/` was not overwritten. `_headers` and `_redirects` were copied into the output root.
+- The Vite build passed and copied `_headers` into the output root. Pages supplies the SPA fallback when the build output has no top-level `404.html`.
 - Static checks on the built output: one external module script, no inline scripts, no `eval`. Hosts in the bundles were compared against `connect-src`.
 - Not run: a browser check of CSP violations, a live Pages deploy, and Supabase redirect checks. These need the owner's authorization.

@@ -1,0 +1,7 @@
+{
+  // Use `hosting/web` as Wrangler's working directory for this Pages project.
+  // Build the app at the repository root. Pages supplies the SPA fallback.
+  "name": "mike-web",
+  "compatibility_date": "2026-12-01",
+  "pages_build_output_dir": "../../dist"
+}
