@@ -504,6 +504,8 @@ function mountNode(node: ReactNode) {
 }
 
 beforeEach(() => {
+  // jsdom has no WebGL, so the ring says why it is flat on every mount.
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
   frames = [];
   nextFrameId = 1;
   simTime = 0;

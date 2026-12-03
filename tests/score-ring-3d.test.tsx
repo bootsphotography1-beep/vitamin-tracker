@@ -17,6 +17,7 @@ import {
   cubicBezier,
   landingEase,
   mixHex,
+  probeWebGL,
   projectRingPoint,
   ringCameraDistance,
   SCORE_RING_BEVEL,
@@ -52,6 +53,9 @@ const three = vi.hoisted(() => {
     geometries: [] as any[],
     renderCalls: 0,
     failRenderer: false,
+    /** Fail this many renderer constructions, then start working. */
+    failRendererTimes: 0,
+    rendererParams: [] as any[],
     onRender: null as null | (() => void),
   };
 
@@ -130,6 +134,11 @@ const three = vi.hoisted(() => {
     contextLost = false;
     pixelRatio = 1;
     constructor(params: { canvas: HTMLCanvasElement }) {
+      state.rendererParams.push(params);
+      if (state.failRendererTimes > 0) {
+        state.failRendererTimes -= 1;
+        throw new Error("Error creating WebGL context.");
+      }
       if (state.failRenderer) throw new Error("Error creating WebGL context.");
       this.domElement = params.canvas;
       state.renderers.push(this);
@@ -264,6 +273,8 @@ function pointer(target: EventTarget, type: string, x: number, y: number) {
 }
 
 beforeEach(() => {
+  // The ring logs why it is flat; keep the run quiet unless a test inspects it.
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   originalMatchMedia = window.matchMedia;
   three.state.renderers.length = 0;
@@ -273,6 +284,8 @@ beforeEach(() => {
   three.state.geometries.length = 0;
   three.state.renderCalls = 0;
   three.state.failRenderer = false;
+  three.state.failRendererTimes = 0;
+  three.state.rendererParams.length = 0;
   three.state.onRender = null;
 });
 
@@ -637,6 +650,146 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
     expect(stageOf(host).classList.contains("is-3d")).toBe(false);
     expect(three.state.renderers[0].disposed).toBe(true);
+  });
+});
+
+describe("3D score ring · why the flat ring is showing", () => {
+  const reasonOf = (host: HTMLElement) => stageOf(host).getAttribute("data-ring-reason");
+  const ringWarnings = (warn: { mock: { calls: unknown[][] } }) =>
+    warn.mock.calls.filter((call) => call[0] === "[score-ring] fallback:");
+
+  it("says `loading` until the first 3D frame, then drops the attribute", async () => {
+    stubWebGL(true);
+    stubReduceMotion(false);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { host } = mount(hero(exampleScore()));
+    expect(stageOf(host).dataset.ring).toBe("flat");
+    expect(reasonOf(host)).toBe("loading");
+    await advance(80);
+    expect(stageOf(host).dataset.ring).toBe("3d");
+    expect(reasonOf(host)).toBeNull();
+    // Loading is not a fallback: nothing is logged for a ring that works.
+    expect(ringWarnings(warn)).toHaveLength(0);
+  });
+
+  it("says `reduced-motion` and logs it once", async () => {
+    stubWebGL(true);
+    stubReduceMotion(true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { host } = mount(hero(exampleScore()));
+    await advance(40);
+    expect(stageOf(host).dataset.ring).toBe("flat");
+    expect(reasonOf(host)).toBe("reduced-motion");
+    expect(ringWarnings(warn)).toEqual([["[score-ring] fallback:", "reduced-motion", undefined]]);
+  });
+
+  it("says `no-webgl` and logs why the probe said no", async () => {
+    stubWebGL(false);
+    stubReduceMotion(false);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { host } = mount(hero(exampleScore()));
+    await advance(40);
+    expect(reasonOf(host)).toBe("no-webgl");
+    expect(ringWarnings(warn)).toEqual([["[score-ring] fallback:", "no-webgl", "getContext returned null"]]);
+  });
+
+  it("says `unavailable` with the renderer's error message when three cannot start", async () => {
+    stubWebGL(true);
+    stubReduceMotion(false);
+    three.state.failRenderer = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { host } = mount(hero(exampleScore()));
+    await advance(60);
+    expect(stageOf(host).dataset.ring).toBe("flat");
+    expect(reasonOf(host)).toBe("unavailable");
+    expect(ringWarnings(warn)).toEqual([["[score-ring] fallback:", "unavailable", "Error creating WebGL context."]]);
+  });
+
+  it("says `context-lost` when the GPU context is taken away", async () => {
+    stubWebGL(true);
+    stubReduceMotion(false);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { host } = mount(hero(exampleScore()));
+    await advance(80);
+    expect(reasonOf(host)).toBeNull();
+    act(() => { canvasOf()!.dispatchEvent(new Event("webglcontextlost", { cancelable: true })); });
+    await advance(40);
+    expect(reasonOf(host)).toBe("context-lost");
+    expect(ringWarnings(warn)).toEqual([["[score-ring] fallback:", "context-lost", "webglcontextlost"]]);
+  });
+
+  it("keeps the first reason when a second failure follows", async () => {
+    stubWebGL(true);
+    stubReduceMotion(false);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { host } = mount(hero(exampleScore()));
+    await advance(80);
+    act(() => { canvasOf()!.dispatchEvent(new Event("webglcontextlost", { cancelable: true })); });
+    await advance(40);
+    expect(reasonOf(host)).toBe("context-lost");
+    expect(host.querySelector('[data-testid="score-ring-3d"]')).toBeNull();
+  });
+
+  it("reports the probe's detail without breaking `supportsWebGL`", () => {
+    stubWebGL(false);
+    expect(probeWebGL()).toEqual({ ok: false, detail: "getContext returned null" });
+    stubWebGL(true);
+    expect(probeWebGL()).toEqual({ ok: true });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => {
+      throw new Error("blocked by policy");
+    }) as never);
+    expect(probeWebGL()).toEqual({ ok: false, detail: "blocked by policy" });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => ({})) as never);
+    expect(probeWebGL()).toEqual({ ok: false, detail: "context cannot create shaders" });
+  });
+});
+
+describe("3D score ring · context creation retry", () => {
+  it("retries once on a fresh canvas with basic attributes, then renders in 3D", async () => {
+    stubWebGL(true);
+    stubReduceMotion(false);
+    three.state.failRendererTimes = 1;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { host } = mount(hero(exampleScore()));
+    await advance(80);
+
+    expect(three.state.rendererParams).toHaveLength(2);
+    expect(three.state.rendererParams[0]).toMatchObject({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    expect(three.state.rendererParams[1].alpha).toBe(true);
+    expect(three.state.rendererParams[1].antialias).toBeUndefined();
+    expect(three.state.rendererParams[1].powerPreference).toBeUndefined();
+    // The first attempt used its own canvas and left nothing behind.
+    expect(three.state.rendererParams[0].canvas).not.toBe(three.state.rendererParams[1].canvas);
+    expect(document.querySelectorAll("canvas.score-ring-3d-canvas")).toHaveLength(1);
+    expect(stageOf(host).dataset.ring).toBe("3d");
+    expect(stageOf(host).getAttribute("data-ring-reason")).toBeNull();
+    expect(warn).toHaveBeenCalledWith(
+      "[score-ring] full WebGL context failed, running with basic attributes:",
+      "Error creating WebGL context.",
+    );
+    expect(warn.mock.calls.some((call) => call[0] === "[score-ring] fallback:")).toBe(false);
+  });
+
+  it("does not retry when the first attempt works", async () => {
+    stubWebGL(true);
+    stubReduceMotion(false);
+    const { host } = mount(hero(exampleScore()));
+    await advance(80);
+    expect(three.state.rendererParams).toHaveLength(1);
+    expect(stageOf(host).dataset.ring).toBe("3d");
+  });
+
+  it("falls back to the flat ring when both attempts fail, with no canvas left behind", async () => {
+    stubWebGL(true);
+    stubReduceMotion(false);
+    three.state.failRenderer = true;
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { host } = mount(hero(exampleScore()));
+    await advance(80);
+    expect(three.state.rendererParams).toHaveLength(2);
+    expect(canvasOf()).toBeNull();
+    expect(stageOf(host).getAttribute("data-ring-reason")).toBe("unavailable");
+    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
   });
 });
 

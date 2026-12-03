@@ -189,19 +189,43 @@ export function segmentTargetPoint(
 
 /* ---- Capability checks ---- */
 
-export function supportsWebGL(): boolean {
-  if (typeof document === "undefined") return false;
+export interface WebGLProbe {
+  ok: boolean;
+  /** Why the probe said no, for the native log. */
+  detail?: string;
+}
+
+/** Can this page create a WebGL context at all? On the iPad Simulator (iOS 27,
+ *  WKWebView) a ring started right after this probe renders, so the probe's
+ *  `loseContext()` is not what keeps the ring flat there. */
+export function probeWebGL(): WebGLProbe {
+  if (typeof document === "undefined") return { ok: false, detail: "no document" };
   try {
     const canvas = document.createElement("canvas");
     const gl = (canvas.getContext("webgl2") || canvas.getContext("webgl")) as WebGLRenderingContext | null;
+    if (!gl) return { ok: false, detail: "getContext returned null" };
     // A truthy stub is not enough: real contexts can create shaders.
-    const ok = Boolean(gl && typeof gl.createShader === "function");
+    if (typeof gl.createShader !== "function") return { ok: false, detail: "context cannot create shaders" };
     // Hand the probe context back so it never counts against the page's limit.
-    try { gl?.getExtension?.("WEBGL_lose_context")?.loseContext(); } catch { /* best effort */ }
-    return ok;
-  } catch {
-    return false;
+    try { gl.getExtension?.("WEBGL_lose_context")?.loseContext(); } catch { /* best effort */ }
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, detail: errorMessage(error) };
   }
+}
+
+export function supportsWebGL(): boolean {
+  return probeWebGL().ok;
+}
+
+function asError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(errorMessage(error));
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error == null) return "";
+  try { return String(error); } catch { return "unknown error"; }
 }
 
 function prefersDark(): boolean {
@@ -222,6 +246,9 @@ function prefersDark(): boolean {
 
 type ThreeModule = typeof import("three");
 export type ScoreRing3DFallbackReason = "context-lost" | "unavailable";
+/** Why the stage shows the flat ring, or is about to show the 3D one. `null`
+ *  once the 3D ring has drawn its first frame. */
+export type ScoreRing3DReason = "loading" | "reduced-motion" | "no-webgl" | ScoreRing3DFallbackReason;
 type PulseMap = Partial<Record<NutrientId, number>> | null | undefined;
 
 interface Spring {
@@ -287,6 +314,44 @@ function makeHaloTexture(THREE: ThreeModule): Texture | null {
   }
 }
 
+/* WebKit can refuse a context for its requested attributes (antialias,
+ * powerPreference) when it will still hand out a basic one, so the first
+ * failure retries on a fresh canvas with alpha only. The flat ring only takes
+ * over when both attempts fail. */
+const RENDERER_ATTEMPTS: ReadonlyArray<Record<string, unknown>> = [
+  { antialias: true, alpha: true, powerPreference: "high-performance" },
+  { alpha: true },
+];
+
+function createRenderer(
+  THREE: ThreeModule,
+  holder: HTMLDivElement,
+): { canvas: HTMLCanvasElement; renderer: InstanceType<ThreeModule["WebGLRenderer"]> } {
+  let firstError: Error | null = null;
+  let lastError: Error | null = null;
+  for (const options of RENDERER_ATTEMPTS) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "score-ring-3d-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    holder.appendChild(canvas);
+    try {
+      const renderer = new THREE.WebGLRenderer({ canvas, ...options });
+      if (firstError) {
+        console.warn(
+          "[score-ring] full WebGL context failed, running with basic attributes:",
+          firstError.message,
+        );
+      }
+      return { canvas, renderer };
+    } catch (error) {
+      canvas.remove();
+      lastError = asError(error);
+      firstError ??= lastError;
+    }
+  }
+  throw lastError ?? new Error("WebGL renderer unavailable");
+}
+
 function createEngine(
   THREE: ThreeModule,
   holder: HTMLDivElement,
@@ -295,21 +360,11 @@ function createEngine(
   hooks: EngineHooks,
 ): Engine {
   const {
-    WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Shape, ExtrudeGeometry, MeshStandardMaterial,
+    Scene, PerspectiveCamera, Group, Mesh, Shape, ExtrudeGeometry, MeshStandardMaterial,
     SpriteMaterial, Sprite, AmbientLight, DirectionalLight, AdditiveBlending, NormalBlending,
   } = THREE;
 
-  const canvas = document.createElement("canvas");
-  canvas.className = "score-ring-3d-canvas";
-  canvas.setAttribute("aria-hidden", "true");
-  holder.appendChild(canvas);
-
-  const renderer = new WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: true,
-    powerPreference: "high-performance",
-  });
+  const { canvas, renderer } = createRenderer(THREE, holder);
   renderer.setClearColor(0x000000, 0);
 
   const scene = new Scene();
@@ -688,7 +743,7 @@ export interface ScoreRing3DProps {
   /** The first frame is on screen (true), or the ring went away (false). */
   onReady?: (ready: boolean) => void;
   /** WebGL context lost, or three could not start. The caller shows the flat ring. */
-  onFallback?: (reason: ScoreRing3DFallbackReason) => void;
+  onFallback?: (reason: ScoreRing3DFallbackReason, error?: Error) => void;
 }
 
 /** Mounts the canvas and runs the engine. Render it only while 3D is allowed. */
@@ -710,15 +765,15 @@ export function ScoreRing3D({ segments, pulseTimestamps, onReady, onFallback }: 
             THREE, holder, latest.current.segments, latest.current.pulseTimestamps,
             {
               onFrame: () => latest.current.onReady?.(true),
-              onContextLost: () => latest.current.onFallback?.("context-lost"),
+              onContextLost: () => latest.current.onFallback?.("context-lost", new Error("webglcontextlost")),
             },
           );
-        } catch {
+        } catch (error) {
           holder.textContent = "";
-          latest.current.onFallback?.("unavailable");
+          latest.current.onFallback?.("unavailable", asError(error));
         }
       })
-      .catch(() => { if (!cancelled) latest.current.onFallback?.("unavailable"); });
+      .catch((error) => { if (!cancelled) latest.current.onFallback?.("unavailable", asError(error)); });
     return () => {
       cancelled = true;
       engineRef.current?.dispose();
@@ -739,17 +794,50 @@ export interface ScoreRing3DMode {
   enabled: boolean;
   /** The 3D canvas has drawn its first frame: cross-fade the flat ring out. */
   ready: boolean;
+  /** Why the flat ring is showing (`data-ring-reason`): `loading` while three
+   *  and the first frame are on their way, `null` once the 3D ring is live. */
+  reason: ScoreRing3DReason | null;
+  /** The error text behind a fallback, when there is one. */
+  detail?: string;
   onReady: (ready: boolean) => void;
-  onFallback: () => void;
+  onFallback: (reason: ScoreRing3DFallbackReason, error?: Error) => void;
 }
 
 /** Reduce Motion, no WebGL, or a lost context all land on the flat SVG ring. */
 export function useScoreRing3D(): ScoreRing3DMode {
   const reducedMotion = useReducedMotion();
-  const [webgl] = useState(supportsWebGL);
-  const [failed, setFailed] = useState(false);
+  const [probe] = useState(probeWebGL);
+  const [failure, setFailure] = useState<{ reason: ScoreRing3DFallbackReason; message?: string } | null>(null);
   const [ready, setReady] = useState(false);
-  const enabled = !reducedMotion && webgl && !failed;
-  const onFallback = useCallback(() => setFailed(true), []);
-  return { enabled, ready: enabled && ready, onReady: setReady, onFallback };
+  const enabled = !reducedMotion && probe.ok && failure == null;
+  const reason: ScoreRing3DReason | null = reducedMotion
+    ? "reduced-motion"
+    : !probe.ok
+      ? "no-webgl"
+      : failure
+        ? failure.reason
+        : ready ? null : "loading";
+  const onFallback = useCallback((why: ScoreRing3DFallbackReason, error?: Error) => {
+    setFailure((current) => current ?? { reason: why, message: error?.message });
+  }, []);
+
+  // Say why the flat ring is showing. Debug builds of the Capacitor shell
+  // (loggingBehavior "debug") print the console to the app's stdout, which
+  // `xcrun simctl launch --console` or Xcode shows; it is not in `log stream`.
+  const detail = reason === "no-webgl" ? probe.detail : failure?.message;
+  useEffect(() => {
+    if (reason == null || reason === "loading") return;
+    console.warn("[score-ring] fallback:", reason, detail);
+  }, [reason, detail]);
+
+  // A ring stuck on "loading" never reaches a fallback, so say so after a beat.
+  useEffect(() => {
+    if (reason !== "loading") return undefined;
+    const timer = window.setTimeout(() => {
+      console.warn("[score-ring] still loading after 4s, hidden:", typeof document !== "undefined" && document.hidden);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [reason]);
+
+  return { enabled, ready: enabled && ready, reason, detail, onReady: setReady, onFallback };
 }

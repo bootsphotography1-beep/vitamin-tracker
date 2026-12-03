@@ -151,6 +151,7 @@ export function DiaryNutrientPreview({
           aria-label={coverLabel}
           data-testid="score-stage"
           data-ring={ring.ready ? "3d" : "flat"}
+          data-ring-reason={ring.ready ? undefined : ring.reason ?? undefined}
         >
           <MicronutrientRing segments={resolvedSegments} />
           {ring.enabled ? (
