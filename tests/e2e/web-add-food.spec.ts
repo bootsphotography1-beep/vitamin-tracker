@@ -21,8 +21,9 @@ test("desktop Add food uses a split modal and supports the result-to-portion key
   });
   await page.goto("/");
   await expect(page.locator(".desktop-rail")).toBeVisible();
-  const opener = page.locator(".desktop-rail").getByRole("button", { name: "Add food", exact: true });
-  await opener.click();
+  const opener = page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" });
+  await opener.focus();
+  await page.keyboard.press("a");
   const dialog = page.getByRole("dialog", { name: "Add food" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("tab", { name: "Results" })).toBeVisible();
@@ -39,8 +40,10 @@ test("desktop Add food uses a split modal and supports the result-to-portion key
   await expect(result).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog.getByRole("complementary", { name: "Portion details" }).locator(".desktop-portion")).toBeVisible();
+  await expect(dialog.getByRole("complementary", { name: "Portion details" }).getByRole("region", { name: "Daily total with this food" })).toBeVisible();
   await expect(dialog.locator(".portion-commit-lane button")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
+  await expect(page.getByTestId("today-meals").getByText("Banana", { exact: true })).toBeVisible();
 });
