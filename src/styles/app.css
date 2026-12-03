@@ -11136,10 +11136,8 @@ html.kb-open .mike-add-sheet-footer {
 
 /* Row footprint. The wrapper holds the separator and the swipe row, so a
    delete collapses the whole gap (1fr -> 0fr) on the same 220 ms curve as the
-   slide-out. A restored row grows from 0.4 of its own height (a visible
-   sliver on its first frame, never an empty box) to its full height by
-   animating the fractional track, so the whole 220 ms is spent growing and a
-   tall accessible row is not capped. */
+   slide-out. A restored row starts partially visible and grows to its own
+   height. The fractional track also accommodates taller accessible rows. */
 .mike-food-swipe-motion {
   display: grid;
   grid-template-rows: 1fr;
@@ -11161,7 +11159,7 @@ html.kb-open .mike-add-sheet-footer {
 
 @keyframes mike-food-row-enter {
   from {
-    grid-template-rows: 0.4fr;
+    grid-template-rows: 0.55fr;
   }
   to {
     grid-template-rows: 1fr;

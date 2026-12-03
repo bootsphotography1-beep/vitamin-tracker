@@ -208,7 +208,10 @@ export function DiaryScreen() {
     return averageScore(Array.from({ length: 7 }, (_, index) => scoreOn(addDays(date, -(index + 1)))));
   }, [weekEntries, getFood, profile, date]);
   const deltaText = scoreDeltaText(score.score, previousWeekScore);
-  const dayMicros = summaryEntries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0);
+  const dayMicros = useMemo(
+    () => summaryEntries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0),
+    [summaryEntries, getFood],
+  );
   const receipt = state.firstMeal?.receipt;
   const savedMeal = receipt && !receipt.undone && receipt.date === date
     ? entries.find((entry) => receipt.entryIds.includes(entry.id))?.meal
@@ -488,11 +491,11 @@ export function MealGroup({
   }
   // An explicit restore also reveals a meal the person had folded away, once
   // per restore.
-  const [revealedRestore, setRevealedRestore] = useState<readonly string[] | null>(null);
-  if (restoringHere && revealedRestore !== restoredRows) {
-    setRevealedRestore(restoredRows);
-    if (collapsed) setCollapsed(false);
-  }
+  const revealedRestore = useRef<readonly string[] | null>(null);
+  useEffect(() => {
+    if (restoringHere) revealedRestore.current = restoredRows;
+  }, [restoringHere, restoredRows]);
+  if (collapsed && restoringHere && revealedRestore.current !== restoredRows) setCollapsed(false);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -805,9 +808,10 @@ function FoodList({
         const rawCustom = state.customFoods.find((c) => c.id === e.foodId);
         const isQuick = Boolean(rawCustom?.quickMacro);
         const food = getFood(e.foodId);
-        const kcal = food ? scaleFood(food, e.grams).energy : null;
+        const nutrients = food ? scaleFood(food, e.grams) : null;
+        const kcal = nutrients?.energy ?? null;
         const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
-        const micros = entryMicros(e, getFood);
+        const micros = nutrients ? countReportedMicros(nutrients) : 0;
         const energyId = `${rowPrefix}-${e.id}-energy`;
         const timeLabel = formatLogTime(e.addedAt);
         return (
