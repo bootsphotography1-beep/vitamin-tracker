@@ -227,24 +227,56 @@ describe("DesktopTodayTable", () => {
       });
     }
 
-    it("Escape leaves a focused text field alone, and an open dialog keeps its own Escape", async () => {
+    it("Escape from a plain text or number field closes the editor (through Close, so changes still ask), and an open dialog keeps its own Escape", async () => {
       await mountShell();
       await act(async () => rowOf("banana").focus());
       await press(rowOf("banana"), "e");
       await settle();
       const field = document.createElement("input");
+      field.type = "number";
+      field.setAttribute("aria-label", "Amount (g)");
       host.querySelector(".food-detail")!.appendChild(field);
-      await press(field, "Escape");
-      expect(observed!.state.portion).not.toBeNull();
+      field.focus();
+      // The editor's Close button is what Escape presses, so it decides discard-or-close.
+      const close = host.querySelector<HTMLButtonElement>(".food-detail-close")!;
+      let presses = 0;
+      close.addEventListener("click", () => { presses += 1; });
       const dialog = document.createElement("dialog");
       dialog.setAttribute("open", "");
       host.appendChild(dialog);
-      await press(document.body, "Escape");
+      await press(field, "Escape");
+      expect(presses).toBe(0);
       expect(observed!.state.portion).not.toBeNull();
       dialog.remove();
-      await press(document.body, "Escape");
+      await press(field, "Escape");
+      expect(presses).toBe(1);
       expect(observed!.state.portion).toBeNull();
       expect(document.activeElement).toBe(rowOf("banana"));
+    });
+
+    it("Escape stays with a select, a textarea, and an open combobox or listbox", async () => {
+      await mountShell();
+      await act(async () => rowOf("banana").focus());
+      await press(rowOf("banana"), "e");
+      await settle();
+      const detail = host.querySelector(".food-detail")!;
+      const owners: HTMLElement[] = [
+        document.createElement("select"),
+        document.createElement("textarea"),
+        document.createElement("button"),
+        document.createElement("div"),
+      ];
+      owners[2].setAttribute("role", "combobox");
+      owners[2].setAttribute("aria-expanded", "true");
+      owners[3].setAttribute("role", "listbox");
+      for (const el of owners) {
+        el.tabIndex = 0;
+        detail.appendChild(el);
+        await press(el, "Escape");
+        expect(observed!.state.portion).not.toBeNull();
+      }
+      await press(document.body, "Escape");
+      expect(observed!.state.portion).toBeNull();
     });
 
     it("the Close button returns focus to the row too, and a later Escape elsewhere does nothing", async () => {

@@ -353,6 +353,42 @@ test("Escape in the portion editor asks before dropping a changed amount, and Sa
   await expect(row(page, "Banana")).toBeFocused();
 });
 
+test("Escape typed from the Amount field: changed asks (Keep editing / Discard), unchanged closes, focus returns to the row", async ({ page }) => {
+  await openToday(page);
+  const amount = () => page.locator("[data-mike-amount-editor] input").first();
+  await row(page, "Banana").focus();
+  await page.keyboard.press("e");
+  await expect(editor(page)).toBeFocused();
+
+  // Changed: type into the Amount box, Escape asks, the editor and the input stay.
+  await amount().click();
+  await page.keyboard.type("1");
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("alertdialog");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discard).toBeHidden();
+  await expect(editor(page)).toBeVisible();
+
+  // Escape again, then Discard: the editor closes and focus is on the edited row.
+  await amount().click();
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(meals(page)).toBeVisible();
+  await expect(editor(page)).toHaveCount(0);
+  await expect(row(page, "Banana")).toBeFocused();
+
+  // Unchanged: Escape from the focused Amount box closes straight away.
+  await page.keyboard.press("e");
+  await expect(editor(page)).toBeFocused();
+  await amount().click();
+  await page.keyboard.press("Escape");
+  await expect(editor(page)).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(row(page, "Banana")).toBeFocused();
+});
+
 test("past the goal a partial Remaining reads 'over by at least', with no ≤ beside a minus", async ({ page }) => {
   for (const width of [1440, 1024]) {
     await openToday(page, { fixture: "over", width });

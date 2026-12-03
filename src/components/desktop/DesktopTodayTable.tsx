@@ -135,6 +135,7 @@ const RETURN_WINDOW_MS = 120_000;
  *  Escape close it through its own Close button (so unsaved changes still ask
  *  first). It ends when the table is back, or when the editor goes away. */
 let editorSession: { stop: () => void } | null = null;
+const PLAIN_INPUT_TYPES: ReadonlySet<string> = new Set(["text", "number", "time", "tel", "search"]);
 
 function endEditorSession() {
   editorSession?.stop();
@@ -169,10 +170,16 @@ function beginEditorSession() {
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
     if (Date.now() > expires || !heading()) return;
-    // A native dialog (discard changes, measuring guide) and a text field own their own Escape.
+    // A native dialog (discard changes, measuring guide) owns its own Escape.
     if (document.querySelector("dialog[open]")) return;
     const target = event.target;
-    if (target instanceof HTMLElement && target.closest("input, textarea, select, [role='menu'], [role='listbox']")) return;
+    if (target instanceof HTMLElement) {
+      // So do a select, a menu, a listbox and a combobox (open, or editable with a popup). A plain
+      // text or number field (the Amount box) has no Escape of its own: it closes the editor,
+      // asking first about unsaved changes, exactly like Escape from the heading.
+      if (target.closest("select, textarea, [role='menu'], [role='listbox'], [role='combobox'][aria-expanded='true']")) return;
+      if (target instanceof HTMLInputElement && (target.getAttribute("role") === "combobox" || target.hasAttribute("aria-autocomplete") || !PLAIN_INPUT_TYPES.has(target.type))) return;
+    }
     const close = shown(".food-detail-close");
     if (!close) return;
     event.preventDefault();
