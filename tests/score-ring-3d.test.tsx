@@ -522,7 +522,7 @@ describe("3D score ring · centre text and VoiceOver", () => {
   it("has an accessible label for an empty day and shows the em dash", () => {
     stubWebGL(false);
     const { host } = mount(hero(buildMicronutrientScore(totalsFor({}), {}, false), { hasEntries: false }));
-    expect(stageOf(host).getAttribute("aria-label")).toBe("Micronutrient score unavailable, log food to see your score");
+    expect(stageOf(host).getAttribute("aria-label")).toBe("Micronutrient score — of 100. Log food to see your score.");
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("—");
   });
 

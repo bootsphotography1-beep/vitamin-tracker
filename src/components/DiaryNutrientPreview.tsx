@@ -165,7 +165,7 @@ export function DiaryNutrientPreview({
     ? resolvedSegments.filter((segment) => segment.coverage >= 1).length
     : score.covered;
   const coverLabel = scoreText === EM_DASH
-    ? "Micronutrient score unavailable, log food to see your score"
+    ? "Micronutrient score — of 100. Log food to see your score."
     : `Micronutrient score ${scoreText} of 100, ${covered} of ${score.total} nutrients covered`;
 
   const lowText = score.lowLabels.length === 0
@@ -229,12 +229,12 @@ export function DiaryNutrientPreview({
               onFallback={ring.onFallback}
             />
           ) : null}
-          <span id="mike-score-open-hint" className="ms-sr-only">Opens every nutrient</span>
           <div className="mike-score-center">
-            <span className="mike-score-number" data-testid="score-number">{scoreText}</span>
+            <span className="mike-score-number" data-testid="score-number">{scoreText}</span>{" "}
             <span className="mike-score-of">of 100</span>
           </div>
         </div>
+        <span id="mike-score-open-hint" className="ms-sr-only">Opens every nutrient</span>
         {mapOpen ? (
           <NutrientMap
             segments={resolvedSegments}
