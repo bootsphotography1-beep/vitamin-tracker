@@ -159,7 +159,7 @@ export function AppHeader({
             else dispatch({ type: "navigate", view: "preferences" });
           }}
         >
-          <Icon name="account" size={18} />
+          <Icon name="account" size={20} />
         </button>
       </div>
     </header>
