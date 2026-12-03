@@ -1,12 +1,24 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-async function openReturningApp(page: import("@playwright/test").Page) {
+async function openReturningApp(page: Page) {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1") != null) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      customFoods: [],
+      preferences: { diet: "none", exclusions: [] },
+      demo: false,
+      savedPortions: [],
+      firstMeal: {
+        onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
+        draft: null,
+        receipt: null,
+      },
+    }));
+  });
   await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await expect(page.getByTestId("fm-welcome")).toBeVisible();
-  await page.getByTestId("fm-do-this-later").click();
-  await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
+  await expect(page.locator(".desktop-rail")).toBeVisible();
 }
 
 test("tablet context drawer is touch and keyboard dismissible", async ({ page }) => {
@@ -28,7 +40,7 @@ test("tablet context drawer is touch and keyboard dismissible", async ({ page })
 test("screen tree and its search draft survive crossing 1024px", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 900 });
   await openReturningApp(page);
-  await page.getByRole("button", { name: "Add food", exact: true }).first().click();
+  await page.locator(".desktop-rail").getByRole("button", { name: "Add food", exact: true }).click();
   const search = page.getByLabel("Search foods");
   await search.fill("tablet draft");
   await search.evaluate((element) => { (element as HTMLElement).dataset.testIdentity = "before-breakpoint"; });
@@ -36,4 +48,3 @@ test("screen tree and its search draft survive crossing 1024px", async ({ page }
   await expect(page.getByLabel("Search foods")).toHaveValue("tablet draft");
   await expect(page.getByLabel("Search foods")).toHaveAttribute("data-test-identity", "before-breakpoint");
 });
-
