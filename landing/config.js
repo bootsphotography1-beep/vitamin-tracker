@@ -8,8 +8,9 @@
  */
 window.MIKE_BETA_CONFIG = {
   endpoint: "https://lunogrxfxqgvblyarchc.supabase.co/functions/v1/testflight-signup",
-  // Optional: set your PostHog project API key (`phc_...`) to track ad -> signup conversion.
-  posthogKey: "",
+  // PostHog project API key (public by design: it can only send events) and host, the same
+  // project as the app. analytics.js uses them to see where visitors leave the story.
+  posthogKey: "phc_wiD3P8JEPeozckDs6GgSA9MjNJi5v96PLUcPfynWGptM",
   posthogHost: "https://us.i.posthog.com",
   // App Store URL for Apple's TestFlight app (shown on the unlocked screen for first-time testers).
   testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664",

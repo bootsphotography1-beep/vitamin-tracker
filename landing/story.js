@@ -18,19 +18,72 @@
       return false;
     }
   }
-  const live = Boolean(motion?.matches && webgl2() && "ResizeObserver" in window);
+  /* ---- Analytics (analytics.js): how far each visit gets through the story, so we can see where people leave ---- */
+  const analytics = window.mikeAnalytics || { capture() {}, register() {} };
+  const BEAT_NAMES = ["food", "chat", "nutrients", "ring", "fill", "mike", "signup"];
+  const beatEls = Array.from(story.querySelectorAll(".beat"));
+  let furthest = 0;   // the furthest beat reached on this visit (1-7); 0 until the story shows
+  let shownAs = "";   // "3d" or "static", once the visitor can see the story
+  let jumped = false; // the skip link jumps over beats, so those do not count as seen
+
+  function reach(n) {
+    if (!shownAs || n <= furthest) return;
+    // Scrolling passes through every beat on the way, even in one quick fling.
+    for (let k = jumped ? n : furthest + 1; k <= n; k += 1) {
+      // From here on every event carries it, including PostHog's page-leave event.
+      analytics.register({ story_furthest_beat: k, story_furthest_beat_name: BEAT_NAMES[k - 1] });
+      const heading = beatEls[k - 1]?.querySelector("h1, h2");
+      analytics.capture("story_beat_reached", {
+        beat: k,
+        beat_name: BEAT_NAMES[k - 1],
+        beat_caption: heading ? heading.textContent.replace(/\s+/g, " ").trim() : "",
+      }, { instant: true });
+    }
+    furthest = n;
+  }
+
+  function showStory(mode, details) {
+    shownAs = mode;
+    analytics.register({ story_mode: mode });
+    analytics.capture("story_ready", { story_mode: mode, load_ms: Math.round(performance.now()), ...details }, { instant: true });
+    analytics.start?.();
+  }
+
+  function skippedToSignup() {
+    if (jumped || furthest >= BEAT_NAMES.length) return;
+    jumped = true;
+    analytics.capture("story_skipped_to_signup", { from_beat: furthest }, { instant: true });
+  }
+  document.querySelector(".skip-signup")?.addEventListener("click", skippedToSignup);
+
+  /* On the plain page, a beat counts once its top is 60% of the way up the screen. */
+  function watchPlainPage() {
+    if (!("IntersectionObserver" in window)) return;
+    const seen = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) reach(beatEls.indexOf(entry.target) + 1); });
+    }, { rootMargin: "0px 0px -40% 0px" });
+    beatEls.forEach((el) => seen.observe(el));
+  }
+
+  const motionOk = Boolean(motion?.matches);
+  const gl2 = motionOk && webgl2();
+  const live = gl2 && "ResizeObserver" in window;
   if (!live) {
     root.classList.remove("story-on");
+    showStory("static", { static_reason: !motionOk ? "reduced_motion" : !gl2 ? "no_webgl" : "old_browser" });
+    watchPlainPage();
     return;
   }
   root.classList.add("story-on");
 
-  const beats = Array.from(story.querySelectorAll(".beat")).map((el) => ({ el, copy: el.querySelector(".beat-copy") }));
+  const beats = beatEls.map((el) => ({ el, copy: el.querySelector(".beat-copy") }));
   const tiles = Array.from(story.querySelectorAll(".nt")).map((el) => ({
     el,
     pct: el.querySelector(".nt-pct"),
     word: el.querySelector(".nt-word"),
     shown: "",
+    // as written in the page (all covered), to put back if the 3D gives up
+    base: { style: el.getAttribute("style") || "", pct: el.querySelector(".nt-pct")?.textContent, word: el.querySelector(".nt-word")?.textContent },
   }));
   const signupTile = story.querySelector("[data-tile]");
   const slot = signupTile?.closest(".tile-slot");
@@ -107,6 +160,8 @@
   }
 
   const launchAt = (i) => T.launchStart + (i / (tiles.length - 1)) * (T.launchEnd - T.launchStart - T.flight);
+  /* Which beat a progress is in: a beat is reached once its caption is fully up. */
+  const beatAt = (p) => RANGES.reduce((n, [start]) => (p >= start ? n + 1 : n), 0);
 
   function progress() {
     return clamp((window.scrollY - top) / travel);
@@ -178,6 +233,7 @@
 
   function draw() {
     frame = 0;
+    if (dead) return;
     const p = progress();
     if (p === last) return;
     last = p;
@@ -187,6 +243,7 @@
     tileFrame(p);
     const tile = signupFrame(p);
     api.render(p, tile);
+    reach(beatAt(p));
   }
 
   function queue() {
@@ -200,7 +257,11 @@
   }
 
   // Keyboard users (and the skip link) go straight to the end, where the signup is up.
-  const toSignup = () => { if (progress() < 0.97) window.scrollTo({ top: top + travel, behavior: "auto" }); };
+  const toSignup = () => {
+    if (dead || progress() >= 0.97) return;
+    skippedToSignup();
+    window.scrollTo({ top: top + travel, behavior: "auto" });
+  };
   signupTile?.addEventListener("focusin", toSignup);
   document.querySelector(".skip-signup")?.addEventListener("click", (event) => {
     if (!root.classList.contains("story-on")) return;
@@ -238,29 +299,54 @@
     measure();
     await api.warm(W, H, S);
     if (dead) return;
-    canvas.addEventListener("webglcontextlost", fallBack, { once: true });
+    canvas.addEventListener("webglcontextlost", () => fallBack("context_lost"), { once: true });
     story.classList.add("is-ready");
     relayout();
     draw();
     // reveal on the next frame, once the first real frame is on screen
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (dead) return;
     root.classList.add("story-ready");
+    showStory("3d", {});
+    reach(beatAt(progress()));
   }
 
-  function fallBack() {
+  function fallBack(reason = "error") {
     // No 3D (or too slow to load): the static page, right away.
+    if (dead) return;
     dead = true;
     api = null;
     root.classList.remove("story-on");
     root.classList.add("story-ready");
-    story.classList.remove("is-ready");
+    story.classList.remove("is-ready", "is-signup");
     glHost.replaceChildren();
+    // Put back what the story changed, so the plain page shows as written.
+    beats.forEach(({ copy }) => {
+      if (!copy) return;
+      copy.style.removeProperty("opacity");
+      copy.style.removeProperty("transform");
+      delete copy.dataset.k;
+    });
+    tiles.forEach((tile) => {
+      tile.el.setAttribute("style", tile.base.style);
+      if (tile.pct) tile.pct.textContent = tile.base.pct;
+      if (tile.word) tile.word.textContent = tile.base.word;
+    });
+    signupTile?.style.removeProperty("transform");
+    if (shownAs) {
+      shownAs = "static";
+      analytics.register({ story_mode: "static" });
+      analytics.capture("story_fallback", { reason, at_beat: furthest }, { instant: true });
+    } else {
+      showStory("static", { fallback_reason: reason });
+    }
+    watchPlainPage();
   }
 
   measure();
   queue();
   window.addEventListener("scroll", queue, { passive: true });
   new ResizeObserver(relayout).observe(stage);
-  const giveUp = setTimeout(() => { if (!root.classList.contains("story-ready")) fallBack(); }, 15000);
-  start().then(() => clearTimeout(giveUp), () => { clearTimeout(giveUp); fallBack(); });
+  const giveUp = setTimeout(() => { if (!root.classList.contains("story-ready")) fallBack("timeout"); }, 15000);
+  start().then(() => clearTimeout(giveUp), () => { clearTimeout(giveUp); fallBack("error"); });
 })();

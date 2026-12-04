@@ -4,7 +4,7 @@ Standalone static landing page matching the Mike launch film (`mike-launch-v11-f
 
 Captures emails through the `testflight-signup` Supabase Edge Function (`supabase/functions/testflight-signup/index.ts`), stores them in `public.testflight_signups`, and immediately unlocks your TestFlight Public Link from server-side secrets.
 
-The page is one scroll story (`story.js`): the phone, the app's micronutrient score ring and a 3D Mike are drawn in one Three.js scene (`story3d.js`, loaded only with WebGL 2 and motion allowed), while the words, the 28 nutrient tiles and the signup tile are HTML laid over it. Without WebGL 2, or with reduced motion, the same content shows as a static page. The phone screens are captures of the current app (`assets/screens/story-*.jpg`, made with the App Store capture seed). Mike is built from the mascot SVG (`assets/brand/mike-3d.svg`), as in the X ad. [Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) (`assets/vendor/three-r187/three-story.min.js`, a tree-shaken ESM build with SVGLoader, RoomEnvironment and BufferGeometryUtils) · [Vendor license](assets/vendor/three-r187/LICENSE)
+The page is one scroll story (`story.js`): the phone, the app's micronutrient score ring and a 3D Mike are drawn in one Three.js scene (`story3d.js`, loaded only with WebGL 2 and motion allowed), while the words, the 28 nutrient tiles and the signup tile are HTML laid over it. Without WebGL 2, or with reduced motion, the same content shows as a static page. The phone screens are captures of the current app (`assets/screens/story-*.jpg`, made with the App Store capture seed). Mike is built from the mascot SVG (`assets/brand/mike-3d.svg`), as in the X ad. [Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) (`assets/vendor/three-r187/three-story.2.min.js`, a tree-shaken ESM build with SVGLoader, RoomEnvironment and BufferGeometryUtils) · [Vendor license](assets/vendor/three-r187/LICENSE)
 
 ## 1. Push the database migration
 
@@ -74,8 +74,28 @@ This folder is pure static HTML/CSS/JS and requires **no build step**. Security 
   ```bash
   supabase secrets set TESTFLIGHT_ALLOWED_ORIGINS="https://mike-beta.pages.dev,https://yourdomain.com"
   ```
-- **Analytics (optional):** Add your PostHog project key in `landing/config.js` to track ad clicks → signups → TestFlight taps.
+- **Analytics:** on, in the app's PostHog project (see *Analytics: where visitors leave* below). Clear `posthogKey` in `landing/config.js` to switch it off.
 - **Other static hosts:** `landing/vercel.json` is also included if you ever deploy to Vercel or Netlify (set Root Directory to `landing`, Build Command blank, Output Directory `.`).
+
+## Analytics: where visitors leave
+
+`analytics.js` sends a few events to PostHog (the app's project, key and host in `config.js`) so you can see how far each visit gets through the story and where it stops. The PostHog library is the slim build served from the site (`assets/vendor/posthog-js-1.455.2/posthog.slim.js`, Apache-2.0/MIT, `LICENSE` beside it), loaded once the story is on screen (or after 3 s) so it never slows the story's own loading; events from before then are queued with their real time. Privacy matches the app: memory persistence (no cookies or storage), no autocapture, session recording, heatmaps, surveys or performance capture, no feature flags or remote settings, Do Not Track honoured, and never the email address. Automated browsers (Playwright) send nothing. The privacy and support pages have no scripts at all.
+
+| Event | When | Properties |
+| --- | --- | --- |
+| `$pageview` / `$pageleave` | page opens / closes (PostHog) | referrer, UTM tags, device; the leave event adds scroll depth and time on page |
+| `story_ready` | the story is on screen | `story_mode` (`3d` or `static`), `load_ms`, `static_reason` or `fallback_reason` |
+| `story_beat_reached` | each beat, once per visit, in order (a fast fling still counts every beat it passes) | `beat` 1–7, `beat_name` (`food`, `chat`, `nutrients`, `ring`, `fill`, `mike`, `signup`), `beat_caption` |
+| `story_skipped_to_signup` | the skip link or keyboard focus jumps to the signup | `from_beat` |
+| `story_fallback` | the 3D gave up after showing (the plain page takes over) | `reason`, `at_beat` |
+| `beta_signup_started` / `beta_signup_failed` / `beta_signup_unlocked` | first keystroke in the form / an error / joined | `reason` (`invalid_email`, `empty_email`, `network`, `rate_limited`, …) / `mode`, `already_signed_up` |
+| `beta_testflight_clicked` / `beta_testflight_link_copied` | the TestFlight link is opened or copied | |
+
+Every event after a beat carries `story_furthest_beat`, `story_furthest_beat_name` and `story_mode`, and after joining `beta_signed_up`, as super properties, so they are on `$pageleave` too.
+
+- **Where people leave:** Product analytics → New insight → Funnel, steps `story_beat_reached` filtered to `beat` = 1, 2, … 7, then `beta_signup_unlocked`. The drop-off between steps is where visits end.
+- **Last beat per visit:** Trends on `$pageleave`, broken down by `story_furthest_beat_name`. (iOS sends page-leave only when the tab closes or navigates, so the funnel is the complete picture.)
+- **Loading:** `load_ms` on `story_ready` is how long the loader took. A `$pageview` with no `story_ready` is a visit that left during a slow load (over 3 s); visits that end within the first 3 s, before the story shows, are not counted.
 
 ## Privacy and support pages
 

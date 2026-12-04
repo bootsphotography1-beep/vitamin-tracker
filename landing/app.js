@@ -8,12 +8,12 @@
   const config = Object.assign(
     {
       endpoint: "",
-      posthogKey: "",
-      posthogHost: "https://us.i.posthog.com",
       testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664",
     },
     window.MIKE_BETA_CONFIG || {},
   );
+  // Analytics (analytics.js) sees each signup step, never the email itself.
+  const analytics = window.mikeAnalytics || { capture() {}, register() {} };
 
   const form = document.getElementById("beta-form");
   const emailInput = document.getElementById("beta-email");
@@ -48,36 +48,8 @@
     };
   }
 
-  function track(eventName, props = {}) {
-    if (!config.posthogKey) return;
-    try {
-      const host = (config.posthogHost || "https://us.i.posthog.com").replace(/\/+$/, "");
-      let distinctId = sessionStorage.getItem("mike_beta_anon_id");
-      if (!distinctId) {
-        distinctId =
-          typeof crypto !== "undefined" && crypto.randomUUID
-            ? crypto.randomUUID()
-            : `anon_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-        sessionStorage.setItem("mike_beta_anon_id", distinctId);
-      }
-      fetch(`${host}/capture/`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        keepalive: true,
-        body: JSON.stringify({
-          api_key: config.posthogKey,
-          event: eventName,
-          distinct_id: distinctId,
-          properties: {
-            ...readUtmParams(),
-            ...props,
-            $current_url: window.location.href,
-          },
-        }),
-      }).catch(() => {});
-    } catch {
-      // Analytics never blocks signup.
-    }
+  function failed(reason) {
+    analytics.capture("beta_signup_failed", { reason }, { instant: true });
   }
 
   function showError(message) {
@@ -152,6 +124,7 @@
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.email === "string") {
         showUnlockedState(parsed);
+        analytics.register({ beta_signed_up: true });
       }
     } catch {
       // ignore
@@ -166,12 +139,14 @@
     const email = emailInput.value.trim().toLowerCase();
     if (!email || !EMAIL_REGEX.test(email)) {
       showError("Enter a valid email address you can open on your iPhone.");
+      failed(email ? "invalid_email" : "empty_email");
       emailInput.focus();
       return;
     }
 
     if (!config.endpoint) {
       showError("Signup is temporarily unavailable. Please try again later.");
+      failed("unavailable");
       return;
     }
 
@@ -197,6 +172,7 @@
             ? data.message
             : "Something went wrong saving your email. Please try again.";
         showError(msg);
+        failed(typeof data.error === "string" && /^[a-z_]{1,40}$/.test(data.error) ? data.error : `http_${response.status}`);
         return;
       }
 
@@ -209,24 +185,32 @@
 
       persistUnlock(unlocked);
       showUnlockedState(unlocked);
-      track("beta_signup_unlocked", {
+      analytics.register({ beta_signed_up: true });
+      analytics.capture("beta_signup_unlocked", {
         mode: unlocked.mode,
         already_signed_up: unlocked.alreadySignedUp,
-      });
+      }, { instant: true });
     } catch {
       showError("Could not reach the signup server. Check your connection and try again.");
+      failed("network");
     } finally {
       setBusy(false);
     }
   });
 
+  let started = false;
   emailInput.addEventListener("input", () => {
     setTileFill(EMAIL_REGEX.test(emailInput.value.trim()) ? 50 : 0);
     if (!errorEl.hidden) clearError();
+    if (!started) {
+      started = true;
+      analytics.capture("beta_signup_started", {}, { instant: true });
+    }
   });
 
   if (openTestflightLink) {
-    openTestflightLink.addEventListener("click", () => track("beta_testflight_clicked"));
+    // It leaves for TestFlight, so this goes as a beacon that outlives the page.
+    openTestflightLink.addEventListener("click", () => analytics.capture("beta_testflight_clicked", {}, { beacon: true }));
   }
 
   if (copyLinkBtn) {
@@ -240,7 +224,7 @@
         setTimeout(() => {
           copyLinkBtn.textContent = prev;
         }, 1800);
-        track("beta_testflight_link_copied");
+        analytics.capture("beta_testflight_link_copied");
       } catch {
         window.prompt("Copy your TestFlight link:", url);
       }
@@ -264,6 +248,4 @@
   }
 
   restoreUnlock();
-
-  track("beta_page_view");
 })();
