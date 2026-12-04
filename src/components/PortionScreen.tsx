@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppState, useFoodLogRecovery, labelMeal } from "../state/AppStateContext";
 import { useRouteFooterTarget } from "./AppShell";
@@ -277,6 +277,14 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   }, [foodId]);
 
   const footerTarget = useRouteFooterTarget();
+  // The pinned summary is part of the Add food sheet when the portion is shown in it, so it mounts
+  // inside the sheet's dialog (in its accessibility tree and under its inert/modal rules). Shown
+  // full-page it has no sheet and stays on body.
+  const summaryAnchor = useRef<HTMLSpanElement>(null);
+  const [summaryHost, setSummaryHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    setSummaryHost(summaryAnchor.current?.closest<HTMLElement>(".mike-add-sheet") ?? null);
+  });
   const initialPortion = useRef({ amount: initialAmount, mode: initialMode, servingLabel: initialServingLabel, meal });
   const isNewPortion = !draft && !target?.entryId;
   const isDirty = isNewPortion && (
@@ -870,6 +878,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       {!draft ? (footerTarget ? createPortal(commitLane, footerTarget) : commitLane) : null}
 
       {/* The pinned summary: solid, not glass. Name, kcal and the macro split. */}
+      <span ref={summaryAnchor} hidden aria-hidden="true" />
       {heroPassed && !draft && typeof document !== "undefined" ? createPortal(
         <div className="food-pinned" role="region" aria-label="Summary" data-testid="food-pinned-summary">
           <span className="food-pinned-name">{food.name}</span>
@@ -880,7 +889,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
             <span className="is-total-fat" style={{ width: `${split.total > 0 ? split.fat.pct : 0}%` }} />
           </span>
         </div>,
-        document.body,
+        summaryHost ?? document.body,
       ) : null}
 
       {existing && !draft ? (

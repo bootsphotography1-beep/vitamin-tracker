@@ -181,6 +181,87 @@ test("a dialog opened from inside the sheet takes focus, traps it and returns fo
 });
 
 /* ------------------------------------------------------------------ */
+/* Escape (WAI-ARIA dialog pattern)                                   */
+/* ------------------------------------------------------------------ */
+
+test("Escape closes the sheet, releases inert and returns focus to the opener", async ({ page }) => {
+  await openDiary(page);
+  await openSheetWithKeyboard(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toHaveCount(0);
+  await expect(addFoodButton(page)).toBeFocused();
+  await expect(page.locator(".mike-refresh-surface")).not.toHaveAttribute("inert", /.*/);
+  await expect(page.locator("footer.phone-bottom")).not.toHaveAttribute("inert", /.*/);
+});
+
+test("Escape on a search with a typed query asks Leave this search? like the Close control, and does not discard it", async ({ page }) => {
+  await openDiary(page);
+  await openSheetWithKeyboard(page);
+  const search = page.getByRole("searchbox", { name: "Search foods" });
+  await search.fill("banana");
+  await search.focus();
+  await page.keyboard.press("Escape");
+  const leave = page.getByRole("alertdialog", { name: "Leave this search?" });
+  await expect(leave).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
+  await leave.getByRole("button", { name: /Keep editing/i }).tap();
+  await expect(leave).toHaveCount(0);
+  await expect(search).toHaveValue("banana");
+});
+
+test("Escape in the exit alert closes only the alert; the sheet stays open", async ({ page }) => {
+  await openDiary(page);
+  await openSheetWithKeyboard(page);
+  const search = page.getByRole("searchbox", { name: "Search foods" });
+  await search.fill("banana");
+  await sheet(page).getByRole("button", { name: "Close", exact: true }).first().tap();
+  const leave = page.getByRole("alertdialog", { name: "Leave this search?" });
+  await expect(leave).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(leave).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
+  await expect(search).toHaveValue("banana");
+});
+
+test("Escape during IME composition in the search field is left to the composition", async ({ page }) => {
+  await openDiary(page);
+  await openSheetWithKeyboard(page);
+  const search = page.getByRole("searchbox", { name: "Search foods" });
+  await search.focus();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Escape", code: "Escape", keyCode: 229, bubbles: true, cancelable: true, isComposing: true,
+    }));
+  });
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toHaveCount(0);
+});
+
+/* ------------------------------------------------------------------ */
+/* Portion summary belongs to the sheet                               */
+/* ------------------------------------------------------------------ */
+
+test("the portion summary, once the hero scrolls past, is rendered inside the sheet's dialog", async ({ page }) => {
+  await openDiary(page);
+  await openSheetWithKeyboard(page);
+  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
+  const result = sheet(page).locator("button").filter({ hasText: /^Banana/ }).first();
+  await expect(result).toBeVisible({ timeout: 10_000 });
+  await result.tap();
+  await expect(sheet(page)).toHaveAttribute("data-sheet-route", "portion", { timeout: 10_000 });
+  await page.evaluate(() => {
+    const s = document.querySelector<HTMLElement>(".mike-add-sheet-scroll");
+    if (s) s.scrollTop = s.scrollHeight;
+  });
+  const summary = page.locator(".food-pinned");
+  await expect(summary).toHaveCount(1, { timeout: 5_000 });
+  expect(await summary.evaluate((el) => !!el.closest(".mike-add-sheet[role='dialog']"))).toBe(true);
+  const [sheetBox, summaryBox] = await Promise.all([sheet(page).boundingBox(), summary.boundingBox()]);
+  expect(summaryBox && sheetBox && summaryBox.y >= sheetBox.y && summaryBox.y < sheetBox.y + sheetBox.height).toBe(true);
+});
+
+/* ------------------------------------------------------------------ */
 /* axe                                                                */
 /* ------------------------------------------------------------------ */
 

@@ -254,12 +254,12 @@ test("Quick Log: logging a food closes the sheet, releases inert and returns foc
   await expect(dockAdd(page)).toBeFocused();
 });
 
-/* FINDING R6MT-1 (important): R6-MODAL gave the sheet role="dialog", and the pull-down guard
+/* R6MT-1 (important, fixed in R6-MODAL2; was a test.fail FINDING): R6-MODAL gave the sheet role="dialog", and the pull-down guard
  * in AddFoodSheet.onTouchStart returns early when `target.closest("[role='dialog']")` matches.
  * Every touch inside the sheet now matches the sheet itself, so pull-to-dismiss can never start.
  * Before be0642d the sheet had no role=dialog, so that guard never matched it. The assertions
  * are the pull-to-dismiss contract: the sheet closes, inert is released, focus returns to the opener. */
-test.fail("FINDING R6MT-1: swipe-down on the grab bar dismisses the sheet (pre-R6 contract, incl. inert release and focus return)", async ({ page }) => {
+test("R6MT-1: swipe-down on the grab bar dismisses the sheet (pre-R6 contract, incl. inert release and focus return)", async ({ page }) => {
   await openDiary(page);
   await openSearchSheet(page);
   await swipeSheetDown(page);
@@ -341,11 +341,11 @@ test("the portion editor (a route inside the sheet) keeps focus and Tab trapped 
   expect(await inertState(page)).toEqual({ surface: true, dock: true });
 });
 
-/* FINDING R6MT-2 (medium): the portion editor's "Summary" pinned region is portalled to
+/* R6MT-2 (medium, fixed in R6-MODAL2; was a test.fail FINDING): the portion editor's "Summary" pinned region is portalled to
  * document.body (PortionScreen.tsx, createPortal(..., document.body)). It sits outside the
  * aria-modal dialog and is not inert, so while the sheet is open a screen reader can still
  * reach it. The assertion is the modal contract: nothing reachable lies outside the dialog. */
-test.fail("FINDING R6MT-2: the portion Summary region is not reachable outside the modal while it is open", async ({ page }) => {
+test("R6MT-2: the portion Summary region is not reachable outside the modal while it is open", async ({ page }) => {
   await openDiary(page);
   await openSearchSheet(page);
   await openPortionFromSearch(page);
@@ -442,9 +442,9 @@ test("the commit lane comes before the dock in DOM order while the sheet is open
   expect(order).toBe("commit-before-dock");
 });
 
-/* FINDING R6MT-3 (low): a modal dialog is expected to close on Escape (WAI-ARIA dialog pattern).
+/* R6MT-3 (low, fixed in R6-MODAL2; was a test.fail FINDING): a modal dialog is expected to close on Escape (WAI-ARIA dialog pattern).
  * The phone sheet has no Escape handler (Escape only closes a native nested dialog such as the scanner). */
-test.fail("FINDING R6MT-3: Escape closes the Add food modal", async ({ page }) => {
+test("R6MT-3: Escape closes the Add food modal", async ({ page }) => {
   await openDiary(page);
   await openSearchSheet(page);
   await page.keyboard.press("Escape");

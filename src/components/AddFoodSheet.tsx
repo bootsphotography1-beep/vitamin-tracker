@@ -192,7 +192,10 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     if (!open || reduced || event.touches.length !== 1) return;
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
     const target = event.target as Element | null;
-    if (target?.closest("input, textarea, [role='dialog'], [role='listbox'], [role='slider']")) return;
+    // The sheet is itself role="dialog", so only a dialog nested inside it stops the pull.
+    const nestedDialog = target?.closest("[role='dialog']");
+    if (nestedDialog && nestedDialog !== sheetRef.current) return;
+    if (target?.closest("input, textarea, [role='listbox'], [role='slider']")) return;
     const scroller = scrollRef.current;
     const onGrabBar = Boolean(target?.closest(".mike-add-sheet-grab-bar"));
     if (!onGrabBar && scroller && scroller.scrollTop > 2) return;
@@ -264,8 +267,30 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     }
   };
 
+  /**
+   * Escape closes the sheet the way its Close control does (WAI-ARIA dialog pattern). A nested
+   * dialog that holds focus (scanner, exit alert, discard alert) owns Escape and closes first,
+   * and an IME composition in the search field keeps its Escape.
+   */
+  const onSheetEscape = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const sheetEl = sheetRef.current;
+    const active = document.activeElement as HTMLElement | null;
+    if (!sheetEl || !active || !sheetEl.contains(active)) return;
+    const nested = active.closest<HTMLElement>("dialog, [role='dialog'], [role='alertdialog']");
+    if (nested && nested !== sheetEl) return;
+    event.preventDefault();
+    const close = sheetEl.querySelector<HTMLButtonElement>(".mike-add-sheet-scroll .mike-close-btn:not([disabled])");
+    if (close) close.click();
+    else dismissSheet();
+  };
+
   /** Tab and Shift+Tab cycle inside the sheet, or inside the nested dialog that holds focus. */
   const onSheetKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      if (open && phase !== "exiting") onSheetEscape(event);
+      return;
+    }
     if (event.key !== "Tab" || !open) return;
     const sheetEl = sheetRef.current;
     const active = document.activeElement as HTMLElement | null;
