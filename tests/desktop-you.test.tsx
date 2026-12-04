@@ -16,6 +16,26 @@ const authFake = vi.hoisted(() => ({
   value: { status: "guest" as "guest" | "authenticated", user: null as { id: string; email: string } | null },
 }));
 
+// Sync view the You page reads. Guests are phase "disabled" (the app's real default with no sync provider).
+const syncFake = vi.hoisted(() => ({
+  view: {
+    phase: "disabled",
+    lastSyncedAt: null,
+    moreToPull: false,
+    pendingCount: 0,
+    blockedCount: 0,
+    error: null,
+    roundTripConfirmed: false,
+    migration: "none",
+  } as Record<string, unknown>,
+  syncNow: () => Promise.resolve(),
+  retry: () => Promise.resolve(),
+}));
+
+vi.mock("../src/state/SyncContext", () => ({
+  useSyncStatus: () => ({ ...syncFake.view, syncNow: syncFake.syncNow, retry: syncFake.retry }),
+}));
+
 vi.mock("../src/state/AuthContext", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/state/AuthContext")>();
   return {
@@ -39,6 +59,8 @@ vi.mock("../src/state/AuthContext", async (importOriginal) => {
 
 let host: HTMLDivElement;
 let root: Root;
+
+const GUEST_SYNC = { ...syncFake.view };
 
 /** Mirrors the active view into the DOM so tests can see what the reducer did. */
 function ViewProbe() {
@@ -67,6 +89,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.clear();
   authFake.value = { status: "guest", user: null };
+  syncFake.view = { ...GUEST_SYNC };
   delete document.documentElement.dataset.theme;
 });
 
@@ -116,13 +139,24 @@ describe("DesktopYouPage summary cards", () => {
     expect(viewName()).toBe("signin");
   });
 
-  it("keeps the local-only truth for signed-in accounts", async () => {
+  it("tells signed-in accounts the first sync is pending, never that it is synced", async () => {
     authFake.value = { status: "authenticated", user: { id: "u1", email: "person@example.test" } };
+    syncFake.view = { ...GUEST_SYNC, phase: "idle", roundTripConfirmed: false };
     await renderInApp(<DesktopYouPage />);
     expect(host.textContent).toContain("Signed in as person@example.test");
-    expect(host.textContent).toContain("still stored in this browser only");
+    expect(host.textContent).toContain("Signed in — first sync pending");
     expect(host.textContent).toContain("Cloud sync");
-    expect(host.textContent).toContain("Not available yet");
+    expect(host.textContent).not.toContain("Synced to your account");
+    expect(host.textContent).not.toContain("Stored in this browser only");
+    expect(host.textContent).not.toContain("Not available yet");
+  });
+
+  it("says synced to the account only after a confirmed round trip", async () => {
+    authFake.value = { status: "authenticated", user: { id: "u1", email: "person@example.test" } };
+    syncFake.view = { ...GUEST_SYNC, phase: "idle", roundTripConfirmed: true, lastSyncedAt: Date.now() };
+    await renderInApp(<DesktopYouPage />);
+    expect(host.textContent).toContain("Synced to your account");
+    expect(host.textContent).not.toContain("first sync pending");
   });
 
   it("routes export through the existing account screen, which holds the export panel", async () => {
@@ -179,9 +213,17 @@ describe("DesktopYouContext status panel", () => {
 
   it("states that sync is off and the account is guest-only", async () => {
     await renderInApp(<DesktopYouContext />);
-    expect(host.textContent).toContain("Off, not built yet");
+    expect(host.textContent).toContain("Off · sign in to sync");
+    expect(host.textContent).toContain("Stored in this browser only");
     expect(host.textContent).toContain("Signed out · guest, local only");
     expect(host.textContent).toContain("Reload this page");
+    expect(host.textContent).not.toContain("Synced to your account");
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("offers no sync controls to guests", async () => {
+    await renderInApp(<DesktopYouPage />);
+    expect(button("Sync now")).toBeUndefined();
+    expect(button("Retry")).toBeUndefined();
   });
 });

@@ -35,7 +35,7 @@
 .sync-status-button {
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid var(--mike-rule);
+  border: 0;
   border-radius: 14px;
   background: var(--mike-sunken);
   color: var(--mike-ink);
@@ -67,7 +67,6 @@
 
 .sync-status-button:disabled {
   background: var(--mike-sunken);
-  border-color: var(--mike-rule);
   color: var(--mike-ink-2);
   cursor: default;
 }
