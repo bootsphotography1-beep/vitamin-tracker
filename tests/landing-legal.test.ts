@@ -21,11 +21,10 @@ describe("landing/ privacy and support pages", () => {
     expect(privacy).toContain("Effective 3 December 2026");
   });
 
-  it("uses the placeholder contact link, never a real address", () => {
+  it("links the owner's support address and nothing else", () => {
     for (const html of [privacy, support]) {
-      expect(html).toContain('<a data-contact href="mailto:support@example.com">Contact support</a>');
-      expect(html).toContain("TODO owner email");
-      expect(html.match(/mailto:[^"]+/g)).toEqual(["mailto:support@example.com"]);
+      expect(html).not.toContain("TODO owner email");
+      expect(html.match(/mailto:[^"]+/g)).toEqual(["mailto:bootsphotography1@gmail.com"]);
     }
   });
 
