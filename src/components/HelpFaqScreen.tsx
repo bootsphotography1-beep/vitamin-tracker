@@ -264,7 +264,7 @@ export function HelpFaqScreen() {
               onClick={() => recordMeasuringGuideOpened()}
             >
               <span className="mike-guide-video-play" aria-hidden="true">
-                <Icon name="play" size={16} filled />
+                <Icon name="play" size={16} />
               </span>
               <span className="mike-guide-video-copy">
                 <span className="mike-guide-video-title">{guide.video.title}</span>

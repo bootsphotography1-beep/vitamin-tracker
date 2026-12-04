@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import axe from "axe-core";
-import { TrendChart, TrendInsights, type TrendChartProps } from "../src/components/charts/TrendChart";
-import { dayNumber, keyFromDay, type TrendPoint } from "../src/components/charts/trendChartModel";
+import { TrendChart, TrendInsights, evenDateTicks, type TrendChartProps } from "../src/components/charts/TrendChart";
+import { buildDaily, dayNumber, keyFromDay, windowDaily, type TrendPoint } from "../src/components/charts/trendChartModel";
 
 const END = "2026-11-30";
 function series(count: number, f: (i: number) => number | null): TrendPoint[] {
@@ -450,5 +450,56 @@ describe.each([["light", light], ["dark", dark]] as const)("%s token contrast fo
   it("keeps graphics (trend line, markers, active pill) at 3:1 or better", () => {
     expect(ratio(t.accent, t.surface)).toBeGreaterThanOrEqual(3);
     expect(ratio(t.cta, t.sunken)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("x-axis date ticks", () => {
+  /** One entry per calendar day, ending on END, as windowDaily returns them. */
+  const days = (count: number) => series(count, () => 1).map((p) => ({ date: p.date }));
+
+  it.each([7, 14, 30, 90])("uses one constant day step for a %i-day range, on every budget", (count) => {
+    for (const max of [3, 4, 5, 6]) {
+      const ticks = evenDateTicks(days(count), max);
+      expect(ticks.length).toBeGreaterThanOrEqual(2);
+      expect(ticks.length).toBeLessThanOrEqual(max);
+      const dayIdx = ticks.map((t) => dayNumber(days(count)[t.index].date));
+      const steps = dayIdx.slice(1).map((d, k) => d - dayIdx[k]);
+      expect(new Set(steps).size).toBe(1);
+      expect(steps[0]).toBeGreaterThan(0);
+      // The newest day always carries a label, and the first tick is aligned to the same step.
+      expect(ticks[ticks.length - 1].index).toBe(count - 1);
+      expect((count - 1 - ticks[0].index) % steps[0]).toBe(0);
+    }
+  });
+
+  it("never skips irregularly: Nov 29 to Dec 1 style gaps cannot happen", () => {
+    const ticks = evenDateTicks(days(30), 6);
+    const labels = ticks.map((t) => t.label);
+    expect(labels[labels.length - 1]).toBe("Nov 30");
+    const gaps = ticks.slice(1).map((t, k) => t.index - ticks[k].index);
+    expect(new Set(gaps).size).toBe(1);
+  });
+
+  it("gives 30 days six labels at a five-day step, and 90 days six at fifteen", () => {
+    expect(evenDateTicks(days(30), 6).map((t) => t.index)).toEqual([4, 9, 14, 19, 24, 29]);
+    expect(evenDateTicks(days(90), 6).map((t) => t.index)).toEqual([14, 29, 44, 59, 74, 89]);
+  });
+
+  it("anchors the first label start, the last end, and handles one day", () => {
+    const ticks = evenDateTicks(days(60), 6);
+    expect(ticks[0].anchor).toBe("start");
+    expect(ticks[ticks.length - 1].anchor).toBe("end");
+    expect(evenDateTicks(days(1), 6)).toEqual([{ index: 0, label: "Nov 30", anchor: "middle" }]);
+    expect(evenDateTicks([], 6)).toEqual([]);
+  });
+
+  it("keeps the chart's own ticks on constant steps for the real ranges", () => {
+    const daily = buildDaily(series(120, (i) => 100 + i));
+    for (const range of ["1W", "1M", "3M"] as const) {
+      const win = windowDaily(daily, range);
+      const ticks = evenDateTicks(win, 6);
+      const gaps = ticks.slice(1).map((t, k) => t.index - ticks[k].index);
+      expect(new Set(gaps).size).toBe(1);
+    }
   });
 });

@@ -109,6 +109,7 @@ Use a 2 px Tide focus outline with 2 px offset. Hover may use the sunken surface
 ### Shared icons and charts
 
 - Use the shared Icon component for controls and status glyphs. Its 24-unit paths use a 1.75 px stroke, rounded caps and joins, and inherited ink. Use sizes 16, 20 or 24; primary row actions use a circular sunken button.
+- The `filled` Icon variant is allowed only for the streak flame (the active streak state in TrackingStreaks). No other icon is filled; a state is shown with outline, colour or label.
 - Desktop Trends uses 7d, 30d and 90d for the grouped nutrient table. The shared TrendChart uses 1W, 1M, 3M, 6M, 1Y and All where its own range control is shown. Disable ranges that exceed the stored history and explain why.
 - Trend charts use tabular Average and Difference statistics, a 2 px Tide trend, a faint raw series and a range band where meaningful. Nutrient targets use a dashed line. Use right-side values, sparse date labels and a visible legend. The chart supports a crosshair on pointer, touch and keyboard, and exposes its values in an accessible table.
 - The optional Insights & data card uses neutral ink for the 3-, 7-, 14- and 30-day changes. Keep unknown amounts as `—` and leave gaps in the lines. Respect reduced motion for the 400 ms draw-in.

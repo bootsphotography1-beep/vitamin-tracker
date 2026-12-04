@@ -262,7 +262,7 @@ function RecipeSuggestionCard({
           data-testid={`recipe-like-${recipe.id}`}
           onClick={() => giveFeedback("like")}
         >
-          <Icon name="heart" size={16} filled={verdict === "like"} />
+          <Icon name="heart" size={16} />
           {verdict === "like" ? "Liked" : "Like"}
         </button>
         <button

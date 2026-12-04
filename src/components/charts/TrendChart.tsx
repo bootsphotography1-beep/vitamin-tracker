@@ -28,6 +28,7 @@ import {
   formatNumber,
   formatRangeCaption,
   formatSigned,
+  formatTickDate,
   historyInfo,
   historyStatus,
   layoutTrend,
@@ -103,6 +104,36 @@ const PLOT_HEIGHT = 240;
 const PLOT_HEIGHT_COMPACT = 150;
 const FALLBACK_WIDTH = 640;
 
+/** Day steps an x-axis may use, smallest first. One step serves the whole axis. */
+const TICK_DAY_STEPS = [1, 2, 3, 4, 5, 6, 7, 10, 14, 15, 21, 28, 30, 45, 60, 90, 120, 182, 365, 730] as const;
+
+export interface DateTick {
+  /** Index into the days passed in. */
+  readonly index: number;
+  readonly label: string;
+  readonly anchor: "start" | "middle" | "end";
+}
+
+/** Evenly spaced x-axis date labels: every tick is the same number of days after
+ *  the one before it, so the axis never skips irregularly (Nov 29 → Dec 1).
+ *  The grid counts back from the newest day, which always carries a label. The
+ *  step is the smallest that keeps the labels at or under `maxTicks`.
+ *  `days` must be one entry per calendar day, as windowDaily returns them. */
+export function evenDateTicks(days: readonly { readonly date: string }[], maxTicks: number): DateTick[] {
+  const n = days.length;
+  if (n === 0) return [];
+  const last = n - 1;
+  if (last === 0 || maxTicks < 2) return [{ index: last, label: formatTickDate(days[last].date, n), anchor: "middle" }];
+  const step = TICK_DAY_STEPS.find((s) => Math.floor(last / s) + 1 <= maxTicks) ?? Math.ceil(last / (maxTicks - 1));
+  const indices: number[] = [];
+  for (let i = last; i >= 0; i -= step) indices.unshift(i);
+  return indices.map((index, k) => ({
+    index,
+    label: formatTickDate(days[index].date, n),
+    anchor: k === 0 ? "start" : k === indices.length - 1 ? "end" : "middle",
+  }));
+}
+
 type ActiveSource = "pointer" | "keyboard";
 interface Active {
   readonly index: number;
@@ -158,6 +189,13 @@ export function TrendChart(props: TrendChartProps) {
     [win, width, height, smoothing, target, band, props.decimals, compact],
   );
   const decimals = layout?.decimals ?? props.decimals ?? autoDecimals(0);
+  // Same budget layoutTrend uses for its own labels: 6 wide, 5 narrow, 4 compact, and never more than fit.
+  const dateTicks = useMemo(() => {
+    if (!layout) return [];
+    const fits = Math.max(3, Math.floor((layout.plot.right - layout.plot.left) / 62));
+    const wanted = compact ? 4 : layout.width >= 520 ? 6 : 5;
+    return evenDateTicks(win, Math.min(wanted, fits));
+  }, [layout, win, compact]);
 
   // A new range or new data means any inspected day may no longer exist.
   useEffect(() => setActive(null), [win]);
@@ -296,10 +334,10 @@ export function TrendChart(props: TrendChartProps) {
               {layout.targetY !== null ? (
                 <line className="mike-trend__target" x1={layout.plot.left} x2={layout.plot.right} y1={layout.targetY} y2={layout.targetY} />
               ) : null}
-              {layout.xTicks.map((t) => (
+              {dateTicks.map((t) => (
                 <g key={t.index}>
-                  <line className="mike-trend__tick" x1={t.x} x2={t.x} y1={layout.plot.bottom} y2={layout.plot.bottom + 4} />
-                  <text className="mike-trend__axis" x={t.x} y={layout.plot.bottom + 19} textAnchor={t.anchor}>
+                  <line className="mike-trend__tick" x1={layout.xOf(t.index)} x2={layout.xOf(t.index)} y1={layout.plot.bottom} y2={layout.plot.bottom + 4} />
+                  <text className="mike-trend__axis" x={layout.xOf(t.index)} y={layout.plot.bottom + 19} textAnchor={t.anchor}>
                     {t.label}
                   </text>
                 </g>

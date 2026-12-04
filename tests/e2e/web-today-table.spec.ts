@@ -405,7 +405,7 @@ test("past the goal a partial Remaining reads 'over by at least', with no ≤ be
     // Unknown stays a dash, and an under-goal partial column keeps its at-most mark.
     // Totals stay "at least": the ≥ mark in the wide view, folded into the words in the narrow one.
     expect(await meals(page).locator("tfoot tr.dtt-foot-row").nth(0).locator("td.dtt-c-kcal").innerText()).toMatch(width >= 1280 ? /≥/ : /at least/);
-    await expect(page.locator(".dtt-note")).toContainText(/over by at least/);
+    await expect(page.locator(".dtt-note")).toContainText("≥ and ≤ mean some foods don't report that value.");
   }
 });
 
@@ -443,7 +443,7 @@ test("at 1024 the serving is identified in the header and the footer stays easy 
   const labels = (await page.locator("tfoot th").allInnerTexts()).join(" ");
   expect(labels).toMatch(/Totals\s*partial/);
   expect(labels).toMatch(/Remaining\s*at most/);
-  await expect(page.locator(".dtt-note")).toContainText(/Totals are at\s+least, and Remaining at most/);
+  await expect(page.locator(".dtt-note")).toHaveText("≥ and ≤ mean some foods don't report that value. — means none do.");
 });
 
 test("Add food from a meal's Add control still works end to end", async ({ page }) => {
@@ -490,7 +490,7 @@ test("the footer states Totals, Goal and Remaining, and partial or unknown value
   // The fat total leaves out the bar's unknown fat and the unknown snack: marked, and Remaining is an upper bound.
   expect(await text(0)).toContain("≥");
   expect(await text(2)).toContain("≤");
-  await expect(page.locator(".dtt-note")).toContainText(/partial/i);
+  await expect(page.locator(".dtt-note")).toHaveText("≥ and ≤ mean some foods don't report that value. — means none do.");
   // Goal is the diary target, the same one the context panel uses.
   const goalKcal = (await text(1)).match(/Goal\s*([\d,]+)/)?.[1];
   expect(goalKcal).toBeTruthy();

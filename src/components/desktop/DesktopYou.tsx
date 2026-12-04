@@ -195,7 +195,7 @@ function SyncCard() {
   const headingId = useId();
   return (
     <section className="desktop-you-card" aria-labelledby={headingId}>
-      <h2 id={headingId}><Icon name="offline" size={20} />Cloud sync</h2>
+      <h2 id={headingId}><Icon name="syncing" size={20} />Cloud sync</h2>
       <p>Not available yet. No diary sync path exists in this version, so nothing is copied to another device or browser.</p>
     </section>
   );

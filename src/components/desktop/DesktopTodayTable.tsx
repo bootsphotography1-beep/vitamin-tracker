@@ -535,8 +535,7 @@ export function DesktopTodayTable() {
         </div>
         {anyPartial ? (
           <p id={noteId} className="dtt-note">
-            Partial: a sum counts only the logged foods that report that value (≥ in the wide view), so Totals are at
-            least, and Remaining at most (or, past the goal, over by at least), what is shown. {EM_DASH} means no logged food reports it.
+            ≥ and ≤ mean some foods don&apos;t report that value. {EM_DASH} means none do.
           </p>
         ) : null}
       </section>

@@ -327,7 +327,7 @@ describe("DesktopTodayTable", () => {
     // Totals read "at least", Remaining "at most", and a shared note explains it.
     expect(host.querySelector("tfoot .is-totals")?.textContent).toContain("≥");
     expect(host.querySelector("tfoot")?.textContent).toContain("≤");
-    expect(host.querySelector(".dtt-note")?.textContent).toMatch(/partial/i);
+    expect(host.querySelector(".dtt-note")?.textContent).toBe("≥ and ≤ mean some foods don't report that value. — means none do.");
     expect(host.querySelector("tfoot .is-totals")?.textContent).toMatch(/partial/);
   });
 

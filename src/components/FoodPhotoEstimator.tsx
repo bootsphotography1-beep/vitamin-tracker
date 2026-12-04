@@ -677,7 +677,7 @@ export function FoodPhotoEstimator({
               onClick={() => setRefineOpen((prev) => !prev)}
             >
               <span>{refineOpen ? "Hide portion details" : "Refine size or preparation"}</span>
-              <span aria-hidden="true">{refineOpen ? "▴" : "▾"}</span>
+              <Icon name={refineOpen ? "chevronUp" : "chevronDown"} size={16} />
             </button>
 
             {refineOpen ? (

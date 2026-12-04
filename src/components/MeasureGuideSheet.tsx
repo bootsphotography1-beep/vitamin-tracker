@@ -142,7 +142,7 @@ export function MeasureGuideSheet({
             data-testid="measure-sheet-video"
           >
             <span className="mike-guide-sheet__video-play" aria-hidden="true">
-              <Icon name="play" size={16} filled />
+              <Icon name="play" size={16} />
             </span>
             <span className="mike-guide-sheet__video-copy">
               <span className="mike-guide-sheet__video-title">{guide.video.title}</span>
