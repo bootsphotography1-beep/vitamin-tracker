@@ -674,6 +674,234 @@ describe("S-02 · sign-out", () => {
   });
 });
 
+/* ================================================================== S-02-R2 · what the device did while signed out */
+
+describe("S-02-R2 · last-synced snapshot across sign-out", () => {
+  const LAST = "mike:sync:last-synced:v1";
+  const otherTab = (server: Fake, b: Browser) =>
+    tab(server, b, { userId: OTHER, getCredentials: async () => ({ userId: OTHER, accessToken: `token-${OTHER}` }) });
+  const rowsOf = (server: Fake, owner: string) => server.db.diary_entries.filter((r) => r.owner_id === owner);
+
+  async function signedInWith(server: Fake, b: Browser, entries: DiaryEntry[], customFoods: CustomFood[] = []) {
+    const c = tab(server, b);
+    await c.start();
+    edit(c, b, (s) => ({ ...s, diary: [...s.diary, ...entries], customFoods: [...s.customFoods, ...customFoods] }));
+    b.clock.t += 60_000;
+    expect((await c.syncNow()).error).toBeNull();
+    return c;
+  }
+
+  it("keeps ONE inert, owner-scoped key: no token, outbox, cursor or status; every other sync key is gone", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1")]);
+    c.signOut();
+    expect(syncKeys(b)).toEqual([]); // nothing carries the account id in its name
+    const kept = Object.keys(b.store.dump()).filter((key) => key.startsWith("mike:sync:") && key !== "mike:sync:guest-marker:v1");
+    expect(kept).toEqual([LAST]);
+    const raw = b.store.dump()[LAST]!;
+    const snapshot = JSON.parse(raw);
+    expect(snapshot.ownerId).toBe(OWNER);
+    expect(Object.keys(snapshot).sort()).toEqual(["ownerId", "pending", "savedAt", "shadow", "version"]);
+    expect(raw).not.toMatch(/token|refresh|password|cursor|backoff/i);
+    expect(snapshot.shadow.entries.e1.editVersion).toBe(1);
+  });
+
+  it("an edit made while signed out is sent as edit_version + 1 on re-sign-in and reported as carried over", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1")]);
+    c.signOut();
+    b.disk.diary = [diaryEntry("e1", { grams: 150 })];
+    const again = tab(server, b);
+    await again.start();
+    b.clock.t += 60_000;
+    expect((await again.syncNow()).error).toBeNull();
+    expect(entryRow(server, "e1")?.grams).toBe(150);
+    expect(entryRow(server, "e1")?.edit_version).toBe(2);
+    expect(b.disk.diary.find((e) => e.id === "e1")?.grams).toBe(150);
+    expect(again.getView().signedOutChanges).toEqual({ kind: "carried", edited: 1, removed: 0, added: 0 });
+    // the snapshot is spent: it is the live ledger again, not a second copy
+    expect(b.store.dump()[LAST]).toBeUndefined();
+    again.stop();
+  });
+
+  it("a removal while signed out becomes a soft delete (never a hard delete) and stays removed", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1"), diaryEntry("e2", { meal: "dinner" })]);
+    c.signOut();
+    b.disk.diary = [diaryEntry("e2", { meal: "dinner" })];
+    const again = tab(server, b);
+    await again.start();
+    b.clock.t += 60_000;
+    expect((await again.syncNow()).error).toBeNull();
+    expect(entryRow(server, "e1")?.deleted_at).toBeTruthy();
+    expect(entryRow(server, "e1")?.edit_version).toBe(2);
+    expect(entryRow(server, "e2")?.deleted_at).toBeNull();
+    expect(b.disk.diary.map((e) => e.id)).toEqual(["e2"]);
+    expect(again.getView().signedOutChanges).toEqual({ kind: "carried", edited: 0, removed: 1, added: 0 });
+    again.stop();
+  });
+
+  it("food added, edited and deleted while signed out all reach the account, custom foods included", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("keep"), diaryEntry("drop")], [homemade("cf-edit"), homemade("cf-drop", { name: "Old soup" })]);
+    c.signOut();
+    b.disk.diary = [diaryEntry("keep", { meal: "snacks" }), diaryEntry("new", { grams: 40 })];
+    b.disk.customFoods = [homemade("cf-edit", { name: "Chickpea salad v2" })];
+    const again = tab(server, b);
+    await again.start();
+    b.clock.t += 60_000;
+    expect((await again.syncNow()).error).toBeNull();
+    expect(entryRow(server, "keep")?.meal).toBe("snacks");
+    expect(entryRow(server, "new")?.grams).toBe(40);
+    expect(entryRow(server, "drop")?.deleted_at).toBeTruthy();
+    const customs = server.db.custom_foods.filter((r) => r.owner_id === OWNER);
+    expect(customs.find((r) => r.client_entry_id === "cf-edit")?.name).toBe("Chickpea salad v2");
+    expect(customs.find((r) => r.client_entry_id === "cf-drop")?.deleted_at).toBeTruthy();
+    expect(again.getView().signedOutChanges).toEqual({ kind: "carried", edited: 2, removed: 2, added: 1 });
+    again.stop();
+  });
+
+  it("a change still queued at sign-out is not lost with the outbox: it goes out on re-sign-in", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1")]);
+    edit(c, b, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 175 }), diaryEntry("e2")] })); // queued, never pushed
+    expect(outboxOf(b).length).toBeGreaterThan(0);
+    c.signOut();
+    expect(outboxOf(b)).toEqual([]); // the outbox itself is cleared
+    const again = tab(server, b);
+    await again.start();
+    b.clock.t += 60_000;
+    expect((await again.syncNow()).error).toBeNull();
+    expect(entryRow(server, "e1")?.grams).toBe(175);
+    expect(entryRow(server, "e1")?.edit_version).toBe(2);
+    expect(entryRow(server, "e2")).toBeDefined();
+    again.stop();
+  });
+
+  it("a delete still queued at sign-out is not forgotten", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1"), diaryEntry("e2")]);
+    edit(c, b, (s) => ({ ...s, diary: s.diary.filter((e) => e.id !== "e1") })); // queued, never pushed
+    c.signOut();
+    const again = tab(server, b);
+    await again.start();
+    b.clock.t += 60_000;
+    expect((await again.syncNow()).error).toBeNull();
+    expect(entryRow(server, "e1")?.deleted_at).toBeTruthy();
+    expect(b.disk.diary.map((e) => e.id)).toEqual(["e2"]);
+    again.stop();
+  });
+
+  it("nothing changed while signed out: no extra writes, no notice", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1")]);
+    c.signOut();
+    const before = server.log.filter((l) => l.method !== "GET").length;
+    const again = tab(server, b);
+    await again.start();
+    b.clock.t += 60_000;
+    await again.syncNow();
+    expect(server.log.filter((l) => l.method !== "GET").length).toBe(before);
+    expect(again.getView().signedOutChanges).toBeUndefined();
+    expect(entryRow(server, "e1")?.edit_version).toBe(1);
+    again.stop();
+  });
+
+  it("ANOTHER account signing in discards the snapshot and gets the plain first-sign-in union; the first account's rows are never touched", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("a-food")]);
+    c.signOut();
+    b.disk.diary = []; // a deleted-while-signed-out row must not become a delete in account B
+    const second = otherTab(server, b);
+    await second.start();
+    expect(b.store.dump()[LAST]).toBeUndefined(); // discarded
+    edit(second, b, (s) => ({ ...s, diary: [diaryEntry("b-food")] }));
+    b.clock.t += 60_000;
+    expect((await second.syncNow()).error).toBeNull();
+    expect(rowsOf(server, OTHER).map((r) => r.client_entry_id)).toEqual(["b-food"]);
+    expect(entryRow(server, "a-food")?.deleted_at).toBeNull();
+    expect(second.getView().signedOutChanges).toBeUndefined();
+    second.stop();
+    // Account A signs in again later: its snapshot is gone, so the device cannot say what changed while
+    // it was away — both sides are kept and the view says so.
+    second.signOut();
+    b.disk.diary = [diaryEntry("a-food")];
+    const back = tab(server, b);
+    await back.start();
+    b.clock.t += 60_000;
+    expect((await back.syncNow()).error).toBeNull();
+    expect(back.getView().signedOutChanges).toEqual({ kind: "unknown" });
+    expect(entryRow(server, "a-food")?.deleted_at).toBeNull();
+    expect(b.disk.diary.map((e) => e.id)).toEqual(["a-food"]);
+    back.stop();
+  });
+
+  it("a diary that was replaced wholesale (none of the synced rows left) is not read as 'delete everything'", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1"), diaryEntry("e2")]);
+    c.signOut();
+    b.disk.diary = [diaryEntry("someone-else", { grams: 30 })]; // cleared data / another diary
+    const again = tab(server, b);
+    await again.start();
+    b.clock.t += 60_000;
+    expect((await again.syncNow()).error).toBeNull();
+    expect(entryRow(server, "e1")?.deleted_at).toBeNull();
+    expect(entryRow(server, "e2")?.deleted_at).toBeNull();
+    expect(b.disk.diary.map((e) => e.id).sort()).toEqual(["e1", "e2", "someone-else"]); // union: nothing dropped
+    expect(again.getView().signedOutChanges).toEqual({ kind: "unknown" });
+    again.stop();
+  });
+
+  it("a snapshot that cannot be read is discarded safely: nothing dropped, divergence reported", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1")]);
+    c.signOut();
+    b.store.setItem(LAST, "{not json");
+    b.disk.diary = [diaryEntry("e1", { grams: 150 })];
+    const again = tab(server, b);
+    await again.start();
+    b.clock.t += 60_000;
+    expect((await again.syncNow()).error).toBeNull();
+    expect(b.store.dump()[LAST]).toBeUndefined();
+    expect(b.disk.diary.map((e) => e.id)).toEqual(["e1"]);
+    expect(entryRow(server, "e1")).toBeDefined();
+    expect(again.getView().signedOutChanges).toEqual({ kind: "unknown" });
+    again.stop();
+  });
+
+  it("another device changed the same row meanwhile: the higher edit_version wins and the losing local edit is reported", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1")]);
+    c.signOut();
+    // Another device edited e1 twice (edit_version 3) while this one was signed out and edited it once (→ 2).
+    const row = entryRow(server, "e1")!;
+    row.grams = 220;
+    row.edit_version = 3;
+    row.updated_at = pgTime(new Date(T0 + 30_000).toISOString());
+    b.disk.diary = [diaryEntry("e1", { grams: 150 })];
+    const overridden: unknown[] = [];
+    const again = tab(server, b, { onOverridden: (rows) => void overridden.push(...rows) });
+    await again.start();
+    b.clock.t += 60_000;
+    await again.syncNow();
+    expect(entryRow(server, "e1")?.grams).toBe(220);
+    expect(b.disk.diary.find((e) => e.id === "e1")?.grams).toBe(220);
+    expect(overridden.length).toBeGreaterThan(0); // reported, not silently dropped
+    again.stop();
+  });
+});
+
 describe("S-02 · sign-out while a run is in flight", () => {
   it("the finishing run cannot bring the cleared sync state back", async () => {
     const server = createFakeSupabase();
@@ -1044,6 +1272,12 @@ describe("S-02 · SyncProvider with a signed-in account", () => {
     expect(latestAuth.status).toBe("guest");
     expect(latestSync.phase).toBe("disabled");
     expect(sentinelKeys().filter((key) => key.includes(OWNER))).toEqual([]);
+    // The provider path keeps the same single inert snapshot (owner inside, no token), nothing else of the account.
+    const snapshotRaw = window.localStorage.getItem("mike:sync:last-synced:v1");
+    expect(snapshotRaw).not.toBeNull();
+    expect(JSON.parse(snapshotRaw!).ownerId).toBe(OWNER);
+    expect(snapshotRaw).not.toContain(`token-${OWNER}`);
+    expect(sentinelKeys().sort()).toEqual(["mike:sync:guest-marker:v1", "mike:sync:last-synced:v1"]);
     expect(latestApp.state.diary.map((e) => e.id).sort()).toEqual(diaryBefore);
     expect(JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.map((e: { id: string }) => e.id).sort()).toEqual(diaryBefore);
     // As a guest again: deleting food reaches nobody.

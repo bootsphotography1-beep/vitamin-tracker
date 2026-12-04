@@ -19,10 +19,13 @@ import type { CustomFood } from "../storage";
 import {
   allLocalForMigration,
   applyRemoteBatch,
-  clearOwnerSyncState,
+  carriedChanges,
+  countSignedOutChanges,
   createShadowStore,
   markAllLocalOnly,
   observeLocal,
+  restoreLastSynced,
+  signOutOwnerSyncState,
   type AdapterContext,
   type FoodLookup,
   type LocalChanges,
@@ -54,6 +57,14 @@ import { isUuid, type CredentialsProvider } from "./types";
 
 export type SyncUiPhase = "idle" | "syncing" | "offline" | "error" | "disabled";
 
+/** What happened to this device's edits made while the account was signed out (S-02-R2). */
+export type SignedOutChanges =
+  /** The same account signed in again: its edits / removals / additions since sign-out were sent as ordinary changes. */
+  | { kind: "carried"; edited: number; removed: number; added: number }
+  /** The device cannot tell what changed while signed out (no last-synced snapshot). Nothing was removed on either
+   *  side; both copies are kept, so a value changed here may differ from the account's. */
+  | { kind: "unknown" };
+
 /** What the status UI (S-03) reads. Immutable; a new object only when something changed. */
 export interface SyncViewState {
   /** `disabled` = no sync for this session (guest, on-device account, or no cloud config). */
@@ -71,6 +82,8 @@ export interface SyncViewState {
   roundTripConfirmed: boolean;
   /** The guest-diary → account hand-over. */
   migration: "none" | "pending" | "completed";
+  /** Additive (S-02-R2): set after the account signs in again on a device that was edited while signed out. */
+  signedOutChanges?: SignedOutChanges;
 }
 
 export const DISABLED_VIEW: SyncViewState = Object.freeze({
@@ -132,7 +145,8 @@ export interface SyncController {
   retry(): Promise<SyncRunResult>;
   /** Stop triggers and timers. Keeps the stored sync state (a reload resumes it). */
   stop(): void;
-  /** Sign-out: `stop()` and forget the account's outbox, cursors, ledger, shadow and status. The diary stays. */
+  /** Sign-out: `stop()` and forget the account's outbox, cursors, ledger, shadow and status. The diary stays.
+   *  Only an inert, owner-scoped last-synced snapshot (no token, outbox, cursor or status) is kept. */
   signOut(): void;
   /** Test/diagnostic access to the engine. */
   readonly engine: SyncEngine;
@@ -165,6 +179,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   let ready = false;
   let stopped = false;
   let roundTripConfirmed = false;
+  let signedOutChanges: SignedOutChanges | undefined;
   let stopAuto: (() => void) | null = null;
   let enqueueTimer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<(view: SyncViewState) => void>();
@@ -289,6 +304,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       error,
       roundTripConfirmed,
       migration: status.migration,
+      ...(signedOutChanges ? { signedOutChanges } : {}),
     };
   }
 
@@ -317,9 +333,33 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
 
   /* -------------------------------------------------------------- bootstrap */
 
+  function hasLiveShadowRows(): boolean {
+    const shadow = shadowStore.read();
+    return Object.keys(shadow.entries).length > 0 || Object.keys(shadow.customs).length > 0;
+  }
+
   async function bootstrap(): Promise<void> {
     const snapshot = local.read();
     const marker = readGuestMarker(store);
+
+    // This account's last-synced snapshot (kept across sign-out) becomes its shadow again, so what the
+    // device changed while signed out is seen as edits and removals; another account's is discarded.
+    const restored = restoreLastSynced(userId, store, snapshot);
+    let carried: LocalChanges = { entries: [], customFoods: [] };
+    if (restored.status === "restored") {
+      const shadow = shadowStore.read();
+      carried = carriedChanges(shadow, restored.pending, ctx().lookupFor(snapshot.customFoods));
+      const counts = countSignedOutChanges(shadow, snapshot, ctx());
+      if (counts.edited + counts.removed + counts.added > 0) signedOutChanges = { kind: "carried", ...counts };
+    } else if (
+      (restored.status === "none" || restored.status === "discarded") &&
+      marker?.claimedBy === userId && marker.status === "completed" &&
+      snapshot.diary.length > 0 && !hasLiveShadowRows()
+    ) {
+      // This account handed the diary over before, yet the device has no record of what it last held: the
+      // difference cannot be told from an edit. Nothing is removed on either side; say so.
+      signedOutChanges = { kind: "unknown" };
+    }
 
     if (marker?.claimedBy && marker.claimedBy !== userId) {
       // This device's diary already belongs to another account: it never reaches this one.
@@ -333,6 +373,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
 
     if (marker?.claimedBy === userId && marker.status === "completed") {
       // Already handed over on this device (an earlier sign-in, or a reload): catch up.
+      enqueueAll(carried); // changes that were still queued when the account signed out
       flushLocal();
       ready = true;
       await run("signin");
@@ -363,6 +404,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     // engine enqueues: a crash in between leaves the claim pending, and the next start re-runs this path.
     const shadow = shadowStore.read();
     const all = allLocalForMigration(shadow, snapshot, ctx());
+    for (const entry of carried.entries) if (!all.entries.some((e) => e.clientEntryId === entry.clientEntryId)) all.entries.push(entry);
+    for (const food of carried.customFoods) if (!all.customFoods.some((f) => f.clientId === food.clientId)) all.customFoods.push(food);
     shadowStore.write(shadow);
     ready = true;
     const outcome = await engine.firstSignIn({ localEntries: all.entries, localCustomFoods: all.customFoods });
@@ -432,7 +475,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     signOut() {
       stop();
       wiped = true;
-      clearOwnerSyncState(userId, [store, fallback]);
+      // Keep ONLY the inert last-synced snapshot (see adapter.ts), then forget everything else.
+      signOutOwnerSyncState(userId, [store, fallback], now(), shadowStore.read());
       shadowStore.clear();
       stateStore.reset();
     },

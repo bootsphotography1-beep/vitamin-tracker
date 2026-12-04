@@ -13,7 +13,26 @@
  *    - on the first sign-in with an existing local diary unions it with the account diary and records
  *      exactly one `guest_migrations` row;
  *    - keeps ONE writer across tabs (the engine's per-account lock);
- *    - on sign-out stops, clears outbox / cursors / confirmed ledger / status and KEEPS the local diary.
+ *    - on sign-out stops, clears outbox / cursors / confirmed ledger / status / credentials and KEEPS the
+ *      local diary (see "LAST-SYNCED SNAPSHOT" below for the one thing that is deliberately kept).
+ *
+ *  ── LAST-SYNCED SNAPSHOT (S-02-R2; the one deviation from "sign-out clears sync state") ──────────────
+ *
+ *  Clearing the shadow ledger at sign-out made an edit or a delete done while signed out invisible: the
+ *  edit stayed on the device and never reached the account, the deleted row came back on the next pull.
+ *  So sign-out keeps ONE inert, device-level key (`mike:sync:last-synced:v1`): the owner's ledger (entry /
+ *  custom-food id → edit_version + the content the account last held) and the ids of changes that were
+ *  still queued. No token, no outbox, no cursor, no status; the key name carries no account id.
+ *    - SAME account signs in again: the snapshot is its ledger again, so what differs on the device is
+ *      sent as ordinary changes (edit → edit_version + 1, removed row → soft delete, new row → add) and
+ *      changes that were queued at sign-out are queued again. The normal merge rules then apply
+ *      (higher edit_version, later updated_at, tombstone beats live on a tie; a local edit that loses is
+ *      reported, never silently dropped).
+ *    - ANOTHER account signs in: the snapshot is discarded and it gets the normal first-sign-in union.
+ *    - If nothing can be determined safely (no snapshot for an account that handed the diary over before,
+ *      an unreadable snapshot, or NONE of its rows exists on the device any more: cleared data or a
+ *      replaced diary) nothing is removed on either side: the device diary and the account diary are
+ *      unioned, and `signedOutChanges: { kind: "unknown" }` says so.
  *
  *  ── READ API for the status UI (ticket S-03; this file builds no UI) ──────────────────────────────
  *
@@ -33,6 +52,9 @@
  *                             account in this session. Say "Synced to your account" only when this is
  *                             true; before that the diary is still "stored in this browser".
  *    sync.migration           "none" | "pending" | "completed" (guest diary hand-over).
+ *    sync.signedOutChanges    optional. { kind: "carried", edited, removed, added }: this device was edited
+ *                             while signed out and the account got those changes on sign-in; or
+ *                             { kind: "unknown" }: the device cannot tell, both copies were kept.
  *    sync.syncNow()           manual "Sync now" (starts a run; resolves when it ends).
  *    sync.retry()             reopen refused changes and run again.
  *
@@ -52,7 +74,6 @@ import { getFoodResolver } from "../lib/foods";
 import { getAccessCredentials, readSupabaseConfig } from "../lib/supabaseAuth";
 import {
   browserStore,
-  clearOwnerSyncState,
   createSyncController,
   DISABLED_VIEW,
   isUuid,
@@ -63,6 +84,7 @@ import {
   type LocalStore,
   type SyncController,
   type SyncLock,
+  signOutOwnerSyncState,
   type SyncViewState,
 } from "../lib/sync";
 import {
@@ -161,7 +183,12 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     const previous = lastAuthOwner.current;
     lastAuthOwner.current = authOwner;
     if (previous && previous !== authOwner) {
-      clearOwnerSyncState(previous, [propsRef.current.store === undefined ? browserStore() : propsRef.current.store, propsRef.current.fallbackStore === undefined ? sessionStoreOrNull() : propsRef.current.fallbackStore]);
+      const p = propsRef.current;
+      signOutOwnerSyncState(
+        previous,
+        [p.store === undefined ? browserStore() : p.store, p.fallbackStore === undefined ? sessionStoreOrNull() : p.fallbackStore],
+        (p.now ?? Date.now)(),
+      );
     }
   }, [authOwner]);
 

@@ -36,7 +36,7 @@ import type { CustomFood, DiaryEntry } from "../storage";
 import type { Food } from "../../data/foodTypes";
 import { mergeCustomFood, mergeEntry, type Overridden } from "./merge";
 import type { KeyValueStore } from "./outbox";
-import { outboxStorageKey } from "./outbox";
+import { createOutbox, outboxStorageKey } from "./outbox";
 import type { RemoteBatch } from "./engine";
 import {
   CUSTOM_FOOD_COLUMNS,
@@ -177,7 +177,8 @@ export function ownerSyncKeys(ownerId: string): string[] {
   return [outbox, `${outbox}:prev`, `${outbox}:done`, `mike:sync:state:v1:${ownerId}`, shadowStorageKey(ownerId)];
 }
 
-/** Sign-out: forget everything sync knows about this owner. The local diary is NOT touched. */
+/** Sign-out: forget everything sync knows about this owner. The local diary is NOT touched.
+ *  (The last-synced snapshot below is NOT part of this: it is a separate, inert, device-level key.) */
 export function clearOwnerSyncState(ownerId: string, stores: Array<KeyValueStore | null | undefined>): void {
   for (const store of stores) {
     if (!store) continue;
@@ -189,6 +190,191 @@ export function clearOwnerSyncState(ownerId: string, stores: Array<KeyValueStore
       }
     }
   }
+}
+
+/* ------------------------------------------------------------------ last-synced snapshot (S-02-R2) */
+
+/** One device-level slot. Sign-out clears the engine's state (outbox, cursors, confirmed ledger, status,
+ *  credentials) but must not make the device forget WHAT the account last held, otherwise a row edited or
+ *  deleted while signed out can never be told apart from a row the account simply has (F1: the edit
+ *  never reaches the account; F2: the deleted row is pulled back).
+ *
+ *  The snapshot is INERT: the per-row ledger (entry / custom-food id → edit_version + content the account
+ *  last confirmed) tagged with its owner, plus the ids of changes that were still unconfirmed at sign-out.
+ *  No token, no outbox, no cursor, no status. The SAME account signing in again gets it back as its
+ *  shadow, so local differences since sign-out become ordinary edits / soft deletes; any other account
+ *  (or an unreadable snapshot) discards it and gets the normal first-sign-in union. */
+export const LAST_SYNCED_KEY = "mike:sync:last-synced:v1";
+
+export interface LastSyncedSnapshot {
+  version: 1;
+  ownerId: string;
+  savedAt: number;
+  shadow: ShadowState;
+  /** Entries / custom foods whose latest change was queued but not confirmed when the user signed out. */
+  pending: { entries: string[]; customs: string[] };
+}
+
+function hasRows(shadow: ShadowState): boolean {
+  return Object.keys(shadow.entries).length > 0 || Object.keys(shadow.customs).length > 0;
+}
+
+/** Keep what the account last held, before the owner's sync state is cleared. Best effort; returns
+ *  whether a snapshot was written. A shadow with no rows never overwrites an earlier snapshot. */
+export function retainLastSynced(
+  ownerId: string,
+  store: KeyValueStore | null | undefined,
+  fallback: KeyValueStore | null | undefined,
+  now: number,
+  shadow?: ShadowState,
+): boolean {
+  if (!store) return false;
+  const live = shadow ?? createShadowStore(ownerId, store).read();
+  if (!hasRows(live)) return false;
+  const pending: LastSyncedSnapshot["pending"] = { entries: [], customs: [] };
+  try {
+    for (const op of createOutbox({ ownerId, store, fallback: fallback ?? null, now: () => now }).list()) {
+      if (op.kind === "entry") pending.entries.push(op.payload.clientEntryId);
+      else if (op.kind === "custom_food") pending.customs.push(op.payload.clientId);
+    }
+  } catch {
+    // An unreadable outbox: the diff against the shadow still catches what differs from the last known state.
+  }
+  const snapshot: LastSyncedSnapshot = { version: 1, ownerId, savedAt: now, shadow: live, pending };
+  try {
+    store.setItem(LAST_SYNCED_KEY, JSON.stringify(snapshot));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Sign-out of `ownerId`: retain the inert snapshot, then forget everything else. */
+export function signOutOwnerSyncState(
+  ownerId: string,
+  stores: Array<KeyValueStore | null | undefined>,
+  now: number,
+  shadow?: ShadowState,
+): void {
+  retainLastSynced(ownerId, stores[0], stores[1], now, shadow);
+  clearOwnerSyncState(ownerId, stores);
+}
+
+export type RestoreStatus =
+  /** The same account's snapshot is its shadow again. */
+  | "restored"
+  /** No snapshot on this device. */
+  | "none"
+  /** Another account's, unreadable, or the diary was replaced wholesale: removed, nothing carried over. */
+  | "discarded"
+  /** A live shadow already exists (a reload, another tab): it wins and the snapshot is dropped. */
+  | "live";
+
+export interface RestoreResult {
+  status: RestoreStatus;
+  pending: LastSyncedSnapshot["pending"];
+}
+
+function readLastSynced(store: KeyValueStore): LastSyncedSnapshot | "unreadable" | null {
+  let raw: string | null;
+  try {
+    raw = store.getItem(LAST_SYNCED_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<LastSyncedSnapshot> | null;
+    if (
+      parsed && parsed.version === 1 && typeof parsed.ownerId === "string" && parsed.shadow &&
+      parsed.shadow.version === 1 && parsed.shadow.entries && parsed.shadow.customs && parsed.pending
+    ) {
+      return parsed as LastSyncedSnapshot;
+    }
+  } catch {
+    // fall through
+  }
+  return "unreadable";
+}
+
+function dropLastSynced(store: KeyValueStore): void {
+  try {
+    store.removeItem(LAST_SYNCED_KEY);
+  } catch {
+    // best effort
+  }
+}
+
+/** Sign-in of `ownerId`: turn the retained snapshot back into this account's shadow (or discard it).
+ *  Call it BEFORE the first diff of the local diary and only under the bootstrap lock.
+ *
+ *  Never trusts the snapshot over what is on disk: when NONE of its live entries exists on this device any
+ *  more (cleared site data, a backup restore, a different diary) the removals cannot be told from a
+ *  replaced diary, so nothing is tombstoned: the snapshot is discarded and the account's food comes back
+ *  through the normal union. */
+export function restoreLastSynced(ownerId: string, store: KeyValueStore, local: LocalSnapshot): RestoreResult {
+  const none: RestoreResult = { status: "none", pending: { entries: [], customs: [] } };
+  const snapshot = readLastSynced(store);
+  if (snapshot === null) return none;
+  if (snapshot === "unreadable" || snapshot.ownerId !== ownerId) {
+    dropLastSynced(store);
+    return { ...none, status: "discarded" };
+  }
+  let live: string | null = null;
+  try {
+    live = store.getItem(shadowStorageKey(ownerId));
+  } catch {
+    live = null;
+  }
+  if (live) {
+    dropLastSynced(store);
+    return { ...none, status: "live" };
+  }
+  const localIds = new Set(local.diary.map((entry) => entry.id));
+  const liveRows = Object.values(snapshot.shadow.entries).filter((row) => row.deletedAt == null && row.grams > 0);
+  if (liveRows.length > 0 && !liveRows.some((row) => localIds.has(row.localId))) {
+    dropLastSynced(store);
+    return { ...none, status: "discarded" };
+  }
+  const restoredShadow = { ...emptyShadow(), ...snapshot.shadow };
+  if (!createShadowStore(ownerId, store).write(restoredShadow)) return none; // storage refused: keep the snapshot for a later try
+  dropLastSynced(store);
+  return { status: "restored", pending: snapshot.pending };
+}
+
+/** Rebuild the unconfirmed changes recorded at sign-out from the restored shadow (their latest state). */
+export function carriedChanges(shadow: ShadowState, pending: LastSyncedSnapshot["pending"], lookup: FoodLookup): LocalChanges {
+  const entries: SyncEntry[] = [];
+  for (const id of new Set(pending.entries)) {
+    const row = shadow.entries[id];
+    if (row && !shadow.localOnly[`entry:${row.localId}`]) entries.push(shadowToSync(row, lookup));
+  }
+  const customFoods: SyncCustomFood[] = [];
+  for (const id of new Set(pending.customs)) {
+    const row = shadow.customs[id];
+    if (row && !shadow.localOnly[`custom:${id}`]) customFoods.push(row);
+  }
+  return { entries, customFoods };
+}
+
+/** What the device did while signed out, counted against the restored shadow (nothing is mutated). */
+export function countSignedOutChanges(shadow: ShadowState, local: LocalSnapshot, ctx: AdapterContext): { edited: number; removed: number; added: number } {
+  const probe = clone(shadow);
+  const changes = observeLocal(probe, null, local, ctx);
+  let edited = 0;
+  let removed = 0;
+  let added = 0;
+  for (const entry of changes.entries) {
+    if (entry.deletedAt != null) removed += 1;
+    else if (shadow.entries[entry.clientEntryId]) edited += 1;
+    else added += 1;
+  }
+  for (const food of changes.customFoods) {
+    if (food.deletedAt != null) removed += 1;
+    else if (shadow.customs[food.clientId]) edited += 1;
+    else added += 1;
+  }
+  return { edited, removed, added };
 }
 
 /* ------------------------------------------------------------------ mapping: local → sync */
@@ -499,7 +685,7 @@ export function markAllLocalOnly(shadow: ShadowState, local: LocalSnapshot): voi
 /** First sign-in / migration: EVERY local row as a SyncEntry (a row the shadow already holds keeps
  *  its current version), recorded in `shadow`. Used for the guest-migration input. */
 export function allLocalForMigration(shadow: ShadowState, local: LocalSnapshot, ctx: AdapterContext): LocalChanges {
-  observeLocal(shadow, null, local, ctx);
+  const diff = observeLocal(shadow, null, local, ctx);
   const lookup = ctx.lookupFor(local.customFoods);
   const entries: SyncEntry[] = [];
   for (const entry of local.diary) {
@@ -513,6 +699,10 @@ export function allLocalForMigration(shadow: ShadowState, local: LocalSnapshot, 
     const known = shadow.customs[food.id];
     if (known) customFoods.push(known);
   }
+  // A shadow carried over a sign-out can say a row was REMOVED on this device: that tombstone travels with
+  // the hand-over (a plain first sign-in has an empty shadow, so there is none).
+  for (const gone of diff.entries) if (gone.deletedAt != null && !entries.some((e) => e.clientEntryId === gone.clientEntryId)) entries.push(gone);
+  for (const gone of diff.customFoods) if (gone.deletedAt != null && !customFoods.some((f) => f.clientId === gone.clientId)) customFoods.push(gone);
   return { entries, customFoods };
 }
 

@@ -707,9 +707,8 @@ describe("S-02-TEST 6 · sign-out, and what comes back on re-sign-in", () => {
     expect(b.disk.diary.map((e) => e.id)).toEqual(["e1"]);
   });
 
-  // OPEN · finding S-02-TEST-F1: a row edited while signed out keeps its new value on this device but never
-  // reaches the account, and nothing reports the divergence. Cause: sign-out clears the shadow ledger.
-  it.fails("OPEN · a guest edit made while signed out reaches the account on re-sign-in, it is not lost", async () => {
+  // FIXED in S-02-R2 (was S-02-TEST-F1): the inert last-synced snapshot kept at sign-out lets the same account's re-sign-in see the edit.
+  it("a guest edit made while signed out reaches the account on re-sign-in, it is not lost", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = tab(server, b);
@@ -728,8 +727,8 @@ describe("S-02-TEST 6 · sign-out, and what comes back on re-sign-in", () => {
     again.stop();
   });
 
-  // OPEN · finding S-02-TEST-F2 (also the S-02 report caveat): a row deleted while signed out is pulled back on re-sign-in. Same cause.
-  it.fails("OPEN · a diary row deleted while signed out is not resurrected by re-sign-in (S-02 caveat)", async () => {
+  // FIXED in S-02-R2 (was S-02-TEST-F2): the removal becomes a soft delete on re-sign-in.
+  it("a diary row deleted while signed out is not resurrected by re-sign-in (S-02 caveat)", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = tab(server, b);
