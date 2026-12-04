@@ -25,6 +25,8 @@ import {
 } from "../lib/quickLog";
 import { ThemedIcon } from "./ui/ThemedIcon";
 import { FieldIcon } from "./ui/FieldIcon";
+import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
+import { favouriteAdd, useFavouriteCatalogReady, useFavouriteFoods } from "../lib/foodFavourites";
 import { MikeSelect } from "./ui/MikeSelect";
 import { QuickLogActions } from "./StickyActions";
 import { haptic } from "../lib/haptics";
@@ -37,6 +39,10 @@ export function QuickLogScreen() {
   const getFood = useFoodResolver(state.customFoods);
   const { quickLog } = state;
   const reviewing = quickLog.reviewingMeal === true && quickLog.selection.some((pick) => pick.kind === "meal");
+  // Favourites is a list of its own beside the three stored tabs. It is a view
+  // choice only: picking it never changes the stored tab or the selection.
+  const [favouritesOpen, setFavouritesOpen] = useState(false);
+  const current: QuickLogTab | "favourites" = favouritesOpen ? "favourites" : quickLog.tab;
 
   return (
     <>
@@ -55,13 +61,16 @@ export function QuickLogScreen() {
       ) : (
         <>
           <div className="chip-row ql-tabs" role="tablist" aria-label="Quick log lists">
-            <Tab id="recent" label="Recent" current={quickLog.tab} />
-            <Tab id="saved" label="Saved" current={quickLog.tab} />
-            <Tab id="meals" label="Meals" current={quickLog.tab} />
+            <Tab id="recent" label="Recent" current={current} onPicked={() => setFavouritesOpen(false)} />
+            <Tab id="saved" label="Saved" current={current} onPicked={() => setFavouritesOpen(false)} />
+            <Tab id="meals" label="Meals" current={current} onPicked={() => setFavouritesOpen(false)} />
+            <Tab id="favourites" label="Favourites" current={current} onPicked={() => setFavouritesOpen(true)} />
           </div>
-          {quickLog.tab === "recent" ? (
+          {current === "favourites" ? (
+            <FavouriteList getFood={getFood} />
+          ) : current === "recent" ? (
             <RecentList getFood={getFood} />
-          ) : quickLog.tab === "saved" ? (
+          ) : current === "saved" ? (
             <SavedList getFood={getFood} />
           ) : (
             <MealList getFood={getFood} />
@@ -260,6 +269,7 @@ function LogUsuals({ getFood }: { getFood: (id: string) => Food | undefined }) {
         const name = usual.food?.name ?? usual.name;
         return (
           <div key={`${usual.foodId}|${usual.grams}`} className="ql-usual-row">
+            <FoodRowIcon size={36} id={usual.foodId} name={name} />
             <span className="food-content">
               <span className="food-name">{name}</span>
               <span className="food-sub">
@@ -269,6 +279,7 @@ function LogUsuals({ getFood }: { getFood: (id: string) => Food | undefined }) {
               </span>
             </span>
             {kcalLine(usual.food, usual.grams)}
+            <FavouriteStar foodId={usual.foodId} name={name} qualifier={usual.food?.qualifier} />
             <PickButton
               pick={{ kind: "recent", foodId: usual.foodId, grams: usual.grams }}
               name={name}
@@ -317,7 +328,17 @@ function Destination() {
   );
 }
 
-function Tab({ id, label, current }: { id: QuickLogTab; label: string; current: QuickLogTab }) {
+function Tab({
+  id,
+  label,
+  current,
+  onPicked,
+}: {
+  id: QuickLogTab | "favourites";
+  label: string;
+  current: QuickLogTab | "favourites";
+  onPicked: () => void;
+}) {
   const { dispatch } = useAppState();
   return (
     <button
@@ -325,7 +346,10 @@ function Tab({ id, label, current }: { id: QuickLogTab; label: string; current: 
       role="tab"
       aria-selected={current === id ? "true" : "false"}
       className={`chip${current === id ? " chip-selected" : ""}`}
-      onClick={() => dispatch({ type: "setQuickLogTab", tab: id })}
+      onClick={() => {
+        onPicked();
+        if (id !== "favourites") dispatch({ type: "setQuickLogTab", tab: id });
+      }}
     >
       {label}
     </button>
@@ -432,6 +456,7 @@ function RecentRow({ item, covered }: { item: RecentShortcut; covered: boolean }
   return (
     <div className="ql-row ql-row-pick">
       <div className="food-row ql-row-main">
+        <FoodRowIcon size={36} id={item.foodId} name={name} />
         <span className="food-content">
           <span className="food-name">{name}</span>
           <span className="food-sub">
@@ -449,6 +474,7 @@ function RecentRow({ item, covered }: { item: RecentShortcut; covered: boolean }
         </span>
         {kcalLine(item.food, item.grams)}
       </div>
+      <FavouriteStar foodId={item.foodId} name={name} qualifier={item.qualifier} />
       <PickButton
         pick={{ kind: "recent", foodId: item.foodId, grams: item.grams }}
         name={name}
@@ -501,6 +527,7 @@ function SavedRow({ item, covered }: { item: SavedShortcut; covered: boolean }) 
           aria-label={`${name}, manage saved portion`}
           onClick={() => setManaging((open) => !open)}
         >
+          <FoodRowIcon size={36} id={item.portion.foodId} name={name} />
           <span className="food-content">
             <span className="food-name">{name}</span>
             <span className="food-sub">
@@ -518,6 +545,7 @@ function SavedRow({ item, covered }: { item: SavedShortcut; covered: boolean }) 
           </span>
           {kcalLine(item.food, item.portion.grams)}
         </button>
+        <FavouriteStar foodId={item.portion.foodId} name={name} qualifier={item.portion.qualifier} />
         <PickButton
           pick={{ kind: "saved", savedId: item.portion.id }}
           name={name}
@@ -619,6 +647,7 @@ function MealCard({
           const resolved = getFood(food.foodId);
           return (
             <div key={food.entryId} className="ql-meal-item">
+              <FoodRowIcon size={36} id={food.foodId} name={resolved?.name ?? food.name} />
               <span className="food-content">
                 <span className="food-name">{resolved?.name ?? food.name}</span>
                 <span className="food-sub">
@@ -626,11 +655,125 @@ function MealCard({
                 </span>
               </span>
               {kcalLine(resolved, food.grams)}
+              <FavouriteStar foodId={food.foodId} name={resolved?.name ?? food.name} qualifier={food.qualifier} />
             </div>
           );
         })}
       </div>
     </section>
+  );
+}
+
+/** The starred foods, newest star first. Each adds through the same + as the
+ *  other lists, at the portion the person last logged or saved; a food with no
+ *  such portion opens its portion page instead of guessing an amount. */
+function FavouriteList({ getFood }: { getFood: (id: string) => Food | undefined }) {
+  const { state } = useAppState();
+  const favourites = useFavouriteFoods();
+  // A favourite from the lazily loaded catalogue resolves once it has loaded.
+  const catalogReady = useFavouriteCatalogReady(favourites);
+  const covered = useCoveredPortions(getFood);
+  const rows = useMemo(
+    () =>
+      favourites.map((fav) => ({
+        fav,
+        food: getFood(fav.foodId),
+        add: favouriteAdd(fav.foodId, state.diary, state.savedPortions),
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [favourites, getFood, state.diary, state.savedPortions, catalogReady],
+  );
+  if (rows.length === 0) {
+    return (
+      <EmptyShortcuts
+        title="No favourites yet"
+        body="Tap the star beside any food to keep it here, ready to add."
+      />
+    );
+  }
+  return (
+    <div className="ql-list" data-testid="ql-favourites">
+      <p className="ql-list-label">Favourites</p>
+      {rows.map(({ fav, food, add }) => (
+        <FavouriteRow
+          key={fav.foodId}
+          foodId={fav.foodId}
+          name={food?.name ?? fav.name}
+          qualifier={food?.qualifier ?? fav.qualifier}
+          food={food}
+          add={add}
+          covered={add.kind === "pick" && covered.has(portionKey(fav.foodId, add.grams))}
+        />
+      ))}
+    </div>
+  );
+}
+
+function FavouriteRow({
+  foodId,
+  name,
+  qualifier,
+  food,
+  add,
+  covered,
+}: {
+  foodId: string;
+  name: string;
+  qualifier?: string;
+  food: Food | undefined;
+  add: ReturnType<typeof favouriteAdd>;
+  covered: boolean;
+}) {
+  const { state, dispatch } = useAppState();
+  const unavailable = !food;
+  return (
+    <div className="ql-row ql-row-pick" data-testid="ql-favourite-row">
+      <div className="food-row ql-row-main">
+        <FoodRowIcon size={36} id={foodId} name={name} />
+        <span className="food-content">
+          <span className="food-name">{name}</span>
+          <span className="food-sub">
+            {add.kind === "pick" ? (
+              <>
+                <span>
+                  {formatGrams(add.grams)} g · last portion
+                  {unavailable ? " · no longer available" : ""}
+                </span>
+                {!unavailable ? (
+                  <>
+                    <span className="mike-sub-dot" aria-hidden="true">·</span>
+                    <CompactMacros per100g={food?.per100g} grams={add.grams} />
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <span>{unavailable ? "No longer available" : "Choose an amount"}</span>
+            )}
+          </span>
+        </span>
+        {add.kind === "pick" ? kcalLine(food, add.grams) : null}
+      </div>
+      <FavouriteStar foodId={foodId} name={name} qualifier={qualifier} />
+      {add.kind === "pick" ? (
+        <PickButton pick={add.pick} name={name} covered={covered} disabled={unavailable} />
+      ) : (
+        <button
+          type="button"
+          className="ql-pick"
+          data-testid="ql-favourite-choose"
+          aria-label={`Choose amount for ${name}`}
+          disabled={unavailable}
+          onClick={() => {
+            haptic("light");
+            dispatch({ type: "openPortion", target: { foodId, meal: state.quickLog.meal } });
+          }}
+        >
+          <span className="ql-pick-disc" aria-hidden="true">
+            <FieldIcon name="plus" size={18} />
+          </span>
+        </button>
+      )}
+    </div>
   );
 }
 

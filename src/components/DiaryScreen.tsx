@@ -27,6 +27,7 @@ import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
 import { FieldIcon } from "./ui/FieldIcon";
+import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
@@ -37,7 +38,6 @@ import { armNutrientHop } from "./motion/nutrientMapHop";
 import { FULL_MOTION, ROW_HIGHLIGHT_MS, buildLogMotionPlan, ringFrameAt, type RingFrame } from "../lib/logRingMotion";
 import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
-import { foodPhotoFor } from "../lib/foodPhotos";
 import { haptic } from "../lib/haptics";
 import {
   BODY_METRICS_EVENT,
@@ -750,20 +750,6 @@ export function MealGroup({
   );
 }
 
-/** The food photo when one is bundled, otherwise a neutral leaf glyph. Never a
- *  coloured dot. */
-function FoodThumb({ photo }: { photo: string | null }) {
-  if (photo) return <img className="mike-food-thumb" src={photo} alt="" loading="lazy" />;
-  return (
-    <span className="mike-food-thumb is-glyph" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M5 19c0-7 5-12 14-13-1 9-6 14-13 14Z" />
-        <path d="M5 19 12 12" />
-      </svg>
-    </span>
-  );
-}
-
 function FoodList({
   entries,
   tabHidden,
@@ -821,6 +807,7 @@ function FoodList({
                 });
               }}
             >
+              <div className="mike-food-row-wrap">
               <button
                 type="button"
                 className="mike-food-row"
@@ -835,7 +822,7 @@ function FoodList({
                   }
                 }}
               >
-                <FoodThumb photo={foodPhotoFor({ id: e.foodId, name: e.name })} />
+                <FoodRowIcon className="mike-food-thumb" id={e.foodId} name={e.name} size={42} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>
@@ -857,6 +844,8 @@ function FoodList({
                   {micros > 0 ? <span className="mike-food-micros">+{micros} micros</span> : null}
                 </span>
               </button>
+              <FavouriteStar foodId={e.foodId} name={e.name} qualifier={e.qualifier} />
+              </div>
             </SwipeableFoodRow>
           </div>
         );

@@ -10,7 +10,6 @@ import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import type { MealSlot } from "../lib/nutrition";
 import { filterFoods, MAX_SEARCH_RESULTS, promoteUsual } from "../lib/search";
-import { foodPhotoFor } from "../lib/foodPhotos";
 import { haptic } from "../lib/haptics";
 import {
   recordUsualPick,
@@ -22,6 +21,7 @@ import { ThemedIcon } from "./ui/ThemedIcon";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { mealTitle } from "./firstmeal/firstMealFormat";
 import { FieldIcon } from "./ui/FieldIcon";
+import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
 import { formatShort } from "../lib/dates";
 import { newFoodLogDraftId, searchIsDirty, type FoodLogDraft } from "../lib/foodLogDraft";
 import { DirtyExitDialog } from "./FoodLogDraft";
@@ -570,18 +570,15 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
           const energy = f.per100g.energy;
           const knownEnergy = typeof energy === "number" && Number.isFinite(energy);
           const usual = index === 0 ? usualTop : undefined;
-          const photo = foodPhotoFor({ id: f.id, name: f.name });
           return (
+            <div key={f.id} className="search-result-wrap">
             <button
-              key={f.id}
               type="button"
               className={`food-row search-result${usual ? " is-usual" : ""}`}
               data-result-row={f.id}
               {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
             >
-              <span className={`search-result-icon${photo ? " has-photo" : ""}`} aria-hidden="true">
-                {photo ? <img src={photo} alt="" loading="lazy" /> : <FieldIcon name="leaf" size={17} />}
-              </span>
+              <FoodRowIcon className="search-result-icon" id={f.id} name={f.name} size={48} />
               <span className="food-content">
                 <span className="food-name-line">
                   <span className="food-name">{f.name}</span>
@@ -606,6 +603,16 @@ export function SearchScreen({ draft }: { draft?: SearchDraftProps } = {}) {
                 ) : null}
               </span>
             </button>
+            <FavouriteStar
+              foodId={f.id}
+              name={f.name}
+              qualifier={f.qualifier}
+              onWillStar={() => {
+                // An online food must stay on this device to resolve after reload.
+                if (!f.custom && !getCatalogFood(f.id)) rememberBarcodeFood(f);
+              }}
+            />
+            </div>
           );
         })}
       </div>
