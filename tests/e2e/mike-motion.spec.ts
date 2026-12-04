@@ -429,7 +429,7 @@ test("a durable Quick Log save shows one confirmation near Undo, and Undo takes 
 });
 
 // PRODUCT BUG: the Quick Log sheet renders two commit buttons at once (sheet footer and bottom action layer).
-test.fail("the Quick Log sheet shows exactly one commit control", async ({ page }) => {
+test("the Quick Log sheet shows exactly one commit control", async ({ page }) => {
   await clearStorage(page);
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();

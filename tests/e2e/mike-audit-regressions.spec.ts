@@ -242,8 +242,8 @@ async function assertLaneAboveDock(page: Page, label: RegExp) {
   return { x, y, commitBox, dockBox };
 }
 
-// PRODUCT BUG: on Add food the dock (navigation Main) precedes the commit lane in DOM/tab order, so the commit lane is not before the dock.
-test.fail("R8 addendum: the commit lane precedes the dock in DOM/tab order on Add food", async ({ page }) => {
+// R5-PHONE2: AddFoodSheet now renders before the dock footer (App.tsx MobileApp), so the commit lane precedes the dock in DOM/tab order.
+test("R8 addendum: the commit lane precedes the dock in DOM/tab order on Add food", async ({ page }) => {
   await openDiaryWithLunch(page);
   await openBananaPortion(page);
   const beforeDock = await page.evaluate(() => {
@@ -704,16 +704,17 @@ test("R8 long title: 320px AXL keeps Close, title and commit inside the screen",
  * test keeps running its own checks past a known bug. */
 
 // PRODUCT BUG: at AXL 390px the long-title Close is not hittable at its own centre (elementFromPoint finds no button).
-test.fail("PRODUCT BUG R8: AXL long-title Close is hittable at its own centre at 390px", async ({ page }) => {
+test("PRODUCT BUG R8: AXL long-title Close is hittable at its own centre at 390px", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
+  // Close is icon-only, so its textContent is empty: assert the identity of the hit button instead.
+  const close = await page.getByRole("button", { name: "Close", exact: true }).elementHandle();
   const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
-  const hit = await page.evaluate(({ x, y }) => {
-    const el = document.elementFromPoint(x, y);
-    return el?.closest("button")?.textContent?.trim() ?? "";
-  }, { x: closeBox.x + closeBox.width / 2, y: closeBox.y + closeBox.height / 2 });
-  expect(hit).toBe("Close");
+  const hitsClose = await page.evaluate(([el, { x, y }]) => {
+    return document.elementFromPoint(x, y)?.closest("button") === el;
+  }, [close, { x: closeBox.x + closeBox.width / 2, y: closeBox.y + closeBox.height / 2 }] as const);
+  expect(hitsClose).toBe(true);
 });
 
 test("PRODUCT BUG R8: AXL long-title portion Close (.food-detail-close, app.css:9901) is 42px, below the 44pt target", async ({ page }) => {
@@ -742,7 +743,7 @@ test("PRODUCT BUG R8: AXL long-title portion Close is 42px at 320px, below the 4
   expect(closeBox.height).toBeGreaterThanOrEqual(44);
 });
 
-test.fail("PRODUCT BUG R8: AXL stored-entry portion Close is 42px, below the 44pt target", async ({ page }) => {
+test("PRODUCT BUG R8: AXL stored-entry portion Close is 42px, below the 44pt target", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
   await page.clock.setFixedTime(new Date(2026, 10, 20, 12));
   await page.addInitScript(() => {
@@ -762,7 +763,8 @@ test.fail("PRODUCT BUG R8: AXL stored-entry portion Close is 42px, below the 44p
   await expect(page.getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
   await page.waitForTimeout(350);
   const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
-  expect(closeBox.height).toBeGreaterThanOrEqual(44);
+  // Sub-pixel layout measures ~43.9997px: the same 0.01px tolerance as W17, not rounding.
+  expect(closeBox.height).toBeGreaterThanOrEqual(43.99);
 });
 
 /* ------------------------------------------------------------------ */
