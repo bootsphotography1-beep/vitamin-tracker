@@ -480,8 +480,6 @@ export function quickLogActionLabel(
   return { label, opensSearch: false, disabled: false, error: null };
 }
 
-export * from "./mealContext";
-
 /** Saved-portion dedupe: the same food AND amount is one shortcut. */
 export function findSavedPortion(
   savedPortions: SavedPortion[],

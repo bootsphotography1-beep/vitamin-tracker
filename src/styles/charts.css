@@ -104,19 +104,15 @@
   max-width: 100%;
 }
 
+/* The rule token sits at about 1.2:1 on the light and 1.3:1 on the dark card: too faint for a dashed grid. The ink-3
+   tone at 75% reads at about 3:1 against the card and the canvas in both schemes (the non-text contrast floor). */
 .mike-trend__grid {
-  stroke: var(--mike-rule);
+  stroke: var(--mike-ink-3);
+  stroke-opacity: 0.75;
   stroke-width: 1;
   stroke-dasharray: 2 4;
   stroke-linecap: round;
 }
-
-/* Dark: the rule token sits at about 1.3:1 on the dark card, too faint for a dashed grid. The existing ink-3 tone at
-   75% reads at about 3:1 on the card (the non-text contrast floor). Light keeps the rule token. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .mike-trend__grid { stroke: var(--mike-ink-3); stroke-opacity: 0.75; }
-}
-:root[data-theme="dark"] .mike-trend__grid { stroke: var(--mike-ink-3); stroke-opacity: 0.75; }
 
 .mike-trend__axis {
   fill: var(--mike-ink-3);

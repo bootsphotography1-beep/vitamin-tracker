@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // R5-WEB-TEST (independent verification of 760bdcf): Escape timing over the Add food mode menu.
-// The FINDING test is test.fail: it passes while the defect reproduces and flips to a failure once fixed.
+// R6-WEB (R5WT-1) fixed: Escape over a pending or open Barcode scanner returns the method to Search; the test is a plain test.
 
 const NESTED = ".barcode-dialog[open], [data-testid=food-photo-estimator][open]";
 
@@ -52,7 +52,7 @@ test("Escape pressed right after choosing Barcode: Add food stays open and focus
   }
 });
 
-test.fail("FINDING R5WT-1: Escape pressed right after choosing Barcode can leave the mode reading Barcode with no scanner open (observed 1-3 of 10 runs)", async ({ page }) => {
+test("R5WT-1: Escape pressed right after choosing Barcode leaves a consistent state (scanner open, or mode back to the previous method)", async ({ page }) => {
   test.setTimeout(300_000);
   for (let i = 0; i < 15; i++) {
     await prepareDesktop(page);

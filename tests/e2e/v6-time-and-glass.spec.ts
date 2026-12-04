@@ -319,31 +319,9 @@ test("addendum: a past day in the Quick Log sheet stays on that day and never be
   await capture(page, "addendum-quick-log-past-day-light");
 });
 
-test("addendum: a past day in the Quick Log sheet says it is logging to another day", async ({ page }) => {
-  // PRODUCT BUG: the past-day copy in src/lib/mealContext.ts (HISTORICAL_BODY) has no UI consumer; the Quick Log sheet shows only the date row and the meal, never this sentence.
-  test.fail();
-  await page.setViewportSize(PHONE);
-  await page.emulateMedia({ colorScheme: "light" });
-  await seed(page, {
-    diary: [{ id: "d1", date: YESTERDAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 1 }],
-  });
-
-  await logOpen(page).click();
-  await page.locator(".ql-destination").getByRole("button", { name: "Previous day" }).click();
-  await expect(page.getByText("Logging to another day. Choose the meal and log what you ate.")).toBeVisible();
-});
-
-test("addendum: the Quick Log sheet says it follows the local time of day", async ({ page }) => {
-  // PRODUCT BUG: the local-time prompt copy in src/lib/mealContext.ts ("Based on local time · Change") has no UI consumer; the sheet always opens on Breakfast and shows no time-of-day footer.
-  test.fail();
-  await page.setViewportSize(PHONE);
-  await page.emulateMedia({ colorScheme: "light" });
-  await seed(page);
-
-  // 06:00 local (FIXED_TIME) is inside the breakfast window.
-  await logOpen(page).click();
-  await expect(page.getByText("Based on local time · Change")).toBeVisible();
-});
+// R6-WEB retired two `test.fail` markers that asserted the meal-context copy ("Logging to another day…" for a past day,
+// "Based on local time · Change" for the sheet footer). That copy lived in the meal-context resolver, which was removed
+// (feature removed on main by 8ac6193; retirement accepted by the orchestrator in T-1).
 
 test("P1 header fill: the app header is transparent and has no border", async ({ page }) => {
   // PRODUCT BUG: the app header is painted with a solid canvas fill (rgb(244, 245, 246), .ms-header.app-header in app.css), but the v6 addendum requires a transparent, unfilled header.

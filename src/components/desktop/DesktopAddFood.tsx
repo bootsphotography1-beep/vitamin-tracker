@@ -174,6 +174,9 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   // Barcode or Photo was picked and no nested close has happened since. Its modal opens a few effects later, so an
   // Escape in that gap must still count as the nested modal's.
   const nestedModeArmed = useRef(false);
+  // Set on each Escape keydown: Barcode or Photo was picked but its modal is not open yet (the scanner loads lazily).
+  // That Escape cancels the pick and returns the method to Search, so no scanner can open behind a Barcode label.
+  const escapeCancelsPick = useRef(false);
   const [mode, setMode] = useState<DesktopAddFoodMode>("Search");
   const [foods, setFoods] = useState(loadedCatalogFoods() ?? FOODS);
   const [voiceText, setVoiceText] = useState("");
@@ -236,6 +239,9 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     // One Escape can cancel the nested modal and then Add food; the parent must ignore that second cancel.
     const onNestedCancel = (event: Event) => {
       if (event.target === dialogRef.current) return;
+      // Escape on the open scanner returns the method to Search, so the trigger never names Barcode with no scanner.
+      // The scanner's Close button is not Escape and keeps Barcode selected, as the existing Close contract expects.
+      if ((event.target as Element).classList.contains("barcode-dialog")) setMode((current) => (current === "Barcode" ? "Search" : current));
       nestedCancel.current = true;
       window.setTimeout(() => { nestedCancel.current = false; }, 0);
     };
@@ -249,7 +255,9 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     // this records whether the Escape being pressed belongs to it, and the parent's cancel then ignores it.
     const onEscapeKeydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      escapeOverNested.current = nestedModeArmed.current || document.querySelectorAll("dialog[open]").length > 1;
+      const nestedOpen = document.querySelectorAll("dialog[open]").length > 1;
+      escapeOverNested.current = nestedModeArmed.current || nestedOpen;
+      escapeCancelsPick.current = nestedModeArmed.current && !nestedOpen;
     };
     document.addEventListener("cancel", onNestedCancel, true);
     document.addEventListener("close", onNestedClose, true);
@@ -304,6 +312,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
       else if (!state.search.open) dispatch({ type: "openSearch", meal: state.search.meal });
     });
     modeFocusPending.current = next !== "Barcode" && next !== "Photo";
+    nestedModeArmed.current = next === "Barcode" || next === "Photo";
     setMode(next === "Quick log" || next === "Custom" ? "Search" : next);
   };
 
@@ -335,7 +344,14 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     <dialog ref={dialogRef} className="desktop-add-dialog" aria-labelledby="desktop-add-title" onCancel={(event) => {
         event.preventDefault();
         const nested = nestedCancel.current || escapeOverNested.current;
+        const cancelsPick = escapeCancelsPick.current;
         escapeOverNested.current = false;
+        escapeCancelsPick.current = false;
+        if (cancelsPick) {
+          nestedModeArmed.current = false;
+          setMode("Search");
+          return;
+        }
         if (!nested) close();
       }}>
       <div className="desktop-add-food" data-testid="desktop-add-food">
@@ -347,7 +363,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
           </div>
         </header>
         {activeMode === "Search" || activeMode === "Barcode" ? <div className="desktop-add-grid">
-          <section className="desktop-add-results" aria-label="Search and results"><SearchScreen desktop startInBarcode={activeMode === "Barcode"} /></section>
+          <section className="desktop-add-results" aria-label="Search and results"><SearchScreen key={activeMode === "Barcode" ? "barcode" : "search"} desktop startInBarcode={activeMode === "Barcode"} /></section>
           <aside className="desktop-add-context" role="complementary" aria-label="Portion details" tabIndex={0}>{state.portion ? <PortionScreen desktop /> : <div className="desktop-add-empty"><h2>Choose a food</h2><p>Its portion and day total will appear here.</p></div>}</aside>
         </div> : null}
         {activeMode === "Photo" ? <FoodPhotoEstimator open desktop mealLabel={state.quickLog.open ? state.quickLog.meal : "today"} foods={[...customFoods, ...foods]} diet={state.preferences.diet} exclusions={state.preferences.exclusions} onClose={() => setMode("Search")} onApplyEstimate={(food, grams) => { dispatch({ type: "openPortion", target: { foodId: food.id, meal: state.search.meal ?? "breakfast", presetGrams: grams } }); setMode("Search"); }} onDirectLog={(food, grams) => dispatch({ type: "saveEntry", entry: { id: `entry-${Date.now().toString(36)}`, date: state.selectedDate ?? todayKey(), foodId: food.id, grams, name: food.name, qualifier: food.qualifier, meal: state.search.meal ?? "breakfast", addedAt: Date.now() } })} /> : null}

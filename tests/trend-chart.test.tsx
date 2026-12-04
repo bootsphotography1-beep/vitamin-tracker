@@ -396,7 +396,8 @@ describe("stylesheet follows plan §8.2", () => {
     expect(rule(".mike-trend__raw")).toMatch(/stroke: var\(--mike-ink-3\)[\s\S]*stroke-opacity: 0\.45[\s\S]*stroke-width: 1\.5/);
     expect(rule(".mike-trend__band")).toMatch(/fill: var\(--mike-accent\)[\s\S]*fill-opacity: 0\.12/);
     expect(rule(".mike-trend__target")).toMatch(/stroke: var\(--mike-ink-2\)[\s\S]*stroke-width: 1;[\s\S]*stroke-dasharray: 5 4/);
-    expect(rule(".mike-trend__grid")).toMatch(/stroke: var\(--mike-rule\)[\s\S]*stroke-width: 1;[\s\S]*stroke-dasharray: 2 4/);
+    // R6-WEB: the grid uses ink-3 at 75% in both schemes (the --mike-rule token was about 1.2:1 on the light card).
+    expect(rule(".mike-trend__grid")).toMatch(/stroke: var\(--mike-ink-3\)[\s\S]*stroke-opacity: 0\.75[\s\S]*stroke-width: 1;[\s\S]*stroke-dasharray: 2 4/);
     expect(rule(".mike-trend__axis")).toMatch(/fill: var\(--mike-ink-3\)[\s\S]*font-size: 12px[\s\S]*font-weight: 500/);
   });
 

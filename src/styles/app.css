@@ -6962,16 +6962,6 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   overflow-x: clip;
 }
 
-.mike-refresh-surface[data-pull-phase="pulling"],
-.mike-refresh-surface[data-pull-phase="refreshing"] {
-  transform: translateY(var(--mike-pull-offset, 0px));
-}
-
-.mike-refresh-surface[data-pull-phase="settling"] {
-  transform: translateY(0);
-  transition: transform 320ms ease-out;
-}
-
 /* ---------- the dock's one selection pill ---------- */
 
 .ms-dock {
@@ -7012,8 +7002,7 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ms-dock-pill,
-  .mike-refresh-surface[data-pull-phase="settling"] {
+  .ms-dock-pill {
     transition: none !important;
   }
 }

@@ -296,9 +296,8 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.phone-shell\[data-mike-chat-open="true"\] \.mike-dock-spring-wrap[\s\S]*transition:\s*none !important;/,
     );
 
-    // The dock's selection pill and the pull settle are calmer too.
+    // The dock's selection pill is calmer too. (R6-WEB removed the pull-to-refresh settle rule: nothing set data-pull-phase.)
     expect(shell).toMatch(/\.ms-dock-pill\s*\{[^}]*transition:\s*transform 460ms cubic-bezier\(0\.22, 1, 0\.36, 1\);/);
-    expect(shell).toMatch(/\.mike-refresh-surface\[data-pull-phase="settling"\]\s*\{[^}]*transition:\s*transform 320ms ease-out;/);
 
     // Composite-only motion: no `transition: all`, no layout animation, no violet.
     const rules = styles.replace(/\/\*[\s\S]*?\*\//g, "");
