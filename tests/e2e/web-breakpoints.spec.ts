@@ -201,3 +201,24 @@ test("1024 drawer opens the context panel and the toggle is reachable by keyboar
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(panel).toBeVisible();
 });
+
+/* M2-R5-IPAD: the floating drawer pill ("Today so far" / "This browser") sits on the
+ *  content column's left edge: the same x as the first card, at every tablet width
+ *  and on every page, including where the column is centred (1100–1279). */
+for (const width of [768, 900, 1024, 1100, 1279]) {
+  for (const [path, label] of [["/", "Today"], ["/trends", "Trends"], ["/mike", "Mike"], ["/you", "You"]] as const) {
+    test(`drawer pill aligns with the content column edge at ${width}px on ${label}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openSeeded(page, 3, path);
+      const edge = await page.evaluate(() => {
+        const toggle = document.querySelector<HTMLElement>(".tablet-context-toggle")!.getBoundingClientRect();
+        const inner = document.querySelector<HTMLElement>(".desktop-main-inner")!;
+        const innerBox = inner.getBoundingClientRect();
+        const contentLeft = innerBox.left + parseFloat(getComputedStyle(inner).paddingLeft);
+        const card = inner.querySelector<HTMLElement>(".dtt-card, .you-nav, [class*='card']");
+        return { toggle: toggle.left, contentLeft, card: card ? card.getBoundingClientRect().left : null };
+      });
+      expect(Math.abs(edge.toggle - edge.contentLeft), `pill ${edge.toggle} vs column ${edge.contentLeft}`).toBeLessThanOrEqual(0.5);
+    });
+  }
+}

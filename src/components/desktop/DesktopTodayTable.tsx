@@ -200,7 +200,7 @@ interface FocusRequest {
 
 type MenuState = { kind: "row"; id: string } | { kind: "meal"; meal: MealSlot } | null;
 
-export function DesktopTodayTable() {
+export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
   const { state, dispatch } = useAppState();
   const recovery = useDiaryRecovery();
   const getFood = useFoodResolver(state.customFoods);
@@ -455,6 +455,7 @@ export function DesktopTodayTable() {
       </header>
 
       <WeekStrip />
+      {lead}
 
       <FoodLogResumeCard />
       <ResumeCard />
@@ -668,6 +669,7 @@ function MealBody(props: MealBodyProps) {
       <tr className="dtt-meal-head">
         <th scope="rowgroup" className="dtt-c-food">
           <div className="dtt-meal-name">
+           <div className="dtt-meal-line">
             {empty ? (
               <>
                 <span className="dtt-meal-title" id={`diary-meal-${meal}`}>{label}</span>
@@ -691,6 +693,7 @@ function MealBody(props: MealBodyProps) {
               </span>
             ) : null}
             {!empty && summary ? <span className="sr-only">{summary}</span> : null}
+           </div>
           </div>
         </th>
         <td className="dtt-c-serving" />

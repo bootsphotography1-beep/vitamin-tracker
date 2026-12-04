@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 
 /* W-05 · desktop and tablet Today table.
  *
@@ -614,3 +614,91 @@ test("the phone Today is untouched below 768px", async ({ page }) => {
   await expect(page.locator(".dtt")).toHaveCount(0);
   await expect(page.getByTestId("today-screen")).toBeVisible();
 });
+
+/* M2-R5-IPAD · native iPad (WKWebView, coarse pointer): the top safe-area inset is
+ *  honoured by every column of the shell, and a meal header never truncates. */
+
+async function openTouchToday(browser: Browser, baseURL: string | undefined, width: number, height: number, safeTop?: number) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, baseURL });
+  const page = await context.newPage();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openToday(page, { width, height });
+  // `--mike-safe-top` is the testable stand-in for env(safe-area-inset-top) (app.css --safe-top).
+  if (safeTop != null) await page.evaluate((px) => document.documentElement.style.setProperty("--mike-safe-top", `${px}px`), safeTop);
+  return { page, context };
+}
+
+for (const [width, height] of [[1376, 1032], [1280, 800]] as const) {
+  test(`R5-IPAD: nothing in the shell sits under the status bar at ${width}px with a 24px top inset`, async ({ browser, baseURL }) => {
+    const { page, context } = await openTouchToday(browser, baseURL, width, height, 24);
+    const tops = await page.evaluate(() => {
+      const top = (el: Element | null) => (el ? Math.round(el.getBoundingClientRect().top * 10) / 10 : null);
+      return {
+        date: top(document.querySelector(".dtt-date")),
+        rail: top(document.querySelector(".desktop-rail .app-header")),
+        panel: top(document.querySelector(".desktop-panel .desktop-summary-heading")),
+      };
+    });
+    expect(tops.date, "date line").toBeGreaterThanOrEqual(24);
+    expect(tops.rail, "rail header").toBeGreaterThanOrEqual(24);
+    expect(tops.panel, "context panel heading").toBeGreaterThanOrEqual(24);
+    await context.close();
+  });
+}
+
+test("R5-IPAD: the tablet drawer's close button and heading clear a 24px top inset", async ({ browser, baseURL }) => {
+  const { page, context } = await openTouchToday(browser, baseURL, 1032, 1376, 24);
+  await page.locator(".tablet-context-toggle").click();
+  await expect(page.locator(".desktop-shell")).toHaveAttribute("data-context-open", "true");
+  await page.waitForTimeout(300);
+  const tops = await page.evaluate(() => ({
+    close: document.querySelector(".tablet-context-close")!.getBoundingClientRect().top,
+    heading: document.querySelector(".desktop-panel .desktop-summary-heading")!.getBoundingClientRect().top,
+    toggle: document.querySelector(".tablet-context-toggle")!.getBoundingClientRect().top,
+  }));
+  expect(tops.close, "drawer close").toBeGreaterThanOrEqual(24);
+  expect(tops.heading, "drawer heading").toBeGreaterThanOrEqual(24);
+  expect(tops.toggle, "drawer toggle").toBeGreaterThanOrEqual(24);
+  await context.close();
+});
+
+test("R5-IPAD: without an inset (the web) the date line keeps its position", async ({ page }) => {
+  await openToday(page, { width: 1376, height: 1032 });
+  const top = await page.evaluate(() => document.querySelector(".dtt-date")!.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(8);
+  expect(top).toBeLessThan(40);
+});
+
+for (const [width, height, coarse] of [[1376, 1032, true], [1280, 800, true], [1440, 900, false], [1376, 1032, false], [1024, 768, true], [1280, 800, false]] as const) {
+  test(`R5-IPAD: meal headers show in full at ${width}px (${coarse ? "touch" : "mouse"})`, async ({ browser, baseURL, page: mousePage }) => {
+    let page: Page = mousePage;
+    let context: Awaited<ReturnType<Browser["newContext"]>> | null = null;
+    if (coarse) ({ page, context } = await openTouchToday(browser, baseURL, width, height));
+    else await openToday(page, { width, height, fixture: "dinner" });
+    const heads = await page.evaluate(() => {
+      const visible = (el: Element) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+      return [...document.querySelectorAll<HTMLElement>("tbody.dtt-meal:not(.is-empty) tr.dtt-meal-head")].map((tr) => {
+        // Each text must sit inside its own table cell (the share is in the name cell, or under the kcal when narrow).
+        const bounds = (el: HTMLElement) => ({ ok: el.scrollWidth <= el.clientWidth, within: el.getBoundingClientRect().right <= el.closest("th, td")!.getBoundingClientRect().right + 0.5, ellipsis: getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth });
+        const title = tr.querySelector<HTMLElement>(".dtt-meal-title")!;
+        const pct = [...tr.querySelectorAll<HTMLElement>(".dtt-meal-pct, .dtt-pct-sub")].find(visible);
+        return {
+          meal: title.textContent,
+          title: bounds(title),
+          pct: pct ? { text: pct.textContent?.trim(), ...bounds(pct) } : null,
+          height: Math.round(tr.getBoundingClientRect().height),
+        };
+      });
+    });
+    expect(heads.length).toBeGreaterThan(0);
+    for (const head of heads) {
+      expect(head.title.ok && head.title.within, `${head.meal} title`).toBe(true);
+      expect(head.pct, `${head.meal} share of goal is shown`).not.toBeNull();
+      expect(head.pct!.text, `${head.meal} share text`).toMatch(/^≥?\d+%( of goal)?$/);
+      expect(head.pct!.ok && head.pct!.within && !head.pct!.ellipsis, `${head.meal} ${head.pct!.text} fully visible`).toBe(true);
+    }
+    // Wide layout names the goal in full, on one line or under the meal name.
+    if (width >= 1376) for (const head of heads) expect(head.pct!.text).toMatch(/% of goal$/);
+    await context?.close();
+  });
+}

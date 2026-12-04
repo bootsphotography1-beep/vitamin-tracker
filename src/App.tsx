@@ -36,7 +36,7 @@ import type { SigninScreenProps } from "./components/SigninScreen";
 import { SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { NUTRIENTS } from "./data/nutrients";
 import { DesktopAddFood } from "./components/desktop/DesktopAddFood";
-import { DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
+import { DesktopTodayRingCard, DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
 import { DesktopTodayTable } from "./components/desktop/DesktopTodayTable";
 import { DesktopTrends, DesktopTrendsContext } from "./components/desktop/DesktopTrends";
 import { DesktopMikeContext, DesktopMikePage } from "./components/desktop/DesktopMike";
@@ -1294,10 +1294,11 @@ function DesktopApp() {
       <DesktopRail section={section} addOpen={addOpen} addRef={railAddRef} onAdd={() => openAdd(railAddRef.current)} />
       <main className="desktop-main" aria-label={SECTION_MAIN_LABEL[section]}>
         <StorageBanner />
-        <button className="tablet-context-toggle" type="button" aria-expanded={contextOpen} aria-controls="desktop-context" onClick={() => setContextOpen((open) => !open)}>
-          <Icon name="today" size={20} /><span>{panelLabel}</span>
-        </button>
         <div className="desktop-main-inner">
+          {/* R5-IPAD: inside the column so the pill shares the content's left edge on every page and width. */}
+          <button className="tablet-context-toggle" type="button" aria-expanded={contextOpen} aria-controls="desktop-context" onClick={() => setContextOpen((open) => !open)}>
+            <Icon name="today" size={20} /><span>{panelLabel}</span>
+          </button>
           <DeferredScreen>
             <DesktopPage addOpen={addOpen} />
           </DeferredScreen>
@@ -1356,11 +1357,14 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
 }
 
 function DesktopDiary() {
+  // R5-IPAD: while the context panel is a drawer (768–1279) the ring card heads the
+  // main column; the inline panel (≥1280) already shows the ring, so it is not repeated.
+  const drawer = useMediaQuery("(min-width: 768px) and (max-width: 1279px)");
   return (
     <>
       <UndoRow />
       <SavedMealUndo />
-      <DesktopTodayTable />
+      <DesktopTodayTable lead={drawer ? <DesktopTodayRingCard /> : undefined} />
     </>
   );
 }

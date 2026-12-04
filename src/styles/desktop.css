@@ -32,6 +32,14 @@
 .desktop-shell .rail-add:hover { opacity: 0.9; }
 .desktop-shell .rail-add[aria-expanded="true"] { background: var(--mike-accent-soft); color: var(--mike-accent-text); }
 
+/* R5-IPAD: the native iPad shell draws under the status bar, so every column of the
+   desktop and tablet shell starts below `--safe-top` (env(safe-area-inset-top), with
+   the --mike-safe-top override used by tests; app.css §0). The web inset is 0, so
+   nothing moves there. */
+.desktop-main { padding-top: var(--safe-top); }
+.desktop-rail { padding-top: calc(var(--space-6) + var(--safe-top)); }
+.desktop-panel { padding-top: calc(var(--space-6) + var(--safe-top)); }
+
 @media (min-width: 1024px) {
   .desktop-shell {
     grid-template-columns: 216px minmax(0, 1fr) minmax(288px, 320px);
@@ -74,7 +82,6 @@
   .desktop-shell,
   .desktop-shell[data-preset="S"],
   .desktop-shell[data-preset="W"] { grid-template-columns: 216px minmax(0, 1fr); }
-  .tablet-context-toggle { margin-left: 24px; }
 }
 
 /* L1: rail brand row (wordmark + streak + profile) in the 216 px rail. The header
@@ -131,15 +138,19 @@
 @media (min-width: 768px) and (max-width: 1279px) {
   .desktop-main { min-width: 0; overflow-x: clip; }
   .desktop-main-inner { min-width: 0; }
+  /* R5-IPAD: the pill lives inside the content column (App.tsx), so its left edge is
+     the column's own: the same x as the first card on every page and width. */
+  .desktop-main-inner { padding-top: 8px; }
   .tablet-context-toggle {
     position: sticky;
-    top: 8px;
+    top: calc(8px + var(--safe-top));
     z-index: 5;
     display: inline-flex;
+    align-self: flex-start;
     align-items: center;
     gap: 8px;
     min-height: 44px;
-    margin: 8px 0 0 16px;
+    margin: 0 0 4px;
     padding: 0 14px;
     border: 0;
     border-radius: 14px;
@@ -158,7 +169,7 @@
     inset: 0 0 0 auto;
     width: min(360px, calc(100vw - 80px));
     height: 100dvh;
-    padding: 64px 20px 24px;
+    padding: calc(64px + var(--safe-top)) 20px 24px;
     overflow-y: auto;
     background: var(--mike-canvas);
     box-shadow: -16px 0 40px rgb(0 0 0 / 14%);
@@ -174,7 +185,7 @@
     display: grid;
     place-items: center;
     position: absolute;
-    top: 12px;
+    top: calc(12px + var(--safe-top));
     right: 16px;
     width: 44px;
     height: 44px;

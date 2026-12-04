@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { computeTotals } from "../../lib/nutrition";
 import { useFoodResolver } from "../../lib/foods";
 import { useAppState } from "../../state/AppStateContext";
@@ -34,6 +34,8 @@ function DesktopScoreRing({ score, hasEntries, onOpenNutrient }: {
   const ringRef = useRef<ScoreRing3DHandle | null>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
   const returnFocus = useRef(false);
+  // The ring can render twice on a tablet (main column and drawer), so its hint id is per instance.
+  const hintId = `${useId()}-score-open-hint`;
 
   /** The first `count` segments leave (3D mesh and flat arc alike) while the centre text fades. */
   const setHiddenSegments = useCallback((count: number) => {
@@ -66,7 +68,7 @@ function DesktopScoreRing({ score, hasEntries, onOpenNutrient }: {
         tabIndex={mapOpen ? -1 : 0}
         aria-hidden={mapOpen || undefined}
         aria-label={label}
-        aria-describedby="desktop-score-open-hint"
+        aria-describedby={hintId}
         aria-haspopup="dialog"
         onPointerDown={(event) => { press.current = { x: event.clientX, y: event.clientY }; }}
         onClick={(event) => {
@@ -91,7 +93,7 @@ function DesktopScoreRing({ score, hasEntries, onOpenNutrient }: {
           <span className="mike-score-of">of 100</span>
         </div>
       </div>
-      <span id="desktop-score-open-hint" className="ms-sr-only">Opens every nutrient</span>
+      <span id={hintId} className="ms-sr-only">Opens every nutrient</span>
       <p className="desktop-summary-ring-caption">{hasEntries ? `${score.covered} of ${score.total} covered` : "Log food to see your score"}</p>
       {mapOpen ? (
         <NutrientMap
@@ -104,6 +106,41 @@ function DesktopScoreRing({ score, hasEntries, onOpenNutrient }: {
         />
       ) : null}
     </div>
+  );
+}
+
+/** R5-IPAD: where the context panel is a drawer (768–1279), the same ring card heads
+ *  Today's main column. It reuses `DesktopScoreRing` (3D ring, nutrient map, tile →
+ *  detail, focus return), so there is one ring behaviour. */
+export function DesktopTodayRingCard() {
+  const { state, dispatch } = useAppState();
+  const { profile } = useNutritionProfile();
+  const titleId = useId();
+  const getFood = useFoodResolver(state.customFoods);
+  const entries = useMemo(() => state.diary.filter((entry) => entry.date === state.selectedDate), [state.diary, state.selectedDate]);
+  const totals = useMemo(() => computeTotals(entries, getFood).totals, [entries, getFood]);
+  const model = useMemo(() => buildDiaryNutrientPreview(totals, profile), [totals, profile]);
+  const score = useMemo(() => buildMicronutrientScore(totals, profile, entries.length > 0), [totals, profile, entries.length]);
+  const targets = selectDiaryTargets(profile);
+  const energy = model.targetBars[0];
+  const consumedEnergy = totals.energy.sum;
+
+  return (
+    <section className="desktop-today-summary desktop-ring-card" data-testid="today-ring-card" aria-labelledby={titleId}>
+      <DesktopScoreRing
+        score={score}
+        hasEntries={entries.length > 0}
+        onOpenNutrient={(nutrientId) => dispatch({ type: "openNutrient", nutrientId, fromMap: true })}
+      />
+      <div className="desktop-ring-card-body">
+        <h2 id={titleId}>Today so far</h2>
+        <p className="desktop-ring-card-energy">
+          <strong>{consumedEnergy == null ? "—" : formatAmountWithUnit(consumedEnergy, "kcal")}</strong>
+          <span>{energy.percent == null ? "—" : `${energy.percent}% of ${targets.energy.toLocaleString()} kcal logged`}</span>
+        </p>
+        <p className="desktop-ring-card-hint">Tap the ring to see every nutrient.</p>
+      </div>
+    </section>
   );
 }
 
