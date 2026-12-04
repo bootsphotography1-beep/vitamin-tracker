@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { NUTRIENT_MAP, type NutrientId } from "../../data/nutrients";
+import { NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../../data/nutrients";
 import { addDays, formatShort, todayKey } from "../../lib/dates";
 import { useFoodResolver } from "../../lib/foods";
 import { loadManualWeightLog, BODY_METRICS_EVENT } from "../../lib/bodyMetrics";
@@ -10,7 +10,8 @@ import { Icon } from "../ui/Icon";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { formatAmountWithUnit } from "../macroTotalsModel";
 import { kgToLb, loadUnitSystem } from "../nutrition-setup/units";
-import { contributorsForDay, buildDesktopTrendRows, type TrendsGroup, type TrendsRange, type TrendRow } from "./desktopTrendsModel";
+import { buildDesktopTrendRows, type TrendsGroup, type TrendsRange, type TrendRow } from "./desktopTrendsModel";
+import { DesktopNutrientContext } from "./DesktopNutrientContext";
 import "../../styles/desktop-trends.css";
 
 type Store = { groups: TrendsGroup[]; below: boolean; range: TrendsRange };
@@ -20,8 +21,16 @@ function updateStore(next: Partial<Store>) { store = { ...store, ...next }; list
 function subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); }
 function getStore() { return store; }
 
-/** Filter panel for W-11's desktop Trends context column. */
+/** Context column for Trends: the filters, or the nutrient context while a detail is open. */
 export function DesktopTrendsContext() {
+  const { state } = useAppState();
+  const detailOpen = state.nutrientDetail != null && NUTRIENTS.some(({ id }) => id === state.nutrientDetail);
+  if (detailOpen) return <DesktopNutrientContext />;
+  return <TrendsFilters />;
+}
+
+/** Filter panel for W-11's desktop Trends context column. */
+function TrendsFilters() {
   const filters = useSyncExternalStore(subscribe, getStore, getStore);
   return <aside className="desktop-trends-context" aria-label="Trends filters">
     <h2>Filters</h2>
@@ -85,7 +94,6 @@ export function DesktopTrends() {
   useEffect(() => { const listener = () => setWeightTick((n) => n + 1); window.addEventListener(BODY_METRICS_EVENT, listener); window.addEventListener("storage", listener); return () => { window.removeEventListener(BODY_METRICS_EVENT, listener); window.removeEventListener("storage", listener); }; }, []);
 
   if (selected) {
-    const contributors = contributorsForDay(entriesFor(), getFood, selected.id);
     const detailTotal = computeTotals(entriesFor(), getFood).totals[selected.id];
     const referenceLabel = selected.referenceBasis;
     const note = selected.average == null ? `There are no complete reported ${selected.label.toLowerCase()} amounts in this range.`
@@ -99,8 +107,6 @@ export function DesktopTrends() {
       <p className="desktop-trends-note">{note}</p>
       {detailTotal.sum != null && !detailTotal.complete ? <p className="desktop-trends-note">Today’s amount is partial because one or more foods do not report {selected.label.toLowerCase()}.</p> : null}
       <TrendChart key={selected.id} points={historyPoints(selected.id)} label={selected.label} unit={selected.unit} target={selected.target ?? undefined} smoothing={selected.id === "energy" ? "ema" : "none"} defaultRange={filters.range === 90 ? "3M" : filters.range === 30 ? "1M" : "1W"} />
-      <section className="desktop-trends-contributors"><h2>Today’s contributors</h2>{contributors.length ? <ul>{contributors.slice(0, 8).map((item) => <li key={item.id}><span>{item.name}</span><b>{formatAmountWithUnit(item.value, selected.unit)}</b></li>)}</ul> : <p>No reported food amounts for this nutrient today.</p>}</section>
-      <aside className="desktop-trends-reference"><h2>About this target</h2><p>{selected.target == null ? selected.referenceNote ?? "No published daily reference is available." : `${formatAmountWithUnit(selected.target, selected.unit)} / day · ${referenceLabel}`}</p><p>Reference basis: {referenceLabel}. Stored in this browser only.</p></aside>
     </article>;
   }
 
