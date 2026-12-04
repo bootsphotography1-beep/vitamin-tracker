@@ -16,23 +16,43 @@
  *    - on sign-out stops, clears outbox / cursors / confirmed ledger / status / credentials and KEEPS the
  *      local diary (see "LAST-SYNCED SNAPSHOT" below for the one thing that is deliberately kept).
  *
- *  ── LAST-SYNCED SNAPSHOT (S-02-R2; the one deviation from "sign-out clears sync state") ──────────────
+ *  ── LAST-SYNCED SNAPSHOT (S-02-R2, reworked in S-02-R3; the one deviation from "sign-out clears sync state") ──
  *
- *  Clearing the shadow ledger at sign-out made an edit or a delete done while signed out invisible: the
- *  edit stayed on the device and never reached the account, the deleted row came back on the next pull.
- *  So sign-out keeps ONE inert, device-level key (`mike:sync:last-synced:v1`): the owner's ledger (entry /
- *  custom-food id → edit_version + the content the account last held) and the ids of changes that were
- *  still queued. No token, no outbox, no cursor, no status; the key name carries no account id.
- *    - SAME account signs in again: the snapshot is its ledger again, so what differs on the device is
- *      sent as ordinary changes (edit → edit_version + 1, removed row → soft delete, new row → add) and
- *      changes that were queued at sign-out are queued again. The normal merge rules then apply
- *      (higher edit_version, later updated_at, tombstone beats live on a tie; a local edit that loses is
- *      reported, never silently dropped).
- *    - ANOTHER account signs in: the snapshot is discarded and it gets the normal first-sign-in union.
- *    - If nothing can be determined safely (no snapshot for an account that handed the diary over before,
- *      an unreadable snapshot, or NONE of its rows exists on the device any more: cleared data or a
- *      replaced diary) nothing is removed on either side: the device diary and the account diary are
- *      unioned, and `signedOutChanges: { kind: "unknown" }` says so.
+ *  Clearing the shadow ledger at sign-out made an edit or a delete done while signed out invisible. So
+ *  sign-out keeps ONE inert, device-level key (`mike:sync:last-synced:v1`): the owner's ledger (entry /
+ *  custom-food id → edit_version + the content the account last held), the ids of changes that were still
+ *  queued, and (S-02-R3) the JOURNAL below. No token, no outbox, no cursor, no status; the key name carries
+ *  no account id.
+ *
+ *  What the device did while signed out is NOT inferred from "this row is missing":
+ *    - JOURNAL. While no account syncs, the provider writes every diary / custom-food change the user makes
+ *      into the snapshot, at that moment: edit → {base edit_version, made_at}, delete → tombstone {base, made_at},
+ *      add → {made_at}. (A row added and removed again leaves nothing. Sample/demo data is never journaled. A
+ *      guest with no snapshot journals nothing and writes no key.)
+ *    - On re-sign-in of the SAME account the snapshot is its ledger again. A row is removed on the account only
+ *      if the user removed it (journal) or it is still on the device in a form that ends the old row (another
+ *      food); a row that is merely missing is never a deletion. Without a journal (the diary was changed by
+ *      something this app did not observe) a diary that lost most of its rows counts as REPLACED, not deleted.
+ *      Rows missing without proof stay on the account and come back; the view says `{ kind: "unknown" }`.
+ *    - COMPARE-AND-SET. A signed-out edit or removal is sent only if the account's row is still at the
+ *      edit_version the device last saw (`base`): the controller reads the row first. If the account moved on
+ *      (another device edited / deleted it) NOTHING is overwritten or deleted: the account's copy is applied
+ *      here as a pull would, the local copy is kept as an inert conflict record in the ledger, reported via
+ *      `onOverridden`, and counted in `signedOutChanges.conflicts`. A check that cannot be made (offline,
+ *      expired sign-in) keeps the change pending (`pendingCount`) and is retried by every run.
+ *      The change is stamped with when the user made it (journal) or, if the device did not record it, the
+ *      sign-out time — never the re-sign-in time. (The wire `updated_at` is still stamped by the engine at push
+ *      time, because the pull cursor orders by arrival; the compare-and-set above is what no longer depends on it.)
+ *    - PROVENANCE. Every sign-out also records which account each row on the device belongs to
+ *      (`shadow.foreign`). Rows of ANOTHER account are never pushed to this one, are never edited or tombstoned
+ *      for it, and the knowledge survives that account's own sign-out. Guest-created rows (no owner) still
+ *      follow the documented first-sign-in union.
+ *    - ANOTHER account signs in: the snapshot's ledger and journal are discarded (its rows are only remembered
+ *      as foreign) and it gets the normal first-sign-in union.
+ *    - If nothing can be determined safely (no snapshot for an account that handed the diary over before, an
+ *      unreadable snapshot, or NONE of its rows exists on the device any more: cleared data or a replaced
+ *      diary) nothing is removed on either side: the device diary and the account diary are unioned, and
+ *      `signedOutChanges: { kind: "unknown" }` says so.
  *
  *  ── READ API for the status UI (ticket S-03; this file builds no UI) ──────────────────────────────
  *
@@ -45,15 +65,18 @@
  *                             error    = the service answered with a problem, or the sign-in expired.
  *    sync.lastSyncedAt        epoch ms of the last FULL round trip, or null.
  *    sync.moreToPull          the last pull stopped at its page cap; the next run continues.
- *    sync.pendingCount        local changes not yet confirmed by the server.
+ *    sync.pendingCount        local changes not yet confirmed by the server (includes signed-out edits and
+ *                             removals still waiting for their check against the account).
  *    sync.blockedCount        changes the server refused (`retry()` reopens them).
  *    sync.error               { kind, message } | null.
  *    sync.roundTripConfirmed  true ONLY after a successful push + pull round trip for the signed-in
  *                             account in this session. Say "Synced to your account" only when this is
  *                             true; before that the diary is still "stored in this browser".
  *    sync.migration           "none" | "pending" | "completed" (guest diary hand-over).
- *    sync.signedOutChanges    optional. { kind: "carried", edited, removed, added }: this device was edited
- *                             while signed out and the account got those changes on sign-in; or
+ *    sync.signedOutChanges    optional. { kind: "carried", edited, removed, added, conflicts? }: this device was
+ *                             edited while signed out and the account got those changes on sign-in;
+ *                             `conflicts` (omitted when 0) = changes NOT sent because another device changed
+ *                             the same row meanwhile (the account's copy was kept); or
  *                             { kind: "unknown" }: the device cannot tell, both copies were kept.
  *    sync.syncNow()           manual "Sync now" (starts a run; resolves when it ends).
  *    sync.retry()             reopen refused changes and run again.
@@ -79,6 +102,7 @@ import {
   isUuid,
   type AutoSyncOptions,
   type CredentialsProvider,
+  recordSignedOutChange,
   type KeyValueStore,
   type LocalSnapshot,
   type LocalStore,
@@ -261,13 +285,26 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
 
   /* ---- reducer writes → outbox: watch the diary / custom food transitions of THIS tab ---- */
   const previous = useRef<LocalSnapshot | null>(null);
+  const previousDemo = useRef<boolean>(!!state.demo);
   useEffect(() => {
     const next: LocalSnapshot = { diary: state.diary, customFoods: state.customFoods };
     const before = previous.current;
+    const beforeDemo = previousDemo.current;
     previous.current = next;
+    previousDemo.current = !!state.demo;
     if (!before || (before.diary === next.diary && before.customFoods === next.customFoods)) return;
-    controllerRef.current?.observe(before, next);
-  }, [state.diary, state.customFoods]);
+    const controller = controllerRef.current;
+    if (controller) {
+      controller.observe(before, next);
+      return;
+    }
+    // No account is syncing (signed out / guest): if an account signed out on this device, write down what the
+    // user does to the diary so its re-sign-in can tell an explicit delete from a row that is merely missing.
+    // Sample (demo) data never counts. A guest with no snapshot makes one read and writes nothing.
+    if (state.demo || beforeDemo) return;
+    const p = propsRef.current;
+    recordSignedOutChange(p.store === undefined ? browserStore() : p.store, before, next, (p.now ?? Date.now)());
+  }, [state.diary, state.customFoods, state.demo]);
 
   /* ---- the read API ---- */
   const subscribe = useCallback((listener: () => void) => {

@@ -22,6 +22,15 @@
  *     that the shadow has": a stale tab must not tombstone another tab's food.
  *   - Entries the account must never receive (the local diary was claimed by ANOTHER
  *     account) are flagged `localOnly` and are never enqueued, edited or tombstoned.
+ *   - PROVENANCE (S-02-R3): rows known to belong to ANOTHER account (`shadow.foreign`, carried across
+ *     sign-outs inside the last-synced snapshot) are flagged `localOnly` for this account.
+ *   - SIGNED-OUT CHANGES (S-02-R3): what the device did while the account was signed out is NOT
+ *     inferred from "this row is missing". The provider records an explicit, owner-scoped JOURNAL
+ *     (`recordSignedOutChange`); on re-sign-in `planSignedOutCarry` turns it (and positive evidence:
+ *     a row that differs, a row that is new) into CARRY MARKS. A mark is a compare-and-set against the
+ *     edit_version the account last confirmed: the controller reads the server row first and only
+ *     sends the change when the server has not moved on; otherwise the server copy wins locally and the
+ *     local copy is kept as a conflict record (see `settleCarried` in controller.ts).
  *
  *  REMOTE MERGE follows §8.3 through `mergeEntry` / `mergeCustomFood`: higher edit_version
  *  wins, then later updated_at, a tombstone beats a live row on a tie, and a remote row that
@@ -100,6 +109,35 @@ export interface ShadowState {
   byLocalId: Record<string, string>;
   /** `entry:<localId>` / `custom:<id>` that never reach this account. */
   localOnly: Record<string, true>;
+  /** Provenance (S-02-R3): `entry:<localId>` / `custom:<id>` → the account it was created under / synced from,
+   *  for rows that belong to a DIFFERENT account than this shadow's. Never pushed to this account. */
+  foreign?: Record<string, string>;
+  /** Signed-out changes waiting for their compare-and-set check (S-02-R3). Keyed by clientEntryId / custom id. */
+  carry?: { entries: Record<string, CarryMark<ShadowEntry>>; customs: Record<string, CarryMark<SyncCustomFood>> };
+  /** Local copies that lost to a newer change from another device, kept inert (most recent 50). */
+  conflicts?: ConflictRecord[];
+}
+
+/** One signed-out edit or removal, not yet sent: `next` is what the row becomes once the server confirms it has
+ *  not moved past `base` (the edit_version the account last held). `madeAt` is when the user made the change
+ *  (journal) or, when the device did not record it, the sign-out time — never the re-sign-in time. */
+export interface CarryMark<T> {
+  kind: "edit" | "remove";
+  base: number;
+  madeAt: number;
+  next: T;
+}
+
+export interface ConflictRecord {
+  kind: "entry" | "custom_food";
+  id: string;
+  name: string;
+  date?: string;
+  grams?: number;
+  meal?: string;
+  madeAt: string;
+  localVersion: number;
+  remoteVersion: number;
 }
 
 export function emptyShadow(): ShadowState {
@@ -213,14 +251,48 @@ export interface LastSyncedSnapshot {
   shadow: ShadowState;
   /** Entries / custom foods whose latest change was queued but not confirmed when the user signed out. */
   pending: { entries: string[]; customs: string[] };
+  /** What the user did on this device since sign-out (S-02-R3). Present only once something was recorded. */
+  journal?: SignedOutJournal;
+}
+
+/** One explicit signed-out action. `base` is the edit_version the account last held for the row (null = a new row). */
+export interface JournalChange {
+  op: "add" | "edit" | "delete";
+  base: number | null;
+  madeAt: number;
+}
+
+/** Keyed by the app's local id (diary entry id / custom food id). Owner-scoped: it lives inside the
+ *  snapshot of the account that signed out, and goes with it. */
+export interface SignedOutJournal {
+  entries: Record<string, JournalChange>;
+  customs: Record<string, JournalChange>;
 }
 
 function hasRows(shadow: ShadowState): boolean {
   return Object.keys(shadow.entries).length > 0 || Object.keys(shadow.customs).length > 0;
 }
 
+function ownRowKeys(shadow: ShadowState): string[] {
+  const keys: string[] = [];
+  for (const row of Object.values(shadow.entries)) if (!shadow.localOnly[`entry:${row.localId}`]) keys.push(`entry:${row.localId}`);
+  for (const id of Object.keys(shadow.customs)) if (!isSnapshotFoodId(id) && !shadow.localOnly[`custom:${id}`]) keys.push(`custom:${id}`);
+  return keys;
+}
+
+/** Row key → account, for every row this shadow knows (its own rows under `ownerId`, plus rows it already knew to be foreign). */
+function ownersOf(shadow: ShadowState, ownerId: string): Record<string, string> {
+  const out: Record<string, string> = { ...(shadow.foreign ?? {}) };
+  for (const key of ownRowKeys(shadow)) out[key] = ownerId;
+  return out;
+}
+
 /** Keep what the account last held, before the owner's sync state is cleared. Best effort; returns
- *  whether a snapshot was written. A shadow with no rows never overwrites an earlier snapshot. */
+ *  whether a snapshot was written. A shadow with no rows never overwrites an earlier snapshot.
+ *
+ *  Provenance (S-02-R3): the snapshot slot is one per device, so signing out of account B would forget that the
+ *  rows of account A on this device are A's. The new snapshot therefore carries `shadow.foreign` — every row
+ *  key the previous snapshot (and this shadow) knew to belong to another account. */
 export function retainLastSynced(
   ownerId: string,
   store: KeyValueStore | null | undefined,
@@ -229,8 +301,18 @@ export function retainLastSynced(
   shadow?: ShadowState,
 ): boolean {
   if (!store) return false;
-  const live = shadow ?? createShadowStore(ownerId, store).read();
+  const live = clone(shadow ?? createShadowStore(ownerId, store).read());
   if (!hasRows(live)) return false;
+  const previous = readLastSynced(store);
+  const foreign: Record<string, string> = {};
+  if (previous && previous !== "unreadable") {
+    Object.assign(foreign, previous.ownerId === ownerId ? previous.shadow.foreign ?? {} : ownersOf(previous.shadow, previous.ownerId));
+  }
+  Object.assign(foreign, live.foreign ?? {});
+  for (const key of ownRowKeys(live)) delete foreign[key];
+  for (const key of Object.keys(foreign)) if (foreign[key] === ownerId) delete foreign[key];
+  if (Object.keys(foreign).length) live.foreign = foreign;
+  else delete live.foreign;
   const pending: LastSyncedSnapshot["pending"] = { entries: [], customs: [] };
   try {
     for (const op of createOutbox({ ownerId, store, fallback: fallback ?? null, now: () => now }).list()) {
@@ -273,6 +355,11 @@ export type RestoreStatus =
 export interface RestoreResult {
   status: RestoreStatus;
   pending: LastSyncedSnapshot["pending"];
+  /** Rows known to belong to ANOTHER account (row key → account), read from the snapshot even when it is discarded. */
+  foreign: Record<string, string>;
+  /** Only for "restored": what the user did while signed out, and when the snapshot was taken. */
+  journal?: SignedOutJournal;
+  savedAt?: number;
 }
 
 function readLastSynced(store: KeyValueStore): LastSyncedSnapshot | "unreadable" | null {
@@ -313,12 +400,18 @@ function dropLastSynced(store: KeyValueStore): void {
  *  replaced diary, so nothing is tombstoned: the snapshot is discarded and the account's food comes back
  *  through the normal union. */
 export function restoreLastSynced(ownerId: string, store: KeyValueStore, local: LocalSnapshot): RestoreResult {
-  const none: RestoreResult = { status: "none", pending: { entries: [], customs: [] } };
+  const none: RestoreResult = { status: "none", pending: { entries: [], customs: [] }, foreign: {} };
   const snapshot = readLastSynced(store);
   if (snapshot === null) return none;
-  if (snapshot === "unreadable" || snapshot.ownerId !== ownerId) {
+  if (snapshot === "unreadable") {
     dropLastSynced(store);
     return { ...none, status: "discarded" };
+  }
+  const foreign = ownersOf(snapshot.shadow, snapshot.ownerId);
+  for (const key of Object.keys(foreign)) if (foreign[key] === ownerId) delete foreign[key];
+  if (snapshot.ownerId !== ownerId) {
+    dropLastSynced(store);
+    return { ...none, status: "discarded", foreign };
   }
   let live: string | null = null;
   try {
@@ -328,18 +421,24 @@ export function restoreLastSynced(ownerId: string, store: KeyValueStore, local: 
   }
   if (live) {
     dropLastSynced(store);
-    return { ...none, status: "live" };
+    return { ...none, status: "live", foreign };
   }
   const localIds = new Set(local.diary.map((entry) => entry.id));
   const liveRows = Object.values(snapshot.shadow.entries).filter((row) => row.deletedAt == null && row.grams > 0);
   if (liveRows.length > 0 && !liveRows.some((row) => localIds.has(row.localId))) {
     dropLastSynced(store);
-    return { ...none, status: "discarded" };
+    return { ...none, status: "discarded", foreign };
   }
   const restoredShadow = { ...emptyShadow(), ...snapshot.shadow };
-  if (!createShadowStore(ownerId, store).write(restoredShadow)) return none; // storage refused: keep the snapshot for a later try
+  if (!createShadowStore(ownerId, store).write(restoredShadow)) return { ...none, foreign }; // storage refused: keep the snapshot for a later try
   dropLastSynced(store);
-  return { status: "restored", pending: snapshot.pending };
+  return {
+    status: "restored",
+    pending: snapshot.pending,
+    foreign,
+    ...(snapshot.journal ? { journal: snapshot.journal } : {}),
+    savedAt: snapshot.savedAt,
+  };
 }
 
 /** Rebuild the unconfirmed changes recorded at sign-out from the restored shadow (their latest state). */
@@ -375,6 +474,178 @@ export function countSignedOutChanges(shadow: ShadowState, local: LocalSnapshot,
     else added += 1;
   }
   return { edited, removed, added };
+}
+
+/* ------------------------------------------------------------------ signed-out journal + carry plan (S-02-R3) */
+
+/** Record what the user just did while NO account is signed in (a previous account's snapshot exists). Called by
+ *  the provider on every diary / custom-food transition of this tab when it has no controller. Absence of a row is
+ *  recorded only here, at the moment the user removes it; a row that was never synced is simply dropped from the
+ *  journal again. Returns whether anything was written. */
+export function recordSignedOutChange(store: KeyValueStore | null | undefined, prev: LocalSnapshot, next: LocalSnapshot, now: number): boolean {
+  if (!store) return false;
+  const snapshot = readLastSynced(store);
+  if (!snapshot || snapshot === "unreadable") return false;
+  const shadow = snapshot.shadow;
+  const journal: SignedOutJournal = { entries: { ...(snapshot.journal?.entries ?? {}) }, customs: { ...(snapshot.journal?.customs ?? {}) } };
+  let touched = false;
+
+  const note = (bucket: Record<string, JournalChange>, id: string, known: { editVersion: number; deletedAt: string | null } | undefined, gone: boolean) => {
+    const live = known && known.deletedAt == null ? known : undefined;
+    const existing = bucket[id];
+    if (gone) {
+      if (live) bucket[id] = { op: "delete", base: existing?.base ?? live.editVersion, madeAt: now };
+      else delete bucket[id]; // added and removed again: nothing to tell the account
+    } else if (live) {
+      bucket[id] = { op: existing?.op === "add" ? "add" : "edit", base: existing?.base ?? live.editVersion, madeAt: now };
+    } else {
+      bucket[id] = { op: "add", base: null, madeAt: now };
+    }
+    touched = true;
+  };
+
+  const prevEntries = new Map(prev.diary.map((entry) => [entry.id, entry]));
+  const nextEntries = new Map(next.diary.map((entry) => [entry.id, entry]));
+  const entryOf = (id: string) => shadow.entries[shadow.byLocalId[id] ?? id];
+  for (const [id, entry] of nextEntries) {
+    if (shadow.localOnly[`entry:${id}`] || shadow.foreign?.[`entry:${id}`]) continue;
+    const before = prevEntries.get(id);
+    if (before && sameJson(before, entry)) continue;
+    note(journal.entries, id, entryOf(id), false);
+  }
+  for (const id of prevEntries.keys()) {
+    if (nextEntries.has(id) || shadow.localOnly[`entry:${id}`] || shadow.foreign?.[`entry:${id}`]) continue;
+    note(journal.entries, id, entryOf(id), true);
+  }
+
+  const prevFoods = new Map(prev.customFoods.map((food) => [food.id, food]));
+  const nextFoods = new Map(next.customFoods.map((food) => [food.id, food]));
+  for (const [id, food] of nextFoods) {
+    if (isSnapshotFoodId(id) || shadow.localOnly[`custom:${id}`] || shadow.foreign?.[`custom:${id}`]) continue;
+    const before = prevFoods.get(id);
+    if (before && sameJson(before, food)) continue;
+    note(journal.customs, id, shadow.customs[id], false);
+  }
+  for (const id of prevFoods.keys()) {
+    if (nextFoods.has(id) || isSnapshotFoodId(id) || shadow.localOnly[`custom:${id}`] || shadow.foreign?.[`custom:${id}`]) continue;
+    note(journal.customs, id, shadow.customs[id], true);
+  }
+
+  if (!touched) return false;
+  try {
+    store.setItem(LAST_SYNCED_KEY, JSON.stringify({ ...snapshot, journal }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface SignedOutPlan {
+  /** Rows that did not exist on the account: sent as inserts (insert-if-absent cannot overwrite anything). */
+  adds: LocalChanges;
+  counts: { edited: number; removed: number; added: number };
+  /** Rows missing from the device that nothing proves were deleted: they stay on the account and come back. */
+  declined: number;
+}
+
+/** What the device did while the account was signed out, as CARRY MARKS (edits, removals) and adds. Mutates
+ *  `shadow` (the restored snapshot) IN PLACE: adds are committed; edits and removals stay at their base version
+ *  and get a mark (they are sent only after the compare-and-set check); a removal the device cannot prove is
+ *  dropped from the shadow, so the account's row is treated as unknown and comes back through the pull.
+ *
+ *  REMOVAL EVIDENCE — a row counts as removed when, in this order:
+ *    1. it is still on the device but changed beyond what an edit can change (another food: the old row ends);
+ *    2. the journal says the user deleted it;
+ *    3. there is no journal at all AND most of the account's rows are still on the device (a diary that lost most of
+ *       its rows is a replaced diary, not many deletes).
+ *  A journal that exists but does not list the row means: the row was NOT deleted by the user. */
+export function planSignedOutCarry(
+  shadow: ShadowState,
+  local: LocalSnapshot,
+  ctx: AdapterContext,
+  journal: SignedOutJournal | undefined,
+  savedAt: number,
+): SignedOutPlan {
+  const base = clone(shadow);
+  const probe = clone(shadow);
+  const changes = observeLocal(probe, null, local, ctx);
+  const presentEntries = new Set(local.diary.map((entry) => entry.id));
+  const presentFoods = new Set(local.customFoods.map((food) => food.id));
+  const survives = (live: number, kept: number) => live === 0 || kept * 2 >= live;
+  const liveEntries = Object.values(base.entries).filter((row) => row.deletedAt == null && row.grams > 0 && !base.localOnly[`entry:${row.localId}`]);
+  const entriesIntact = survives(liveEntries.length, liveEntries.filter((row) => presentEntries.has(row.localId)).length);
+  // A handful of custom foods says nothing about whether the diary was replaced; the entries do.
+  const foodsIntact = entriesIntact;
+
+  const plan: SignedOutPlan = { adds: { entries: [], customFoods: [] }, counts: { edited: 0, removed: 0, added: 0 }, declined: 0 };
+  const marks = shadow.carry ?? { entries: {}, customs: {} };
+  for (const mark of Object.values(marks.entries)) plan.counts[mark.kind === "remove" ? "removed" : "edited"] += 1;
+  for (const mark of Object.values(marks.customs)) plan.counts[mark.kind === "remove" ? "removed" : "edited"] += 1;
+
+  for (const change of changes.customFoods) {
+    const existing = base.customs[change.clientId];
+    const next = probe.customs[change.clientId];
+    if (!existing || !next) {
+      if (next) {
+        shadow.customs[change.clientId] = next;
+        plan.adds.customFoods.push(change);
+        plan.counts.added += 1;
+      }
+      continue;
+    }
+    const removal = change.deletedAt != null;
+    if (removal && !(journal ? journal.customs[change.clientId]?.op === "delete" : foodsIntact) && !presentFoods.has(change.clientId)) {
+      delete shadow.customs[change.clientId];
+      plan.declined += 1;
+      continue;
+    }
+    const madeAt = journal?.customs[change.clientId]?.madeAt ?? savedAt;
+    (shadow.carry ??= { entries: {}, customs: {} }).customs[change.clientId] = {
+      kind: removal ? "remove" : "edit",
+      base: journal?.customs[change.clientId]?.base ?? existing.editVersion,
+      madeAt,
+      next: { ...next, updatedAt: toIso(madeAt), ...(removal ? { deletedAt: toIso(madeAt) } : {}) },
+    };
+    plan.counts[removal ? "removed" : "edited"] += 1;
+  }
+
+  for (const change of changes.entries) {
+    const cid = change.clientEntryId;
+    const existing = base.entries[cid];
+    const next = probe.entries[cid];
+    if (!existing || !next) {
+      if (next) {
+        shadow.entries[cid] = next;
+        if (probe.byLocalId[next.localId] === cid) shadow.byLocalId[next.localId] = cid;
+        plan.adds.entries.push(change);
+        plan.counts.added += 1;
+      }
+      continue;
+    }
+    const removal = change.deletedAt != null;
+    const localId = existing.localId;
+    if (removal && !presentEntries.has(localId) && !(journal ? journal.entries[localId]?.op === "delete" : entriesIntact)) {
+      delete shadow.entries[cid];
+      if (shadow.byLocalId[localId] === cid) delete shadow.byLocalId[localId];
+      plan.declined += 1;
+      continue;
+    }
+    const entry = journal?.entries[localId];
+    const madeAt = entry?.madeAt ?? savedAt;
+    (shadow.carry ??= { entries: {}, customs: {} }).entries[cid] = {
+      kind: removal ? "remove" : "edit",
+      base: entry?.base ?? existing.editVersion,
+      madeAt,
+      next: { ...next, updatedAt: toIso(madeAt), ...(removal ? { deletedAt: toIso(madeAt) } : {}) },
+    };
+    plan.counts[removal ? "removed" : "edited"] += 1;
+  }
+  return plan;
+}
+
+/** Keep a local copy that lost to a newer change from another device (inert; the most recent 50). */
+export function recordConflict(shadow: ShadowState, record: ConflictRecord): void {
+  shadow.conflicts = [...(shadow.conflicts ?? []), record].slice(-50);
 }
 
 /* ------------------------------------------------------------------ mapping: local → sync */
@@ -560,7 +831,7 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
   const nextFoodIds = new Set<string>();
   for (const food of next.customFoods) {
     nextFoodIds.add(food.id);
-    if (isSnapshotFoodId(food.id) || shadow.localOnly[`custom:${food.id}`]) continue;
+    if (isSnapshotFoodId(food.id) || shadow.localOnly[`custom:${food.id}`] || shadow.carry?.customs[food.id]) continue;
     const before = prevFoods?.get(food.id);
     if (before && sameJson(before, food)) continue;
     const known = shadow.customs[food.id];
@@ -591,7 +862,7 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
   const goneFoods = prevFoods ? [...prevFoods.keys()].filter((id) => !nextFoodIds.has(id)) : Object.keys(shadow.customs).filter((id) => !nextFoodIds.has(id));
   for (const id of goneFoods) {
     const known = shadow.customs[id];
-    if (!known || known.deletedAt != null || isSnapshotFoodId(id) || shadow.localOnly[`custom:${id}`]) continue;
+    if (!known || known.deletedAt != null || isSnapshotFoodId(id) || shadow.localOnly[`custom:${id}`] || shadow.carry?.customs[id]) continue;
     const deleted = { ...known, deletedAt: toIso(now), editVersion: known.editVersion + 1, updatedAt: toIso(now) };
     shadow.customs[id] = deleted;
     changes.customFoods.push(deleted);
@@ -606,6 +877,7 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
     const before = prevEntries?.get(entry.id);
     if (before && sameJson(before, entry)) continue;
     const cid = shadow.byLocalId[entry.id] ?? entry.id;
+    if (shadow.carry?.entries[cid]) continue; // a signed-out change waiting for its check: not a new local change
     const known = shadow.entries[cid];
     if (!known) {
       const created = newShadowEntry(entry, cid, customIds, lookup, now);
@@ -667,6 +939,7 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
   for (const localId of goneIds) {
     if (shadow.localOnly[`entry:${localId}`]) continue;
     const cid = shadow.byLocalId[localId] ?? localId;
+    if (shadow.carry?.entries[cid]) continue;
     const known = shadow.entries[cid];
     if (!known || known.deletedAt != null) continue;
     const deleted = { ...known, deletedAt: toIso(now), editVersion: known.editVersion + 1, updatedAt: toIso(now) };

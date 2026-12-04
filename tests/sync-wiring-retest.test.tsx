@@ -618,7 +618,7 @@ describe("S-02-RETEST 2 · another account on the same device", () => {
   // FINDING F3 (new, High, privacy): the device diary is shared by every account that signs in on it. When the FIRST
   // account signs in again, its shadow is empty (cleared at its sign-out) and the first-account claim is still
   // "completed", so every device row is treated as new and sent — including rows the SECOND account entered on this device.
-  it.fails("FINDING F3 · a row entered while signed in as the second account is not sent to the first account when that account signs in again", async () => {
+  it("FINDING F3 · a row entered while signed in as the second account is not sent to the first account when that account signs in again", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const a = await signedInWith(server, b, [diaryEntry("a-food")]);
@@ -708,7 +708,7 @@ describe("S-02-RETEST 3 · a snapshot that cannot be trusted removes nothing on 
 
   // FINDING F4 (new, High): "NONE of the rows left" is the only guard against a replaced diary. A diary replaced by an
   // older copy that still shares ONE row passes that guard, and every other account row is then soft-deleted on the account.
-  it.fails("FINDING F4 · a diary replaced wholesale by an older copy that shares one row does not soft-delete the rest of the account", async () => {
+  it("FINDING F4 · a diary replaced wholesale by an older copy that shares one row does not soft-delete the rest of the account", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = await signedInWith(server, b, [diaryEntry("e1"), diaryEntry("e2", { meal: "breakfast" }), diaryEntry("e3", { meal: "dinner" }), diaryEntry("e4", { meal: "snacks" }), diaryEntry("e5", { meal: "lunch" })]);
@@ -819,7 +819,7 @@ describe("S-02-RETEST 6 · a re-sent edit is stamped with the re-sign-in time", 
   // FINDING F5 (new, Medium): the device never recorded WHEN the signed-out edit happened, so it is stamped with the
   // re-sign-in time. On an equal edit_version that stamp beats any other device's edit, including one made AFTER the
   // sign-out and BEFORE the re-sign-in. The newer edit is overwritten and the re-signing device reports "carried 1 edit".
-  it.fails("FINDING F5 · an edit made while signed out, re-sent on re-sign-in, does not overwrite a NEWER edit another device made after the sign-out", async () => {
+  it("FINDING F5 · an edit made while signed out, re-sent on re-sign-in, does not overwrite a NEWER edit another device made after the sign-out", async () => {
     const server = createFakeSupabase();
     const bA = browser();
     const cA = tab(server, bA);
@@ -844,7 +844,9 @@ describe("S-02-RETEST 6 · a re-sent edit is stamped with the re-sign-in time", 
     cA2.stop();
   });
 
-  it("the device that made the newer edit is told that its edit was overridden (onOverridden on B)", async () => {
+  // S-02-R3: this test asserted the BUG's side effect (B's newer edit overwritten, B told about it). With F5 fixed B's edit is
+  // never overwritten, so B has nothing to be told; the re-signing device A is the one that reports the conflict instead.
+  it("the device that made the newer edit is NOT overridden any more; the re-signing device reports a conflict (onOverridden on A)", async () => {
     const server = createFakeSupabase();
     const bA = browser();
     const cA = tab(server, bA);
@@ -862,17 +864,20 @@ describe("S-02-RETEST 6 · a re-sent edit is stamped with the re-sign-in time", 
     edit(cB, bB, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 200 })] }));
     await syncAt(cB, bB, T0 + 4 * T_MIN);
     bA.clock.t = T0 + 10 * T_MIN;
-    const cA2 = tab(server, bA);
+    const overriddenOnA: unknown[] = [];
+    const cA2 = tab(server, bA, { onOverridden: (rows) => void overriddenOnA.push(...rows) });
     await cA2.start();
     await syncAt(cA2, bA, T0 + 10 * T_MIN);
-    await syncAt(cB, bB, T0 + 11 * T_MIN); // B's next pull sees the overwrite
-    expect(overriddenOnB.length).toBeGreaterThan(0);
+    await syncAt(cB, bB, T0 + 11 * T_MIN); // B's next pull: nothing was overwritten
+    expect(overriddenOnB).toEqual([]);
+    expect(overriddenOnA.length).toBeGreaterThan(0);
+    expect(cA2.getView().signedOutChanges).toMatchObject({ kind: "carried", conflicts: 1 });
     cA2.stop();
     cB.stop();
   });
 
   // FINDING F6 (new, High): the same stamp lets a removal made while signed out delete a row another device edited later.
-  it.fails("FINDING F6 · a removal made while signed out does not delete a row another device edited AFTER the sign-out", async () => {
+  it("FINDING F6 · a removal made while signed out does not delete a row another device edited AFTER the sign-out", async () => {
     const server = createFakeSupabase();
     const bA = browser();
     const cA = tab(server, bA);

@@ -24,16 +24,20 @@ import {
   createShadowStore,
   markAllLocalOnly,
   observeLocal,
+  planSignedOutCarry,
+  recordConflict,
   restoreLastSynced,
+  shadowToSync,
   signOutOwnerSyncState,
   type AdapterContext,
   type FoodLookup,
   type LocalChanges,
   type LocalSnapshot,
   type RemoteApplyResult,
+  type ShadowState,
   type ShadowStore,
 } from "./adapter";
-import { createSyncClient } from "./client";
+import { createSyncClient, customFoodFromRow, entryFromRow } from "./client";
 import {
   createSyncEngine,
   startAutoSync,
@@ -51,7 +55,8 @@ import {
   writeGuestMarker,
   type KeyValueStore,
 } from "./outbox";
-import { isUuid, type CredentialsProvider } from "./types";
+import { sameEntryContent } from "./merge";
+import { isUuid, toIso, type CredentialsProvider, type SyncCustomFood } from "./types";
 
 /* ------------------------------------------------------------------ public view */
 
@@ -59,10 +64,13 @@ export type SyncUiPhase = "idle" | "syncing" | "offline" | "error" | "disabled";
 
 /** What happened to this device's edits made while the account was signed out (S-02-R2). */
 export type SignedOutChanges =
-  /** The same account signed in again: its edits / removals / additions since sign-out were sent as ordinary changes. */
-  | { kind: "carried"; edited: number; removed: number; added: number }
-  /** The device cannot tell what changed while signed out (no last-synced snapshot). Nothing was removed on either
-   *  side; both copies are kept, so a value changed here may differ from the account's. */
+  /** The same account signed in again: its edits / removals / additions since sign-out were sent as ordinary changes
+   *  (edits and removals only after the account's row was checked to still be at the version the device last saw).
+   *  `conflicts` (additive, omitted when 0): changes NOT sent because another device changed the same row meanwhile;
+   *  the account's copy is kept and the local copy is kept as a conflict record. */
+  | { kind: "carried"; edited: number; removed: number; added: number; conflicts?: number }
+  /** The device cannot tell what changed while signed out (no last-synced snapshot, a replaced diary, rows missing
+   *  that nothing proves were deleted). Nothing was removed on either side; both copies are kept. */
   | { kind: "unknown" };
 
 /** What the status UI (S-03) reads. Immutable; a new object only when something changed. */
@@ -180,6 +188,10 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   let stopped = false;
   let roundTripConfirmed = false;
   let signedOutChanges: SignedOutChanges | undefined;
+  /** Signed-out edits / removals still waiting for their compare-and-set check (counted as pending). */
+  let unverified = 0;
+  let conflictCount = 0;
+  let settling: Promise<void> | null = null;
   let stopAuto: (() => void) | null = null;
   let enqueueTimer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<(view: SyncViewState) => void>();
@@ -261,15 +273,146 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     }, delay);
   }
 
+  /* -------------------------------------------------------------- signed-out changes: compare-and-set */
+
+  function noteConflict(count = 1): void {
+    conflictCount += count;
+    const base = signedOutChanges?.kind === "carried" ? signedOutChanges : { kind: "carried" as const, edited: 0, removed: 0, added: 0 };
+    signedOutChanges = { ...base, conflicts: conflictCount };
+  }
+
+  /** Send each signed-out edit / removal ONLY if the account's row is still at the version the device last saw
+   *  (the carry mark's `base`). A row the server moved past is never overwritten or deleted: the account's copy is
+   *  applied to this device (as a pull would), the local copy is kept as a conflict record and reported through
+   *  `onOverridden` and `signedOutChanges.conflicts`. A check that cannot be made (offline, signed out, a service
+   *  error) leaves the mark in place and is retried by the next run; the change is counted as pending meanwhile.
+   *
+   *  Why a read-then-write and not one conditional request: the sync client (`client.ts`) hard-codes the
+   *  `edit_version.lt.N or (eq.N and updated_at.lt.T)` filter for PATCH, and the engine stamps `updated_at` at push
+   *  time (the pull cursor orders by arrival), so a carried change cannot be made "older". The row-level
+   *  `edit_version` check done here is what makes the outcome independent of those stamps. */
+  function settleCarried(): Promise<void> {
+    if (settling) return settling;
+    settling = (async () => {
+      try {
+        await settleCarriedNow();
+      } finally {
+        settling = null;
+      }
+    })();
+    return settling;
+  }
+
+  async function settleCarriedNow(): Promise<void> {
+    const first = shadowStore.read();
+    const customIds = Object.keys(first.carry?.customs ?? {});
+    const entryIds = Object.keys(first.carry?.entries ?? {});
+    unverified = customIds.length + entryIds.length;
+    if (!unverified) return;
+    let changed = false;
+    // Custom foods first: entries may point at them.
+    for (const id of customIds) {
+      if (stopped) return;
+      let remote;
+      try {
+        remote = await client.getCustomFood(id);
+      } catch {
+        continue; // cannot check now: stays pending
+      }
+      if (stopped) return;
+      const shadow = shadowStore.read();
+      const mark = shadow.carry?.customs[id];
+      if (!mark) continue;
+      const remoteVersion = remote ? Number(remote.edit_version) : null;
+      if (remoteVersion === null || !(remoteVersion > mark.base)) {
+        engine.enqueueCustomFood(mark.next);
+        shadow.customs[id] = mark.next;
+        delete shadow.carry!.customs[id];
+        shadowStore.write(shadow);
+        changed = true;
+        continue;
+      }
+      const winner = customFoodFromRow(remote!);
+      const sameAsOurs = (winner.deletedAt != null) === (mark.next.deletedAt != null) && winner.name === mark.next.name && winner.servingGrams === mark.next.servingGrams;
+      if (!applyWinner(shadow, { customFoods: [winner], entries: [] })) continue;
+      delete shadow.carry!.customs[id];
+      if (!sameAsOurs) {
+        recordConflict(shadow, {
+          kind: "custom_food", id, name: mark.next.name, madeAt: toIso(mark.madeAt), localVersion: mark.next.editVersion, remoteVersion: winner.editVersion,
+        });
+        noteConflict();
+      }
+      shadowStore.write(shadow);
+      changed = true;
+    }
+    for (const cid of entryIds) {
+      if (stopped) return;
+      let remote;
+      try {
+        remote = await client.getEntry(cid);
+      } catch {
+        continue;
+      }
+      if (stopped) return;
+      const shadow = shadowStore.read();
+      const mark = shadow.carry?.entries[cid];
+      if (!mark) continue;
+      const known = shadow.entries[cid];
+      const remoteVersion = remote ? Number(remote.edit_version) : null;
+      if (!known || remoteVersion === null || !(remoteVersion > mark.base)) {
+        engine.enqueueEntry(shadowToSync(mark.next, ctx().lookupFor(local.read().customFoods)));
+        shadow.entries[cid] = mark.next;
+        delete shadow.carry!.entries[cid];
+        shadowStore.write(shadow);
+        scheduleEnqueueSync();
+        changed = true;
+        continue;
+      }
+      const winner = entryFromRow(remote!, known.date, known.customFoodClientId);
+      const ours = shadowToSync(mark.next, () => undefined);
+      const sameAsOurs = sameEntryContent({ ...ours, editVersion: winner.editVersion }, winner);
+      if (!applyWinner(shadow, { customFoods: [], entries: [winner] })) continue;
+      delete shadow.carry!.entries[cid];
+      if (!sameAsOurs) {
+        recordConflict(shadow, {
+          kind: "entry", id: cid, name: mark.next.name, date: mark.next.date, grams: mark.next.grams, meal: mark.next.meal,
+          madeAt: toIso(mark.madeAt), localVersion: mark.next.editVersion, remoteVersion: winner.editVersion,
+        });
+        noteConflict();
+        options.onOverridden?.([{ loser: ours, winner, material: ours.deletedAt == null ? winner.deletedAt != null || ours.grams !== winner.grams || ours.meal !== winner.meal : true }]);
+      }
+      shadowStore.write(shadow);
+      changed = true;
+    }
+    const after = shadowStore.read();
+    unverified = Object.keys(after.carry?.customs ?? {}).length + Object.keys(after.carry?.entries ?? {}).length;
+    if (changed || unverified) refresh();
+  }
+
+  /** The account's copy of a row this device also changed: apply it exactly as a pull would (shadow + local). */
+  function applyWinner(shadow: ShadowState, batch: { customFoods: SyncCustomFood[]; entries: RemoteBatch["entries"] }): boolean {
+    const result = applyRemoteBatch(shadow, local.read(), { customFoods: batch.customFoods, days: [], entries: batch.entries }, ctx());
+    if (result.changed) {
+      try {
+        local.write(result.local);
+      } catch {
+        return false; // not durable: leave the mark, try again next run
+      }
+    }
+    return true;
+  }
+
   /* -------------------------------------------------------------- runs + view */
 
   async function run(reason: SyncReason): Promise<SyncRunResult> {
+    // Signed-out edits and removals are checked against the account's row before they are sent.
+    if (ready && !stopped) await settleCarried();
     // Anything the user changed that this tab has not recorded yet goes out in THIS run.
     if (ready && !stopped) flushLocal();
     const result = await engine.syncNow(reason);
     if (!stopped && !result.skipped && !result.error && !result.moreToPull) {
       const box = engine.getStatus();
-      if (box.pending === 0 && box.blocked === 0 && !roundTripConfirmed) {
+      if (box.pending === 0 && box.blocked === 0 && unverified === 0 && !roundTripConfirmed) {
         roundTripConfirmed = true;
         refresh();
       }
@@ -299,7 +442,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       phase,
       lastSyncedAt: status.lastSyncedAt,
       moreToPull: status.moreToPull,
-      pendingCount: status.pending,
+      pendingCount: status.pending + unverified,
       blockedCount: status.blocked,
       error,
       roundTripConfirmed,
@@ -343,14 +486,39 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     const marker = readGuestMarker(store);
 
     // This account's last-synced snapshot (kept across sign-out) becomes its shadow again, so what the
-    // device changed while signed out is seen as edits and removals; another account's is discarded.
+    // device changed while signed out is seen; another account's is discarded.
     const restored = restoreLastSynced(userId, store, snapshot);
+
+    // PROVENANCE: rows the snapshot knows to belong to ANOTHER account never reach this one.
+    const foreignRows = Object.entries(restored.foreign).filter(([, owner]) => owner !== userId);
+    if (foreignRows.length) {
+      const shadow = shadowStore.read();
+      for (const [key, owner] of foreignRows) {
+        shadow.foreign = { ...(shadow.foreign ?? {}), [key]: owner };
+        const own = key.startsWith("entry:") ? shadow.entries[shadow.byLocalId[key.slice(6)] ?? key.slice(6)] : shadow.customs[key.slice(7)];
+        if (!own) shadow.localOnly[key] = true;
+      }
+      shadowStore.write(shadow);
+    }
+
     let carried: LocalChanges = { entries: [], customFoods: [] };
     if (restored.status === "restored") {
       const shadow = shadowStore.read();
       carried = carriedChanges(shadow, restored.pending, ctx().lookupFor(snapshot.customFoods));
-      const counts = countSignedOutChanges(shadow, snapshot, ctx());
-      if (counts.edited + counts.removed + counts.added > 0) signedOutChanges = { kind: "carried", ...counts };
+      if (marker?.claimedBy === userId && marker.status === "completed") {
+        // Explicit changes (journal) and positive evidence, as compare-and-set marks. Written below.
+        const plan = planSignedOutCarry(shadow, snapshot, ctx(), restored.journal, restored.savedAt ?? now());
+        const total = plan.counts.edited + plan.counts.removed + plan.counts.added;
+        if (total > 0) signedOutChanges = { kind: "carried", ...plan.counts };
+        else if (plan.declined > 0) signedOutChanges = { kind: "unknown" };
+        carried = { entries: carried.entries, customFoods: carried.customFoods };
+        for (const entry of plan.adds.entries) carried.entries.push(entry);
+        for (const food of plan.adds.customFoods) carried.customFoods.push(food);
+        shadowStore.write(shadow);
+      } else {
+        const counts = countSignedOutChanges(shadow, snapshot, ctx());
+        if (counts.edited + counts.removed + counts.added > 0) signedOutChanges = { kind: "carried", ...counts };
+      }
     } else if (
       (restored.status === "none" || restored.status === "discarded") &&
       marker?.claimedBy === userId && marker.status === "completed" &&
@@ -373,10 +541,10 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
 
     if (marker?.claimedBy === userId && marker.status === "completed") {
       // Already handed over on this device (an earlier sign-in, or a reload): catch up.
-      enqueueAll(carried); // changes that were still queued when the account signed out
+      enqueueAll(carried); // changes that were still queued when the account signed out, and rows added since
       flushLocal();
       ready = true;
-      await run("signin");
+      await run("signin"); // checks the signed-out edits / removals against the account's rows, then sends them
       return;
     }
 
