@@ -384,12 +384,24 @@ for (const scheme of ["light", "dark"] as const) {
 // (isScrollEnabled = false), so the document scroll that 3a4ab99 adds on the web never ran in the iPad app.
 // This is a native-only fact, so web e2e cannot observe it; the guard reads the shell source: the lock stays
 // for iPhone (the phone shell scrolls an inner element) and the iPad branch scrolls the document.
+// R6-NATIVE (ruling 5, commit 5bc81c2): iPad page scroll is disabled only while a modal/drawer locks the
+// document, so the iPad branch is `!padScrollLocked` and the lock handler sets `!locked`, gated to iPad.
 // Behaviour was verified on the iPad Pro 13 and iPhone 18 Pro simulators (R5-NATIVESCROLL report).
-test("R5ST-N1 (fixed): the native WebView scrolls the document on iPad and stays locked on iPhone", () => {
+test("R5ST-N1 (fixed): the native WebView scrolls the document on iPad unless locked, and stays locked on iPhone", () => {
   const src = readFileSync("native/ios/App/App/SceneDelegate.swift", "utf8");
   const body = src.slice(src.indexOf("private func configureScrollView"), src.indexOf("private func pushSafeAreaInsets"));
   const padBranch = body.slice(body.indexOf("if isPad {"), body.indexOf("} else {"));
   const phoneBranch = body.slice(body.indexOf("} else {"), body.indexOf("if sv.zoomScale"));
-  expect(padBranch).toMatch(/isScrollEnabled\s*=\s*true/);
+  expect(padBranch).toMatch(/isScrollEnabled\s*=\s*!padScrollLocked/);
   expect(phoneBranch).toMatch(/isScrollEnabled\s*=\s*false/);
+
+  // The lock handler (setPadScrollLocked) must be gated to iPad before it touches isScrollEnabled.
+  const lockStart = src.indexOf("func setPadScrollLocked");
+  const lockEnd = src.indexOf("\n    }\n", lockStart);
+  const lockBody = src.slice(lockStart, lockEnd);
+  const guardAt = lockBody.search(/guard\s+isPad\s+else\s*\{\s*return\s*\}/);
+  const assignAt = lockBody.search(/isScrollEnabled\s*=\s*!locked/);
+  expect(lockStart).toBeGreaterThan(-1);
+  expect(guardAt).toBeGreaterThan(-1);
+  expect(assignAt).toBeGreaterThan(guardAt);
 });

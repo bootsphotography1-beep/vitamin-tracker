@@ -47,7 +47,11 @@ test("a manual barcode match opens portions and the saved food survives reload",
   await expect(confirmation.getByText("Signature Farms")).toBeVisible();
   await expect(confirmation.getByText("021130163502")).toBeVisible();
   await confirmation.getByRole("button", { name: "Choose portion" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The barcode scanner dialog (named by its title, "Confirm the food") closes. The phone Add food sheet is
+  // itself role="dialog" since R6-MODAL (be0642d), so exactly that one dialog remains.
+  await expect(page.getByRole("dialog", { name: "Confirm the food" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
   await page.getByRole("button", { name: /^Add to breakfast/ }).click();
   // Scoped to the diary row: the log motion card repeats the same name while it plays.
   const diaryRow = page.getByRole("button", { name: /^Ground beef · 96% lean \/ 4% fat,/ });
