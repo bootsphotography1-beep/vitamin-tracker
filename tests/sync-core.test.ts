@@ -1007,12 +1007,18 @@ describe("single writer", () => {
     expect(server.calls("POST", "diary_entries")).toHaveLength(1);
   });
 
-  it("background triggers are throttled right after a clean sync; manual and sign-in are not", async () => {
+  it("background triggers are throttled only inside the 2 s window after a clean sync; manual, sign-in and live nudges are not", async () => {
     const server = createFakeSupabase();
     const d = device(server);
     ok(await d.engine.syncNow("manual"));
-    d.clock.t += 5_000;
+    d.clock.t += 1_000;
     expect((await d.engine.syncNow("focus")).skipped).toBe("throttled");
+    expect((await d.engine.syncNow("visibility")).skipped).toBe("throttled");
+    expect((await d.engine.syncNow("interval")).skipped).toBe("throttled");
+    expect((await d.engine.syncNow("realtime")).skipped).toBeNull();
+    d.clock.t += 2_500;
+    expect((await d.engine.syncNow("focus")).skipped).toBeNull(); // a tab switch 2.5 s later pulls
+    d.clock.t += 500;
     expect((await d.engine.syncNow("manual")).skipped).toBeNull();
     d.clock.t += 60_000;
     expect((await d.engine.syncNow("interval")).skipped).toBeNull();
@@ -1021,7 +1027,7 @@ describe("single writer", () => {
 
 /* ================================================================== triggers */
 
-describe("startAutoSync (focus, visibility, online, 60 s while visible)", () => {
+describe("startAutoSync (focus, visibility, online, 8 s while visible)", () => {
   it("fires the right reasons and stops cleanly", () => {
     const reasons: SyncReason[] = [];
     const engine = { syncNow: vi.fn(async (reason?: SyncReason) => { reasons.push(reason!); return {} as never; }) };
@@ -1031,7 +1037,7 @@ describe("startAutoSync (focus, visibility, online, 60 s while visible)", () => 
     let tick: () => void = () => undefined;
     const stop = startAutoSync(engine, {
       win: win as never, doc: doc as never,
-      setIntervalFn: (fn, ms) => { expect(ms).toBe(60_000); tick = fn; return 1; },
+      setIntervalFn: (fn, ms) => { expect(ms).toBe(8_000); tick = fn; return 1; },
       clearIntervalFn: () => undefined,
     });
     handlers["w:focus"]();

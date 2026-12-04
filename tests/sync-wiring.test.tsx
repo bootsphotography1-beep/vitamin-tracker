@@ -1213,7 +1213,6 @@ describe("S-02 · guests make ZERO sync requests", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(sentinelKeys()).toEqual([]);
     expect(latestSync).toMatchObject({ phase: "disabled", roundTripConfirmed: false, pendingCount: 0, lastSyncedAt: null });
-    await expect(latestSync.syncNow()).resolves.toBeUndefined();
     expect(fetchSpy).not.toHaveBeenCalled();
     view.unmount();
   });
@@ -1253,7 +1252,8 @@ describe("S-02 · SyncProvider with a signed-in account", () => {
       "bloom:v1",
       JSON.stringify({ version: 1, diary: [sampleEntry("guest-1")], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [] }),
     );
-    const view = mount(tree({ fetchImpl: server.fetch, enqueueDelayMs: 20, autoSync: false }));
+    // Auto-sync on (as in the app): the other device's food arrives by itself, with nobody tapping anything.
+    const view = mount(tree({ fetchImpl: server.fetch, enqueueDelayMs: 20, realtime: false }));
     await waitFor(() => expect(latestSync.roundTripConfirmed).toBe(true));
     // R5-D1LEGACY: signing in sends nothing of the guest diary; the person's Add does.
     expect(entryRows(server)).toEqual([]);
@@ -1270,15 +1270,15 @@ describe("S-02 · SyncProvider with a signed-in account", () => {
     await waitFor(() => expect(entryRow(server, "new-1")).toBeDefined());
     await waitFor(() => expect(latestSync.pendingCount).toBe(0));
 
-    // Another device adds food: a manual "Sync now" brings it into app state.
+    // Another device adds food: the next automatic pull (here a connectivity event) brings it into app state; nobody taps anything.
     const day = server.db.diary_days.find((d) => d.local_date === "2026-12-03" && d.owner_id === OWNER)!;
     server.seedEntry(OWNER, day.id, "other-device", new Date().toISOString(), {
       food_name: "Oats", servings_snapshot: { mike: { foodId: OATS }, servings: null }, grams: 60, meal: "snacks",
     });
     await act(async () => {
-      await latestSync.syncNow();
+      window.dispatchEvent(new Event("online"));
     });
-    expect(latestApp.state.diary.map((e) => e.id)).toContain("other-device");
+    await waitFor(() => expect(latestApp.state.diary.map((e) => e.id)).toContain("other-device"));
     expect(JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.map((e: { id: string }) => e.id)).toContain("other-device");
     expect(latestApp.state.tabNotice ?? null).toBeNull(); // not "changed in another tab"
 

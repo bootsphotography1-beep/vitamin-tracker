@@ -500,7 +500,8 @@ describe("M2-D1 · the account row says only what is true", () => {
     expect(describeSyncCompact(signedIn(), now)).toMatch(/^Synced · 2:41\s?PM$/);
     expect(describeSyncCompact(signedIn({ phase: "syncing" }), now)).toBe("Syncing…");
     expect(describeSyncCompact(signedIn({ phase: "offline", pendingCount: 2 }), now)).toBe("Offline – will sync");
-    expect(describeSyncCompact(signedIn({ phase: "error", error: { kind: "server", message: "x" } }), now)).toBe("Sync error · Retry");
+    expect(describeSyncCompact(signedIn({ phase: "error", error: { kind: "server", message: "x" } }), now)).toBe("Sync error · will retry");
+    expect(describeSyncCompact(signedIn({ phase: "idle", blockedCount: 1 }), now)).toBe("Sync error · Retry");
     expect(describeSyncCompact(signedIn({ phase: "error", error: { kind: "signed-out", message: "x" } }), now)).toBe("Sign in again to sync");
   });
 
