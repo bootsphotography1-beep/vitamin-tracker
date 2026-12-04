@@ -40,7 +40,7 @@
 
 import type { SyncCustomFood, SyncDay, SyncEntry, PullCursor, SyncTable } from "./types";
 import { parseTime, SyncError } from "./types";
-import { compareVersions } from "./merge";
+import { compareLocalEdits } from "./merge";
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -279,7 +279,7 @@ function newerPayload(a: OutboxOp, b: OutboxOp): OutboxOp {
     return parseTime(a.payload.updatedAt) >= parseTime(b.payload.updatedAt) ? a : b;
   }
   if (a.kind !== "day" && b.kind !== "day") {
-    return compareVersions(a.payload, b.payload as typeof a.payload) >= 0 ? a : b;
+    return compareLocalEdits(a.payload, b.payload as typeof a.payload) >= 0 ? a : b;
   }
   return a;
 }
@@ -598,7 +598,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
         let op: OutboxOp;
         if (existing && existing.kind === input.kind && existing.kind !== "day" && input.kind !== "day") {
           // Never let an older edit replace a newer queued one (out-of-order callers).
-          const keepExisting = compareVersions(existing.payload, input.payload as typeof existing.payload) > 0;
+          const keepExisting = compareLocalEdits(existing.payload, input.payload as typeof existing.payload) > 0;
           op = keepExisting ? { ...existing, rev: base.rev } : ({ ...base, kind: input.kind, payload: input.payload } as OutboxOp);
         } else {
           op = { ...base, kind: input.kind, payload: input.payload } as OutboxOp;

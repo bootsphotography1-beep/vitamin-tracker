@@ -196,16 +196,27 @@ export function describeKeptCopies(view: SyncViewState): string | null {
   return count > 0 ? `${plural(count, "change", "changes")} kept as ${count === 1 ? "a copy" : "copies"}` : null;
 }
 
+/** The sentence above the kept list: a change another device beat is kept here, not sent; a value of another device that this
+ *  device's later edit replaced is kept here too (R6-SYNC). */
+export function keptNote(records: readonly ConflictRecord[], count: number = records.length): string {
+  const these = count === 1 ? "this" : "these";
+  const replaced = records.filter((record) => record.replaced).length;
+  if (replaced === 0) return `Another device changed ${these} first, so your version from this device is kept here, not sent.`;
+  if (replaced === records.length) return `Your edit replaced ${count === 1 ? "a version" : "versions"} from another device. ${count === 1 ? "It is" : "They are"} kept here as ${count === 1 ? "a copy" : "copies"}.`;
+  return "Another device changed some of these first, so your version is kept here, not sent. Your edit replaced a version from another device for the rest; that version is kept here too.";
+}
+
 /** One kept copy in words: what it was, and when it was made on this device. */
 export function describeKeptRecord(record: ConflictRecord, now: number = Date.now()): { what: string; when: string } {
   const made = Date.parse(record.madeAt);
   const when = Number.isFinite(made) && made > 0 ? formatSyncTime(made, now) : "earlier";
-  if (record.kind === "custom_food") return { what: record.deleted ? `${record.name} (removed here)` : record.name, when };
+  const mark = record.replaced ? "removed on the other device" : "removed here";
+  if (record.kind === "custom_food") return { what: record.deleted ? `${record.name} (${mark})` : record.name, when };
   const day = record.date ? new Date(`${record.date}T12:00:00`) : null;
   const dayText = day && Number.isFinite(day.getTime()) ? day.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : record.date;
   const detail = [dayText, record.meal, record.grams != null ? `${record.grams} g` : null].filter(Boolean).join(" · ");
   const base = detail ? `${record.name} · ${detail}` : record.name;
-  return { what: record.deleted ? `${base} (removed here)` : base, when };
+  return { what: record.deleted ? `${base} (${mark})` : base, when };
 }
 
 const ANNOUNCE: Partial<Record<SyncKey, string>> = {
@@ -307,12 +318,12 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
           </p>
           {keptOpen ? (
             <>
-              <p className="sync-status-detail">Another device changed {sync.keptCopies.count === 1 ? "this" : "these"} first, so your version from this device is kept here, not sent.</p>
+              <p className="sync-status-detail">{keptNote(sync.keptCopies.records, sync.keptCopies.count)}</p>
               <ul className="sync-status-kept-list">
                 {sync.keptCopies.records.slice(0, 8).map((record) => {
                   const line = describeKeptRecord(record);
                   return (
-                    <li key={`${record.kind}:${record.id}:${record.localVersion}`}>
+                    <li key={`${record.replaced ? "replaced" : "lost"}:${record.kind}:${record.id}:${record.localVersion}`}>
                       <span>{line.what}</span>
                       <span className="sync-status-kept-when">{line.when}</span>
                     </li>

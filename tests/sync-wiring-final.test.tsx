@@ -746,7 +746,11 @@ describe("S-02-R4 · FC-2: the push is ONE conditional write", () => {
     again.stop();
   });
 
-  it("the same interleaving between two signed-in devices: the later edit wins the re-merge and is re-sent as the next version", async () => {
+  // R6-SYNC contract change (was: "the later edit wins the re-merge and is re-sent as the next version (v3)"): no client clock
+  // decides any more. Both devices made v2 from v1, so the SERVER's v2 (device A's, pushed first) stays and device B's change is
+  // kept as a copy; B's ledger follows (its next edit is made on v2 and becomes v3). Reason: R5-TEST-1/-2, a device clock (or the
+  // pushing device's own arrival stamp) cannot prove which edit came last.
+  it("the same interleaving between two signed-in devices: at the same version the server's row stays, B's change is kept as a copy, and B's ledger follows", async () => {
     const server = createFakeSupabase();
     const bA = browser();
     const cA = await signedInWith(server, bA, [diaryEntry("e1")]);
@@ -760,11 +764,12 @@ describe("S-02-R4 · FC-2: the push is ONE conditional write", () => {
     bB.clock.t = T0 + 4 * T_MIN;
     edit(cB, bB, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 140 })] }));
     await syncAt(cB, bB, T0 + 4 * T_MIN);
-    expect(entryRow(server, "e1")).toMatchObject({ grams: 140, edit_version: 3 });
-    // and B's ledger followed: its next edit is made on v3, not on a version the server never had
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 120, edit_version: 2 });
+    expect(cB.getView().keptCopies).toMatchObject({ count: 1, records: [{ grams: 140, localVersion: 2, remoteVersion: 2 }] });
+    // and B's ledger followed: its next edit is made on v2 (the server's row), not on a version the server never had
     edit(cB, bB, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 160 })] }));
     await syncAt(cB, bB, T0 + 5 * T_MIN);
-    expect(entryRow(server, "e1")).toMatchObject({ grams: 160, edit_version: 4 });
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 160, edit_version: 3 });
     cA.stop();
     cB.stop();
   });

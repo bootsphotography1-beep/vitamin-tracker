@@ -15,12 +15,36 @@ import "../styles/adopt-device-diary.css";
  *  A modal <dialog> (focus trap, inert page, Escape), bottom sheet below 768 px and a centred card above, like the delete-account
  *  sheet. It owns no sync logic: the provider passes the three callbacks. */
 
-export type DiaryPlace = "iPhone" | "iPad" | "browser";
+export type DiaryPlace = "iPhone" | "iPad" | "device" | "browser";
 
-/** Where the diary lives, for the copy: "browser" on the web, "iPad" / "iPhone" inside the native shell. */
+interface NavigatorLike {
+  userAgent?: string;
+  platform?: string;
+  maxTouchPoints?: number;
+  userAgentData?: { platform?: string; mobile?: boolean };
+}
+
+/** The real device class, from the device itself and never from the window's width (R6-SYNC, R5D1LT-3: an iPhone in landscape
+ *  is not an iPad, and an iPad in Slide Over is not an iPhone). `iPhone` / `iPad` from the user agent; an iPad that asks for the
+ *  desktop site (iPadOS 13+, the web view's default) says "Macintosh" but has a multi-touch screen, which no Mac does. Anything
+ *  else (an unknown shell, a Mac running the app) is null. Capacitor's `Device` plugin is not installed in this app, so the
+ *  navigator is the platform information available. */
+export function deviceClass(nav: NavigatorLike | undefined = typeof navigator === "undefined" ? undefined : (navigator as NavigatorLike)): "iPhone" | "iPad" | null {
+  if (!nav) return null;
+  const ua = nav.userAgent ?? "";
+  if (/iPad/i.test(ua)) return "iPad";
+  if (/iPhone|iPod/i.test(ua)) return "iPhone";
+  const platform = nav.userAgentData?.platform ?? nav.platform ?? "";
+  const desktopUa = /Macintosh|MacIntel|macOS/i.test(ua) || /MacIntel|macOS/i.test(platform);
+  if (desktopUa && (nav.maxTouchPoints ?? 0) > 1) return "iPad";
+  return null;
+}
+
+/** Where the diary lives, for the copy: "browser" on the web ("this browser"), the real device class inside the native shell
+ *  ("this iPhone" / "this iPad"), and "this device" when the shell cannot say. */
 export function diaryPlace(): DiaryPlace {
   if (!isNativeShell()) return "browser";
-  return typeof window !== "undefined" && window.innerWidth >= 768 ? "iPad" : "iPhone";
+  return deviceClass() ?? "device";
 }
 
 export const adoptTitle = (place: DiaryPlace): string => `Add this ${place}’s diary to your account?`;

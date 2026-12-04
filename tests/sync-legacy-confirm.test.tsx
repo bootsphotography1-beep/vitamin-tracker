@@ -454,20 +454,31 @@ describe("R5-D1LEGACY · NO silent adoption: a sign-in never takes the guest dia
     bTab.stop();
   });
 
-  it("the device session record (S-02-R5) stamps a killed tab's rows to THAT account only, never to the account that starts next", async () => {
+  // R6-SYNC contract change (was: "the device session record (S-02-R5) stamps a killed tab's rows to THAT account only"): the
+  // session record is gone (R5D1LT-1: it assigned unowned rows by inference). A row with no stamp is guest data for whoever
+  // starts next; a row made through the app while signed in carries its owner from creation (tests/sync-r6-sync.test.tsx).
+  it("a row nobody stamped is guest data for the account that starts next: no session record assigns it, nothing is sent, and the sheet asks", async () => {
     const server = createFakeSupabase();
     const b = browser();
-    const a = await signedInWith(server, b, [diaryEntry("a-food")]); // A hands over an (empty) diary: the marker is A's, A is the session owner
+    const a = await signedInWith(server, b, [diaryEntry("a-food")]); // A hands over an (empty) diary: the marker is A's
     a.stop();
-    b.disk.diary = [...b.disk.diary, diaryEntry("a-killed", { meal: "snacks" })]; // A's tab died before the stamp
+    b.disk.diary = [...b.disk.diary, diaryEntry("a-killed", { meal: "snacks" })]; // a row no stamp ever reached
+    expect(b.store.getItem(SESSION_OWNER_KEY)).toBeNull(); // the retired record is never written
     b.clock.t += 2 * 60 * 60_000;
     const next = otherTab(server, b);
     await next.start();
     await settle(next, b);
-    expect(registry(b).ownerOf("entry:a-killed")).toBe(OWNER);
+    expect(registry(b).ownerOf("entry:a-killed")).toBeNull();
     expect(leakedTo(server, OTHER, ["a-killed", "a-food"])).toEqual([]);
-    expect(next.getView().adoption).toBeUndefined(); // it is A's, not guest data: B is not even offered it
+    expect(next.getView().adoption).toMatchObject({ entries: 1 });
     next.stop();
+    const again = tab(server, b); // and the account whose tab it was does not get it by inference either
+    await again.start();
+    await settle(again, b);
+    expect(registry(b).ownerOf("entry:a-killed")).toBeNull();
+    expect(leakedTo(server, OWNER, ["a-killed"])).toEqual([]);
+    expect(again.getView().adoption).toMatchObject({ entries: 1 });
+    again.stop();
   });
 
   it("rows made while signed in are stamped and sync with no question, while the guest rows still wait", async () => {
@@ -770,7 +781,10 @@ describe("R5-D1LEGACY · documents: goals, preferences, recipes and saved portio
     expect(again.guestSummary().recipes).toBe(2);
   });
 
-  it("an item made, or a guest item edited, while the account is signed in is the account's own (stamped, sent), the rest stays guest", async () => {
+  // R6-SYNC contract change (was: "an item made, or a guest item edited, while the account is signed in is the account's own (stamped,
+  // sent)", asserting r2's guest content went up after one edit): R5D1LT-2, orchestrator ruling. A NEW recipe made while signed in is
+  // the account's; editing a GUEST recipe is still guest content (its name and ingredients) and is not sent until the person's Add.
+  it("a recipe made while signed in is the account's own (stamped, sent); a guest recipe that is edited stays guest and is not sent", async () => {
     const srv = docsBackend();
     const dev = legacy();
     const sync = docsFor(srv, OWNER, dev);
@@ -779,9 +793,13 @@ describe("R5-D1LEGACY · documents: goals, preferences, recipes and saved portio
     dev.values.custom_recipes = (dev.values.custom_recipes as Array<{ id: string; name: string }>).map((r) => (r.id === "r2" ? { ...r, name: "Ana's dal, edited now" } : r)) as never; // an edit
     sync.claim();
     await sync.sync();
-    expect((srv.rows.find((r) => r.doc_key === "custom_recipes")?.body.value as Array<{ id: string }>).map((r) => r.id).sort()).toEqual(["r-new", "r2"]);
-    expect(JSON.stringify(srv.rows)).not.toContain("Ana's soup"); // r1 was never touched: still guest
-    expect(sync.guestSummary().recipes).toBe(1);
+    expect((srv.rows.find((r) => r.doc_key === "custom_recipes")?.body.value as Array<{ id: string }>).map((r) => r.id)).toEqual(["r-new"]);
+    expect(JSON.stringify(srv.rows)).not.toContain("Ana's"); // r1 untouched, r2 edited: both still guest
+    expect(sync.guestSummary().recipes).toBe(2);
+    expect(dev.values.custom_recipes).toEqual(expect.arrayContaining([expect.objectContaining({ id: "r2", name: "Ana's dal, edited now" })])); // the edit itself is kept
+    sync.adoptGuest(); // Add: now the edited recipe goes up
+    await sync.sync();
+    expect(JSON.stringify(srv.rows)).toContain("Ana's dal, edited now");
   });
 
   it("the guest register holds only item ids and content hashes", async () => {

@@ -533,30 +533,35 @@ describe("push: insert, idempotency, edits, tombstones", () => {
 
 /* ================================================================== conflicts */
 
-describe("conflicts: higher edit_version, then later updated_at; tombstones apply", () => {
+describe("conflicts: higher edit_version; at the same version the server's row wins (no client clock)", () => {
+  // R6-SYNC contract change (was: "same version: later updated_at wins", "a tombstone beats a live row on a tie", and a
+  // content-based tie-break): updated_at is a client clock and decides nothing. In mergeEntry `remote` is the server's row.
   it("compareVersions / mergeEntry rules", () => {
     const base = entry("x");
     expect(mergeEntry(base, { ...base, editVersion: 3, grams: 300 }).source).toBe("remote");
     expect(mergeEntry({ ...base, editVersion: 3, grams: 300 }, base).source).toBe("local");
-    // same version: later updated_at wins
+    // same version, different content: the server's row wins whatever the stamps say, and the local copy is handed back
     const early = { ...base, editVersion: 2, grams: 150, updatedAt: "2026-12-02T10:00:00.000Z" };
     const late = { ...base, editVersion: 2, grams: 200, updatedAt: "2026-12-02T10:05:00.000Z" };
-    expect(mergeEntry(early, late).value.grams).toBe(200);
-    expect(mergeEntry(late, early).value.grams).toBe(200);
-    // same version + same stamp: a tombstone beats a live row on every device
+    expect(mergeEntry(early, late).value.grams).toBe(200); // late is the server's
+    expect(mergeEntry(late, early).value.grams).toBe(150); // early is the server's
+    expect(mergeEntry(late, early).overridden).toMatchObject({ loser: { grams: 200 }, winner: { grams: 150 } });
+    // same version: a tombstone is not preferred either (the server's row is)
     const live = { ...base, editVersion: 2, updatedAt: late.updatedAt };
     const tomb = { ...live, deletedAt: late.updatedAt };
     expect(mergeEntry(live, tomb).value.deletedAt).not.toBeNull();
-    expect(mergeEntry(tomb, live).value.deletedAt).not.toBeNull();
-    expect(compareVersions(tomb, live)).toBeGreaterThan(0);
+    expect(mergeEntry(tomb, live).value.deletedAt).toBeNull();
+    expect(compareVersions(tomb, live)).toBe(0);
+    expect(compareVersions({ ...live, editVersion: 3 }, { ...tomb, updatedAt: "2099-01-01T00:00:00.000Z" })).toBeGreaterThan(0);
     // identical content: no churn
     expect(mergeEntry(base, { ...base, updatedAt: "2027-01-01T00:00:00.000Z" }).source).toBe("same");
   });
 
-  it("is deterministic: both devices converge on the same winner when version and stamp tie", () => {
+  it("is deterministic: both devices converge on the server's copy when the version ties", () => {
     const a = { ...entry("x"), editVersion: 2, grams: 120, updatedAt: "2026-12-02T10:00:00.000Z" };
     const b = { ...a, grams: 180 };
-    expect(mergeEntry(a, b).value.grams).toBe(mergeEntry(b, a).value.grams);
+    expect(mergeEntry(a, b).value.grams).toBe(180);
+    expect(mergeEntry(b, a).value.grams).toBe(120);
   });
 
   it("reports (never silently drops) a live row that lost to a tombstone", () => {
@@ -604,7 +609,9 @@ describe("conflicts: higher edit_version, then later updated_at; tombstones appl
     expect(phone.engine.getStatus().pending).toBe(0);
   });
 
-  it("same edit_version on two devices: the later updated_at wins, the earlier one yields", async () => {
+  // R6-SYNC contract change (was: "the later updated_at wins, the earlier one yields", re-sent as v3 with grams 222): b's clock being
+  // 10 minutes ahead no longer matters. a's v2 reached the server first and stays; b's v2 is kept as a copy.
+  it("same edit_version on two devices: the server's row stays whatever the clocks say, the other change is kept as a copy", async () => {
     const server = createFakeSupabase();
     const a = device(server, { clock: { t: T0 } });
     const b = device(server, { clock: { t: T0 + 600_000 } }); // b's clock is 10 min later
@@ -614,14 +621,13 @@ describe("conflicts: higher edit_version, then later updated_at; tombstones appl
 
     a.engine.enqueueEntry(editEntry(v1, { grams: 111 }, a.clock.t));
     b.engine.enqueueEntry(editEntry(v1, { grams: 222 }, b.clock.t));
-    ok(await a.engine.syncNow("manual")); // a first: v2, stamped T0
+    ok(await a.engine.syncNow("manual")); // a first: v2
     expect(server.db.diary_entries[0].grams).toBe(111);
-    ok(await b.engine.syncNow("manual")); // b: v2 with a later stamp => wins the re-merge, re-sent on top of a's v2
-    // S-02-R4: b's conditional write (edit_version=eq.1) lost to a's v2; b's later edit still wins, as the NEXT version (v3):
-    // a version is never reused for different content.
-    expect(server.db.diary_entries[0]).toMatchObject({ grams: 222, edit_version: 3 });
-    ok(await a.engine.syncNow("manual")); // a converges
-    expect(a.local.get("e1")?.grams).toBe(222);
+    const result = ok(await b.engine.syncNow("manual")); // b: v2 from the same base, a conflict: the server's v2 stays
+    expect(server.db.diary_entries[0]).toMatchObject({ grams: 111, edit_version: 2 });
+    expect(result.conflicts).toHaveLength(1);
+    expect(result.conflicts[0]).toMatchObject({ kind: "entry", material: true, local: { grams: 222 }, remote: { grams: 111 } });
+    expect(b.local.get("e1")?.grams).toBe(111);
   });
 
   it("a remote tombstone applies locally and a stale live edit cannot resurrect it; the row stays on the server", async () => {

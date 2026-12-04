@@ -6,6 +6,7 @@ import {
   createShadowStore,
   createSyncController,
   ROW_OWNERS_KEY,
+  stampCreatedRows,
   type LocalSnapshot,
   type LocalStore,
   type SyncController,
@@ -468,7 +469,11 @@ describe("S-02-R4-TEST · FC-2: the push is ONE conditional PATCH; a zero-row re
     again.stop();
   });
 
-  it("a signed-in edit lost to another device's write re-merges and is re-sent as the NEXT version (v3), never reusing v2 for different content", async () => {
+  // R6-SYNC contract change (was: "re-merges and is re-sent as the NEXT version (v3), never reusing v2 for different content"):
+  // the version is never reused for different content any more because the loser is NOT re-sent at all. Both devices made v2 from
+  // v1: the server's v2 stays (no clock decides), B's change is kept as a copy, and B's next edit is made on v2 and becomes v3.
+  // Why: R5-TEST-1/-2 (a device clock or the pushing device's arrival stamp cannot prove which edit came last).
+  it("a signed-in edit that ties another device's version loses to the server's row (kept as a copy); a later edit is made on it as v3, never reusing v2 for different content", async () => {
     const server = createFakeSupabase();
     const bA = browser();
     const cA = await signedInWith(server, bA, [diaryEntry("e1")]);
@@ -478,13 +483,14 @@ describe("S-02-R4-TEST · FC-2: the push is ONE conditional PATCH; a zero-row re
     await syncAt(cB, bB, T0 + 2 * T_MIN);
     edit(cA, bA, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 120 })] }));
     await syncAt(cA, bA, T0 + 3 * T_MIN);
-    bB.clock.t = T0 + 4 * T_MIN; // B edits later than A's push (stamp T0+4min > A's T0+3min)
+    bB.clock.t = T0 + 4 * T_MIN;
     edit(cB, bB, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 140 })] }));
     await syncAt(cB, bB, T0 + 4 * T_MIN);
-    expect(entryRow(server, "e1")).toMatchObject({ grams: 140, edit_version: 3 });
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 120, edit_version: 2 });
+    expect(cB.getView().keptCopies).toMatchObject({ count: 1, records: [{ grams: 140 }] });
     edit(cB, bB, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 160 })] }));
     await syncAt(cB, bB, T0 + 5 * T_MIN);
-    expect(entryRow(server, "e1")).toMatchObject({ grams: 160, edit_version: 4 });
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 160, edit_version: 3 });
     cA.stop();
     cB.stop();
   });
@@ -670,6 +676,7 @@ describe("S-02-R4-TEST · (b) a row created signed-in whose tab dies before the 
     expect((await bTab.syncNow()).error).toBeNull();
     // B's tab is signed in; a new row lands on disk and the tab dies before observe() runs
     b.disk.diary = [...b.disk.diary, diaryEntry("b-unstamped", { meal: "snacks" })];
+    stampCreatedRows(OTHER, { entryIds: ["b-unstamped"] }, [b.store]); // R6-SYNC: the app stamps a new row to its account when it writes it
     b.clock.t += 2 * 60 * 60_000;
     const a = tab(server, b);
     await a.start();
@@ -682,21 +689,22 @@ describe("S-02-R4-TEST · (b) a row created signed-in whose tab dies before the 
   // FIXED in S-02-R5 (was: FINDING, S-02-R4-TEST, Medium, silent): a row created while signed in whose tab died before observe() is never
   // uploaded by its own account and nothing reports it: the plain flush refuses unowned rows (adopt=false), so the row
   // stays local-only forever with pendingCount 0, blockedCount 0, error null.
-  it("FIXED (S-02-R5) · a row created signed-in whose tab died before the stamp is uploaded to its account or reported as pending/blocked/error (not silently never uploaded)", async () => {
+  // R6-SYNC: the "stamp" this test names is now written by the app AT CREATION (AppStateContext, `stampCreatedRows`), not inferred
+  // from a device-session record on the next start; the helper call below is that creation-time stamp. A row with no stamp at all
+  // is guest data and waits for the person's Add (tests/sync-legacy-confirm.test.tsx).
+  it("FIXED (S-02-R5, R6-SYNC) · a row created signed-in whose tab died before sync saw it is uploaded to its account (its owner was stamped at creation)", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = await signedInWith(server, b, [diaryEntry("a-food")]);
     c.stop();
     // A's tab dies before observe() for a new row; the device is restarted later
     b.disk.diary = [...b.disk.diary, diaryEntry("a-unstamped", { meal: "snacks" })];
+    stampCreatedRows(OWNER, { entryIds: ["a-unstamped"] }, [b.store]); // the creation-time stamp the app writes in the same step as the row
     b.clock.t += 2 * 60 * 60_000;
     const again = tab(server, b);
     await again.start();
     await settle(again, b);
-    const uploaded = rowsOf(server, OWNER).some((r) => r.client_entry_id === "a-unstamped");
-    const view = again.getView();
-    const reported = view.pendingCount > 0 || view.blockedCount > 0 || view.error !== null;
-    expect(uploaded || reported).toBe(true);
+    expect(rowsOf(server, OWNER).some((r) => r.client_entry_id === "a-unstamped")).toBe(true);
     again.stop();
   });
 });

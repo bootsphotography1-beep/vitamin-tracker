@@ -23,6 +23,9 @@ import { getFoodResolver } from "../lib/foods";
 import { selectionForTab } from "../lib/quickLog";
 import { isAppleHealthMealWriteEnabled } from "../lib/appleHealth";
 import { diffDiaryForAppleHealth, syncDiaryDiffToAppleHealth } from "../lib/appleHealthSync";
+import { readRefreshableSession } from "../lib/supabaseAuth";
+import { stampCreatedRows } from "../lib/sync/adapter";
+import { isUuid } from "../lib/sync/types";
 
 export type View =
   | "diary"
@@ -578,6 +581,38 @@ function withoutReward(state: AppState, ids: string[]): LogReward | null {
  *  A row that is already in the diary is an EDIT of that row, not a new
  *  save: an edit never raises a reward, so the celebration cannot replay on
  *  a correction. */
+/** R6-SYNC: a row made while an account is signed in belongs to that account from the moment it is written. Stamped here,
+ *  synchronously and before the write, for rows that are NEW (not an edit of a guest row, not a restore), so a tab that dies
+ *  before sync runs leaves a row that already has its owner. Guests and on-device accounts stamp nothing. */
+function stampCreated(entryIds: readonly string[], customFoodIds: readonly string[]): void {
+  if (entryIds.length === 0 && customFoodIds.length === 0) return;
+  try {
+    const session = readRefreshableSession();
+    const id = session?.user.id;
+    if (!session || session.accessToken.startsWith("local-") || !id || !isUuid(id)) return;
+    let local: Storage | null = null;
+    let tab: Storage | null = null;
+    try {
+      local = window.localStorage;
+    } catch {
+      local = null;
+    }
+    try {
+      tab = window.sessionStorage;
+    } catch {
+      tab = null;
+    }
+    stampCreatedRows(id, { entryIds, customFoodIds }, [local, tab]);
+  } catch {
+    // Not stamped: the row stays a guest row (never sent without the person's Add), which is the safe side.
+  }
+}
+
+function newCustomFoodIds(state: AppState, foods: readonly CustomFood[]): string[] {
+  const known = new Set(state.customFoods.map((f) => f.id));
+  return foods.filter((f) => !known.has(f.id)).map((f) => f.id);
+}
+
 function createdEntryIds(state: AppState, entries: DiaryEntry[]): string[] {
   const known = new Set(state.diary.map((e) => e.id));
   return entries.filter((e) => !known.has(e.id)).map((e) => e.id);
@@ -871,6 +906,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       // confirmation still belongs to the save that CREATED the row; its copy
       // reads the live row, so an edited weight is never stale copy.
       const created = createdEntryIds(state, [action.entry]);
+      stampCreated(created, []);
       // Clear ONLY the draft this add completes, in the SAME durable write
       // that records the row. Drafts are read fresh from disk so an unrelated
       // deferred log (or a checkpoint written after this render) survives.
@@ -930,6 +966,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       const diary = sortedDiary([...removeIds(state.diary, ids), ...action.entries]);
       const meal = action.entries[0].meal;
       const created = createdEntryIds(state, action.entries);
+      stampCreated(created, []);
       const next = withSave(state, {
         diary,
         selectedDate: state.quickLog.open ? action.entries[0].date : state.selectedDate,
@@ -1082,6 +1119,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       return { ...state, toast: null };
     case "saveCustomFood": {
       const customFoods = [...state.customFoods.filter((c) => c.id !== action.food.id), action.food];
+      stampCreated([], newCustomFoodIds(state, [action.food]));
       const next = withSave(state, {
         customFoods,
         customDraft: null,
@@ -1097,6 +1135,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       const customFoods = exists
         ? state.customFoods.map((c) => (c.id === action.food.id ? action.food : c))
         : [...state.customFoods, action.food];
+      if (!exists) stampCreated([], [action.food.id]);
       const diary = action.entryId && action.entryName
         ? state.diary.map((e) => (e.id === action.entryId ? { ...e, name: action.entryName! } : e))
         : state.diary;
@@ -1110,6 +1149,7 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "saveQuickMacroEntry": {
       const customFoods = [...state.customFoods.filter((c) => c.id !== action.food.id), action.food];
       const diary = sortedDiary([...state.diary.filter((e) => e.id !== action.entry.id), action.entry]);
+      stampCreated(createdEntryIds(state, [action.entry]), newCustomFoodIds(state, [action.food]));
       const next = withSave(state, {
         customFoods,
         diary,

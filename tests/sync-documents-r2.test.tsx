@@ -12,6 +12,7 @@ import {
   type SyncViewState,
 } from "../src/lib/sync";
 import { createAdoptingDocumentsSync as createDocumentsSync } from "./helpers/adoptingDocs";
+import { createDocumentsSync as createPlainDocumentsSync } from "../src/lib/sync";
 import { describeSync, describeSyncCompact, describeSyncData } from "../src/components/SyncStatus";
 
 /* M2-D1 · round 2. Item-level merge (no resurrection), per-account provenance on a shared device, truthful copy.
@@ -226,7 +227,9 @@ describe("D1-R2 · provenance: the previous account's documents never reach the 
     const shared = ana();
     await syncFor(srv, A, shared).sync();
     shared.values.custom_recipes = [recipe("ra", "Ana's soup (edited signed out)")] as never;
-    await syncFor(srv, B, shared).sync(); // B signs in afterwards
+    // R6-SYNC: B signs in afterwards and has NOT said Add (the other suites' helper answers Add for the account; this one must not):
+    // an item stamped to Ana whose content drifted while nobody was signed in is released to guest, never B's, never pushed.
+    await createPlainDocumentsSync({ ownerId: B, rest: srv.rest, local: shared.local, store: shared.store, now: () => 1_700_000_000_000 }).sync();
     expect(srv.rows.filter((r) => r.owner_id === B)).toEqual([]);
   });
 

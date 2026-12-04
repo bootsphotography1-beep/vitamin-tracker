@@ -10,6 +10,7 @@ import {
   DOC_OWNERS_KEY,
   ROW_OWNERS_KEY,
   SESSION_OWNER_KEY,
+  stampCreatedRows,
   type LocalSnapshot,
   type LocalStore,
   type SyncController,
@@ -487,40 +488,67 @@ describe("R5-TEST · later-edit cases the proof-only rule must keep (or record)"
     d3.stop();
   });
 
-  // FINDING (R5-TEST-1, High, silent loss): the proof rule compares device 3's EDIT stamp with the server's ARRIVAL stamp, and
-  // the arrival stamp is device 1's own clock (engine `wireStamp` = max(now, edit) on the pushing device). A device clock 3 min
-  // fast makes device 3's edit, made at real T0+3 BEFORE device 1's push arrived at T0+4, look provably later (T0+6 > T0+4), so
-  // device 3 wins as the next version and device 1's 120 is silently overwritten (no kept copy on either device). The engine's
-  // own rule says this case must keep the server's row and record device 3's edit.
-  it.fails("FINDING (R5-TEST-1, High) · a device clock 3 min fast does not make an edit made BEFORE the other row arrived win: no value is silently discarded", async () => {
+  // FIXED in R6-SYNC (R5-TEST-1, was High, silent loss): the old proof rule compared device 3's EDIT stamp with the server's
+  // ARRIVAL stamp (device 1's clock), so a device clock 3 min fast made an edit made BEFORE the other row arrived look provably
+  // later and overwrote device 1's 120. No clock decides any more (edit_version does; the server's row wins a tie). Assertion
+  // unchanged.
+  it("R5-TEST-1 · a device clock 3 min fast does not make an edit made BEFORE the other row arrived win: no value is silently discarded", async () => {
     const { server, d1, d3 } = await concurrentPair(T0 + 6 * T_MIN, T0 + 7 * T_MIN);
     expect(survivingGrams(server, d1, d3)).toContain(120);
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 120, edit_version: 2 });
     d1.stop();
     d3.stop();
   });
 
-  // FINDING (R5-TEST-2, Medium, silent loss by design of later-wins, contrary to the stated invariant): device 3 edits AFTER device
-  // 1's push arrived, but it never pulled device 1's 120, so the two edits are concurrent. The later one wins and the 120 is
-  // dropped with no kept copy. The code comment says the replaced row "was an older edit of the same value"; that is not true here.
-  it.fails("FINDING (R5-TEST-2, Medium) · a concurrent edit that is later by the proof rule is applied AND the replaced value is kept (no silent overwrite)", async () => {
+  // FIXED in R6-SYNC (R5-TEST-2, was Medium). The old test built a concurrent edit that was "later by the proof rule" at the SAME
+  // version and expected it to win (server 130 v3) with 120 kept. That is the time-based win the orchestrator removed: at the same
+  // version the server's row (120) now stays and device 3's 130 is the kept copy (asserted below). The invariant of the finding,
+  // "a winning concurrent edit keeps the value it replaced", is asserted on the case where a concurrent edit DOES win: more edits
+  // on the same base (a higher edit_version). Both values survive in each case.
+  it("R5-TEST-2 · same version, edit made after the arrival: the server's row stays and the other edit is kept", async () => {
     const { server, d1, d3 } = await concurrentPair(T0 + 5 * T_MIN, T0 + 6 * T_MIN);
-    expect(entryRow(server, "e1")).toMatchObject({ grams: 130, edit_version: 3 });
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 120, edit_version: 2 });
+    expect(d3.getView().keptCopies).toMatchObject({ count: 1, records: [{ grams: 130 }] });
+    expect(survivingGrams(server, d1, d3)).toEqual(expect.arrayContaining([120, 130]));
+    d1.stop();
+    d3.stop();
+  });
+
+  it("R5-TEST-2 · a concurrent edit that wins (a higher edit_version) is applied AND the replaced value is kept (no silent overwrite)", async () => {
+    const server = createFakeSupabase();
+    const b1 = browser();
+    const d1 = await signedInWith(server, b1, [diaryEntry("e1")]);
+    const b3 = browser();
+    const d3 = tab(server, b3);
+    await d3.start();
+    await syncAt(d3, b3, T0 + 3 * T_MIN);
+    setClock(b1, T0 + T_MIN);
+    edit(d1, b1, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 120 })] }));
+    await syncAt(d1, b1, T0 + 4 * T_MIN);
+    setClock(b3, T0 + 5 * T_MIN);
+    edit(d3, b3, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 130 })] }));
+    edit(d3, b3, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 140 })] }));
+    await syncAt(d3, b3, T0 + 6 * T_MIN);
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 140, edit_version: 3 });
     expect(survivingGrams(server, d1, d3)).toContain(120);
     d1.stop();
     d3.stop();
   });
 });
 
-/* ================================================================== 3 · the device session record (session-owner) */
+/* ================================================================== 3 · a row whose tab died: stamped at creation, never by a session record */
 
-describe("R5-TEST · a dead tab's unstamped row can never be adopted by the account that signs in next on this device", () => {
-  it("account A's tab dies with a row nobody stamped; account B signs in on the same device: B never sends it, A uploads it on its next start", async () => {
+// R6-SYNC contract change: the device-session record is retired (R5D1LT-1). A dead tab's row is protected by the stamp the app
+// writes when it creates the row; a row nobody stamped is guest data that no account takes without the person's Add.
+describe("R5-TEST · a dead tab's row can never be adopted by the account that signs in next on this device", () => {
+  it("account A's tab dies with a row A's app stamped at creation; account B signs in: B never sends it, A uploads it on its next start", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const a = tab(server, b);
-    await a.start(); // A signs in on this device (its session is now the device's session)
-    b.disk.diary = [diaryEntry("ghost")]; // the tab dies before observe(): the row is never stamped
-    expect(JSON.parse(b.store.getItem(SESSION_OWNER_KEY) ?? "null")).toMatchObject({ version: 1, ownerId: OWNER });
+    await a.start();
+    b.disk.diary = [diaryEntry("ghost")]; // the tab dies before observe(): the shadow never learns the row
+    stampCreatedRows(OWNER, { entryIds: ["ghost"] }, [b.store]); // the app stamped it to A in the step that wrote it
+    expect(b.store.getItem(SESSION_OWNER_KEY)).toBeNull();
 
     setClock(b, T0 + 30 * T_MIN);
     const bNext = otherTab(server, b);
@@ -538,14 +566,36 @@ describe("R5-TEST · a dead tab's unstamped row can never be adopted by the acco
     again.stop();
   });
 
-  it("the session record holds an account id and a time only (no token, no content), and is removed on sign-out", async () => {
+  it("the same dead tab's row with NO stamp is guest data: neither B nor A sends it", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const a = tab(server, b);
+    await a.start();
+    b.disk.diary = [diaryEntry("ghost")];
+    setClock(b, T0 + 30 * T_MIN);
+    const bNext = otherTab(server, b);
+    await bNext.start();
+    await syncAt(bNext, b, T0 + 31 * T_MIN);
+    bNext.stop();
+    const again = tab(server, b);
+    await again.start();
+    await syncAt(again, b, T0 + 32 * T_MIN);
+    expect(leakedTo(server, OWNER, ["ghost"])).toEqual([]);
+    expect(leakedTo(server, OTHER, ["ghost"])).toEqual([]);
+    expect(entryRow(server, "ghost")).toBeUndefined();
+    again.stop();
+  });
+
+  it("no device-session record is written for a signed-in account (the stamp holds an account id and a row id only)", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = tab(server, b);
     await c.start();
-    const raw = b.store.getItem(SESSION_OWNER_KEY) ?? "";
+    stampCreatedRows(OWNER, { entryIds: ["e9"] }, [b.store]);
+    expect(b.store.getItem(SESSION_OWNER_KEY)).toBeNull();
+    const raw = b.store.getItem(ROW_OWNERS_KEY) ?? "";
     expect(raw).not.toMatch(/token|refresh|Chicken|Chickpea/i);
-    expect(JSON.parse(raw)).toEqual({ version: 1, ownerId: OWNER, at: expect.any(Number) });
+    expect(JSON.parse(raw)).toEqual({ version: 1, users: [OWNER], rows: { "entry:e9": 0 } });
     c.signOut();
     expect(b.store.getItem(SESSION_OWNER_KEY)).toBeNull();
   });
@@ -662,15 +712,18 @@ function killTab(view: { unmount: () => void }): void {
 }
 
 describe("R5-TEST · goals: a crash between the goals write and its announcement", () => {
-  // FINDING (R5-TEST-3, Medium, cross-account write): the announcement is the only thing that claims a goals edit at write time.
-  // If the tab dies between the localStorage write (saveProfile) and the announce, the edit is unclaimed. The next account to
-  // start its documents sync (B, on this device) keeps the OWNER of the field (A) in its absorb step, and pushes B's value to A's
-  // account. The fixer's report says this window is not covered; here is the construction.
-  it.fails("FINDING (R5-TEST-3, Medium) · B's goals edit whose tab died before the announce is not written into A's account", async () => {
+  // FIXED in R6-SYNC (R5-TEST-3, was Medium, cross-account write): the announcement is the only thing that claims a goals edit at
+  // write time. If the tab dies between the localStorage write (saveProfile) and the announce, the edit is unclaimed; B's next
+  // documents sync used to keep the OWNER of the field (A) in its absorb step and push B's value to A's account. Now an item whose
+  // content drifted from its stamp, found when a session starts, is never pushed under the stamp's owner: the owner's copy is shelved
+  // and the item is released to guest. Setup change (not the assertion): the goals are first written while A is signed in (the
+  // hook announces), because a goals profile saved as a guest is no longer uploaded by sign-in alone (R5-D1LEGACY). Assertion unchanged:
+  // A's account still holds age 41.
+  it("R5-TEST-3 · B's goals edit whose tab died before the announce is not written into A's account", async () => {
     const server = createDocsServer();
-    expect(saveProfile({ firstName: "Ana", age: 41 })).toBeNull();
     const first = await signedInAs(server, OWNER);
-    expect(docValue(server, OWNER)).toMatchObject({ age: 41 });
+    act(() => void latestProfile.update({ firstName: "Ana", age: 41 }));
+    await waitUntil(() => expect(docValue(server, OWNER)).toMatchObject({ age: 41 }));
     first.unmount();
     window.localStorage.removeItem(AUTH_SESSION_KEY);
     const second = await signedInAs(server, OTHER);
@@ -680,6 +733,23 @@ describe("R5-TEST · goals: a crash between the goals write and its announcement
     await waitUntil(() => expect(latestSync.roundTripConfirmed).toBe(true));
     reloaded.unmount();
     window.localStorage.removeItem(AUTH_SESSION_KEY);
+    const back = await signedInAs(server, OWNER);
+    expect(docValue(server, OWNER)).toMatchObject({ age: 41 });
+    expect(docValue(server, OTHER)).toBeUndefined(); // and B did not take the guest-like value into its own account either
+    back.unmount();
+  });
+
+  it("R5-TEST-3 · the same dead tab, but A signs back in BEFORE B's tab is reloaded: B's value still never reaches A's account", async () => {
+    const server = createDocsServer();
+    const first = await signedInAs(server, OWNER);
+    act(() => void latestProfile.update({ firstName: "Ana", age: 41 }));
+    await waitUntil(() => expect(docValue(server, OWNER)).toMatchObject({ age: 41 }));
+    first.unmount();
+    window.localStorage.removeItem(AUTH_SESSION_KEY);
+    const second = await signedInAs(server, OTHER);
+    expect(saveProfile({ firstName: "Ana", age: 50 })).toBeNull();
+    killTab(second);
+    window.localStorage.removeItem(AUTH_SESSION_KEY); // B's session ends with the tab; no B tab ever restarts
     const back = await signedInAs(server, OWNER);
     expect(docValue(server, OWNER)).toMatchObject({ age: 41 });
     back.unmount();

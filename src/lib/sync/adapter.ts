@@ -33,7 +33,7 @@
  *     local copy is kept as a conflict record (see `settleCarried` in controller.ts).
  *
  *  REMOTE MERGE follows §8.3 through `mergeEntry` / `mergeCustomFood`: higher edit_version
- *  wins, then later updated_at, a tombstone beats a live row on a tie, and a remote row that
+ *  wins; at the same version the remote (server) row wins (no clock decides, R6-SYNC), and a remote row that
  *  cannot be resolved to a food this device knows is kept through a hidden quick-macro
  *  custom food built from the row's own per-100 g snapshot — food is never dropped.
  *
@@ -43,7 +43,7 @@
 
 import type { CustomFood, DiaryEntry } from "../storage";
 import type { Food } from "../../data/foodTypes";
-import { clearDocumentsDeviceState, retainDocumentsBaseline } from "./documents";
+import { clearDocumentsDeviceState, clearDocumentsSession, retainDocumentsBaseline } from "./documents";
 import { mergeCustomFood, mergeEntry, type Overridden } from "./merge";
 import type { KeyValueStore } from "./outbox";
 import { createOutbox, outboxStorageKey } from "./outbox";
@@ -185,41 +185,35 @@ export function createRowOwners(store: KeyValueStore, fallback?: KeyValueStore |
   };
 }
 
-/* ------------------------------------------------------------------ device session (S-02-R5) */
+/* ------------------------------------------------------------------ creation-time stamp (R6-SYNC) */
 
-/** Device-level, one slot: the account whose sync last started on this device and has not signed out since, with no
- *  signed-out state observed in between. It is the proof that a row nobody stamped was created in THAT account's
- *  session (a tab killed before the stamp ran leaves exactly such a row): the next controller start stamps the unowned
- *  rows to this account (or, when another account starts, to this one, never to the new account). Written when a
- *  controller starts; removed on sign-out, on account deletion and whenever the app is seen signed out. Holds only an
- *  account id and a time: no token, no content. */
+/** R6-SYNC: a row made while an account is signed in is stamped to that account AT CREATION, in the same synchronous step
+ *  that writes it, by the app (`AppStateContext`). That is what protects a row whose tab dies before sync ever sees it: it
+ *  already carries its owner. Nothing else assigns an unowned row to an account (R5D1LT-1): the S-02-R5 device-session record
+ *  `mike:sync:session-owner:v1`, which stamped unowned rows to "the account whose session this was" on the next start, is
+ *  gone, because that is an inference about guest data. Only the creation stamp (the session's own new row) and the person's
+ *  Add on the legacy sheet give a row an owner. Never re-assigns a row that already has one. */
+export function stampCreatedRows(
+  userId: string,
+  created: { entryIds?: readonly string[]; customFoodIds?: readonly string[] },
+  stores: Array<KeyValueStore | null | undefined>,
+): void {
+  const keys = [
+    ...(created.entryIds ?? []).map((id) => `entry:${id}`),
+    ...(created.customFoodIds ?? []).filter((id) => !isSnapshotFoodId(id)).map((id) => `custom:${id}`),
+  ];
+  if (!keys.length) return;
+  const [store, fallback] = stores;
+  const target = store ?? fallback ?? null;
+  if (!target) return;
+  createRowOwners(target, store ? fallback ?? null : null).stamp(userId, keys);
+}
+
+/** The retired device-session record (see `stampCreatedRows`). It is never written or read any more; sign-out, account
+ *  deletion and every controller start remove a copy an older build left behind. */
 export const SESSION_OWNER_KEY = "mike:sync:session-owner:v1";
 
-export function readSessionOwner(...stores: Array<KeyValueStore | null | undefined>): string | null {
-  for (const store of stores) {
-    if (!store) continue;
-    try {
-      const raw = store.getItem(SESSION_OWNER_KEY);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as { version?: unknown; ownerId?: unknown } | null;
-      if (parsed && parsed.version === 1 && typeof parsed.ownerId === "string" && parsed.ownerId) return parsed.ownerId;
-    } catch {
-      // unreadable: no proof
-    }
-  }
-  return null;
-}
-
-export function writeSessionOwner(store: KeyValueStore | null | undefined, ownerId: string, now: number): void {
-  if (!store) return;
-  try {
-    store.setItem(SESSION_OWNER_KEY, JSON.stringify({ version: 1, ownerId, at: now }));
-  } catch {
-    // Not remembered: a killed tab's unstamped rows are then reported as unattributed instead of uploaded, never leaked.
-  }
-}
-
-export function clearSessionOwner(stores: Array<KeyValueStore | null | undefined>): void {
+export function clearLegacySessionOwner(stores: Array<KeyValueStore | null | undefined>): void {
   for (const store of stores) {
     if (!store) continue;
     try {
@@ -228,6 +222,13 @@ export function clearSessionOwner(stores: Array<KeyValueStore | null | undefined
       // best effort
     }
   }
+}
+
+/** The account's session is over (sign-out, deletion, the app seen signed out): the retired record and the documents-session
+ *  marker (`DOC_SESSION_KEY`, a refusal marker only) go. */
+export function clearSessionOwner(stores: Array<KeyValueStore | null | undefined>): void {
+  clearLegacySessionOwner(stores);
+  for (const store of stores) clearDocumentsSession(store);
 }
 
 /** What the sync side last knew about one entry (the immutable snapshot is NOT stored: it is
@@ -292,6 +293,9 @@ export interface ConflictRecord {
   remoteVersion: number;
   /** S-02-R5: the lost local change was a removal (the row is still there). Absent otherwise. */
   deleted?: true;
+  /** R6-SYNC: this is NOT a local change that lost: it is another device's value that this device's winning edit replaced
+   *  (kept so the older value is never silently gone). `deleted` then means that value was a removal. Absent otherwise. */
+  replaced?: true;
 }
 
 export function emptyShadow(): ShadowState {
@@ -362,11 +366,14 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+/** R6-SYNC: the `guest_migrations` record of an Add that was not the first hand-over, kept until the service has it (ids + counts). */
+export const adoptRecordKey = (ownerId: string): string => `mike:sync:adopt-record:v1:${ownerId}`;
+
 /** Every sync key one owner has (outbox + backups + ledger, engine state, shadow). The device-level
  *  guest marker, the cross-tab lease and any quarantined `:corrupt:` copy are deliberately left. */
 export function ownerSyncKeys(ownerId: string): string[] {
   const outbox = outboxStorageKey(ownerId);
-  return [outbox, `${outbox}:prev`, `${outbox}:done`, `mike:sync:state:v1:${ownerId}`, shadowStorageKey(ownerId), `mike:sync:docs:v1:${ownerId}`];
+  return [outbox, `${outbox}:prev`, `${outbox}:done`, `mike:sync:state:v1:${ownerId}`, shadowStorageKey(ownerId), `mike:sync:docs:v1:${ownerId}`, adoptRecordKey(ownerId)];
 }
 
 /** Sign-out: forget everything sync knows about this owner. The local diary is NOT touched.

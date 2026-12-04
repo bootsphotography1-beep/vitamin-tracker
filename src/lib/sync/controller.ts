@@ -22,6 +22,8 @@ import {
   allLocalForMigration,
   applyRemoteBatch,
   carriedChanges,
+  adoptRecordKey,
+  clearLegacySessionOwner,
   clearSessionOwner,
   countSignedOutChanges,
   createRowOwners,
@@ -32,13 +34,11 @@ import {
   observeLocal,
   ownerSyncKeys,
   planSignedOutCarry,
-  readSessionOwner,
   recordConflict,
   restoreLastSynced,
   shadowToSync,
   shadowStorageKey,
   signOutOwnerSyncState,
-  writeSessionOwner,
   type AdapterContext,
   type ConflictRecord,
   type FoodLookup,
@@ -68,7 +68,7 @@ import {
   writeGuestMarker,
   type KeyValueStore,
 } from "./outbox";
-import { sameEntryContent } from "./merge";
+import { sameCustomContent, sameEntryContent } from "./merge";
 import { isUuid, toIso, type CredentialsProvider, type SyncCustomFood, type SyncEntry } from "./types";
 import type { DiaryEntry } from "../storage";
 
@@ -306,15 +306,36 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     guestStore: accountStore,
     canPush: mayPush,
     serverWins: (kind, id) => carriedKeys.has(`${kind}:${id}`),
-    onRebase: (kind, payload) => {
-      // The change won the re-merge and was re-queued as the next version on top of the row that moved.
+    onRebase: (kind, payload, replaced) => {
+      // The change won the re-merge (more edits on top of the same base) and was re-queued as the next version on top of the
+      // row that moved. The value it is about to overwrite is kept as a copy first (R6-SYNC), then the ledger follows.
       const shadow = shadowStore.read();
       if (kind === "entry") {
-        const known = shadow.entries[(payload as { clientEntryId: string }).clientEntryId];
+        const mine = payload as SyncEntry;
+        const theirs = replaced as SyncEntry;
+        const known = shadow.entries[mine.clientEntryId];
         if (known) shadow.entries[known.clientEntryId] = { ...known, editVersion: payload.editVersion };
+        const material = (theirs.deletedAt != null) !== (mine.deletedAt != null) || theirs.grams !== mine.grams || theirs.meal !== mine.meal;
+        if (material) {
+          recordConflict(shadow, {
+            kind: "entry", id: theirs.clientEntryId, name: theirs.name, date: theirs.date, grams: theirs.grams, meal: theirs.meal,
+            madeAt: theirs.updatedAt, localVersion: mine.editVersion, remoteVersion: theirs.editVersion, replaced: true,
+            ...(theirs.deletedAt != null ? { deleted: true as const } : {}),
+          });
+          keptCache = null;
+        }
       } else {
-        const known = shadow.customs[(payload as SyncCustomFood).clientId];
+        const mine = payload as SyncCustomFood;
+        const theirs = replaced as SyncCustomFood;
+        const known = shadow.customs[mine.clientId];
         if (known) shadow.customs[known.clientId] = { ...known, editVersion: payload.editVersion };
+        if (!sameCustomContent(mine, theirs)) {
+          recordConflict(shadow, {
+            kind: "custom_food", id: theirs.clientId, name: theirs.name, madeAt: theirs.updatedAt, localVersion: mine.editVersion,
+            remoteVersion: theirs.editVersion, replaced: true, ...(theirs.deletedAt != null ? { deleted: true as const } : {}),
+          });
+          keptCache = null;
+        }
       }
       shadowStore.write(shadow);
     },
@@ -642,7 +663,10 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     // Anything the user changed that this tab has not recorded yet goes out in THIS run.
     if (ready && !stopped) flushLocal();
     const result = await engine.syncNow(reason);
-    if (!result.error) await syncDocuments(reason);
+    if (!result.error) {
+      await syncDocuments(reason);
+      if (ready) await flushAdoptRecord();
+    }
     if (!stopped && !result.skipped && !result.error && !result.moreToPull) {
       const box = engine.getStatus();
       if (box.pending === 0 && box.blocked === 0 && unverified === 0 && !roundTripConfirmed) {
@@ -752,29 +776,10 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     return Object.keys(shadow.entries).length > 0 || Object.keys(shadow.customs).length > 0;
   }
 
-  /** S-02-R5: a row nobody stamped is NOT provably anyone's, except through the device session: the account whose sync
-   *  last started here and was never signed out is the one whose session any unstamped row was created in (its tab
-   *  died before the stamp ran). Those rows are stamped to THAT account (`previous`, never to the account that is starting
-   *  now unless it is the same one), so no other account can ever be offered or adopt them (the privacy rule). This is
-   *  proof about rows made during a session, not a guess about guest data: it applies only once the device's diary has
-   *  been handed over to an account (`claimed`); with no hand-over, unowned rows are guest data and the person is asked
-   *  (R5-D1LEGACY). This account becomes the device's session owner afterwards. */
-  function claimDeviceSession(snapshot: LocalSnapshot, claimed: boolean): void {
-    const previous = readSessionOwner(store, fallback);
-    if (previous && claimed) {
-      const keys = [
-        ...snapshot.diary.map((entry) => `entry:${entry.id}`),
-        ...snapshot.customFoods.filter((food) => !isSnapshotFoodId(food.id)).map((food) => `custom:${food.id}`),
-      ];
-      owners.stamp(previous, owners.unowned(keys));
-    }
-    writeSessionOwner(accountStore, userId, now());
-  }
-
   async function bootstrap(): Promise<void> {
     const snapshot = local.read();
     const marker = readGuestMarker(store);
-    claimDeviceSession(snapshot, !!marker?.claimedBy);
+    clearLegacySessionOwner([accountStore, fallback]); // R6-SYNC: the retired session record (an older build's) is removed, never read
 
     keptCache = null; // the shadow may be restored below
     // This account's last-synced snapshot (kept across sign-out) becomes its shadow again, so what the
@@ -947,11 +952,65 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
         return;
       }
       if (ready) {
+        // Not the device's first hand-over (another account's, or rows made after this account's own): the Add still leaves its one
+        // `guest_migrations` row, kept until the service has it (R6-SYNC).
+        if (keys.length > 0) {
+          writeAdoptRecord({
+            id: newAdoptionId(),
+            counts: {
+              entries: keys.filter((key) => key.startsWith("entry:")).length,
+              custom_foods: keys.filter((key) => key.startsWith("custom:")).length,
+              days: 0,
+            },
+          });
+        }
         flushLocal();
         await run("manual");
+        await flushAdoptRecord();
       }
     });
     if (!outcome.acquired) refreshGuest();
+  }
+
+  interface AdoptRecord {
+    id: string;
+    counts: Record<string, number>;
+  }
+  function newAdoptionId(): string {
+    const random = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`;
+    return `adopt-${random}`;
+  }
+  function readAdoptRecord(): AdoptRecord | null {
+    try {
+      const raw = accountStore.getItem(adoptRecordKey(userId));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<AdoptRecord> | null;
+      return parsed && typeof parsed.id === "string" && parsed.counts && typeof parsed.counts === "object" ? (parsed as AdoptRecord) : null;
+    } catch {
+      return null;
+    }
+  }
+  function writeAdoptRecord(record: AdoptRecord): void {
+    try {
+      accountStore.setItem(adoptRecordKey(userId), JSON.stringify(record));
+    } catch {
+      // not durable: tried once in this session
+      pendingAdoptRecord = record;
+    }
+  }
+  let pendingAdoptRecord: AdoptRecord | null = null;
+  /** Send the Add's `guest_migrations` row if one is waiting; forgotten once the service has it. */
+  async function flushAdoptRecord(): Promise<void> {
+    if (stopped) return;
+    const record = readAdoptRecord() ?? pendingAdoptRecord;
+    if (!record) return;
+    if (!(await engine.recordAdoption(record.id, record.counts))) return;
+    pendingAdoptRecord = null;
+    try {
+      accountStore.removeItem(adoptRecordKey(userId));
+    } catch {
+      // best effort: the next flush repeats the idempotent write
+    }
   }
 
   /** "Keep on this iPhone only": nothing of it is ever sent, and this account is not asked again. Not an inference, not a default:

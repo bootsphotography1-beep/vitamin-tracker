@@ -802,7 +802,9 @@ describe("S-02-RETEST 5 · sign-out clears every other sync key", () => {
 /* ================================================================== S-02-RETEST 6 · the updated_at caveat */
 
 describe("S-02-RETEST 6 · a re-sent edit is stamped with the re-sign-in time", () => {
-  it("control (both devices signed in, no sign-out): the later edit wins an equal-version race", async () => {
+  // R6-SYNC contract change (was: "the later edit wins an equal-version race", grams 140): no client clock decides any more; the
+  // server's v2 (A's 120, pushed first) stays and B's 140 is kept as a copy.
+  it("control (both devices signed in, no sign-out): an equal-version race keeps the server's row and B's edit as a copy", async () => {
     const server = createFakeSupabase();
     const bA = browser();
     const cA = tab(server, bA);
@@ -819,7 +821,8 @@ describe("S-02-RETEST 6 · a re-sent edit is stamped with the re-sign-in time", 
     bB.clock.t = T0 + 4 * T_MIN;
     edit(cB, bB, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 140 })] })); // B: also v2, from its older base, at 4 min
     await syncAt(cB, bB, T0 + 4 * T_MIN);
-    expect(entryRow(server, "e1")?.grams).toBe(140);
+    expect(entryRow(server, "e1")?.grams).toBe(120);
+    expect(cB.getView().keptCopies).toMatchObject({ count: 1, records: [{ grams: 140 }] });
     cA.stop();
     cB.stop();
   });

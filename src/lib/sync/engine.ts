@@ -39,7 +39,7 @@
  *  Phases: "offline" = no answer at all; anything the service answered is "error".
  *
  *  KNOWN SCHEMA LIMITS (no server change assumed; see types.ts header):
- *   - `updated_at` is a client clock and no trigger maintains it. To make
+ *   - `updated_at` is a client clock and no trigger maintains it (R6-SYNC: it never decides a conflict; `edit_version` does). To make
  *     the pull cursor order by ARRIVAL, the wire `updated_at` is stamped at
  *     first push attempt (max(now, edit time)) and kept identical on every
  *     retry. Pulls also re-read an overlap window (default 2 min) to absorb
@@ -194,13 +194,14 @@ export interface SyncEngineConfig {
   /** S-02-R4 (privacy): false = this row belongs to another account on this device and must never be sent to this one.
    *  Asked at enqueue AND again right before a push. Default: everything is pushable. */
   canPush?: (kind: "entry" | "custom_food", id: string) => boolean;
-  /** S-02-R4: true = when this row's conditional write loses, the SERVER's copy wins whatever the timestamps say (a signed-out
-   *  edit must never beat a change another device made meanwhile). Default false: the usual merge rules decide, and a
+  /** S-02-R4: true = when this row's conditional write loses, the SERVER's copy wins whatever the versions say (a signed-out
+   *  edit must never beat a change another device made meanwhile). Default false: the higher edit_version wins, and a
    *  winning local edit is re-sent on top of the row that moved. */
   serverWins?: (kind: "entry" | "custom_food", id: string) => boolean;
   /** A local change that won the merge after a lost conditional write was re-queued at `payload.editVersion` on top of the
-   *  row that moved: the app's ledger must follow. */
-  onRebase?: (kind: "entry" | "custom_food", payload: SyncEntry | SyncCustomFood) => void;
+   *  row that moved: the app's ledger must follow. `replaced` is the other device's row this change is about to overwrite:
+   *  the app keeps its value as a copy (R6-SYNC), so a winning edit never drops a value silently either. */
+  onRebase?: (kind: "entry" | "custom_food", payload: SyncEntry | SyncCustomFood, replaced: SyncEntry | SyncCustomFood) => void;
   pageSize?: number;
   overlapMs?: number;
   maxAttempts?: number;
@@ -219,6 +220,10 @@ export interface SyncEngine {
   /** Pull everything (no cursor). The repair for clock-skew misses. */
   fullPull(): Promise<SyncRunResult>;
   firstSignIn(input: FirstSignInInput): Promise<FirstSignInResult>;
+  /** R6-SYNC: an Add that is NOT the first hand-over of the device's diary (a second account's Add, or this account's Add of rows
+   *  made later) still records itself: one `guest_migrations` row, completed with what was added. Idempotent by id; false when
+   *  the service could not be reached (the caller keeps the record and tries again). */
+  recordAdoption(clientMigrationId: string, counts: Record<string, number>): Promise<boolean>;
   retryBlocked(): number;
   getStatus(): SyncStatus;
   subscribe(listener: (status: SyncStatus) => void): () => void;
@@ -428,21 +433,16 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   }
 
   /** Who wins a conditional write that affected zero rows (another device moved the row past the version this change was
-   *  made on). S-02-R5: no timestamp is ever read as "the other device edited at …". The server's `updated_at` is the
-   *  moment the other device's push ARRIVED (it orders the pull cursor), and an arrival is never earlier than the edit it
-   *  carries, so a local edit made after that arrival is provably the later one, and nothing else is provable:
+   *  made on). R6-SYNC: NO clock decides. `updated_at` is a client clock (the pushing device's), an arrival stamp is not an
+   *  edit time, and neither can prove which edit came last, so neither is ever read here:
    *    1. a carried signed-out edit never beats another device's change (`serverWins`);
    *    2. the higher `edit_version` (more edits on top of the same base) wins;
-   *    3. at the same version, this device wins only when its edit was made after the other row arrived. Anything else
-   *       (the other row arrived later than our edit, so which edit came last is unknowable) keeps the server's row.
-   *  Whoever loses is never silent: a losing local change is kept as a record (see `RemoteBatch.lost`), and the row a
-   *  winning local change replaced was an older edit of the same value. */
+   *    3. at the same version the SERVER's row wins and the local change is kept as a copy.
+   *  Whoever loses is never silent: a losing local change is kept as a record (see `RemoteBatch.lost`), and when the local
+   *  change wins, the row it replaces is handed to `onRebase` as `replaced` so the app keeps that value as a copy too. */
   function localWinsLost(kind: "entry" | "custom_food", id: string, local: SyncEntry | SyncCustomFood, remote: SyncEntry | SyncCustomFood): boolean {
     if (config.serverWins?.(kind, id) ?? false) return false;
-    if (local.editVersion !== remote.editVersion) return local.editVersion > remote.editVersion;
-    const edited = parseTime(local.updatedAt);
-    const arrived = parseTime(remote.updatedAt);
-    return Number.isFinite(edited) && Number.isFinite(arrived) && edited > arrived;
+    return local.editVersion > remote.editVersion;
   }
 
   function entryMaterial(local: SyncEntry, remote: SyncEntry): boolean {
@@ -492,7 +492,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     if (localWinsLost("entry", entry.clientEntryId, entry, remoteEntry)) {
       const rebased: SyncEntry = { ...entry, editVersion: remoteEntry.editVersion + 1, baseVersion: remoteEntry.editVersion };
       outbox.enqueue({ kind: "entry", payload: rebased, migration: op.migration ?? null });
-      config.onRebase?.("entry", rebased);
+      config.onRebase?.("entry", rebased, remoteEntry);
       requeued.add(op.key);
       return "superseded";
     }
@@ -530,7 +530,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     if (localWinsLost("custom_food", food.clientId, food, remoteFood)) {
       const rebased: SyncCustomFood = { ...food, editVersion: remoteFood.editVersion + 1, baseVersion: remoteFood.editVersion };
       outbox.enqueue({ kind: "custom_food", payload: rebased, migration: op.migration ?? null });
-      config.onRebase?.("custom_food", rebased);
+      config.onRebase?.("custom_food", rebased, remoteFood);
       requeued.add(op.key);
       return "superseded";
     }
@@ -964,6 +964,16 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     return { status: completed ? "synced" : "pending", union, run, clientMigrationId: id };
   }
 
+  async function recordAdoption(clientMigrationId: string, counts: Record<string, number>): Promise<boolean> {
+    try {
+      await client.insertMigration(clientMigrationId); // ignore-duplicates: safe to repeat
+      const done = await client.completeMigration(clientMigrationId, counts, toIso(now()));
+      return !!done;
+    } catch {
+      return false;
+    }
+  }
+
   /* ------------------------------------------------------------ public */
 
   function afterEnqueue(result: { durable: boolean }): { durable: boolean } {
@@ -979,6 +989,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     syncNow,
     fullPull,
     firstSignIn,
+    recordAdoption,
     retryBlocked() {
       const count = outbox.retryBlocked();
       emit();

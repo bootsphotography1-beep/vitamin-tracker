@@ -1,10 +1,9 @@
 /** Sync core · pure merge rules. No I/O, no clock reads (callers pass `now`).
  *
- *  Plan §8.3: per entry, the HIGHER `edit_version` wins, then the LATER
- *  `updated_at`. Two tie-breakers keep the result deterministic on every
- *  device: a tombstone beats a live row, then the local copy is kept.
- *  Nothing is ever dropped silently: every row that loses to a different
- *  winner is returned in `overridden` so a caller can surface it. */
+ *  R6-SYNC: per entry / custom food the HIGHER `edit_version` wins and NO client clock decides anything. At the same
+ *  version with different content (two devices each made the next version from the same base) the SERVER copy wins: in
+ *  these functions `remote` is the server's row, so `remote` wins ties. Nothing is ever dropped silently: every row that
+ *  loses to a different winner is returned in `overridden` so a caller can surface it (the app keeps it as a copy). */
 
 import { parseTime, sameInstant, toIso, type SyncCustomFood, type SyncDay, type SyncEntry } from "./types";
 
@@ -14,8 +13,16 @@ interface Versioned {
   deletedAt: string | null;
 }
 
-/** > 0 when `a` is newer than `b`, < 0 when older, 0 when indistinguishable. */
+/** > 0 when `a` is newer than `b`, < 0 when older, 0 when the versions are equal. `edit_version` is the only input: no
+ *  timestamp (a client clock) ever decides which of two devices' changes is newer (R6-SYNC). */
 export function compareVersions(a: Versioned, b: Versioned): number {
+  return a.editVersion - b.editVersion;
+}
+
+/** Ordering of two queued edits of the SAME row on THIS device (two tabs of one session share one clock): version, then the
+ *  later local edit time, then a tombstone. Used only to pick which of two local queue copies to keep, never to decide
+ *  between two devices. */
+export function compareLocalEdits(a: Versioned, b: Versioned): number {
   if (a.editVersion !== b.editVersion) return a.editVersion - b.editVersion;
   const ta = parseTime(a.updatedAt);
   const tb = parseTime(b.updatedAt);
@@ -56,16 +63,9 @@ export function sameEntryContent(a: SyncEntry, b: SyncEntry): boolean {
 export function mergeEntry(local: SyncEntry, remote: SyncEntry): MergeResult<SyncEntry> {
   // Same version and content: keep local (it may already carry a newer wire stamp).
   if (sameEntryContent(local, remote)) return { value: local, source: "same", overridden: null };
-  let order = compareVersions(local, remote);
-  if (order === 0) {
-    // Same version, same stamp, different content (two devices raced): pick
-    // the same winner on every device so they converge instead of swapping.
-    // Instants, not raw text: the same moment written two ways must not decide the winner.
-    const a = `${local.grams}|${local.meal}|${parseTime(local.addedAt) || local.addedAt}`;
-    const b = `${remote.grams}|${remote.meal}|${parseTime(remote.addedAt) || remote.addedAt}`;
-    order = a < b ? -1 : 1;
-  }
-  const winnerIsLocal = order > 0;
+  // Same version, different content (two devices each made the next version from the same base): the SERVER's row wins on
+  // every device, so they converge on the one copy the server holds and the local value is handed back as `overridden`.
+  const winnerIsLocal = compareVersions(local, remote) > 0;
   const winner = winnerIsLocal ? local : remote;
   const loser = winnerIsLocal ? remote : local;
   const material = (loser.deletedAt == null && winner.deletedAt != null) || loser.grams !== winner.grams || loser.meal !== winner.meal;
@@ -130,14 +130,9 @@ export function sameCustomContent(a: SyncCustomFood, b: SyncCustomFood): boolean
 
 export function mergeCustomFood(local: SyncCustomFood, remote: SyncCustomFood): MergeResult<SyncCustomFood> {
   const order = compareVersions(local, remote);
-  const sameContent =
-    local.editVersion === remote.editVersion &&
-    (local.deletedAt != null) === (remote.deletedAt != null) &&
-    local.name === remote.name &&
-    local.servingGrams === remote.servingGrams &&
-    local.servingLabel === remote.servingLabel;
+  const sameContent = local.editVersion === remote.editVersion && sameCustomContent(local, remote);
   if (sameContent) return { value: local, source: "same", overridden: null };
-  if (order >= 0) {
+  if (order > 0) {
     return { value: local, source: "local", overridden: { loser: remote, winner: local, material: true } };
   }
   // Remote wins: take its columns but KEEP the local-only extras.
@@ -172,8 +167,9 @@ export function mergeCustomFoods(local: readonly SyncCustomFood[], remote: reado
   return { merged, toApply, toPush };
 }
 
-/** Days have no edit_version: the later `updated_at` wins; a completed day is
- *  only un-completed by a strictly later write. */
+/** Days have no edit_version column, so this is the one place a timestamp still orders two writes: the later `updated_at`
+ *  wins; a completed day is only un-completed by a strictly later write. (A server `edit_version` on `diary_days` would
+ *  remove it; see the R6-SYNC report.) */
 export function mergeDay(local: SyncDay, remote: SyncDay): MergeResult<SyncDay> {
   const tl = parseTime(local.updatedAt);
   const tr = parseTime(remote.updatedAt);

@@ -7,6 +7,7 @@ import {
   createSyncController,
   ROW_OWNERS_KEY,
   SESSION_OWNER_KEY,
+  stampCreatedRows,
   type LocalSnapshot,
   type LocalStore,
   type SyncController,
@@ -450,12 +451,36 @@ describe("S-02-R5 · a signed-in change that loses is kept as a copy, counted in
     d3.stop();
   });
 
-  it("device 3's edit was made AFTER the other row arrived (provably later): it wins as the next version, nothing is kept, and device 1 receives it", async () => {
-    const { server, b1, d1, d3 } = await twoDevices(T0 + 5 * T_MIN);
-    expect(entryRow(server, "e1")).toMatchObject({ grams: 130, edit_version: 3 });
-    expect(d3.getView().keptCopies).toBeUndefined();
+  // R6-SYNC contract change (was: "device 3's edit was made AFTER the other row arrived (provably later): it wins as the next
+  // version, nothing is kept"): "provably later" compared an edit stamp (a client clock) with an arrival stamp (another device's
+  // clock), which R5-TEST-1/-2 showed can be wrong either way. At the same version the server's row stays, whenever the edit was made.
+  it("device 3's edit was made AFTER the other row arrived but at the SAME version: the server's row still stays and device 3's edit is a kept copy", async () => {
+    const { server, b3, d1, d3 } = await twoDevices(T0 + 5 * T_MIN);
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 120, edit_version: 2 });
+    expect(b3.disk.diary.find((e) => e.id === "e1")?.grams).toBe(120);
+    expect(d3.getView().keptCopies).toMatchObject({ count: 1, records: [{ id: "e1", grams: 130, localVersion: 2, remoteVersion: 2 }] });
+    d1.stop();
+    d3.stop();
+  });
+
+  it("device 3 made TWO edits on the same base (a higher edit_version): it wins as the next version AND the value it replaced is kept as a copy", async () => {
+    const server = createFakeSupabase();
+    const b1 = browser();
+    const d1 = await signedInWith(server, b1, [diaryEntry("e1")]);
+    const b3 = browser();
+    const d3 = tab(server, b3);
+    await d3.start();
+    await syncAt(d3, b3, T0 + 3 * T_MIN);
+    edit(d1, b1, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 120 })] }));
+    await syncAt(d1, b1, T0 + 4 * T_MIN);
+    b3.clock.t = T0 + 2 * T_MIN; // a clock that is behind changes nothing
+    edit(d3, b3, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 130 })] }));
+    edit(d3, b3, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 140 })] }));
+    await syncAt(d3, b3, T0 + 6 * T_MIN);
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 140, edit_version: 3 });
+    expect(d3.getView().keptCopies).toMatchObject({ count: 1, records: [{ id: "e1", grams: 120, replaced: true, remoteVersion: 2 }] });
     await syncAt(d1, b1, T0 + 8 * T_MIN);
-    expect(b1.disk.diary.find((e) => e.id === "e1")?.grams).toBe(130);
+    expect(b1.disk.diary.find((e) => e.id === "e1")?.grams).toBe(140);
     d1.stop();
     d3.stop();
   });
@@ -513,24 +538,31 @@ describe("S-02-R5 · custom food at an equal edit_version is compared by content
 
 /* ================================================================== finding 4: a row created in a session whose tab died */
 
-describe("S-02-R5 · rows made in a signed-in session whose tab died before the stamp", () => {
-  it("the device remembers whose session was open: one id and a time, no token, no content; sign-out forgets it", async () => {
+// R6-SYNC contract change: the device-session record this section tested (`mike:sync:session-owner:v1`, which stamped unowned rows
+// to "the account whose session was open" on the next start) is RETIRED (R5D1LT-1: assigning guest rows by inference). Its use case,
+// a row whose tab died before sync saw it, is now covered at the source: the app stamps a new row to the signed-in account in the
+// same step that writes it (`stampCreatedRows`, called from AppStateContext; the helper calls below are that creation stamp, and
+// tests/sync-r6-sync.test.tsx drives the real provider). A row that nobody stamped is guest data.
+describe("S-02-R5, R6-SYNC · rows made in a signed-in session whose tab died before sync saw them", () => {
+  it("no device-session record is written (a copy left by an older build is removed at start), and no token or content is stored by the stamp", async () => {
     const server = createFakeSupabase();
     const b = browser();
+    b.store.setItem(SESSION_OWNER_KEY, JSON.stringify({ version: 1, ownerId: OTHER, at: T0 }));
     const c = await signedInWith(server, b, [diaryEntry("a-food")]);
-    const stored = JSON.parse(b.store.dump()[SESSION_OWNER_KEY]!);
-    expect(Object.keys(stored).sort()).toEqual(["at", "ownerId", "version"]);
-    expect(stored).toMatchObject({ version: 1, ownerId: OWNER });
-    c.signOut();
     expect(b.store.dump()[SESSION_OWNER_KEY]).toBeUndefined();
+    const registry = JSON.parse(b.store.dump()[ROW_OWNERS_KEY]!);
+    expect(Object.keys(registry).sort()).toEqual(["rows", "users", "version"]);
+    expect(allStored(b)).not.toMatch(/token-|accessToken|refresh/i);
+    c.stop();
   });
 
-  it("the unstamped row of the SAME account is uploaded on its next start (and stays that account's)", async () => {
+  it("a row stamped to the account at creation whose tab died is uploaded on its next start (and stays that account's)", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = await signedInWith(server, b, [diaryEntry("a-food")]);
     c.stop();
     b.disk.diary = [...b.disk.diary, diaryEntry("a-unstamped", { meal: "snacks" })];
+    stampCreatedRows(OWNER, { entryIds: ["a-unstamped"] }, [b.store]); // the app's creation-time stamp
     b.clock.t += 2 * 60 * 60_000;
     const again = tab(server, b);
     await again.start();
@@ -541,7 +573,23 @@ describe("S-02-R5 · rows made in a signed-in session whose tab died before the 
     again.stop();
   });
 
-  it("the unstamped row of ANOTHER account is stamped to its own account, never adopted by the next one, not even after that one restarts", async () => {
+  it("a row nobody stamped is NOT uploaded by the account that was signed in when the tab died (it is guest data), and IS reported", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("a-food")]);
+    c.stop();
+    b.disk.diary = [...b.disk.diary, diaryEntry("a-nostamp", { meal: "snacks" })];
+    b.clock.t += 2 * 60 * 60_000;
+    const again = tab(server, b);
+    await again.start();
+    await settle(again, b);
+    expect(rowsOf(server, OWNER).map((r) => r.client_entry_id)).toEqual(["a-food"]);
+    expect(JSON.parse(b.store.dump()[ROW_OWNERS_KEY]!).rows["entry:a-nostamp"]).toBeUndefined();
+    expect(again.getView().unattributedCount).toBe(1);
+    again.stop();
+  });
+
+  it("the row of ANOTHER account stamped at creation is never adopted by the next one, not even after that one restarts", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const bTab = otherTab(server, b);
@@ -549,12 +597,13 @@ describe("S-02-R5 · rows made in a signed-in session whose tab died before the 
     edit(bTab, b, (s) => ({ ...s, diary: [diaryEntry("b-food", { meal: "dinner" })] }));
     b.clock.t += T_MIN;
     await bTab.syncNow();
-    b.disk.diary = [...b.disk.diary, diaryEntry("b-unstamped", { meal: "snacks" })]; // B's tab dies before the stamp
+    b.disk.diary = [...b.disk.diary, diaryEntry("b-unstamped", { meal: "snacks" })]; // B's tab dies before observe()
+    stampCreatedRows(OTHER, { entryIds: ["b-unstamped"] }, [b.store]); // but the app stamped it to B when it wrote it
     b.clock.t += 2 * 60 * 60_000;
     const a1 = tab(server, b);
     await a1.start();
     await settle(a1, b);
-    a1.stop(); // A's tab dies too, signed in: A's session record now stands
+    a1.stop();
     b.clock.t += 2 * 60 * 60_000;
     const a2 = tab(server, b);
     await a2.start();

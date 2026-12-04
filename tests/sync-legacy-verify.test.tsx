@@ -618,7 +618,7 @@ describe("R5-D1LEGACY-TEST · B · no inference: the device-session record (mike
     x.stop();
   });
 
-  it.fails("B2 FINDING R5D1LT-1 · important: OWNER says Escape, the app is reopened (still signed in): the session record stamps the guest row to OWNER with no question; it is never offered again and never uploaded (stranded on the device)", async () => {
+  it("B2 FIXED (R6-SYNC) R5D1LT-1: OWNER says Escape, the app is reopened (still signed in): the session record stamps the guest row to OWNER with no question; it is never offered again and never uploaded (stranded on the device)", async () => {
     const server = createFakeSupabase();
     const b = legacyDevice();
     const z = asUser(server, b, OTHER);
@@ -635,14 +635,13 @@ describe("R5-D1LEGACY-TEST · B · no inference: the device-session record (mike
     await reopened.start();
     await settle(reopened, b);
     // Expected: still a guest row, still asked, nothing sent.
-    console.log("PROBE-B2 owner-requests", JSON.stringify(requestsOf(server, OWNER).filter((r) => !r.includes('"method":"GET"'))).slice(0, 1500), "| db", JSON.stringify(server.db.diary_entries.map((r) => r.client_entry_id)), "| outbox", JSON.stringify(outboxOf(b)).slice(0, 300), "| view", JSON.stringify(reopened.getView().adoption), JSON.stringify(reopened.getView().phase));
     expect(leakedTo(server, OWNER, ["guest-after"])).toEqual([]);
     expect(registry(b).ownerOf("entry:guest-after")).toBeNull();
     expect(reopened.getView().adoption).toMatchObject({ entries: 1 });
     reopened.stop();
   });
 
-  it.fails("B3 FINDING R5D1LT-1 · important: same after OWNER chose Keep: the kept row is stamped to OWNER on the second start (Keep is overridden; it happens to stay unuploaded)", async () => {
+  it("B3 FIXED (R6-SYNC) R5D1LT-1: same after OWNER chose Keep: the kept row is stamped to OWNER on the second start (Keep is overridden; it happens to stay unuploaded)", async () => {
     const server = createFakeSupabase();
     const b = legacyDevice();
     const z = asUser(server, b, OTHER);
@@ -664,7 +663,7 @@ describe("R5-D1LEGACY-TEST · B · no inference: the device-session record (mike
     reopened.stop();
   });
 
-  it.fails("B4 FINDING R5D1LT-1 · important (fixer's own caveat, old-build device): a marker claimed by another account in an OLD build, no session record: the first start is clean, the second start stamps the guest rows to the account (no question, never uploaded)", async () => {
+  it("B4 FIXED (R6-SYNC) R5D1LT-1 (old-build device): a marker claimed by another account in an OLD build, no session record: the first start is clean, the second start stamps the guest rows to the account (no question, never uploaded)", async () => {
     const server = createFakeSupabase();
     const b = legacyDevice();
     // Old build: OTHER claimed the diary, then signed out; no session record existed then. Guest rows were made signed out.
@@ -741,7 +740,9 @@ describe("R5-D1LEGACY-TEST · C · Add: stamps, sends, exactly one guest_migrati
     t2.stop();
   });
 
-  it("C4 OBSERVATION · a second account's Add: the rows go to THAT account only; the device's diary was already handed over, so this Add writes no guest_migrations row (fixer's rule; see report)", async () => {
+  // Contract change (R6-SYNC, orchestrator ruling; was an OBSERVATION that this Add wrote NO guest_migrations row): a second
+  // account's Add writes exactly one, with what it added.
+  it("C4 a second account's Add: the rows go to THAT account only and the Add writes exactly one guest_migrations row", async () => {
     const server = createFakeSupabase();
     const b = legacyDevice();
     const a = asUser(server, b, OWNER);
@@ -759,7 +760,12 @@ describe("R5-D1LEGACY-TEST · C · Add: stamps, sends, exactly one guest_migrati
     await settle(o, b);
     expect(server.db.diary_entries.filter((r) => r.owner_id === OTHER).map((r) => r.client_entry_id)).toEqual(["other-guest"]);
     expect(registry(b).ownerOf("entry:other-guest")).toBe(OTHER);
-    expect(migrationsOf(server, OTHER)).toHaveLength(0); // OBSERVATION: not "exactly one" — the brief's rule is for the first hand-over
+    expect(migrationsOf(server, OTHER)).toHaveLength(1);
+    expect(migrationsOf(server, OTHER)[0]).toMatchObject({ status: "completed", imported_counts: { entries: 1, custom_foods: 0 } });
+    await o.adoptGuestData(); // a second click and a reload do not add another
+    await settle(o, b);
+    expect(migrationsOf(server, OTHER)).toHaveLength(1);
+    expect(migrationsOf(server, OWNER)).toHaveLength(1); // the first account's own hand-over is untouched
     o.stop();
   });
 });
@@ -867,7 +873,7 @@ describe("R5-D1LEGACY-TEST · E · documents: guest items never leave the device
     expect(sync.guestSummary().goals).toBe(true); // the goals item still has guest fields
   });
 
-  it.fails("E4 FINDING R5D1LT-2 · medium (policy call): one edit to a GUEST recipe while signed in sends that recipe's guest content (name and ingredients) without the confirm", async () => {
+  it("E4 FIXED (R6-SYNC) R5D1LT-2: one edit to a GUEST recipe while signed in does not send that recipe's guest content (name and ingredients) without the confirm", async () => {
     const srv = docsBackend();
     const dev = legacy();
     const sync = docsFor(srv, OWNER, dev);
@@ -913,10 +919,22 @@ describe("R5-D1LEGACY-TEST · E · documents: guest items never leave the device
 
 /* ================================================================== F · the confirm sheet, copy and focus */
 
+const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+const IPAD_UA = "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+const IPADOS_DESKTOP_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+const realUserAgent = navigator.userAgent;
+const realTouchPoints = navigator.maxTouchPoints;
+function userAgent(ua: string, extra: { maxTouchPoints?: number } = {}): void {
+  Object.defineProperty(navigator, "userAgent", { value: ua, configurable: true });
+  Object.defineProperty(navigator, "maxTouchPoints", { value: extra.maxTouchPoints ?? 0, configurable: true });
+}
+
 describe("R5-D1LEGACY-TEST · F · the sheet: copy per platform, counts, Escape, focus", () => {
   let root: Root | null = null;
   let host: HTMLDivElement | null = null;
   afterEach(() => {
+    Object.defineProperty(navigator, "userAgent", { value: realUserAgent, configurable: true });
+    Object.defineProperty(navigator, "maxTouchPoints", { value: realTouchPoints, configurable: true });
     if (root) act(() => root!.unmount());
     host?.remove();
     root = null;
@@ -944,7 +962,7 @@ describe("R5-D1LEGACY-TEST · F · the sheet: copy per platform, counts, Escape,
     expect(describeGuest({ entries: 1, customFoods: 0, recipes: 0, savedPortions: 0, goals: false, preferences: false })).toBe("1 entry");
   });
 
-  it("F2 copy is per place: iPhone, iPad, browser (titles and Keep labels)", () => {
+  it("F2 copy is per place: iPhone, iPad, device, browser (titles and Keep labels)", () => {
     expect(adoptTitle("iPhone")).toBe("Add this iPhone’s diary to your account?");
     expect(adoptTitle("iPad")).toBe("Add this iPad’s diary to your account?");
     expect(adoptKeepLabel("iPhone")).toBe("Keep on this iPhone only");
@@ -957,30 +975,44 @@ describe("R5-D1LEGACY-TEST · F · the sheet: copy per platform, counts, Escape,
     expect(describeGuest({ entries: 0, customFoods: 0, recipes: 1, savedPortions: 1, goals: true, preferences: true })).toBe("1 recipe, 1 saved portion, your goals and your food preferences");
   });
 
-  it("F4 the browser's own wording on a desktop: diaryPlace is 'browser' whatever the window width", () => {
+  it("F4 the browser's own wording on the web: diaryPlace is 'browser' whatever the window width or the device", () => {
     nativeShell = false;
     Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
     expect(diaryPlace()).toBe("browser");
     Object.defineProperty(window, "innerWidth", { value: 390, configurable: true });
     expect(diaryPlace()).toBe("browser");
+    userAgent(IPHONE_UA);
+    expect(diaryPlace()).toBe("browser"); // an iPhone's Safari is "this browser" too
   });
 
-  it("F5 native shell at iPad width says iPad; at phone width says iPhone (truthful cases)", () => {
+  // R6-SYNC contract change (was F5: "native shell at iPad width says iPad; at phone width says iPhone"): the word comes from the
+  // real device class, never from the window's width.
+  it("F5 native shell: the REAL device class names the place (iPhone, iPad, iPadOS desktop UA); anything else says 'device'", () => {
     nativeShell = true;
-    Object.defineProperty(window, "innerWidth", { value: 820, configurable: true });
-    expect(diaryPlace()).toBe("iPad");
-    Object.defineProperty(window, "innerWidth", { value: 430, configurable: true });
+    userAgent(IPHONE_UA);
     expect(diaryPlace()).toBe("iPhone");
+    userAgent(IPAD_UA);
+    expect(diaryPlace()).toBe("iPad");
+    userAgent(IPADOS_DESKTOP_UA, { maxTouchPoints: 5 });
+    expect(diaryPlace()).toBe("iPad");
+    userAgent(IPADOS_DESKTOP_UA, { maxTouchPoints: 0 }); // a Mac, not an iPad
+    expect(diaryPlace()).toBe("device");
+    userAgent("Mozilla/5.0 (X11; Linux x86_64)");
+    expect(diaryPlace()).toBe("device");
+    expect(adoptTitle("device")).toBe("Add this device’s diary to your account?");
+    expect(adoptKeepLabel("device")).toBe("Keep on this device only");
   });
 
-  it.fails("F6 FINDING R5D1LT-3 · low: an iPhone in LANDSCAPE (innerWidth 844 ≥ 768) is named 'iPad' by the confirm and the status line", () => {
+  it("F6 (was R5D1LT-3) an iPhone in LANDSCAPE (innerWidth 844 ≥ 768) is still named 'iPhone' by the confirm and the status line", () => {
     nativeShell = true;
+    userAgent(IPHONE_UA);
     Object.defineProperty(window, "innerWidth", { value: 844, configurable: true });
     expect(diaryPlace()).toBe("iPhone");
   });
 
-  it.fails("F7 FINDING R5D1LT-3 · low: an iPad in a narrow split/Slide Over window (innerWidth < 768) is named 'iPhone'", () => {
+  it("F7 (was R5D1LT-3) an iPad in a narrow split/Slide Over window (innerWidth < 768) is still named 'iPad'", () => {
     nativeShell = true;
+    userAgent(IPADOS_DESKTOP_UA, { maxTouchPoints: 5 });
     Object.defineProperty(window, "innerWidth", { value: 375, configurable: true });
     expect(diaryPlace()).toBe("iPad");
   });

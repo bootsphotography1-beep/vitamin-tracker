@@ -6,7 +6,7 @@
  *    custom_recipes     the person's own recipes
  *    saved_portions     pinned food + portion shortcuts
  *
- *  Each is ONE row in `account_documents` (migration 202612040008, HELD FOR APPROVAL until the owner applies it) whose
+ *  Each is ONE row in `account_documents` (migration 202612040008, applied to production 2026-12-04) whose
  *  body is `{ v: 1, value }`. The account stores only the current value; what makes the sync safe is what THIS device
  *  remembers about its last agreement with the account (`baseline.items`: item id / goal field -> content hash):
  *
@@ -26,9 +26,11 @@
  *    - an item created / edited while an account is signed in, or pulled from it, is stamped with that account;
  *    - an item with no stamp (made as a guest, or before this existed) is GUEST data (R5-D1LEGACY): nobody's. It is never
  *      pushed, never counted as pending, never treated as deleted, and never stamped by a sync. Only the person's explicit
- *      "Add this iPhone's diary to your account?" (`adoptGuest()`) gives it to the account; an edit made while signed in
- *      to a guest item, or a new item made while signed in, is stamped as that account's (the guest register
- *      `mike:sync:doc-guest:v1` is what tells an item present when the account signed in from one made since);
+ *      "Add this iPhone's diary to your account?" (`adoptGuest()`) gives it to the account. A NEW item made while signed in, or
+ *      an edit of one goals / diet FIELD, is stamped as that account's; an edit of a guest recipe or saved portion (a whole
+ *      row of guest content) leaves it guest (R6-SYNC). The guest register `mike:sync:doc-guest:v1` is what tells an item
+ *      present when the account signed in from one made since. An item stamped to an account whose content has drifted
+ *      since, found when ANOTHER account's session starts, is released to guest (R6-SYNC: who changed it cannot be told);
  *    - an item stamped with ANOTHER account is invisible to this account's sync: never pushed (not even one field of
  *      it), never counted as pending, never treated as deleted. It stays on the device, and only an explicit edit made
  *      while this account is signed in (or this account's own copy replacing it) changes who owns it.
@@ -159,6 +161,11 @@ export const DOC_RETAINED_KEY = "mike:sync:docs-retained:v1";
 /** Device-level (R5-D1LEGACY): the guest items (no owner) this device held when an account's sync last looked, as item id ->
  *  content hash. It is what tells "was here before sign-in" (guest, stays unowned) from "made while signed in" (stamped). */
 export const DOC_GUEST_KEY = "mike:sync:doc-guest:v1";
+/** Device-level (R6-SYNC), ONE slot: the account whose documents sync started last and has not signed out since. Used ONLY to
+ *  REFUSE, never to assign: when a different account starts and finds an item that drifted from what its owner last stamped, the
+ *  drift cannot be told from the other account's edit (a tab that died between the write and its announce) or a guest's, so the
+ *  item is released to guest and nobody pushes it. Holds an account id and a time: no token, no content. */
+export const DOC_SESSION_KEY = "mike:sync:docs-session:v1";
 
 interface CopiesDoc {
   v: 1;
@@ -207,10 +214,20 @@ export function dropRetainedDocumentsBaseline(ownerId: string, store: KeyValueSt
   }
 }
 
+/** The account's documents session is over (sign-out, account deletion, the app seen signed out): forget the marker. */
+export function clearDocumentsSession(store: KeyValueStore | null | undefined): void {
+  if (!store) return;
+  try {
+    if (store.getItem(DOC_SESSION_KEY) !== null) store.removeItem(DOC_SESSION_KEY);
+  } catch {
+    // best effort
+  }
+}
+
 /** "Erase this device": every device-level documents key (registry, copies + shelf, retained baseline). */
 export function clearDocumentsDeviceState(store: KeyValueStore | null | undefined): void {
   if (!store) return;
-  for (const key of [DOC_OWNERS_KEY, DOC_COPIES_KEY, DOC_RETAINED_KEY, DOC_GUEST_KEY]) {
+  for (const key of [DOC_OWNERS_KEY, DOC_COPIES_KEY, DOC_RETAINED_KEY, DOC_GUEST_KEY, DOC_SESSION_KEY]) {
     try {
       store.removeItem(key);
     } catch {
@@ -505,7 +522,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
    *  shelved for that account (D1-R3). `absorb` (when this sync is created, before anything could have been edited in
    *  this session) only records that another account's item drifted while signed out — it keeps its owner — and drops
    *  items removed while signed out (nobody's change to push on anyone's behalf but the owner's own baseline). */
-  function claimLocal(mode: "live" | "absorb"): void {
+  function claimLocal(mode: "live" | "absorb", otherSession: boolean = false): void {
     let values: DocValues;
     try {
       values = local.read();
@@ -537,9 +554,28 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
             guest[id] = h;
             continue;
           }
+          // R6-SYNC (R5D1LT-2): a whole guest ROW (a recipe, a saved portion) that is edited while signed in is still the guest's
+          // content (its name, ingredients, ...): one edit must not upload it. It stays guest, with its new content, until the
+          // person's Add. A goals / diet FIELD is different: the edit replaces the field's value with what the person just typed,
+          // so that field alone becomes the account's and the other (guest) fields stay guest.
+          if (known !== undefined && SPEC[key].kind === "list") {
+            guest[id] = h;
+            continue;
+          }
           delete guest[id];
           owners[id] = { o: ownerId, h };
           doc.copies[id] = { o: ownerId, v: value };
+          changed = true;
+        } else if (mode === "absorb" && entry.h !== h && (entry.o !== ownerId || otherSession)) {
+          // R6-SYNC: an item stamped to someone whose content changed since it was stamped, found at the START of a session. Who
+          // changed it (a different account whose tab died before its edit was claimed, a guest, the owner while signed out) cannot
+          // be told, so it is never pushed under the stamp's owner: the owner's last copy is shelved for the owner, and the item is
+          // released to guest (nobody's; the person is asked before any account takes it).
+          if (entry.o !== ownerId) shelve(doc, entry.o, id);
+          else if (doc.copies[id]) doc.shelf[`${ownerId}|${id}`] = doc.copies[id].v;
+          delete owners[id];
+          delete doc.copies[id];
+          guest[id] = h;
           changed = true;
         } else if (entry.o !== ownerId && mode === "live" && entry.h !== h) {
           shelve(doc, entry.o, id); // taken over by an edit: the owner gets its own version back on its next sync
@@ -849,7 +885,21 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
   }
 
   restoreRetained();
-  claimLocal("absorb");
+  const otherSession = ((): boolean => {
+    try {
+      const raw = store.getItem(DOC_SESSION_KEY);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+      return isObject(parsed) && typeof parsed.ownerId === "string" && parsed.ownerId !== ownerId;
+    } catch {
+      return false;
+    }
+  })();
+  claimLocal("absorb", otherSession);
+  try {
+    store.setItem(DOC_SESSION_KEY, JSON.stringify({ v: 1, ownerId, at: now() }));
+  } catch {
+    // Not remembered: a drifted item is then attributed as before (to its stamp's owner) only when no other account drifted it.
+  }
 
   const api: DocumentsSync = {
     async sync() {

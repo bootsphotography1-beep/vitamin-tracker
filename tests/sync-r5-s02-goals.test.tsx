@@ -219,14 +219,19 @@ describe("S-02-R5 · a goals edit is claimed for the signed-in account the momen
     view.unmount();
   });
 
-  it("the device-session record is removed when the app is seen signed out, and never created for a guest", async () => {
+  // R6-SYNC contract change (was: "the device-session record is removed when the app is seen signed out, and never created for a
+  // guest", asserting the record WAS written for a signed-in account): the record is retired; it is never written, and a copy an
+  // older build left behind is removed.
+  it("the retired device-session record is never written, and a copy an older build left behind is removed", async () => {
+    window.localStorage.setItem(SESSION_OWNER_KEY, JSON.stringify({ version: 1, ownerId: B, at: Date.now() }));
     const server = createDocsServer();
     const view = await signedInSession(server, A);
-    expect(JSON.parse(window.localStorage.getItem(SESSION_OWNER_KEY) ?? "null")).toMatchObject({ version: 1, ownerId: A });
+    expect(window.localStorage.getItem(SESSION_OWNER_KEY)).toBeNull();
     view.unmount();
-    window.localStorage.removeItem(AUTH_SESSION_KEY); // the session ended while no tab was open
+    window.localStorage.removeItem(AUTH_SESSION_KEY);
     const guest = mount(tree({ autoSync: false, documentsWatchMs: 0 }));
     expect(window.localStorage.getItem(SESSION_OWNER_KEY)).toBeNull();
     guest.unmount();
   });
+
 });
