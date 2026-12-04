@@ -71,6 +71,9 @@
  *    sync.pendingCount        local changes not yet confirmed by the server (includes signed-out edits and
  *                             removals still waiting for their check against the account).
  *    sync.blockedCount        changes the server refused (each automatic attempt reopens them).
+ *    sync.setAsideCount       optional. Changes the server kept refusing through all five automatic attempts: kept on this device, out
+ *                             of the push queue for good, never sent again (the quiet line "1 change couldn't be saved to your
+ *                             account. It's kept on this device."). Sync stays healthy. Omitted when 0.
  *    sync.error               { kind, message } | null.
  *    sync.roundTripConfirmed  true ONLY after a successful push + pull round trip for the signed-in
  *                             account in this session. Say "Synced to your account" only when this is

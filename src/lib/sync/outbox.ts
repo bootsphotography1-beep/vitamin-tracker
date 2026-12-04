@@ -34,6 +34,10 @@
  *     hitting 5xx is PARKED: `blocked` too (visible), but on a long capped backoff
  *     (10 min minimum after jitter, doubling to 1 h) it becomes due again by itself, so a healed server
  *     gets it without anyone tapping retry.
+ *   - SET ASIDE: a change the server kept refusing (a permanent 4xx rejection, blocked and not parked) is, once the
+ *     automatic attempts are used up, moved OUT of the queue into a small separate list (`:aside`). It is never sent again,
+ *     never blocks the cursor or another op, and never touches the local entry. A fresh edit of the same row is a new
+ *     op with its own life (it drops the record). Sign-out and account deletion clear the list with the rest.
  *   - CLOCK SKEW: `nextAttemptAt` is device time. A value further ahead than the
  *     longest backoff that could have produced it means the clock moved back; it is
  *     clamped to now + that backoff the first time it is seen. */
@@ -151,6 +155,12 @@ function parkedWait(parkCount: number, random: () => number): number {
 export interface OutboxStatus {
   pending: number;
   blocked: number;
+  /** `blocked` ops the server REFUSED (not parked 5xx): the only ones that can be set aside. */
+  refused: number;
+  /** `blocked` ops parked after repeated 5xx (a server failure, never set aside). */
+  parked: number;
+  /** Refused changes set aside for good (not in the queue any more). */
+  setAside: number;
   /** Damaged stored copies that no readable copy could replace (kept quarantined; may
    *  have held queued ops that need manual recovery). 0 in the normal case. */
   unreadable: number;
@@ -190,14 +200,46 @@ export interface Outbox {
   stampWire(key: string, rev: number, value: string): string;
   /** Re-open blocked ops (e.g. after a server fix) with attempts reset. */
   retryBlocked(): number;
+  /** Move every REFUSED op (blocked, not parked) out of the queue into the persisted set-aside list. Returns how many.
+   *  0 (and the ops stay queued) when the list could not be written: nothing is ever dropped. */
+  setAsideRefused(): number;
   status(): OutboxStatus;
   countMigration(migration: string): number;
 }
 
 const OUTBOX_VERSION = 1;
 
+/** One change set aside: enough to tell it from a later edit of the same row (never the payload; the local entry holds that). */
+export interface SetAsideRecord {
+  key: string;
+  /** The op's identity (`opIdentity`) and the highest `rev` that was set aside. */
+  uid: string;
+  rev: number;
+  kind: OutboxKind;
+  at: number;
+  error: string | null;
+}
+
 export function outboxStorageKey(ownerId: string): string {
   return `mike:sync:outbox:v${OUTBOX_VERSION}:${ownerId}`;
+}
+
+/** The set-aside list of an account (cleared with the outbox on sign-out and account deletion). */
+export function setAsideStorageKey(ownerId: string): string {
+  return `${outboxStorageKey(ownerId)}:aside`;
+}
+
+function parseAside(raw: string | null, ownerId: string): SetAsideRecord[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as { version?: number; ownerId?: string; items?: unknown } | null;
+    if (!parsed || parsed.version !== 1 || parsed.ownerId !== ownerId || !Array.isArray(parsed.items)) return [];
+    return (parsed.items as SetAsideRecord[]).filter(
+      (item) => item && typeof item.key === "string" && typeof item.uid === "string" && typeof item.rev === "number",
+    );
+  } catch {
+    return [];
+  }
 }
 
 /** `corrupt` = the whole payload is unusable; `malformed` = how many individual
@@ -336,8 +378,52 @@ export function createOutbox(options: OutboxOptions): Outbox {
   let loadedGen = 0;
   const prevKey = `${key}:prev`;
   const doneKey = `${key}:done`;
+  const asideKey = setAsideStorageKey(ownerId);
   /** Confirmed ops (oldest first), merged from both stores on every load. */
   let ledger: LedgerEntry[] = [];
+  /** Changes set aside (merged from both stores on every load; a memory copy covers a store that refused the write). */
+  let aside: SetAsideRecord[] = [];
+
+  function readAside(): SetAsideRecord[] {
+    const merged = new Map<string, SetAsideRecord>();
+    const add = (item: SetAsideRecord): void => {
+      const id = `${item.key}\u0000${item.uid}`;
+      const known = merged.get(id);
+      if (!known || known.rev < item.rev) merged.set(id, item);
+    };
+    for (const source of [store, fallback]) {
+      if (!source) continue;
+      try {
+        for (const item of parseAside(source.getItem(asideKey), ownerId)) add(item);
+      } catch {
+        // unreadable store: the memory copy still protects this session
+      }
+    }
+    for (const item of aside) add(item);
+    return [...merged.values()];
+  }
+
+  /** Persist the list to the first store that accepts it; false when none does (the memory copy still holds it). */
+  function writeAside(items: SetAsideRecord[]): boolean {
+    const body = JSON.stringify({ version: 1, ownerId, items });
+    for (const target of [store, fallback]) {
+      if (!target) continue;
+      try {
+        if (items.length === 0) target.removeItem(asideKey);
+        else target.setItem(asideKey, body);
+        if (target === store && fallback && items.length > 0) removeQuietly(fallback, asideKey);
+        return true;
+      } catch {
+        // try the next store
+      }
+    }
+    return false;
+  }
+
+  function isAside(op: OutboxOp): boolean {
+    const identity = opIdentity(op);
+    return aside.some((item) => item.key === op.key && item.uid === identity && op.rev <= item.rev);
+  }
 
   function readLedger(): LedgerEntry[] {
     const merged = new Map<string, LedgerEntry>();
@@ -430,6 +516,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
     // Another owner's payload under this key is not damage, it is not ours at all: nothing here to mirror-recover.
     const copies = [...mains, ...[store, fallback].map((source, index) => (mains[index].foreign ? { ops: [] as OutboxOp[], gen: 0 } : readPrev(source)))];
     ledger = readLedger();
+    aside = readAside();
     loadedGen = Math.max(0, ...copies.map((copy) => copy.gen));
     for (const main of mains) {
       if (!main.damaged) continue;
@@ -450,7 +537,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
     // already merged it in: whatever it still lists was confirmed and removed since.
     // The memory shadow is unwritten data and always counts.
     const live = copies.filter((copy) => copy.gen === loadedGen).flatMap((copy) => copy.ops);
-    for (const op of [...live, ...shadow].filter((candidate) => !isConfirmed(candidate))) {
+    for (const op of [...live, ...shadow].filter((candidate) => !isConfirmed(candidate) && !isAside(candidate))) {
       const existing = byKey.get(op.key);
       if (!existing) byKey.set(op.key, op);
       else {
@@ -607,6 +694,11 @@ export function createOutbox(options: OutboxOptions): Outbox {
         else ops.push(op);
         return op;
       });
+      // A fresh edit of a row whose earlier change was set aside is a new change with its own life: the record goes.
+      if (aside.some((item) => item.key === op.key)) {
+        aside = aside.filter((item) => item.key !== op.key);
+        writeAside(aside);
+      }
       return { op, durable };
     },
     list: () => load(),
@@ -705,11 +797,31 @@ export function createOutbox(options: OutboxOptions): Outbox {
         return count;
       });
     },
+    setAsideRefused() {
+      const ops = load();
+      const refused = ops.filter((op) => op.status === "blocked" && op.parked !== true);
+      if (!refused.length) return 0;
+      const at = now();
+      const before = aside;
+      const next = aside.filter((item) => !refused.some((op) => op.key === item.key));
+      for (const op of refused) next.push({ key: op.key, uid: opIdentity(op), rev: op.rev, kind: op.kind, at, error: op.lastError });
+      // The list is durable BEFORE the queue forgets the ops: if it cannot be written they stay queued, nothing is lost.
+      aside = next;
+      if (!writeAside(next)) {
+        aside = before;
+        return 0;
+      }
+      persist(ops.filter((op) => !refused.includes(op)));
+      return refused.length;
+    },
     status() {
       const ops = load();
       return {
         pending: ops.filter((op) => op.status === "pending").length,
         blocked: ops.filter((op) => op.status === "blocked").length,
+        refused: ops.filter((op) => op.status === "blocked" && op.parked !== true).length,
+        parked: ops.filter((op) => op.status === "blocked" && op.parked === true).length,
+        setAside: aside.length,
         durable,
         unreadable: unrecovered.size,
       };

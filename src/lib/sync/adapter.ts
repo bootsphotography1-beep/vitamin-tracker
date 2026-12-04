@@ -46,7 +46,7 @@ import type { Food } from "../../data/foodTypes";
 import { clearDocumentsDeviceState, clearDocumentsSession, retainDocumentsBaseline } from "./documents";
 import { mergeCustomFood, mergeEntry, type Overridden } from "./merge";
 import type { KeyValueStore } from "./outbox";
-import { createOutbox, outboxStorageKey } from "./outbox";
+import { createOutbox, outboxStorageKey, setAsideStorageKey } from "./outbox";
 import type { RemoteBatch } from "./engine";
 import {
   CUSTOM_FOOD_COLUMNS,
@@ -373,7 +373,7 @@ export const adoptRecordKey = (ownerId: string): string => `mike:sync:adopt-reco
  *  guest marker, the cross-tab lease and any quarantined `:corrupt:` copy are deliberately left. */
 export function ownerSyncKeys(ownerId: string): string[] {
   const outbox = outboxStorageKey(ownerId);
-  return [outbox, `${outbox}:prev`, `${outbox}:done`, `mike:sync:state:v1:${ownerId}`, shadowStorageKey(ownerId), `mike:sync:docs:v1:${ownerId}`, adoptRecordKey(ownerId)];
+  return [outbox, `${outbox}:prev`, `${outbox}:done`, setAsideStorageKey(ownerId), `mike:sync:state:v1:${ownerId}`, shadowStorageKey(ownerId), `mike:sync:docs:v1:${ownerId}`, adoptRecordKey(ownerId)];
 }
 
 /** Sign-out: forget everything sync knows about this owner. The local diary is NOT touched.
