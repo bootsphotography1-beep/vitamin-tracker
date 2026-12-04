@@ -12,6 +12,7 @@ import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstme
 import type { AppBootstrapProps } from "./AppBootstrap";
 import { initAnalytics, trackEvent } from "./lib/analytics";
 import { ColdStartSplash, isColdStartSplashHeld, markColdStartDone, shouldShowColdStartSplash } from "./components/ColdStartSplash";
+import { transitionOnboarding } from "./components/firstmeal/transitionOnboarding";
 
 applyStoredMikeTheme();
 initAnalytics();
@@ -35,6 +36,13 @@ function isFreshFirstLaunch(): boolean {
 function FreshLaunchShell() {
   const [AppMod, setAppMod] = useState<React.ComponentType<AppBootstrapProps> | null>(null);
   const [pendingAction, setPendingAction] = useState<WelcomeAction | null>(null);
+  /** Mirrors `pendingAction` for the import callback below, which outlives the
+   *  render that started it. */
+  const queuedRef = useRef<WelcomeAction | null>(null);
+  const queue = (action: WelcomeAction) => {
+    queuedRef.current = action;
+    setPendingAction(action);
+  };
   const personalizeRef = useRef<HTMLButtonElement>(null);
   const handoffRef = useRef<WelcomeHandoffState>({
     phase: "collage",
@@ -45,9 +53,30 @@ function FreshLaunchShell() {
 
   useEffect(() => {
     let active = true;
-    import("./AppBootstrap").then((mod) => {
-      if (active) setAppMod(() => mod.default);
-    });
+    void (async () => {
+      const mod = await import("./AppBootstrap");
+      if (!active) return;
+      const mount = () => setAppMod(() => mod.default);
+      if (queuedRef.current === null) {
+        // Nobody has tapped: the welcome hydrates in place, with nothing to see.
+        mount();
+        return;
+      }
+      // A tap is waiting on the app. Hand it over through the same overlapping
+      // step transition every other step uses, so the name (or sign-in) step
+      // arrives over the welcome instead of replacing it. The welcome stays on
+      // screen until the next step's code is in, and the mount is committed in
+      // one task (`sync`) so the browser's picture of the new step is whole.
+      const { preloadQueuedScreen } = await import("./components/firstmeal/FirstMealFlow");
+      let queued = queuedRef.current;
+      while (queued !== null) {
+        await preloadQueuedScreen(queued);
+        if (queuedRef.current === queued) break;
+        queued = queuedRef.current;
+      }
+      if (!active) return;
+      transitionOnboarding("forward", mount, "journey", { sync: true });
+    })();
     return () => {
       active = false;
     };
@@ -79,19 +108,19 @@ function FreshLaunchShell() {
             onExit={() => {}}
             onGetStarted={() => {
               trackEvent("onboarding_welcome_action", { action: "get_started", from_you: false, fast_shell: true });
-              setPendingAction("get-started");
+              queue("get-started");
             }}
             onSignIn={() => {
               trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: false, fast_shell: true });
-              setPendingAction("sign-in");
+              queue("sign-in");
             }}
             onStartMeal={() => {
               trackEvent("onboarding_welcome_action", { action: "start_meal", from_you: false, fast_shell: true });
-              setPendingAction("get-started");
+              queue("get-started");
             }}
             onPersonalize={() => {
               trackEvent("onboarding_welcome_action", { action: "personalize", from_you: false, fast_shell: true });
-              setPendingAction("get-started");
+              queue("get-started");
             }}
             personalizeRef={personalizeRef}
             settled={false}

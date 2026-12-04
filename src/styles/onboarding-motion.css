@@ -8,9 +8,9 @@
  *
  * Rules of the road
  *  - transform, opacity and filter only. No layout, no box-model animation of
- *    our own. (The browser's own group box of a View Transition glides from
- *    the old step's box to the new one; it is a still-picture layer, not the
- *    page.)
+ *    our own, and none of the browser's either: the View Transition group is
+ *    held at the new step's box and the old picture is pinned at its own size
+ *    and place, so neither picture is ever resized or shifted by the group.
  *  - There is exactly one live step tree. transitionOnboarding.ts commits the
  *    next step at once and asks the browser for a View Transition: it keeps a
  *    still picture of the step that was on screen (`::view-transition-old`)
@@ -51,6 +51,12 @@
    does not play a second entrance inside the first. (The doubled attribute
    selector lifts specificity above every entrance rule in this file.) */
 .fm-overlay.fm-journey [data-enter="true"][data-first="true"][data-first="true"][data-direction] {
+  animation: none;
+}
+
+/* A step that has just played the browser's transition does not fade in again
+   when the transition's flag lifts (transitionOnboarding.ts marks it). */
+.fm-overlay.fm-journey:not([data-screen="journey"]) [data-enter="true"][data-onb-played][data-direction] {
   animation: none;
 }
 
@@ -135,12 +141,23 @@
       animation: none;
     }
 
+    /* No box animation. By default the browser glides the named group's
+       width, height and position from the old step's box to the new one and
+       fits both pictures to it, which stretches them (the welcome is 390 x 844
+       edge to edge, the next step 354 x 820 inside the padding). The group is
+       just the new step's box; the new picture fills it exactly, and the old
+       picture is set back at its own size and place from the four numbers
+       transitionOnboarding.ts measured (the fallbacks fit it to the group).
+       Only transform, opacity and filter move, on the pictures themselves. */
     html[data-onb-vt]::view-transition-group(onb-step) {
-      animation-duration: 420ms;
-      animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+      animation: none;
     }
 
     html[data-onb-vt]::view-transition-old(onb-step) {
+      left: var(--onb-old-left, 0);
+      top: var(--onb-old-top, 0);
+      width: var(--onb-old-w, 100%);
+      height: var(--onb-old-h, auto);
       mix-blend-mode: normal;
       animation: onb-host-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
     }

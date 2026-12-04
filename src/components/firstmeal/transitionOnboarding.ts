@@ -35,6 +35,8 @@ type StartViewTransition = (update: () => void | Promise<void>) => ViewTransitio
 interface Active {
   transition: ViewTransitionLike;
   cleanup: () => void;
+  /** Runs the transition's update now if the browser has not called it yet. */
+  commit: () => void;
 }
 
 let active: Active | null = null;
@@ -70,15 +72,15 @@ function viewTransitionStarter(): StartViewTransition | null {
   return start.bind(document);
 }
 
-function runUpdate(scope: Scope, update: () => void, settleSync: boolean): void {
+function runUpdate(scope: Scope, update: () => void, settleSync: boolean, sync = false): void {
   const wasCommitting = committing;
   committing = true;
   try {
-    if (scope === "journey") {
+    if (scope === "journey" && !sync) {
       // The next screen's code may not have arrived. A transition keeps the
       // current step on screen until it has, instead of a blank loading frame.
       startTransition(update);
-    } else if (settleSync && !wasCommitting) {
+    } else if ((settleSync || sync) && !wasCommitting) {
       // The setup's steps never wait on a chunk, so the new step is in the DOM
       // by the time the browser takes the "after" picture.
       flushSync(update);
@@ -131,10 +133,52 @@ function setFlags(scope: Scope, direction: "forward" | "back"): void {
   root.setAttribute("data-onb-dir", direction);
 }
 
+/** The motion ends (it finished, was cut short by a tap or an interrupt, or the
+ *  walkthrough left). The step that is live has already been through the
+ *  browser's transition, so it must not also replay the plain short fade the
+ *  moment the transition's flag lifts (that fade is for steps that arrive
+ *  without the transition; replaying it here dips the finished step to 35%
+ *  opacity for a beat). */
+function endMotion(): void {
+  const root = document.documentElement;
+  if (root.hasAttribute("data-onb-vt")) {
+    for (const element of document.querySelectorAll(".fm-overlay.fm-journey [data-enter='true'][data-direction]")) {
+      element.setAttribute("data-onb-played", "true");
+    }
+  }
+  clearFlags();
+}
+
+/** Where the old picture sits and how big it is, relative to the new step's
+ *  box (see pinOldPicture). The stylesheet reads these; nothing else does. */
+const PICTURE_VARS = ["--onb-old-left", "--onb-old-top", "--onb-old-w", "--onb-old-h"];
+
 function clearFlags(): void {
   const root = document.documentElement;
   root.removeAttribute("data-onb-vt");
   root.removeAttribute("data-onb-dir");
+  for (const name of PICTURE_VARS) root.style.removeProperty(name);
+}
+
+/** The step's box can differ between two steps (the welcome is full-bleed, the
+ *  next step sits inside the overlay's padding, and a taller or shorter step
+ *  changes the height). Left alone, the browser animates the named group's
+ *  width, height and position from the old box to the new one and stretches
+ *  both pictures with it, so the pictures are scaled and shifted for the length
+ *  of the motion. The stylesheet turns that group animation off (the group is
+ *  simply the new box) and pins the old picture at its own size and place with
+ *  these four numbers; the new picture already fits the group exactly. Nothing
+ *  but transform, opacity and filter ever moves. */
+function pinOldPicture(before: DOMRect | null, selector: string | undefined): void {
+  if (!before || !selector) return;
+  const next = document.querySelector<HTMLElement>(selector);
+  if (!next) return;
+  const after = next.getBoundingClientRect();
+  const root = document.documentElement.style;
+  root.setProperty("--onb-old-left", `${before.left - after.left}px`);
+  root.setProperty("--onb-old-top", `${before.top - after.top}px`);
+  root.setProperty("--onb-old-w", `${before.width}px`);
+  root.setProperty("--onb-old-h", `${before.height}px`);
 }
 
 /** While the browser plays a View Transition it renders the page through its
@@ -189,7 +233,7 @@ export function cancelOnboardingTransition(): void {
   } catch {
     // already finished
   }
-  clearFlags();
+  endMotion();
 }
 
 /** Move to the next onboarding step.
@@ -203,6 +247,11 @@ export function cancelOnboardingTransition(): void {
  *  nothing here waits on a write, a timer or the animation, and a tap during
  *  the motion ends it and goes through (see onPointerDown).
  *
+ *  `options.sync` commits a journey update with `flushSync` instead of a React
+ *  transition, for a handoff whose code is already in (the fast launch shell
+ *  mounting the app under a queued tap): the new step is in the DOM when the
+ *  update returns, so the browser's picture of it is whole.
+ *
  *  The update runs at once with only the plain short fade (never a wait) for
  *  Reduce Motion, a nested transition, a browser without the API, a failed or
  *  refused capture, and a step change that lands while the previous
@@ -211,27 +260,33 @@ export function transitionOnboarding(
   direction: "forward" | "back",
   update: () => void,
   scope: Scope = "journey",
+  options: { sync?: boolean } = {},
 ): void {
+  const sync = options.sync === true;
   const selector = HOST_SELECTOR[scope];
   const host = selector && typeof document !== "undefined"
     ? document.querySelector<HTMLElement>(selector)
     : null;
 
   if (committing || !host || !host.isConnected) {
-    runUpdate(scope, update, false);
+    runUpdate(scope, update, false, sync);
     return;
   }
 
   if (active) {
-    // Interrupted: release the one in flight and take the plain fade.
+    // Interrupted: release the one in flight and take the plain fade. Skipping
+    // a transition that has not called its update yet makes the browser call it
+    // later, which would land the OLDER step change after this newer one; run
+    // it first so the last activation is the one that wins.
+    active.commit();
     cancelOnboardingTransition();
-    runUpdate(scope, update, false);
+    runUpdate(scope, update, false, sync);
     return;
   }
 
   const start = motionIsStill(host) ? null : viewTransitionStarter();
   if (!start) {
-    runUpdate(scope, update, false);
+    runUpdate(scope, update, false, sync);
     return;
   }
 
@@ -242,7 +297,7 @@ export function transitionOnboarding(
     if (called) return false;
     called = true;
     window.clearTimeout(safety);
-    runUpdate(scope, update, scope !== "journey");
+    runUpdate(scope, update, scope !== "journey", sync);
     return true;
   };
 
@@ -251,10 +306,13 @@ export function transitionOnboarding(
   let transition: ViewTransitionLike;
   try {
     transition = start(() => {
+      // The step the browser just pictured, measured before it is replaced.
+      const before = host.isConnected ? host.getBoundingClientRect() : null;
       if (!commitOnce()) return undefined;
       const replaced = untilHostReplaced(host);
       waiting = replaced;
       return replaced.promise.then((gaveUp) => {
+        if (!gaveUp) pinOldPicture(before, selector);
         // The next screen is still loading: release the page now (the old step
         // stays put); it arrives with the plain fade when it lands.
         if (gaveUp && active?.transition === transition) cancelOnboardingTransition();
@@ -268,6 +326,7 @@ export function transitionOnboarding(
   }
 
   const mine: Active = {
+    commit: () => { commitOnce(); },
     transition,
     cleanup: () => {
       window.clearTimeout(safety);
@@ -280,7 +339,7 @@ export function transitionOnboarding(
     if (active === mine) {
       active = null;
       mine.cleanup();
-      clearFlags();
+      endMotion();
     }
   };
   // `finished` settles for every outcome; `ready` and `updateCallbackDone`

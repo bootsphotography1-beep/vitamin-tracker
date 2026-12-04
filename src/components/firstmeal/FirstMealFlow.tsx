@@ -101,6 +101,37 @@ const SCREEN_RANK: Record<string, number> = {
   journey: 6,
 };
 
+let mountedFlows = 0;
+
+/** A saved nutrition profile (any field beyond the optional `firstName`). */
+function hasSavedProfileFields(): boolean {
+  return Object.keys(loadProfile().profile).some((key) => key !== "firstName");
+}
+
+/** Code for the screen a welcome tap that was queued before the app arrived
+ *  opens on. The walkthrough mounts straight on that screen (it never saw the
+ *  welcome), so it would suspend on a loading placeholder for a frame or two;
+ *  the fast launch shell waits for this before it hands the tap over, so the
+ *  screen is in the same commit and the welcome stays up until then. */
+export async function preloadQueuedScreen(action: "get-started" | "sign-in"): Promise<void> {
+  try {
+    if (action === "sign-in") {
+      SigninScreen.preload();
+      await import("../SigninScreen");
+    } else if (hasSavedProfileFields()) {
+      NutritionSetup.preload();
+      await import("../nutrition-setup/NutritionSetup");
+    } else {
+      return;
+    }
+    // The wrapper records the loaded component a few microtasks after the
+    // import settles; one task later it is certain to have.
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+  } catch {
+    // The screen still loads (and reports a failure itself) when it mounts.
+  }
+}
+
 export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMealFlowProps = {}) {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
@@ -115,9 +146,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
    *  `firstName`) means this is not a fresh first run: the walkthrough opens
    *  straight on the nutrition setup, exactly as it always did. Saving only a
    *  first name before relaunching keeps the name → look steps reachable. */
-  const [hadSavedProfile] = useState(() =>
-    Object.keys(loadProfile().profile).some((key) => key !== "firstName"),
-  );
+  const [hadSavedProfile] = useState(hasSavedProfileFields);
   /** The journey moment is shown once. Without the provider the state is
    *  read from the same local key, so it still never repeats. */
   const [fallbackCustomization, setFallbackCustomization] = useState(readCustomizationSnapshot);
@@ -177,8 +206,18 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const progress = screen === "none" && rank >= 1 && rank <= 3 ? rank : 0;
 
   // A step change that is still waiting on its exit must not fire after the
-  // walkthrough has gone.
-  useEffect(() => cancelOnboardingTransition, []);
+  // walkthrough has gone. (React's development double-mount runs this cleanup
+  // once right after the first mount, which must not end a transition that
+  // handed the walkthrough its first step; a remount is told apart by count.)
+  useEffect(() => {
+    mountedFlows += 1;
+    return () => {
+      mountedFlows -= 1;
+      window.setTimeout(() => {
+        if (mountedFlows === 0) cancelOnboardingTransition();
+      }, 0);
+    };
+  }, []);
 
   // PostHog onboarding funnel tracking: started once per mount + each viewed step.
   useEffect(() => {

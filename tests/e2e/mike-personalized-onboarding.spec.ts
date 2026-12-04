@@ -827,3 +827,383 @@ test.describe("full motion", () => {
     expect(probe.maxSetupHosts).toBeLessThanOrEqual(1);
   });
 });
+
+/* ---------- round 2: the fast launch shell's queued tap, and the pictures' geometry ---------- */
+
+/** One frame of the snapshot layer, with the browser's own box and where each
+ *  picture sits and how big it is (all in px, read from the pseudo-elements). */
+interface PictureSample {
+  /** Which step change this frame belongs to (1, 2, ...). */
+  run: number;
+  t: number;
+  dir: string;
+  groupW: number;
+  groupH: number;
+  groupX: number;
+  groupY: number;
+  oldLeft: number;
+  oldTop: number;
+  oldW: number;
+  oldH: number;
+  oldOpacity: number;
+  newLeft: number;
+  newTop: number;
+  newW: number;
+  newH: number;
+  newOpacity: number;
+}
+
+interface PictureProbe {
+  samples: PictureSample[];
+  /** Properties any keyframe on the named group's pseudo-element ever animated. */
+  groupKeyframeProps: string[];
+  /** Every animation name seen anywhere (page and pseudo-elements). */
+  animations: string[];
+  /** Frames with no step on screen, or only the screen-loading placeholder. */
+  blankFrames: number;
+  /** Frames the browser's snapshot layer was up. */
+  vtFrames: number;
+  /** Transitions begun (the flag going on). */
+  runs: number;
+  /** The size of the live step host when each transition's layer first showed. */
+  hostAtStart: Array<{ x: number; y: number; w: number; h: number }>;
+}
+
+async function startPictureProbe(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const probe: PictureProbe = {
+      samples: [],
+      groupKeyframeProps: [],
+      animations: [],
+      blankFrames: 0,
+      vtFrames: 0,
+      runs: 0,
+      hostAtStart: [],
+    };
+    (window as unknown as { __picProbe: PictureProbe }).__picProbe = probe;
+    const root = document.documentElement;
+    const px = (value: string) => (value.endsWith("px") ? Number(value.slice(0, -2)) : Number.NaN);
+    let was = false;
+    const frame = (now: number) => {
+      const on = root.hasAttribute("data-onb-vt");
+      if (on && !was) probe.runs += 1;
+      was = on;
+      if (!document.querySelector(".fm-step-host") || document.querySelector(".mike-route-status")) probe.blankFrames += 1;
+      for (const animation of document.getAnimations()) {
+        const name = (animation as CSSAnimation).animationName;
+        if (name && !probe.animations.includes(name)) probe.animations.push(name);
+        const effect = animation.effect as KeyframeEffect | null;
+        if (effect?.pseudoElement === "::view-transition-group(onb-step)") {
+          for (const keyframe of effect.getKeyframes()) {
+            for (const key of Object.keys(keyframe)) {
+              if (!["offset", "easing", "composite", "computedOffset"].includes(key) && !probe.groupKeyframeProps.includes(key)) {
+                probe.groupKeyframeProps.push(key);
+              }
+            }
+          }
+        }
+      }
+      if (on) {
+        probe.vtFrames += 1;
+        try {
+          const group = getComputedStyle(root, "::view-transition-group(onb-step)");
+          const before = getComputedStyle(root, "::view-transition-old(onb-step)");
+          const after = getComputedStyle(root, "::view-transition-new(onb-step)");
+          const matrix = /^matrix\(([^)]+)\)$/.exec(group.transform);
+          const values = matrix ? matrix[1].split(",").map(Number) : [];
+          if (probe.hostAtStart.length < probe.runs) {
+            const host = document.querySelector<HTMLElement>(".fm-step-host, .ns-step-content");
+            const box = host?.getBoundingClientRect();
+            if (box) probe.hostAtStart.push({ x: box.x, y: box.y, w: box.width, h: box.height });
+          }
+          probe.samples.push({
+            run: probe.runs,
+            t: now,
+            dir: root.getAttribute("data-onb-dir") ?? "",
+            groupW: px(group.width),
+            groupH: px(group.height),
+            groupX: matrix ? values[4] : 0,
+            groupY: matrix ? values[5] : 0,
+            oldLeft: px(before.left),
+            oldTop: px(before.top),
+            oldW: px(before.width),
+            oldH: px(before.height),
+            oldOpacity: Number(before.opacity),
+            newLeft: px(after.left),
+            newTop: px(after.top),
+            newW: px(after.width),
+            newH: px(after.height),
+            newOpacity: Number(after.opacity),
+          });
+        } catch {
+          // no snapshot layer yet
+        }
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+async function readPictureProbe(page: Page): Promise<PictureProbe> {
+  return page.evaluate(() => (window as unknown as { __picProbe: PictureProbe }).__picProbe);
+}
+
+/** Frames where the old picture and the new step are both part-way in or out. */
+function overlappingFrames(samples: PictureSample[]): PictureSample[] {
+  return samples.filter((sample) =>
+    sample.oldOpacity > 0.05 && sample.oldOpacity < 0.95 && sample.newOpacity > 0.05 && sample.newOpacity < 0.95,
+  );
+}
+
+const MODULE_GATE = /\/src\/AppBootstrap\.tsx/;
+
+/** Hold the app module back, open the fast launch shell and wait for its welcome. */
+async function openHeldShell(page: Page): Promise<{ release: () => void }> {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(MODULE_GATE, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    window.localStorage.setItem("mike:customization:v1", JSON.stringify({ journeySeen: true, version: 1 }));
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  // Still the light shell: no hydrated walkthrough yet.
+  await expect(page.locator('[data-testid="fm-overlay"][data-screen]')).toHaveCount(0);
+  return { release };
+}
+
+test.describe("full motion: first-run handoff and picture geometry", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 390, height: 844 } });
+
+  test("welcome → name: the browser's group animates no width, height or position, and neither picture is stretched or shifted", async ({ page }) => {
+    await openFreshOnboarding(page);
+    const supported = await page.evaluate(() => typeof (document as unknown as { startViewTransition?: unknown }).startViewTransition === "function");
+    test.skip(!supported, "This engine has no View Transition API; it gets the plain fade.");
+    await startPictureProbe(page);
+    const welcome = await page.locator(".fm-step-host").evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return { x: box.x, y: box.y, w: box.width, h: box.height };
+    });
+    expect(welcome).toEqual({ x: 0, y: 0, w: 390, h: 844 });
+
+    await page.getByTestId("fm-get-started").click();
+    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
+    await waitForEntranceToFinish(page);
+    const name = await page.locator(".fm-step-host").evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return { x: box.x, y: box.y, w: box.width, h: box.height };
+    });
+    // The two boxes really do differ: that is what used to stretch the pictures.
+    expect(name).not.toEqual(welcome);
+
+    const probe = await readPictureProbe(page);
+    expect(probe.groupKeyframeProps).toEqual([]);
+    const frames = probe.samples.filter((sample) => sample.run === 1 && Number.isFinite(sample.newW));
+    expect(frames.length).toBeGreaterThan(5);
+    for (const frame of frames) {
+      // The group is the new step's box for the whole motion.
+      expect(frame.groupW).toBeCloseTo(name.w, 0);
+      expect(frame.groupH).toBeCloseTo(name.h, 0);
+      expect(frame.groupX).toBeCloseTo(name.x, 0);
+      expect(frame.groupY).toBeCloseTo(name.y, 0);
+      // The new picture is exactly the new step: same size, same place.
+      expect(frame.newW).toBeCloseTo(name.w, 0);
+      expect(frame.newH).toBeCloseTo(name.h, 0);
+      expect(frame.groupX + frame.newLeft).toBeCloseTo(name.x, 0);
+      expect(frame.groupY + frame.newTop).toBeCloseTo(name.y, 0);
+      // The old picture is exactly the welcome: its own size, at its own place.
+      expect(frame.oldW).toBeCloseTo(welcome.w, 0);
+      expect(frame.oldH).toBeCloseTo(welcome.h, 0);
+      expect(frame.groupX + frame.oldLeft).toBeCloseTo(welcome.x, 0);
+      expect(frame.groupY + frame.oldTop).toBeCloseTo(welcome.y, 0);
+    }
+    // Still an overlapping motion, with the same timings and the same layers.
+    expect(overlappingFrames(frames).length).toBeGreaterThanOrEqual(3);
+    expect(probe.animations).toContain("onb-host-out");
+    expect(probe.animations).toContain("onb-host-in");
+    expect(probe.animations).toContain("onb-layer-in");
+    // The step that has just been through the transition does not dip to 35%
+    // opacity again when the transition's flag lifts.
+    expect(probe.animations).not.toContain("onb-host-fade");
+    await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("style", /onb-old/);
+  });
+
+  test("every step change keeps the group still and the pictures at their own size, forward and back", async ({ page }) => {
+    await openFreshOnboarding(page);
+    const supported = await page.evaluate(() => typeof (document as unknown as { startViewTransition?: unknown }).startViewTransition === "function");
+    test.skip(!supported, "This engine has no View Transition API; it gets the plain fade.");
+    await startPictureProbe(page);
+    await page.getByTestId("fm-get-started").click();
+    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
+    await waitForEntranceToFinish(page);
+    await page.getByTestId("fm-name-skip").click();
+    const setup = page.getByTestId("nutrition-setup");
+    await expect(setup).toHaveAttribute("data-step", "profile");
+    await waitForEntranceToFinish(page);
+    await setup.getByTestId("ns-about-continue").click();
+    await expect(setup).toHaveAttribute("data-step", "height");
+    await waitForEntranceToFinish(page);
+    await setup.getByTestId("ns-back").click();
+    await expect(setup).toHaveAttribute("data-step", "profile");
+    await waitForEntranceToFinish(page);
+
+    const probe = await readPictureProbe(page);
+    expect(probe.runs).toBeGreaterThanOrEqual(4);
+    expect(probe.groupKeyframeProps).toEqual([]);
+    for (let run = 1; run <= probe.runs; run += 1) {
+      const frames = probe.samples.filter((sample) => sample.run === run && Number.isFinite(sample.newW));
+      expect(frames.length, `run ${run} frames`).toBeGreaterThan(3);
+      const first = frames[0];
+      for (const frame of frames) {
+        // Nothing about the group or either picture's box changes in a motion.
+        expect(frame.groupW).toBeCloseTo(first.groupW, 1);
+        expect(frame.groupH).toBeCloseTo(first.groupH, 1);
+        expect(frame.groupX).toBeCloseTo(first.groupX, 1);
+        expect(frame.groupY).toBeCloseTo(first.groupY, 1);
+        expect(frame.oldW).toBeCloseTo(first.oldW, 1);
+        expect(frame.oldH).toBeCloseTo(first.oldH, 1);
+        expect(frame.oldLeft).toBeCloseTo(first.oldLeft, 1);
+        expect(frame.oldTop).toBeCloseTo(first.oldTop, 1);
+        // The new picture is the group (never scaled to it).
+        expect(frame.newW).toBeCloseTo(frame.groupW, 0);
+        expect(frame.newH).toBeCloseTo(frame.groupH, 0);
+        expect(frame.newLeft).toBeCloseTo(0, 1);
+        expect(frame.newTop).toBeCloseTo(0, 1);
+      }
+    }
+    // Both directions still play, backwards flips the travel.
+    expect(new Set(probe.samples.map((sample) => sample.dir))).toEqual(new Set(["forward", "back"]));
+    expect(probe.animations).not.toContain("onb-host-fade");
+  });
+
+  test("a tap on the fast shell's welcome before the app has loaded joins the overlapping transition when it arrives", async ({ page }) => {
+    const { release } = await openHeldShell(page);
+    const supported = await page.evaluate(() => typeof (document as unknown as { startViewTransition?: unknown }).startViewTransition === "function");
+    test.skip(!supported, "This engine has no View Transition API; it gets the plain fade.");
+    await startPictureProbe(page);
+
+    // The tap is committed on the welcome, which stays up and sharp while the
+    // app is on its way: no blank frame, no placeholder, no transition yet.
+    await page.getByTestId("fm-get-started").click();
+    await page.waitForTimeout(600);
+    await expect(page.getByTestId("fm-welcome")).toBeVisible();
+    await expect(page.getByTestId("fm-name-step")).toHaveCount(0);
+    await expect(page.locator(".mike-route-status")).toHaveCount(0);
+    await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
+    let probe = await readPictureProbe(page);
+    expect(probe.runs).toBe(0);
+    expect(probe.blankFrames).toBe(0);
+
+    release();
+    // Exactly one name screen, on the one live walkthrough.
+    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("fm-name-step")).toHaveCount(1);
+    await waitForEntranceToFinish(page);
+    await expect(page.locator('[data-testid="fm-overlay"]')).toHaveCount(1);
+    await expect(page.locator(".fm-step-host")).toHaveCount(1);
+    await expect(page.locator('[data-testid="fm-overlay"]')).toHaveAttribute("data-screen", "name");
+
+    probe = await readPictureProbe(page);
+    expect(probe.runs).toBe(1);
+    // The old welcome is the picture that leaves, at its own size, while the
+    // new step sharpens in over it (the same overlap as every other step).
+    const frames = probe.samples.filter((sample) => Number.isFinite(sample.newW));
+    expect(overlappingFrames(frames).length).toBeGreaterThanOrEqual(3);
+    expect(frames[0].oldW).toBeCloseTo(390, 0);
+    expect(frames[0].oldH).toBeCloseTo(844, 0);
+    expect(probe.groupKeyframeProps).toEqual([]);
+    expect(probe.animations).toContain("onb-host-out");
+    expect(probe.animations).toContain("onb-host-in");
+    expect(probe.animations).not.toContain("onb-host-fade");
+    // At no point was there a blank frame or the loading placeholder.
+    expect(probe.blankFrames).toBe(0);
+    await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
+    await expect(page.locator(".fm-step-host")).toHaveCSS("filter", "none");
+    // The step is live: it answers input now.
+    await page.getByTestId("fm-first-name-input").fill("Sam");
+    await expect(page.getByTestId("fm-first-name-input")).toHaveValue("Sam");
+  });
+
+  test("a queued Sign in arrives the same way, with no blank frame", async ({ page }) => {
+    const { release } = await openHeldShell(page);
+    const supported = await page.evaluate(() => typeof (document as unknown as { startViewTransition?: unknown }).startViewTransition === "function");
+    test.skip(!supported, "This engine has no View Transition API; it gets the plain fade.");
+    await startPictureProbe(page);
+    await page.getByTestId("fm-welcome-signin").click();
+    await page.waitForTimeout(400);
+    await expect(page.getByTestId("fm-welcome")).toBeVisible();
+    release();
+    await expect(page.locator('[data-testid="fm-overlay"][data-screen="account"]')).toBeVisible({ timeout: 60_000 });
+    await waitForEntranceToFinish(page);
+    const probe = await readPictureProbe(page);
+    expect(probe.runs).toBe(1);
+    expect(overlappingFrames(probe.samples.filter((sample) => Number.isFinite(sample.newW))).length).toBeGreaterThanOrEqual(3);
+    expect(probe.groupKeyframeProps).toEqual([]);
+    expect(probe.blankFrames).toBe(0);
+    expect(probe.animations).not.toContain("onb-host-fade");
+    await expect(page.locator('[data-testid="fm-overlay"]')).toHaveCount(1);
+    await expect(page.locator(".fm-step-host")).toHaveCount(1);
+    await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
+  });
+
+  test("two different taps in one frame: the last one wins, the earlier step change never lands after it", async ({ page }) => {
+    await openFreshOnboarding(page);
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>('[data-testid="fm-get-started"]')!.click();
+      document.querySelector<HTMLElement>('[data-testid="fm-welcome-signin"]')!.click();
+    });
+    await expect(page.locator('[data-testid="fm-overlay"][data-screen="account"]')).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(page.locator('[data-testid="fm-overlay"][data-screen="account"]')).toBeVisible();
+    await expect(page.getByTestId("fm-name-step")).toHaveCount(0);
+    await expect(page.locator(".fm-step-host")).toHaveCount(1);
+    await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
+  });
+
+  test("with no tap the shell hydrates in place: no transition, no extra fade", async ({ page }) => {
+    const { release } = await openHeldShell(page);
+    await startPictureProbe(page);
+    await page.waitForTimeout(400);
+    release();
+    await expect(page.locator('[data-testid="fm-overlay"][data-screen="none"]')).toBeAttached({ timeout: 60_000 });
+    await page.waitForTimeout(700);
+    const probe = await readPictureProbe(page);
+    expect(probe.runs).toBe(0);
+    expect(probe.vtFrames).toBe(0);
+    expect(probe.blankFrames).toBe(0);
+    expect(probe.animations).not.toContain("onb-host-fade");
+    expect(probe.animations).not.toContain("onb-host-in");
+    expect(probe.animations).not.toContain("onb-host-out");
+    await expect(page.getByTestId("fm-welcome")).toBeVisible();
+    await expect(page.locator(".fm-step-host")).toHaveCSS("animation-name", "none");
+    await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("style", /onb-old/);
+  });
+});
+
+test.describe("Reduce Motion: first-run handoff", () => {
+  test("a queued tap on the fast shell arrives with the plain short fade, never a transition or a blank frame", async ({ page }) => {
+    const { release } = await openHeldShell(page);
+    await startPictureProbe(page);
+    await page.getByTestId("fm-get-started").click();
+    await page.waitForTimeout(400);
+    await expect(page.getByTestId("fm-welcome")).toBeVisible();
+    release();
+    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("fm-name-step")).toHaveCount(1);
+    const probe = await readPictureProbe(page);
+    expect(probe.runs).toBe(0);
+    expect(probe.vtFrames).toBe(0);
+    expect(probe.blankFrames).toBe(0);
+    for (const name of ["onb-host-in", "onb-host-out", "onb-layer-in", "onb-hero-breathe", "onb-layer-hover"]) {
+      expect(probe.animations).not.toContain(name);
+    }
+    await expect(page.locator(".fm-step-host")).toHaveCSS("animation-name", "onb-host-fade");
+    await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
+  });
+});
