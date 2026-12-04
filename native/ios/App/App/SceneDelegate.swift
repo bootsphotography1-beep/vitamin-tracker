@@ -112,12 +112,11 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     // already had when the keyboard opened, if the document is locked).
     private var padKeyboardVisible = false
     private var padKeyboardBaseOffsetY: CGFloat = 0
-    // iPad only: while the page reports a scroll lock (open modal / drawer) the WebView's scroll view is
-    // frozen at the offset the page had when the lock began, so neither a swipe on the backdrop nor the
-    // keyboard inset can move the page (and the fixed sheet with it).
+    // iPad only: while the page reports a scroll lock (open modal / drawer) the WebView's scroll view
+    // takes no user scrolling, so a swipe on the backdrop cannot pan the page (and with it, with the
+    // keyboard up, the fixed sheet). WebKit's own programmatic reveal of a focused field still works.
     private let scrollLockHandler = MikeScrollLock()
     private var padScrollLocked = false
-    private var padScrollLockOffsetY: CGFloat = 0
     private var lastSafeTop: CGFloat = -1
     private var lastSafeBottom: CGFloat = -1
 
@@ -330,7 +329,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         sv.minimumZoomScale = 1.0
         sv.maximumZoomScale = 1.0
         if isPad {
-            sv.isScrollEnabled = true
+            sv.isScrollEnabled = !padScrollLocked
             sv.bounces = true
             sv.alwaysBounceVertical = false
             sv.isDirectionalLockEnabled = true
@@ -359,10 +358,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
                 if let self, self.isPad {
                     var target = scrollView.contentOffset
                     if target.x != 0 { target.x = 0 }
-                    if self.padScrollLocked {
-                        // A locked page does not move: freeze y at the offset the lock began with.
-                        target.y = self.padScrollLockOffsetY
-                    } else if self.padKeyboardVisible {
+                    if !self.padScrollLocked && self.padKeyboardVisible {
                         let documentMaxY = scrollView.contentSize.height - scrollView.bounds.height
                         let maxY = max(documentMaxY, self.padKeyboardBaseOffsetY)
                         if target.y > maxY { target.y = maxY }
@@ -510,10 +506,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     /// Called from the page (MikeScrollLock). The offset is taken when the lock begins.
     func setPadScrollLocked(_ locked: Bool) {
         guard isPad else { return }
-        if locked && !padScrollLocked {
-            padScrollLockOffsetY = max(0, webView?.scrollView.contentOffset.y ?? 0)
-        }
         padScrollLocked = locked
+        webView?.scrollView.isScrollEnabled = !locked
     }
 
     /// Forget the iPad keyboard clamp (the keyboard may be gone while the scene is away, and a new
@@ -522,6 +516,10 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         padKeyboardVisible = false
         padKeyboardBaseOffsetY = 0
         guard notifyWeb, isPad, let webView = webView else { return }
+        // Backgrounding with the keyboard up can leave WebKit's visual viewport shifted when the
+        // keyboard returns (the sheet's Close ends up above the screen). End editing now so the page
+        // comes back with the keyboard closed and its viewport whole; the user taps the field again.
+        view.endEditing(true)
         webView.evaluateJavaScript("""
         (() => {
           window.__mikeKeyboardVisible = false;

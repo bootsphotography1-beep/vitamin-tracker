@@ -392,7 +392,7 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     const body = src.slice(start, end);
     // iPad branch: scrolling on, vertical bounce, no horizontal, no zoom, no automatic inset (CSS --safe-top owns it).
     const padBranch = body.slice(body.indexOf("if isPad {"), body.indexOf("} else {"));
-    expect(padBranch).toContain("sv.isScrollEnabled = true");
+    expect(padBranch).toContain("sv.isScrollEnabled = !padScrollLocked");
     expect(padBranch).toContain("sv.bounces = true");
     expect(padBranch).toContain("sv.isDirectionalLockEnabled = true");
     // iPhone branch (else): the old contract, exactly.
@@ -409,13 +409,14 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     expect(body).toContain("if let self, self.isPad {");
     expect(body).toContain("if target.x != 0 { target.x = 0 }");
     // iPad keyboard: the pan is clamped so a locked modal is not dragged by the keyboard inset.
-    expect(body).toContain("if self.padKeyboardVisible {");
+    // (R6-NATIVE: the clamp now also requires an unlocked page; a locked one takes no user scroll at all.)
+    expect(body).toContain("self.padKeyboardVisible {");
     expect(src).toContain("padKeyboardBaseOffsetY = webView.scrollView.contentOffset.y");
     // Keyboard dismissal must not throw the iPad page back to the top.
     expect(src).toContain("let pinOrigin = !isPad");
   });
 
-  it("R6-NATIVE: a scroll-locked page (open modal) is frozen at its lock offset on iPad, and keyboard state resets on background and reload", () => {
+  it("R6-NATIVE: a scroll-locked page (open modal) takes no user scrolling on iPad, and keyboard state resets on background and reload", () => {
     const src = readFileSync(resolve(process.cwd(), "native/ios/App/App/SceneDelegate.swift"), "utf8");
     // The page reports its own scroll lock (computed overflow-y of <html>, the same fact desktop.css sets
     // for dialog:modal / [aria-modal] / the context drawer) through a main-frame-only message handler.
@@ -423,16 +424,21 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     expect(src).toContain("getComputedStyle(root).overflowY");
     expect(src).toContain("guard message.frameInfo.isMainFrame");
     expect(src).toContain("private var padScrollLocked = false");
-    expect(src).toContain("private var padScrollLockOffsetY: CGFloat = 0");
-    // The contentOffset observer freezes y at the lock offset while locked, ahead of the keyboard clamp.
+    // While locked the scroll view takes no user scrolling (a backdrop swipe cannot pan the page and the
+    // fixed sheet with it). It is NOT frozen at an offset: WebKit's own reveal of a focused field must stay
+    // free, otherwise its visual viewport shifts the sheet (seen on rotate and on foreground).
+    const lock = src.slice(src.indexOf("func setPadScrollLocked"), src.indexOf("func resetKeyboardState"));
+    expect(lock).toContain("webView?.scrollView.isScrollEnabled = !locked");
+    expect(src).toContain("sv.isScrollEnabled = !padScrollLocked");
+    expect(src).not.toContain("padScrollLockOffsetY");
+    // The keyboard clamp only applies to an unlocked document.
     const kvo = src.slice(src.indexOf("scrollOffsetObservation = sv.observe"), src.indexOf("private func pushSafeAreaInsets"));
-    expect(kvo).toContain("if self.padScrollLocked {");
-    expect(kvo).toContain("target.y = self.padScrollLockOffsetY");
-    expect(kvo.indexOf("if self.padScrollLocked {")).toBeLessThan(kvo.indexOf("if self.padKeyboardVisible {"));
+    expect(kvo).toContain("if !self.padScrollLocked && self.padKeyboardVisible {");
     // Lock is only honoured on iPad; iPhone never reads it.
     expect(src).toContain("guard isPad else { return }");
     // Reset: a new document (reload / navigation) posts reset, and the scene resets on resign / background.
     expect(src).toContain("func resetKeyboardState(");
+    expect(src).toContain("view.endEditing(true)");
     expect(src).toContain("padKeyboardVisible = false");
     expect(src).toContain("func sceneWillResignActive(_ scene: UIScene)");
     expect(src).toContain("func sceneDidEnterBackground(_ scene: UIScene)");
