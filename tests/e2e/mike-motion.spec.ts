@@ -145,6 +145,9 @@ async function leaveWalkthrough(page: Page) {
   });
   await page.reload();
   await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
+  // A reload is a cold launch: the splash holds at least 600 ms, then fades.
+  // Wait for it to leave before any gesture on the dock.
+  await expect(page.locator(".cold-start-splash")).toHaveCount(0);
 }
 
 /** The middle of a dock destination, in page coordinates. */
@@ -290,8 +293,39 @@ test("Mike holds the same pose through ordinary navigation", async ({ page }) =>
   await expect(page.locator(".tab-panel:visible").last()).toHaveCSS("transform", "none");
   expect(await figure.boundingBox()).toEqual(resting);
   expect(await figure.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+  // No tap hop is left running after navigation (the hop is the is-hopping
+  // class on MikeFigure; the old data-ms-hop attribute is no longer in src).
+  await expect(page.locator(".mike-figure.is-hopping")).toHaveCount(0);
   await page.screenshot({ path: `${VER}/13-header-rest.png`, fullPage: true });
 });
+
+/* Mascot legs take the CURRENT limb token (MikeMascot.tsx LIMB =
+ * var(--mike-mascot-limb), set per scheme in app.css `.mike-mascot`). The
+ * expected colour is resolved from the live token through a probe, not
+ * hard-coded, so a token change moves the expectation with it. */
+for (const scheme of ["light", "dark"] as const) {
+  test(`the mascot legs are filled with the current limb token (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await clearStorage(page);
+    await leaveWalkthrough(page);
+
+    const foot = page.locator('[data-mike-part="left-leg"] path').nth(1);
+    await expect(foot).toBeAttached();
+    const { token, fill } = await foot.evaluate((path) => {
+      const mascot = path.closest(".mike-mascot") as HTMLElement | null;
+      if (!mascot) throw new Error("legs are not inside .mike-mascot");
+      const raw = getComputedStyle(mascot).getPropertyValue("--mike-mascot-limb").trim();
+      const probe = document.createElement("div");
+      probe.style.color = raw;
+      document.body.append(probe);
+      const resolved = getComputedStyle(probe).color;
+      probe.remove();
+      return { token: resolved, fill: getComputedStyle(path).fill };
+    });
+    expect(token).toMatch(/^rgb\(/);
+    expect(fill).toBe(token);
+  });
+}
 
 test("a real touch scrub moves the dock", async ({ browser, baseURL }) => {
   // A phone context: touch events, a mobile viewport, the real touch
@@ -430,10 +464,22 @@ test("a first regular save cues the streaks once when the Diary returns", async 
   await expect(page.getByTestId("streak-days")).toHaveText("1");
   const cues = page.locator("html");
   await expect(cues).toHaveAttribute("data-cued-streaks", "streak-days");
+
+  // The first streak-growing save opens the Streak commitment sheet once per
+  // local day (TrackingStreaks.tsx, the commitOpen effect). It is product
+  // behaviour, not a stray dialog, and while it is open the rest of the page
+  // is inert, so close it the way a person does before navigating.
+  const commitment = page.getByTestId("streak-commitment-modal");
+  await expect(commitment).toBeVisible();
+  await page.getByTestId("streak-commit-close").click();
+  await expect(commitment).toHaveCount(0);
+
   await page.getByRole("button", { name: "Trends", exact: true }).click();
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await settle(page);
   await expect(cues).toHaveAttribute("data-cued-streaks", "streak-days");
+  // Once per day: returning to the Diary does not reopen the sheet.
+  await expect(commitment).toHaveCount(0);
 });
 
 test("reduced motion keeps Mike still and the copy instant", async ({ page }) => {
