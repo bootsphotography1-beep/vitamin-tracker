@@ -3,8 +3,9 @@
  * product and mascot heroes, and a clearer press on the Continue buttons.
  *
  * Scope: the first-run walkthrough only (.fm-overlay.fm-journey: the
- * welcome, the name step, the nutrition setup, the first-meal steps) plus the
- * welcome's hero layers. The journey moment keeps its own choreography.
+ * welcome, the name step, the nutrition setup, the first-meal steps). The
+ * journey moment keeps its own choreography, and the welcome's ring reveal
+ * lives in welcome-nutrient-ring.css.
  *
  * Rules of the road
  *  - transform, opacity and filter only. No layout, no box-model animation of
@@ -27,8 +28,11 @@
  *    blur, loop and spring lives in the gated blocks below it, so there is no
  *    path where a still setting still animates.
  *  - The loops use the individual `translate`/`scale`/`rotate` properties so
- *    they compose with the heroes' existing `transform` (entrances, the welcome
- *    hero card's expansion, the exploded dish layers) instead of fighting it.
+ *    they compose with the heroes' existing `transform` (entrances) instead of
+ *    fighting it.
+ *  - The welcome is not given a hero or headline rise here: its ring and
+ *    headline have their own reveal, and a Back to the welcome shows it
+ *    finished, so nothing on it moves after the step overlap.
  *
  * Values (all in one place):
  *   old step out    260ms  cubic-bezier(.4, 0, 1, 1)    opacity 1 -> 0, blur 0 -> 8px, scale 1 -> .97, x 0 -> -0.7 * 14px
@@ -37,7 +41,7 @@
  *   headline layer  480ms  same ease, 110ms delay       opacity 0 -> 1, y 8px -> 0, scale .985 -> 1
  *   back            the x offsets flip sign
  *   plain fade      140ms  ease-out                     opacity .35 -> 1
- *   hero loops      4.4s (mascot) / 5.2s (dish layers)  <= 3px of travel, <= 2.5% scale
+ *   hero loop       4.4s (mascot)                        <= 3px of travel, <= 2.5% scale
  *   press           in 70ms, spring release 260ms       scale .955
  */
 
@@ -84,10 +88,6 @@
 
 .fm-overlay.fm-journey[data-motion="still"] :is(.fm-progress > span, .fm2-progress > span, .ns-progress-fill) {
   transition: none;
-}
-
-.lf-welcome[data-motion="still"] .lf-tile {
-  animation: none !important;
 }
 
 /* ---------- full motion ---------- */
@@ -174,7 +174,7 @@
     /* Hero and headline are their own layers, a beat apart. The step host
        sharpens as one blur; these two add a short rise and a stagger on top
        (opacity and transform only, so there is never a nested filter). */
-    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] :is(.lf-stage, .fm-result-stage) {
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] .fm-result-stage {
       --onb-layer-y: 12px;
       --onb-layer-scale: 0.98;
       animation: onb-layer-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 40ms backwards;
@@ -188,21 +188,11 @@
         onb-hero-breathe 4.4s ease-in-out 1s infinite;
     }
 
-    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] :is(.fm-title, .ns-title, .fm2-title, .lf-headline) {
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] :is(.fm-title, .ns-title, .fm2-title) {
       --onb-layer-y: 8px;
       --onb-layer-scale: 0.985;
       animation: onb-layer-in 480ms cubic-bezier(0.22, 1, 0.36, 1) 110ms backwards;
     }
-
-    /* The welcome's exploded dish: each layer levitates a hair, out of phase.
-       `translate` composes with the layers' own transform transitions. */
-    .lf-welcome[data-motion="animated"][data-hero-exploded="true"] .lf-layer {
-      animation: onb-layer-hover 5.2s ease-in-out infinite;
-    }
-
-    .lf-welcome[data-motion="animated"][data-hero-exploded="true"] .lf-layer--avocado { animation-delay: -1.3s; }
-    .lf-welcome[data-motion="animated"][data-hero-exploded="true"] .lf-layer--egg { animation-delay: -2.6s; }
-    .lf-welcome[data-motion="animated"][data-hero-exploded="true"] .lf-layer--tomatoes { animation-delay: -3.9s; }
 
     /* Continue and the other onboarding buttons: a clear press, then a short
        springy release. Transform only. */
@@ -260,9 +250,4 @@
 @keyframes onb-hero-breathe {
   0%, 100% { translate: 0 0; scale: 1; }
   50% { translate: 0 -2px; scale: 1.025; }
-}
-
-@keyframes onb-layer-hover {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -3px; }
 }

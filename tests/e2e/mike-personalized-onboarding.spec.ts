@@ -1238,3 +1238,377 @@ test.describe("Reduce Motion: first-run handoff", () => {
     await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
   });
 });
+
+/* ---------- first-run Welcome: the nutrient ring reveal ---------- */
+
+const RING = '[data-testid="wnr-ring"]';
+
+/** Which of the ring's animations are running right now, by name. */
+async function runningRingAnimations(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    document.getAnimations()
+      .filter((animation) => animation.playState === "running" && (animation as CSSAnimation).animationName?.startsWith("wnr-"))
+      .map((animation) => (animation as CSSAnimation).animationName),
+  );
+}
+
+/** Every rAF for `ms`: where the named elements are, and whether the browser's
+ *  step transition is on screen. */
+async function recordPositions(page: Page, selectors: Record<string, string>, action: () => Promise<unknown>, ms: number) {
+  await page.evaluate(([sel, duration]) => {
+    const frames: Array<Record<string, unknown>> = [];
+    (window as unknown as { __frames: typeof frames }).__frames = frames;
+    const start = performance.now();
+    const tick = () => {
+      const frame: Record<string, unknown> = { t: performance.now() - start, vt: document.documentElement.hasAttribute("data-onb-vt") };
+      for (const [key, selector] of Object.entries(sel)) {
+        const element = document.querySelector(selector);
+        if (element) {
+          const rect = element.getBoundingClientRect();
+          frame[key] = [rect.x, rect.y, rect.width, rect.height];
+        }
+      }
+      frames.push(frame);
+      if ((frame.t as number) < (duration as number)) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, [selectors, ms] as const);
+  await action();
+  await page.waitForTimeout(ms + 100);
+  return page.evaluate(() => (window as unknown as { __frames: Array<Record<string, unknown>> }).__frames);
+}
+
+function settledSpread(frames: Array<Record<string, unknown>>, key: string): number {
+  const rects = frames.slice(-5).map((frame) => frame[key] as number[] | undefined).filter((rect): rect is number[] => !!rect);
+  expect(rects.length, `${key} is on screen in the last 5 frames`).toBe(5);
+  return Math.max(...[0, 1].map((axis) => Math.max(...rects.map((r) => r[axis])) - Math.min(...rects.map((r) => r[axis]))));
+}
+
+/** The y of `key` in every frame after the browser's step overlap has ended. */
+function afterOverlap(frames: Array<Record<string, unknown>>, key: string): number[] {
+  const lastOverlap = frames.map((frame) => frame.vt === true).lastIndexOf(true);
+  return frames.slice(lastOverlap + 1).map((frame) => (frame[key] as number[] | undefined)?.[1]).filter((y): y is number => y !== undefined);
+}
+
+test.describe("welcome nutrient ring: full motion", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 390, height: 844 } });
+
+  test("the reveal plays once, lights all 28 in order and ends on 28 / vitamins & minerals", async ({ page }) => {
+    await openFreshOnboarding(page);
+    const ring = page.locator(RING);
+    await expect(ring).toHaveAttribute("data-reveal", "playing");
+    await expect(page.locator(".lf-headline")).toHaveText("Every vitamin and mineral, measured.");
+    expect((await ring.boundingBox())!.width).toBeCloseTo(256, 0);
+
+    // Only transform, opacity and filter ever animate.
+    const properties = await page.evaluate(() => {
+      const names = new Set<string>();
+      for (const animation of document.getAnimations()) {
+        if (!(animation as CSSAnimation).animationName?.startsWith("wnr-")) continue;
+        for (const frame of (animation.effect as KeyframeEffect).getKeyframes()) {
+          for (const key of Object.keys(frame)) names.add(key);
+        }
+      }
+      return [...names].filter((name) => !["offset", "easing", "composite", "computedOffset"].includes(name)).sort();
+    });
+    expect(properties.every((name) => ["opacity", "transform", "filter"].includes(name))).toBe(true);
+
+    // Mid-sweep: some segments are lit, later ones are not, and they light in order.
+    await page.waitForTimeout(1300);
+    const lit = await page.evaluate(() =>
+      Array.from(document.querySelectorAll(".wnr-sym-lit"), (element) => Number(getComputedStyle(element).opacity) > 0.5),
+    );
+    const firstUnlit = lit.indexOf(false);
+    expect(firstUnlit).toBeGreaterThan(3);
+    expect(firstUnlit).toBeLessThan(24);
+    expect(lit.slice(firstUnlit).filter(Boolean).length).toBeLessThanOrEqual(1);
+
+    await expect(ring).toHaveAttribute("data-reveal", "static", { timeout: 4_000 });
+    const final = await page.evaluate(() => ({
+      symbols: Array.from(document.querySelectorAll(".wnr-sym-lit"), (element) => element.textContent),
+      opacities: Array.from(document.querySelectorAll(".wnr-sym-lit"), (element) => Number(getComputedStyle(element).opacity)),
+      count: getComputedStyle(document.querySelector(".wnr-num[data-last='true']")!).opacity,
+      caption: getComputedStyle(document.querySelector(".wnr-caption")!).opacity,
+      headline: getComputedStyle(document.querySelector(".lf-headline")!).opacity,
+      lit: Array.from(document.querySelectorAll(".wnr-seg"), (element) => getComputedStyle(element).opacity),
+    }));
+    expect(final.symbols).toHaveLength(28);
+    expect(final.opacities.every((value) => value === 1)).toBe(true);
+    expect(final.lit.every((value) => value === "1")).toBe(true);
+    expect(final.count).toBe("1");
+    expect(final.caption).toBe("1");
+    expect(final.headline).toBe("1");
+    // The idle highlight is the only thing still moving, and it never touches layout.
+    await page.waitForTimeout(300);
+    expect((await runningRingAnimations(page)).filter((name) => name !== "wnr-turn" && name !== "wnr-idle-fade")).toEqual([]);
+
+    // It does not replay unattended.
+    await page.waitForTimeout(2_000);
+    await expect(ring).toHaveAttribute("data-reveal", "static");
+  });
+
+  test("tapping the ring replays the reveal", async ({ page }) => {
+    await openFreshOnboarding(page);
+    const ring = page.locator(RING);
+    await expect(ring).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
+    await expect(ring).toHaveRole("button");
+    await ring.click();
+    await expect(ring).toHaveAttribute("data-reveal", "playing");
+    expect(await runningRingAnimations(page)).toContain("wnr-seg-in");
+    await expect(ring).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
+  });
+
+  test("Get started and Sign in respond during the reveal, by pointer and by keyboard", async ({ page }) => {
+    await openFreshOnboarding(page);
+    await expect(page.locator(RING)).toHaveAttribute("data-reveal", "playing");
+    // Live and in the page from the first frame, never held for three seconds.
+    for (const id of ["fm-get-started", "fm-welcome-signin"]) {
+      const button = page.getByTestId(id);
+      await expect(button).toBeEnabled();
+      expect(Number(await button.evaluate((element) => getComputedStyle(element.closest(".lf-actions")!).visibility === "visible" ? 1 : 0))).toBe(1);
+    }
+    // Keyboard, mid-reveal: Tab to Get started, Enter.
+    await page.getByTestId("fm-welcome").evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    for (let i = 0; i < 6; i += 1) {
+      await page.keyboard.press("Tab");
+      if (await page.getByTestId("fm-get-started").evaluate((element) => element === document.activeElement)) break;
+    }
+    await expect(page.getByTestId("fm-get-started")).toBeFocused();
+    expect(await page.locator(RING).getAttribute("data-reveal")).toBe("playing");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("Sign in works during the reveal and Get started works after it", async ({ page }) => {
+    await openFreshOnboarding(page);
+    await expect(page.locator(RING)).toHaveAttribute("data-reveal", "playing");
+    await page.getByTestId("fm-welcome-signin").click();
+    await expect(page.getByTestId("fm-welcome")).toHaveCount(0, { timeout: 15_000 });
+    await page.getByRole("button", { name: /back/i }).first().click();
+    await expect(page.getByTestId("fm-welcome")).toBeVisible();
+
+    await page.goto("/");
+    await expect(page.locator('[data-testid="fm-overlay"][data-screen="none"]')).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
+    await page.getByTestId("fm-get-started").click();
+    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("the fast shell's hydration joins the reveal and neither restarts nor doubles it", async ({ page }) => {
+    const { release } = await openHeldShell(page);
+    await page.evaluate(() => {
+      const seen: Array<{ at: number; reveal: string | null; elapsed: string }> = [];
+      (window as unknown as { __rings: typeof seen }).__rings = seen;
+      const note = (element: Element) => seen.push({
+        at: performance.now(),
+        reveal: element.getAttribute("data-reveal"),
+        elapsed: (element as HTMLElement).style.getPropertyValue("--wnr-elapsed"),
+      });
+      const existing = document.querySelector('[data-testid="wnr-ring"]');
+      if (existing) note(existing);
+      new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (!(node instanceof Element)) continue;
+            const ring = node.matches('[data-testid="wnr-ring"]') ? node : node.querySelector('[data-testid="wnr-ring"]');
+            if (ring) note(ring);
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.waitForTimeout(1_500);
+    release();
+    await expect(page.locator('[data-testid="fm-overlay"][data-screen="none"]')).toBeAttached({ timeout: 60_000 });
+    const rings = await page.evaluate(() => (window as unknown as { __rings: Array<{ at: number; reveal: string | null; elapsed: string }> }).__rings);
+    expect(rings.length).toBeLessThanOrEqual(2);
+    expect(rings.length).toBe(2);
+    const [shell, app] = rings;
+    expect(shell.reveal).toBe("playing");
+    const sinceShell = app.at - shell.at;
+    if (app.reveal === "playing") {
+      // Joined where the shell had got to, not from the top.
+      expect(parseFloat(app.elapsed)).toBeGreaterThan(sinceShell - 400);
+    } else {
+      expect(app.reveal).toBe("static");
+      expect(sinceShell).toBeGreaterThan(3_000);
+    }
+    // Segments lit before the hand-over are still lit after it.
+    const litNow = await page.evaluate(() => Array.from(document.querySelectorAll(".wnr-sym-lit"), (e) => Number(getComputedStyle(e).opacity) > 0.9).filter(Boolean).length);
+    expect(litNow).toBeGreaterThanOrEqual(app.reveal === "playing" ? 8 : 28);
+    await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
+    expect(await page.evaluate(() => document.querySelectorAll('[data-testid="wnr-ring"]').length)).toBe(1);
+  });
+
+  test("Back from the name step shows the finished ring at once and never replays; a tap still can", async ({ page }) => {
+    await openFreshOnboarding(page);
+    await page.waitForTimeout(500);
+    await page.getByTestId("fm-get-started").click();
+    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 15_000 });
+    // Back well inside the first three seconds.
+    await page.evaluate(() => {
+      const probe: Array<{ reveal: string | null; names: string[] }> = [];
+      (window as unknown as { __back: typeof probe }).__back = probe;
+      const tick = () => {
+        const ring = document.querySelector('[data-testid="wnr-ring"]');
+        if (ring) probe.push({ reveal: ring.getAttribute("data-reveal"), names: document.getAnimations().map((a) => (a as CSSAnimation).animationName ?? "").filter((n) => n.startsWith("wnr-") && n !== "wnr-turn" && n !== "wnr-idle-fade") });
+        if (probe.length < 40) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.getByTestId("fm-name-back").click();
+    await expect(page.getByTestId("fm-welcome")).toBeVisible();
+    await page.waitForTimeout(900);
+    const frames = await page.evaluate(() => (window as unknown as { __back: Array<{ reveal: string | null; names: string[] }> }).__back);
+    expect(frames.length).toBeGreaterThan(5);
+    expect(frames.every((frame) => frame.reveal === "static")).toBe(true);
+    expect(frames.flatMap((frame) => frame.names)).toEqual([]);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector(".wnr-num[data-last='true']")!).opacity)).toBe("1");
+    const ring = page.locator(RING);
+    await ring.click();
+    await expect(ring).toHaveAttribute("data-reveal", "playing");
+  });
+
+  test("a tap queued on the fast shell: Back from the name step shows the finished ring, not a rejoined reveal", async ({ page }) => {
+    const { release } = await openHeldShell(page);
+    await page.waitForTimeout(600);
+    await page.getByTestId("fm-get-started").click();
+    release();
+    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 60_000 });
+    // Back inside the first three seconds of the reveal's clock.
+    await page.getByTestId("fm-name-back").click();
+    await expect(page.getByTestId("fm-welcome")).toBeVisible();
+    const state = await page.evaluate(() => ({
+      reveal: document.querySelector('[data-testid="wnr-ring"]')?.getAttribute("data-reveal"),
+      names: document.getAnimations().map((a) => (a as CSSAnimation).animationName ?? "").filter((n) => n.startsWith("wnr-") && n !== "wnr-turn" && n !== "wnr-idle-fade"),
+    }));
+    expect(state.reveal).toBe("static");
+    expect(state.names).toEqual([]);
+  });
+
+  for (const width of [375, 390, 430]) {
+    test(`no symbol touches another or the ring at ${width} pt`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await openFreshOnboarding(page);
+      await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
+      await page.waitForTimeout(600);
+      const layout = await page.evaluate(() => {
+        const ring = document.querySelector(".wnr-svg")!.getBoundingClientRect();
+        const cx = ring.x + ring.width / 2;
+        const cy = ring.y + ring.height / 2;
+        const outer = ring.width * (82.5 / 174);
+        const rects = Array.from(document.querySelectorAll(".wnr-sym-pop"), (element) => {
+          const r = element.getBoundingClientRect();
+          return { x: r.x, y: r.y, w: r.width, h: r.height, text: element.textContent ?? "" };
+        });
+        const nearest = rects.map((r) => {
+          const dx = Math.max(r.x - cx, 0, cx - (r.x + r.w));
+          const dy = Math.max(r.y - cy, 0, cy - (r.y + r.h));
+          return Math.hypot(dx, dy) - outer;
+        });
+        return { diameter: ring.width, rects, minGapToRing: Math.min(...nearest), fontSize: getComputedStyle(document.querySelector(".wnr-sym-pop")!).fontSize, weight: getComputedStyle(document.querySelector(".wnr-sym-pop")!).fontWeight };
+      });
+      expect(layout.rects).toHaveLength(28);
+      expect(layout.fontSize).toBe("11.5px");
+      expect(Number(layout.weight)).toBeGreaterThanOrEqual(600);
+      if (width === 390) expect(layout.diameter).toBeCloseTo(216, 0);
+      expect(layout.minGapToRing).toBeGreaterThan(2);
+      for (const r of layout.rects) {
+        expect(r.x).toBeGreaterThanOrEqual(8);
+        expect(r.x + r.w).toBeLessThanOrEqual(width - 8);
+      }
+      for (let i = 0; i < 28; i += 1) {
+        for (let j = i + 1; j < 28; j += 1) {
+          const a = layout.rects[i];
+          const b = layout.rects[j];
+          const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+          const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          expect(overlapX > 1 && overlapY > 1, `${a.text} (${i}) overlaps ${b.text} (${j})`).toBe(false);
+        }
+      }
+    });
+  }
+
+  test("Welcome → Name and Name → Welcome settle with stable positions (keyboard state included)", async ({ page }) => {
+    await openFreshOnboarding(page);
+    await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
+    const selectors = { ring: RING, headline: ".lf-headline", cta: '[data-testid="fm-get-started"]', title: ".fm2-title", input: ".fm2-input" };
+    // The name step raises the keyboard on arrival: the state the app publishes for it.
+    const forward = await recordPositions(page, selectors, async () => {
+      await page.getByTestId("fm-get-started").click();
+      await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 15_000 });
+      // The keyboard's state arrives after the overlap, as it does on a phone.
+      await page.waitForTimeout(800);
+      await page.evaluate(() => document.documentElement.classList.add("kb-open"));
+    }, 1_800);
+    expect(settledSpread(forward, "title")).toBeLessThanOrEqual(1);
+    expect(settledSpread(forward, "input")).toBeLessThanOrEqual(1);
+    // Once the browser's overlap has ended, nothing on the name step moves: the
+    // title does not climb when the keyboard's state arrives.
+    for (const key of ["title", "input"]) {
+      const after = afterOverlap(forward, key);
+      expect(after.length).toBeGreaterThan(5);
+      expect(Math.max(...after) - Math.min(...after), `${key} after the overlap`).toBeLessThanOrEqual(1);
+    }
+
+    // Back while the keyboard is still up: its state (the class, a short
+    // visible height) lingers for a beat after the step has changed, as a
+    // phone's keyboard-hide notification does, then clears.
+    const back = await recordPositions(page, selectors, async () => {
+      await page.evaluate(() => {
+        const root = document.documentElement;
+        const hold = () => {
+          root.classList.add("kb-open");
+          root.style.setProperty("--vv-visible", "508px");
+        };
+        hold();
+        const timer = window.setInterval(hold, 4);
+        window.setTimeout(() => {
+          window.clearInterval(timer);
+          root.classList.remove("kb-open");
+          root.style.removeProperty("--vv-visible");
+        }, 800);
+      });
+      await page.getByTestId("fm-name-back").click();
+      await page.waitForTimeout(900);
+    }, 1_800);
+    for (const key of ["ring", "headline", "cta"]) {
+      const after = afterOverlap(back, key);
+      expect(after.length).toBeGreaterThan(5);
+      expect(Math.max(...after) - Math.min(...after), `${key} after the overlap`).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+test.describe("welcome nutrient ring: Reduce Motion", () => {
+  test.use({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
+
+  test("shows the finished ring with every label and 28, and nothing moves", async ({ page }) => {
+    await openFreshOnboarding(page);
+    const ring = page.locator(RING);
+    await expect(ring).toHaveAttribute("data-reveal", "static");
+    await expect(ring).toHaveAttribute("data-motion", "still");
+    await expect(ring).toHaveRole("img");
+    const state = await page.evaluate(() => ({
+      symbols: Array.from(document.querySelectorAll(".wnr-sym-lit"), (element) => getComputedStyle(element).opacity),
+      count: getComputedStyle(document.querySelector(".wnr-num[data-last='true']")!).opacity,
+      caption: getComputedStyle(document.querySelector(".wnr-caption")!).opacity,
+      headline: getComputedStyle(document.querySelector(".lf-headline")!).opacity,
+      running: document.getAnimations().map((animation) => (animation as CSSAnimation).animationName ?? "").filter((name) => name.startsWith("wnr-")),
+    }));
+    expect(state.symbols).toHaveLength(28);
+    expect(state.symbols.every((value) => value === "1")).toBe(true);
+    expect(state.count).toBe("1");
+    expect(state.caption).toBe("1");
+    expect(state.headline).toBe("1");
+    expect(state.running).toEqual([]);
+    await page.waitForTimeout(1_000);
+    expect(await runningRingAnimations(page)).toEqual([]);
+    // The actions stay discoverable and live.
+    await expect(page.getByTestId("fm-get-started")).toBeVisible();
+    await expect(page.getByTestId("fm-welcome-signin")).toBeVisible();
+    await page.getByTestId("fm-get-started").click();
+    await expect(page.getByTestId("fm-name-step")).toBeVisible();
+    await page.getByTestId("fm-name-back").click();
+    await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static");
+  });
+});

@@ -167,7 +167,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const dialog = useRef<HTMLDivElement>(null);
   useOnboardingSound(dialog);
   const personalizeButton = useRef<HTMLButtonElement>(null);
-  const [welcomeSettled, setWelcomeSettled] = useState(false);
+  /** The welcome has been left (or was skipped past by a queued tap): coming
+   *  back to it shows the finished ring and never replays the reveal. */
+  const [welcomeSettled, setWelcomeSettled] = useState(() => initialWelcomeAction != null);
   const [profileSaved, setProfileSaved] = useState(false);
   const [editRowId, setEditRowId] = useState<string>();
   const [exitError, setExitError] = useState<string | null>(null);

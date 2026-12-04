@@ -29,8 +29,8 @@ function isFreshFirstLaunch(): boolean {
   }
 }
 
-/** Fast-path root for fresh first launches: paints the Levitating Feast welcome
- *  immediately (~180 KB entry chunk instead of blocking on the 2.5 MB app +
+/** Fast-path root for fresh first launches: paints the welcome (the nutrient
+ *  ring reveal) immediately (~180 KB entry chunk instead of blocking on the 2.5 MB app +
  *  offline USDA catalog), while AppBootstrap hydrates in the background and
  *  takes over seamlessly with zero visual reset. */
 function FreshLaunchShell() {
@@ -44,11 +44,11 @@ function FreshLaunchShell() {
     setPendingAction(action);
   };
   const personalizeRef = useRef<HTMLButtonElement>(null);
+  /** The ring reveal's timeline, so the hydrated app joins it instead of
+   *  restarting it. */
   const handoffRef = useRef<WelcomeHandoffState>({
-    phase: "collage",
-    displayKcal: 0,
-    hasCountedOnce: false,
-    userInteracted: false,
+    revealStartedAt: null,
+    revealDone: false,
   });
 
   useEffect(() => {
