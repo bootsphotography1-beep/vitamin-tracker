@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   GUEST_MARKER_KEY,
+  MIRROR_MAX_CHARS,
+  PARKED_BASE_MS,
   SyncError,
   backoffDelay,
   createLeaseLock,
@@ -805,5 +807,136 @@ describe("S-01F-R2 · parked 5xx ops, mirror recovery and unique uids", () => {
     expect(outbox.list()).toHaveLength(0);
     expect(outbox.status().unreadable).toBe(1);
     expect(Object.keys(store.dump()).some((k) => k.startsWith(`${key}:corrupt:`))).toBe(true);
+  });
+});
+
+/* ================================================================== S-01F round 3 */
+
+/** Store with a UTF-16 unit budget; a write that would exceed it throws QuotaExceededError. */
+function quotaStore(limit: number) {
+  const map = new Map<string, string>();
+  const used = () => [...map.values()].reduce((sum, value) => sum + value.length, 0);
+  const store: KeyValueStore & { map: Map<string, string>; limit: number } = {
+    map,
+    limit,
+    getItem: (key) => (map.has(key) ? map.get(key)! : null),
+    setItem(key, value) {
+      if (used() - (map.get(key)?.length ?? 0) + value.length > store.limit) throw new DOMException("quota", "QuotaExceededError");
+      map.set(key, value);
+    },
+    removeItem: (key) => void map.delete(key),
+  };
+  return store;
+}
+
+describe("S-01F round 3 · the main queue wins over the mirror and the ledger", () => {
+  const key = outboxStorageKey(OWNER);
+
+  it("a small queue is mirrored byte-for-byte; a queue past MIRROR_MAX_CHARS is not, and its stale mirror is removed", () => {
+    const store = createMemoryStore();
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => T0 });
+    outbox.enqueue({ kind: "entry", payload: entry("small") });
+    expect(store.getItem(`${key}:prev`)).toBe(store.getItem(key));
+    expect(store.getItem(key)!.length).toBeLessThan(MIRROR_MAX_CHARS);
+    for (let i = 0; i < 400 && (store.getItem(key)?.length ?? 0) <= MIRROR_MAX_CHARS; i += 1) {
+      outbox.enqueue({ kind: "entry", payload: entry(`bulk${i}`, { name: "x".repeat(300) }) });
+    }
+    expect(store.getItem(key)!.length).toBeGreaterThan(MIRROR_MAX_CHARS);
+    expect(store.getItem(`${key}:prev`)).toBeNull();
+  });
+
+  it("quota refuses the main write because of a stale :prev: the mirror is dropped, the write lands, nothing is lost on reload", () => {
+    const probe = createOutbox({ ownerId: OWNER, store: createMemoryStore(), now: () => T0 });
+    for (let i = 0; i < 30; i += 1) probe.enqueue({ kind: "entry", payload: entry(`p${i}`) });
+    const store = quotaStore(60_000);
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => T0 });
+    let refused = 0;
+    for (let i = 0; i < 60; i += 1) if (!outbox.enqueue({ kind: "entry", payload: entry(`q${i}`) }).durable) refused += 1;
+    const oneCopy = store.getItem(key)!.length;
+    expect(oneCopy).toBeGreaterThan(30_000); // the mirror would not have fitted beside it
+    expect(refused).toBe(0);
+    expect(createOutbox({ ownerId: OWNER, store, now: () => T0 }).list()).toHaveLength(60);
+  });
+
+  it("the :done ledger also gives way to the main write: it is dropped, the write lands, and it is rewritten once room allows", () => {
+    const store = quotaStore(Number.MAX_SAFE_INTEGER);
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => T0 });
+    outbox.enqueue({ kind: "entry", payload: entry("a") });
+    outbox.enqueue({ kind: "entry", payload: entry("b") });
+    const a = outbox.list().find((op) => op.key === "entry:a")!;
+    outbox.complete(a.key, a.rev);
+    const doneLen = store.getItem(`${key}:done`)!.length;
+    expect(doneLen).toBeGreaterThan(0);
+    // room for roughly one more op on top of the main copy: neither the mirror nor the ledger fits beside it
+    store.limit = store.getItem(key)!.length + 900;
+    const result = outbox.enqueue({ kind: "entry", payload: entry("c") });
+    expect(result.durable).toBe(true);
+    expect(store.getItem(`${key}:prev`)).toBeNull();
+    expect(createOutbox({ ownerId: OWNER, store, now: () => T0 }).list().map((op) => op.key).sort()).toEqual(["entry:b", "entry:c"]);
+  });
+
+  it("when even the main copy cannot be stored: durable is false on the result and in status, and the ops stay queued in memory", () => {
+    const store = quotaStore(10);
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => T0 });
+    const result = outbox.enqueue({ kind: "entry", payload: entry("keep") });
+    expect(result.durable).toBe(false);
+    expect(outbox.status().durable).toBe(false);
+    expect(outbox.list().map((op) => op.key)).toEqual(["entry:keep"]);
+  });
+
+  it("the other store's mirror stands in when this store's own mirror is refused, so a damaged main copy still recovers", () => {
+    const primary = createMemoryStore();
+    const fallback = createMemoryStore();
+    const refusing: KeyValueStore = {
+      getItem: (k) => primary.getItem(k),
+      setItem(k, v) {
+        if (k.endsWith(":prev")) throw new DOMException("quota", "QuotaExceededError");
+        primary.setItem(k, v);
+      },
+      removeItem: (k) => primary.removeItem(k),
+    };
+    createOutbox({ ownerId: OWNER, store: refusing, fallback, now: () => T0 }).enqueue({ kind: "entry", payload: entry("m") });
+    primary.setItem(key, "garbled-without-header");
+    const reloaded = createOutbox({ ownerId: OWNER, store: refusing, fallback, now: () => T0 });
+    expect(reloaded.list().map((op) => op.key)).toEqual(["entry:m"]);
+    expect(reloaded.status().unreadable).toBe(0);
+  });
+
+  it("header-less damage with only an OLDER main copy readable and no mirror: counted unreadable and quarantined", () => {
+    const primary = createMemoryStore();
+    const fallback = createMemoryStore();
+    const old = { version: 1, ownerId: OWNER, gen: 1, ops: [] };
+    fallback.setItem(key, JSON.stringify(old));
+    primary.setItem(key, "garbled-without-header");
+    const outbox = createOutbox({ ownerId: OWNER, store: primary, fallback, now: () => T0 });
+    outbox.list();
+    expect(outbox.status().unreadable).toBe(1);
+    expect(Object.keys((primary as ReturnType<typeof createMemoryStore>).dump()).some((k) => k.startsWith(`${key}:corrupt:`))).toBe(true);
+  });
+});
+
+describe("S-01F round 3 · a parked op honours the documented 10 min floor", () => {
+  it("at the minimum jitter a parked op is not due before 10 min, and is due at 10 min", () => {
+    const store = createMemoryStore();
+    const clock = { t: T0 };
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => clock.t, random: () => 0 });
+    outbox.enqueue({ kind: "entry", payload: entry("p") });
+    const op = outbox.list()[0];
+    outbox.park(op.key, op.rev, new SyncError("server", "boom", 500));
+    clock.t = T0 + PARKED_BASE_MS - 1;
+    expect(outbox.due()).toHaveLength(0);
+    clock.t = T0 + PARKED_BASE_MS;
+    expect(outbox.due()).toHaveLength(1);
+  });
+
+  it("a repeated 5xx on a parked op also never waits under 10 min", () => {
+    const store = createMemoryStore();
+    const clock = { t: T0 };
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => clock.t, random: () => 0 });
+    outbox.enqueue({ kind: "entry", payload: entry("p") });
+    const op = outbox.list()[0];
+    outbox.park(op.key, op.rev, new SyncError("server", "boom", 500));
+    outbox.recordFailure(op.key, op.rev, new SyncError("server", "boom", 500));
+    expect(outbox.list()[0].nextAttemptAt - clock.t).toBeGreaterThanOrEqual(PARKED_BASE_MS);
   });
 });

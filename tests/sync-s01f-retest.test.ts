@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_TIMEOUT_MS,
+  MIRROR_MAX_CHARS,
   PARKED_BASE_MS,
   SyncError,
   createLeaseLock,
@@ -348,7 +349,7 @@ describe("S-01F-RETEST · 2. the :prev mirror (F-2a, F-2c)", () => {
    * still holds an OLDER generation, and the newest main copy is damaged with its generation
    * header unreadable. The loss is then counted as covered by the older generation, so the
    * newest op ("b") is silently dropped and status.unreadable stays 0. */
-  it.fails("F-2d (new, low): a header-less damaged newest copy that is newer than every readable copy is counted as unreadable, not silently covered", () => {
+  it("F-2d (new, low): a header-less damaged newest copy that is newer than every readable copy is counted as unreadable, not silently covered", () => {
     const primary = failingStore();
     const fallback = failingStore();
     const clock = { t: T0 };
@@ -430,7 +431,7 @@ describe("S-01F-RETEST · 3. parked 5xx ops (F-1b)", () => {
   /* F-1b-doc (new, low): the engine and outbox docs say a parked op is retried "10 min doubling
    * to 1 h". With the documented jitter, the FIRST park delay can be 5 min (random → 0), so the
    * promised 10 min floor is not held. Expected: not due before 10 min. Actual: due at 5 min. */
-  it.fails("F-1b-doc (new, low): a freshly parked op is not due before the documented 10 min first delay, even at the minimum jitter", () => {
+  it("F-1b-doc (new, low): a freshly parked op is not due before the documented 10 min first delay, even at the minimum jitter", () => {
     const store = createMemoryStore();
     const clock = { t: T0 };
     const outbox = makeOutbox(store, clock, () => 0);
@@ -582,13 +583,14 @@ describe("S-01F-RETEST · 7. storage size of a 2000-op outbox (regression)", () 
     return refused;
   }
 
-  it("healthy store: all 2000 ops survive a reload, the mirror is byte-identical to main, and nothing is refused", () => {
+  it("healthy store: all 2000 ops survive a reload, nothing is refused, and a queue this large keeps NO :prev mirror (R3 budget policy, MIRROR_MAX_CHARS)", () => {
     const { store } = budgetStore(Number.MAX_SAFE_INTEGER);
     const clock = { t: T0 };
     const outbox = makeOutbox(store, clock);
     expect(fill(outbox)).toBe(0);
     const key = outboxStorageKey(OWNER);
-    expect(store.getItem(`${key}:prev`)).toBe(store.getItem(key));
+    expect(store.getItem(key)!.length).toBeGreaterThan(MIRROR_MAX_CHARS);
+    expect(store.getItem(`${key}:prev`)).toBeNull(); // round 3: big queues keep one copy (F-S1); small ones are mirrored (tests/sync-outbox.test.ts)
     expect(makeOutbox(store, clock).list()).toHaveLength(N);
   }, 120_000);
 
@@ -598,7 +600,7 @@ describe("S-01F-RETEST · 7. storage size of a 2000-op outbox (regression)", () 
    * later write is refused too: the queue stops reaching storage although one copy would fit.
    * Measured with a budget of 1.5 × one copy (2000 ops): 499 refused, 1,501 survive a reload.
    * Pre-existing: f39270f (round 1, backupCurrent) stalls the same way at 1.5 × its copy. */
-  it.fails("F-S2 (new, important): with a budget that holds one copy but not two, all 2000 ops reach storage (no stall, nothing lost on reload)", () => {
+  it("F-S2 (new, important): with a budget that holds one copy but not two, all 2000 ops reach storage (no stall, nothing lost on reload)", () => {
     const probe = budgetStore(Number.MAX_SAFE_INTEGER);
     fill(makeOutbox(probe.store, { t: T0 }));
     const oneCopy = probe.store.getItem(outboxStorageKey(OWNER))!.length;
@@ -625,7 +627,7 @@ describe("S-01F-RETEST · 7. storage size of a 2000-op outbox (regression)", () 
    * 0.6-copy write under another key (the app's own diary data) is refused. f39270f (round 1,
    * backupCurrent) refuses the same write; round 2 kept the footprint. Expected: the app's write
    * succeeds. Actual: QuotaExceededError. */
-  it.fails("F-S1 (new, medium): with a 2000-op queue near quota, the :prev mirror must not make the app's own localStorage write fail", () => {
+  it("F-S1 (new, medium): with a 2000-op queue near quota, the :prev mirror must not make the app's own localStorage write fail", () => {
     const probe = budgetStore(Number.MAX_SAFE_INTEGER);
     fill(makeOutbox(probe.store, { t: T0 }));
     const oneCopy = probe.store.getItem(outboxStorageKey(OWNER))!.length;

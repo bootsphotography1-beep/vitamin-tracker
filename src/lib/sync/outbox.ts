@@ -32,7 +32,7 @@
  *   - FAILURES ARE PARKED, NOT DELETED: a permanently rejected op becomes
  *     `blocked` (kept, visible, retryable by `retryBlocked`). An op that kept
  *     hitting 5xx is PARKED: `blocked` too (visible), but on a long capped backoff
- *     (10 min doubling to 1 h) it becomes due again by itself, so a healed server
+ *     (10 min minimum after jitter, doubling to 1 h) it becomes due again by itself, so a healed server
  *     gets it without anyone tapping retry.
  *   - CLOCK SKEW: `nextAttemptAt` is device time. A value further ahead than the
  *     longest backoff that could have produced it means the clock moved back; it is
@@ -133,10 +133,19 @@ export const MAX_BACKOFF_MS = 5 * 60_000;
 export const PARKED_BASE_MS = 10 * 60_000;
 export const PARKED_CAP_MS = 60 * 60_000;
 
+/** Largest queue body (UTF-16 units, ≈ 100 ops) that still gets a `:prev` mirror. Bigger queues
+ *  keep one copy only, so the outbox never takes 2× its size from the shared localStorage quota. */
+export const MIRROR_MAX_CHARS = 100_000;
+
 /** Delay before a parked op is tried again; `parkCount` ≥ 1. Jittered to [50 %, 100 %], capped. */
 export function parkedDelay(parkCount: number, random: () => number = Math.random): number {
   const exp = Math.min(PARKED_CAP_MS, PARKED_BASE_MS * 2 ** Math.max(0, parkCount - 1));
   return Math.round(exp * (0.5 + random() * 0.5));
+}
+
+/** The wait actually used for a parked op: the jittered step, but never under the documented 10 min floor. */
+function parkedWait(parkCount: number, random: () => number): number {
+  return Math.min(PARKED_CAP_MS, Math.max(PARKED_BASE_MS, parkedDelay(parkCount, random)));
 }
 
 export interface OutboxStatus {
@@ -429,7 +438,11 @@ export function createOutbox(options: OutboxOptions): Outbox {
       // no readable header while nothing else is readable) may have held ops nobody has.
       const claimed = guessGen(main.damaged);
       // A readable header (`main.gen > 0`) means only individual records were damaged: no copy has them.
-      const covered = main.gen > 0 ? false : claimed != null ? loadedGen >= claimed && loadedGen > 0 : loadedGen > 0;
+      // With no readable header the generation is unknown: only a readable MIRROR (written right
+      // beside the main copy, same body) proves nothing newer was lost. A readable older main copy
+      // in the other store proves nothing, it may well be a generation behind.
+      const hasMirror = copies.slice(2).some((copy) => copy.gen > 0);
+      const covered = main.gen > 0 ? false : claimed != null ? loadedGen >= claimed && loadedGen > 0 : hasMirror;
       if (!covered) unrecovered.add(main.damaged);
     }
     const byKey = new Map<string, OutboxOp>();
@@ -471,19 +484,63 @@ export function createOutbox(options: OutboxOptions): Outbox {
     }
   }
 
-  /** Mirror the body just written. A mirror that cannot be refreshed is removed, never left
-   *  one generation behind (it could list an op that was confirmed since). */
+  function removeQuietly(target: KeyValueStore | null, itemKey: string): void {
+    if (!target) return;
+    try {
+      target.removeItem(itemKey);
+    } catch {
+      // nothing more to do
+    }
+  }
+
+  /** Mirror the body just written to `target`. Small queues only (see MIRROR_MAX_CHARS). A mirror
+   *  that cannot be refreshed is removed, never left one generation behind (it could list an op
+   *  that was confirmed since); when the target's own store refuses it, the other store gets it. */
   function mirror(target: KeyValueStore, body: string): void {
+    const other = target === store ? fallback : store;
+    if (body.length > MIRROR_MAX_CHARS) {
+      removeQuietly(target, prevKey);
+      if (other && !protectedStores.has(other)) removeQuietly(other, prevKey);
+      return;
+    }
     try {
       target.setItem(prevKey, body);
       return;
     } catch {
-      // cannot refresh; try to clear it
+      removeQuietly(target, prevKey);
     }
+    if (other && !protectedStores.has(other)) {
+      try {
+        other.setItem(prevKey, body);
+      } catch {
+        removeQuietly(other, prevKey);
+      }
+    }
+  }
+
+  /** Write the main copy. When the store refuses, the expendable keys give way first: the mirror, then
+   *  the confirmed-ops ledger (rewritten afterwards, best effort). The main queue always wins. */
+  function writeMain(target: KeyValueStore, body: string): boolean {
     try {
-      target.removeItem(prevKey);
+      target.setItem(key, body);
+      return true;
     } catch {
-      // the ledger and the generation counter still guard against a stale mirror
+      // free the mirror and retry
+    }
+    removeQuietly(target, prevKey);
+    try {
+      target.setItem(key, body);
+      return true;
+    } catch {
+      // free the ledger and retry
+    }
+    removeQuietly(target, doneKey);
+    try {
+      target.setItem(key, body);
+      writeLedger();
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -492,18 +549,14 @@ export function createOutbox(options: OutboxOptions): Outbox {
     const body = JSON.stringify({ version: OUTBOX_VERSION, ownerId, gen, ops });
     for (const target of [store, fallback]) {
       if (!target || protectedStores.has(target)) continue;
-      try {
-        target.setItem(key, body);
-        loadedGen = gen;
-        mirror(target, body);
-        // The other copy now holds an older generation: mirror or clear it.
-        tidy(target === store ? fallback : store, body);
-        shadow = [];
-        durable = true;
-        return true;
-      } catch {
-        // try the next store
-      }
+      if (!writeMain(target, body)) continue;
+      loadedGen = gen;
+      mirror(target, body);
+      // The other copy now holds an older generation: mirror or clear it.
+      tidy(target === store ? fallback : store, body);
+      shadow = [];
+      durable = true;
+      return true;
     }
     shadow = ops;
     durable = false;
@@ -590,7 +643,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
           // Already parked: stay parked; a 5xx again lengthens the wait (capped at 1 h).
           if (error.kind === "server") {
             op.parkCount = (op.parkCount ?? 1) + 1;
-            op.nextAttemptAt = now() + parkedDelay(op.parkCount, random);
+            op.nextAttemptAt = now() + parkedWait(op.parkCount, random);
           } else {
             op.nextAttemptAt = now() + backoffDelay(op.attempts, random);
           }
@@ -624,7 +677,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
         op.status = "blocked";
         op.parked = true;
         op.parkCount = 1;
-        op.nextAttemptAt = now() + parkedDelay(1, random);
+        op.nextAttemptAt = now() + parkedWait(1, random);
         op.lastError = error.message;
         op.lastErrorKind = error.kind;
       });
