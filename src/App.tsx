@@ -36,7 +36,8 @@ import type { SigninScreenProps } from "./components/SigninScreen";
 import { SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { NUTRIENTS } from "./data/nutrients";
 import { DesktopAddFood } from "./components/desktop/DesktopAddFood";
-import { DesktopTodayRingCard, DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
+import { DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
+import { DesktopTodayScoreCard } from "./components/desktop/DesktopTodayScore";
 import { DesktopTodayTable } from "./components/desktop/DesktopTodayTable";
 import { DesktopTrends, DesktopTrendsContext } from "./components/desktop/DesktopTrends";
 import { DesktopMikeContext, DesktopMikePage } from "./components/desktop/DesktopMike";
@@ -1193,7 +1194,7 @@ function DesktopPage({ addOpen }: { addOpen: boolean }) {
 }
 
 /** The right-hand context column for each section. */
-function DesktopContext({ section, onNavigate }: { section: ShellSection; onNavigate: () => void }) {
+function DesktopContext({ section }: { section: ShellSection }) {
   switch (section) {
     case "trends":
       return <DesktopTrendsContext />;
@@ -1202,7 +1203,7 @@ function DesktopContext({ section, onNavigate }: { section: ShellSection; onNavi
     case "you":
       return <DesktopYouContext />;
     default:
-      return <DesktopTodaySummary onNavigate={onNavigate} />;
+      return <DesktopTodaySummary />;
   }
 }
 
@@ -1321,7 +1322,7 @@ function DesktopApp() {
           setContextOpen(false);
           document.querySelector<HTMLButtonElement>(".tablet-context-toggle")?.focus();
         }} aria-label={`Close ${panelLabel}`}><Icon name="close" size={20} /></button>
-        <DesktopContext section={section} onNavigate={() => setContextOpen(false)} />
+        <DesktopContext section={section} />
       </aside>
     </div>
   );
@@ -1368,14 +1369,13 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
 }
 
 function DesktopDiary() {
-  // R5-IPAD: while the context panel is a drawer (768–1279) the ring card heads the
-  // main column; the inline panel (≥1280) already shows the ring, so it is not repeated.
-  const drawer = useMediaQuery("(min-width: 768px) and (max-width: 1279px)");
+  // The micronutrient score card (the phone's ring, same animations) leads Today's
+  // main column at every web width; the context panel keeps the day's numbers.
   return (
     <>
       <UndoRow />
       <SavedMealUndo />
-      <DesktopTodayTable lead={drawer ? <DesktopTodayRingCard /> : undefined} />
+      <DesktopTodayTable lead={<DesktopTodayScoreCard />} />
     </>
   );
 }

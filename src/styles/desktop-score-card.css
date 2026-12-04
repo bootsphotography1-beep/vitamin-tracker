@@ -1,0 +1,52 @@
+/* The web Today's lead card: the phone's Micronutrient score card (title,
+   "+N vs last week", the 3D ring, "N of 28 covered", Vitamins and Minerals bars)
+   in Today's main column, under the date header and week strip and above the
+   meal table. It is the largest element on the page: the ring stage is 300 px at
+   1280+ and 260 px at 768-1279 (the stage CSS is the phone's, only the size
+   changes). Surface, 16 px radius and tokens are the table cards'. Divider-free. */
+
+.desktop-score-card {
+  min-width: 0;
+  padding: var(--mike-space-18) var(--mike-space-18) var(--mike-space-12);
+  border-radius: 16px;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+}
+
+/* The phone's carousel wrapper is just a plain block here: no swipe pages. */
+.desktop-score-card .mike-today-hero.is-web { padding: 0; }
+.desktop-score-card .mike-hero-carousel {
+  display: block;
+  margin: 0;
+  overflow: visible;
+  scroll-snap-type: none;
+}
+.desktop-score-card .mike-hero-page { padding: 0; }
+
+.desktop-score-card .mike-today-row { margin-bottom: 0; }
+
+/* Stage sizes: 260 px at 768-1279, 300 px from 1280. The 3D stage and the flat
+   fallback share the footprint so the cross-fade lines up. */
+.desktop-score-card .mike-score-stage,
+.desktop-score-card .mike-score-stage.is-3d {
+  width: 260px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  margin: var(--mike-space-6) auto 26px;
+}
+.desktop-score-card .mike-score-stage:not(.is-3d) .mike-score-ring {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+@media (min-width: 1280px) {
+  .desktop-score-card .mike-score-stage,
+  .desktop-score-card .mike-score-stage.is-3d { width: 300px; }
+}
+
+.desktop-score-card .mike-score-caption { margin-bottom: var(--mike-space-12); }
+.desktop-score-card .mike-score-groups {
+  max-width: 560px;
+  margin: 0 auto var(--mike-space-6);
+}

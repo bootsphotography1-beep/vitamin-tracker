@@ -11,10 +11,10 @@ import { expect, test, type Page } from "@playwright/test";
  *      inset; with inset 0 at 1440 the page matches the earlier fresh Today shot;
  *   2. meal headers never ellipsise a meal name or a "% of goal" share, and the
  *      keyboard focus order in them is the same at every width;
- *   3. 768–1279 shows exactly one visible score ring (the drawer's is hidden,
- *      aria-hidden, not focusable) and it opens the map, tile → detail, Escape
- *      returns focus; reduced motion is the flat ring; ≥1280 has the panel ring
- *      only; axe is clean on Today at 1032 and 768;
+ *   3. every width ≥768 shows exactly one score ring, in the main column (the
+ *      drawer and the panel have none) and it opens the map, tile → detail,
+ *      Escape returns focus; reduced motion is the flat ring; axe is clean on
+ *      Today at 1032 and 768;
  *   4. the drawer pill's left edge equals the first card's on Today, Trends,
  *      Mike and You at 1024 and 768.
  *  Findings that are open are marked with test.fail() and a "FINDING" title. */
@@ -296,29 +296,17 @@ const visibleRings = () => [...document.querySelectorAll<HTMLElement>("[data-tes
 const mainRing = (page: Page) => page.locator("main").getByTestId("score-stage");
 
 for (const [width, height] of [[768, 1024], [1024, 768], [1032, 1376], [1279, 800]] as const) {
-  test(`R5IT-RING: exactly one visible ring at the top of Today main at ${width}×${height}; the drawer's is hidden and not focusable`, async ({ page }) => {
+  test(`R5IT-RING: exactly one ring, at the top of Today main at ${width}×${height}; the drawer has none`, async ({ page }) => {
     await open(page, width, height);
     expect(await page.evaluate(visibleRings)).toEqual(["main"]);
-    const hidden = page.locator("#desktop-context").getByTestId("score-stage");
-    await expect(hidden).toHaveCount(1);
-    const hiddenState = await hidden.evaluate((el) => ({
-      ariaHiddenAncestor: !!el.closest("[aria-hidden='true']"),
-      inertAncestor: !!el.closest("[inert]"),
-      visibility: getComputedStyle(el).visibility,
-      panelVisibility: getComputedStyle(document.getElementById("desktop-context")!).visibility,
-    }));
-    expect(hiddenState.ariaHiddenAncestor).toBe(true);
-    expect(hiddenState.visibility).toBe("hidden");
-    expect(hiddenState.panelVisibility).toBe("hidden");
-    // No duplicate ids anywhere (the two ring hints used to share one).
+    await expect(page.getByTestId("score-stage")).toHaveCount(1);
+    await expect(page.locator("#desktop-context").getByTestId("score-stage")).toHaveCount(0);
+    // No duplicate ids anywhere.
     const dupes = await page.evaluate(() => {
       const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
       return ids.filter((v, i, a) => a.indexOf(v) !== i);
     });
     expect(dupes).toEqual([]);
-    // Two rings are present in the DOM; the hidden one is not in the accessibility tree.
-    const readable = await page.locator("main").getByRole("button", { name: /Micronutrient score/ }).count();
-    expect(readable).toBe(1);
     expect(await page.getByRole("button", { name: /Micronutrient score/ }).count()).toBe(1);
   });
 
@@ -353,12 +341,12 @@ test("R5IT-RING: reduced motion shows the flat ring in the main column; full mot
   test.info().annotations.push({ type: "full-motion-class", description: (await stage.getAttribute("class")) ?? "" });
 });
 
-test("R5IT-RING: at 1280 and 1376 only the inline panel has a ring; the main column has none", async ({ page }) => {
+test("R5IT-RING: at 1280 and 1376 the main column has the one ring and the inline panel has none", async ({ page }) => {
   for (const width of [1280, 1376]) {
     await open(page, width, 900);
-    expect(await page.evaluate(visibleRings)).toEqual(["panel"]);
-    await expect(page.locator("main").getByTestId("today-ring-card")).toHaveCount(0);
-    await expect(page.locator("main").getByTestId("score-stage")).toHaveCount(0);
+    expect(await page.evaluate(visibleRings)).toEqual(["main"]);
+    await expect(page.locator("#desktop-context").getByTestId("score-stage")).toHaveCount(0);
+    await expect(page.locator("main").getByTestId("today-score-card")).toHaveCount(1);
   }
 });
 
