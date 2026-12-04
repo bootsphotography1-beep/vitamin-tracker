@@ -573,11 +573,13 @@ describe("R6-V3 · rows the creation stamp does not reach stay guest (no silent 
     again.stop();
   });
 
-  it.fails("FINDING R6-V3-2 (Medium, consent copy): the Replace confirm tells a signed-in person that the account's rows on EVERY device are removed (the source copy names only 'this device')", () => {
+  it("R6-V3-2 fixed: for a syncing account the Replace confirm says the account and every signed-in device lose the missing items", () => {
     const src = readFileSync("src/components/DataExportPanel.tsx", "utf8");
-    const copy = src.slice(src.indexOf("Replace everything on this device?"), src.indexOf("Current diary entries, custom foods, and recipes not in this backup"));
-    expect(src).toMatch(/Current diary entries[^"]*(account|other devices)/);
-    expect(copy).toMatch(/account|other devices/);
+    expect(src).toContain('useSyncStatus().phase !== "disabled"');
+    expect(src).toContain("Replace everything in your account?");
+    expect(src).toMatch(/removed from your account and from every device you’re signed in on/);
+    // guests and on-device accounts keep the device-only wording
+    expect(src).toContain("Replace everything on this device?");
   });
 });
 

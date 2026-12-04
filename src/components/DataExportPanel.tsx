@@ -19,6 +19,7 @@ import { haptic } from "../lib/haptics";
 import { exportTextFile } from "../lib/nativeShare";
 import type { NutritionProfile } from "../lib/nutrientReference";
 import { useAppState } from "../state/AppStateContext";
+import { useSyncStatus } from "../state/SyncContext";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 
@@ -29,6 +30,9 @@ export interface DataExportPanelProps {
 }
 
 export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExportPanelProps) {
+  // R6-V3-2: for a syncing account, Replace removes the missing items from the account too, so every
+  // signed-in device loses them. The confirmation must say so, not just "this device".
+  const syncsToAccount = useSyncStatus().phase !== "disabled";
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -255,11 +259,17 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
           data-testid="restore-preview-dialog"
         >
           <h2 id={dialogTitleId}>
-            {confirmReplaceStep ? "Replace everything on this device?" : "Restore backup?"}
+            {confirmReplaceStep
+              ? syncsToAccount
+                ? "Replace everything in your account?"
+                : "Replace everything on this device?"
+              : "Restore backup?"}
           </h2>
           <p id={dialogDescId}>
             {confirmReplaceStep
-              ? "Current diary entries, custom foods, and recipes not in this backup will be removed."
+              ? syncsToAccount
+                ? "Diary entries, custom foods, and recipes not in this backup will be removed from your account and from every device you’re signed in on."
+                : "Current diary entries, custom foods, and recipes not in this backup will be removed."
               : `${pendingRestore.counts.diaryEntries} diary entries · ${pendingRestore.counts.customFoods} custom foods · ${pendingRestore.counts.customRecipes} recipes`}
           </p>
           <div className="mike-confirm-dialog-actions">
