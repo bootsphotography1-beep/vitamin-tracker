@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   clearStoredSession,
   consumeAuthCallbackFromUrl,
+  deleteAccount as authDeleteAccount,
   exchangePkceCode,
   fetchAuthUser,
   keepSessionFresh,
@@ -22,6 +23,7 @@ import {
   writeStoredSession,
   type AuthOutcome,
   type AuthSession,
+  type DeleteAccountOutcome,
 } from "../lib/supabaseAuth";
 import {
   codeChallengeS256,
@@ -64,6 +66,9 @@ interface AuthContextValue extends AuthState {
   signUpWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
   signInWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
   signOut: () => Promise<AuthOutcome>;
+  /** Permanently delete the signed-in account. On success the session is cleared (signed out);
+   *  on any failure the session is kept so the user can retry. Local diary data is untouched. */
+  deleteAccount: () => Promise<DeleteAccountOutcome>;
   resendVerificationEmail: (email: string) => Promise<AuthOutcome>;
   verifyEmailOtp: (email: string, token: string) => Promise<AuthOutcome>;
   clearError: () => void;
@@ -226,6 +231,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const deleteAccount = useCallback(async (): Promise<DeleteAccountOutcome> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await authDeleteAccount();
+      if (outcome.ok) {
+        // The account (and every session of it) no longer exists: same local teardown as a sign-out.
+        clearStoredSession();
+        setSession(null);
+        resetAnalytics();
+      }
+      return outcome;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
   const resendVerificationEmail = useCallback(async (email: string): Promise<AuthOutcome> => {
     if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
     setBusy(true);
@@ -341,13 +363,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUpWithEmail,
       signInWithEmail,
       signOut,
+      deleteAccount,
       resendVerificationEmail,
       verifyEmailOtp,
       clearError,
       oauthUrl,
       signInWithOAuth,
     }),
-    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth],
+    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, deleteAccount, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

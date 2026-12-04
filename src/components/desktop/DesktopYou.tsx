@@ -5,6 +5,7 @@ import { STORAGE_KEY } from "../../lib/storage";
 import { useSyncStatus } from "../../state/SyncContext";
 import { SyncStatusPanel, describeSync, describeSyncData, LOCAL_ONLY_TITLE } from "../SyncStatus";
 import { Icon, type IconName } from "../ui/Icon";
+import { DeleteAccountSheet } from "../DeleteAccountSheet";
 import "../../styles/desktop-you.css";
 
 /** The You section list. Each row routes through the existing `navigate`
@@ -207,6 +208,7 @@ function AccountCard() {
   const { dispatch } = useAppState();
   const auth = useAuth();
   const headingId = useId();
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const signedIn = auth.status === "authenticated";
   return (
     <section className="desktop-you-card" aria-labelledby={headingId}>
@@ -216,6 +218,7 @@ function AccountCard() {
           <p>Signed in as <strong className="desktop-you-strong">{auth.user?.email || "your account"}</strong>.</p>
           <div className="desktop-you-actions">
             <button type="button" className="desktop-you-button" onClick={() => dispatch({ type: "navigate", view: "account" })}>Manage account</button>
+            <button type="button" className="desktop-you-button mike-delete-entry-desktop" data-testid="you-delete-account" onClick={() => setDeleteOpen(true)}>Delete account</button>
           </div>
         </>
       ) : (
@@ -226,6 +229,15 @@ function AccountCard() {
           </div>
         </>
       )}
+      {deleteOpen ? (
+        <DeleteAccountSheet
+          onClose={() => setDeleteOpen(false)}
+          onExport={() => {
+            setDeleteOpen(false);
+            dispatch({ type: "navigate", view: "account" });
+          }}
+        />
+      ) : null}
     </section>
   );
 }

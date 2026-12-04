@@ -956,3 +956,118 @@ const defaultRefresher = createSessionRefresher();
 export const refreshStoredSession = defaultRefresher.refresh;
 export const getAccessCredentials = defaultRefresher.getAccessCredentials;
 export const keepSessionFresh = defaultRefresher.keepSessionFresh;
+
+/* ------------------------------------------------------------------ *
+ * Account deletion (App Store Review 5.1.1(v))
+ *
+ *   POST {url}/functions/v1/delete-account   Authorization: Bearer <access token>
+ *
+ * The server learns who to delete from the verified token alone; the request
+ * has no body. Retrying is always safe: the server finishes a partial run, and a
+ * second call for an already-deleted account answers `already_deleted`.
+ * ------------------------------------------------------------------ */
+
+export type DeleteAccountStatus =
+  | "deleted"
+  | "already_deleted"
+  /** Couldn't reach the server (or it timed out): deletion is NOT confirmed. */
+  | "network"
+  /** Not signed in, or the sign-in can't be renewed. Nothing was deleted. */
+  | "unauthorized"
+  /** The server answered but could not start (misconfigured / auth service down). Nothing was deleted. */
+  | "unavailable"
+  /** Some data was deleted, the account still exists: retry to finish. */
+  | "partial"
+  /** Unexpected server error: state unknown, retry is safe. */
+  | "server";
+
+export interface DeleteAccountOutcome {
+  ok: boolean;
+  status: DeleteAccountStatus;
+  message: string;
+}
+
+export const DELETE_ACCOUNT_MESSAGES: Record<DeleteAccountStatus, string> = {
+  deleted: "Your account and its synced data were deleted.",
+  already_deleted: "This account was already deleted.",
+  network:
+    "Couldn’t reach the server, so we can’t confirm anything was deleted. Check your connection and try again. Retrying is safe.",
+  unauthorized: "Your sign-in expired. Sign in again, then delete your account. Nothing was deleted.",
+  unavailable: "Account deletion isn’t available right now. Nothing was deleted. Try again in a moment.",
+  partial: "Part of your data was deleted, but your account still exists. Try again to finish.",
+  server: "Something went wrong on our side. Some of your data may already be removed. Try again to finish.",
+};
+
+const DELETE_ACCOUNT_TIMEOUT_MS = 30_000;
+
+function deleteOutcome(status: DeleteAccountStatus): DeleteAccountOutcome {
+  return { ok: status === "deleted" || status === "already_deleted", status, message: DELETE_ACCOUNT_MESSAGES[status] };
+}
+
+export interface DeleteAccountOptions {
+  fetchImpl?: (input: string, init: RequestInit) => Promise<Response>;
+}
+
+/** Permanently delete the signed-in account on the server. Does NOT sign out or touch local
+ *  data: the caller does that only after an `ok` outcome. An on-device (unconfigured build)
+ *  account has no server; it is removed from this device instead. */
+export async function deleteAccount(options: DeleteAccountOptions = {}): Promise<DeleteAccountOutcome> {
+  const stored = readRefreshableSession();
+  if (!stored) return deleteOutcome("unauthorized");
+
+  if (isLocalSession(stored)) {
+    const remaining = localAccounts().filter((account) => account.id !== stored.user.id);
+    try {
+      if (remaining.length > 0) localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(remaining));
+      else localStorage.removeItem(LOCAL_ACCOUNTS_KEY);
+    } catch {
+      return deleteOutcome("server");
+    }
+    return deleteOutcome("deleted");
+  }
+
+  const config = readSupabaseConfig();
+  if (!config.configured) return deleteOutcome("unavailable");
+  const send = options.fetchImpl ?? ((input: string, init: RequestInit) => fetch(input, init));
+
+  const attempt = async (forceRefresh: boolean): Promise<Response | "network" | "unauthorized"> => {
+    let credentials: { userId: string; accessToken: string } | null;
+    try {
+      credentials = await getAccessCredentials(forceRefresh ? { forceRefresh: true } : undefined);
+    } catch {
+      return "network";
+    }
+    if (!credentials) return "unauthorized";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DELETE_ACCOUNT_TIMEOUT_MS);
+    try {
+      return await send(`${config.url}/functions/v1/delete-account`, {
+        method: "POST",
+        headers: { apikey: config.anonKey, Authorization: `Bearer ${credentials.accessToken}`, Accept: "application/json" },
+        signal: controller.signal,
+      });
+    } catch {
+      return "network";
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let result = await attempt(false);
+  if (result instanceof Response && result.status === 401) result = await attempt(true);
+  if (result === "network" || result === "unauthorized") return deleteOutcome(result);
+
+  if (result.ok) {
+    const body: unknown = await result.json().catch(() => null);
+    const status = body && typeof body === "object" ? (body as { status?: unknown }).status : null;
+    return deleteOutcome(status === "already_deleted" ? "already_deleted" : "deleted");
+  }
+  if (result.status === 401) return deleteOutcome("unauthorized");
+  if (result.status === 404 || result.status === 503) return deleteOutcome("unavailable");
+  if (result.status === 502) {
+    const body: unknown = await result.json().catch(() => null);
+    const partial = body && typeof body === "object" ? (body as { partial?: unknown }).partial : true;
+    return deleteOutcome(partial === false ? "unavailable" : "partial");
+  }
+  return deleteOutcome("server");
+}

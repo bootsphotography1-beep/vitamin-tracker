@@ -5,6 +5,7 @@ import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { DataExportPanel } from "./DataExportPanel";
 import { Button } from "./ui/Button";
 import { SyncStatusPanel } from "./SyncStatus";
+import { DeleteAccountSheet } from "./DeleteAccountSheet";
 
 /** Account & sync. An account is always available: hosted Supabase when
  *  configured, a real on-device account otherwise. */
@@ -13,6 +14,7 @@ export function AccountScreen() {
   const auth = useAuth();
   const { profile, update } = useNutritionProfile();
   const [showExport, setShowExport] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (showExport) {
     return (
@@ -47,6 +49,15 @@ export function AccountScreen() {
           <Button variant="secondary" disabled={auth.busy} onClick={signOut}>
             {auth.busy ? "Signing out…" : "Sign out"}
           </Button>
+          <button
+            type="button"
+            className="mike-delete-entry"
+            data-testid="account-delete"
+            disabled={auth.busy}
+            onClick={() => setDeleteOpen(true)}
+          >
+            Delete account
+          </button>
         </section>
       ) : (
         <section className="card info-card" data-testid="account-guest">
@@ -68,6 +79,16 @@ export function AccountScreen() {
 
       {auth.error ? (
         <p className="field-error" role="alert">{auth.error}</p>
+      ) : null}
+
+      {deleteOpen ? (
+        <DeleteAccountSheet
+          onClose={() => setDeleteOpen(false)}
+          onExport={() => {
+            setDeleteOpen(false);
+            setShowExport(true);
+          }}
+        />
       ) : null}
     </>
   );

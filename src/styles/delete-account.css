@@ -1,0 +1,280 @@
+/* Delete-account sheet (App Store 5.1.1(v)). Stone & Tide tokens only, no divider lines:
+   space and soft fills separate things. Bottom sheet below 768 px, centred card above. */
+
+.mike-delete-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  max-width: 100%; /* beat the UA `dialog:modal` max-width inset */
+  max-height: 90dvh;
+  margin: 0 auto;
+  padding: 24px 20px max(24px, env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+}
+
+.mike-delete-sheet::backdrop {
+  background: rgb(0 0 0 / 0.48);
+}
+
+.mike-delete-sheet:focus {
+  outline: none;
+}
+
+.mike-delete-body {
+  display: grid;
+  gap: 16px;
+}
+
+.mike-delete-sheet h2 {
+  margin: 0;
+  font: 400 28px/1.1 var(--mike-display, inherit);
+  color: var(--mike-ink);
+}
+
+.mike-delete-sheet h2:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.mike-delete-sheet p {
+  margin: 0;
+}
+
+.mike-delete-lead {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--mike-ink);
+}
+
+.mike-delete-hint {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--mike-ink-2);
+}
+
+.mike-delete-error {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--mike-validation-bg);
+  color: var(--mike-validation);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* ---- the "also erase this device" choice: a soft well, label + hint beside a 44 px target ---- */
+.mike-delete-option {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  column-gap: 0;
+  row-gap: 2px;
+  padding: 8px 14px 12px 4px;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+}
+
+.mike-delete-option input[type="checkbox"] {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--mike-accent);
+}
+
+.mike-delete-option label {
+  grid-row: 1;
+  grid-column: 2;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.mike-delete-option .mike-delete-hint {
+  grid-row: 2;
+  grid-column: 2;
+}
+
+.mike-delete-link {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--mike-accent-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---- typed confirmation ---- */
+.mike-delete-field {
+  display: grid;
+  gap: 8px;
+}
+
+.mike-delete-field label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.mike-delete-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 17px;
+  letter-spacing: 0.08em;
+}
+
+.mike-delete-field input:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+/* ---- actions ---- */
+.mike-delete-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.mike-delete-danger,
+.mike-delete-secondary {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  cursor: pointer;
+}
+
+.mike-delete-danger {
+  background: var(--mike-validation);
+  color: var(--mike-canvas);
+}
+
+.mike-delete-danger.mike-delete-done {
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+}
+
+.mike-delete-secondary {
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+}
+
+.mike-delete-danger:disabled,
+.mike-delete-secondary:disabled {
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  cursor: not-allowed;
+}
+
+.mike-delete-sheet button:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+/* ---- progress ---- */
+.mike-delete-progress {
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--mike-track);
+}
+
+.mike-delete-bar {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--mike-accent);
+  animation: mike-delete-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes mike-delete-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-delete-bar {
+    animation: none;
+    width: 100%;
+  }
+}
+
+/* ---- tablet / desktop: a centred card, not a bottom sheet ---- */
+@media (min-width: 768px) {
+  .mike-delete-sheet {
+    inset: 0;
+    margin: auto;
+    width: 440px;
+    max-width: calc(100% - 32px);
+    max-height: min(90dvh, 640px);
+    padding: 28px;
+    border-radius: 20px;
+  }
+
+  .mike-delete-actions {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+
+  .mike-delete-actions > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The Account entry point on the phone screen: a plain destructive text button under Sign out. */
+.mike-delete-entry {
+  min-height: 48px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--mike-validation);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mike-delete-entry:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+/* Same entry point in the desktop You page's Account card: destructive ink, same card button shape. */
+.desktop-you-button.mike-delete-entry-desktop {
+  color: var(--mike-validation);
+}
