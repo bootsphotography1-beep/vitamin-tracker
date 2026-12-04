@@ -6,6 +6,7 @@ import {
   createLeaseLock,
   createMemoryStore,
   createOutbox,
+  DEFAULT_TIMEOUT_MS,
   createSyncClient,
   createSyncEngine,
   createSyncStateStore,
@@ -331,6 +332,7 @@ interface DeviceOptions {
   overlapMs?: number;
   timeoutMs?: number;
   maxAttempts?: number;
+  maxPages?: number;
   getCredentials?: Parameters<typeof createSyncClient>[0]["getCredentials"];
   applyRemote?: (batch: RemoteBatch) => void | Promise<void>;
 }
@@ -361,6 +363,7 @@ function device(server: Fake, options: DeviceOptions = {}) {
     pageSize: options.pageSize,
     overlapMs: options.overlapMs ?? 0,
     maxAttempts: options.maxAttempts,
+    maxPages: options.maxPages,
     applyRemote: async (batch) => {
       if (options.applyRemote) await options.applyRemote(batch);
       applied.push(batch);
@@ -1289,3 +1292,123 @@ describe("timestamps compare as instants, not text", () => {
 function completed(iso: string, updatedAt: string) {
   return { date: "2026-12-01", timezone: "UTC", completedAt: iso, updatedAt };
 }
+
+
+/* ================================================================== S-01F: 5xx isolation, header timeout, page cap */
+
+describe("S-01F · 5xx never starves the queue or the pull", () => {
+  it("three or more poisoned ops in a row still let the pull run and the healthy ops land, then each backs off with a persisted next attempt", async () => {
+    const server = createFakeSupabase();
+    const store = createMemoryStore();
+    const web = device(server, { store, maxAttempts: 3 });
+    const day = server.seedDay(OWNER, "2026-12-01");
+    server.seedEntry(OWNER, day.id as string, "remote-1", "2026-12-03T09:00:00.000Z");
+    for (const id of ["bad-1", "bad-2", "bad-3", "bad-4"]) server.control.poison.add(id);
+    for (const id of ["bad-1", "bad-2", "bad-3", "bad-4", "good-1", "good-2"]) web.engine.enqueueEntry(entry(id)); // the bad ones are first in line
+
+    const first = await web.engine.syncNow("manual");
+    expect(web.local.has("remote-1")).toBe(true); // the pull ran although 3+ 5xx came back to back
+    expect(server.db.diary_entries.map((row) => row.client_entry_id).sort()).toEqual(["good-1", "good-2", "remote-1"]);
+    expect(first.pushed).toBe(2);
+    expect(first.error?.kind).toBe("server");
+    expect(web.engine.getStatus()).toMatchObject({ phase: "error", pending: 4, blocked: 0, error: { kind: "server" } });
+
+    // the next attempt time is on disk (a reload sees it) and in the future
+    const reloaded = createOutbox({ ownerId: OWNER, store, now: () => web.clock.t, random: () => 0.5 });
+    const waiting = reloaded.list().filter((op) => op.key.startsWith("entry:bad"));
+    expect(waiting).toHaveLength(4);
+    for (const op of waiting) {
+      expect(op.attempts).toBeGreaterThanOrEqual(1);
+      expect(op.nextAttemptAt).toBeGreaterThan(web.clock.t);
+    }
+    expect(reloaded.due()).toHaveLength(0);
+
+    // the server recovers: after the backoff every parked op retries and lands
+    server.control.poison.clear();
+    web.clock.t += 10 * 60_000;
+    const later = ok(await web.engine.syncNow("interval"));
+    expect(later.pushed).toBe(4);
+    expect(web.engine.getStatus()).toMatchObject({ pending: 0, blocked: 0, phase: "idle" });
+  });
+
+  it("a genuine outage still ends the run with the server error (the pull is the probe) and never blocks food", async () => {
+    const server = createFakeSupabase();
+    const d = device(server, { maxAttempts: 2 });
+    for (const id of ["a", "b", "c", "d", "e", "f"]) d.engine.enqueueEntry(entry(id));
+    server.control.failAll = 503;
+    const result = await d.engine.syncNow("manual");
+    expect(result.error?.kind).toBe("server");
+    expect(server.log.length).toBeLessThanOrEqual(3 + 1); // 3 failed pushes, then one failed pull probe
+    expect(d.engine.getStatus()).toMatchObject({ pending: 6, blocked: 0, phase: "error" });
+  });
+
+  it("a hung connection that ignores the abort signal still times out while waiting for the headers", async () => {
+    const hung = (async () => new Promise<Response>(() => undefined)) as unknown as typeof fetch; // never settles, never looks at `signal`
+    const client = createSyncClient({
+      baseUrl: BASE_URL, anonKey: "anon-test-key", ownerId: OWNER, timeoutMs: 20,
+      getCredentials: async () => ({ userId: OWNER, accessToken: `token-${OWNER}` }),
+      fetchImpl: hung,
+    });
+    const started = Date.now();
+    await expect(client.getDay("2026-12-01")).rejects.toMatchObject({ kind: "timeout", retryable: true });
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it("the header wait is bounded for the engine too: the lease is released and the op stays queued as 'offline'", async () => {
+    const server = createFakeSupabase();
+    let hang = true;
+    const flaky = (async (input: RequestInfo | URL, init?: RequestInit) => (hang ? new Promise<Response>(() => undefined) : server.fetch(input, init))) as unknown as typeof fetch;
+    const d = device({ ...server, fetch: flaky } as Fake, { timeoutMs: 25 });
+    d.engine.enqueueEntry(entry("e1"));
+    const stalled = await d.engine.syncNow("manual");
+    expect(stalled.error?.kind).toBe("timeout");
+    expect(d.engine.getStatus()).toMatchObject({ phase: "offline", pending: 1, error: { kind: "timeout" } });
+    hang = false;
+    d.clock.t += 60_000;
+    expect(ok(await d.engine.syncNow("manual")).pushed).toBe(1);
+  });
+
+  it("the default request bound is 15 s", () => {
+    expect(DEFAULT_TIMEOUT_MS).toBe(15_000);
+  });
+});
+
+describe("S-01F · the maxPages cap is not 'synced'", () => {
+  it("stops at the cap with rows remaining, reports moreToPull, keeps lastSyncedAt, and the next runs continue to the end", async () => {
+    const server = createFakeSupabase();
+    const day = server.seedDay(OWNER, "2026-12-01");
+    for (let i = 1; i <= 5; i += 1) server.seedEntry(OWNER, day.id as string, `r${i}`, `2026-12-03T09:0${i}:00.000Z`);
+    const web = device(server, { pageSize: 2, maxPages: 2 });
+
+    const first = await web.engine.syncNow("manual");
+    expect(first.error).toBeNull();
+    expect(first.moreToPull).toBe(true);
+    expect(first.pulled.entries).toBe(4);
+    expect(web.engine.getStatus()).toMatchObject({ moreToPull: true, lastSyncedAt: null, pending: 0 });
+
+    // a background trigger inside the throttle window must not be swallowed while pages remain
+    web.clock.t += 1_000;
+    const second = await web.engine.syncNow("interval");
+    expect(second.skipped).toBeNull();
+    expect(second.pulled.entries).toBeGreaterThanOrEqual(1);
+    expect([...web.local.keys()].sort()).toEqual(["r1", "r2", "r3", "r4", "r5"]);
+
+    // keep running until the pull reaches the end; only then is it "synced"
+    let last = second;
+    for (let i = 0; i < 3 && last.moreToPull; i += 1) last = await web.engine.syncNow("manual");
+    expect(last.moreToPull).toBe(false);
+    expect(web.engine.getStatus()).toMatchObject({ moreToPull: false, phase: "idle" });
+    expect(web.engine.getStatus().lastSyncedAt).not.toBeNull();
+  });
+
+  it("a pull that ends exactly on a short last page under the cap is synced", async () => {
+    const server = createFakeSupabase();
+    const day = server.seedDay(OWNER, "2026-12-01");
+    for (let i = 1; i <= 3; i += 1) server.seedEntry(OWNER, day.id as string, `r${i}`, `2026-12-03T09:0${i}:00.000Z`);
+    const web = device(server, { pageSize: 2, maxPages: 2 });
+    const run = await web.engine.syncNow("manual");
+    expect(run.moreToPull).toBe(false);
+    expect(web.engine.getStatus()).toMatchObject({ moreToPull: false });
+    expect(web.engine.getStatus().lastSyncedAt).not.toBeNull();
+  });
+});

@@ -645,3 +645,91 @@ describe("guest marker (guest_migrations client id) schema", () => {
     expect(ensureGuestMarker(store, () => "fresh", T0).clientMigrationId).toBe("fresh");
   });
 });
+
+
+/* ================================================================== S-01F */
+
+describe("S-01F · an unreadable newest outbox copy never resurrects a confirmed op", () => {
+  it("single store: confirm e1 → damage the newest copy → reload falls back to the last readable generation and e1 stays confirmed", () => {
+    const store = createMemoryStore();
+    const outbox = createOutbox({ ownerId: OWNER, store });
+    outbox.enqueue({ kind: "entry", payload: entry("e1") });
+    outbox.enqueue({ kind: "entry", payload: entry("e2") });
+    const e1 = outbox.list().find((op) => op.key === "entry:e1")!;
+    expect(outbox.complete(e1.key, e1.rev)).toBe(true); // the server confirmed e1
+
+    store.setItem(outboxStorageKey(OWNER), "{newest copy is damaged"); // newest generation unreadable
+    const reloaded = createOutbox({ ownerId: OWNER, store });
+    expect(reloaded.list().map((op) => op.key)).toEqual(["entry:e2"]); // e2 recovered from the last readable generation, e1 NOT back
+    expect(reloaded.due().map((op) => op.key)).toEqual(["entry:e2"]);
+    expect(corruptCopies(store)).toEqual(["{newest copy is damaged"]); // the damaged copy is kept for recovery by hand
+  });
+
+  it("primary damaged + stale fallback that could not be cleared: the confirmed op is not re-sent", () => {
+    const primary = createMemoryStore();
+    const inner = createMemoryStore();
+    let stuck = false;
+    const fallback: KeyValueStore = {
+      getItem: (key) => inner.getItem(key),
+      setItem: (key, value) => {
+        if (stuck) throw new DOMException("quota", "QuotaExceededError");
+        inner.setItem(key, value);
+      },
+      removeItem: () => {
+        if (stuck) throw new DOMException("denied", "SecurityError");
+      },
+    };
+    const failing = flakyStore(primary);
+    const outbox = createOutbox({ ownerId: OWNER, store: failing, fallback });
+    failing.control.failWrites = true;
+    outbox.enqueue({ kind: "entry", payload: entry("e1") }); // only the fallback has it
+    failing.control.failWrites = false;
+    stuck = true; // the fallback can no longer be rewritten or cleared
+    const e1 = outbox.list().find((op) => op.key === "entry:e1")!;
+    expect(outbox.complete(e1.key, e1.rev)).toBe(true);
+
+    primary.setItem(outboxStorageKey(OWNER), "garbage"); // newest generation unreadable
+    const reloaded = createOutbox({ ownerId: OWNER, store: failing, fallback });
+    expect(reloaded.list()).toEqual([]); // the stale fallback still lists e1: it must not come back
+    expect(reloaded.due()).toEqual([]);
+  });
+
+  it("a NEW op queued under the same key after a confirmation is not mistaken for the confirmed one", () => {
+    const store = createMemoryStore();
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => T0 }); // frozen clock: identical seq/enqueuedAt
+    const first = outbox.enqueue({ kind: "entry", payload: entry("e1") }).op;
+    outbox.complete(first.key, first.rev);
+    outbox.enqueue({ kind: "entry", payload: entry("e1", { grams: 250, editVersion: 2 }) });
+    const reloaded = createOutbox({ ownerId: OWNER, store, now: () => T0 });
+    expect(reloaded.list()).toHaveLength(1);
+    expect(reloaded.list()[0].payload).toMatchObject({ grams: 250 });
+  });
+});
+
+describe("S-01F · a 5xx backs off exponentially, bounded, jittered and persisted", () => {
+  it("never blocks, grows per attempt, stays within [50 %, 100 %] of the step, is capped, and survives a reload", () => {
+    const store = createMemoryStore();
+    const clock = { t: T0 };
+    let r = 0;
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => clock.t, random: () => r });
+    const op = outbox.enqueue({ kind: "entry", payload: entry("e1") }).op;
+    const delays: number[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      r = i % 2 === 0 ? 0 : 0.999; // jitter extremes
+      expect(outbox.recordFailure(op.key, op.rev, new SyncError("server", "503"), 3)).toBe("retry");
+      delays.push(outbox.list()[0].nextAttemptAt - clock.t);
+    }
+    expect(delays[0]).toBe(1_000); // 2 s × 50 %
+    expect(delays[1]).toBeGreaterThanOrEqual(2_000);
+    expect(delays[1]).toBeLessThanOrEqual(4_000);
+    expect(Math.max(...delays)).toBeLessThanOrEqual(5 * 60_000); // bounded
+    expect(delays.at(-1)).toBeGreaterThanOrEqual(150_000); // reached the cap range
+    expect(outbox.status()).toMatchObject({ pending: 1, blocked: 0 });
+
+    const reloaded = createOutbox({ ownerId: OWNER, store, now: () => clock.t });
+    expect(reloaded.list()[0]).toMatchObject({ attempts: 12, lastErrorKind: "server", nextAttemptAt: outbox.list()[0].nextAttemptAt });
+    expect(reloaded.due()).toHaveLength(0);
+    clock.t += 5 * 60_000 + 1;
+    expect(reloaded.due()).toHaveLength(1);
+  });
+});

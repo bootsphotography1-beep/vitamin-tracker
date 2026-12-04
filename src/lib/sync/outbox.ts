@@ -16,6 +16,12 @@
  *     generation is lower than the newest copy is superseded and ignored, so
  *     a stale fallback that could not be cleared can never bring back ops
  *     that were already confirmed and removed.
+ *   - UNREADABLE NEWEST COPY: when the newest generation is damaged (so its
+ *     counter cannot be read), the queue falls back to the last readable
+ *     generation (the other store, or the `:prev` backup written before every
+ *     persist). Ops already confirmed by the server are recorded in a tiny
+ *     separate ledger (`:done`), so that older generation can never bring them
+ *     back: a confirmed op is never re-sent.
  *   - IDEMPOTENT RETRY: an op is only removed after the server confirmed it.
  *     A partial push leaves the unconfirmed ops queued. Re-enqueueing the
  *     same key coalesces to the newest state and bumps `rev` so an in-flight
@@ -77,6 +83,9 @@ interface OpBase {
   wireUpdatedAt: string | null;
   /** Tagged ops belong to the guest migration with this client id. */
   migration: string | null;
+  /** Unique for the life of one queued op (kept across coalescing). Lets the
+   *  confirmed-ops ledger tell this op from a later one under the same key. */
+  uid?: string;
 }
 export type OutboxOp =
   | (OpBase & { kind: "entry"; payload: SyncEntry })
@@ -186,6 +195,28 @@ function contentHash(text: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36) + text.length.toString(36);
 }
 
+/** Identity of one queued op's lifetime (legacy ops, written before `uid`, fall back to seq+time). */
+function opIdentity(op: OutboxOp): string {
+  return op.uid ?? `L${op.seq}:${op.enqueuedAt}`;
+}
+
+/** `[key, identity, highest confirmed rev]` — the confirmed-ops ledger. */
+type LedgerEntry = [string, string, number];
+const LEDGER_LIMIT = 500;
+
+function parseLedger(raw: string | null): LedgerEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is LedgerEntry => Array.isArray(item) && typeof item[0] === "string" && typeof item[1] === "string" && typeof item[2] === "number",
+    );
+  } catch {
+    return [];
+  }
+}
+
 /** Newest payload wins when the same key exists in two stores/tabs. */
 function newerPayload(a: OutboxOp, b: OutboxOp): OutboxOp {
   if (a.kind === "day" && b.kind === "day") {
@@ -243,6 +274,70 @@ export function createOutbox(options: OutboxOptions): Outbox {
 
   /** Highest generation seen by the last `load()`; the next persist is one above it. */
   let loadedGen = 0;
+  const prevKey = `${key}:prev`;
+  const doneKey = `${key}:done`;
+  /** Confirmed ops (oldest first), merged from both stores on every load. */
+  let ledger: LedgerEntry[] = [];
+
+  function readLedger(): LedgerEntry[] {
+    const merged = new Map<string, LedgerEntry>();
+    for (const source of [store, fallback]) {
+      if (!source) continue;
+      let raw: string | null = null;
+      try {
+        raw = source.getItem(doneKey);
+      } catch {
+        continue;
+      }
+      for (const entry of parseLedger(raw)) {
+        const id = `${entry[0]}\u0000${entry[1]}`;
+        const known = merged.get(id);
+        if (!known || known[2] < entry[2]) merged.set(id, entry);
+      }
+    }
+    for (const entry of ledger) {
+      const id = `${entry[0]}\u0000${entry[1]}`;
+      const known = merged.get(id);
+      if (!known || known[2] < entry[2]) merged.set(id, entry);
+    }
+    return [...merged.values()].slice(-LEDGER_LIMIT);
+  }
+
+  function writeLedger(): void {
+    const body = JSON.stringify(ledger);
+    for (const target of [store, fallback]) {
+      if (!target) continue;
+      try {
+        target.setItem(doneKey, body);
+      } catch {
+        // best effort: the in-memory copy still protects this session
+      }
+    }
+  }
+
+  function recordConfirmed(op: OutboxOp): void {
+    const identity = opIdentity(op);
+    ledger = ledger.filter((entry) => !(entry[0] === op.key && entry[1] === identity));
+    ledger.push([op.key, identity, op.rev]);
+    if (ledger.length > LEDGER_LIMIT) ledger = ledger.slice(-LEDGER_LIMIT);
+    writeLedger();
+  }
+
+  function isConfirmed(op: OutboxOp): boolean {
+    const identity = opIdentity(op);
+    return ledger.some((entry) => entry[0] === op.key && entry[1] === identity && op.rev <= entry[2]);
+  }
+
+  /** The last readable generation kept beside a store's current copy (never quarantined). */
+  function readPrev(source: KeyValueStore | null): { ops: OutboxOp[]; gen: number } {
+    if (!source) return { ops: [], gen: 0 };
+    try {
+      const { ops, corrupt, gen } = parseOps(source.getItem(prevKey), ownerId);
+      return corrupt ? { ops: [], gen: 0 } : { ops, gen };
+    } catch {
+      return { ops: [], gen: 0 };
+    }
+  }
 
   function read(source: KeyValueStore | null): { ops: OutboxOp[]; gen: number } {
     if (!source) return { ops: [], gen: 0 };
@@ -266,14 +361,17 @@ export function createOutbox(options: OutboxOptions): Outbox {
   }
 
   function load(): OutboxOp[] {
-    const copies = [read(store), read(fallback)];
+    // An unreadable copy reports generation 0, so the newest READABLE generation wins:
+    // the other store, or the `:prev` backup. Ops confirmed since are filtered by the ledger.
+    const copies = [read(store), read(fallback), readPrev(store), readPrev(fallback)];
+    ledger = readLedger();
     loadedGen = Math.max(0, ...copies.map((copy) => copy.gen));
     const byKey = new Map<string, OutboxOp>();
     // A copy older than the newest one was superseded by a later persist that had
     // already merged it in: whatever it still lists was confirmed and removed since.
     // The memory shadow is unwritten data and always counts.
     const live = copies.filter((copy) => copy.gen === loadedGen).flatMap((copy) => copy.ops);
-    for (const op of [...live, ...shadow]) {
+    for (const op of [...live, ...shadow].filter((candidate) => !isConfirmed(candidate))) {
       const existing = byKey.get(op.key);
       if (!existing) byKey.set(op.key, op);
       else {
@@ -307,12 +405,27 @@ export function createOutbox(options: OutboxOptions): Outbox {
     }
   }
 
+  /** Keep the copy about to be replaced as the last readable generation, but only when it
+   *  IS readable: a damaged copy must never overwrite a good backup. */
+  function backupCurrent(target: KeyValueStore): void {
+    try {
+      const raw = target.getItem(key);
+      if (!raw) return;
+      const parsed = parseOps(raw, ownerId);
+      if (parsed.corrupt || parsed.gen === 0) return;
+      target.setItem(prevKey, raw);
+    } catch {
+      // best effort
+    }
+  }
+
   function persist(ops: OutboxOp[]): boolean {
     const gen = loadedGen + 1;
     const body = JSON.stringify({ version: OUTBOX_VERSION, ownerId, gen, ops });
     for (const target of [store, fallback]) {
       if (!target || protectedStores.has(target)) continue;
       try {
+        backupCurrent(target);
         target.setItem(key, body);
         loadedGen = gen;
         // The other copy now holds an older generation: mirror or clear it.
@@ -359,6 +472,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
           lastErrorKind: null,
           wireUpdatedAt: null,
           migration: input.migration ?? existing?.migration ?? null,
+          ...(existing ? (existing.uid ? { uid: existing.uid } : {}) : { uid: String(loadedGen + 1) }),
         };
         let op: OutboxOp;
         if (existing && existing.kind === input.kind && existing.kind !== "day" && input.kind !== "day") {
@@ -383,6 +497,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
       return mutate((ops) => {
         const index = ops.findIndex((op) => op.key === opKeyValue);
         if (index < 0 || ops[index].rev !== rev) return false;
+        recordConfirmed(ops[index]);
         ops.splice(index, 1);
         return true;
       });

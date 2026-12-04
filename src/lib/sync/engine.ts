@@ -18,10 +18,17 @@
  *  after `applyRemote` resolved for that page.
  *
  *  FAILURE ISOLATION: a request with no answer (network, timeout), a 429 or an
- *  auth failure stops the run. A 5xx on one op does not: the run goes on to the
- *  other ops and the pull, and only 3 back-to-back 5xx with no success between
- *  count as an outage. A 5xx that keeps hitting one op after the pull worked is
- *  parked (`blocked`, kept, `retryBlocked` reopens it) after `maxAttempts`.
+ *  auth failure stops the run. A 5xx on one op does not: the op is parked with
+ *  exponential, jittered, persisted backoff and the run goes on. After 3 back-to-back
+ *  5xx with no success between, this run stops PUSHING (looks like an outage) but still
+ *  PULLS (the pull is the probe: if it works the outage theory was wrong and the untried
+ *  ops are pushed; if it fails the run ends with that error). A 5xx that keeps hitting
+ *  one op after the pull worked is parked (`blocked`, kept, `retryBlocked` reopens it)
+ *  after `maxAttempts`.
+ *
+ *  PULL CAP: a pull that stops at `maxPages` with pages remaining is NOT "synced":
+ *  `lastSyncedAt` stays put, `moreToPull` is set (run result and status) and the next run
+ *  continues from the saved cursor.
  *  Phases: "offline" = no answer at all; anything the service answered is "error".
  *
  *  KNOWN SCHEMA LIMITS (no server change assumed; see types.ts header):
@@ -100,6 +107,8 @@ export interface SyncStatus {
   blocked: number;
   /** False while queued work only lives in memory (storage refused it). */
   durable: boolean;
+  /** The last pull stopped at `maxPages` with rows still remaining: not fully synced. The next run continues. */
+  moreToPull: boolean;
   error: { kind: string; message: string } | null;
   migration: "none" | "pending" | "completed";
 }
@@ -129,6 +138,8 @@ export interface SyncRunResult {
   failed: number;
   blocked: number;
   pulled: { customFoods: number; days: number; entries: number };
+  /** The pull hit `maxPages` with pages remaining; the cursor is saved and the next run continues. */
+  moreToPull: boolean;
   /** Remote rows seen during this run (only when `collect` was requested). */
   collected: RemoteBatch | null;
   error: SyncError | null;
@@ -185,7 +196,7 @@ export interface SyncEngine {
 }
 
 function emptyRun(): SyncRunResult {
-  return { skipped: null, pushed: 0, superseded: 0, conflicts: [], failed: 0, blocked: 0, pulled: { customFoods: 0, days: 0, entries: 0 }, collected: null, error: null };
+  return { skipped: null, pushed: 0, superseded: 0, conflicts: [], failed: 0, blocked: 0, pulled: { customFoods: 0, days: 0, entries: 0 }, moreToPull: false, collected: null, error: null };
 }
 
 function cursorOf(row: { updated_at: string; id?: string }): PullCursor {
@@ -224,6 +235,8 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   let rerun: SyncReason | null = null;
   /** The run in progress (one at a time per engine); push helpers report conflicts into it. */
   let currentRun: SyncRunResult | null = null;
+  /** True after a pull stopped at `maxPages` with rows left; cleared by a pull that reached the end. */
+  let moreToPull = false;
 
   /* ------------------------------------------------------------ status */
 
@@ -241,6 +254,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       pending: box.pending,
       blocked: box.blocked,
       durable: box.durable,
+      moreToPull,
       error: lastError ? { kind: lastError.kind, message: lastError.message } : null,
       migration: migrationState(),
     };
@@ -445,14 +459,14 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     error: SyncError;
   }
 
-  async function push(force: boolean, result: SyncRunResult): Promise<Suspect[]> {
-    // FIFO, custom foods before the entries that may point at them.
-    const due = outbox
-      .due(force)
-      .sort((a, b) => (a.kind === "custom_food" ? 0 : 1) - (b.kind === "custom_food" ? 0 : 1) || a.seq - b.seq);
+  /** Pushes `due` in order. After `SYSTEMIC_SERVER_FAILURES` back-to-back 5xx it stops pushing
+   *  (the rest are returned as `untried`) but does NOT throw: the caller still pulls, which
+   *  tells an outage from a bad row, and pushes the untried ops if the pull worked. */
+  async function push(due: OutboxOp[], result: SyncRunResult): Promise<{ suspects: Suspect[]; untried: string[] }> {
     const suspects: Suspect[] = [];
     let consecutiveServer = 0;
-    for (const op of due) {
+    for (let index = 0; index < due.length; index += 1) {
+      const op = due[index];
       try {
         const outcome = await pushOp(op);
         outbox.complete(op.key, op.rev);
@@ -464,11 +478,11 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         result.error = error;
         if (error.kind === "signed-out" || error.kind === "owner-mismatch" || error.kind === "auth") throw error;
         if (error.kind === "server") {
-          outbox.recordFailure(op.key, op.rev, error, maxAttempts); // backoff, never parked here
+          outbox.recordFailure(op.key, op.rev, error, maxAttempts); // exponential, jittered, persisted backoff; never parked here
           result.failed += 1;
           consecutiveServer += 1;
           suspects.push({ key: op.key, rev: op.rev, error });
-          if (consecutiveServer >= SYSTEMIC_SERVER_FAILURES) throw error; // looks like an outage: stop hammering
+          if (consecutiveServer >= SYSTEMIC_SERVER_FAILURES) return { suspects, untried: due.slice(index + 1).map((item) => item.key) };
           continue;
         }
         if (error.stopsRun) {
@@ -486,8 +500,19 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         else result.failed += 1;
       }
     }
-    return suspects;
+    return { suspects, untried: [] };
   }
+
+  function dueOps(force: boolean): OutboxOp[] {
+    // FIFO, custom foods before the entries that may point at them.
+    return outbox
+      .due(force)
+      .sort((a, b) => (a.kind === "custom_food" ? 0 : 1) - (b.kind === "custom_food" ? 0 : 1) || a.seq - b.seq);
+  }
+
+  /** Each pass backs off at least `SYSTEMIC_SERVER_FAILURES` ops, so a few passes drain any queue
+   *  whose failures are isolated, and an outage costs at most this many × 3 requests. */
+  const MAX_PUSH_PASSES = 4;
 
   /** After the pull also worked, a 5xx that keeps coming back for one op is that op's
    *  problem, not an outage: park it (kept, visible, `retryBlocked` reopens it) once its
@@ -524,12 +549,13 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     for (const row of await client.getCustomFoodsByIds(missing)) rememberCustom(row);
   }
 
-  async function pullTable(table: SyncTable, full: boolean, result: SyncRunResult, collect: RemoteBatch | null): Promise<void> {
+  /** Resolves true when the page cap was hit with pages still remaining. */
+  async function pullTable(table: SyncTable, full: boolean, result: SyncRunResult, collect: RemoteBatch | null): Promise<boolean> {
     let cursor = full ? undefined : state.read().cursors[table];
     let request: PullRequest = { limit: pageSize, ...(cursor ? { from: overlapFrom(cursor, overlapMs) } : {}) };
     for (let page = 0; page < maxPages; page += 1) {
       const rows = (await client.pull(table as "diary_entries", request)) as Array<CustomFoodRow | DayRow | EntryRow>;
-      if (!rows.length) return;
+      if (!rows.length) return false;
 
       const batch: RemoteBatch = { customFoods: [], days: [], entries: [] };
       if (table === "custom_foods") {
@@ -573,17 +599,24 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
           s.cursors[table] = last;
         });
       }
-      if (rows.length < pageSize) return;
+      if (rows.length < pageSize) return false;
       request = { limit: pageSize, after: last };
     }
+    // The cap was reached on a full page: more rows may remain. The cursor is saved; the next run continues.
+    return true;
   }
 
   async function pull(full: boolean, result: SyncRunResult, collect: RemoteBatch | null): Promise<void> {
     // Customs → days → entries: an entry can always be placed when it arrives.
-    await pullTable("custom_foods", full, result, collect);
-    await pullTable("diary_days", full, result, collect);
-    await pullTable("diary_entries", full, result, collect);
-    if (full) state.update((s) => void (s.lastFullPullAt = now()));
+    const more = [
+      await pullTable("custom_foods", full, result, collect),
+      await pullTable("diary_days", full, result, collect),
+      await pullTable("diary_entries", full, result, collect),
+    ];
+    moreToPull = more.some(Boolean);
+    result.moreToPull = moreToPull;
+    // A capped full pull has not covered everything: it is not the clock-skew repair yet.
+    if (full && !moreToPull) state.update((s) => void (s.lastFullPullAt = now()));
   }
 
   /* ------------------------------------------------------------ guest migration */
@@ -623,7 +656,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     if (collect) result.collected = { customFoods: [], days: [], entries: [] };
     const last = state.read().lastSyncedAt;
     const background = reason === "focus" || reason === "visibility" || reason === "interval";
-    if (!force && background && last != null && now() - last < minIntervalMs && outbox.status().pending === 0) {
+    if (!force && background && !moreToPull && last != null && now() - last < minIntervalMs && outbox.status().pending === 0) {
       result.skipped = "throttled";
       return result;
     }
@@ -646,10 +679,21 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         // First sign-in reads the account BEFORE pushing, so "what the account already had"
         // is observable (the union report) and the local diary can adopt it first.
         if (pullFirst) await pull(full, result, result.collected);
-        const suspects = await push(force || reason === "manual" || reason === "signin", result);
+        const pushForce = force || reason === "manual" || reason === "signin";
+        const first = await push(dueOps(pushForce), result);
+        const suspects = first.suspects;
+        let untried = first.untried;
         await pull(pullFirst ? false : full, result, pullFirst ? null : result.collected);
+        // The pull worked, so a run of 5xx was not an outage: push what was left untried.
+        for (let pass = 1; untried.length && pass < MAX_PUSH_PASSES; pass += 1) {
+          const wanted = new Set(untried);
+          const next = await push(dueOps(pushForce).filter((op) => wanted.has(op.key)), result);
+          suspects.push(...next.suspects);
+          untried = next.untried;
+        }
         parkIsolated(suspects, result);
-        await finalizeMigration();
+        // A capped pull has not seen everything: keep the migration open until it has.
+        if (!moreToPull) await finalizeMigration();
         const box = outbox.status();
         if (box.blocked > 0) {
           result.error = result.error ?? new SyncError("client", "Some entries couldn’t be synced. Tap retry.");
@@ -667,6 +711,11 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
             // either (lastSyncedAt stays put; `pending` tells the UI).
             setPhase("idle");
           }
+        } else if (moreToPull) {
+          // Everything queued is pushed, but the pull stopped at its page cap: not "synced".
+          // lastSyncedAt stays put; `moreToPull` tells the UI, and the next run continues.
+          result.error = null;
+          setPhase("idle");
         } else {
           state.update((s) => void (s.lastSyncedAt = now()));
           result.error = null;

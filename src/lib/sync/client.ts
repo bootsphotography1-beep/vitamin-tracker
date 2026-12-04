@@ -63,6 +63,8 @@ export interface SyncClient {
   completeMigration(clientMigrationId: string, counts: Record<string, number>, completedAt: string): Promise<GuestMigrationRow | null>;
 }
 
+export const DEFAULT_TIMEOUT_MS = 15_000;
+
 export interface SyncClientConfig {
   /** Supabase project URL (no trailing slash needed). */
   baseUrl: string;
@@ -72,6 +74,8 @@ export interface SyncClientConfig {
   ownerId: string;
   getCredentials: CredentialsProvider;
   fetchImpl?: typeof fetch;
+  /** Hard bound for one request, headers and body together. Default 15 s. A request that
+   *  exceeds it fails with a retryable `timeout` SyncError (phase "offline"). */
   timeoutMs?: number;
 }
 
@@ -215,6 +219,27 @@ function errorFromResponse(status: number, body: unknown): SyncError {
   return new SyncError("client", `The server rejected this change${detail}.`, status, code);
 }
 
+/** Wait for the response headers, rejecting as soon as `signal` aborts even when the
+ *  fetch implementation ignores the signal and never settles (a hung connection, a test
+ *  double). Without this the header wait itself has no bound. */
+function awaitHeaders(pending: Promise<Response>, signal: AbortSignal): Promise<Response> {
+  return new Promise<Response>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    pending.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /** Read the body, rejecting as soon as `signal` aborts even when the body stream
  *  itself ignores the signal (some fetch shims and test doubles do). */
 function readBody(response: Response, signal: AbortSignal): Promise<string> {
@@ -240,7 +265,8 @@ function readBody(response: Response, signal: AbortSignal): Promise<string> {
 export function createSyncClient(config: SyncClientConfig): SyncClient {
   const base = config.baseUrl.replace(/\/+$/, "");
   const doFetch = config.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
-  const timeoutMs = config.timeoutMs ?? 15_000;
+  /** Bounds headers AND body of every request; configurable via `timeoutMs`, default 15 s. */
+  const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const owner = config.ownerId;
 
   async function credentials(forceRefresh = false) {
@@ -268,7 +294,7 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
     let text: string;
     try {
       const qs = query.toString();
-      response = await doFetch(`${base}/rest/v1/${table}${qs ? `?${qs}` : ""}`, {
+      response = await awaitHeaders(doFetch(`${base}/rest/v1/${table}${qs ? `?${qs}` : ""}`, {
         method,
         headers: {
           apikey: config.anonKey,
@@ -279,7 +305,7 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
-      });
+      }), controller.signal);
       text = await readBody(response, controller.signal);
     } catch (error) {
       const aborted = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
