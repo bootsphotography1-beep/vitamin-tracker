@@ -364,6 +364,28 @@ a { color: inherit; }
 
 .demo-copy { padding-top: clamp(8px, 5vw, 68px); }
 .demo h2 { font-size: clamp(45px, 6.1vw, 90px); }
+
+.site-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  margin-top: clamp(24px, 4vw, 44px);
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+}
+
+.site-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: .25em;
+}
+
+.site-links a:hover { color: var(--ink); text-decoration-color: var(--accent); }
 .demo-copy p { font-size: clamp(16px, 1.6vw, 19px); }
 
 .demo-app {
