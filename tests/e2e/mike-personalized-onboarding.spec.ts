@@ -1579,6 +1579,263 @@ test.describe("welcome nutrient ring: full motion", () => {
   });
 });
 
+/** What the Welcome's own entrance (the page around the ring) is doing right now. */
+async function readEntrance(page: Page) {
+  return page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>(".lf-welcome")!;
+    const read = (selector: string) => {
+      const element = document.querySelector<HTMLElement>(selector)!;
+      const style = getComputedStyle(element);
+      const animation = element.getAnimations().find((item) => (item as CSSAnimation).animationName === "wnr-blur-in");
+      return {
+        name: style.animationName,
+        duration: ms(style.animationDuration),
+        delay: ms(style.animationDelay),
+        fill: style.animationFillMode,
+        running: animation !== undefined,
+        opacity: Number(style.opacity),
+        pointerEvents: style.pointerEvents,
+        visibility: style.visibility,
+      };
+    };
+    return {
+      arrival: root.getAttribute("data-arrival"),
+      headlineAt: ms(root.style.getPropertyValue("--wnr-headline-at") || "0ms"),
+      actionsAt: ms(root.style.getPropertyValue("--wnr-actions-at") || "0ms"),
+      pulseAt: ms(document.querySelector<HTMLElement>(".wnr")!.style.getPropertyValue("--wnr-pulse-at") || "0ms"),
+      elapsed: ms(root.style.getPropertyValue("--wnr-arrival-elapsed") || "0ms"),
+      headline: read(".lf-headline"),
+      actions: read(".lf-actions"),
+    };
+    function ms(value: string) {
+      return Number.parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
+    }
+  });
+}
+
+test.describe("welcome nutrient ring: the headline and actions entrance", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 390, height: 844 } });
+
+  test("the entrance runs: headline blurs in after the ring, the actions earlier, both live from the first frame", async ({ page }) => {
+    // Watch the real first load: every frame while the Welcome says its entrance is playing.
+    await page.addInitScript(() => {
+      const seen: Array<Record<string, unknown>> = [];
+      (window as unknown as { __entrance: typeof seen }).__entrance = seen;
+      const tick = () => {
+        const root = document.querySelector(".lf-welcome");
+        const headline = document.querySelector<HTMLElement>(".lf-headline");
+        const actions = document.querySelector<HTMLElement>(".lf-actions");
+        const cta = document.querySelector<HTMLButtonElement>('[data-testid="fm-get-started"]');
+        if (root?.getAttribute("data-arrival") === "playing" && headline && actions && cta) {
+          seen.push({
+            headline: getComputedStyle(headline).animationName,
+            actions: getComputedStyle(actions).animationName,
+            ctaLive: !cta.disabled && getComputedStyle(cta).pointerEvents !== "none" && getComputedStyle(cta.closest(".lf-actions")!).visibility === "visible",
+          });
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await openFreshOnboarding(page);
+    await expect(page.locator(".lf-welcome")).toHaveAttribute("data-arrival", "done", { timeout: 8_000 });
+    const seen = await page.evaluate(() => (window as unknown as { __entrance: Array<Record<string, unknown>> }).__entrance);
+    expect(seen.length, "frames observed while the entrance was playing").toBeGreaterThan(0);
+    expect(seen.every((frame) => frame.headline === "wnr-blur-in" && frame.actions === "wnr-blur-in")).toBe(true);
+    expect(seen.every((frame) => frame.ctaLive === true)).toBe(true);
+    // Finished: sharp, in place, no entrance left running.
+    await expect(page.locator(".lf-headline")).toHaveCSS("opacity", "1");
+    await expect(page.locator(".lf-actions")).toHaveCSS("opacity", "1");
+    await expect(page.locator(".lf-headline")).toHaveCSS("filter", "none");
+  });
+
+  test("the entrance's computed names, durations and delays follow the ledger", async ({ page }) => {
+    await openFreshOnboarding(page);
+    await expect(page.locator(".lf-welcome")).toHaveAttribute("data-arrival", "done", { timeout: 8_000 });
+    // Put the Welcome back at the start of its arrival (the attribute and the
+    // elapsed clock are all the stylesheet reads) and read what it computes.
+    await page.locator(".lf-welcome").evaluate((element) => {
+      element.setAttribute("data-arrival", "playing");
+      (element as HTMLElement).style.setProperty("--wnr-arrival-elapsed", "0ms");
+    });
+    const state = await readEntrance(page);
+    expect(state.headline.name).toBe("wnr-blur-in");
+    expect(state.actions.name).toBe("wnr-blur-in");
+    expect(state.headline.duration).toBe(480);
+    expect(state.actions.duration).toBe(420);
+    expect(state.headline.delay).toBe(state.headlineAt);
+    expect(state.actions.delay).toBe(state.actionsAt);
+    expect(state.headline.fill).toBe("backwards");
+    expect(state.headline.running && state.actions.running).toBe(true);
+    // The headline waits for the ring (its sweep and pulse); the actions never wait that long.
+    expect(state.headlineAt).toBeGreaterThanOrEqual(state.pulseAt);
+    expect(state.actionsAt).toBeLessThan(500);
+    expect(state.actionsAt).toBeLessThan(state.headlineAt);
+    // Both stay interactive while they enter.
+    for (const part of [state.headline, state.actions]) {
+      expect(part.pointerEvents).not.toBe("none");
+      expect(part.visibility).toBe("visible");
+    }
+    // The headline is still waiting (hidden), the actions are on their way in.
+    expect(state.headline.opacity).toBe(0);
+  });
+
+  test("a mount that joins the entrance late picks it up where it was", async ({ page }) => {
+    await openFreshOnboarding(page);
+    await expect(page.locator(".lf-welcome")).toHaveAttribute("data-arrival", "done", { timeout: 8_000 });
+    await page.locator(".lf-welcome").evaluate((element) => {
+      element.setAttribute("data-arrival", "playing");
+      (element as HTMLElement).style.setProperty("--wnr-arrival-elapsed", "2000ms");
+    });
+    const state = await readEntrance(page);
+    expect(state.headline.delay).toBe(state.headlineAt - 2000);
+    expect(state.actions.delay).toBe(state.actionsAt - 2000);
+    // The actions are already in by then.
+    expect(state.actions.opacity).toBe(1);
+  });
+});
+
+test.describe("welcome nutrient ring: native launch veil", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 390, height: 844 } });
+
+  /** The iOS shell's first-paint bridge, standing in for the native veil. */
+  async function withNativeVeil(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+      const posted: unknown[] = [];
+      (window as unknown as { __posted: unknown[] }).__posted = posted;
+      (window as unknown as { webkit: unknown }).webkit = {
+        messageHandlers: { mikeFirstPaint: { postMessage: (value: unknown) => { posted.push(value); } } },
+      };
+    });
+  }
+
+  async function ringState(page: Page) {
+    return page.evaluate(() => {
+      const animations = document.getAnimations().filter((animation) => (animation as CSSAnimation).animationName?.startsWith("wnr-"));
+      return {
+        held: document.querySelector(".lf-welcome")?.getAttribute("data-held") ?? null,
+        reveal: document.querySelector('[data-testid="wnr-ring"]')?.getAttribute("data-reveal") ?? null,
+        running: animations.filter((animation) => animation.playState === "running").length,
+        paused: animations.filter((animation) => animation.playState === "paused").length,
+        maxTime: Math.max(0, ...animations.map((animation) => Number(animation.currentTime ?? 0))),
+      };
+    });
+  }
+
+  test("the reveal waits for the veil to lift, then plays from its first frame; the first paint is still announced", async ({ page }) => {
+    await withNativeVeil(page);
+    await openFreshOnboarding(page);
+    await page.waitForTimeout(500);
+    const waiting = await ringState(page);
+    expect(waiting.held).toBe("true");
+    expect(waiting.reveal).toBe("playing");
+    expect(waiting.running).toBe(0);
+    expect(waiting.paused).toBeGreaterThan(0);
+    expect(waiting.maxTime).toBe(0);
+    // The bridge still got the first-paint message (that is what lifts the veil).
+    expect(await page.evaluate(() => (window as unknown as { __posted: unknown[] }).__posted.length)).toBeGreaterThan(0);
+    // Hydration swapped the app in while it waited: still one ring, still held.
+    expect(await page.locator('[data-testid="wnr-ring"]').count()).toBe(1);
+
+    // The veil lifts: the same window flag and event the cold-start splash reads.
+    await page.evaluate(() => {
+      (window as unknown as { __mikeLaunchReveal: boolean }).__mikeLaunchReveal = true;
+      window.dispatchEvent(new Event("mike:launch-reveal"));
+    });
+    await expect.poll(async () => (await ringState(page)).running).toBeGreaterThan(0);
+    const playing = await ringState(page);
+    expect(playing.held).toBeNull();
+    // From the start of the sweep, not joined partway: the head is still near its first frames.
+    expect(playing.maxTime).toBeLessThan(600);
+    await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
+    await expect(page.locator(".lf-headline")).toHaveCSS("opacity", "1");
+  });
+
+  test("without an answer the reveal starts on its own, within the bound", async ({ page }) => {
+    await withNativeVeil(page);
+    await openFreshOnboarding(page);
+    await expect.poll(async () => (await ringState(page)).running, { timeout: 4_000 }).toBeGreaterThan(0);
+    expect((await ringState(page)).held).toBeNull();
+    await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 8_000 });
+  });
+
+  test("outside the iOS shell, and when the veil already lifted, nothing is held", async ({ page }) => {
+    await openFreshOnboarding(page);
+    expect((await ringState(page)).held).toBeNull();
+    const lifted = await page.context().newPage();
+    await lifted.addInitScript(() => {
+      (window as unknown as { __mikeLaunchReveal: boolean }).__mikeLaunchReveal = true;
+      (window as unknown as { webkit: unknown }).webkit = { messageHandlers: { mikeFirstPaint: { postMessage: () => {} } } };
+    });
+    await openFreshOnboarding(lifted);
+    expect((await ringState(lifted)).held).toBeNull();
+    await lifted.close();
+  });
+});
+
+test.describe("WebKit: the new step's blur never rides on the snapshot picture", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 390, height: 844 } });
+
+  test("the WebKit rules move the blur to the live step, and the incoming host is marked once and cleared", async ({ page }) => {
+    await openFreshOnboarding(page);
+    const rules = await page.evaluate(() => {
+      const found = { supportsNew: "", keyframes: {} as Record<string, string[]>, sharpenOnMark: false };
+      const walk = (list: CSSRuleList, inWebKit: boolean) => {
+        for (const rule of Array.from(list)) {
+          if (rule instanceof CSSSupportsRule) {
+            walk(rule.cssRules, inWebKit || rule.conditionText.includes("-apple-system-body"));
+          } else if (rule instanceof CSSMediaRule) {
+            walk(rule.cssRules, inWebKit);
+          } else if (rule instanceof CSSKeyframesRule) {
+            if (["onb-host-in", "onb-host-in-flat", "onb-host-sharpen"].includes(rule.name)) {
+              found.keyframes[rule.name] = Array.from(rule.cssRules).flatMap((frame) =>
+                Array.from((frame as CSSKeyframeRule).style, (property) => property),
+              );
+            }
+          } else if (rule instanceof CSSStyleRule && inWebKit) {
+            if (rule.selectorText.includes("::view-transition-new(onb-step)")) found.supportsNew = rule.style.animationName;
+            if (rule.selectorText.includes("[data-onb-in]") && rule.style.animationName === "onb-host-sharpen") found.sharpenOnMark = true;
+          }
+        }
+      };
+      for (const sheet of Array.from(document.styleSheets)) {
+        try { walk(sheet.cssRules, false); } catch { /* cross-origin sheet */ }
+      }
+      return found;
+    });
+    expect(rules.supportsNew).toBe("onb-host-in-flat");
+    expect(rules.sharpenOnMark).toBe(true);
+    // The picture's keyframes carry no filter in WebKit; the blur lives alone on the live step.
+    expect(rules.keyframes["onb-host-in-flat"]).not.toContain("filter");
+    expect(rules.keyframes["onb-host-in-flat"]).toEqual(expect.arrayContaining(["opacity", "transform"]));
+    expect(Array.from(new Set(rules.keyframes["onb-host-sharpen"]))).toEqual(["filter"]);
+    // Other engines keep the original keyframes (blur on the picture).
+    expect(rules.keyframes["onb-host-in"]).toContain("filter");
+
+    // The mark: only the freshly committed host carries it, and it is gone when the motion ends.
+    await page.evaluate(() => {
+      const marks: Array<{ count: number; isName: boolean }> = [];
+      (window as unknown as { __marks: typeof marks }).__marks = marks;
+      const tick = () => {
+        const marked = document.querySelectorAll("[data-onb-in]");
+        if (marked.length > 0) marks.push({ count: marked.length, isName: marked[0].querySelector('[data-testid="fm-name-step"]') !== null });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.getByTestId("fm-get-started").click();
+    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
+    await waitForEntranceToFinish(page);
+    await page.waitForTimeout(150);
+    const marks = await page.evaluate(() => (window as unknown as { __marks: Array<{ count: number; isName: boolean }> }).__marks);
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks.every((mark) => mark.count === 1 && mark.isName)).toBe(true);
+    expect(await page.locator("[data-onb-in]").count()).toBe(0);
+    // Chromium's own blur still rides on the picture and the live step stays sharp.
+    await expect(page.locator(".fm-step-host")).toHaveCSS("filter", "none");
+  });
+});
+
 test.describe("welcome nutrient ring: Reduce Motion", () => {
   test.use({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
 
@@ -1601,6 +1858,16 @@ test.describe("welcome nutrient ring: Reduce Motion", () => {
     expect(state.caption).toBe("1");
     expect(state.headline).toBe("1");
     expect(state.running).toEqual([]);
+    // The stylesheet itself gates the entrance: even if the Welcome claimed it
+    // was arriving, Reduce Motion computes no animation on the headline or the actions.
+    await page.locator(".lf-welcome").evaluate((element) => element.setAttribute("data-arrival", "playing"));
+    const entrance = await readEntrance(page);
+    expect(entrance.headline.name).toBe("none");
+    expect(entrance.actions.name).toBe("none");
+    expect(entrance.headline.running || entrance.actions.running).toBe(false);
+    expect(entrance.headline.opacity).toBe(1);
+    expect(entrance.actions.opacity).toBe(1);
+    await page.locator(".lf-welcome").evaluate((element) => element.setAttribute("data-arrival", "done"));
     await page.waitForTimeout(1_000);
     expect(await runningRingAnimations(page)).toEqual([]);
     // The actions stay discoverable and live.

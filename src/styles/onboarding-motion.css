@@ -36,7 +36,7 @@
  *
  * Values (all in one place):
  *   old step out    260ms  cubic-bezier(.4, 0, 1, 1)    opacity 1 -> 0, blur 0 -> 8px, scale 1 -> .97, x 0 -> -0.7 * 14px
- *   new step in     420ms  cubic-bezier(.22, 1, .36, 1) opacity 0 -> 1, blur 8px -> 0, scale 1.025 -> 1, x 14px -> 0   (starts with the old step's exit: they overlap)
+ *   new step in     420ms  cubic-bezier(.22, 1, .36, 1) opacity 0 -> 1, blur 8px -> 0, scale 1.025 -> 1, x 14px -> 0   (starts with the old step's exit: they overlap; in WebKit the blur runs on the live step, see below)
  *   hero layer      520ms  same ease, 40ms delay        opacity 0 -> 1, y 12px -> 0, scale .95 -> 1
  *   headline layer  480ms  same ease, 110ms delay       opacity 0 -> 1, y 8px -> 0, scale .985 -> 1
  *   back            the x offsets flip sign
@@ -167,6 +167,25 @@
       animation: onb-host-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
+    /* WebKit (iOS WKWebView, Safari) draws a FILTERED `::view-transition-new`
+       displaced by the filter's ink outset: about 3 pt down and right when the
+       blur settles, up to 3 x the blur radius early on, then a snap back when
+       the transition lifts. A filter on the element itself is captured in place.
+       So there the new step's blur runs on the live step (transitionOnboarding.ts
+       marks the freshly committed host `data-onb-in`; the old host carries no
+       mark) and the new picture keeps only opacity and transform. The old
+       picture's filter is not affected. Same timing, same ease, same values.
+       `-apple-system-body` is a font keyword only WebKit parses. */
+    @supports (font: -apple-system-body) {
+      html[data-onb-vt]::view-transition-new(onb-step) {
+        animation-name: onb-host-in-flat;
+      }
+
+      html[data-onb-vt] .fm-overlay.fm-journey [data-onb-in][data-onb-in][data-onb-in][data-onb-in] {
+        animation: onb-host-sharpen 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+    }
+
     .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-first="true"][data-direction] {
       animation: none;
     }
@@ -225,6 +244,23 @@
     filter: blur(0);
     transform: translate3d(0, 0, 0) scale(1);
   }
+}
+
+/* WebKit's picture: the same keyframes without the filter (see the WebKit
+   block above); its blur is `onb-host-sharpen` on the live step. */
+@keyframes onb-host-in-flat {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--onb-x, 14px), 0, 0) scale(1.025);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes onb-host-sharpen {
+  from { filter: blur(8px); }
+  to { filter: blur(0); }
 }
 
 @keyframes onb-host-out {

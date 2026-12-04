@@ -23,6 +23,15 @@
  * Reduce Motion (the app flag and the system setting): the finished ring, all
  * symbols, "28", no head, no idle, no animation of any kind. */
 
+/* The easing token is shared by the ring and by the page around it (the
+   headline and the actions are siblings of the ring, not inside `.wnr`), so it
+   lives on the Welcome root as well. Defined on `.wnr` alone, the headline's
+   and actions' `animation` was invalid at computed-value time and never ran. */
+.lf-welcome,
+.wnr {
+  --wnr-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .wnr {
   /* The ring box and the whole hero (ring plus symbol orbit). */
   --wnr-d: clamp(196px, 55.4vw, 232px);
@@ -30,7 +39,6 @@
   --wnr-lit: #1F9254;
   --wnr-lit-text: #17784A;
   --wnr-head: #FFFFFF;
-  --wnr-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   position: relative;
   display: block;
@@ -334,6 +342,18 @@ button.wnr:focus-visible {
 
   html[data-app-hidden="true"] .wnr .wnr-idle-turn {
     animation-play-state: paused;
+  }
+
+  /* -- a fresh first launch still under the native launch veil: the whole
+        timeline waits at its first frame (a paused animation keeps its
+        backwards-filled first keyframe) and starts together when the veil
+        lifts, so the sweep is seen from its start -- */
+
+  .lf-welcome[data-held="true"],
+  .lf-welcome[data-held="true"] *,
+  .lf-welcome[data-held="true"] *::before,
+  .lf-welcome[data-held="true"] *::after {
+    animation-play-state: paused !important;
   }
 
   /* -- the page around the ring: the headline blurs in once, the buttons are

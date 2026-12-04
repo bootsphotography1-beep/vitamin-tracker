@@ -172,6 +172,30 @@ export interface WelcomeHandoffState {
   revealDone: boolean;
 }
 
+/** The native launch veil (iOS shell) covers the screen until the web layer's
+ *  first paint is answered with this window event (the same one the returning
+ *  user's cold-start splash waits for). */
+const LAUNCH_REVEAL_EVENT = "mike:launch-reveal";
+
+/** The reveal never waits longer than this, from mount, for the veil to lift
+ *  (an older shell, a dropped message): it starts on its own. Same bound as the
+ *  cold-start splash. */
+export const WELCOME_LAUNCH_HOLD_MAX_MS = 1000;
+
+/** True while a native launch veil is up and has not yet announced that it is
+ *  lifting. Outside the iOS shell (no first-paint bridge) it is never up. */
+function nativeVeilUp(): boolean {
+  try {
+    const w = window as unknown as {
+      __mikeLaunchReveal?: boolean;
+      webkit?: { messageHandlers?: { mikeFirstPaint?: unknown } };
+    };
+    return w.webkit?.messageHandlers?.mikeFirstPaint != null && w.__mikeLaunchReveal !== true;
+  } catch {
+    return false;
+  }
+}
+
 export interface WelcomeReveal {
   /** "playing" runs the choreography; "static" is the finished ring. */
   mode: "playing" | "static";
@@ -183,6 +207,10 @@ export interface WelcomeReveal {
   arriving: boolean;
   /** How far into the first arrival this mount joined it, in ms. */
   arrivalElapsed: number;
+  /** True while a fresh first launch waits for the native veil to lift: the
+   *  timeline is held at its first frame so the sweep is seen from its start,
+   *  not joined a second in behind the veil. */
+  held: boolean;
   replay: () => void;
 }
 
@@ -214,16 +242,37 @@ export function useWelcomeReveal(
   const [elapsed, setElapsed] = useState(init.elapsed);
   const [arriving, setArriving] = useState(init.mode === "playing");
   const [run, setRun] = useState(0);
+  // A fresh first launch under the native veil: the clock has not started
+  // anywhere yet, and the veil still covers the screen. Every mount (the fast
+  // shell, then the hydrated app) reads the same window state, so they agree.
+  const [held, setHeld] = useState(
+    () => init.mode === "playing" && handoff !== undefined && handoff.revealStartedAt == null && nativeVeilUp(),
+  );
 
-  // The first frame of the very first mount starts the shared clock.
+  // The veil lifting (or the bound running out) releases the hold.
+  useEffect(() => {
+    if (!held) return;
+    const release = () => setHeld(false);
+    window.addEventListener(LAUNCH_REVEAL_EVENT, release);
+    const id = window.setTimeout(release, WELCOME_LAUNCH_HOLD_MAX_MS);
+    // The answer may have landed between the first render and this effect.
+    if (!nativeVeilUp()) release();
+    return () => {
+      window.removeEventListener(LAUNCH_REVEAL_EVENT, release);
+      window.clearTimeout(id);
+    };
+  }, [held]);
+
+  // The first visible frame of the reveal starts the shared clock: the first
+  // frame of the first mount, or the frame the veil releases it.
   useLayoutEffect(() => {
     if (!handoff) return;
     if (init.mode === "static") {
       handoff.revealDone = true;
-    } else if (handoff.revealStartedAt == null) {
+    } else if (!held && handoff.revealStartedAt == null) {
       handoff.revealStartedAt = performance.now();
     }
-  }, [handoff, init.mode]);
+  }, [handoff, init.mode, held]);
 
   // Reduce Motion switched on while the reveal was playing: show the finished ring.
   useEffect(() => {
@@ -234,7 +283,7 @@ export function useWelcomeReveal(
   }, [reduced, handoff]);
 
   useEffect(() => {
-    if (mode !== "playing") return;
+    if (mode !== "playing" || held) return;
     const id = window.setTimeout(() => {
       setMode("static");
       setArriving(false);
@@ -243,7 +292,7 @@ export function useWelcomeReveal(
     return () => window.clearTimeout(id);
     // A replay changes `run`, which restarts this timer from zero.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, run, handoff]);
+  }, [mode, run, handoff, held]);
 
   const replay = useCallback(() => {
     setElapsed(0);
@@ -251,7 +300,15 @@ export function useWelcomeReveal(
     setMode("playing");
   }, []);
 
-  return { mode: reduced ? "static" : mode, elapsed, run, arriving: arriving && !reduced, arrivalElapsed: init.elapsed, replay };
+  return {
+    mode: reduced ? "static" : mode,
+    elapsed,
+    run,
+    arriving: arriving && !reduced,
+    arrivalElapsed: init.elapsed,
+    held: held && !reduced && mode === "playing",
+    replay,
+  };
 }
 
 /* ---- The ring ---- */

@@ -77,6 +77,7 @@ export function FirstMealWelcome({
       data-motion={reduced ? "still" : "animated"}
       data-fm-settled={settled ? "true" : "false"}
       data-arrival={reveal.arriving ? "playing" : "done"}
+      data-held={reveal.held ? "true" : undefined}
       style={{ ...WELCOME_ENTRANCE_STYLE, "--wnr-arrival-elapsed": `${Math.round(reveal.arrivalElapsed)}ms` } as CSSProperties}
     >
       {fromYou ? (

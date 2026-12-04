@@ -60,9 +60,11 @@ function startMotionAfterFirstPaint(): void {
   let animations: Animation[] = [];
   try {
     animations = document.getAnimations().filter((animation) => {
-      const effect = animation.effect as unknown as { pseudoElement?: string | null } | null;
+      const effect = animation.effect as unknown as { pseudoElement?: string | null; target?: Element | null } | null;
       const pseudo = effect?.pseudoElement ?? "";
-      return pseudo.includes("view-transition") && pseudo.includes("onb-step");
+      if (pseudo) return pseudo.includes("view-transition") && pseudo.includes("onb-step");
+      // The new step's blur (see `markIncoming`) runs on the live step.
+      return effect?.target?.hasAttribute?.("data-onb-in") === true;
     });
     for (const animation of animations) {
       animation.pause();
@@ -197,12 +199,24 @@ function setFlags(scope: Scope, direction: "forward" | "back"): void {
  *  opacity for a beat). */
 function endMotion(): void {
   const root = document.documentElement;
+  for (const element of document.querySelectorAll("[data-onb-in]")) element.removeAttribute("data-onb-in");
   if (root.hasAttribute("data-onb-vt")) {
     for (const element of document.querySelectorAll(".fm-overlay.fm-journey [data-enter='true'][data-direction]")) {
       element.setAttribute("data-onb-played", "true");
     }
   }
   clearFlags();
+}
+
+/** Marks the freshly committed step host so the stylesheet can run the new
+ *  step's blur on the live element. A filter on `::view-transition-new` makes
+ *  WKWebView draw that picture displaced by the filter's ink outset (3 pt down
+ *  and right when the blur settles, then a snap back as the transition lifts);
+ *  a filter on the element is captured in place. The old host carries no mark,
+ *  so the picture of the old step is never touched. */
+function markIncoming(selector: string | undefined): void {
+  if (!selector) return;
+  document.querySelector<HTMLElement>(selector)?.setAttribute("data-onb-in", "true");
 }
 
 /** Where the old picture sits and how big it is, relative to the new step's
@@ -368,7 +382,10 @@ export function transitionOnboarding(
       const replaced = untilHostReplaced(host);
       waiting = replaced;
       return replaced.promise.then((gaveUp) => {
-        if (!gaveUp) pinOldPicture(before, selector);
+        if (!gaveUp) {
+          markIncoming(selector);
+          pinOldPicture(before, selector);
+        }
         // The next screen is still loading: release the page now (the old step
         // stays put); it arrives with the plain fade when it lands.
         if (gaveUp && active?.transition === transition) cancelOnboardingTransition();
