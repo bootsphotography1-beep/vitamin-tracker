@@ -32,10 +32,10 @@ import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
 import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
-import { LogToRingMotion } from "./LogToRingMotion";
+import { useLogRingMotion } from "./useLogRingMotion";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { armNutrientHop } from "./motion/nutrientMapHop";
-import { FULL_MOTION, ROW_HIGHLIGHT_MS, buildLogMotionPlan, ringFrameAt, type RingFrame } from "../lib/logRingMotion";
+import { ROW_HIGHLIGHT_MS } from "../lib/logRingMotion";
 import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
@@ -159,18 +159,7 @@ export function DiaryScreen() {
    * A swipe preview of this tab never plays it. */
   const previewing = useContext(RoutePreviewContext);
   const pending = state.pendingLogMotion;
-  const motion = !previewing && pending && pending.entry.date === date ? pending : null;
-  const motionPlan = useMemo(
-    () => (motion ? buildLogMotionPlan(motion.previousEntries, motion.entry, getFood, profile) : null),
-    [motion, getFood, profile],
-  );
-  const startRing = useMemo(
-    () => (motion && motionPlan ? ringFrameAt(motionPlan, 0, FULL_MOTION, motion.startedAt) : null),
-    [motion, motionPlan],
-  );
-  const [ringFrame, setRingFrame] = useState<{ id: string; frame: RingFrame } | null>(null);
-  const ring = motion && ringFrame?.id === motion.id ? ringFrame.frame : startRing;
-  const stageRef = useRef<HTMLDivElement | null>(null);
+  const { ring, stageRef, node: logMotionNode } = useLogRingMotion(date, previewing);
   const justLoggedId = useJustLoggedEntry(previewing ? null : pending);
 
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
@@ -287,19 +276,7 @@ export function DiaryScreen() {
     <JustLoggedContext.Provider value={justLoggedId}>
     <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
     <div className="mike-diary-stack mike-today" data-testid="today-screen">
-      {motion && motionPlan ? (
-        <LogToRingMotion
-          motion={motion}
-          plan={motionPlan}
-          stageRef={stageRef}
-          getFood={getFood}
-          onFrame={(frame) => setRingFrame({ id: motion.id, frame })}
-          onDone={() => {
-            setRingFrame(null);
-            dispatch({ type: "dismissLogMotion", id: motion.id });
-          }}
-        />
-      ) : null}
+      {logMotionNode}
       <PinnedSummary visible={pinned} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
 

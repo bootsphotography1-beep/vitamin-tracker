@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { NutrientMap } from "./NutrientMap";
 import { computeWeeklyWeightSummary, formatSleepDuration, type MergedWeightPoint } from "../lib/bodyMetrics";
 import { TodaySleepStages } from "./TodaySleepStages";
@@ -119,13 +119,19 @@ export interface DiaryNutrientPreviewProps {
   onOpenNutrient?: (id: NutrientId, map: HTMLDivElement) => void;
   /** More pages swiped to sideways on the score card (Mike's tip, sleep & weight). */
   pages?: { id: string; label: string; node: ReactNode }[];
+  /** "web" is the score card on desktop and tablet Today: just the hero (no
+   *  calories block, no "Low today" row), and closing the map hands focus back
+   *  to the ring. Default "phone" is unchanged. */
+  variant?: "phone" | "web";
 }
 
 /** The hero score and the calories-left block. */
 export function DiaryNutrientPreview({
   score, deltaText, calories, macros, hasEntries, heroRef,
   displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef, onOpenNutrient, pages = [],
+  variant = "phone",
 }: DiaryNutrientPreviewProps) {
+  const web = variant === "web";
   const ring = useScoreRing3D();
   const [mapOpen, setMapOpen] = useState(false);
   const [heroPage, setHeroPage] = useState(0);
@@ -133,6 +139,13 @@ export function DiaryNutrientPreview({
   const ringRef = useRef<ScoreRing3DHandle | null>(null);
   const stageElRef = useRef<HTMLDivElement | null>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
+  const returnFocus = useRef(false);
+  // Web: closing the map (Escape, ✕) hands focus back to the ring once it is focusable again.
+  useEffect(() => {
+    if (mapOpen || !returnFocus.current) return;
+    returnFocus.current = false;
+    stageElRef.current?.focus({ preventScroll: true });
+  }, [mapOpen]);
   /** The first `count` ring segments leave (3D mesh and flat arc alike) while the
    *  centre text fades out with them; 0 restores the whole ring and its text. */
   const setHiddenSegments = useCallback((count: number) => {
@@ -171,7 +184,7 @@ export function DiaryNutrientPreview({
 
   return (
     <>
-      <section className="mike-today-section mike-today-hero" data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
+      <section className={`mike-today-section mike-today-hero${web ? " is-web" : ""}`} data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
         <div
           className="mike-hero-carousel"
           data-page-swipe-ignore
@@ -239,7 +252,7 @@ export function DiaryNutrientPreview({
             stage={stageEl}
             setHiddenSegments={setHiddenSegments}
             coveredText={hasEntries ? `${covered} of ${score.total} covered · tap one for details` : "Log food to fill these in"}
-            onClose={() => setMapOpen(false)}
+            onClose={() => { returnFocus.current = web; setMapOpen(false); }}
             onOpenNutrient={(id, map) => {
               if (onOpenNutrient) onOpenNutrient(id, map);
               else setMapOpen(false);
@@ -271,7 +284,7 @@ export function DiaryNutrientPreview({
         ) : null}
       </section>
 
-      <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros">
+      {web ? null : <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros">
         <div className="mike-today-row">
           <span className="mike-today-kicker">
             {calories.trackOnly ? "Calories today" : calories.isOver ? "Calories over" : "Calories left"}
@@ -315,7 +328,7 @@ export function DiaryNutrientPreview({
             </div>
           ))}
         </div>
-      </section>
+      </section>}
     </>
   );
 }

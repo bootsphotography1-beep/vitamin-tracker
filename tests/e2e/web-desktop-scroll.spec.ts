@@ -110,6 +110,14 @@ test("R5SC: PageDown and Space scroll the page, Home returns to the top (1280×7
     return m <= 1;
   }).toBe(true);
   await expectTotalsInView(page, 720);
+  // Keyboard scrolling is animated: let End's scroll finish so Home isn't overridden by its last frame.
+  let lastY = Number.NaN;
+  await expect.poll(async () => {
+    const y = await page.evaluate(() => window.scrollY);
+    const still = y === lastY;
+    lastY = y;
+    return still;
+  }, { intervals: [120, 120, 120, 200, 200, 400] }).toBe(true);
   await page.keyboard.press("Home");
   await expect.poll(() => scrollY(page)).toBe(0);
 });

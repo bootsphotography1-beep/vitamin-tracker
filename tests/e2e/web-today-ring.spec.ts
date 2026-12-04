@@ -1,10 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-/* M2-R3 · the micronutrient score ring is back at the top of Today's context
- *  panel (1024+) and of the tablet drawer (768–1023), with the phone's nutrient
- *  map: Enter/click opens it, a tile opens that nutrient's detail, Escape
- *  closes it and returns focus to the ring. */
+/* The micronutrient score ring is the main part of Today on the web: the phone's
+ *  score card heads the main column at every width from 768 up (one ring only; the
+ *  context panel and the tablet drawer have none), with the phone's nutrient map:
+ *  Enter/click opens it, a tile opens that nutrient's detail, Escape closes it and
+ *  returns focus to the ring. The motion, size and first-card specs are in
+ *  web-ring-hero.spec.ts. */
 
 test.setTimeout(90_000);
 
@@ -51,18 +53,22 @@ async function openTodayAt(page: Page, width: number, height: number, scheme: "l
 
 const shot = (name: string) => `test-results/web-m2/review/${name}`;
 
-test("ring sits at the top of the panel above Eaten/Left at 1440; Enter opens the map; a tile opens the detail", async ({ page }) => {
+const mainRing = (page: Page) => page.locator("main").getByTestId("score-stage");
+
+test("the ring heads the main column above the meal table at 1440; Enter opens the map; a tile opens the detail", async ({ page }) => {
   await openToday(page, 1440);
-  const panel = page.locator("#desktop-context");
-  const ring = panel.getByTestId("score-stage");
+  const ring = mainRing(page);
   await expect(ring).toBeVisible();
   await expect(ring).toHaveAttribute("role", "button");
   await expect(ring).toHaveAccessibleName(/Micronutrient score \d+ of 100, \d+ of \d+ nutrients covered/);
+  // One ring only: the context panel keeps Today so far (Eaten/Left, energy, macros, micronutrients).
+  await expect(page.getByTestId("score-stage")).toHaveCount(1);
+  const panel = page.locator("#desktop-context");
+  await expect(panel.getByTestId("score-stage")).toHaveCount(0);
+  await expect(panel.getByRole("group", { name: "Energy display" })).toBeVisible();
   const ringBox = (await ring.boundingBox())!;
-  const toggleBox = (await panel.getByRole("group", { name: "Energy display" }).boundingBox())!;
-  const panelBox = (await panel.boundingBox())!;
-  expect(ringBox.y + ringBox.height).toBeLessThanOrEqual(toggleBox.y);
-  expect(ringBox.y - panelBox.y).toBeLessThan(140);
+  const tableBox = (await page.getByTestId("today-meals").boundingBox())!;
+  expect(ringBox.y + ringBox.height).toBeLessThanOrEqual(tableBox.y);
 
   await ring.focus();
   await page.keyboard.press("Enter");
@@ -81,7 +87,7 @@ test("ring sits at the top of the panel above Eaten/Left at 1440; Enter opens th
 test("full motion at 1440: the ring unwinds into the map (light and dark shots)", async ({ page }) => {
   for (const scheme of ["light", "dark"] as const) {
     await openToday(page, 1440, scheme, false);
-    const ring = page.locator("#desktop-context").getByTestId("score-stage");
+    const ring = mainRing(page);
     await expect(ring).toBeVisible();
     // The 3D ring (when WebGL is available) fades in once its first frame is drawn.
     await page.waitForTimeout(1500);
@@ -99,7 +105,7 @@ test("full motion at 1440: the ring unwinds into the map (light and dark shots)"
 
 test("a click opens the map and a tile click opens the detail", async ({ page }) => {
   await openToday(page, 1280);
-  await page.locator("#desktop-context").getByTestId("score-stage").click();
+  await mainRing(page).click();
   await expect(page.getByTestId("nutrient-map")).toBeVisible();
   await page.getByTestId("nutrient-map-tile-vitaminD").click();
   await expect(page.getByTestId("desktop-trend-detail")).toBeVisible();
@@ -109,7 +115,7 @@ test("a click opens the map and a tile click opens the detail", async ({ page })
 test("Escape closes the map and returns focus to the ring (reduced motion and full motion)", async ({ page }) => {
   for (const reduced of [true, false]) {
     await openToday(page, 1280, "light", reduced);
-    const ring = page.locator("#desktop-context").getByTestId("score-stage");
+    const ring = mainRing(page);
     await ring.focus();
     await page.keyboard.press("Space");
     await expect(page.getByTestId("nutrient-map")).toBeVisible();
@@ -121,68 +127,45 @@ test("Escape closes the map and returns focus to the ring (reduced motion and fu
   }
 });
 
-test("1024 drawer shows the ring at the top (L1: the panel is a drawer below 1280)", async ({ page }) => {
-  for (const scheme of ["light", "dark"] as const) {
-    await openToday(page, 1024, scheme);
-    await page.locator(".tablet-context-toggle").click();
-    await expect(page.locator("#desktop-context").getByTestId("score-stage")).toBeVisible();
-    await page.screenshot({ path: shot(`R3-today-ring-1024-${scheme}-after.png`) });
+test("1024 and 768: the ring heads the main column and the drawer has none", async ({ page }) => {
+  for (const [width, scheme] of [[1024, "light"], [1024, "dark"], [768, "light"], [768, "dark"]] as const) {
+    await openToday(page, width, scheme);
+    await expect(mainRing(page)).toBeVisible();
+    await expect(page.getByTestId("score-stage")).toHaveCount(1);
+    await expect(page.locator("#desktop-context").getByTestId("score-stage")).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: shot(`R3-today-ring-${width}-${scheme}-after.png`) });
   }
 });
 
-test("768 drawer shows the ring at the top; a tile closes the drawer onto the detail", async ({ page }) => {
-  for (const scheme of ["light", "dark"] as const) {
-    await openToday(page, 768, scheme);
-    await page.getByRole("button", { name: "Today so far" }).click();
-    const drawer = page.locator("#desktop-context");
-    const ring = drawer.getByTestId("score-stage");
-    await expect(ring).toBeVisible();
-    const ringBox = (await ring.boundingBox())!;
-    const toggleBox = (await drawer.getByRole("group", { name: "Energy display" }).boundingBox())!;
-    expect(ringBox.y + ringBox.height).toBeLessThanOrEqual(toggleBox.y);
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: shot(`R3-today-ring-768-${scheme}-after.png`) });
-  }
-  await page.locator("#desktop-context").getByTestId("score-stage").click();
+test("768: a tile in the map opens the detail", async ({ page }) => {
+  await openToday(page, 768);
+  await mainRing(page).click();
   await page.getByTestId("nutrient-map-tile-vitaminC").click();
   await expect(page.getByTestId("desktop-trend-detail")).toBeVisible();
   await expect(page.locator(".desktop-shell")).toHaveAttribute("data-context-open", "false");
 });
 
-test("the panel has no serious or critical axe violations, light and dark", async ({ page }) => {
+test("Today's main column has no serious or critical axe violations, light and dark", async ({ page }) => {
   for (const scheme of ["light", "dark"] as const) {
     await openToday(page, 1440, scheme);
-    await expect(page.locator("#desktop-context").getByTestId("score-stage")).toBeVisible();
-    const results = await new AxeBuilder({ page }).include("#desktop-context").analyze();
+    await expect(mainRing(page)).toBeVisible();
+    const results = await new AxeBuilder({ page }).include("main").analyze();
     const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
   }
 });
 
-/* M2-R5-IPAD · where the Today context panel is a drawer (768–1279), the same
- *  ring card heads the Today MAIN column, above the table. Wide (≥1280) keeps the
- *  one ring in the inline panel. */
-
-const mainRing = (page: Page) => page.locator("main").getByTestId("score-stage");
-
-for (const [width, height] of [[1032, 1376], [768, 1024], [1024, 768], [1279, 800]] as const) {
-  test(`R5-IPAD: at ${width}px the ring card heads the main column and opens the nutrient map`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
+for (const [width, height] of [[1032, 1376], [768, 1024], [1024, 768], [1279, 800], [1440, 900]] as const) {
+  test(`at ${width}px the score card heads the main column and opens the nutrient map`, async ({ page }) => {
     await openTodayAt(page, width, height);
-    const card = page.locator("main").getByTestId("today-ring-card");
+    const card = page.locator("main").getByTestId("today-score-card");
     await expect(card).toBeVisible();
     const ring = mainRing(page);
-    await expect(ring).toBeVisible();
-    await expect(ring).toHaveAttribute("role", "button");
     await expect(ring).toHaveAccessibleName(/Micronutrient score \d+ of 100, \d+ of \d+ nutrients covered/);
-    // At the top: above the Today table, and (the sticky drawer toggle aside) the first card of the column.
     const cardBox = (await card.boundingBox())!;
     const tableBox = (await page.getByTestId("today-meals").boundingBox())!;
     expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(tableBox.y);
-    expect(cardBox.y).toBeLessThan(420);
-    // Same component: the 3D stage with the same hooks as the panel's ring.
-    await expect(card.getByTestId("desktop-score-ring")).toHaveCount(1);
-    // Keyboard: Enter opens the map; a tile opens the detail; Escape returns focus to the ring.
     await ring.focus();
     await page.keyboard.press("Enter");
     const map = page.getByTestId("nutrient-map");
@@ -199,33 +182,11 @@ for (const [width, height] of [[1032, 1376], [768, 1024], [1024, 768], [1279, 80
   });
 }
 
-test("R5-IPAD: at 1280 and 1440 only one ring exists (the inline panel's); the main column has none", async ({ page }) => {
-  for (const width of [1280, 1440]) {
-    await openTodayAt(page, width, 900);
-    await expect(page.getByTestId("score-stage")).toHaveCount(1);
-    await expect(page.locator("#desktop-context").getByTestId("score-stage")).toBeVisible();
-    await expect(page.locator("main").getByTestId("today-ring-card")).toHaveCount(0);
-  }
-});
-
-test("R5-IPAD: the main-column ring is axe-clean and shown in light, dark and reduced motion", async ({ page }) => {
+test("the main-column ring is shown in light, dark and reduced motion", async ({ page }) => {
   for (const scheme of ["light", "dark"] as const) {
     await openTodayAt(page, 1032, 1376, scheme, true);
     await expect(mainRing(page)).toBeVisible();
-    const results = await new AxeBuilder({ page }).include("main").analyze();
-    const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
     await page.waitForTimeout(1200);
     await page.screenshot({ path: shot(`R5IPAD-ring-main-1032-${scheme}-after.png`) });
   }
-});
-
-test("R5-IPAD: full motion — the main-column ring unwinds into the map", async ({ page }) => {
-  await openTodayAt(page, 1032, 1376, "light", false);
-  await mainRing(page).click();
-  await expect(page.getByTestId("nutrient-map")).toBeVisible();
-  await expect(page.getByTestId("nutrient-map")).toHaveAttribute("data-open-settled", "true", { timeout: 5000 });
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("nutrient-map")).toHaveCount(0);
-  await expect(mainRing(page)).toBeFocused();
 });
