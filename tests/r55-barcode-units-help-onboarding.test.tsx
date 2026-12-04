@@ -383,6 +383,37 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     expect(sceneDelegate).toContain("veil.isUserInteractionEnabled = true");
     expect(sceneDelegate).toContain("veil.isUserInteractionEnabled = false");
   });
+
+  it("R5-NATIVESCROLL: the WebView scroll view is locked on iPhone and scrolls the document on iPad", () => {
+    const src = readFileSync(resolve(process.cwd(), "native/ios/App/App/SceneDelegate.swift"), "utf8");
+    const start = src.indexOf("private func configureScrollView(in webView: WKWebView)");
+    const end = src.indexOf("private func pushSafeAreaInsets");
+    expect(start).toBeGreaterThan(-1);
+    const body = src.slice(start, end);
+    // iPad branch: scrolling on, vertical bounce, no horizontal, no zoom, no automatic inset (CSS --safe-top owns it).
+    const padBranch = body.slice(body.indexOf("if isPad {"), body.indexOf("} else {"));
+    expect(padBranch).toContain("sv.isScrollEnabled = true");
+    expect(padBranch).toContain("sv.bounces = true");
+    expect(padBranch).toContain("sv.isDirectionalLockEnabled = true");
+    // iPhone branch (else): the old contract, exactly.
+    const phoneBranch = body.slice(body.indexOf("} else {"), body.indexOf("if sv.zoomScale"));
+    expect(phoneBranch).toContain("sv.isScrollEnabled = false");
+    expect(phoneBranch).toContain("sv.bounces = false");
+    // No unconditional enable/disable outside the idiom check.
+    expect(body.replace(padBranch, "").replace(phoneBranch, "")).not.toMatch(/isScrollEnabled\s*=/);
+    expect(body).toContain("sv.contentInsetAdjustmentBehavior = .never");
+    expect(body).toContain("sv.alwaysBounceHorizontal = false");
+    expect(body).toContain("sv.minimumZoomScale = 1.0");
+    expect(body).toContain("sv.maximumZoomScale = 1.0");
+    // The contentOffset pin must not fight the iPad document scroll: only x is pinned there.
+    expect(body).toContain("if let self, self.isPad {");
+    expect(body).toContain("if target.x != 0 { target.x = 0 }");
+    // iPad keyboard: the pan is clamped so a locked modal is not dragged by the keyboard inset.
+    expect(body).toContain("if self.padKeyboardVisible {");
+    expect(src).toContain("padKeyboardBaseOffsetY = webView.scrollView.contentOffset.y");
+    // Keyboard dismissal must not throw the iPad page back to the top.
+    expect(src).toContain("let pinOrigin = !isPad");
+  });
 });
 
 describe("R55 · GPT-6.2 Sol review fixes & intent-first search optimization", () => {

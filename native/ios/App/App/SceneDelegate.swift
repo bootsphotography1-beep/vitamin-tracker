@@ -89,6 +89,12 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     private var launchVeilDismissed = false
     private var safeAreaDebounce: DispatchWorkItem?
     private var scrollOffsetObservation: NSKeyValueObservation?
+    // iPad only: while the keyboard is up, WKWebView lets the scroll view pan by the keyboard's inset
+    // (about 400 pt) even when a modal has locked the page (html overflow hidden), which drags a
+    // fixed sheet out of place. The pan is clamped to the document's own range (or the offset the page
+    // already had when the keyboard opened, if the document is locked).
+    private var padKeyboardVisible = false
+    private var padKeyboardBaseOffsetY: CGFloat = 0
     private var lastSafeTop: CGFloat = -1
     private var lastSafeBottom: CGFloat = -1
 
@@ -283,33 +289,59 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
+    /// iPhone: the phone shell scrolls an inner DOM element (.scroll-viewport), so the WKWebView's own
+    /// scroll view stays locked and pinned at the origin.
+    /// iPad (R5-NATIVESCROLL): the desktop/tablet shell (>= 768 pt, always the case on iPad because
+    /// UIRequiresFullScreen disables Split View and Slide Over) scrolls the DOCUMENT (desktop.css,
+    /// 3a4ab99), which is the WKWebView's scroll view. So on iPad it is enabled: vertical only, with the
+    /// system rubber band and momentum, no horizontal pan, no zoom. The safe area stays with CSS
+    /// (--safe-top), so the automatic content inset stays .never (no double top inset).
     private func configureScrollView(in webView: WKWebView) {
         webView.allowsBackForwardNavigationGestures = false
         let sv = webView.scrollView
-        sv.bounces = false
-        sv.alwaysBounceVertical = false
-        sv.alwaysBounceHorizontal = false
         sv.showsHorizontalScrollIndicator = false
         sv.showsVerticalScrollIndicator = false
         sv.contentInsetAdjustmentBehavior = .never
-        // All scrolling happens inside inner DOM scroll containers (.scroll-viewport,
-        // .estimator-scroll, .fm-overlay, .mike-nt-scroll). Locking the outer WKWebView
-        // scrollView prevents iOS from panning contentOffset.y when a keyboard opens inside
-        // a modal and leaving the top bar stuck underneath the status bar after dismissal.
-        sv.isScrollEnabled = false
+        sv.alwaysBounceHorizontal = false
         sv.minimumZoomScale = 1.0
         sv.maximumZoomScale = 1.0
+        if isPad {
+            sv.isScrollEnabled = true
+            sv.bounces = true
+            sv.alwaysBounceVertical = false
+            sv.isDirectionalLockEnabled = true
+            sv.keyboardDismissMode = .none
+        } else {
+            sv.bounces = false
+            sv.alwaysBounceVertical = false
+            // All scrolling happens inside inner DOM scroll containers (.scroll-viewport,
+            // .estimator-scroll, .fm-overlay, .mike-nt-scroll). Locking the outer WKWebView
+            // scrollView prevents iOS from panning contentOffset.y when a keyboard opens inside
+            // a modal and leaving the top bar stuck underneath the status bar after dismissal.
+            sv.isScrollEnabled = false
+        }
         if sv.zoomScale != 1.0 {
             sv.setZoomScale(1.0, animated: false)
         }
-        if sv.contentOffset != .zero {
+        if !isPad && sv.contentOffset != .zero {
             sv.setContentOffset(.zero, animated: false)
         }
         // Block-based KVO auto-invalidates on deinit and never double-registers
         // across repeated viewDidAppear calls (e.g. after camera/library dismissal).
+        // iPhone pins the origin; iPad lets the document scroll vertically and only pins x.
         if scrollOffsetObservation == nil {
-            scrollOffsetObservation = sv.observe(\.contentOffset, options: [.new]) { scrollView, _ in
-                if scrollView.zoomScale <= 1.01 && (scrollView.contentOffset.x != 0 || scrollView.contentOffset.y != 0) {
+            scrollOffsetObservation = sv.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
+                guard scrollView.zoomScale <= 1.01 else { return }
+                if let self, self.isPad {
+                    var target = scrollView.contentOffset
+                    if target.x != 0 { target.x = 0 }
+                    if self.padKeyboardVisible {
+                        let documentMaxY = scrollView.contentSize.height - scrollView.bounds.height
+                        let maxY = max(documentMaxY, self.padKeyboardBaseOffsetY)
+                        if target.y > maxY { target.y = maxY }
+                    }
+                    if target != scrollView.contentOffset { scrollView.contentOffset = target }
+                } else if scrollView.contentOffset.x != 0 || scrollView.contentOffset.y != 0 {
                     scrollView.contentOffset = .zero
                 }
             }
@@ -426,11 +458,19 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         let endInWindow = window?.convert(frame, from: nil) ?? frame
         let webViewInWindow = window.flatMap { webView.convert(webView.bounds, to: $0) } ?? webView.bounds
         let visible = isLocal && frame.height > 0 && endInWindow.minY < webViewInWindow.maxY - 8
+        if isPad {
+            if visible && !padKeyboardVisible {
+                padKeyboardBaseOffsetY = webView.scrollView.contentOffset.y
+            }
+            padKeyboardVisible = visible
+        }
         if !visible {
             if webView.scrollView.zoomScale != 1.0 {
                 webView.scrollView.setZoomScale(1.0, animated: false)
             }
-            if webView.scrollView.contentOffset != .zero {
+            // iPad scrolls the document, so the page keeps its place when the keyboard closes.
+            let pinOrigin = !isPad
+            if pinOrigin && webView.scrollView.contentOffset != .zero {
                 webView.scrollView.setContentOffset(.zero, animated: false)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak webView] in
@@ -438,7 +478,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
                 if sv.zoomScale != 1.0 {
                     sv.setZoomScale(1.0, animated: false)
                 }
-                if sv.contentOffset != .zero {
+                if pinOrigin && sv.contentOffset != .zero {
                     sv.setContentOffset(.zero, animated: false)
                 }
             }
