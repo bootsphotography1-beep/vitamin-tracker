@@ -34,7 +34,7 @@
             <p><strong>The short version</strong></p>
             <ul>
               <li>You can use Mike without an account. Your diary, goals and settings are saved on your iPhone. In this version, Mike does not back up or sync your diary to a server.</li>
-              <li>A few optional features send limited data off your phone: Ask Mike’s cloud replies, photo, label and voice reading, online food lookups, signing in, contributing a barcode, and joining the TestFlight list. Each one is described below.</li>
+              <li>A few optional features send limited data off your phone: Ask Mike’s cloud replies, nutrition-label and voice reading, online food lookups, signing in, contributing a barcode, and joining the TestFlight list. Each one is described below.</li>
               <li>We do not sell your personal data, show ads, or track you across other companies’ apps and websites. Mike does not use your advertising identifier and does not show the App Tracking Transparency prompt.</li>
               <li>Apple Health data is used only to show you information inside Mike, and to save your meals back to Health if you choose. It is never used for advertising or marketing and is never sold.</li>
               <li>Mike does not have a delete-account button yet. To have anything stored on a server deleted, <a href="#contact">contact support</a>.</li>
@@ -90,12 +90,11 @@
           <ul>
             <li><strong>Ask Mike chat and meal ideas:</strong> your message, your most recent messages in that conversation (up to 8), your diet pattern, foods to avoid and the nutrients you are focusing on, and a summary of the day you are viewing: the names of up to 12 foods you logged, your calorie, protein, carbohydrate and fat totals, your daily targets, which nutrients are running low, and any day tags (Cycle, Sick, Travel, Postpartum) you set for that day. Your targets are calculated from your profile, which can include an activity level that was set from Apple Health.</li>
             <li><strong>Online recipe search:</strong> your request, your meal slot, diet, foods to avoid, and the likes and dislikes Mike has noted. Our server may also open public recipe web pages to check what it found.</li>
-            <li><strong>Meal photos:</strong> a downsized JPEG of the photo you took or chose, and which meal it is for, so the provider can list the foods in it.</li>
             <li><strong>Nutrition-label photos:</strong> a downsized JPEG of the label, and the barcode number if you scanned one.</li>
             <li><strong>Voice logging:</strong> the text of what you said (not the audio) and the hour of the day.</li>
           </ul>
           <p>These requests do <strong>not</strong> include your name, email address, account identifier or Apple Health records. Our server does not save the content of these requests in its database. The AI provider processes them under its own terms and retention practices, which we do not control.</p>
-          <p><strong>Who can use cloud features:</strong> they are available when you are signed in with a cloud account. Signed-out guests, and on-device-only accounts, do not send these requests unless a build has been specifically set up to allow guests. Without them, Ask Mike, food search and logging still work on your phone, and if the cloud is not reachable Mike falls back to its on-device answers. Reading a nutrition label and listing the foods in a photo with the AI provider need the cloud.</p>
+          <p><strong>Who can use cloud features:</strong> they are available when you are signed in with a cloud account. Signed-out guests, and on-device-only accounts, do not send these requests unless a build has been specifically set up to allow guests. Without them, Ask Mike, food search and logging still work on your phone, and if the cloud is not reachable Mike falls back to its on-device answers. Reading a nutrition label needs the cloud.</p>
 
           <h2 id="food-data">5. Food databases and barcodes</h2>
           <p>Mike includes a built-in food catalogue. When you search for a food or look up a barcode, Mike can also ask these services, directly from your phone:</p>
@@ -109,7 +108,7 @@
 
           <h2 id="camera-voice">6. Camera, photos and voice</h2>
           <ul>
-            <li><strong>Camera and photo library.</strong> Mike asks for camera access to scan barcodes and photograph labels or meals, and for photo-library access only when you pick a photo yourself. Meal photos can be read on your iPhone with Apple’s Vision framework, and when the cloud is not available that is the only place they are processed. If the cloud features in section 4 are available, Mike may send a downsized copy to the AI provider instead, as described there. Nutrition-label reading is cloud-only: Mike sends the label photo as described in section 4, and if the cloud is not available it asks you to type the label in.</li>
+            <li><strong>Camera and photo library.</strong> Mike asks for camera access to scan barcodes and photograph nutrition labels, and for photo-library access only when you pick a label photo yourself. Nutrition-label reading is cloud-only: Mike sends the label photo as described in section 4, and if the cloud is not available it asks you to type the label in.</li>
             <li><strong>Microphone and speech.</strong> When you tap Talk, Mike uses Apple’s speech recognition. Mike asks Apple to run it on your iPhone whenever your device and language support that. If they do not, Apple may process the audio on its servers under Apple’s own terms. Mike never receives or stores a recording. Only the resulting text may be sent, as described in section 4.</li>
           </ul>
           <p>You can turn any of these permissions off at any time in iOS Settings.</p>
