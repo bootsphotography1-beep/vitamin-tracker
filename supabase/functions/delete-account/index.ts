@@ -6,8 +6,14 @@
  *  - `verify_jwt = true` (supabase/config.toml): the gateway rejects tokens with
  *    a bad signature or past expiry before this code runs.
  *  - The caller is identified ONLY from that verified token (GET /auth/v1/user).
- *    The request body is never read, so there is nothing a client can send to
- *    point the deletion at another user.
+ *    The one optional body field, `apple_authorization_code`, is NOT an identity claim: it is
+ *    only handed to Apple (apple.ts) after the deletion, to revoke Sign in with Apple tokens.
+ *    Nothing in the body can point the deletion at another user.
+ *  - Sign in with Apple: with APPLE_TEAM_ID / APPLE_KEY_ID / APPLE_CLIENT_ID / APPLE_PRIVATE_KEY set,
+ *    the code is exchanged and revoked at Apple. Without them (or if Apple fails) the deletion still
+ *    completes and the response says `apple_revoked: false` with a reason.
+ *  - CORS: `DELETE_ACCOUNT_ALLOWED_ORIGINS` (comma-separated origins) is the allowlist. When unset only the
+ *    app's own origins in `DEFAULT_ALLOWED_ORIGINS` are allowed; add the production web origin through the secret.
  *  - With the service-role key (function env, never logged) every row the user
  *    owns is hard-deleted (see `plan.ts`), then the auth user is deleted last.
  *  - Logs carry only an opaque correlation id (a truncated SHA-256), never an
@@ -21,6 +27,7 @@ import {
   type StepOutcome,
   type UserLookup,
 } from "./plan.ts";
+import { APPLE_REASON_MESSAGES, revokeAppleTokens, type AppleRevokeResult } from "./apple.ts";
 
 export type Env = Record<string, string | undefined>;
 
@@ -45,7 +52,23 @@ const ENV_KEYS = [
   "SUPABASE_PUBLISHABLE_KEYS",
   "SUPABASE_SERVICE_ROLE_KEY",
   "DELETE_ACCOUNT_ALLOWED_ORIGINS",
+  "APPLE_TEAM_ID",
+  "APPLE_KEY_ID",
+  "APPLE_CLIENT_ID",
+  "APPLE_PRIVATE_KEY",
 ] as const;
+
+/** Origins that may call the function when `DELETE_ACCOUNT_ALLOWED_ORIGINS` is not set: the native iOS shell
+ *  (Capacitor) and the local dev server. The production web origin is added with the secret. */
+export const DEFAULT_ALLOWED_ORIGINS: readonly string[] = [
+  "capacitor://localhost",
+  "ionic://localhost",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+];
+
+/** A request body larger than this is ignored (the only field read is a ~1 KB Apple code). */
+const MAX_BODY_BYTES = 8 * 1024;
 
 function envGet(env: Env, key: string): string | undefined {
   const value = env[key];
@@ -57,21 +80,24 @@ function envGet(env: Env, key: string): string | undefined {
 function corsHeaders(request: Request, env: Env): Record<string, string> {
   const origin = request.headers.get("origin") ?? "";
   const allowedRaw = envGet(env, "DELETE_ACCOUNT_ALLOWED_ORIGINS");
-  let allowOrigin = "*";
-  if (allowedRaw) {
-    const allowed = allowedRaw.split(",").map((item) => item.trim()).filter(Boolean);
-    if (origin && (allowed.includes("*") || allowed.includes(origin))) allowOrigin = origin;
-    else if (allowed.length > 0) allowOrigin = allowed[0];
-  } else if (origin) {
-    allowOrigin = origin;
-  }
-  return {
-    "access-control-allow-origin": allowOrigin,
+  const headers: Record<string, string> = {
     "access-control-allow-methods": "POST, OPTIONS",
     "access-control-allow-headers": "content-type, apikey, authorization, x-client-info",
     "access-control-max-age": "86400",
     vary: "Origin",
   };
+  if (allowedRaw) {
+    const allowed = allowedRaw.split(",").map((item) => item.trim()).filter(Boolean);
+    if (origin && (allowed.includes("*") || allowed.includes(origin))) headers["access-control-allow-origin"] = origin;
+    else if (allowed.length > 0) headers["access-control-allow-origin"] = allowed[0];
+  } else if (!origin) {
+    // Not a browser (no Origin): CORS does not apply; the wildcard only keeps tools like curl simple.
+    headers["access-control-allow-origin"] = "*";
+  } else if (DEFAULT_ALLOWED_ORIGINS.includes(origin)) {
+    headers["access-control-allow-origin"] = origin;
+  }
+  // Any other origin gets no Access-Control-Allow-Origin, so a browser blocks the cross-origin call.
+  return headers;
 }
 
 function jsonResponse(status: number, body: Record<string, unknown>, cors: Record<string, string>): Response {
@@ -118,6 +144,22 @@ function isMissingTable(status: number, body: Record<string, unknown>): boolean 
   return code === "PGRST205" || code === "42P01" || code === "PGRST200";
 }
 
+/** The Apple subjects (`sub`) among a GoTrue user's identities. Empty when the user has none. */
+function appleSubjectsOf(user: Record<string, unknown>): string[] {
+  const identities = Array.isArray(user.identities) ? user.identities : [];
+  const out: string[] = [];
+  for (const identity of identities) {
+    if (!identity || typeof identity !== "object") continue;
+    const item = identity as { provider?: unknown; id?: unknown; identity_data?: unknown };
+    if (item.provider !== "apple") continue;
+    const data = item.identity_data && typeof item.identity_data === "object" ? (item.identity_data as { sub?: unknown }) : {};
+    for (const candidate of [data.sub, item.id]) {
+      if (typeof candidate === "string" && candidate && !out.includes(candidate)) out.push(candidate);
+    }
+  }
+  return out;
+}
+
 interface RestDbConfig {
   supabaseUrl: string;
   serviceRoleKey: string;
@@ -158,7 +200,9 @@ export function createRestDb(config: RestDbConfig): DeletionDb {
         );
         const body = await readJson(response);
         if (response.ok) {
-          return typeof body.id === "string" && body.id ? { kind: "user", id: body.id } : { kind: "error" };
+          return typeof body.id === "string" && body.id
+            ? { kind: "user", id: body.id, appleSubjects: appleSubjectsOf(body) }
+            : { kind: "error" };
         }
         // A genuine token whose user was already deleted: GoTrue answers 403 `user_not_found`.
         const code = typeof body.error_code === "string" ? body.error_code : typeof body.code === "string" ? body.code : "";
@@ -251,7 +295,7 @@ export function createRestDb(config: RestDbConfig): DeletionDb {
   };
 }
 
-function responseFor(result: DeletionResult, cors: Record<string, string>): Response {
+function responseFor(result: DeletionResult, cors: Record<string, string>, apple: AppleRevokeResult): Response {
   if (result.ok) {
     return jsonResponse(
       200,
@@ -262,6 +306,8 @@ function responseFor(result: DeletionResult, cors: Record<string, string>): Resp
           result.status === "already_deleted"
             ? "This account was already deleted."
             : "Your account and its data were deleted.",
+        apple_revoked: apple.revoked,
+        ...(apple.revoked ? {} : { apple_reason: apple.reason, apple_message: APPLE_REASON_MESSAGES[apple.reason] }),
       },
       cors,
     );
@@ -284,6 +330,21 @@ function responseFor(result: DeletionResult, cors: Record<string, string>): Resp
         },
         cors,
       );
+  }
+}
+
+/** The optional Apple authorization code from a small JSON body. Anything else in the body is ignored. */
+async function readAppleCode(request: Request): Promise<string | undefined> {
+  try {
+    const length = Number(request.headers.get("content-length") ?? "0");
+    if (Number.isFinite(length) && length > MAX_BODY_BYTES) return undefined;
+    const text = await request.text();
+    if (!text || text.length > MAX_BODY_BYTES) return undefined;
+    const parsed: unknown = JSON.parse(text);
+    const code = parsed && typeof parsed === "object" ? (parsed as { apple_authorization_code?: unknown }).apple_authorization_code : undefined;
+    return typeof code === "string" && code.length > 0 && code.length <= 4096 ? code : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -313,11 +374,30 @@ export async function handleRequest(request: Request, options: HandlerOptions): 
   const log =
     options.log ?? ((message: string, fields: Record<string, unknown>) => console.log(message, JSON.stringify(fields)));
 
-  // The body is intentionally never read: identity comes from the verified token alone.
+  // Identity comes from the verified token alone. The body may carry ONE optional field, the Apple
+  // authorization code, which is only ever passed to Apple (never used to pick the user).
+  const appleCode = await readAppleCode(request);
   const db = createRestDb({ supabaseUrl, serviceRoleKey, userLookupKey, fetchImpl });
+  let appleSubjects: string[] = [];
+  const trackedDb: DeletionDb = {
+    ...db,
+    async getUser(jwt) {
+      const found = await db.getUser(jwt);
+      if (found.kind === "user") appleSubjects = found.appleSubjects ?? [];
+      return found;
+    },
+  };
   try {
-    const result = await runAccountDeletion(token, db, { log });
-    return responseFor(result, cors);
+    const result = await runAccountDeletion(token, trackedDb, { log });
+    let apple: AppleRevokeResult = { revoked: false, reason: "no_code" };
+    if (result.ok) {
+      // Best effort and after the data is gone: Apple trouble never undoes or blocks the deletion.
+      apple = await revokeAppleTokens({ env, authorizationCode: appleCode, expectedSubjects: appleSubjects, fetch: fetchImpl }).catch(
+        (): AppleRevokeResult => ({ revoked: false, reason: "network" }),
+      );
+      log("delete-account apple revoke", { revoked: apple.revoked, reason: apple.revoked ? "ok" : apple.reason });
+    }
+    return responseFor(result, cors, apple);
   } catch {
     console.error("delete-account unexpected failure");
     return jsonResponse(500, { ok: false, error: "server_error", message: "Something went wrong. Try again." }, cors);

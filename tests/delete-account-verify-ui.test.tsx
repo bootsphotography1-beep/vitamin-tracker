@@ -170,21 +170,18 @@ describe("DeleteAccountSheet · keyboard while deleting", () => {
 /* ------------------------------------------------------------------ the 60 ms re-clear */
 
 describe("DeleteAccountSheet · the last-synced snapshot after a successful erase", () => {
-  it("control: a snapshot re-saved before the 60 ms re-clear is removed", async () => {
+  // D2-R2: the 60 ms timer is gone. The deterministic fix is asking the auth layer to erase sync state with the
+  // deletion (`eraseLocal`), so the sign-out never writes the snapshot (covered end to end by
+  // tests/delete-account-signout-erase.test.tsx); the sheet also forgets it again whenever it is closed.
+  it("control: the sheet asks the auth layer to erase this account's sync state with the deletion, with no timer", async () => {
     vi.useFakeTimers();
     seedDevice();
     authFake.deleteAccount.mockResolvedValue(OK);
     await mount();
     await arm();
     await click("delete-submit");
-    await act(async () => {
-      snapshotWrite();
-      vi.advanceTimersByTime(30);
-    });
-    await act(async () => {
-      vi.advanceTimersByTime(60);
-    });
-    expect(localStorage.getItem(LAST_SYNCED_KEY)).toBeNull();
+    expect(authFake.deleteAccount).toHaveBeenCalledWith(expect.objectContaining({ eraseLocal: true }));
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   // FINDING (medium, timing race): the erase relies on a 60 ms timer to undo the sync layer's sign-out write.
@@ -193,7 +190,7 @@ describe("DeleteAccountSheet · the last-synced snapshot after a successful eras
   // was ON. Nothing in the sheet clears it again unless the person clicks Done (which also reloads). Closing with
   // Escape leaves it behind. Expected: the snapshot is gone once the sheet has erased the device.
   // Actual: the late write survives.
-  it.fails("FINDING (medium) · a snapshot written after the 60 ms re-clear does not survive the erase", async () => {
+  it("FINDING (medium) · a snapshot written after the 60 ms re-clear does not survive the erase", async () => {
     vi.useFakeTimers();
     seedDevice();
     authFake.deleteAccount.mockResolvedValue(OK);
@@ -222,7 +219,7 @@ describe("DeleteAccountSheet · copy", () => {
   // account (no hosted Supabase configured) has nothing on any server, so the sheet overstates what happens.
   // Expected: the copy for an on-device account says the account and its data are removed from this device.
   // Actual: the same server copy is shown whether or not sync is configured.
-  it.fails("FINDING (low) · an on-device account is not told its data lives on our servers", async () => {
+  it("FINDING (low) · an on-device account is not told its data lives on our servers", async () => {
     authFake.configured = false;
     await mount();
     const lead = q("delete-account-sheet")!.textContent ?? "";

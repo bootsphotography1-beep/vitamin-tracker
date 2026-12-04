@@ -60,6 +60,16 @@
   color: var(--mike-ink-2);
 }
 
+/* A quiet note inside the sheet: the Apple confirmation notice and the web "remove in Settings" hint. */
+.mike-delete-note {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .mike-delete-error {
   padding: 12px 14px;
   border-radius: 12px;

@@ -111,6 +111,9 @@ import {
   type SyncController,
   type SyncLock,
   signOutOwnerSyncState,
+  clearOwnerSyncState,
+  LAST_SYNCED_KEY,
+  ROW_OWNERS_KEY,
   type SyncViewState,
 } from "../lib/sync";
 import {
@@ -181,11 +184,11 @@ function sessionStoreOrNull(): KeyValueStore | null {
 }
 
 /** `useAuth` throws outside an AuthProvider (some tests mount the app without one): that is a guest. */
-function useAuthOrGuest(): { userId: string | null } {
+function useAuthOrGuest(): { userId: string | null; consumeEraseLocal?: () => boolean } {
   try {
     const auth = useAuth();
     const id = auth.status === "authenticated" ? auth.user?.id : null;
-    return { userId: id && isUuid(id) ? id : null };
+    return { userId: id && isUuid(id) ? id : null, consumeEraseLocal: auth.consumeEraseLocal };
   } catch {
     return { userId: null };
   }
@@ -215,7 +218,7 @@ function announceProfileChange(): void {
 
 export function SyncProvider({ children, ...props }: SyncProviderProps) {
   const { state, dispatch } = useAppState();
-  const { userId: authOwner } = useAuthOrGuest();
+  const { userId: authOwner, consumeEraseLocal } = useAuthOrGuest();
   const stateRef = useRef<AppState>(state);
   stateRef.current = state;
   const dispatchRef = useRef(dispatch);
@@ -237,11 +240,23 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     lastAuthOwner.current = authOwner;
     if (previous && previous !== authOwner) {
       const p = propsRef.current;
-      signOutOwnerSyncState(
-        previous,
-        [p.store === undefined ? browserStore() : p.store, p.fallbackStore === undefined ? sessionStoreOrNull() : p.fallbackStore],
-        (p.now ?? Date.now)(),
-      );
+      const stores = [p.store === undefined ? browserStore() : p.store, p.fallbackStore === undefined ? sessionStoreOrNull() : p.fallbackStore];
+      // Account deletion that erases this device (`signOut({ eraseLocal })`): never write the inert last-synced
+      // snapshot at all, and drop the row-owner registry and every per-account baseline (outbox, shadow, docs).
+      if (consumeEraseLocal?.() === true) {
+        clearOwnerSyncState(previous, stores);
+        for (const store of stores) {
+          for (const key of [LAST_SYNCED_KEY, ROW_OWNERS_KEY]) {
+            try {
+              store?.removeItem(key);
+            } catch {
+              // Best effort: a store that refuses writes holds nothing to erase.
+            }
+          }
+        }
+      } else {
+        signOutOwnerSyncState(previous, stores, (p.now ?? Date.now)());
+      }
     }
   }, [authOwner]);
 

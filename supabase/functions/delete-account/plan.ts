@@ -6,7 +6,7 @@
  *  the verified token only" rule are all testable with a fake client.
  *
  *  Account identity comes from `db.getUser(jwt)` ONLY. This module never sees
- *  the request body.
+ *  the request body (the optional Apple code is handled by index.ts / apple.ts).
  */
 
 export type OwnedAction =
@@ -87,7 +87,7 @@ export async function correlationId(userId: string): Promise<string> {
 }
 
 export type UserLookup =
-  | { kind: "user"; id: string }
+  | { kind: "user"; id: string; /** Apple `sub` values of the user's Apple identities (for the revoke check). */ appleSubjects?: string[] }
   /** The token is genuine but its user no longer exists (already deleted). */
   | { kind: "gone" }
   /** Missing, malformed, forged or expired token. */

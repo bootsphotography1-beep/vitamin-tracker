@@ -53,7 +53,10 @@ function safeStorage(): Storage | null {
   }
 }
 
-type Step = "confirm" | "final" | "working" | "error" | "done";
+type Step = "confirm" | "final" | "apple" | "working" | "error" | "done";
+
+/** An Apple authorization code lives about five minutes and works once: re-ask when ours is older than this. */
+const APPLE_CODE_FRESH_MS = 4 * 60 * 1000;
 
 export interface DeleteAccountSheetProps {
   /** Close the sheet (cancel, or Done after success). */
@@ -65,8 +68,9 @@ export interface DeleteAccountSheetProps {
 }
 
 /** Confirmation sheet for permanent account deletion (App Store Review 5.1.1(v)).
- *  Two explicit steps (read, then type DELETE), honest progress and error states, and a
- *  confirmation screen. Rendered only for a signed-in user; it stays mounted through the
+ *  Two explicit steps (read, then type DELETE), for an Apple-linked account on iPhone a third step that
+ *  confirms with Sign in with Apple again (so Apple's tokens can be revoked), honest progress and error
+ *  states, and a confirmation screen. Rendered only for a signed-in user; it stays mounted through the
  *  sign-out that a successful deletion causes. */
 export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountSheetProps) {
   const auth = useAuth();
@@ -76,6 +80,8 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
   const inputRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<Element | null>(null);
   const ownerRef = useRef<string | null>(null);
+  const appleCodeRef = useRef<{ code: string; at: number } | null>(null);
+  const appleLinkedRef = useRef(false);
   const titleId = useId();
   const descId = useId();
   const eraseId = useId();
@@ -88,7 +94,16 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
   const [typed, setTyped] = useState("");
   const [failure, setFailure] = useState<DeleteAccountOutcome | null>(null);
   const [erased, setErased] = useState(false);
+  const [appleBusy, setAppleBusy] = useState(false);
+  const [appleNotice, setAppleNotice] = useState<string | null>(null);
+  const [appleRevoked, setAppleRevoked] = useState(false);
+  const [appleLinked, setAppleLinked] = useState(false);
   const working = step === "working";
+  const onDevice = !auth.configured;
+  // Sign in with Apple: an Apple-linked hosted account is asked to confirm with Apple again (native only).
+  const appleAccount = auth.hasAppleIdentity === true && !onDevice;
+  const appleReauth = appleAccount && auth.canReauthWithApple === true;
+  const appleWebOnly = appleAccount && !appleReauth;
 
   // Open as a modal dialog (focus trap, inert page, Escape). Fall back to the `open` attribute where
   // showModal is missing, and hand focus back to whatever opened the sheet when it goes away.
@@ -111,22 +126,42 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
     else headingRef.current?.focus();
   }, [step]);
 
-  const close = useCallback(() => {
-    if (step !== "working") onClose();
-  }, [onClose, step]);
+  const finish = () => {
+    forgetDeletedAccountSyncState(ownerRef.current);
+    if (erased) (reload ?? (() => window.location.reload()))();
+    onClose();
+  };
 
-  const submit = async () => {
-    if (typed.trim().toUpperCase() !== DELETE_CONFIRM_WORD) return;
+  const close = useCallback(() => {
+    if (step === "working") return;
+    // Leaving the finished screen any way (Done, Escape) does the same tidy-up: nothing of the account stays.
+    if (step === "done") finish();
+    else onClose();
+    // `finish` only reads refs and props that are current for this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose, step, erased]);
+
+  const freshAppleCode = (): string | null => {
+    const held = appleCodeRef.current;
+    return held && Date.now() - held.at < APPLE_CODE_FRESH_MS ? held.code : null;
+  };
+
+  const runDeletion = async (appleAuthorizationCode?: string) => {
     setFailure(null);
     setStep("working");
     const ownerId = auth.user?.id ?? null;
     ownerRef.current = ownerId;
-    const outcome = await auth.deleteAccount();
+    appleLinkedRef.current = appleAccount;
+    // `eraseLocal`: the account is gone, so sync must not retain its last-synced snapshot, baselines or row
+    // owners on this device. Decided before the session clears, so nothing is ever written and nothing is
+    // cleaned up afterwards. (The DIARY is erased, or kept, by the choice below, not by this flag.)
+    const outcome = await auth.deleteAccount({ eraseLocal: true, ...(appleAuthorizationCode ? { appleAuthorizationCode } : {}) });
     if (!outcome.ok) {
       setFailure(outcome);
       setStep("error");
       return;
     }
+    appleCodeRef.current = null; // single use: it was spent (or the account is gone)
     // Signed out and session cleared by the auth context. Now the device side.
     if (eraseDevice) {
       dispatch({ type: "restoreBackup", mode: "replace", backupState: defaultState() });
@@ -135,15 +170,47 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
     forgetDeletedAccountSyncState(ownerId);
     dispatch({ type: "toast", toast: { kind: "info", message: "Account deleted" } });
     setErased(eraseDevice);
+    setAppleRevoked(outcome.appleRevoked === true);
+    setAppleLinked(appleLinkedRef.current);
     setStep("done");
-    // Sync's own sign-out handling re-saves its inert snapshot a tick after the session clears: forget it again.
-    window.setTimeout(() => forgetDeletedAccountSyncState(ownerId), 60);
   };
 
-  const finish = () => {
-    forgetDeletedAccountSyncState(ownerRef.current);
-    if (erased) (reload ?? (() => window.location.reload()))();
-    onClose();
+  const submit = async () => {
+    if (typed.trim().toUpperCase() !== DELETE_CONFIRM_WORD) return;
+    if (appleReauth) {
+      const code = freshAppleCode();
+      if (!code) {
+        // Apple asks first; nothing is deleted until the person confirms with Apple.
+        setAppleNotice(null);
+        setStep("apple");
+        return;
+      }
+      await runDeletion(code);
+      return;
+    }
+    await runDeletion();
+  };
+
+  const confirmWithApple = async () => {
+    if (appleBusy) return;
+    setAppleBusy(true);
+    setAppleNotice(null);
+    let result: Awaited<ReturnType<typeof auth.reauthenticateWithApple>>;
+    try {
+      result = await auth.reauthenticateWithApple();
+    } catch {
+      result = { ok: false, canceled: false, unavailable: false, message: "Apple didn’t confirm. Try again." };
+    }
+    setAppleBusy(false);
+    if (result.ok) {
+      appleCodeRef.current = { code: result.authorizationCode, at: Date.now() };
+      await runDeletion(result.authorizationCode);
+      return;
+    }
+    // Canceled or failed: stop. Nothing was deleted.
+    setAppleNotice(
+      result.canceled ? "You canceled Sign in with Apple, so nothing was deleted." : `${result.message} Nothing was deleted.`,
+    );
   };
 
   const armed = typed.trim().toUpperCase() === DELETE_CONFIRM_WORD;
@@ -174,8 +241,9 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
           <>
             <h2 id={titleId} ref={headingRef} tabIndex={-1}>Delete your account?</h2>
             <p id={descId} className="mike-delete-lead">
-              This permanently deletes your account and all the diary data synced to our servers: your logged foods,
-              custom foods, preferences and saved settings. It can’t be undone.
+              {onDevice
+                ? "This permanently deletes your account from this device. It was never stored on our servers, so nothing is removed there. It can’t be undone."
+                : "This permanently deletes your account and all the diary data synced to our servers: your logged foods, custom foods, preferences and saved settings. It can’t be undone."}
             </p>
             <div className="mike-delete-option">
               <input
@@ -245,6 +313,17 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
                   }}
                 />
                 <p id={typeHintId} className="mike-delete-hint">Use capital letters. The button unlocks when it matches.</p>
+                {appleReauth ? (
+                  <p className="mike-delete-note" data-testid="delete-apple-next">
+                    You signed in with Apple, so Apple will ask you to confirm once more before anything is deleted.
+                  </p>
+                ) : null}
+                {appleWebOnly ? (
+                  <p className="mike-delete-note" data-testid="delete-apple-web-note">
+                    You signed in with Apple. Apple can’t be disconnected from the web: after deleting, remove this app in
+                    Settings › your name › Sign in with Apple.
+                  </p>
+                ) : null}
               </div>
             )}
             <div className="mike-delete-actions">
@@ -258,6 +337,33 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
                 {working ? "Deleting…" : "Delete account"}
               </button>
               <button type="button" className="mike-delete-secondary" data-testid="delete-back" disabled={working} onClick={() => setStep("confirm")}>
+                Back
+              </button>
+            </div>
+          </>
+        ) : null}
+
+        {step === "apple" ? (
+          <>
+            <h2 id={titleId} ref={headingRef} tabIndex={-1}>Confirm with Apple</h2>
+            <p id={descId} className="mike-delete-lead">
+              Your account uses Sign in with Apple. Confirm with Apple once more so we can disconnect this app from
+              your Apple Account. Nothing is deleted until you do.
+            </p>
+            {appleNotice ? (
+              <p className="mike-delete-note" role="status" data-testid="delete-apple-notice">{appleNotice}</p>
+            ) : null}
+            <div className="mike-delete-actions">
+              <button
+                type="button"
+                className="mike-delete-danger mike-delete-done"
+                data-testid="delete-apple-confirm"
+                disabled={appleBusy}
+                onClick={() => void confirmWithApple()}
+              >
+                {appleBusy ? "Waiting for Apple…" : "Continue with Apple"}
+              </button>
+              <button type="button" className="mike-delete-secondary" data-testid="delete-apple-back" disabled={appleBusy} onClick={() => setStep("final")}>
                 Back
               </button>
             </div>
@@ -285,12 +391,18 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
           <>
             <h2 id={titleId} ref={headingRef} tabIndex={-1}>Account deleted</h2>
             <p id={descId} className="mike-delete-lead" role="status" data-testid="delete-done">
-              Your account and the diary data synced to it were deleted.{" "}
+              {onDevice ? "Your account was deleted from this device." : "Your account and the diary data synced to it were deleted."}{" "}
               {erased ? "Data on this device was erased too." : "Your diary on this device was kept."}
             </p>
-            <p className="mike-delete-hint">
-              If you used Sign in with Apple, you can also remove this app in Settings › your name › Sign in with Apple.
-            </p>
+            {appleRevoked ? (
+              <p className="mike-delete-hint" data-testid="delete-apple-revoked">
+                Sign in with Apple was disconnected from this app.
+              </p>
+            ) : onDevice || (!appleLinked && auth.hasAppleIdentity !== undefined) ? null : (
+              <p className="mike-delete-hint" data-testid="delete-apple-hint">
+                To finish removing the link, open Settings › your name › Sign in with Apple, choose this app and tap Stop Using Apple ID.
+              </p>
+            )}
             <div className="mike-delete-actions">
               <button type="button" className="mike-delete-danger mike-delete-done" data-testid="delete-finish" onClick={finish}>
                 Done

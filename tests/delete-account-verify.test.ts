@@ -477,10 +477,13 @@ describe("delete-account · no PII or secrets in logs or responses", () => {
 /* ------------------------------------------------------------------ CORS */
 
 describe("delete-account · CORS", () => {
-  it("with an Origin header the response reflects that origin (never a wildcard)", async () => {
-    const { res } = await run(corsRequest("OPTIONS", "https://app.example"));
-    expect(res.headers.get("access-control-allow-origin")).toBe("https://app.example");
-    expect(res.headers.get("access-control-allow-origin")).not.toBe("*");
+  // D2-R2: with no allowlist, only the app's own origins are reflected (see DEFAULT_ALLOWED_ORIGINS in index.ts).
+  it("with an Origin header from the app the response reflects that origin (never a wildcard)", async () => {
+    for (const origin of ["capacitor://localhost", "ionic://localhost", "http://localhost:5173", "http://127.0.0.1:5173"]) {
+      const { res } = await run(corsRequest("OPTIONS", origin));
+      expect(res.headers.get("access-control-allow-origin")).toBe(origin);
+      expect(res.headers.get("access-control-allow-origin")).not.toBe("*");
+    }
   });
 
   it("the wildcard is used only for a request that carries no Origin (non-browser callers)", async () => {
@@ -498,7 +501,7 @@ describe("delete-account · CORS", () => {
   // Bearer token (no cookies), so this is not a credential-leak by itself, but a deployment that forgets to set
   // DELETE_ACCOUNT_ALLOWED_ORIGINS accepts cross-origin deletion calls from every site that obtained a token.
   // Expected: the default does not allow an arbitrary origin. Actual: it echoes `https://evil.example`.
-  it.fails("FINDING (low) · default CORS does not echo an arbitrary origin when no allowlist is set", async () => {
+  it("FINDING (low) · default CORS does not echo an arbitrary origin when no allowlist is set", async () => {
     const { res } = await run(corsRequest("OPTIONS", "https://evil.example"));
     expect(res.headers.get("access-control-allow-origin")).not.toBe("https://evil.example");
   });
@@ -513,7 +516,7 @@ describe("delete-account · Sign in with Apple reasoning in D2.md", () => {
   // Apple's authorization code is single-use and short-lived (about 5 minutes), so it cannot be kept until a
   // later deletion. Expected: the sign-in path exchanges it (or stores what revocation needs) at sign-in time.
   // Actual: it is dropped, so Apple tokens can never be revoked on delete.
-  it.fails("FINDING (medium) · the sign-in path keeps the Apple authorizationCode for later revocation", () => {
+  it("FINDING (medium) · the sign-in path keeps the Apple authorizationCode for later revocation", () => {
     const nativeAuth = readFileSync(resolve(REPO, "src/lib/nativeAuth.ts"), "utf8");
     const authContext = readFileSync(resolve(REPO, "src/state/AuthContext.tsx"), "utf8");
     expect(nativeAuth).toMatch(/authorizationCode: string/);

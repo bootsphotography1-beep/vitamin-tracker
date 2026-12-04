@@ -240,19 +240,17 @@ describe("DeleteAccountSheet · deleting", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("re-forgets the snapshot sync re-saves right after sign-out", async () => {
-    vi.useFakeTimers();
+  it("forgets a late-saved snapshot whichever way the finished screen is left (Done or Escape), no timer involved", async () => {
     seedDevice();
     authFake.deleteAccount.mockResolvedValue(OK);
     await mount();
-    await click("delete-erase-device");
     await arm();
     await click("delete-submit");
+    expect(authFake.deleteAccount).toHaveBeenCalledWith(expect.objectContaining({ eraseLocal: true }));
     localStorage.setItem(LAST_SYNCED_KEY, "{\"again\":true}");
-    await act(async () => {
-      vi.advanceTimersByTime(100);
-    });
+    await click("delete-finish");
     expect(localStorage.getItem(LAST_SYNCED_KEY)).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("network error: says nothing was confirmed deleted, keeps every local byte, and a retry completes", async () => {

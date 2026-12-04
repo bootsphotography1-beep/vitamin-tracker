@@ -15,6 +15,7 @@ import {
   readSupabaseConfig,
   refreshStoredSession,
   resendVerificationEmail as authResendVerification,
+  accessTokenHasAppleIdentity,
   signInWithAppleIdToken,
   signInWithEmail as authSignIn,
   signOut as authSignOut,
@@ -23,6 +24,7 @@ import {
   writeStoredSession,
   type AuthOutcome,
   type AuthSession,
+  type DeleteAccountOptions,
   type DeleteAccountOutcome,
 } from "../lib/supabaseAuth";
 import {
@@ -39,6 +41,24 @@ import { identifyUser, resetAnalytics, trackEvent } from "../lib/analytics";
 export interface OAuthOutcome extends AuthOutcome {
   canceled: boolean;
 }
+
+/** Sign out, optionally erasing this device's sync state without ever writing the inert last-synced snapshot. */
+export interface SignOutOptions {
+  /** The caller is erasing this device's data (account deletion with "also erase this device"): sync must not
+   *  retain the last-synced snapshot, document baselines or row-owner registry for the account that leaves. */
+  eraseLocal?: boolean;
+}
+
+export interface DeleteAccountRequest extends SignOutOptions {
+  /** A fresh Sign in with Apple authorization code from `reauthenticateWithApple` (for token revocation). */
+  appleAuthorizationCode?: string;
+}
+
+/** The fresh Sign in with Apple the delete flow asks for. `unavailable` = this surface can't do it (web). */
+export type AppleReauthOutcome =
+  | { ok: true; authorizationCode: string }
+  | { ok: false; canceled: true }
+  | { ok: false; canceled: false; unavailable: boolean; message: string };
 
 const OAUTH_FAILURE_MESSAGE: Record<"apple" | "google", string> = {
   apple: "Couldn't sign in with Apple. Try again or use email.",
@@ -65,10 +85,20 @@ export interface AuthState {
 interface AuthContextValue extends AuthState {
   signUpWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
   signInWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
-  signOut: () => Promise<AuthOutcome>;
+  signOut: (options?: SignOutOptions) => Promise<AuthOutcome>;
   /** Permanently delete the signed-in account. On success the session is cleared (signed out);
-   *  on any failure the session is kept so the user can retry. Local diary data is untouched. */
-  deleteAccount: () => Promise<DeleteAccountOutcome>;
+   *  on any failure the session is kept so the user can retry. Local diary data is untouched
+   *  (the sheet erases it); `eraseLocal` only tells sync not to retain the account's snapshot. */
+  deleteAccount: (options?: DeleteAccountRequest) => Promise<DeleteAccountOutcome>;
+  /** The account has a Sign in with Apple identity (a hint from the token, for what to offer). */
+  hasAppleIdentity: boolean;
+  /** This surface can re-authenticate with Apple in place (native iOS). False on the web. */
+  canReauthWithApple: boolean;
+  /** Ask for Sign in with Apple again and return a fresh authorization code for token revocation.
+   *  Nothing is signed in or out by this call. */
+  reauthenticateWithApple: () => Promise<AppleReauthOutcome>;
+  /** For `SyncProvider`: true once if the sign-out that just happened asked sync to erase, not retain. */
+  consumeEraseLocal: () => boolean;
   resendVerificationEmail: (email: string) => Promise<AuthOutcome>;
   verifyEmailOtp: (email: string, token: string) => Promise<AuthOutcome>;
   clearError: () => void;
@@ -97,6 +127,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const pendingCallback = useRef<AuthSession | null>();
   const verifiedCallbackToken = useRef<string>();
   const oauthInFlight = useRef(false);
+  /** Set just before the session is cleared by a sign-out that erases the device; read once by SyncProvider. */
+  const eraseLocalRef = useRef(false);
 
   // Consume a real signup email callback (access/refresh tokens in the URL
   // hash) exactly once on boot in a configured build.
@@ -216,12 +248,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [busy]);
 
-  const signOut = useCallback(async (): Promise<AuthOutcome> => {
+  const signOut = useCallback(async (options: SignOutOptions = {}): Promise<AuthOutcome> => {
     setBusy(true);
     setError(null);
     try {
       const outcome = await authSignOut();
       clearStoredSession();
+      eraseLocalRef.current = options.eraseLocal === true;
       setSession(null);
       resetAnalytics();
       if (!outcome.ok) setError(outcome.message);
@@ -231,14 +264,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const deleteAccount = useCallback(async (): Promise<DeleteAccountOutcome> => {
+  const deleteAccount = useCallback(async (options: DeleteAccountRequest = {}): Promise<DeleteAccountOutcome> => {
     setBusy(true);
     setError(null);
     try {
-      const outcome = await authDeleteAccount();
+      const request: DeleteAccountOptions = options.appleAuthorizationCode
+        ? { appleAuthorizationCode: options.appleAuthorizationCode }
+        : {};
+      const outcome = await authDeleteAccount(request);
       if (outcome.ok) {
         // The account (and every session of it) no longer exists: same local teardown as a sign-out.
         clearStoredSession();
+        eraseLocalRef.current = options.eraseLocal === true;
         setSession(null);
         resetAnalytics();
       }
@@ -247,6 +284,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setBusy(false);
     }
   }, []);
+
+  const hasAppleIdentity = useMemo(
+    () => !!session && accessTokenHasAppleIdentity(session.accessToken),
+    // The token (not the user object) carries the identity claims; it changes on refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session?.accessToken],
+  );
+  const canReauthWithApple = configured && isNativeIOS() && nativeAuthPlugin() !== null;
+
+  const reauthenticateWithApple = useCallback(async (): Promise<AppleReauthOutcome> => {
+    const plugin = nativeAuthPlugin();
+    if (!configured || !isNativeIOS() || !plugin) {
+      return { ok: false, canceled: false, unavailable: true, message: "Sign in with Apple can’t be confirmed here." };
+    }
+    try {
+      const nativeResult = await plugin.signInWithApple({ nonce: await sha256Hex(randomNonce()) });
+      if ("canceled" in nativeResult && nativeResult.canceled === true) return { ok: false, canceled: true };
+      const code = "authorizationCode" in nativeResult ? nativeResult.authorizationCode : "";
+      if (typeof code !== "string" || !code.trim()) {
+        return { ok: false, canceled: false, unavailable: false, message: "Apple didn’t confirm. Try again." };
+      }
+      return { ok: true, authorizationCode: code };
+    } catch (error) {
+      return {
+        ok: false,
+        canceled: false,
+        unavailable: false,
+        message:
+          nativeErrorCode(error) === "APPLE_ACCOUNT_UNAVAILABLE"
+            ? "Couldn’t reach your Apple Account. Check you’re signed in to Apple in Settings."
+            : "Apple didn’t confirm. Try again.",
+      };
+    }
+  }, [configured]);
+
+  // SyncProvider (a child) reads and consumes the flag in its own effect, which runs before this one in the
+  // same commit; clearing here means a flag nobody consumed can never leak into a later account change.
+  const consumeEraseLocal = useCallback(() => {
+    const erase = eraseLocalRef.current;
+    eraseLocalRef.current = false;
+    return erase;
+  }, []);
+  useEffect(() => {
+    eraseLocalRef.current = false;
+  }, [session?.user?.id]);
 
   const resendVerificationEmail = useCallback(async (email: string): Promise<AuthOutcome> => {
     if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
@@ -364,13 +446,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithEmail,
       signOut,
       deleteAccount,
+      hasAppleIdentity,
+      canReauthWithApple,
+      reauthenticateWithApple,
+      consumeEraseLocal,
       resendVerificationEmail,
       verifyEmailOtp,
       clearError,
       oauthUrl,
       signInWithOAuth,
     }),
-    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, deleteAccount, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth],
+    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, deleteAccount, hasAppleIdentity, canReauthWithApple, reauthenticateWithApple, consumeEraseLocal, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

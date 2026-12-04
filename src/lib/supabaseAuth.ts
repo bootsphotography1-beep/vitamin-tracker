@@ -962,8 +962,9 @@ export const keepSessionFresh = defaultRefresher.keepSessionFresh;
  *
  *   POST {url}/functions/v1/delete-account   Authorization: Bearer <access token>
  *
- * The server learns who to delete from the verified token alone; the request
- * has no body. Retrying is always safe: the server finishes a partial run, and a
+ * The server learns who to delete from the verified token alone. The only optional
+ * body field is `apple_authorization_code` (fresh Sign in with Apple re-authentication,
+ * for token revocation); it is not an identity claim. Retrying is always safe: the server finishes a partial run, and a
  * second call for an already-deleted account answers `already_deleted`.
  * ------------------------------------------------------------------ */
 
@@ -985,6 +986,11 @@ export interface DeleteAccountOutcome {
   ok: boolean;
   status: DeleteAccountStatus;
   message: string;
+  /** Only after a successful delete of a hosted account: did the server revoke the Sign in with Apple
+   *  tokens? `false` (with `appleReason`) when it was not asked, isn't set up, or Apple refused; the
+   *  account is deleted either way. Absent for on-device accounts and failures. */
+  appleRevoked?: boolean;
+  appleReason?: string;
 }
 
 export const DELETE_ACCOUNT_MESSAGES: Record<DeleteAccountStatus, string> = {
@@ -1006,6 +1012,20 @@ function deleteOutcome(status: DeleteAccountStatus): DeleteAccountOutcome {
 
 export interface DeleteAccountOptions {
   fetchImpl?: (input: string, init: RequestInit) => Promise<Response>;
+  /** A FRESH Sign in with Apple authorization code (single use, ~5 min) from re-authenticating at delete
+   *  time. Sent in the body for the server to revoke the Apple tokens. NOT an identity claim: the person
+   *  is still identified only by the bearer token. */
+  appleAuthorizationCode?: string;
+}
+
+/** True when a hosted access token says its account has a Sign in with Apple identity (`app_metadata`
+ *  claims). Only a hint for what to offer in the UI: the server never trusts it. Pure: reads no storage. */
+export function accessTokenHasAppleIdentity(accessToken: string): boolean {
+  if (!accessToken || accessToken.startsWith("local-")) return false;
+  const app = decodeJwtPayload(accessToken)?.app_metadata;
+  if (!app || typeof app !== "object") return false;
+  const { provider, providers } = app as { provider?: unknown; providers?: unknown };
+  return provider === "apple" || (Array.isArray(providers) && providers.includes("apple"));
 }
 
 /** Permanently delete the signed-in account on the server. Does NOT sign out or touch local
@@ -1041,9 +1061,16 @@ export async function deleteAccount(options: DeleteAccountOptions = {}): Promise
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DELETE_ACCOUNT_TIMEOUT_MS);
     try {
+      const code = options.appleAuthorizationCode?.trim();
       return await send(`${config.url}/functions/v1/delete-account`, {
         method: "POST",
-        headers: { apikey: config.anonKey, Authorization: `Bearer ${credentials.accessToken}`, Accept: "application/json" },
+        headers: {
+          apikey: config.anonKey,
+          Authorization: `Bearer ${credentials.accessToken}`,
+          Accept: "application/json",
+          ...(code ? { "Content-Type": "application/json" } : {}),
+        },
+        ...(code ? { body: JSON.stringify({ apple_authorization_code: code }) } : {}),
         signal: controller.signal,
       });
     } catch {
@@ -1059,8 +1086,11 @@ export async function deleteAccount(options: DeleteAccountOptions = {}): Promise
 
   if (result.ok) {
     const body: unknown = await result.json().catch(() => null);
-    const status = body && typeof body === "object" ? (body as { status?: unknown }).status : null;
-    return deleteOutcome(status === "already_deleted" ? "already_deleted" : "deleted");
+    const fields = body && typeof body === "object" ? (body as { status?: unknown; apple_revoked?: unknown; apple_reason?: unknown }) : {};
+    const outcome = deleteOutcome(fields.status === "already_deleted" ? "already_deleted" : "deleted");
+    if (typeof fields.apple_revoked === "boolean") outcome.appleRevoked = fields.apple_revoked;
+    if (fields.apple_revoked === false && typeof fields.apple_reason === "string") outcome.appleReason = fields.apple_reason.slice(0, 40);
+    return outcome;
   }
   if (result.status === 401) return deleteOutcome("unauthorized");
   if (result.status === 404 || result.status === 503) return deleteOutcome("unavailable");
