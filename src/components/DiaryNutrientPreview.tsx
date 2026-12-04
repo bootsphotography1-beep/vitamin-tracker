@@ -52,7 +52,7 @@ export function segmentPath(index: number, count: number): string {
 
 const hexCss = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
 
-function MicronutrientRing({ segments }: { segments: MicronutrientSegment[] }) {
+export function MicronutrientRing({ segments }: { segments: MicronutrientSegment[] }) {
   return (
     <svg className="mike-score-ring" viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
       {segments.map((segment, index) => (

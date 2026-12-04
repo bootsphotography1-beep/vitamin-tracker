@@ -42,6 +42,30 @@
   cursor: pointer;
 }
 
+/* Micronutrient ring: first thing in the panel, above Eaten/Left. The 3D stage is
+   224px (the phone's is 264px) so Eaten/Left and the macros stay near the fold. */
+.desktop-summary-ring {
+  display: grid;
+  justify-items: center;
+  margin-bottom: var(--mike-space-12);
+}
+
+.desktop-today-summary .mike-score-stage {
+  margin: var(--mike-space-6) auto var(--mike-space-6);
+}
+
+.desktop-today-summary .mike-score-stage.is-3d {
+  width: min(224px, 100%);
+  margin: var(--mike-space-6) auto 26px;
+}
+
+.desktop-summary-ring-caption {
+  margin: 0;
+  color: var(--mike-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .desktop-summary-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;

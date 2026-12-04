@@ -1183,7 +1183,7 @@ function DesktopPage({ addOpen }: { addOpen: boolean }) {
 }
 
 /** The right-hand context column for each section. */
-function DesktopContext({ section }: { section: ShellSection }) {
+function DesktopContext({ section, onNavigate }: { section: ShellSection; onNavigate: () => void }) {
   switch (section) {
     case "trends":
       return <DesktopTrendsContext />;
@@ -1192,7 +1192,7 @@ function DesktopContext({ section }: { section: ShellSection }) {
     case "you":
       return <DesktopYouContext />;
     default:
-      return <DesktopTodaySummary />;
+      return <DesktopTodaySummary onNavigate={onNavigate} />;
   }
 }
 
@@ -1302,7 +1302,7 @@ function DesktopApp() {
           setContextOpen(false);
           document.querySelector<HTMLButtonElement>(".tablet-context-toggle")?.focus();
         }} aria-label={`Close ${panelLabel}`}><Icon name="close" size={20} /></button>
-        <DesktopContext section={section} />
+        <DesktopContext section={section} onNavigate={() => setContextOpen(false)} />
       </aside>
     </div>
   );
