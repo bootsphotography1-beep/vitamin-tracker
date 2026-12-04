@@ -322,6 +322,32 @@ export function saveActiveSessionId(id: string | null): void {
   }
 }
 
+/** Fired on window after the saved chat is wiped, so a mounted chat drops its copy too. */
+export const MIKE_CHAT_CLEARED_EVENT = "mike:chat-cleared";
+
+let chatGeneration = 0;
+
+/** Counts every wipe. A reply started before a wipe compares its number and stays out. */
+export function mikeChatGeneration(): number {
+  return chatGeneration;
+}
+
+/** Leaving the Mike tab wipes the whole saved conversation and its active pointer.
+ *  Notes (`mike:notes:v1`) are a separate store and are never touched here. */
+export function clearMikeChatHistory(): void {
+  chatGeneration += 1;
+  const s = storage();
+  if (s) {
+    try {
+      s.removeItem(MIKE_CHAT_HISTORY_KEY);
+      s.removeItem(MIKE_CHAT_ACTIVE_KEY);
+    } catch {
+      // storage blocked: nothing persisted to remove
+    }
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(MIKE_CHAT_CLEARED_EVENT));
+}
+
 export function createSession(lookingFor = "anything"): MikeChatSession {
   const now = Date.now();
   return {

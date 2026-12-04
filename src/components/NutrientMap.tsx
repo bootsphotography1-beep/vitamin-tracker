@@ -11,7 +11,22 @@ import "../styles/nutrient-map.css";
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 /** One tile's flight, ring segment -> grid slot. */
 const OPEN_MS = 420;
-const CLOSE_MS = 260;
+/** Closing is two beats and never overlaps Today's ring:
+ *  1. the ring stays hidden under the opaque dim while the tiles shrink toward their segments
+ *     (COLLAPSE_MS) and are fully gone (opacity 0) by CLOSE_GONE_AT of that flight;
+ *  2. one frame or so later (REVEAL_AT_MS) the dim lifts over REVEAL_MS and the ring fills back in.
+ *  A tile is therefore never drawn over a visible ring segment, in any frame. */
+const COLLAPSE_MS = 170;
+/** A tile holds full strength this long (share of the collapse), then fades out... */
+const CLOSE_FADE_FROM = 0.25;
+/** ...and is fully transparent from here on. */
+const CLOSE_GONE_AT = 0.7;
+/** The dim starts lifting 17 ms (about one frame) after the last tile is gone. */
+const REVEAL_AT_MS = Math.round(COLLAPSE_MS * CLOSE_GONE_AT) + 17;
+const REVEAL_MS = 100;
+const CLOSE_MS = REVEAL_AT_MS + REVEAL_MS;
+/** If the map is closed before the opening ring-hole has shut, the hole and the dim settle this fast. */
+const CLOSE_SETTLE_MS = 70;
 /** Gap between two tile launches; capped so the last tile lands by OPEN_TOTAL_MAX_MS. */
 const STAGGER_MS = 12;
 const OPEN_TOTAL_MAX_MS = 850;
@@ -93,7 +108,6 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
   const closing = useRef(false);
   const launched = useRef(0);
   const raf = useRef<number | null>(null);
-  const holeRadius = useRef(0);
   const animations = useRef<Animation[]>([]);
   const dark = prefersDark();
   // The flight starts once per open; a parent re-render must never restart it.
@@ -105,14 +119,16 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
     root.style.setProperty("--nm-hole-r", `${radius.toFixed(1)}px`);
   };
 
+  /** A tile's pose on its ring segment. Closing lands flat (no turn): a tile edge-on at
+   *  the end of its flight reads as a thin dark sliver over the ring. */
   const ringFrame = useCallback((tile: HTMLElement, index: number) => {
-    if (!stage) return `scale(0.2) rotateY(${FLIP_FROM_DEG}deg)`;
+    if (!stage) return "scale(0.2)";
     const start = segmentTargetPoint(stage.getBoundingClientRect(), index, latest.current.segments.length, latest.current.segments[index]?.coverage ?? 0);
     const rect = tile.getBoundingClientRect();
     const dx = start.x - (rect.left + rect.width / 2);
     const dy = start.y - (rect.top + rect.height / 2);
     const s = SEGMENT_PX / Math.max(1, rect.width);
-    return `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${s.toFixed(3)}) rotateY(${FLIP_FROM_DEG}deg)`;
+    return `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${s.toFixed(3)})`;
   }, [stage]);
 
   useLayoutEffect(() => {
@@ -138,7 +154,6 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
       };
     });
     const holeR = Math.max(stageBox.width, stageBox.height) / 2 + 4;
-    holeRadius.current = holeR;
     root.style.setProperty("--nm-hole-x", `${(stageBox.left + stageBox.width / 2).toFixed(1)}px`);
     root.style.setProperty("--nm-hole-y", `${(stageBox.top + stageBox.height / 2).toFixed(1)}px`);
     setHole(root, holeR);
@@ -196,26 +211,52 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
       onClose();
       return;
     }
-    // Reopen the hole so the ring is seen filling back in under the fading map.
-    if (holeRadius.current) setHole(root, holeRadius.current);
+    // The ring stays under the opaque dim for the whole collapse: the hole (open only when the
+    // map is closed mid-open) shuts and the dim reaches full strength within CLOSE_SETTLE_MS.
+    const startHole = parseFloat(root.style.getPropertyValue("--nm-hole-r")) || 0;
+    const backdrop = backdropRef.current;
+    if (backdrop?.animate) {
+      const dimNow = getComputedStyle(backdrop).opacity;
+      backdrop.animate([
+        { opacity: dimNow, offset: 0 },
+        { opacity: 1, offset: CLOSE_SETTLE_MS / CLOSE_MS },
+        { opacity: 1, offset: REVEAL_AT_MS / CLOSE_MS },
+        { opacity: 0, offset: 1 },
+      ], { duration: CLOSE_MS, easing: "linear", fill: "both" });
+    }
     const head = root.querySelector<HTMLElement>(".nm-head");
     head?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: "linear", fill: "both" });
-    const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLOSE_MS, easing: "cubic-bezier(0.4, 0, 1, 1)" });
     tileRefs.current.forEach((tile, index) => {
       if (!tile || index >= launched.current) return;
       const inner = tile.firstElementChild as HTMLElement | null;
       if (!inner?.animate) return;
-      inner.animate([{ transform: getComputedStyle(inner).transform }, { transform: ringFrame(tile, index) }], { duration: CLOSE_MS, easing: EASE, fill: "both" });
+      // The tile shrinks toward its segment (eased) and is gone before the dim lifts. The fade is a
+      // separate, linear animation so its timing is in real time, not in eased progress.
+      const { transform, opacity } = getComputedStyle(inner);
+      inner.animate([
+        { transform },
+        { transform: ringFrame(tile, index) },
+      ], { duration: COLLAPSE_MS, easing: EASE, fill: "both" });
+      inner.animate([
+        { opacity },
+        { opacity, offset: CLOSE_FADE_FROM },
+        { opacity: 0, offset: CLOSE_GONE_AT },
+        { opacity: 0 },
+      ], { duration: COLLAPSE_MS, easing: "linear", fill: "both" });
     });
     const returnCount = launched.current;
     const start = performance.now();
-    const reveal = (time: number) => {
-      const elapsed = Math.min(1, (time - start) / CLOSE_MS);
-      latest.current.setHiddenSegments(Math.round(returnCount * (1 - elapsed)));
-      if (elapsed < 1) raf.current = requestAnimationFrame(reveal);
+    const step = (time: number) => {
+      const elapsed = time - start;
+      if (startHole > 0.5) setHole(root, startHole * (1 - ease(Math.min(1, elapsed / CLOSE_SETTLE_MS))));
+      // The ring's segments come back only with the reveal beat.
+      const revealed = Math.min(1, Math.max(0, (elapsed - REVEAL_AT_MS) / REVEAL_MS));
+      latest.current.setHiddenSegments(Math.round(returnCount * (1 - revealed)));
+      if (elapsed < CLOSE_MS) { raf.current = requestAnimationFrame(step); return; }
+      latest.current.setHiddenSegments(0);
+      onClose();
     };
-    raf.current = requestAnimationFrame(reveal);
-    fade.onfinish = () => { latest.current.setHiddenSegments(0); onClose(); };
+    raf.current = requestAnimationFrame(step);
   }, [canAnimate, onClose, ringFrame]);
 
   useEffect(() => {

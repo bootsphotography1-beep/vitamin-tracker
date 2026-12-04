@@ -34,11 +34,23 @@ function remoteFetchedFood(overrides: Record<string, unknown> = {}): Record<stri
 }
 
 function fakeFetch(body: unknown, status = 200): typeof fetch {
-  return vi.fn(async () => ({
+  const route = vi.fn(async () => ({
     ok: status < 400,
     status,
     json: async () => body,
-  })) as unknown as typeof fetch;
+  }));
+  // The shared verified-store lookup (Supabase) runs before the route when a developer's
+  // local .env configures it, and that value is baked into the app module's import.meta.env
+  // where stubEnv cannot reach it. Answer it with an empty table and keep it out of the
+  // recorded calls, so these specs see exactly the route contract they assert.
+  const fetcher = (async (input: string | URL, init?: RequestInit) => {
+    if (String(input).includes("/verified_barcode_foods")) {
+      return { ok: true, status: 200, json: async () => [] };
+    }
+    return route(input as never, init as never);
+  }) as unknown as typeof fetch;
+  Object.defineProperty(fetcher, "mock", { get: () => route.mock });
+  return fetcher;
 }
 
 function configure(): void {
@@ -48,6 +60,11 @@ function configure(): void {
 beforeEach(() => {
   clearRememberedFoods();
   vi.unstubAllEnvs();
+  // The verified-store lookup reads its endpoint (an explicit URL, or the Supabase URL
+  // plus key) at call time; blank what the process environment can supply. A value from
+  // a local .env is handled in fakeFetch.
+  vi.stubEnv("VITE_BARCODE_VERIFIED_URL", "");
+  vi.stubEnv("VITE_SUPABASE_URL", "");
   vi.unstubAllGlobals();
 });
 
@@ -241,6 +258,8 @@ describe("lookupBarcode — status contract", () => {
   });
 
   it("handles plain-text 404 and immediate AbortSignal on native CapacitorHttp", async () => {
+    // A local verified-store endpoint may be configured before native lookup runs.
+    vi.stubGlobal("fetch", fakeFetch([]));
     const nativePromise = vi.fn(async (_plugin: string, _method: string, opts: { url: string }) => {
       if (opts.url.includes("openfoodfacts.org")) {
         return { status: 404, data: "Not Found" };
@@ -250,12 +269,14 @@ describe("lookupBarcode — status contract", () => {
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true, nativePromise });
     const notFound = await lookupBarcode("077034085228");
     expect(notFound.status).toBe("not-found");
+    expect(nativePromise).toHaveBeenCalled();
 
     // Verify abort settles immediately even when nativePromise hangs.
     const hanging = vi.fn(() => new Promise(() => {}));
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true, nativePromise: hanging });
     const controller = new AbortController();
     const pending = lookupBarcode("077034085228", undefined, { signal: controller.signal });
+    await vi.waitFor(() => expect(hanging).toHaveBeenCalled());
     controller.abort();
     const aborted = await pending;
     expect(aborted.status).toBe("unavailable");

@@ -11,6 +11,8 @@ import type { MicronutrientScore, MicronutrientSegment } from "../src/components
 // Drive animation completion explicitly because Happy DOM has no Web Animations API.
 
 class FakeAnimation {
+  keyframes: Keyframe[] = [];
+  options: KeyframeAnimationOptions = {};
   playState: "running" | "finished" = "running";
   onfinish: ((event: Event) => void) | null = null;
   cancel(): void {
@@ -62,8 +64,10 @@ beforeEach(() => {
   Object.defineProperty(Element.prototype, "animate", {
     configurable: true,
     writable: true,
-    value() {
+    value(keyframes: Keyframe[], options: KeyframeAnimationOptions = {}) {
       const animation = new FakeAnimation();
+      animation.keyframes = keyframes;
+      animation.options = options;
       started.push(animation);
       return animation as unknown as Animation;
     },
@@ -115,13 +119,15 @@ describe("nutrient map (tap the ring)", () => {
     expect(last.getAttribute("aria-label")).toBe("n27: 100% of your target, covered");
   });
 
-  it("closes on ✕ only after the close animation has run", () => {
+  it("closes on ✕ only after the close sequence has run (collapse, then the dim lifts)", () => {
     const segments = Array.from({ length: 4 }, (_, i) => seg(`n${i}`, i / 3));
     const onClose = vi.fn();
     mount(createElement(NutrientMap, { segments, stage: null, coveredText: "", onClose, onOpenNutrient: vi.fn(), setHiddenSegments: vi.fn() }));
     tap(document.querySelector('[data-testid="nutrient-map-close"]')!);
     expect(onClose).not.toHaveBeenCalled();
-    finishAnimations();
+    advance(200);
+    expect(onClose).not.toHaveBeenCalled();
+    advance(60); // 236 ms in total
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -246,15 +252,52 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
     advance(500);
     expect(hiddenArcs()).toBe(28);
     close();
-    // Still on screen while the close animation runs; segments come back progressively.
+    // Still on screen while the close runs. The ring stays covered (all 28 segments hidden under
+    // the opaque dim) for the whole collapse, so no tile is ever drawn over a visible segment...
     expect(map()).not.toBeNull();
-    advance(130);
+    advance(100);
+    expect(hiddenArcs()).toBe(28);
+    // ...then the dim lifts and the segments come back progressively.
+    advance(100);
     expect(hiddenArcs()).toBeLessThan(28);
     expect(hiddenArcs()).toBeGreaterThan(0);
-    finishAnimations();
+    advance(100);
     expect(map()).toBeNull();
     expectRingWhole();
     expect(arcs().every((arc) => arc.style.visibility === "")).toBe(true);
+  });
+
+  it("each tile lands flat and is fully gone before the dim lifts off the ring", () => {
+    mount(createElement(DiaryNutrientPreview, props()));
+    tap(stage());
+    advance(900);
+    const before = started.length;
+    tap(document.querySelector('[data-testid="nutrient-map-close"]')!);
+    const added = started.slice(before);
+    // The dim: held opaque (opacity 1) through the collapse, then lifted.
+    const dim = added.filter((a) => a.keyframes.length === 4 && a.keyframes[2].opacity === 1);
+    expect(dim).toHaveLength(1);
+    const liftsAt = Number(dim[0].keyframes[2].offset) * Number(dim[0].options.duration);
+    // Each tile: one eased move onto its segment (no turn, so never edge-on) and one linear fade.
+    const moves = added.filter((a) => a.keyframes.length === 2 && "transform" in a.keyframes[1]);
+    const fades = added.filter((a) => a.keyframes.length === 4 && a.keyframes[2].opacity === 0);
+    expect(moves).toHaveLength(28);
+    expect(fades).toHaveLength(28);
+    moves.forEach((animation) => expect(String(animation.keyframes[1].transform)).not.toMatch(/rotateY/));
+    fades.forEach((animation) => {
+      // Held, then falling, then zero: opacity only (the move is its own animation).
+      expect(animation.keyframes[3].opacity).toBe(0);
+      expect(animation.keyframes[1]).not.toHaveProperty("transform");
+      // Gone at least one frame (16 ms) before the dim starts lifting, so the ring is never seen under a tile.
+      const goneAt = Number(animation.keyframes[2].offset) * Number(animation.options.duration);
+      expect(goneAt).toBeLessThanOrEqual(liftsAt - 16);
+    });
+  });
+
+  it("the ring's floor shadow fades out while the map is open", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/styles/nutrient-map.css", "utf8");
+    expect(css).toMatch(/\.mike-score-stage\.is-3d\.is-3d-ready\.is-map-open::after\s*{[^}]*opacity:\s*0/);
   });
 
   it("closing in the middle of the unwind also restores every segment", () => {
@@ -264,7 +307,6 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
     expect(hiddenArcs()).toBeGreaterThan(1);
     tap(document.querySelector('[data-testid="nutrient-map-close"]')!);
     advance(400); // launching stops; nothing more is hidden
-    finishAnimations();
     expect(map()).toBeNull();
     expectRingWhole();
   });

@@ -11,11 +11,14 @@ import {
   BottomNav,
   RouteFooterContext,
   TabPanel,
+  activeNavId,
   clearTabScroll,
   rememberTabScroll,
   savedTabScroll,
   restoreTabScroll,
 } from "./components/AppShell";
+import { clearMikeChatHistory } from "./lib/mikeChatHistory";
+import { clearMikeNotesConversation } from "./lib/mikeNotes";
 import {
   playDockSpringRebound,
   useInteractiveTabSwipe,
@@ -284,9 +287,28 @@ function scrollTodayToTop(scroller?: HTMLElement | null): void {
   clearTabScroll("diary");
 }
 
+/** Leaving the Mike tab wipes its whole conversation (the notes lines, Mike's
+ *  replies and the logged-food cards, plus the saved recipe chat), so a chat
+ *  lasts one visit. Diary entries are never touched. Fires on the committed
+ *  view change only: a cancelled swipe, a pushed page inside the tab, or the
+ *  first mount never clears it. */
+export function useWipeMikeChatOnLeave(view: View): void {
+  const last = useRef(view);
+  useEffect(() => {
+    const from = last.current;
+    last.current = view;
+    if (from === view) return;
+    if (activeNavId(from) === "recommendations" && activeNavId(view) !== "recommendations") {
+      clearMikeChatHistory();
+      clearMikeNotesConversation();
+    }
+  }, [view]);
+}
+
 function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removalInFooter: boolean }) {
   const { state, dispatch } = useAppState();
-  // The main scroller: drives the dynamic scroll-reactive Mike wordmark.
+  useWipeMikeChatOnLeave(state.view);
+  // The main scroller.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [headerEl, setHeaderEl] = useState<HTMLElement | null>(null);
   // The allocated route footer (Save changes on edited entries) is a real flex
@@ -901,6 +923,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     >
       <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || state.mikeChatOpen || undefined} {...behindSheetInert}>
         <AppHeader
+          minimal
           headerRef={setHeaderEl}
           scrollTitle={headerScrollTitle(baseRoute, state.view)}
           onNavigate={navigateTab}
@@ -1215,6 +1238,7 @@ function isTypingOrModal(target: EventTarget | null): boolean {
 
 function DesktopApp() {
   const { state, dispatch } = useAppState();
+  useWipeMikeChatOnLeave(state.view);
   // The context panel is a drawer from 768 to 1279px (L1); wide desktop shows it inline.
   const tablet = useMediaQuery("(min-width: 768px) and (max-width: 1279px)");
   const [contextOpen, setContextOpen] = useState(false);

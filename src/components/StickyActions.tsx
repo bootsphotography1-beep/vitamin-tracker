@@ -13,6 +13,7 @@ import {
   quickLogActionLabel,
   quickLogTabIsEmpty,
   resolveSelection,
+  selectionNeedsDayReview,
 } from "../lib/quickLog";
 
 function newEntryId(index: number): string {
@@ -224,9 +225,11 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
     [quickLog.selection, quickLog.meal, state.diary, state.savedPortions, getFood],
   );
   // An empty visible tab is a dead end without the one large route out: the
-  // dominant action becomes Search foods instead of a disabled commit.
+  // dominant action becomes Search foods instead of a disabled commit. A batch
+  // already built in another tab is never hidden behind it.
   const tabEmpty = useMemo(
     () =>
+      quickLog.selection.length === 0 &&
       quickLogTabIsEmpty({
         tab: quickLog.tab,
         diary: state.diary,
@@ -235,7 +238,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
         excludeDate: date,
         excludeMeal: quickLog.meal,
       }),
-    [quickLog.tab, quickLog.meal, state.diary, state.savedPortions, date, getFood],
+    [quickLog.selection, quickLog.tab, quickLog.meal, state.diary, state.savedPortions, date, getFood],
   );
   const action = tabEmpty
     ? { label: "Search foods", opensSearch: true, disabled: false, error: null }
@@ -261,7 +264,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
       return;
     }
     if (action.disabled || busy) return;
-    if (!confirmed && quickLog.selection.kind === "meal" && date > quickLog.selection.date) {
+    if (!confirmed && selectionNeedsDayReview(quickLog.selection, date)) {
       dispatch({ type: "reviewQuickLogMeal", reviewing: true });
       return;
     }

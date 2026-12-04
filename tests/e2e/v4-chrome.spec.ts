@@ -109,43 +109,41 @@ test("the search field is labelled and shows a visible keyboard focus ring", asy
   expect(ring.shadow, "focused search field shows an inset ring").toMatch(/inset/);
 });
 
-test("the header shows the full Mike emblem and the wordmark reads Mike", async ({ page }) => {
-  // R5 (orchestrator decision, commit 0d8ac7b, final): the header wordmark is
-  // set at 29 px so the full Complete-M emblem is ~30 px tall, joined to a
-  // visible "ike". The whole word is one image-role element named "Mike".
+test("the header carries only the profile avatar, at top right: no mascot, wordmark or streak", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openApp(page);
+  // Seeded rather than walked through: the first-run walkthrough is not the subject here.
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1")) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
+    }));
+  });
+  await page.goto("/");
 
   const header = page.locator("header.app-header");
   await expect(header).toHaveCount(1);
-  await expect(page.locator(".ms-header-rail")).toHaveCount(0);
 
-  // One wordmark in the header, accessible name "Mike" (the emblem and the
-  // visible tail are aria-hidden inside it).
-  const wordmark = header.getByRole("img", { name: "Mike", exact: true });
-  await expect(wordmark).toBeVisible();
-  await expect(wordmark).toHaveCount(1);
+  // The standing mascot, the wordmark and the section context are gone.
+  await expect(page.getByTestId("ms-header-mascot")).toHaveCount(0);
+  await expect(header.locator("svg.ms-header-art")).toHaveCount(0);
+  await expect(header.locator(".app-title")).toHaveCount(0);
+  await expect(header.locator(".mike-header-section")).toHaveCount(0);
+  await expect(page.getByTestId("tracking-streaks")).toHaveCount(0);
 
-  // The full Complete-M emblem, at its intended size (R5 sets it at 30 px tall).
-  const emblem = page.getByTestId("ms-header-mascot");
-  await expect(emblem).toBeVisible();
-  const emblemBox = await emblem.boundingBox();
-  expect(emblemBox).not.toBeNull();
-  expect(emblemBox!.height).toBeGreaterThanOrEqual(28);
-  expect(emblemBox!.height).toBeLessThanOrEqual(32);
-
-  // The visible "ike" tail is painted next to the emblem, not clipped away.
-  const tail = header.locator(".mike-wordmark-tail");
-  await expect(tail).toHaveText("ike");
-  await expect(tail).toBeVisible();
-  const tailBox = await tail.boundingBox();
-  expect(tailBox).not.toBeNull();
-  expect(tailBox!.width).toBeGreaterThan(0);
-  expect(tailBox!.x).toBeGreaterThanOrEqual(emblemBox!.x + emblemBox!.width - 2);
-
-  // The mark is drawn artwork, not a raster image.
+  // The profile avatar is the one control, pinned to the top right.
+  await expect(header.locator("button")).toHaveCount(1);
+  const avatar = page.getByTestId("header-profile-avatar");
+  await expect(avatar).toBeVisible();
+  const avatarBox = await avatar.boundingBox();
+  const headerBox = await header.boundingBox();
+  expect(avatarBox).not.toBeNull();
+  expect(headerBox).not.toBeNull();
+  expect(avatarBox!.x + avatarBox!.width).toBeGreaterThanOrEqual(390 - 24);
+  expect(avatarBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+  expect(avatarBox!.y + avatarBox!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
   await expect(header.locator("img")).toHaveCount(0);
-  await expect(page.getByText("Preview", { exact: true })).toHaveCount(0);
 });
 
 test("the system colour scheme changes the page and keeps the search quiet", async ({ page }) => {

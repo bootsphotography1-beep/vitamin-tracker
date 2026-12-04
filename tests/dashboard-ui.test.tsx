@@ -95,7 +95,8 @@ describe("Today hero and calories block", () => {
     expect(host.querySelector('[data-macro="protein"] .mike-macro-value')?.textContent).toBe("0 / 50 g");
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("—");
     expect(host.querySelector('[data-testid="score-delta"]')).toBeNull();
-    expect(host.querySelector('[data-testid="score-low"]')?.textContent).toContain("Low today —");
+    expect(host.querySelector('[data-testid="score-low"]')).toBeNull();
+    expect(host.textContent).not.toContain("Low today");
   });
 
   it("draws the canonical 28-segment ring from the shared score", () => {
@@ -114,7 +115,13 @@ describe("Today hero and calories block", () => {
   it("does not invent low nutrients for a food that reports no micronutrients", () => {
     const host = mount(hero([entry], reported));
     expect(host.querySelectorAll('[data-segment="low"]')).toHaveLength(0);
-    expect(host.querySelector('[data-testid="score-low"]')?.textContent).toContain("none measured");
+    expect(host.textContent).not.toContain("Low today");
+  });
+
+  it("has no Low today row under the score card", () => {
+    const host = mount(hero([entry], reported));
+    expect(host.querySelector('[data-testid="score-low"]')).toBeNull();
+    expect(host.querySelector(".mike-score-low")).toBeNull();
   });
 });
 

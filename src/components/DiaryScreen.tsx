@@ -27,6 +27,7 @@ import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
 import { Icon } from "./ui/Icon";
+import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
@@ -37,17 +38,12 @@ import { armNutrientHop } from "./motion/nutrientMapHop";
 import { FULL_MOTION, ROW_HIGHLIGHT_MS, buildLogMotionPlan, ringFrameAt, type RingFrame } from "../lib/logRingMotion";
 import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
-import { foodPhotoFor } from "../lib/foodPhotos";
 import { haptic } from "../lib/haptics";
 import {
   BODY_METRICS_EVENT,
   computeWeightTrend,
-  DAY_CONTEXT_OPTIONS,
-  getDayContextTags,
   loadManualWeightLog,
   mergeWeightSeries,
-  toggleDayContextTag,
-  type DayContextTag,
   type HealthWeightSample,
   type ManualWeightEntry,
 } from "../lib/bodyMetrics";
@@ -231,13 +227,11 @@ export function DiaryScreen() {
   const [manualWeights, setManualWeights] = useState<ManualWeightEntry[]>(() => loadManualWeightLog());
   const [healthWeights, setHealthWeights] = useState<HealthWeightSample[]>([]);
   const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
-  const [dayContextTags, setDayContextTags] = useState<DayContextTag[]>(() => getDayContextTags(date));
   const [weightSheetOpen, setWeightSheetOpen] = useState(false);
 
   const refreshLocalBodyMetrics = useCallback(() => {
     setManualWeights(loadManualWeightLog());
-    setDayContextTags(getDayContextTags(date));
-  }, [date]);
+  }, []);
 
   useEffect(() => {
     refreshLocalBodyMetrics();
@@ -360,42 +354,14 @@ export function DiaryScreen() {
                 sleepMinutes={sleepMinutes}
                 latestWeightKg={weightTrend?.latestKg ?? null}
                 weightAvg7dKg={weightTrend?.avg7dKg ?? null}
-                weightSeries={mergedWeights}
                 onOpenWeightLog={() => setWeightSheetOpen(true)}
+                date={date}
+                weightSeries={mergedWeights}
               />
             ),
           },
         ]}
-        onSeeAll={() => {
-          clearTabScroll("nutrients");
-          dispatch({ type: "navigate", view: "nutrients" });
-        }}
       />
-
-      <section className="mike-day-context" aria-label="Today was" data-testid="day-context-section">
-        <span className="mike-day-context-label">Today was…</span>
-        <div className="mike-day-context-chips" role="group" aria-label="Day context">
-          {DAY_CONTEXT_OPTIONS.map((opt) => {
-            const active = dayContextTags.includes(opt.id);
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={`mike-context-chip${active ? " is-selected" : ""}`}
-                aria-pressed={active}
-                data-testid={`day-context-${opt.id}`}
-                onClick={() => {
-                  haptic("selection");
-                  setDayContextTags(toggleDayContextTag(date, opt.id));
-                }}
-              >
-                {active ? <Icon name="check" size={16} /> : null}
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
 
       {/* Sheets render on <body>: the Today pager uses CSS containment, which
           would otherwise pin these fixed layers to the page instead of the screen. */}
@@ -777,17 +743,6 @@ export function MealGroup({
   );
 }
 
-/** The food photo when one is bundled, otherwise a neutral leaf glyph. Never a
- *  coloured dot. */
-function FoodThumb({ photo }: { photo: string | null }) {
-  if (photo) return <img className="mike-food-thumb" src={photo} alt="" loading="lazy" />;
-  return (
-    <span className="mike-food-thumb is-glyph" aria-hidden="true">
-      <Icon name="leaf" size={20} />
-    </span>
-  );
-}
-
 function FoodList({
   entries,
   tabHidden,
@@ -845,6 +800,7 @@ function FoodList({
                 });
               }}
             >
+              <div className="mike-food-row-wrap">
               <button
                 type="button"
                 className="mike-food-row"
@@ -859,7 +815,7 @@ function FoodList({
                   }
                 }}
               >
-                <FoodThumb photo={foodPhotoFor({ id: e.foodId, name: e.name })} />
+                <FoodRowIcon className="mike-food-thumb" id={e.foodId} name={e.name} size={42} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>
@@ -881,6 +837,8 @@ function FoodList({
                   {micros > 0 ? <span className="mike-food-micros">+{micros} micros</span> : null}
                 </span>
               </button>
+              <FavouriteStar foodId={e.foodId} name={e.name} qualifier={e.qualifier} />
+              </div>
             </SwipeableFoodRow>
           </div>
         );

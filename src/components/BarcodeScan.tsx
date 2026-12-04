@@ -9,6 +9,7 @@ import { sourceLineFor } from "../data/catalogAccess";
 import { canonicalizeProductBarcode } from "../../backend/food-data/gtin";
 import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
+import "../styles/barcode-scan.css";
 
 type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-found" | "unavailable";
 
@@ -57,6 +58,12 @@ export function BarcodeScan({
   const lookup = useRef<AbortController | null>(null);
   const camera = useRef<AbortController | null>(null);
   const ocrAbort = useRef<AbortController | null>(null);
+  /** Set once a food has been handed to onSelect: the scanner never selects twice. */
+  const delivered = useRef(false);
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  /** Key (digits + format) of the lookup now in flight, so a repeated scan callback is ignored. */
+  const pending = useRef<string | null>(null);
   const isShortCode = /^[0-9]{8}$/.test(digits.replace(/[\s-]/g, ""));
   const [barcodeImageError, setBarcodeImageError] = useState("");
 
@@ -98,6 +105,7 @@ export function BarcodeScan({
   }, [ocrPreviewUrl]);
 
   const close = useCallback((afterClose = onClose) => {
+    pending.current = null;
     camera.current?.abort();
     lookup.current?.abort();
     ocrAbort.current?.abort();
@@ -110,10 +118,30 @@ export function BarcodeScan({
     else title.current?.focus({ preventScroll: true });
   }, [page]);
 
+  /** Save the food on this device and hand it to onSelect exactly once. */
+  const openFood = (food: Food): boolean => {
+    if (delivered.current) return true;
+    if (!rememberBarcodeFood(food)) {
+      setError("This food could not be saved on this device. Try again or enter it from the label.");
+      return false;
+    }
+    delivered.current = true;
+    close(() => onSelectRef.current(food));
+    return true;
+  };
+
   const search = useCallback((code: CapturedBarcode) => {
+    if (delivered.current) return;
+    const key = `${code.digits}|${code.format ?? ""}`;
+    // The same code reported again while its lookup is running (duplicate
+    // camera callback, double submit) must not start a second lookup.
+    if (pending.current === key) return;
     lookup.current?.abort();
     const request = new AbortController();
     lookup.current = request;
+    pending.current = key;
+    const current = () => lookup.current === request && !request.signal.aborted;
+    const settle = () => { if (pending.current === key) pending.current = null; };
     setDigits(code.digits);
     setShortFormat(code.format === "ean8" || code.format === "upc_e" ? code.format : "");
     setError("");
@@ -121,8 +149,11 @@ export function BarcodeScan({
     setOcrReading(false);
     setPage("checking");
     void lookupBarcode(code.digits, code.format, request.signal, { customFoods }).then((result) => {
-      if (request.signal.aborted) return;
+      if (!current()) return;
+      settle();
       if (result.status === "match") {
+        // One product: go straight to its nutrition facts and portion page.
+        if (result.foods.length === 1 && openFood(result.foods[0])) return;
         setFoods(result.foods);
         setPage("match");
         return;
@@ -130,7 +161,9 @@ export function BarcodeScan({
       setError(result.message);
       setPage(result.status === "invalid" ? "manual" : result.status);
     }).catch(() => {
-      if (!request.signal.aborted) setPage("unavailable");
+      if (!current()) return;
+      settle();
+      setPage("unavailable");
     });
   }, [customFoods]);
 
@@ -215,6 +248,7 @@ export function BarcodeScan({
   const show = (next: ScanPage) => {
     camera.current?.abort();
     lookup.current?.abort();
+    pending.current = null;
     setError("");
     setPage(next);
   };
@@ -224,13 +258,7 @@ export function BarcodeScan({
     search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined });
   };
 
-  const select = (food: Food) => {
-    if (!rememberBarcodeFood(food)) {
-      setError("This food could not be saved on this device. Try again or enter it from the label.");
-      return;
-    }
-    close(() => onSelect(food));
-  };
+  const select = (food: Food) => { openFood(food); };
 
   return (
     <dialog
@@ -253,12 +281,10 @@ export function BarcodeScan({
         </div>
         {page === "camera" ? (
           <>
-            <p className="fm-body">{desktop ? "Choose an image containing a barcode, or enter the printed digits." : "Center the lines inside the frame."}</p>
+            <p className="fm-body">{desktop ? "Choose an image containing a barcode, or enter the printed digits." : "Line up the barcode in the clear square."}</p>
             {desktop ? null : <div className="barcode-preview">
               <video ref={video} muted playsInline aria-hidden="true" />
-              <svg className="barcode-guide" viewBox="0 0 232 112" aria-hidden="true">
-                <path d="M3 27V14A11 11 0 0 1 14 3h21m162 0h21a11 11 0 0 1 11 11v13m0 58v13a11 11 0 0 1-11 11h-21m-162 0H14A11 11 0 0 1 3 98V85" />
-              </svg>
+              <div className="barcode-cutout" data-testid="barcode-cutout" aria-hidden="true" />
             </div>}
             {desktop ? <>
               <input ref={barcodeImageInput} type="file" accept="image/*" className="sr-only" data-testid="barcode-image-input" onChange={handleBarcodeImage} />

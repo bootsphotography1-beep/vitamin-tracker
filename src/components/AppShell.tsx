@@ -87,6 +87,10 @@ export function useRouteFooterTarget(): HTMLElement | null {
   return useContext(RouteFooterContext);
 }
 
+/* The phone's top bar carries one control: the profile avatar at top right
+ * (`minimal`). The Mike wordmark, the section context beside it and the streak
+ * counter were removed on the owner's feedback. The desktop rail keeps the
+ * full brand header. Streak data and logic are untouched elsewhere. */
 export function AppHeader({
   headerRef,
   scrollTitle,
@@ -99,6 +103,7 @@ export function AppHeader({
   dayRewardDismissals,
   active,
   suppressStreakPopups = false,
+  minimal = false,
 }: {
   headerRef?: (node: HTMLElement | null) => void;
   scrollTitle?: string;
@@ -111,15 +116,17 @@ export function AppHeader({
   dayRewardDismissals?: number;
   active?: boolean;
   suppressStreakPopups?: boolean;
+  /** Avatar only: no wordmark, no section context, no streak counter. */
+  minimal?: boolean;
 }) {
   const { state, dispatch } = useAppState();
   // Isolate mascot mood inside the header leaf so scrolling never re-renders
-  // MobileApp or the active screen below it.
+  // MobileApp or the active screen below it. The minimal bar has no mascot.
   const mood = useMascotMood({
     logRewardId: logRewardId ?? null,
     dayRewardDismissals: dayRewardDismissals ?? 0,
-    scroller: mascotPose ? null : (scroller ?? null),
-    active: mascotPose ? false : (active ?? true),
+    scroller: mascotPose || minimal ? null : (scroller ?? null),
+    active: mascotPose || minimal ? false : (active ?? true),
   });
   const effectivePose = mascotPose ?? mood.mood;
   const effectiveKey = mascotReactionKey ?? mood.reactionKey;
@@ -128,26 +135,29 @@ export function AppHeader({
       ref={headerRef}
       className="app-header ms-header"
       data-scrolled="false"
-      data-mascot-pose={effectivePose}
+      data-mascot-pose={minimal ? undefined : effectivePose}
       style={scrollDir != null ? ({ "--mike-scroll-dir": scrollDir } as CSSProperties) : undefined}
     >
-      <div className="mike-brand">
-        <MikeWordmark
-          className="app-title"
-          size={30}
-          testId="ms-header-mascot"
-          pose={effectivePose}
-          reactionKey={effectiveKey}
-        />
-        {scrollTitle ? (
-          <span className="mike-header-context" aria-hidden="true">
-            <span className="mike-header-sep">·</span>
-            <span className="mike-header-section">{scrollTitle}</span>
-          </span>
-        ) : null}
-      </div>
-      <div className="mike-header-stats">
-        <HeaderStreaks suppressAutomaticPopup={suppressStreakPopups} />
+      {minimal ? null : (
+        <div className="mike-brand">
+          <MikeWordmark
+            className="app-title"
+            size={30}
+            testId="ms-header-mascot"
+            pose={effectivePose}
+            reactionKey={effectiveKey}
+          />
+          {scrollTitle ? (
+            <span className="mike-header-context" aria-hidden="true">
+              <span className="mike-header-sep">·</span>
+              <span className="mike-header-section">{scrollTitle}</span>
+            </span>
+          ) : null}
+        </div>
+      )}
+      {/* Phone: pushed to the trailing edge, since the bar has no brand block to its left. */}
+      <div className="mike-header-stats" style={minimal ? { marginInlineStart: "auto" } : undefined}>
+        {minimal ? null : <HeaderStreaks suppressAutomaticPopup={suppressStreakPopups} />}
         <button
           type="button"
           className="mike-header-avatar"
@@ -474,7 +484,7 @@ function isActive(item: NavItem, view: View): boolean {
 
 /** The tab the pill shows, or null on a page with no tab (Settings and
  *  the pages under it). */
-function activeNavId(view: View): NavItemId | null {
+export function activeNavId(view: View): NavItemId | null {
   const item = NAV_ITEMS.find((i) => isActive(i, view));
   return item ? item.id : null;
 }
@@ -534,7 +544,7 @@ export function BottomActionLayer() {
 export function PhoneShell({ children }: { children: ReactNode }) {
   return (
     <div className="phone-shell">
-      <AppHeader />
+      <AppHeader minimal />
       <div className="scroll-viewport">
         <div className="page-content">{children}</div>
       </div>

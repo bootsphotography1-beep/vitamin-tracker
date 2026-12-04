@@ -1,0 +1,130 @@
+/* Quick Log multi-add: the + beside each row's kcal, the meal dropdown and the
+   added state. Colours come from the DESIGN.md tokens (--mike-*). */
+
+.ql-meal-select {
+  margin-bottom: 12px;
+}
+
+/* A row is its content, the kcal and a + button, on one line. */
+.ql-row.ql-row-pick,
+.ql-row-pick {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+}
+
+.ql-row-pick > .ql-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+
+/* The row body is plain content; only the saved row's body is a button. */
+div.ql-row-main {
+  cursor: default;
+}
+
+.ql-row-pick-wrap {
+  flex-direction: column;
+}
+
+.ql-meal-head.ql-row-pick {
+  min-height: 44px;
+  padding-right: 0;
+}
+
+.ql-meal-head.ql-row-pick > .food-content {
+  flex: 1 1 auto;
+}
+
+/* 44px touch target around a 34px disc. */
+.ql-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ql-pick-disc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
+}
+
+.ql-pick:active:not(:disabled) .ql-pick-disc {
+  transform: scale(0.92);
+}
+
+.ql-pick-on .ql-pick-disc {
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent);
+}
+
+.ql-pick:disabled {
+  cursor: default;
+}
+
+.ql-pick:disabled:not(.ql-pick-on) {
+  opacity: 0.4;
+}
+
+.ql-pick:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 0;
+}
+
+.ql-row-added {
+  background: var(--mike-accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ql-pick-disc {
+    transition: none;
+  }
+  .ql-pick:active:not(:disabled) .ql-pick-disc {
+    transform: none;
+  }
+}
+
+/* Log sheet footer (owner feedback round 2). The "N selected" line and the Log button are one
+ * stack with 8 px between them (they were flush), the footer has 12 px above that stack, and a
+ * 20 px fade into the canvas sits on the footer's top edge so scrolling rows dim out instead of
+ * being cut on a hard line under the footer. The scroll area keeps 28 px of scroll-padding at
+ * its bottom: a row or the "Recently logged" heading scrolled into view stops above that fade,
+ * never under it. */
+.mike-add-sheet .mike-add-sheet-footer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+}
+.mike-add-sheet .mike-add-sheet-footer:empty { display: none; }
+.mike-add-sheet .mike-add-sheet-footer::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 20px;
+  background: linear-gradient(to bottom, transparent, var(--mike-canvas));
+  pointer-events: none;
+}
+.mike-add-sheet .mike-add-sheet-scroll.scroll-viewport { scroll-padding-block: 8px 28px; }

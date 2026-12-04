@@ -18,6 +18,7 @@ import {
   getDayContextTags,
   mergeSleepIntervals,
   mergeWeightSeries,
+  toggleDayContextTag,
 } from "../src/lib/bodyMetrics";
 import { buildBackupJson, buildDiaryCsv, parseBackupJson } from "../src/lib/dataExport";
 import {
@@ -318,6 +319,15 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
             ],
           }),
           sleepDuration: async () => ({ minutes: 444 }),
+          sleepStages: async () => ({
+            status: "ready",
+            segments: [
+              { stage: "core", startIso: "2026-12-04T06:00:00Z", endIso: "2026-12-04T09:00:00Z" },
+              { stage: "deep", startIso: "2026-12-04T09:00:00Z", endIso: "2026-12-04T10:00:00Z" },
+              { stage: "rem", startIso: "2026-12-04T10:00:00Z", endIso: "2026-12-04T11:00:00Z" },
+              { stage: "awake", startIso: "2026-12-04T11:00:00Z", endIso: "2026-12-04T11:20:00Z" },
+            ],
+          }),
         },
       },
     };
@@ -332,6 +342,9 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
 
     expect(host.querySelector('[data-tile="sleep"] .mike-tile-value')?.textContent).toBe("7h 24m");
     expect(host.querySelector('[data-tile="sleep"] .mike-tile-caption')?.textContent).toBe("Apple Health");
+    // The legacy total stays, and the stages from the same bridge draw as a graph beneath it.
+    expect(host.querySelector('[data-tile="sleep"] [data-testid="sleep-stages-graph"]')).not.toBeNull();
+    expect(host.querySelector('[data-tile="sleep"] .mike-sleep-legend-item[data-stage="deep"]')?.textContent).toContain("1h 0m");
     expect(host.querySelector('[data-tile="weight"] .mike-tile-value')?.textContent).toMatch(/168/);
     expect(host.querySelector('[data-tile="weight"] .mike-tile-caption')?.textContent).toContain("7-day avg");
 
@@ -343,9 +356,13 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
     click(sheet.querySelector('[data-testid="weight-log-save"]'));
     expect(host.querySelector('[data-tile="weight"] .mike-tile-value')?.textContent).toBe("170 lb");
 
-    // Toggle Day Context pills
-    click(host.querySelector('[data-testid="day-context-cycle"]'));
-    click(host.querySelector('[data-testid="day-context-sick"]'));
+    // "Today was…" is no longer on Today. The day context already stored for
+    // the day is kept as it is: removing the chips never rewrites or clears it.
+    toggleDayContextTag(todayKey(), "cycle");
+    toggleDayContextTag(todayKey(), "sick");
+    expect(host.querySelector('[data-testid="day-context-section"]')).toBeNull();
+    expect(host.querySelector('[data-testid="day-context-cycle"]')).toBeNull();
+    expect(host.textContent).not.toContain("Today was");
     expect(getDayContextTags(todayKey())).toEqual(["cycle", "sick"]);
 
     // Verify disconnected BodyTiles empty vs populated keeps legacy test compatibility

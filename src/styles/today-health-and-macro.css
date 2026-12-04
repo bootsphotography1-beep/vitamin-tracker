@@ -1,0 +1,102 @@
+/* Today sleep stages, week-end weight summary and the Macro split page dots
+ * (owner feedback 2026-12-04, ticket F). Tokens come from DESIGN.md only. */
+
+:root {
+  /* Sleep stage ink. Colour is never the only cue: lane position and the
+   * legend carry the stage too. */
+  --mike-sleep-awake: var(--mike-carbs);
+  --mike-sleep-rem: var(--mike-protein);
+  --mike-sleep-core: var(--mike-accent);
+  --mike-sleep-deep: var(--mike-ink-2);
+}
+
+/* Sleep & weight page of the score card: tighter rows so the graph and the
+ * week-end summary fit the card without growing the carousel much. */
+.mike-hero-page-extra .mike-today-tiles.mike-today-tiles--rich { gap: 18px; padding: 0; }
+
+.mike-sleep-stages { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; min-width: 0; }
+.mike-sleep-graph { display: block; width: 100%; height: 76px; }
+.mike-sleep-lane { fill: var(--mike-track); }
+.mike-sleep-seg.is-awake { fill: var(--mike-sleep-awake); }
+.mike-sleep-seg.is-rem { fill: var(--mike-sleep-rem); }
+.mike-sleep-seg.is-core { fill: var(--mike-sleep-core); }
+.mike-sleep-seg.is-deep { fill: var(--mike-sleep-deep); }
+.mike-sleep-seg.is-unspecified { fill: var(--mike-ink-3); opacity: 0.6; }
+
+.mike-sleep-axis { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; color: var(--mike-ink-3); font-variant-numeric: tabular-nums; }
+
+.mike-sleep-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.mike-sleep-legend-item { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--mike-ink-2); min-width: 0; }
+.mike-sleep-legend-time { margin-left: auto; color: var(--mike-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mike-sleep-swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.mike-sleep-swatch.is-awake { background: var(--mike-sleep-awake); }
+.mike-sleep-swatch.is-rem { background: var(--mike-sleep-rem); }
+.mike-sleep-swatch.is-core { background: var(--mike-sleep-core); }
+.mike-sleep-swatch.is-deep { background: var(--mike-sleep-deep); }
+
+.mike-sleep-note { margin: 0; font-size: 13px; line-height: 18px; color: var(--mike-ink-2); }
+
+/* Week-end weight summary. */
+.mike-weight-week { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; }
+.mike-weight-week-title { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--mike-ink); }
+.mike-weight-week-body { font-size: 13px; line-height: 18px; color: var(--mike-ink-2); font-variant-numeric: tabular-nums; }
+
+/* Macro split: page dots replace the Ring / Bars text toggle. The dot is 8 pt;
+ * its button is the 44 pt tap target. */
+.mike-chart-dots { display: flex; justify-content: center; align-items: center; gap: 0; width: 100%; }
+.mike-chart-dot {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; margin: 0; padding: 0; border: 0; background: transparent;
+  -webkit-appearance: none; appearance: none; cursor: pointer; border-radius: 50%;
+}
+.mike-chart-dot::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--mike-ink-3); opacity: 0.4;
+  transition: opacity 200ms linear, transform 200ms var(--mike-ease-standard, ease);
+}
+.mike-chart-dot[aria-current="true"]::before { opacity: 1; background: var(--mike-ink); transform: scale(1.25); }
+.mike-chart-dot:focus-visible { outline: 2px solid var(--mike-focus, var(--mike-accent)); outline-offset: -4px; }
+@media (prefers-reduced-motion: reduce) { .mike-chart-dot::before { transition: none; } }
+.mike-weight-group { display: flex; flex-direction: column; min-width: 0; }
+
+/* Sleep & weight before Health is connected (owner feedback round 2): one centred stack, title
+ * first, then what it does, then the two actions as full-width buttons of the one button family
+ * (DESIGN.md: 48 px, 14 px radius; primary = cta, secondary = sunken). Replaces the single cramped
+ * row where the title wrapped beside two actions. The type matches the sibling tip page (22/30). */
+.mike-today-section.mike-today-health {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  text-align: center;
+}
+.mike-today-health .mike-health-copy { align-items: center; gap: 4px; }
+.mike-today-health .mike-today-section-title { font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; color: var(--mike-ink); }
+.mike-today-health .mike-today-kicker { font-size: 15px; line-height: 22px; color: var(--mike-ink-2); }
+.mike-health-lead { margin: 0; max-width: 280px; font-size: 15px; line-height: 22px; color: var(--mike-ink-2); text-wrap: pretty; }
+.mike-today-health .mike-health-actions { display: flex; flex-direction: column; align-items: stretch; width: 100%; max-width: 280px; gap: 10px; }
+.mike-today-health .mike-tile-connect,
+.mike-today-health .mike-tile-log-weight {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms var(--mike-ease-standard, ease);
+}
+.mike-today-health .mike-tile-connect { background: var(--mike-cta); color: var(--mike-on-cta); }
+.mike-today-health .mike-tile-log-weight { background: var(--mike-sunken); color: var(--mike-ink); }
+.mike-today-health .mike-tile-connect:active,
+.mike-today-health .mike-tile-log-weight:active { transform: scale(0.985); }
+.mike-today-health .mike-tile-connect:focus-visible,
+.mike-today-health .mike-tile-log-weight:focus-visible { outline: 2px solid var(--mike-focus, var(--mike-accent)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .mike-today-health .mike-tile-connect,
+  .mike-today-health .mike-tile-log-weight { transition: none; }
+}

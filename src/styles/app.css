@@ -18762,3 +18762,85 @@ html[data-mike-large-text] .mike-nt-skip {
 /* Page bottom: the Today stack and the page both padded for the dock, which
  * left ~230 pt of empty scroll under Snacks. The page padding alone clears it. */
 .mike-diary-stack.mike-today { padding-bottom: 16px; }
+
+/* ===== Owner feedback 2026-12-04 · visuals (sheet close, dock edge, Today groups) ===== */
+
+/* 1 · Sheet close buttons. One 44 pt target holding one 36 pt tile, in a spot of its
+ * own: the tile's outer edge sits on the content edge (the button's 4 px inset is
+ * pulled back with a -4 px margin), never poking past the bars below it, and the
+ * head keeps a clear gap above the first bar. */
+.mike-add-sheet .screen-head {
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 14px;
+}
+.mike-add-sheet .screen-head > .heading { min-width: 0; flex: 1 1 auto; }
+.mike-add-sheet .screen-head > .mike-close-btn { margin-right: -4px; align-self: center; flex: none; }
+
+/* The food page's close: no second chip behind the tile, no clipping. With no photo it
+ * is its own 44 pt row; over a photo it sits in the corner on a surface tile. */
+.food-detail .food-detail-photo:not(:has(img)) {
+  display: block;
+  height: 44px;
+  overflow: visible;
+  background: transparent;
+}
+.food-detail .food-detail-close {
+  position: relative;
+  top: auto;
+  inset-inline-start: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 0 0 -4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+}
+.food-detail .food-detail-photo:has(img) .food-detail-close {
+  position: absolute;
+  top: 4px;
+  inset-inline-start: 4px;
+  margin: 0;
+}
+.food-detail .food-detail-photo:has(img) .food-detail-close::before { background: var(--mike-surface); }
+
+/* 2 · Dock edge. The shadow is black in both themes (the ink-based one glowed light in
+ * Dark Mode), the footer no longer clips it, and the scroll area fades into the canvas
+ * above the dock instead of ending on a straight cut. */
+:root { --mike-dock-shadow: color-mix(in srgb, #000 9%, transparent); --mike-fab-shadow: color-mix(in srgb, #000 16%, transparent); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --mike-dock-shadow: color-mix(in srgb, #000 42%, transparent); --mike-fab-shadow: color-mix(in srgb, #000 52%, transparent); }
+}
+:root[data-theme="dark"] { --mike-dock-shadow: color-mix(in srgb, #000 42%, transparent); --mike-fab-shadow: color-mix(in srgb, #000 52%, transparent); }
+.phone-bottom { overflow: visible; }
+.phone-bottom::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 28px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--mike-canvas) 0%, transparent), var(--mike-canvas));
+  pointer-events: none;
+}
+.phone-bottom .bottom-nav.ms-dock { box-shadow: 0 4px 14px var(--mike-dock-shadow); }
+.phone-bottom .ms-add-button { box-shadow: 0 4px 14px var(--mike-fab-shadow); }
+
+/* 3 · Today reads as groups: the score, the calories & macros and each meal are cards of
+ * one family (surface, 1 px rule, 16 px radius) with the same 12 px between them. */
+.mike-today .mike-today-hero,
+.mike-today .mike-today-calories {
+  margin: 6px 0;
+  background: var(--mike-surface);
+  border: 0;
+  border-radius: 16px;
+}
+.mike-today .mike-today-hero { padding: 16px 0 14px; }
+.mike-today .mike-today-hero .mike-hero-carousel { margin: 0; }
+.mike-today .mike-today-hero .mike-hero-page { padding: 0 16px; }
+.mike-today .mike-today-hero .mike-hero-dots { padding-top: 8px; }
+.mike-today .mike-today-calories { padding: 16px; }
+.mike-today .mike-today-meals { padding-top: 9px; }
