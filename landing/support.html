@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Support — Mike: The Micronutrient App</title>
+    <meta name="description" content="Help for Mike: The Micronutrient App. How logging works, why some nutrients show a dash, Apple Health, exporting your diary, deleting your data, and how to contact support." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4f5f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#101315" media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href="https://mike-beta.pages.dev/support" />
+    <link rel="icon" type="image/png" href="./assets/brand/mike-mark.png" />
+    <link rel="apple-touch-icon" href="./assets/brand/mike-mark.png" />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./legal.css" />
+  </head>
+  <body>
+    <header class="shell doc-top">
+      <a class="doc-brand" href="/"><img src="./assets/brand/mike-mark.png" alt="" width="28" height="28" />Mike</a>
+      <nav class="doc-nav" aria-label="Pages">
+        <a href="/privacy">Privacy</a>
+        <a href="/support" aria-current="page">Support</a>
+      </nav>
+    </header>
+
+    <main class="doc" id="top">
+      <div class="shell">
+        <article class="doc-body">
+          <h1>Support</h1>
+          <p class="doc-meta">Mike: The Micronutrient App</p>
+          <p class="doc-lede">Mike is an iPhone food diary for your macros and 28 vitamins and minerals. Log what you eat, see how the day adds up, and ask Mike what to eat next. You don’t need an account to use it.</p>
+          <p>Stuck on something? Check the answers below first. If they don’t help, <a href="#contact">contact support</a>.</p>
+
+          <h2 id="faq">Common questions</h2>
+          <div class="doc-faq">
+            <details>
+              <summary>Do I need an account?</summary>
+              <p>No. Mike works without one, and everything you log is saved on your iPhone. Creating an account is optional. You can sign in with an email address, Apple or Google from More, then Account. When you sign in, Mike backs up your diary, custom foods, recipes, saved portions, goals and diet preferences to your account and keeps them in sync on every device you sign in on, so signing in on a new phone brings your food log with you. The first time you sign in, Mike asks whether to add the diary already on that phone to your account.</p>
+            </details>
+
+            <details>
+              <summary>How does logging work?</summary>
+              <p>Tap to add food, then pick the way that suits you:</p>
+              <ul>
+                <li><strong>Search</strong> for a food by name and choose a portion.</li>
+                <li><strong>Scan a barcode</strong> with the camera, or type the digits.</li>
+                <li><strong>Tap Talk</strong> and say what you ate, then check the portions before you tap Log.</li>
+                <li><strong>Create your own food or recipe</strong> if something is not in the database. For a packaged food you can type in the nutrition label.</li>
+                <li><strong>Copy a meal</strong> from an earlier day.</li>
+              </ul>
+              <p>You can switch any portion between grams, ounces, cups, spoons and more. To change or remove a logged food, tap its row on Today, or swipe left to delete it. There is an Undo bar if you change your mind.</p>
+            </details>
+
+            <details>
+              <summary>Why do some vitamins or minerals show a dash (—)?</summary>
+              <p>A dash means the food label or database did not report that nutrient. Mike leaves it blank instead of pretending it is zero, so a dash is not the same as “none”. A food with a dash will not add anything to that nutrient’s total. If you want it counted, you can enter the value yourself in a custom food.</p>
+            </details>
+
+            <details>
+              <summary>What does Mike do with Apple Health?</summary>
+              <p>Apple Health is optional, and you decide what to allow when iOS asks. Mike can read your active energy, resting energy, workouts, body weight and sleep to show calories out, weight trends and activity. If you turn on “Save meals to Apple Health”, Mike also writes the calories, protein, carbohydrates and fat of the meals you log. Mike does not use Health data for advertising and does not sell it.</p>
+              <p>To change what Mike can access, open the Health app, tap your profile picture, then Apps, then Mike. You can also use Settings, then Health, then Data Access &amp; Devices, then Mike. In Mike, you can switch the connection on or off under More, then Apple Health. Meals Mike has already saved to Health stay there until you delete them in the Health app.</p>
+            </details>
+
+            <details>
+              <summary>How do I export my diary?</summary>
+              <p>Open More, then Export &amp; backup data. You can:</p>
+              <ul>
+                <li><strong>Export a CSV spreadsheet</strong> of your diary for the last 30 days or all time, with every meal, macro, vitamin and mineral.</li>
+                <li><strong>Save a full backup (JSON)</strong> with your diary, custom foods, recipes and settings.</li>
+                <li><strong>Restore from a backup</strong> on this or another iPhone. You can merge it with what is already there or replace everything.</li>
+              </ul>
+              <p>The file is created on your phone and offered through the iOS share sheet. You choose where to save it.</p>
+            </details>
+
+            <details id="delete-data">
+              <summary>How do I delete my data or my account?</summary>
+              <p><strong>On your iPhone:</strong> remove individual foods from your diary in the app. Deleting the Mike app removes everything it saved on your phone, so export a backup first if you want a copy.</p>
+              <p><strong>Your account:</strong> open More, then Account, then Delete account. Mike explains what will be deleted, offers to export a backup first, and asks you to confirm. This permanently deletes your account and everything backed up to it, and by default also erases this phone. Deleting the app on its own does not delete a cloud account.</p>
+              <p><strong>Your TestFlight sign-up:</strong> it is not linked to an account. <a href="#contact">Contact support</a> to have it removed.</p>
+              <p>You can read exactly what is stored, and where, in the <a href="/privacy">Privacy Policy</a>.</p>
+            </details>
+
+            <details>
+              <summary>What does Mike send off my phone?</summary>
+              <p>Without an account, your diary stays on your iPhone. With one, it is backed up to your account. A few optional features send limited data to servers, such as Ask Mike’s cloud replies, reading a nutrition label, online food lookups and signing in. The <a href="/privacy">Privacy Policy</a> lists each one in plain language.</p>
+            </details>
+
+            <details>
+              <summary>The camera, Talk button or a permission is not working</summary>
+              <p>Open the iOS Settings app, scroll down to Mike, and check that Camera, Microphone and Speech Recognition are switched on. Photos is only needed when you choose a picture from your library. Reading a nutrition label needs an internet connection and a signed-in account. If you are offline, you can still type in a label or search for the food.</p>
+            </details>
+
+            <details>
+              <summary>Is Mike medical advice?</summary>
+              <p>No. Mike’s nutrient figures, targets and suggestions are general information. They are not medical advice, diagnosis or treatment, and they are only as complete as the food data behind them. Talk to a doctor or registered dietitian about your diet, supplements, allergies or any health condition. Always check food labels for allergens.</p>
+            </details>
+          </div>
+
+          <h2 id="contact">Contact support</h2>
+          <p>Send us a message and include what you were trying to do, what happened, and your iPhone model and iOS version. Please do not email passwords or sensitive health details.</p>
+          <p>
+            <a data-contact href="mailto:bootsphotography1@gmail.com">bootsphotography1@gmail.com</a>
+          </p>
+          <p>To ask us to delete your data, use the same address and see “How do I delete my data or my account?” above.</p>
+        </article>
+      </div>
+    </main>
+
+    <footer class="shell doc-foot">
+      <a href="/">Mike</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/support">Support</a>
+    </footer>
+  </body>
+</html>
