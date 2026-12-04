@@ -109,42 +109,39 @@ test("the search field is labelled and shows a visible keyboard focus ring", asy
   expect(ring.shadow, "focused search field shows an inset ring").toMatch(/inset/);
 });
 
-test("the header carries the standing Mike mascot and no visible wordmark", async ({ page }) => {
-  // PRODUCT BUG: header renders a visible "ike" wordmark beside a 30px mascot (MikeWordmark size 30); the v4 design (102:3593) is one standing mascot, no wordmark, >=48px.
-  test.fail();
+test("the header shows the full Mike emblem and the wordmark reads Mike", async ({ page }) => {
+  // R5 (orchestrator decision, commit 0d8ac7b, final): the header wordmark is
+  // set at 29 px so the full Complete-M emblem is ~30 px tall, joined to a
+  // visible "ike". The whole word is one image-role element named "Mike".
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page);
 
   const header = page.locator("header.app-header");
   await expect(header).toHaveCount(1);
-
-  // The header uses a single standing mascot on the canvas.
-  const figure = page.getByTestId("ms-header-mascot");
-  await expect(figure).toBeVisible();
   await expect(page.locator(".ms-header-rail")).toHaveCount(0);
 
-  // The mascot now lives inside the header's MikeWordmark (`role="img"`,
-  // accessible name "Mike"); the mascot svg itself is aria-hidden.
-  const art = figure;
-  await expect(art).toBeVisible();
-  await expect(header.getByRole("img", { name: "Mike", exact: true })).toBeVisible();
-  const artBox = await art.boundingBox();
-  expect(artBox).not.toBeNull();
-  expect(artBox!.width).toBeGreaterThanOrEqual(48);
-  expect(artBox!.height).toBeGreaterThanOrEqual(48);
+  // One wordmark in the header, accessible name "Mike" (the emblem and the
+  // visible tail are aria-hidden inside it).
+  const wordmark = header.getByRole("img", { name: "Mike", exact: true });
+  await expect(wordmark).toBeVisible();
+  await expect(wordmark).toHaveCount(1);
 
-  // No visible wordmark: the name is kept for assistive technology only, and
-  // it is clipped to the 1px visually-hidden utility, so nothing of it is
-  // painted. The visible mark is the artwork.
-  const title = header.locator(".app-title");
-  await expect(title).toHaveText("Mike");
-  const titleBox = await title.boundingBox();
-  expect(titleBox).not.toBeNull();
-  expect(titleBox!.width).toBeLessThanOrEqual(1);
-  expect(titleBox!.height).toBeLessThanOrEqual(1);
-  expect(await title.evaluate((el) => getComputedStyle(el).clip)).toMatch(
-    /^rect\(0px,\s*0px,\s*0px,\s*0px\)$/,
-  );
+  // The full Complete-M emblem, at its intended size (R5 sets it at 30 px tall).
+  const emblem = page.getByTestId("ms-header-mascot");
+  await expect(emblem).toBeVisible();
+  const emblemBox = await emblem.boundingBox();
+  expect(emblemBox).not.toBeNull();
+  expect(emblemBox!.height).toBeGreaterThanOrEqual(28);
+  expect(emblemBox!.height).toBeLessThanOrEqual(32);
+
+  // The visible "ike" tail is painted next to the emblem, not clipped away.
+  const tail = header.locator(".mike-wordmark-tail");
+  await expect(tail).toHaveText("ike");
+  await expect(tail).toBeVisible();
+  const tailBox = await tail.boundingBox();
+  expect(tailBox).not.toBeNull();
+  expect(tailBox!.width).toBeGreaterThan(0);
+  expect(tailBox!.x).toBeGreaterThanOrEqual(emblemBox!.x + emblemBox!.width - 2);
 
   // The mark is drawn artwork, not a raster image.
   await expect(header.locator("img")).toHaveCount(0);

@@ -294,24 +294,82 @@ test("P2: the selected meal group in dark mode", async ({ page }) => {
   await capture(page, "addendum-meal-selected-dark");
 });
 
-test("P1: focusing a numeric field keeps the in-app top visible and the action reachable", async ({ page }) => {
-  // PRODUCT BUG: the app header is painted with a solid canvas fill (rgb(244, 245, 246), .ms-header.app-header in app.css), but the v6 addendum requires a transparent, unfilled header.
+/* The Quick Log sheet's destination row ("Today · …", with the Previous and
+ * Next day arrows). The diary prompt was ported here from the retired Diary
+ * panel: the sheet is where a meal is logged now. */
+const destinationTitle = (page: Page) => page.locator(".ql-destination .date-title");
+
+test("addendum: a past day in the Quick Log sheet stays on that day and never becomes today", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.emulateMedia({ colorScheme: "light" });
+  await seed(page, {
+    diary: [{ id: "d1", date: YESTERDAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 1 }],
+  });
+
+  await logOpen(page).click();
+  await expect(destinationTitle(page)).toHaveText(/^Today · /);
+
+  // Walk back one day inside the sheet. The destination follows, and it never
+  // quietly snaps back to today.
+  await page.locator(".ql-destination").getByRole("button", { name: "Previous day" }).click();
+  await expect(destinationTitle(page)).toHaveText(/^Yesterday · /);
+  await expect(destinationTitle(page)).not.toContainText("Today");
+  await expect(commitAction(page)).toBeVisible();
+
+  await capture(page, "addendum-quick-log-past-day-light");
+});
+
+test("addendum: a past day in the Quick Log sheet says it is logging to another day", async ({ page }) => {
+  // PRODUCT BUG: the past-day copy in src/lib/mealContext.ts (HISTORICAL_BODY) has no UI consumer; the Quick Log sheet shows only the date row and the meal, never this sentence.
   test.fail();
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page, {
-    diary: [{ id: "d1", date: TODAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 1 }],
+    diary: [{ id: "d1", date: YESTERDAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 1 }],
   });
 
-  // The wordmark sits below the system status area, with no filled header.
-  const header = await page.locator(".app-header").boundingBox();
-  expect(header!.y).toBeCloseTo(0, 0);
+  await logOpen(page).click();
+  await page.locator(".ql-destination").getByRole("button", { name: "Previous day" }).click();
+  await expect(page.getByText("Logging to another day. Choose the meal and log what you ate.")).toBeVisible();
+});
+
+test("addendum: the Quick Log sheet says it follows the local time of day", async ({ page }) => {
+  // PRODUCT BUG: the local-time prompt copy in src/lib/mealContext.ts ("Based on local time · Change") has no UI consumer; the sheet always opens on Breakfast and shows no time-of-day footer.
+  test.fail();
+  await page.setViewportSize(PHONE);
+  await page.emulateMedia({ colorScheme: "light" });
+  await seed(page);
+
+  // 06:00 local (FIXED_TIME) is inside the breakfast window.
+  await logOpen(page).click();
+  await expect(page.getByText("Based on local time · Change")).toBeVisible();
+});
+
+test("P1 header fill: the app header is transparent and has no border", async ({ page }) => {
+  // PRODUCT BUG: the app header is painted with a solid canvas fill (rgb(244, 245, 246), .ms-header.app-header in app.css), but the v6 addendum requires a transparent, unfilled header.
+  test.fail();
+  await page.setViewportSize(PHONE);
+  await page.emulateMedia({ colorScheme: "light" });
+  await seed(page);
+
   const chrome = await page.locator(".app-header").evaluate((el) => {
     const s = getComputedStyle(el);
     return { bg: s.backgroundColor, border: s.borderBottomWidth };
   });
   expect(chrome.bg).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   expect(chrome.border).toBe("0px");
+});
+
+test("P1: focusing a numeric field keeps the in-app top visible and the action reachable", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.emulateMedia({ colorScheme: "light" });
+  await seed(page, {
+    diary: [{ id: "d1", date: TODAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 1 }],
+  });
+
+  // The wordmark sits below the system status area, at the top of the page.
+  const header = await page.locator(".app-header").boundingBox();
+  expect(header!.y).toBeCloseTo(0, 0);
 
   // Open the portion editor for the logged food.
   await page.getByRole("button", { name: "Rolled oats, dry" }).first().click();
