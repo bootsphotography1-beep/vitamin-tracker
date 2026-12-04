@@ -277,6 +277,8 @@ for (const mode of ["Barcode", "Photo"] as const) {
     await trigger.click();
     await dialog.getByRole("menu", { name: "Add food method" }).getByRole("menuitemradio", { name: mode, exact: true }).click();
     await expect(trigger).toHaveText(mode);
+    // Wait for the nested modal itself: focus can sit on the mode trigger for a moment before it opens.
+    await expect(page.locator(".barcode-dialog[open], [data-testid=food-photo-estimator][open]")).toHaveCount(1);
     await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest("dialog[open]")))).toBe(true);
     await page.keyboard.press("Escape");
     await expect(page.locator(".barcode-dialog[open], [data-testid=food-photo-estimator][open]")).toHaveCount(0);

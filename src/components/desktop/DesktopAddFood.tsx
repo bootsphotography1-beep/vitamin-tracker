@@ -169,6 +169,11 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   const modeTriggerRef = useRef<HTMLButtonElement>(null);
   const modeFocusPending = useRef(false);
   const nestedCancel = useRef(false);
+  // Set on each Escape keydown: true when a nested modal (Barcode, Photo) was open, so that Escape belongs to it.
+  const escapeOverNested = useRef(false);
+  // Barcode or Photo was picked and no nested close has happened since. Its modal opens a few effects later, so an
+  // Escape in that gap must still count as the nested modal's.
+  const nestedModeArmed = useRef(false);
   const [mode, setMode] = useState<DesktopAddFoodMode>("Search");
   const [foods, setFoods] = useState(loadedCatalogFoods() ?? FOODS);
   const [voiceText, setVoiceText] = useState("");
@@ -236,14 +241,23 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     };
     const onNestedClose = (event: Event) => {
       const dialog = dialogRef.current;
+      if (event.target !== dialog) nestedModeArmed.current = false;
       if (!dialog?.open || event.target === dialog) return;
       window.requestAnimationFrame(() => window.requestAnimationFrame(restoreModeFocus));
     };
+    // A keydown runs before the cancel it causes. A nested modal is open exactly when more than one dialog is, so
+    // this records whether the Escape being pressed belongs to it, and the parent's cancel then ignores it.
+    const onEscapeKeydown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      escapeOverNested.current = nestedModeArmed.current || document.querySelectorAll("dialog[open]").length > 1;
+    };
     document.addEventListener("cancel", onNestedCancel, true);
     document.addEventListener("close", onNestedClose, true);
+    document.addEventListener("keydown", onEscapeKeydown, true);
     return () => {
       document.removeEventListener("cancel", onNestedCancel, true);
       document.removeEventListener("close", onNestedClose, true);
+      document.removeEventListener("keydown", onEscapeKeydown, true);
     };
   }, [open]);
 
@@ -256,6 +270,10 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     modeFocusPending.current = false;
     if (!lost && !dialogRef.current?.contains(active)) return;
     modeTriggerRef.current?.focus({ preventScroll: true });
+  }, [activeMode]);
+
+  useEffect(() => {
+    nestedModeArmed.current = activeMode === "Barcode" || activeMode === "Photo";
   }, [activeMode]);
 
   const lastLogRef = useRef(state.lastLog);
@@ -314,7 +332,12 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   }, [state.customFoods]);
 
   return (
-    <dialog ref={dialogRef} className="desktop-add-dialog" aria-labelledby="desktop-add-title" onCancel={(event) => { event.preventDefault(); if (!nestedCancel.current) close(); }}>
+    <dialog ref={dialogRef} className="desktop-add-dialog" aria-labelledby="desktop-add-title" onCancel={(event) => {
+        event.preventDefault();
+        const nested = nestedCancel.current || escapeOverNested.current;
+        escapeOverNested.current = false;
+        if (!nested) close();
+      }}>
       <div className="desktop-add-food" data-testid="desktop-add-food">
         <header className="desktop-add-header">
           <div><h1 id="desktop-add-title" ref={titleRef} tabIndex={-1}>Add food</h1><p>Saved on this device · no account required</p></div>

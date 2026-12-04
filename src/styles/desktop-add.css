@@ -10,7 +10,7 @@
   border-radius: 18px;
   box-shadow: 0 24px 80px rgb(0 0 0 / 28%);
 }
-.desktop-add-dialog::backdrop { background: rgb(17 20 23 / 48%); backdrop-filter: blur(3px); }
+.desktop-add-dialog::backdrop { background: color-mix(in srgb, var(--mike-scanner) 72%, transparent); backdrop-filter: blur(3px); }
 .desktop-add-food { display: flex; flex-direction: column; max-height: min(900px, calc(100dvh - 48px)); min-height: 540px; }
 .desktop-add-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 14px; }
 .desktop-add-header h1 { margin: 0; font-size: 30px; font-weight: 700; line-height: 1.2; letter-spacing: -.03em; }
@@ -50,7 +50,7 @@
 .desktop-add-results .food-row { min-height: 56px; border-radius: 10px; cursor: pointer; }
 .desktop-add-results .mike-macro-key { color: var(--mike-ink-2); }
 .desktop-add-results .food-row:focus-visible, .desktop-add-dialog :focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
-.desktop-add-context { min-width: 0; min-height: 0; overflow: auto; margin: 12px 12px 12px 0; padding: 22px 22px 86px; border-radius: 16px; background: var(--mike-sunken); }
+.desktop-add-context { min-width: 0; min-height: 0; overflow: auto; margin: 12px 12px 12px 0; padding: 22px 22px 86px; border-radius: 16px; background: var(--mike-surface); box-shadow: var(--mike-shadow); }
 .desktop-add-empty { display: grid; min-height: 260px; align-content: center; justify-items: center; text-align: center; color: var(--mike-ink-2); }
 .desktop-add-empty h2 { margin: 0 0 8px; color: var(--mike-ink); font-size: 18px; }
 .desktop-add-empty p { max-width: 230px; margin: 0; line-height: 1.5; }
@@ -73,7 +73,7 @@
 .desktop-portion .food-hero .portion-ring-center strong { font-size: 20px; }
 .desktop-portion .food-hero .portion-ring-center span { font-size: 11px; }
 .desktop-portion .food-pinned { display: none; }
-.desktop-portion .portion-commit-lane { position: sticky; bottom: -22px; z-index: 3; margin: 16px -22px -86px; padding: 12px 22px; background: var(--mike-canvas); }
+.desktop-portion .portion-commit-lane { position: sticky; bottom: -22px; z-index: 3; margin: 16px -22px -86px; padding: 12px 22px; background: inherit; }
 .desktop-add-mode-panel { max-height: calc(100dvh - 170px); overflow: auto; padding: 24px; }
 .desktop-add-mode-panel > h2 { margin-top: 0; }
 .desktop-add-mode-panel > p { max-width: 600px; color: var(--mike-ink-2); }
@@ -101,3 +101,22 @@
 @media (prefers-reduced-motion: reduce) {
   .desktop-add-dialog *, .desktop-add-dialog *::before, .desktop-add-dialog *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+/* Dark: the dialog lifts above the canvas page (track, the nearest lighter neutral token), the scrim darkens the cards behind it, and
+   controls that sat on the old canvas move to the canvas token so they stay distinct. The portion pane stays a
+   sunken well. Light keeps the canvas dialog above. Same rules under the system preference and data-theme="dark". */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .desktop-add-dialog { background: var(--mike-track); }
+  :root:not([data-theme="light"]) .desktop-add-dialog::backdrop { background: color-mix(in srgb, var(--mike-canvas) 85%, transparent); }
+  :root:not([data-theme="light"]) .desktop-add-context { background: var(--mike-sunken); box-shadow: none; }
+  :root:not([data-theme="light"]) .desktop-add-results .food-row { background: var(--mike-canvas); }
+  :root:not([data-theme="light"]) .desktop-add-results .search-row { background: var(--mike-track); }
+  :root:not([data-theme="light"]) .desktop-add-mode-trigger { background: var(--mike-canvas); }
+  :root:not([data-theme="light"]) .desktop-search-tabs button.is-active { background: var(--mike-canvas); }
+}
+:root[data-theme="dark"] .desktop-add-dialog { background: var(--mike-track); }
+:root[data-theme="dark"] .desktop-add-dialog::backdrop { background: color-mix(in srgb, var(--mike-canvas) 85%, transparent); }
+:root[data-theme="dark"] .desktop-add-context { background: var(--mike-sunken); box-shadow: none; }
+:root[data-theme="dark"] .desktop-add-results .food-row { background: var(--mike-canvas); }
+:root[data-theme="dark"] .desktop-add-results .search-row { background: var(--mike-track); }
+:root[data-theme="dark"] .desktop-add-mode-trigger { background: var(--mike-canvas); }
+:root[data-theme="dark"] .desktop-search-tabs button.is-active { background: var(--mike-canvas); }
