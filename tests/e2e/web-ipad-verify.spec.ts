@@ -183,10 +183,10 @@ test("R5IT-SAFE: the web (inset 0) layout at 1440 matches the earlier fresh Toda
 
 /* ---------- FINDINGS (open defects, marked test.fail) ---------- */
 
-// FINDING R5IT-1: the sticky pill is set to stick at 8px + inset, but it never sticks, because html/body/#root
-// are overflow:hidden (app.css, unchanged by 884dd09) and no desktop scroller exists, so the pill scrolls away.
+// R5IT-1 (fixed by R5-SCROLL): the sticky pill is set to stick at 8px + inset. It never stuck because html/body/#root
+// were overflow:hidden with no desktop scroller; desktop.css now lets the document scroll under a .desktop-shell.
 for (const [width, height] of [[1024, 768], [768, 1024]] as const) {
-  test.fail(`FINDING R5IT-1 (open): the drawer pill stays under the ${INSET} inset after the page scrolls at ${width}×${height}`, async ({ page }) => {
+  test(`R5IT-1: the drawer pill stays under the ${INSET} inset after the page scrolls at ${width}×${height}`, async ({ page }) => {
     await open(page, width, height);
     const pill = page.locator(".tablet-context-toggle");
     await page.evaluate(() => window.scrollTo(0, 400));
@@ -195,9 +195,9 @@ for (const [width, height] of [[1024, 768], [768, 1024]] as const) {
     expect((await pill.boundingBox())!.y).toBeGreaterThanOrEqual(INSET_PX + 8 - 0.5);
   });
 
-  // FINDING R5IT-2: Today's content is taller than the tablet viewport (1196 px in 768 px at 1024×768), the
-  // document cannot scroll (html/body/#root overflow:hidden), so a wheel or trackpad cannot reach the lower half.
-  test.fail(`FINDING R5IT-2 (open): a wheel scrolls Today's content at ${width}×${height} (content taller than the viewport)`, async ({ page }) => {
+  // R5IT-2 (fixed by R5-SCROLL): Today's content is taller than the tablet viewport (1196 px in 768 px at 1024×768);
+  // the document could not scroll (html/body/#root overflow:hidden), so a wheel or trackpad could not reach the lower half.
+  test(`R5IT-2: a wheel scrolls Today's content at ${width}×${height} (content taller than the viewport)`, async ({ page }) => {
     await open(page, width, height, { inset: false });
     const root = page.locator("#root");
     expect(await root.evaluate((el) => el.scrollHeight)).toBeGreaterThan(height);

@@ -941,6 +941,11 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           </RouteBlend>
         </div>
       </div>
+      {/* Add food sheet renders before the dock footer so its commit lane precedes the dock in DOM and tab order. */}
+      <AddFoodSheet
+        open={isAddFoodSheetOpen}
+        onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
+      />
       <footer ref={phoneFooter} className={footerRemovalToast ? "phone-bottom has-removal-toast" : "phone-bottom"}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
@@ -967,10 +972,6 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>
       </footer>
-      <AddFoodSheet
-        open={isAddFoodSheetOpen}
-        onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
-      />
     </div>
     </RouteFooterContext.Provider>
   );
@@ -1275,11 +1276,16 @@ function DesktopApp() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [openAdd, state.quickLog.open, state.portion, state.customOpen, state.mikeChatOpen]);
 
+  // R5-SCROLL: the document scrolls on the desktop shell, so a new page starts at the top, but the
+  // Add food dialog (search, custom food, quick log, the add-portion step) is an overlay: opening or
+  // closing it must not throw the page behind it back to the top. Only a page swap (a view change, or
+  // the full-page portion editor replacing the content) resets the position.
+  const editingPortion = state.portion != null && Boolean(state.portion.entryId);
   useEffect(() => {
     window.scrollTo(0, 0);
     const vp = document.querySelector(".desktop-main-inner");
     if (vp) (vp as HTMLElement).scrollTop = 0;
-  }, [state.view, state.search.open, state.portion, state.customOpen, state.quickLog.open]);
+  }, [state.view, editingPortion]);
   // A new log lands on the top of Today so the ring is in view for its motion.
   const logMotionId = state.pendingLogMotion?.id ?? null;
   useLayoutEffect(() => {

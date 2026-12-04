@@ -4,6 +4,46 @@
    1440px and centred. Tablet (768–1023px): icon rail · main · drawer.
    Presets: S (Today, Add, Mike) keeps a 760px column; W (Trends, You) an 840px one. */
 
+/* R5-SCROLL: the desktop and tablet shell scrolls the document.
+   app.css §3 pins html, body and #root to the window with overflow:hidden and
+   overscroll-behavior:none, because the phone shell scrolls an inner
+   .scroll-viewport. The desktop shell has no inner scroller, so anything taller
+   than the window was unreachable (wheel, trackpad, touch, Space/PageDown, focus
+   scrolling). These rules apply only while a .desktop-shell is mounted (the shell
+   is mounted instead of the phone shell, never beside it), so the phone rules in
+   app.css stay as they are.
+   Scrolling the document, not a wrapper, keeps what the shell already relies on:
+   the rail and the context panel are position:sticky (viewport-relative), the
+   tablet pill sticks at 8px + inset, native focus-scroll, Home/End/Space, find in
+   page and, on iPad, the system scroll with its own momentum and status-bar tap. */
+html:has(.desktop-shell) {
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden; /* no sideways scroll, as before */
+  overflow-y: auto;
+  scrollbar-gutter: stable; /* a lock below never shifts the layout */
+  overscroll-behavior-x: none; /* no history swipe */
+  overscroll-behavior-y: auto; /* iPad: the system rubber band, not a dead edge */
+}
+body:has(.desktop-shell),
+#root:has(> .desktop-shell) {
+  height: auto;
+  min-height: 100%;
+  overflow: visible; /* not a scroll container, so sticky resolves against the window */
+  overscroll-behavior: auto;
+}
+
+/* The always-mounted "changed in another tab" live region is 1px, position:absolute with
+   no top, so while hidden it sits at the end of the document. In a document that scrolls that
+   is one extra pixel of scroll range (the sticky rail then ends 1px above the window). Pin it
+   to the top-left; its visible state is position:fixed with its own inline top/left. */
+html:has(.desktop-shell) [data-testid="tab-change-notice"] { top: 0; left: 0; }
+
+/* A modal owns the wheel: the page behind it stays where it is (it did, when the
+   document could not scroll). Native <dialog> modals and the aria-modal overlays
+   (nutrient map, tutorials, sheets); the scroll position is kept and restored. */
+html:has(.desktop-shell):has(dialog:modal, [aria-modal="true"]:not(dialog)) { overflow-y: hidden; }
+
 /* Tablet toggle and drawer close are tablet-only. */
 .tablet-context-toggle,
 .tablet-context-close { display: none; }
@@ -181,6 +221,9 @@
     transform: translateX(0);
     visibility: visible;
   }
+  /* R5-SCROLL: the open drawer owns the wheel; its end never scrolls the page behind it. */
+  .desktop-panel { overscroll-behavior: contain; }
+  html:has(.desktop-shell[data-context-open="true"]) { overflow-y: hidden; }
   .tablet-context-close {
     display: grid;
     place-items: center;
