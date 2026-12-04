@@ -30,6 +30,24 @@
  *      it), never counted as pending, never treated as deleted. It stays on the device, and only an explicit edit made
  *      while this account is signed in (or this account's own copy replacing it) changes who owns it.
  *
+ *  CROSS-ACCOUNT CHANGES (D1-R3). Every local change is attributed to the account that made it, because the device
+ *  keeps a content copy of each stamped item (`mike:sync:doc-copies:v1`, device-level, erased with the rest of the
+ *  device state):
+ *    - another account DELETES or EDITS an item this account owns → the owner's last copy is SHELVED (kept for the
+ *      owner, never sent anywhere). The change is that account's own: it is pushed only to ITS account (an edit takes the
+ *      item over; a delete removes it from the device), never to the owner's. The owner's next sync puts the shelved copy
+ *      back (and shelves the other account's version in turn), so neither account loses an item;
+ *    - an item the owner's sync would replace with its account's copy while another account's version sits in the slot
+ *      is shelved for that other account in the same way.
+ *  A shared device therefore shows each signed-in account its own version of an item (the other account's change is a
+ *  view of that session only, and is undone locally the moment the owner signs in); the UI is not changed.
+ *
+ *  SIGNED OUT (D1-R3). Sign-out keeps this account's baseline (item -> content hash, no content, no token) in ONE
+ *  device-level slot (`mike:sync:docs-retained:v1`), like the diary's last-synced snapshot. The same account's next
+ *  sign-in gets it back as its baseline, so a recipe deleted or edited while signed out is told apart from one the
+ *  account simply has and is pushed; a DIFFERENT account discards it (normal union rules). A device whose data was wiped
+ *  (no registry at all, none of the baseline's items left) discards it too: removals cannot be told from a wipe.
+ *
  *  The table may not exist yet: a 404 / PGRST2xx / 42P01 answer means "keep these on the device" (`unavailable`),
  *  it is NOT an error of the diary sync, and it is retried after `unavailableRetryMs`. Guests never build one of
  *  these (the provider creates no controller for them), so a guest makes ZERO requests. */
@@ -112,6 +130,48 @@ export function docsStorageKey(ownerId: string): string {
 
 /** Device-level (NOT per account, survives sign-out): which account each local document item belongs to. */
 export const DOC_OWNERS_KEY = "mike:sync:doc-owners:v1";
+/** Device-level: the last seen content of each stamped item, and the items displaced by another account (the shelf). */
+export const DOC_COPIES_KEY = "mike:sync:doc-copies:v1";
+/** Device-level, ONE slot: the signed-out account's documents baseline (hashes only), kept for its re-sign-in. */
+export const DOC_RETAINED_KEY = "mike:sync:docs-retained:v1";
+
+interface CopiesDoc {
+  v: 1;
+  /** item registry id -> the content last seen on this device and the account it belonged to */
+  copies: Record<string, { o: string; v: unknown }>;
+  /** "<account>|<registry id>" -> that account's item, displaced locally by another account's delete / edit */
+  shelf: Record<string, unknown>;
+}
+
+/** Sign-out: park the account's documents baseline in the single retained slot (no-op when there is none, so a second
+ *  sign-out call never clobbers it). */
+export function retainDocumentsBaseline(ownerId: string, store: KeyValueStore | null | undefined, now: number): void {
+  if (!store) return;
+  try {
+    const raw = store.getItem(docsStorageKey(ownerId));
+    if (!raw) return;
+    const baselines = JSON.parse(raw) as unknown;
+    if (!isObject(baselines)) return;
+    // A baseline with no items cannot tell a deletion from anything: a union does the same, so nothing is kept.
+    const hasItems = Object.values(baselines).some((b) => isObject(b) && isObject(b.items) && Object.keys(b.items).length > 0);
+    if (!hasItems) return;
+    store.setItem(DOC_RETAINED_KEY, JSON.stringify({ v: 1, ownerId, savedAt: now, baselines }));
+  } catch {
+    // Not retained: a signed-out change then comes back through the normal union (nothing is lost).
+  }
+}
+
+/** "Erase this device": every device-level documents key (registry, copies + shelf, retained baseline). */
+export function clearDocumentsDeviceState(store: KeyValueStore | null | undefined): void {
+  if (!store) return;
+  for (const key of [DOC_OWNERS_KEY, DOC_COPIES_KEY, DOC_RETAINED_KEY]) {
+    try {
+      store.removeItem(key);
+    } catch {
+      // best effort
+    }
+  }
+}
 
 interface OwnerEntry {
   /** the account the item belongs to */
@@ -333,9 +393,45 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
   }
   const ownerKey = (key: DocKey, item: string): string => `${key}:${item}`;
 
+  /* ---- content copies + shelf (device level) ---- */
+
+  let copiesRaw: string | null = null;
+  function readCopies(): CopiesDoc {
+    const empty: CopiesDoc = { v: 1, copies: {}, shelf: {} };
+    try {
+      const raw = store.getItem(DOC_COPIES_KEY);
+      copiesRaw = raw;
+      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+      if (!isObject(parsed)) return empty;
+      const copies: CopiesDoc["copies"] = {};
+      if (isObject(parsed.copies)) {
+        for (const [id, c] of Object.entries(parsed.copies)) if (isObject(c) && typeof c.o === "string" && "v" in c) copies[id] = { o: c.o, v: c.v };
+      }
+      return { v: 1, copies, shelf: isObject(parsed.shelf) ? { ...parsed.shelf } : {} };
+    } catch {
+      return empty;
+    }
+  }
+  function writeCopies(doc: CopiesDoc): void {
+    try {
+      if (Object.keys(doc.copies).length === 0 && Object.keys(doc.shelf).length === 0 && store.getItem(DOC_COPIES_KEY) === null) return;
+      const next = JSON.stringify(doc);
+      if (next !== copiesRaw) store.setItem(DOC_COPIES_KEY, next);
+    } catch {
+      // Not remembered: a delete / edit by another account is then not shelved (the owner's account still holds what it synced).
+    }
+  }
+  /** Keep the owner's last copy of `id` for the owner: another account is deleting or editing over it. */
+  function shelve(doc: CopiesDoc, owner: string, id: string): void {
+    const copy = doc.copies[id];
+    if (copy && copy.o === owner) doc.shelf[`${owner}|${id}`] = copy.v;
+  }
+
   /** Stamp the items on this device. `live` = this account is in use right now: an item it has edited (or that nobody
-   *  owned) becomes its own. `absorb` (when this sync is created, before anything could have been edited in this
-   *  session) only records that another account's item drifted while signed out — it keeps its owner. */
+   *  owned) becomes its own, an item it deleted is gone for good, and what it deleted / edited of ANOTHER account's is
+   *  shelved for that account (D1-R3). `absorb` (when this sync is created, before anything could have been edited in
+   *  this session) only records that another account's item drifted while signed out — it keeps its owner — and drops
+   *  items removed while signed out (nobody's change to push on anyone's behalf but the owner's own baseline). */
   function claimLocal(mode: "live" | "absorb"): void {
     let values: DocValues;
     try {
@@ -344,6 +440,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
       return;
     }
     const owners = readOwners();
+    const doc = readCopies();
     let changed = false;
     for (const key of DOC_KEYS) {
       const live = new Set<string>();
@@ -353,22 +450,36 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
         live.add(id);
         const h = hashValue(value);
         const entry = owners[id];
-        if (!entry || (entry.o !== ownerId && mode === "live" && entry.h !== h)) {
+        if (!entry) {
           owners[id] = { o: ownerId, h };
+          doc.copies[id] = { o: ownerId, v: value };
           changed = true;
-        } else if (entry.h !== h) {
-          entry.h = h;
+        } else if (entry.o !== ownerId && mode === "live" && entry.h !== h) {
+          shelve(doc, entry.o, id); // taken over by an edit: the owner gets its own version back on its next sync
+          owners[id] = { o: ownerId, h };
+          doc.copies[id] = { o: ownerId, v: value };
           changed = true;
+        } else {
+          if (entry.h !== h) {
+            entry.h = h;
+            changed = true;
+          }
+          doc.copies[id] = { o: entry.o, v: value };
         }
       }
       for (const id of Object.keys(owners)) {
         if (id.startsWith(`${key}:`) && !live.has(id)) {
+          const entry = owners[id];
+          if (mode === "live" && entry && entry.o !== ownerId) shelve(doc, entry.o, id); // deleted by another account
           delete owners[id];
+          delete doc.copies[id];
           changed = true;
         }
       }
     }
+    for (const id of Object.keys(doc.copies)) if (!owners[id]) delete doc.copies[id];
     if (changed) writeOwners(owners);
+    writeCopies(doc);
   }
 
   /** After a write: every item that is part of the merge is now this account's (it was pulled from, or equals, its
@@ -381,15 +492,122 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
       return;
     }
     const owners = readOwners();
+    const doc = readCopies();
     const live = new Set<string>();
     for (const [item, value] of itemEntries(key, fresh)) {
       if (isDefaultField(key, item, value)) continue;
       const id = ownerKey(key, item);
       live.add(id);
       if (ownedItems.has(item)) owners[id] = { o: ownerId, h: hashValue(value) };
+      if (owners[id]) doc.copies[id] = { o: owners[id].o, v: value };
     }
-    for (const id of Object.keys(owners)) if (id.startsWith(`${key}:`) && !live.has(id)) delete owners[id];
+    for (const id of Object.keys(owners)) {
+      if (id.startsWith(`${key}:`) && !live.has(id)) {
+        delete owners[id];
+        delete doc.copies[id];
+      }
+    }
     writeOwners(owners);
+    writeCopies(doc);
+  }
+
+  function withItem(key: DocKey, value: unknown, item: string, next: unknown): unknown {
+    if (SPEC[key].kind === "list") {
+      const list = Array.isArray(value) ? value : [];
+      return [...list.filter((row) => !(hasId(row) && row.id === item)), clone(next)];
+    }
+    return { ...(isObject(value) ? value : {}), [item]: clone(next) };
+  }
+
+  /** This account's items another account deleted or edited over on this device come back, and the other account's
+   *  version goes on the shelf for it. Runs at the start of every sync, before the merge reads the device. */
+  function restoreShelf(result: DocumentsRunResult): void {
+    const doc = readCopies();
+    const prefix = `${ownerId}|`;
+    const shelved = Object.keys(doc.shelf).filter((k) => k.startsWith(prefix));
+    if (shelved.length === 0) return;
+    let values: DocValues;
+    try {
+      values = local.read();
+    } catch {
+      return;
+    }
+    const owners = readOwners();
+    const next: Partial<Record<DocKey, unknown>> = {};
+    for (const shelfKey of shelved) {
+      const id = shelfKey.slice(prefix.length);
+      const key = DOC_KEYS.find((k) => id.startsWith(`${k}:`));
+      if (!key) {
+        delete doc.shelf[shelfKey];
+        continue;
+      }
+      const item = id.slice(key.length + 1);
+      const current = key in next ? next[key] : values[key];
+      const present = itemEntries(key, current).find(([k]) => k === item);
+      const holder = owners[id];
+      if (present) {
+        if (holder && holder.o === ownerId) {
+          delete doc.shelf[shelfKey]; // already has its own copy
+          continue;
+        }
+        if (!holder) continue; // somebody's unstamped item with the same id: leave both alone
+        doc.shelf[`${holder.o}|${id}`] = present[1]; // the other account's version is shelved for it
+      }
+      next[key] = withItem(key, current, item, doc.shelf[shelfKey]);
+      owners[id] = { o: ownerId, h: hashValue(doc.shelf[shelfKey]) };
+      doc.copies[id] = { o: ownerId, v: doc.shelf[shelfKey] };
+      delete doc.shelf[shelfKey];
+    }
+    try {
+      for (const key of DOC_KEYS) {
+        if (key in next) {
+          local.write(key, next[key]);
+          if (!result.pulled.includes(key)) result.pulled.push(key);
+        }
+      }
+    } catch {
+      return; // the device refused the write: shelf and registry stay as they were, tried again next run
+    }
+    writeOwners(owners);
+    writeCopies(doc);
+  }
+
+  /** Sign-in: this account's baseline retained at its last sign-out becomes its baseline again; another account's, or
+   *  one the device can no longer vouch for, is discarded. Always consumes the slot. */
+  function restoreRetained(): void {
+    let raw: string | null;
+    try {
+      raw = store.getItem(DOC_RETAINED_KEY);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    try {
+      store.removeItem(DOC_RETAINED_KEY);
+    } catch {
+      // best effort
+    }
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!isObject(parsed) || parsed.v !== 1 || parsed.ownerId !== ownerId || !isObject(parsed.baselines)) return;
+      if (store.getItem(storageKey) !== null) return; // a live baseline (reload, another tab) wins
+      const registryKnown = store.getItem(DOC_OWNERS_KEY) !== null;
+      const values = local.read();
+      const restored: BaselineMap = {};
+      for (const key of DOC_KEYS) {
+        const base = (parsed.baselines as Record<string, unknown>)[key];
+        if (!isObject(base) || typeof base.local !== "string" || typeof base.remote !== "string" || !isObject(base.items)) continue;
+        const itemIds = Object.keys(base.items);
+        const present = new Set(itemEntries(key, values[key]).map(([k]) => k));
+        // A device that lost its data (no registry at all, none of the baseline's items left) cannot tell a removal
+        // from a wipe: nothing is inferred as deleted, the account's items come back through the union.
+        if (itemIds.length > 0 && !registryKnown && !itemIds.some((k) => present.has(k))) continue;
+        restored[key] = base as unknown as Baseline;
+      }
+      if (Object.keys(restored).length > 0) store.setItem(storageKey, JSON.stringify(restored));
+    } catch {
+      // unreadable: discarded
+    }
   }
 
   function splitOwned(key: DocKey, value: unknown, owners: OwnerMap): Split {
@@ -490,6 +708,18 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
     const mergedHash = documentHash(key, mergedValue);
     const mergedIds = new Set(mergedEntries.map(([k]) => k));
 
+    // The account's own copy replaces another account's version of an item: that version is shelved for it.
+    const replacedForeign = split.foreign.filter(([k]) => mergedIds.has(k));
+    if (replacedForeign.length > 0) {
+      const holders = readOwners();
+      const doc = readCopies();
+      for (const [k, v] of replacedForeign) {
+        const holder = holders[ownerKey(key, k)];
+        if (holder) doc.shelf[`${holder.o}|${ownerKey(key, k)}`] = v;
+      }
+      writeCopies(doc);
+    }
+
     // The device keeps another account's items the merge did not replace, and anything it cannot sync.
     const keptForeign = split.foreign.filter(([k]) => !mergedIds.has(k));
     const combinedEntries = [...mergedEntries, ...keptForeign];
@@ -518,6 +748,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
     baselines[key] = { local: mineAfterHash, remote: remoteHash, version: remote.version, items: itemHashes(mergedEntries) };
   }
 
+  restoreRetained();
   claimLocal("absorb");
 
   const api: DocumentsSync = {
@@ -528,6 +759,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
         return result;
       }
       claimLocal("live");
+      restoreShelf(result);
       const baselines = readBaselines();
       try {
         const rows = await rest(

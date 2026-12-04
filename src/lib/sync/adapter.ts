@@ -43,6 +43,7 @@
 
 import type { CustomFood, DiaryEntry } from "../storage";
 import type { Food } from "../../data/foodTypes";
+import { clearDocumentsDeviceState, retainDocumentsBaseline } from "./documents";
 import { mergeCustomFood, mergeEntry, type Overridden } from "./merge";
 import type { KeyValueStore } from "./outbox";
 import { createOutbox, outboxStorageKey } from "./outbox";
@@ -309,7 +310,7 @@ export function ownerSyncKeys(ownerId: string): string[] {
 
 /** Sign-out: forget everything sync knows about this owner. The local diary is NOT touched.
  *  (The last-synced snapshot below is NOT part of this: it is a separate, inert, device-level key.) */
-export function clearOwnerSyncState(ownerId: string, stores: Array<KeyValueStore | null | undefined>): void {
+function removeOwnerKeys(ownerId: string, stores: Array<KeyValueStore | null | undefined>): void {
   for (const store of stores) {
     if (!store) continue;
     for (const key of ownerSyncKeys(ownerId)) {
@@ -320,6 +321,14 @@ export function clearOwnerSyncState(ownerId: string, stores: Array<KeyValueStore
       }
     }
   }
+}
+
+/** Erase-this-device (account deletion): every owner key above PLUS the device-level documents state (item registry,
+ *  content copies and shelf, retained baseline), which hold ids, hashes and copies of the account's recipes / goals.
+ *  A plain sign-out must use `signOutOwnerSyncState`, which keeps those so the account's documents stay attributed. */
+export function clearOwnerSyncState(ownerId: string, stores: Array<KeyValueStore | null | undefined>): void {
+  removeOwnerKeys(ownerId, stores);
+  for (const store of stores) clearDocumentsDeviceState(store);
 }
 
 /* ------------------------------------------------------------------ last-synced snapshot (S-02-R2) */
@@ -431,7 +440,8 @@ export function signOutOwnerSyncState(
   shadow?: ShadowState,
 ): void {
   retainLastSynced(ownerId, stores[0], stores[1], now, shadow);
-  clearOwnerSyncState(ownerId, stores);
+  retainDocumentsBaseline(ownerId, stores[0], now); // hashes only: the account's re-sign-in tells a signed-out delete from a missing item
+  removeOwnerKeys(ownerId, stores);
 }
 
 export type RestoreStatus =

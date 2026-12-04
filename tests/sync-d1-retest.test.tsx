@@ -132,7 +132,7 @@ describe("RETEST · A → B → A on one device", () => {
     expect(srv.body(A, "custom_recipes")).toEqual([recipe("ra", "Ana's soup")]);
   });
 
-  it.fails("FINDING (high, cross-account data loss): B deletes A's recipe while signed in → the deletion is pushed to A's account on A's next sign-in", async () => {
+  it("FIXED in D1-R3 (was high, cross-account data loss): B deletes A's recipe while signed in → the deletion is pushed to A's account on A's next sign-in", async () => {
     const srv = backend();
     const dev = device({ custom_recipes: [recipe("ra", "Ana's soup"), recipe("a2", "Ana's dal")] });
     await syncFor(srv, A, dev).sync();
@@ -361,7 +361,7 @@ describe("RETEST · guest-made items are adopted by the first account only", () 
 /* ------------------------------------------------------------------ 7 · known caveats, verified */
 
 describe("RETEST · caveat (a): a delete made while signed out", () => {
-  it.fails("FINDING (medium, silent undo of a deletion): recipe deleted while signed out comes back on re-sign-in (sign-out clears the documents baseline)", async () => {
+  it("FIXED in D1-R3 (was medium, silent undo of a deletion): recipe deleted while signed out comes back on re-sign-in (sign-out clears the documents baseline)", async () => {
     const srv = backend();
     const dev = device({ custom_recipes: [recipe("x", "Soup"), recipe("y", "Oat")] });
     await syncFor(srv, A, dev).sync();
