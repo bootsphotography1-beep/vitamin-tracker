@@ -90,13 +90,23 @@
 }
 
 /* Letter-by-letter reveal: each letter sharpens out of a blur, a little
- * below its line, 55 ms after the one before (index set inline). Transform,
+ * below its line, 55 ms after the one before (index set inline), the first
+ * 100 ms after the veil starts to lift (the veil is still half there at 40). Transform,
  * opacity and filter only. The animation fills backwards, so a letter is
  * hidden until its turn and untouched once it has played. */
 .cold-start-splash__letter {
   display: inline-block;
   animation: cold-start-letter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(40ms + var(--cold-start-letter, 0) * 55ms);
+  animation-delay: calc(100ms + var(--cold-start-letter, 0) * 55ms);
+}
+
+/* Under the native launch veil nothing moves: the hop, the dots and the
+ * letters all start the moment the veil begins to lift (see ColdStartSplash),
+ * so the reveal is seen, and the hop begins from the veil's resting mark. */
+.cold-start-splash.is-awaiting-reveal .cold-start-splash__mascot,
+.cold-start-splash.is-awaiting-reveal .cold-start-splash__dot,
+.cold-start-splash.is-awaiting-reveal .cold-start-splash__letter {
+  animation-play-state: paused;
 }
 
 .cold-start-splash__dots {

@@ -542,6 +542,37 @@ test.describe("full motion", () => {
     }
   });
 
+  test("under the native launch veil the splash keeps its letters paused, then reveals them when the veil lifts", async ({ page }) => {
+    // A stand-in for the iOS shell: it takes the splash's "painted" message and
+    // answers with the reveal event only when the test says the veil is lifting.
+    await page.addInitScript(() => {
+      const posted: unknown[] = [];
+      (window as unknown as { __posted: unknown[] }).__posted = posted;
+      (window as unknown as { webkit: unknown }).webkit = {
+        messageHandlers: { mikeFirstPaint: { postMessage: (body: unknown) => posted.push(body) } },
+      };
+    });
+    await page.goto("/?splash=1");
+    const splash = page.getByTestId("cold-start-splash");
+    const letters = page.locator(".cold-start-splash__letter");
+    await expect(splash).toHaveAttribute("data-phase", "veiled");
+    await expect(letters).toHaveCount(4);
+    for (let index = 0; index < 4; index += 1) {
+      await expect(letters.nth(index)).toHaveCSS("animation-play-state", "paused");
+      await expect(letters.nth(index)).toHaveCSS("opacity", "0");
+    }
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __posted: unknown[] }).__posted)).toContain("splash");
+
+    await page.evaluate(() => window.dispatchEvent(new Event("mike:launch-reveal")));
+    await expect(splash).toHaveAttribute("data-phase", "hold");
+    for (let index = 0; index < 4; index += 1) {
+      await expect(letters.nth(index)).toHaveCSS("animation-play-state", "running");
+    }
+    // They land one after another, the last one after the first.
+    await expect(letters.nth(0)).toHaveCSS("opacity", "1", { timeout: 5_000 });
+    await expect(letters.nth(3)).toHaveCSS("opacity", "1", { timeout: 5_000 });
+  });
+
   test("the old step and the new step overlap: old blurs, fades and shrinks while the new one sharpens in", async ({ page }) => {
     await openFreshOnboarding(page);
     const supported = await page.evaluate(() => typeof (document as unknown as { startViewTransition?: unknown }).startViewTransition === "function");

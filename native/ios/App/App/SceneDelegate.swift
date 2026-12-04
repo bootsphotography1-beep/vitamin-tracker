@@ -59,9 +59,13 @@ private final class MikeFirstPaint: NSObject, WKScriptMessageHandler {
     weak var controller: MikeBridgeViewController?
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
+        // "splash": the web cold-start splash has painted under the veil, so the
+        // veil can lift. The app itself is not up yet, so queued deep links wait
+        // for the app's own (empty) first-paint message.
+        let splashOnly = (message.body as? String) == "splash"
         DispatchQueue.main.async { [weak self] in
             self?.controller?.dismissLaunchVeil()
-            self?.controller?.onAppReady?()
+            if !splashOnly { self?.controller?.onAppReady?() }
         }
     }
 }
@@ -87,6 +91,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     private var launchSequenceDone = false
     private var webFirstPaintReady = false
     private var launchVeilDismissed = false
+    private var launchRevealAnnounced = false
     private var safeAreaDebounce: DispatchWorkItem?
     private var scrollOffsetObservation: NSKeyValueObservation?
     private var lastSafeTop: CGFloat = -1
@@ -189,6 +194,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         launchVeilDismissed = true
         launchVeilFallback?.cancel()
         launchVeilFallback = nil
+        announceLaunchReveal()
         guard let veil = launchVeilView else { return }
         launchVeilView = nil
         launchMarkView = nil
@@ -206,6 +212,21 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         } completion: { _ in
             veil.removeFromSuperview()
         }
+    }
+
+    /// Tells the web layer the veil is lifting, so the cold-start splash starts
+    /// its own motion (the hop, the wordmark's letter-by-letter reveal) where it
+    /// can be seen instead of under the opaque veil. Sent once; the flag also
+    /// covers a splash that mounts after the event.
+    private func announceLaunchReveal() {
+        guard !launchRevealAnnounced, let webView else { return }
+        launchRevealAnnounced = true
+        webView.evaluateJavaScript("""
+        (() => {
+          window.__mikeLaunchReveal = true;
+          window.dispatchEvent(new Event('mike:launch-reveal'));
+        })();
+        """, completionHandler: nil)
     }
 
     /// Called by Capacitor once the bridge exists and before the web view

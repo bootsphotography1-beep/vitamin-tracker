@@ -13,11 +13,16 @@ const HOST_SELECTOR: Partial<Record<Scope, string>> = {
   setup: ".ns-step-content",
 };
 
-/** How long a lazy next screen may take to arrive before the snapshot overlap
- *  is dropped. Past this the page is released and the screen simply arrives
- *  with the plain short fade when it does (the old step is never hidden while
- *  it waits). Preloaded screens commit in the same task, far inside this. */
-export const ONBOARDING_LAZY_WAIT_MS = 100;
+/** How long the next step may take to commit before the snapshot overlap is
+ *  dropped. Past this the page is released and the screen simply arrives with
+ *  the plain short fade when it does (the old step is never hidden while it
+ *  waits). Preloaded screens commit in one task. The React transition that
+ *  commits the next step is not always that quick on a phone: on iOS the name
+ *  step took 80 ms to over 100 ms to commit behind the welcome's own running
+ *  animations, and at the old 100 ms limit the overlap was dropped and the
+ *  step cut in. While the picture of the old step is held it is a still,
+ *  never a blank, so a longer wait costs a beat of latency, not a flash. */
+export const ONBOARDING_LAZY_WAIT_MS = 400;
 
 /** If the browser never calls the transition's update callback (a hidden or
  *  throttled tab), the update runs anyway after this long. */
@@ -37,6 +42,57 @@ interface Active {
   cleanup: () => void;
   /** Runs the transition's update now if the browser has not called it yet. */
   commit: () => void;
+}
+
+/** The browser starts the step's two picture animations on the wall clock the
+ *  moment it has built them, but the first frame that shows them can arrive
+ *  much later: the captured pictures (the welcome's full-bleed photo layers
+ *  are the heaviest) are rasterised and the new step is laid out in that same
+ *  frame. In WKWebView that first frame has measured at 50 to 300 ms, so by
+ *  the time anything is on screen the 260 ms exit is nearly over and the
+ *  crossfade reads as a cut. Hold both animations at their first keyframe,
+ *  and let them run from there once the page has gone through two frames, so
+ *  the whole overlap is on screen. A timer bounds the hold if frames are
+ *  throttled. */
+const MOTION_HOLD_MAX_MS = 120;
+
+function startMotionAfterFirstPaint(): void {
+  let animations: Animation[] = [];
+  try {
+    animations = document.getAnimations().filter((animation) => {
+      const effect = animation.effect as unknown as { pseudoElement?: string | null } | null;
+      const pseudo = effect?.pseudoElement ?? "";
+      return pseudo.includes("view-transition") && pseudo.includes("onb-step");
+    });
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+  } catch {
+    return;
+  }
+  if (animations.length === 0) return;
+  let released = false;
+  let timer = 0;
+  const release = () => {
+    if (released) return;
+    released = true;
+    window.clearTimeout(timer);
+    for (const animation of animations) {
+      try {
+        if (animation.playState === "paused") {
+          animation.currentTime = 0;
+          animation.play();
+        }
+      } catch {
+        // the transition ended meanwhile
+      }
+    }
+  };
+  timer = window.setTimeout(release, MOTION_HOLD_MAX_MS);
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => requestAnimationFrame(release));
+  }
 }
 
 let active: Active | null = null;
@@ -347,6 +403,7 @@ export function transitionOnboarding(
   // an error here: the update has run (or runs below) and the page is live.
   transition.finished.then(finished, finished);
   transition.updateCallbackDone.catch(() => {});
+  transition.ready.then(startMotionAfterFirstPaint, () => {});
   transition.ready.catch(() => {
     // Capture failed: the browser skips the transition itself and the update
     // callback still runs; make sure it has.
