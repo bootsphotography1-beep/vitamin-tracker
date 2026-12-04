@@ -265,7 +265,17 @@ function readBody(response: Response, signal: AbortSignal): Promise<string> {
 
 /* ------------------------------------------------------------------ client */
 
-export function createSyncClient(config: SyncClientConfig): SyncClient {
+/** One authenticated PostgREST call (the same credentials, timeout and error mapping the diary uses). The account
+ *  documents (profile, goals, recipes…) go through it; it is NOT part of `SyncClient`, so existing doubles are unaffected. */
+export type RestRequest = (
+  method: "GET" | "POST" | "PATCH",
+  table: string,
+  query: URLSearchParams,
+  body: unknown,
+  prefer: string | null,
+) => Promise<unknown[]>;
+
+export function createSyncClient(config: SyncClientConfig): SyncClient & { rest: RestRequest } {
   const base = config.baseUrl.replace(/\/+$/, "");
   const doFetch = config.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
   /** Bounds headers AND body of every request; configurable via `timeoutMs`, default 15 s. */
@@ -343,6 +353,7 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
   }
 
   return {
+    rest: (method, table, query, body, prefer) => send(method, table, query, body, prefer, true),
     async ensureDay(date, timezone) {
       const inserted = await first<DayRow>(
         send(

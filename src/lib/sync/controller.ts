@@ -40,6 +40,7 @@ import {
   type ShadowStore,
 } from "./adapter";
 import { createSyncClient, customFoodFromRow, entryFromRow } from "./client";
+import { createDocumentsSync, type DocumentsLocal, type DocumentsSync } from "./documents";
 import {
   createSyncEngine,
   startAutoSync,
@@ -95,6 +96,10 @@ export interface SyncViewState {
   migration: "none" | "pending" | "completed";
   /** Additive (S-02-R2): set after the account signs in again on a device that was edited while signed out. */
   signedOutChanges?: SignedOutChanges;
+  /** Additive (M2-D1): the account documents (goals profile, preferences, recipes, saved portions). Present ONLY when
+   *  something needs attention: `pending` = not on the account yet, `unavailable` = the account has no documents
+   *  table yet (they stay on this device; the diary sync is unaffected), `error` = the last document sync failed. */
+  documents?: { state: "pending" | "unavailable" | "error"; pending: number };
 }
 
 export const DISABLED_VIEW: SyncViewState = Object.freeze({
@@ -143,6 +148,10 @@ export interface SyncControllerOptions {
   autoSyncOptions?: AutoSyncOptions;
   /** Reports remote rows that beat an unsynced local edit (never dropped silently). */
   onOverridden?: (rows: RemoteApplyResult["overridden"]) => void;
+  /** The account documents (profile / goals, preferences, recipes, saved portions). Absent = not synced (tests). */
+  documents?: DocumentsLocal;
+  /** How often to look for a document change that no event announces (the goals profile). 2500 by default; 0 disables. */
+  documentsWatchMs?: number;
 }
 
 export interface SyncController {
@@ -152,6 +161,8 @@ export interface SyncController {
   start(): Promise<void>;
   /** A local transition of THIS tab's state: feed the outbox. */
   observe(prev: LocalSnapshot, next: LocalSnapshot): void;
+  /** A document (goals, preferences, recipes, saved portions) may have changed on this device: push it soon. */
+  documentsChanged(): void;
   syncNow(): Promise<SyncRunResult>;
   retry(): Promise<SyncRunResult>;
   /** Stop triggers and timers. Keeps the stored sync state (a reload resumes it). */
@@ -232,6 +243,13 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     getCredentials: options.getCredentials,
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
+
+  const documents: DocumentsSync | null = options.documents
+    ? createDocumentsSync({ ownerId: userId, rest: client.rest, local: options.documents, store: accountStore, now })
+    : null;
+  let lastDocumentsAt = 0;
+  let lastFingerprint = documents?.fingerprint() ?? "";
+  let documentsTimer: ReturnType<typeof setInterval> | null = null;
 
   const engine = createSyncEngine({
     ownerId: userId,
@@ -516,6 +534,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     // Anything the user changed that this tab has not recorded yet goes out in THIS run.
     if (ready && !stopped) flushLocal();
     const result = await engine.syncNow(reason);
+    if (!result.error) await syncDocuments(reason);
     if (!stopped && !result.skipped && !result.error && !result.moreToPull) {
       const box = engine.getStatus();
       if (box.pending === 0 && box.blocked === 0 && unverified === 0 && !roundTripConfirmed) {
@@ -524,6 +543,29 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       }
     }
     return result;
+  }
+
+  /** Push / pull the account documents after the diary round. A missing table or a failure here never changes the diary
+   *  status; it shows up only as `documents` in the view. Throttled for the passive triggers (focus, interval…). */
+  async function syncDocuments(reason: SyncReason): Promise<void> {
+    if (!documents || stopped || !ready) return;
+    const passive = reason === "focus" || reason === "visibility" || reason === "interval" || reason === "online";
+    if (passive && now() - lastDocumentsAt < 10_000 && !documents.hasLocalChange()) return;
+    lastDocumentsAt = now();
+    const before = documents.fingerprint();
+    let pulledAny = false;
+    try {
+      const outcome = await lock.run(`docs:${userId}`, () => documents.sync());
+      pulledAny = outcome.acquired && outcome.value.pulled.length > 0;
+    } catch {
+      // never breaks the diary sync
+    }
+    if (stopped) return;
+    // What this run pulled is already seen; an edit made while it ran is pushed by the next run.
+    const after = documents.fingerprint();
+    lastFingerprint = after;
+    if (!pulledAny && after !== before && documents.hasLocalChange()) scheduleEnqueueSync();
+    refresh();
   }
 
   function online(): boolean {
@@ -544,16 +586,19 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     else phase = "idle";
     // The browser knows it is offline before any request fails: say so, and say it will sync later.
     if (!online() && phase !== "syncing") phase = "offline";
+    const docs = documents?.getState();
+    const docsState = !docs ? null : docs.unavailable ? "unavailable" : docs.error ? "error" : docs.pending > 0 ? "pending" : null;
     return {
       phase,
       lastSyncedAt: status.lastSyncedAt,
       moreToPull: status.moreToPull,
-      pendingCount: status.pending + unverified,
+      pendingCount: status.pending + unverified + (docs?.pending ?? 0),
       blockedCount: status.blocked,
       error,
       roundTripConfirmed,
       migration: status.migration,
       ...(signedOutChanges ? { signedOutChanges } : {}),
+      ...(docsState && docs ? { documents: { state: docsState, pending: docs.pending } } : {}),
     };
   }
 
@@ -689,6 +734,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       const box = engine.getStatus();
       if (box.pending === 0 && box.blocked === 0) roundTripConfirmed = true;
     }
+    if (!finished?.error) await syncDocuments("signin");
     refresh();
   }
 
@@ -699,6 +745,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     ready = false;
     stopAuto?.();
     stopAuto = null;
+    if (documentsTimer) clearInterval(documentsTimer);
+    documentsTimer = null;
     if (enqueueTimer) clearTimeout(enqueueTimer);
     enqueueTimer = null;
     globalThis.removeEventListener?.("storage", onStorage as EventListener);
@@ -707,8 +755,21 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     listeners.clear();
   }
 
+  function documentsChanged(): void {
+    if (stopped || !ready || !documents) return;
+    const fingerprint = documents.fingerprint();
+    if (fingerprint === lastFingerprint) return;
+    lastFingerprint = fingerprint;
+    if (documents.hasLocalChange()) {
+      refresh(); // the status shows "pending" at once
+      scheduleEnqueueSync();
+    }
+  }
+
   function startTriggers(): void {
     if (options.autoSync === false || stopAuto) return;
+    const watchMs = options.documentsWatchMs ?? 2500;
+    if (documents && watchMs > 0 && !documentsTimer) documentsTimer = setInterval(documentsChanged, watchMs);
     stopAuto = startAutoSync({ syncNow: (reason) => run(reason ?? "manual") }, { intervalMs: options.intervalMs ?? 60_000, ...(options.autoSyncOptions ?? {}) });
   }
 
@@ -741,6 +802,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       refresh();
     },
     observe,
+    documentsChanged,
     syncNow: () => run("manual"),
     async retry() {
       engine.retryBlocked();

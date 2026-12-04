@@ -129,6 +129,23 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
   };
 }
 
+/** One short phrase for a settings row (M2-D1): what the account's backup is doing right now. Derived from the same
+ *  description as the rail and the panel, so it can never claim more than they do. A guest (or an on-device account,
+ *  or demo data) is NOT backed up and says so. */
+export function describeSyncCompact(view: SyncViewState, now: number = Date.now()): string {
+  const d = describeSync(view, now);
+  switch (d.key) {
+    case "local":
+      return "Not backed up";
+    case "pending":
+      return "First sync pending";
+    case "error":
+      return d.signInAgain ? "Sign in again to sync" : "Sync error · Retry";
+    default:
+      return d.title; // "Synced · 2:41 PM", "Syncing…", "Offline – will sync"
+  }
+}
+
 /** The short, honest sentence for the You page's Data & storage card. */
 export function describeSyncData(view: SyncViewState): string {
   const d = describeSync(view);

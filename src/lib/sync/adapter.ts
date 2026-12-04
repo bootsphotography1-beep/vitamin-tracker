@@ -304,7 +304,7 @@ function clone<T>(value: T): T {
  *  guest marker, the cross-tab lease and any quarantined `:corrupt:` copy are deliberately left. */
 export function ownerSyncKeys(ownerId: string): string[] {
   const outbox = outboxStorageKey(ownerId);
-  return [outbox, `${outbox}:prev`, `${outbox}:done`, `mike:sync:state:v1:${ownerId}`, shadowStorageKey(ownerId)];
+  return [outbox, `${outbox}:prev`, `${outbox}:done`, `mike:sync:state:v1:${ownerId}`, shadowStorageKey(ownerId), `mike:sync:docs:v1:${ownerId}`];
 }
 
 /** Sign-out: forget everything sync knows about this owner. The local diary is NOT touched.

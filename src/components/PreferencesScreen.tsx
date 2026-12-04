@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
+import { useSyncStatus } from "../state/SyncContext";
+import { describeSyncCompact } from "./SyncStatus";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
@@ -59,6 +61,7 @@ const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
 export function PreferencesScreen() {
   const { state, dispatch } = useAppState();
   const auth = useAuth();
+  const sync = useSyncStatus();
   const firstMeal = useFirstMeal();
   const { profile, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
   const [showReference, setShowReference] = useState(false);
@@ -185,13 +188,13 @@ export function PreferencesScreen() {
           <section className="mike-more-list-card" aria-label="Account and help">
             <SettingsRow
               title="Account"
-              detail={auth.status === "authenticated" ? (auth.user?.email || "Signed in on this device") : "Manage account and data"}
+              detail={auth.status === "authenticated" ? `${auth.user?.email || "Signed in on this device"} · ${describeSyncCompact(sync)}` : "Manage account and data"}
               icon="user"
               actionLabel="Open account"
               onClick={() => dispatch({ type: "navigate", view: "account" })}
             />
             {auth.status !== "authenticated" ? (
-              <SettingsRow title="Sign in" detail="Optional · back up or sign in anytime" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
+              <SettingsRow title="Sign in" detail="Sign in to back up your diary" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
             ) : null}
             <SettingsRow
               title="Help"

@@ -359,6 +359,9 @@ export type Action =
    *  diary and custom foods (bloom:v1 holds exactly this). No notice (it is not another tab), nothing
    *  is written, and the toast, selected day and drafts are left alone. */
   | { type: "syncApplied"; diary: DiaryEntry[]; customFoods: CustomFood[]; completedDays: string[]; diskRev: string }
+  /** M2-D1 · account documents (diet preferences, recipes, saved portions) pulled from the account and already
+   *  written to bloom:v1. A pure mirror, like `syncApplied`. */
+  | { type: "syncAppliedDocs"; preferences: Preferences; customRecipes: CustomRecipe[]; savedPortions: SavedPortion[]; diskRev: string }
   /** Pure mirror of an explicit restore AFTER its durable write succeeded.
    *  Merging is by exact id, so it is idempotent. */
   | { type: "restoredEntries"; entries: DiaryEntry[]; completedDays?: string[] }
@@ -1377,6 +1380,14 @@ function reduceCore(state: AppState, action: Action): AppState {
         diskRev: action.diskRev,
       };
     }
+    case "syncAppliedDocs":
+      return {
+        ...state,
+        preferences: action.preferences,
+        customRecipes: action.customRecipes,
+        savedPortions: action.savedPortions,
+        diskRev: action.diskRev,
+      };
     case "firstMealSync": {
       // PURE mirror of a durable write that already happened on disk.
       // No withSave: the hook's saveState wrote the same payload first.

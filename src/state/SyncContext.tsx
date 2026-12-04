@@ -102,6 +102,8 @@ import {
   isUuid,
   type AutoSyncOptions,
   type CredentialsProvider,
+  type DocKey,
+  type DocumentsLocal,
   recordSignedOutChange,
   type KeyValueStore,
   type LocalSnapshot,
@@ -116,8 +118,11 @@ import {
   readRawState,
   readSnapshot,
   revOfStamp,
+  sanitizeCustomRecipes,
   sanitizePersistedState,
+  type Preferences,
 } from "../lib/storage";
+import { PROFILE_STORAGE_KEY, clearProfile, loadProfile, saveProfile } from "../lib/nutrientReference";
 import { toPersisted, useAppState, type AppState } from "./AppStateContext";
 import { useAuth } from "./AuthContext";
 
@@ -157,6 +162,8 @@ export interface SyncProviderProps {
   enqueueDelayMs?: number;
   autoSync?: boolean;
   autoSyncOptions?: AutoSyncOptions;
+  /** How often to look for an edit to the goals profile (it has no change event). Tests only. */
+  documentsWatchMs?: number;
 }
 
 /** The session the auth layer persisted, renewed with its refresh token when the access token is
@@ -181,6 +188,28 @@ function useAuthOrGuest(): { userId: string | null } {
     return { userId: id && isUuid(id) ? id : null };
   } catch {
     return { userId: null };
+  }
+}
+
+const DIETS = new Set(["none", "vegetarian", "vegan"]);
+const EXCLUSIONS = new Set(["dairy", "eggs", "fish", "peanuts", "treeNuts", "gluten", "meat"]);
+
+/** A diet preference read from the account (or disk) narrowed to the shape the app understands. */
+function cleanPreferences(raw: unknown): Preferences {
+  const value = (raw && typeof raw === "object" ? raw : {}) as { diet?: unknown; exclusions?: unknown };
+  const diet = typeof value.diet === "string" && DIETS.has(value.diet) ? (value.diet as Preferences["diet"]) : "none";
+  const exclusions = (Array.isArray(value.exclusions) ? value.exclusions : []).filter(
+    (tag): tag is Preferences["exclusions"][number] => typeof tag === "string" && EXCLUSIONS.has(tag),
+  );
+  return { diet, exclusions: [...new Set(exclusions)] };
+}
+
+/** The same-tab nutrition-profile hook only listens for `storage` events, which a tab never gets for its own write. */
+function announceProfileChange(): void {
+  try {
+    window.dispatchEvent(new StorageEvent("storage", { key: PROFILE_STORAGE_KEY, storageArea: window.localStorage }));
+  } catch {
+    // an environment without StorageEvent: the profile shows on the next read
   }
 }
 
@@ -244,8 +273,60 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
         });
       },
     };
+    /** The account documents: goals profile (its own localStorage key), diet preferences, recipes, saved portions
+     *  (inside bloom:v1). The same fresh-read / durable-write / mirror-into-state shape as `local` above. */
+    const documents: DocumentsLocal = {
+      read() {
+        const raw = readRawState();
+        const clean = raw ? sanitizePersistedState(raw) : null;
+        const source = clean ?? toPersisted(stateRef.current);
+        return {
+          nutrition_profile: loadProfile().profile,
+          diet_preferences: cleanPreferences(source.preferences),
+          custom_recipes: source.customRecipes ?? [],
+          saved_portions: source.savedPortions ?? [],
+        };
+      },
+      write(key: DocKey, value: unknown) {
+        if (key === "nutrition_profile") {
+          const empty = !value || typeof value !== "object" || Object.keys(value as object).length === 0;
+          const failed = empty ? clearProfile() : saveProfile(value as Parameters<typeof saveProfile>[0]);
+          if (failed) throw new Error(failed);
+          announceProfileChange();
+          return;
+        }
+        const disk = readRawState() ?? toPersisted(stateRef.current);
+        const patch =
+          key === "diet_preferences"
+            ? { preferences: cleanPreferences(value) }
+            : key === "custom_recipes"
+              ? { customRecipes: sanitizeCustomRecipes(value) }
+              : { savedPortions: Array.isArray(value) ? (value as typeof disk.savedPortions) : [] };
+        const checked = sanitizePersistedState({ ...disk, ...patch });
+        if (!checked) throw new Error("Couldn’t read the saved data.");
+        const saved = commitState({
+          ...disk,
+          preferences: checked.preferences,
+          savedPortions: checked.savedPortions,
+          ...(key === "custom_recipes" ? { customRecipes: checked.customRecipes ?? [] } : {}),
+          rev: revOfStamp(stateRef.current.diskRev),
+        });
+        if (saved.error || saved.stamp === null) throw new Error(saved.error ?? "Couldn’t save.");
+        const snapshot = readSnapshot();
+        const clean = snapshot ? sanitizePersistedState(snapshot.raw) : null;
+        dispatchRef.current({
+          type: "syncAppliedDocs",
+          preferences: clean?.preferences ?? checked.preferences,
+          customRecipes: clean?.customRecipes ?? checked.customRecipes ?? [],
+          savedPortions: clean?.savedPortions ?? checked.savedPortions,
+          diskRev: saved.stamp,
+        });
+      },
+    };
     const controller = createSyncController({
       userId: active,
+      documents,
+      ...(p.documentsWatchMs !== undefined ? { documentsWatchMs: p.documentsWatchMs } : {}),
       baseUrl: config.url,
       anonKey: config.anonKey,
       getCredentials: p.getCredentials ?? storedSessionCredentials,
@@ -305,6 +386,11 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     const p = propsRef.current;
     recordSignedOutChange(p.store === undefined ? browserStore() : p.store, before, next, (p.now ?? Date.now)());
   }, [state.diary, state.customFoods, state.demo]);
+
+  /* ---- documents (preferences, recipes, saved portions) → account: this tab's edits go out soon ---- */
+  useEffect(() => {
+    controllerRef.current?.documentsChanged();
+  }, [state.preferences, state.customRecipes, state.savedPortions]);
 
   /* ---- the read API ---- */
   const subscribe = useCallback((listener: () => void) => {
