@@ -216,3 +216,81 @@
   color: var(--mike-ink-2);
   font-variant-numeric: tabular-nums;
 }
+
+/* Automatic re-sync (owner, 2026-12-04): the rail line may wrap for the retry and stopped copy instead of cutting it off. */
+.sync-status-rail[data-sync-state="error"] .sync-status-rail-line {
+  align-items: flex-start;
+}
+
+.sync-status-rail[data-sync-state="error"] .sync-status-rail-line > span:last-child {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.sync-status-rail[data-sync-state="error"] .sync-status-glyph {
+  margin-top: 1px;
+}
+
+/* Stopped-sync notice: one persistent, dismissible line over the current screen. Surface, ink and validation tokens only. */
+.sync-stalled-notice {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 8px 12px 14px;
+  border-radius: var(--mike-radius-18);
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  box-shadow: 0 8px 24px rgba(17, 20, 23, 0.18);
+}
+
+.sync-stalled-notice-glyph {
+  flex: none;
+  margin-top: 1px;
+  color: var(--mike-validation);
+}
+
+.sync-stalled-notice-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+.sync-stalled-notice-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--mike-ink-2);
+  cursor: pointer;
+}
+
+.sync-stalled-notice-close:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+/* Wide screens: the top of the page holds the day's actions, so the notice sits at the bottom instead and never covers them. */
+@media (min-width: 1024px) {
+  .sync-stalled-notice {
+    top: auto;
+    bottom: 24px;
+  }
+}

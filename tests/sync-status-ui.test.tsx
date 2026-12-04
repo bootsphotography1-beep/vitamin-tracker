@@ -14,11 +14,10 @@ import type { SyncViewState } from "../src/lib/sync";
 const fake = vi.hoisted(() => ({
   view: {} as Record<string, unknown>,
   syncNow: vi.fn(async () => undefined),
-  retry: vi.fn(async () => undefined),
 }));
 
 vi.mock("../src/state/SyncContext", () => ({
-  useSyncStatus: () => ({ ...fake.view, syncNow: fake.syncNow, retry: fake.retry }),
+  useSyncStatus: () => ({ ...fake.view, syncNow: fake.syncNow }),
 }));
 
 const BASE: SyncViewState = {
@@ -74,7 +73,6 @@ function liveText(): string {
 beforeEach(() => {
   fake.view = { ...BASE, phase: "disabled" };
   fake.syncNow.mockClear();
-  fake.retry.mockClear();
 });
 
 afterEach(() => {
@@ -117,7 +115,6 @@ describe("describeSync (one entry per phase)", () => {
     const d = describeSync(view({ phase: "disabled" }));
     expect(d.key).toBe("local");
     expect(d.title).toBe("Stored in this browser only");
-    expect(d.canRetry).toBe(false);
   });
 
   it("signed in, first round trip not confirmed: honest interim, never 'Synced to your account'", () => {
@@ -146,11 +143,11 @@ describe("describeSync (one entry per phase)", () => {
     expect(b.detail).toMatch(/more changes/);
   });
 
-  it("offline: 'Offline – will sync' and says how many changes wait", () => {
+  it("offline: 'Offline · changes saved on this device' and says how many changes wait", () => {
     const d = describeSync(view({ phase: "offline", pendingCount: 3 }));
     expect(d.key).toBe("offline");
-    expect(d.title).toBe("Offline – will sync");
-    expect(d.detail).toBe("3 changes saved here, waiting to sync.");
+    expect(d.title).toBe("Offline · changes saved on this device");
+    expect(d.detail).toBe("3 changes saved here. They sync as soon as you're back online.");
     expect(describeSync(view({ phase: "offline", pendingCount: 0 })).detail).toMatch(/back online/);
   });
 
@@ -158,23 +155,22 @@ describe("describeSync (one entry per phase)", () => {
     const d = describeSync(view({ phase: "error", error: { kind: "http-500", message: "ERR_42 token=abc123" } }));
     expect(d.key).toBe("error");
     expect(d.title).toBe("Error");
-    expect(d.canRetry).toBe(false);
     expect(d.signInAgain).toBe(false);
     expect(d.detail).toMatch(/will try again/);
     expect(`${d.title} ${d.detail}`).not.toMatch(/ERR_42|token|abc123|http-500/);
   });
 
-  it("refused changes (blockedCount > 0) count as an error and offer Retry", () => {
+  it("refused changes (blockedCount > 0) count as an error that is tried again automatically, with no Retry", () => {
     const d = describeSync(view({ phase: "idle", blockedCount: 2, roundTripConfirmed: true }));
     expect(d.key).toBe("error");
     expect(d.detail).toMatch(/2 changes/);
-    expect(d.canRetry).toBe(true);
+    expect(d.detail).toMatch(/again automatically/);
+    expect(d.detail).not.toMatch(/Retry/);
   });
 
-  it("expired sign-in offers 'Sign in again' instead of Retry", () => {
+  it("expired sign-in offers 'Sign in again'", () => {
     const d = describeSync(view({ phase: "error", error: { kind: "signed-out", message: "x" } }));
     expect(d.signInAgain).toBe(true);
-    expect(d.canRetry).toBe(false);
     expect(d.detail).toBe("Your sign-in expired. Sign in again to sync.");
   });
 });
@@ -231,12 +227,13 @@ describe("SyncStatusPanel", () => {
     expect(buttons()).toHaveLength(0);
   });
 
-  it("changes the account refused: Retry calls the hook's retry(); there is still no Sync now", async () => {
+  it("changes the account refused: no Retry and no Sync now (it tries again by itself)", async () => {
     fake.view = { ...BASE, phase: "idle", blockedCount: 1, roundTripConfirmed: true };
     await render(<SyncStatusPanel />);
     expect(button("Sync now")).toBeUndefined();
-    await act(async () => button("Retry")?.click());
-    expect(fake.retry).toHaveBeenCalledTimes(1);
+    expect(button("Retry")).toBeUndefined();
+    expect(buttons()).toHaveLength(0);
+    expect(host.textContent).not.toMatch(/retry to send|open You to retry/i);
   });
 
   it("expired sign-in: 'Sign in again' is offered and opens sign-in", async () => {
@@ -251,7 +248,7 @@ describe("SyncStatusPanel", () => {
   it("offline: says it will sync, with no button", async () => {
     fake.view = { ...BASE, phase: "offline", pendingCount: 2 };
     await render(<SyncStatusPanel />);
-    expect(host.textContent).toContain("Offline – will sync");
+    expect(host.textContent).toContain("Offline · changes saved on this device");
     expect(host.textContent).toContain("2 changes saved here");
     expect(button("Sync now")).toBeUndefined();
     expect(buttons()).toHaveLength(0);
@@ -282,7 +279,7 @@ describe("SyncStatusLine (rail)", () => {
 
     fake.view = { ...BASE, phase: "offline", pendingCount: 1 };
     await rerender(<SyncStatusLine />);
-    expect(liveText()).toBe("Offline. Changes will sync when you're back online.");
+    expect(liveText()).toBe("Offline. Changes are saved on this device and sync when you're back online.");
 
     fake.view = { ...BASE, phase: "idle", roundTripConfirmed: true, lastSyncedAt: todayAt(8, 2).ms };
     await rerender(<SyncStatusLine />);

@@ -499,9 +499,11 @@ describe("M2-D1 · the account row says only what is true", () => {
     expect(describeSyncCompact(signedIn({ roundTripConfirmed: false, lastSyncedAt: null }), now)).toBe("First sync pending");
     expect(describeSyncCompact(signedIn(), now)).toMatch(/^Synced · 2:41\s?PM$/);
     expect(describeSyncCompact(signedIn({ phase: "syncing" }), now)).toBe("Syncing…");
-    expect(describeSyncCompact(signedIn({ phase: "offline", pendingCount: 2 }), now)).toBe("Offline – will sync");
-    expect(describeSyncCompact(signedIn({ phase: "error", error: { kind: "server", message: "x" } }), now)).toBe("Sync error · will retry");
-    expect(describeSyncCompact(signedIn({ phase: "idle", blockedCount: 1 }), now)).toBe("Sync error · Retry");
+    expect(describeSyncCompact(signedIn({ phase: "offline", pendingCount: 2 }), now)).toBe("Offline · changes saved on this device");
+    expect(describeSyncCompact(signedIn({ phase: "error", error: { kind: "server", message: "x" } }), now)).toBe("Couldn't sync · trying again");
+    expect(describeSyncCompact(signedIn({ phase: "error", retrying: { attempt: 2, of: 5 } }), now)).toBe("Couldn't sync · trying again (2 of 5)");
+    expect(describeSyncCompact(signedIn({ phase: "error", stalled: true }), now)).toBe("Sync stopped. Reload the page to try again.");
+    expect(describeSyncCompact(signedIn({ phase: "idle", blockedCount: 1 }), now)).not.toMatch(/Retry/);
     expect(describeSyncCompact(signedIn({ phase: "error", error: { kind: "signed-out", message: "x" } }), now)).toBe("Sign in again to sync");
   });
 

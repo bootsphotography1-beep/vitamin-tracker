@@ -1025,7 +1025,7 @@ describe("S-02 · sync triggers", () => {
     }
   });
 
-  it("status: offline keeps changes queued and says so; a later run drains them", async () => {
+  it("status: no answer while the device is online keeps changes queued, says it is trying again, and a later run drains them", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = tab(server, b);
@@ -1034,11 +1034,12 @@ describe("S-02 · sync triggers", () => {
     edit(c, b, (s) => ({ ...s, diary: [diaryEntry("e1")] }));
     b.clock.t += 60_000;
     await c.syncNow();
-    expect(c.getView()).toMatchObject({ phase: "offline", pendingCount: 1 });
+    expect(c.getView()).toMatchObject({ phase: "error", pendingCount: 1, retrying: { attempt: 1, of: 5 } });
     server.control.offline = false;
     b.clock.t += 600_000;
     await c.syncNow();
     expect(c.getView()).toMatchObject({ phase: "idle", pendingCount: 0, roundTripConfirmed: true });
+    expect(c.getView().retrying).toBeUndefined(); // a success clears the sequence
     expect(c.getView().lastSyncedAt).not.toBeNull();
     c.stop();
   });
@@ -1049,7 +1050,7 @@ describe("S-02 · sync triggers", () => {
     const b = browser();
     const c = tab(server, b);
     await c.start();
-    expect(c.getView()).toMatchObject({ phase: "offline", roundTripConfirmed: false, lastSyncedAt: null });
+    expect(c.getView()).toMatchObject({ phase: "error", roundTripConfirmed: false, lastSyncedAt: null, retrying: { attempt: 1, of: 5 } });
     server.control.offline = false;
     b.clock.t += 60_000;
     await c.syncNow();

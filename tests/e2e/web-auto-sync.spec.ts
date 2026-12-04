@@ -1,9 +1,9 @@
-import { expect as baseExpect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test";
+import { expect as baseExpect, test, type Page, type Route } from "@playwright/test";
 
 /* Auto-sync (2026-12-04): "There should be no sync now button. The website should auto sync to the backend of the database
  * to auto populate: if something is entered on the phone it should also be entered onto the website."
  *
- *  Mocked Supabase only (page.route on /rest/v1 and /auth/v1, page.routeWebSocket on the Realtime socket); the session is a
+ *  Mocked Supabase only (page.route on /rest/v1 and /auth/v1; the live Realtime connection is off, the 8 s poll is the mechanism); the session is a
  *  seeded local token. A "phone" is the mock server gaining a row that this page did not write.
  *
  *    E2E_PORT=5641 E2E_OUTPUT_DIR=test-results/pw-autosync npx playwright test tests/e2e/web-auto-sync.spec.ts
@@ -114,65 +114,8 @@ async function mockSupabase(page: Page) {
 /** The meal's row in Today's meals table (the page also names lentils elsewhere, e.g. in the add-food suggestions). */
 const todayRow = (page: Page) => page.getByTestId("today-meals").locator("tr.dtt-row", { hasText: "Lentils, cooked" });
 
-/** The Realtime socket as Supabase would answer it: join ok, heartbeat ok. The test pushes events through `server`. */
-function mockRealtime(page: Page) {
-  const state = { joins: [] as Array<{ topic: string; payload: any }>, server: null as WebSocketRoute | null, connections: 0 }; // eslint-disable-line @typescript-eslint/no-explicit-any
-  const ready = page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
-    state.connections += 1;
-    state.server = ws;
-    ws.onMessage((raw) => {
-      const message = JSON.parse(String(raw));
-      if (message.event === "phx_join") {
-        state.joins.push({ topic: message.topic, payload: message.payload });
-        ws.send(JSON.stringify({ topic: message.topic, event: "phx_reply", ref: message.ref, payload: { status: "ok", response: { postgres_changes: [] } } }));
-      } else if (message.event === "heartbeat") {
-        ws.send(JSON.stringify({ topic: "phoenix", event: "phx_reply", ref: message.ref, payload: { status: "ok", response: {} } }));
-      }
-    });
-  });
-  return {
-    state,
-    ready,
-    announce(table: string) {
-      const topic = state.joins.at(-1)!.topic;
-      state.server!.send(JSON.stringify({ topic, event: "postgres_changes", payload: { ids: [1], data: { schema: "public", table, type: "INSERT", record: {}, columns: [] } } }));
-    },
-  };
-}
-
-test("website: a meal the phone logged appears on Today within 5 s, with no tap and no reload (Realtime)", async ({ page }) => {
+test("website: the page catches up on its own within 15 s (the 8 s poll), with no live connection", async ({ page }) => {
   const server = await mockSupabase(page);
-  const live = mockRealtime(page);
-  await live.ready;
-  await seedSignedIn(page);
-  await page.setViewportSize(WIDE);
-  await page.goto("/");
-  await expect(page.locator(".desktop-rail .sync-status-rail")).toHaveAttribute("data-sync-state", "synced");
-  await expect.poll(() => live.state.joins.length).toBeGreaterThan(0);
-
-  // The join: one channel for this user, a change feed per synced table filtered to the owner, authorised by the access token.
-  const join = live.state.joins[0]!;
-  expect(join.topic).toBe(`realtime:mike-sync:${USER_ID}`);
-  expect(join.payload.access_token).toBe("remote-test-token");
-  expect(join.payload.config.postgres_changes.map((c: { table: string; filter: string }) => `${c.table} ${c.filter}`).sort()).toEqual(
-    ["account_documents", "custom_foods", "diary_days", "diary_entries"].map((t) => `${t} owner_id=eq.${USER_ID}`),
-  );
-
-  await page.evaluate(() => ((window as unknown as { __notReloaded: boolean }).__notReloaded = true));
-  await expect(todayRow(page)).toHaveCount(0);
-  const before = Date.now();
-  server.phoneLogsLentils();
-  live.announce("diary_entries");
-  await expect(todayRow(page)).toBeVisible({ timeout: 5_000 });
-  expect(Date.now() - before).toBeLessThan(5_000);
-  expect(await page.evaluate(() => (window as unknown as { __notReloaded?: boolean }).__notReloaded)).toBe(true); // the same page: no reload
-  await expect(page.getByRole("button", { name: /sync now/i })).toHaveCount(0);
-  await page.screenshot({ path: `${SHOTS}/today-after-phone-entry-1440.png` });
-});
-
-test("website: without Realtime the page still catches up on its own within 15 s (poll)", async ({ page }) => {
-  const server = await mockSupabase(page);
-  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => void ws.close({ code: 1011, reason: "no realtime" }));
   await seedSignedIn(page);
   await page.setViewportSize(WIDE);
   await page.goto("/");
@@ -187,7 +130,6 @@ test("website: without Realtime the page still catches up on its own within 15 s
 
 test("website: coming back to the tab pulls at once (no 15 s wait)", async ({ page }) => {
   const server = await mockSupabase(page);
-  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => void ws.close({ code: 1011, reason: "no realtime" }));
   await seedSignedIn(page);
   await page.setViewportSize(WIDE);
   await page.goto("/");
@@ -200,7 +142,6 @@ test("website: coming back to the tab pulls at once (no 15 s wait)", async ({ pa
 
 test("evidence: the web You page Cloud sync card (1440, light) has no Sync now", async ({ page }) => {
   await mockSupabase(page);
-  await mockRealtime(page).ready;
   await seedSignedIn(page);
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize(WIDE);
@@ -217,7 +158,6 @@ test("evidence: the web You page Cloud sync card (1440, light) has no Sync now",
 
 test("evidence: the phone Account & sync screen (402, light) has no Sync now", async ({ page }) => {
   await mockSupabase(page);
-  await mockRealtime(page).ready;
   await seedSignedIn(page);
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize(PHONE);

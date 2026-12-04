@@ -1,3 +1,5 @@
+-- Owner chose the 8 s poll on 2026-12-04; not applied.
+-- (Moved out of supabase/migrations so `supabase db push` can never apply it. The app's live connection is off by default.)
 -- HELD FOR APPROVAL (auto-sync ticket, 2026-12-04): NOT applied anywhere. The owner applies it.
 --
 -- Live sync: put the synced tables in the `supabase_realtime` publication so a signed-in device is told within a

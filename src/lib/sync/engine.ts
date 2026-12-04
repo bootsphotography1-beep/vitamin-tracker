@@ -7,9 +7,10 @@
  *   2. call `enqueueEntry` / `enqueueCustomFood` / `enqueueDay` after each
  *      local mutation (mapping local → `SyncEntry` is theirs),
  *   3. merge `applyRemote(batch)` into state with `mergeEntries` & friends,
- *   4. call `syncNow(reason)` on sign-in, focus, visibility, an 8 s tick
- *      while visible and a live change event (`startAutoSync` wires the
- *      triggers), and render `getStatus()` truthfully.
+ *   4. call `syncNow(reason)` on sign-in, focus, visibility and an 8 s tick
+ *      while visible (`startAutoSync` wires the triggers), and render
+ *      `getStatus()` truthfully. After a failed run the controller's own
+ *      automatic re-sync (5, 10, 20, 40, 80 s) calls `syncNow("retry")`.
  *
  *  DELIVERY GUARANTEE: an op leaves the outbox only after the server
  *  confirmed it (or proved it already holds the same or newer version).
@@ -111,7 +112,9 @@ export interface RemoteBatch {
   lost?: PushConflict[];
 }
 
-export type SyncReason = "signin" | "focus" | "visibility" | "interval" | "online" | "manual" | "enqueue" | "realtime";
+/** "retry" = one of the automatic re-sync attempts after a failed run (the controller schedules them 5, 10, 20, 40 and 80 s apart):
+ *  like "manual" it ignores per-op backoff, so every queued change is really tried again. */
+export type SyncReason = "signin" | "focus" | "visibility" | "interval" | "online" | "manual" | "enqueue" | "realtime" | "retry";
 export type SyncPhase = "signed-out" | "idle" | "syncing" | "offline" | "error";
 
 export interface SyncStatus {
@@ -834,7 +837,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         // First sign-in reads the account BEFORE pushing, so "what the account already had"
         // is observable (the union report) and the local diary can adopt it first.
         if (pullFirst) await pull(full, result, result.collected);
-        const pushForce = force || reason === "manual" || reason === "signin";
+        const pushForce = force || reason === "manual" || reason === "signin" || reason === "retry";
         const first = await push(dueOps(pushForce), result);
         const suspects = first.suspects;
         let untried = first.untried;
@@ -860,7 +863,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         if (!moreToPull) await finalizeMigration();
         const box = outbox.status();
         if (box.blocked > 0) {
-          result.error = result.error ?? new SyncError("client", "Some entries couldn’t be synced. Tap retry.");
+          result.error = result.error ?? new SyncError("client", "Some entries couldn’t be synced.");
           setPhase("error", result.error);
         } else if (box.pending > 0) {
           // Waiting out a backoff (or a dependency): honest about it, not "synced".
@@ -909,7 +912,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       return inflight;
     }
     const start = (why: SyncReason): Promise<SyncRunResult> => {
-      const running = execute(why, options.force ?? (why === "manual" || why === "signin"), false, false).finally(() => {
+      const running = execute(why, options.force ?? (why === "manual" || why === "signin" || why === "retry"), false, false).finally(() => {
         inflight = null;
         if (rerun) {
           const next = rerun;

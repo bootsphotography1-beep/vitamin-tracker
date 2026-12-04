@@ -137,7 +137,7 @@ test("signed in and synced: the You page panel shows Synced at tablet width (768
   expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
 });
 
-test("signed in with the server failing: Error with no button, then it recovers by itself when the server does (1440 and 768)", async ({ page }) => {
+test("signed in with the server failing: \"Couldn't sync · trying again\" with no button, then it recovers by itself when the server does (1440 and 768)", async ({ page }) => {
   for (const viewport of [WIDE, TABLET]) {
     await mockSupabase(page, false);
     await seedSignedIn(page);
@@ -146,15 +146,16 @@ test("signed in with the server failing: Error with no button, then it recovers 
     await openYou(page);
     const panel = page.locator(".desktop-you-cards .sync-status");
     await expect(panel).toHaveAttribute("data-sync-state", "error", { timeout: 20_000 });
-    await expect(panel).toContainText("Error");
+    await expect(panel).toContainText(/Couldn't sync · trying again \(\d of 5\)/);
     await expect(panel).not.toContainText("temporarily unavailable");
-    // Nothing to tap: the change is already saved on the device and the next automatic pull retries.
+    // Nothing to tap: the change is already saved on the device and the automatic re-sync (5, 10, 20, 40, 80 s) tries again.
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0);
     await expect(panel.getByRole("button")).toHaveCount(0);
     if (viewport === WIDE) {
       await expect(page.locator(".desktop-rail .sync-status-rail")).toHaveAttribute("data-sync-state", "error");
-      await expect(page.locator(".desktop-rail .sync-status-rail")).not.toContainText("retry");
+      await expect(page.locator(".desktop-rail .sync-status-rail")).toContainText(/Couldn't sync · trying again/);
+      await expect(page.locator(".desktop-rail .sync-status-rail")).not.toContainText(/open You to retry|Retry/);
     }
     await page.unroute("**/rest/v1/**");
     await page.unroute("**/auth/v1/**");
