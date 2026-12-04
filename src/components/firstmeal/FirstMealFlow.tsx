@@ -326,9 +326,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   /** First-run users finish by creating an account. A mid-meal exit keeps
    *  their draft safe instead of silently dropping them into Diary. */
   const openAccount = (mode: "signup" | "signin") => {
-    setAccountMode(mode);
-    setExitError(null);
-    transitionOnboarding("forward", () => setScreen("account"));
+    transitionOnboarding("forward", () => {
+      setAccountMode(mode);
+      setExitError(null);
+      setScreen("account");
+    });
   };
 
   const mealExit = () => {
@@ -507,11 +509,16 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             themeId={customization?.state.appearance.themeId ?? fallbackCustomization.themeId}
             highlights={[]}
             ctaLabel="Let’s set you up"
-            onBegin={() => {
+            /* The moment keeps its own 640 ms "dome swells away" exit (its
+               button is disabled while it plays, so no input is held); this
+               is the point where it hands off. It used to cut straight to the
+               setup; now the setup crossfades in over the moment's last
+               picture like every other step. */
+            onBegin={() => transitionOnboarding("forward", () => {
               rememberJourney();
               setJourneyAfterName(false);
               setScreen("nutrition");
-            }}
+            })}
           />
         ) : screen === "journey" ? (
           <JourneyStartsMoment
@@ -579,9 +586,13 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             }}
             onGetStarted={() => {
               trackEvent("onboarding_welcome_action", { action: "get_started", from_you: fromYou });
-              setWelcomeSettled(true);
-              setNutritionStep("profile");
-              transitionOnboarding("forward", () => setScreen(hadSavedProfile ? "nutrition" : "name"));
+              // All of it runs inside the transition's update, so the picture
+              // of the welcome that leaves is taken before it settles.
+              transitionOnboarding("forward", () => {
+                setWelcomeSettled(true);
+                setNutritionStep("profile");
+                setScreen(hadSavedProfile ? "nutrition" : "name");
+              });
             }}
             onSignIn={() => {
               trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: fromYou });
@@ -593,9 +604,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             }}
             onPersonalize={() => {
               trackEvent("onboarding_welcome_action", { action: "personalize", from_you: fromYou });
-              setWelcomeSettled(true);
-              setNutritionStep("profile");
-              transitionOnboarding("forward", () => setScreen("nutrition"));
+              transitionOnboarding("forward", () => {
+                setWelcomeSettled(true);
+                setNutritionStep("profile");
+                setScreen("nutrition");
+              });
             }}
             personalizeRef={personalizeButton}
             settled={welcomeSettled}

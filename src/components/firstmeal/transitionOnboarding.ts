@@ -1,37 +1,46 @@
 import { startTransition } from "react";
+import { flushSync } from "react-dom";
 
 type Scope = "journey" | "setup" | "food";
 
-/** The outgoing step blurs, fades and scales down for this long (ms) before
- *  the next step is committed. It must match `onb-host-out` in
- *  src/styles/onboarding-motion.css. */
-export const ONBOARDING_EXIT_MS = 140;
-
-/** If the committed update never replaces the leaving step (a failed write
- *  that keeps the person where they are, a chunk that is slow to load), the
- *  leaving look is lifted after this long so a step is never stuck blurred.
- *  The setup's steps never wait on a chunk, so its fallback is short. */
-const SETTLE_FALLBACK_MS: Record<Scope, number> = { journey: 1200, setup: 200, food: 0 };
-
-/** The step host that carries the leaving look for each scope. The host is
- *  the ONLY live content tree: it is never cloned. The outgoing step simply
- *  plays its exit while it is still the real, mounted step, and the incoming
- *  step mounts (keyed) in its place once the exit is done. */
+/** The step host that is lifted into its own visual layer for each scope. The
+ *  host is the ONLY live content tree: it is never cloned or mounted twice.
+ *  The browser's View Transition API paints a still picture of the old step
+ *  and the live new step, and animates the two together; onboarding-motion.css
+ *  owns how (named `onb-step`). */
 const HOST_SELECTOR: Partial<Record<Scope, string>> = {
   journey: ".fm-step-host",
   setup: ".ns-step-content",
 };
 
-interface Pending {
-  timer: number;
-  host: HTMLElement;
-  run: () => void;
+/** How long a lazy next screen may take to arrive before the snapshot overlap
+ *  is dropped. Past this the page is released and the screen simply arrives
+ *  with the plain short fade when it does (the old step is never hidden while
+ *  it waits). Preloaded screens commit in the same task, far inside this. */
+export const ONBOARDING_LAZY_WAIT_MS = 100;
+
+/** If the browser never calls the transition's update callback (a hidden or
+ *  throttled tab), the update runs anyway after this long. */
+const CALLBACK_SAFETY_MS = 250;
+
+interface ViewTransitionLike {
+  finished: Promise<unknown>;
+  ready: Promise<unknown>;
+  updateCallbackDone: Promise<unknown>;
+  skipTransition: () => void;
 }
 
-let pending: Pending | null = null;
+type StartViewTransition = (update: () => void | Promise<void>) => ViewTransitionLike;
+
+interface Active {
+  transition: ViewTransitionLike;
+  cleanup: () => void;
+}
+
+let active: Active | null = null;
 /** True while an update runs, so a transition that an update itself triggers
  *  (the setup finishing hands off to the flow) commits at once instead of
- *  stacking a second exit on top of the first. */
+ *  stacking a second transition on top of the first. */
 let committing = false;
 
 /** Reduce Motion: the system setting and the app's own (the `data-motion`
@@ -47,148 +56,247 @@ function motionIsStill(host: HTMLElement): boolean {
   return host.closest('[data-motion="still"]') !== null;
 }
 
-/** True while the step is still playing its own entrance. Interrupting that
- *  with an exit would snap it sharp for a frame, so rapid taps commit at once. */
-function isEntering(host: HTMLElement): boolean {
+function viewTransitionStarter(): StartViewTransition | null {
+  if (typeof document === "undefined") return null;
+  const start = (document as unknown as { startViewTransition?: StartViewTransition }).startViewTransition;
+  if (typeof start !== "function") return null;
   try {
-    return host.getAnimations().some((animation) => animation.playState === "running");
+    // The flag attributes below are how the stylesheet names the step; an
+    // engine whose CSS cannot name a transition element gets the plain fade.
+    if (typeof CSS === "undefined" || !CSS.supports("view-transition-name", "onb-step")) return null;
   } catch {
-    return false;
+    return null;
   }
+  return start.bind(document);
 }
 
-/** Put the leaving look on the host. Returns false when the stylesheet did not
- *  produce an exit animation (not loaded, unsupported, test DOM), so the caller
- *  commits at once and never waits for an animation that is not there. */
-function armExit(host: HTMLElement, direction: "forward" | "back"): boolean {
-  try {
-    host.setAttribute("data-leaving", direction);
-    const name = window.getComputedStyle(host).animationName;
-    if (name && name.includes("onb-host-out")) return true;
-  } catch {
-    // fall through
-  }
-  host.removeAttribute("data-leaving");
-  return false;
-}
-
-/** While a step is leaving, taps anywhere on the walkthrough (the header's Back
- *  included) are ignored, exactly as if the button were disabled for that
- *  moment. Otherwise a tap could reach a handler that still belongs to the step
- *  that is on its way out. */
-function setLocked(host: HTMLElement, locked: boolean): void {
-  const overlay = host.closest(".fm-overlay");
-  if (!overlay) return;
-  if (locked) overlay.setAttribute("data-transitioning", "true");
-  else overlay.removeAttribute("data-transitioning");
-}
-
-/** Lift the leaving look once the host has been replaced (the normal case: the
- *  keyed host unmounts) or, failing that, after SETTLE_FALLBACK_MS. */
-function releaseWhenSettled(host: HTMLElement, overlay: Element | null, scope: Scope): void {
-  if (!host.isConnected) {
-    overlay?.removeAttribute("data-transitioning");
-    return;
-  }
-  let done = false;
-  let observer: MutationObserver | null = null;
-  let timer = 0;
-  const finish = () => {
-    if (done) return;
-    done = true;
-    observer?.disconnect();
-    window.clearTimeout(timer);
-    host.removeAttribute("data-leaving");
-    overlay?.removeAttribute("data-transitioning");
-  };
-  try {
-    const parent = host.parentElement;
-    if (parent && typeof MutationObserver === "function") {
-      observer = new MutationObserver(() => {
-        if (!host.isConnected) finish();
-      });
-      observer.observe(parent, { childList: true });
-    }
-  } catch {
-    observer = null;
-  }
-  timer = window.setTimeout(finish, SETTLE_FALLBACK_MS[scope]);
-}
-
-function commit(scope: Scope, update: () => void): void {
+function runUpdate(scope: Scope, update: () => void, settleSync: boolean): void {
   const wasCommitting = committing;
   committing = true;
   try {
-    if (scope === "journey") startTransition(update);
-    else update();
+    if (scope === "journey") {
+      // The next screen's code may not have arrived. A transition keeps the
+      // current step on screen until it has, instead of a blank loading frame.
+      startTransition(update);
+    } else if (settleSync && !wasCommitting) {
+      // The setup's steps never wait on a chunk, so the new step is in the DOM
+      // by the time the browser takes the "after" picture.
+      flushSync(update);
+    } else {
+      update();
+    }
   } finally {
     committing = wasCommitting;
   }
 }
 
-function flushPending(): boolean {
-  if (!pending) return false;
-  const { timer, run } = pending;
-  window.clearTimeout(timer);
-  pending = null;
-  run();
-  return true;
+/** Resolves once the old host has been replaced by the committed update, or
+ *  after the lazy wait, whichever comes first. It resolves true when the wait
+ *  ran out with the old host still in place. */
+function untilHostReplaced(host: HTMLElement): { promise: Promise<boolean>; stop: () => void } {
+  let stop = () => {};
+  const promise = new Promise<boolean>((resolve) => {
+    if (!host.isConnected) {
+      resolve(false);
+      return;
+    }
+    let observer: MutationObserver | null = null;
+    let timer = 0;
+    const finish = (gaveUp: boolean) => {
+      observer?.disconnect();
+      window.clearTimeout(timer);
+      stop = () => {};
+      resolve(gaveUp);
+    };
+    stop = () => finish(false);
+    try {
+      const parent = host.parentElement;
+      if (parent && typeof MutationObserver === "function") {
+        observer = new MutationObserver(() => {
+          if (!host.isConnected) finish(false);
+        });
+        observer.observe(parent, { childList: true });
+      }
+    } catch {
+      observer = null;
+    }
+    timer = window.setTimeout(() => finish(host.isConnected), ONBOARDING_LAZY_WAIT_MS);
+  });
+  return { promise, stop: () => stop() };
 }
 
-/** Drop a transition that has not committed yet (the walkthrough unmounted). */
+function setFlags(scope: Scope, direction: "forward" | "back"): void {
+  const root = document.documentElement;
+  root.setAttribute("data-onb-vt", scope);
+  root.setAttribute("data-onb-dir", direction);
+}
+
+function clearFlags(): void {
+  const root = document.documentElement;
+  root.removeAttribute("data-onb-vt");
+  root.removeAttribute("data-onb-dir");
+}
+
+/** While the browser plays a View Transition it renders the page through its
+ *  picture layer, and in Chromium that layer takes every pointer event (it
+ *  reports the document as the target) even with `pointer-events: none`. A tap
+ *  during the motion would be lost. So the first press that lands on the
+ *  document itself ends the motion at once (the live step is already
+ *  committed, so it simply stops animating), and the tap that follows is
+ *  handed to the control under the finger. Keyboard input is never affected:
+ *  focus stays on the live element. */
+let replayUntil = 0;
+
+function onPointerDown(event: PointerEvent): void {
+  if (!active || event.target !== document.documentElement) return;
+  cancelOnboardingTransition();
+  replayUntil = performance.now() + 1_000;
+}
+
+const REPLAY_TARGETS = "button, a[href], [role='button'], [role='tab'], summary, label, input, select, textarea";
+
+function onTapOnDocument(event: MouseEvent): void {
+  if (performance.now() > replayUntil || event.target !== document.documentElement || !event.isTrusted) return;
+  replayUntil = 0;
+  const under = document.elementFromPoint(event.clientX, event.clientY);
+  const control = under?.closest<HTMLElement>(REPLAY_TARGETS);
+  if (!control || (control as HTMLButtonElement).disabled) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  control.focus({ preventScroll: true });
+  control.click();
+}
+
+let tapReleaseInstalled = false;
+
+function installTapRelease(): void {
+  if (tapReleaseInstalled || typeof window === "undefined") return;
+  tapReleaseInstalled = true;
+  window.addEventListener("pointerdown", onPointerDown, true);
+  window.addEventListener("click", onTapOnDocument, true);
+}
+
+/** Drop a transition that is still playing (the walkthrough unmounted). The
+ *  update has already been committed by then; this only lifts the snapshot
+ *  layer and its flags so nothing stale is left behind. */
 export function cancelOnboardingTransition(): void {
-  if (!pending) return;
-  window.clearTimeout(pending.timer);
-  pending.host.removeAttribute("data-leaving");
-  setLocked(pending.host, false);
-  pending = null;
+  if (!active) return;
+  const current = active;
+  active = null;
+  current.cleanup();
+  try {
+    current.transition.skipTransition();
+  } catch {
+    // already finished
+  }
+  clearFlags();
 }
 
 /** Move to the next onboarding step.
  *
- *  With motion allowed, the current step plays a short exit (blur, fade, a
- *  slight scale down; see onboarding-motion.css) and the update is committed
- *  when it ends, so the incoming step can sharpen in. React state, persistence,
- *  focus and scroll all run inside `update`, exactly as before; only the moment
- *  it runs moves later by ONBOARDING_EXIT_MS.
+ *  With motion allowed and a browser that can snapshot the page (the View
+ *  Transition API: Chromium, WKWebView on current iOS), the browser takes a
+ *  still picture of the step on screen, `update` commits the next step into
+ *  the one live tree, and the two are animated together: the old picture
+ *  blurs, fades and shrinks away while the new step sharpens in over it (see
+ *  onboarding-motion.css). The update runs exactly once and is never held:
+ *  nothing here waits on a write, a timer or the animation, and a tap during
+ *  the motion ends it and goes through (see onPointerDown).
  *
- *  The update runs at once (no exit) for Reduce Motion, a nested transition,
- *  a step that is still entering, a transition that is already pending (it is
- *  flushed first so rapid progression never drops or reorders a step), and any
- *  engine where the exit cannot be measured. */
+ *  The update runs at once with only the plain short fade (never a wait) for
+ *  Reduce Motion, a nested transition, a browser without the API, a failed or
+ *  refused capture, and a step change that lands while the previous
+ *  transition is still playing (that one is released first). */
 export function transitionOnboarding(
   direction: "forward" | "back",
   update: () => void,
   scope: Scope = "journey",
 ): void {
-  const flushed = flushPending();
   const selector = HOST_SELECTOR[scope];
   const host = selector && typeof document !== "undefined"
     ? document.querySelector<HTMLElement>(selector)
     : null;
 
-  if (
-    flushed ||
-    committing ||
-    !host ||
-    !host.isConnected ||
-    host.hasAttribute("data-leaving") ||
-    motionIsStill(host) ||
-    isEntering(host) ||
-    !armExit(host, direction)
-  ) {
-    commit(scope, update);
+  if (committing || !host || !host.isConnected) {
+    runUpdate(scope, update, false);
     return;
   }
 
-  const overlay = host.closest(".fm-overlay");
-  setLocked(host, true);
-  const run = () => {
-    commit(scope, update);
-    releaseWhenSettled(host, overlay, scope);
+  if (active) {
+    // Interrupted: release the one in flight and take the plain fade.
+    cancelOnboardingTransition();
+    runUpdate(scope, update, false);
+    return;
+  }
+
+  const start = motionIsStill(host) ? null : viewTransitionStarter();
+  if (!start) {
+    runUpdate(scope, update, false);
+    return;
+  }
+
+  let called = false;
+  let safety = 0;
+  let waiting = null as { stop: () => void } | null;
+  const commitOnce = (): boolean => {
+    if (called) return false;
+    called = true;
+    window.clearTimeout(safety);
+    runUpdate(scope, update, scope !== "journey");
+    return true;
   };
-  pending = { host, run, timer: window.setTimeout(() => {
-    pending = null;
-    run();
-  }, ONBOARDING_EXIT_MS) };
+
+  installTapRelease();
+  setFlags(scope, direction);
+  let transition: ViewTransitionLike;
+  try {
+    transition = start(() => {
+      if (!commitOnce()) return undefined;
+      const replaced = untilHostReplaced(host);
+      waiting = replaced;
+      return replaced.promise.then((gaveUp) => {
+        // The next screen is still loading: release the page now (the old step
+        // stays put); it arrives with the plain fade when it lands.
+        if (gaveUp && active?.transition === transition) cancelOnboardingTransition();
+      });
+    });
+  } catch {
+    // The capture was refused before it began.
+    clearFlags();
+    commitOnce();
+    return;
+  }
+
+  const mine: Active = {
+    transition,
+    cleanup: () => {
+      window.clearTimeout(safety);
+      waiting?.stop();
+    },
+  };
+  active = mine;
+
+  const finished = () => {
+    if (active === mine) {
+      active = null;
+      mine.cleanup();
+      clearFlags();
+    }
+  };
+  // `finished` settles for every outcome; `ready` and `updateCallbackDone`
+  // reject when a capture fails or the transition is skipped. None of that is
+  // an error here: the update has run (or runs below) and the page is live.
+  transition.finished.then(finished, finished);
+  transition.updateCallbackDone.catch(() => {});
+  transition.ready.catch(() => {
+    // Capture failed: the browser skips the transition itself and the update
+    // callback still runs; make sure it has.
+    commitOnce();
+  });
+
+  safety = window.setTimeout(() => {
+    // A hidden or throttled tab may never call the update callback.
+    if (!commitOnce()) return;
+    if (active === mine) cancelOnboardingTransition();
+  }, CALLBACK_SAFETY_MS);
 }

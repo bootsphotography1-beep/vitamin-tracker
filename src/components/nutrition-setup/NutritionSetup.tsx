@@ -250,10 +250,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       window.clearTimeout(healthAdvance.current);
       healthAdvance.current = null;
     }
-    setFieldError(null);
-    setStorageError(null);
-    setDirection(dir);
+    // Everything that changes what is on screen runs inside the transition's
+    // update, so the picture of the step that is leaving is taken before any
+    // of it (an error line, say) is cleared.
     transitionOnboarding(dir, () => {
+      setFieldError(null);
+      setStorageError(null);
+      setDirection(dir);
       hasMovedSteps.current = true;
       setStep(next);
     }, "setup");
@@ -638,7 +641,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       exclusion_count: nextExclusions.length,
     });
     setAdvancing(false);
-    transitionOnboarding("forward", () => finish(), "setup");
+    // The whole setup hands off to the walkthrough's next screen, so the
+    // walkthrough's step host (not the setup's inner step) is what animates.
+    transitionOnboarding("forward", () => finish());
   };
 
   const chooseDiet = (diet: DietPattern) => {

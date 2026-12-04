@@ -1,29 +1,38 @@
-/* Onboarding motion: a blur-crossfade between steps, layered hero and
- * headline entrances, a quiet repeating micro-motion on the existing product
- * and mascot heroes, and a clearer press on the Continue buttons.
+/* Onboarding motion: a true overlapping crossfade between steps, layered hero
+ * and headline entrances, a quiet repeating micro-motion on the existing
+ * product and mascot heroes, and a clearer press on the Continue buttons.
  *
  * Scope: the first-run walkthrough only (.fm-overlay.fm-journey: the
  * welcome, the name step, the nutrition setup, the first-meal steps) plus the
  * welcome's hero layers. The journey moment keeps its own choreography.
  *
  * Rules of the road
- *  - transform, opacity and filter only. No layout, no box-model animation.
- *  - There is exactly one live step tree. The outgoing step plays its exit
- *    while it is still the real mounted step (see transitionOnboarding.ts sets
- *    data-leaving on it), then the keyed host is replaced and the incoming step
- *    plays its entrance. Nothing is cloned.
+ *  - transform, opacity and filter only. No layout, no box-model animation of
+ *    our own. (The browser's own group box of a View Transition glides from
+ *    the old step's box to the new one; it is a still-picture layer, not the
+ *    page.)
+ *  - There is exactly one live step tree. transitionOnboarding.ts commits the
+ *    next step at once and asks the browser for a View Transition: it keeps a
+ *    still picture of the step that was on screen (`::view-transition-old`)
+ *    and shows the live new step (`::view-transition-new`) over it, so the old
+ *    picture blurs, fades and shrinks away WHILE the new step sharpens in.
+ *    Nothing is cloned or mounted twice and nothing waits. A tap during the
+ *    motion is not lost: Chromium sends it to the document while the picture
+ *    layer plays, so transitionOnboarding.ts ends the motion on that press
+ *    and hands the tap to the control under it.
  *  - The block at the top is the plain short fade. It is what Reduce Motion
  *    (the system setting AND the app's data-motion="still" flag), a browser
- *    without filter support and any failure to load the rest all get. Every
- *    blur, loop and spring lives in the gated block below it, so there is no
+ *    without View Transitions, a refused capture, a lazy screen that arrived
+ *    late and a step change that interrupts a playing one all get. Every
+ *    blur, loop and spring lives in the gated blocks below it, so there is no
  *    path where a still setting still animates.
  *  - The loops use the individual `translate`/`scale`/`rotate` properties so
  *    they compose with the heroes' existing `transform` (entrances, the welcome
  *    hero card's expansion, the exploded dish layers) instead of fighting it.
  *
  * Values (all in one place):
- *   exit            140ms  cubic-bezier(.4, 0, 1, 1)   opacity 1 -> 0, blur 0 -> 8px, scale 1 -> .97, x 0 -> -0.7 * 14px
- *   enter           420ms  cubic-bezier(.22, 1, .36, 1) opacity 0 -> 1, blur 8px -> 0, scale 1.025 -> 1, x 14px -> 0
+ *   old step out    260ms  cubic-bezier(.4, 0, 1, 1)    opacity 1 -> 0, blur 0 -> 8px, scale 1 -> .97, x 0 -> -0.7 * 14px
+ *   new step in     420ms  cubic-bezier(.22, 1, .36, 1) opacity 0 -> 1, blur 8px -> 0, scale 1.025 -> 1, x 14px -> 0   (starts with the old step's exit: they overlap)
  *   hero layer      520ms  same ease, 40ms delay        opacity 0 -> 1, y 12px -> 0, scale .95 -> 1
  *   headline layer  480ms  same ease, 110ms delay       opacity 0 -> 1, y 8px -> 0, scale .985 -> 1
  *   back            the x offsets flip sign
@@ -62,12 +71,6 @@
   }
 }
 
-/* transitionOnboarding sets this on the overlay for the moment a step is
-   leaving, so a tap cannot reach a handler of the step on its way out. */
-.fm-overlay[data-transitioning="true"] {
-  pointer-events: none;
-}
-
 /* A still app keeps the press and the progress fill still too. */
 .fm-overlay.fm-journey[data-motion="still"] :is(.fm2-primary, .fm2-journey-btn, .lf-cta-primary, .lf-cta-secondary, .mike-button):active {
   transform: none;
@@ -85,35 +88,70 @@
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (filter: blur(1px)) {
-    /* The step host and the setup's step content. */
-    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] {
-      --onb-x: 14px;
-      animation: onb-host-in 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    /* The step host (or the setup's step content) is the one element the
+       browser lifts into its own layer for the crossfade. */
+    html[data-onb-vt="journey"] .fm-overlay.fm-journey .fm-step-host,
+    html[data-onb-vt="setup"] .fm-overlay.fm-journey .ns-step-content {
+      view-transition-name: onb-step;
     }
 
-    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction="back"] {
+    html[data-onb-vt] {
+      --onb-x: 14px;
+    }
+
+    html[data-onb-vt][data-onb-dir="back"] {
       --onb-x: -14px;
     }
 
-    /* The portion editor keeps its calm fade: no blur under a numeric field. */
-    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction]:is([data-testid="fm-portion"], :has([data-testid="fm-portion"])) {
-      animation: onb-host-fade 140ms ease-out backwards;
+    /* While the browser animates the step, the plain fade steps aside (the
+       new step is already live under the picture layer; its hero and headline
+       entrances below keep running inside it). */
+    html[data-onb-vt] .fm-overlay.fm-journey [data-enter="true"][data-direction][data-direction] {
+      animation: none;
+    }
+
+    /* The picture layer asks not to take taps (engines that honour it pass
+       them to the live step; Chromium does not, which the press handler in
+       transitionOnboarding.ts covers). */
+    html[data-onb-vt]::view-transition,
+    html[data-onb-vt]::view-transition-group(*),
+    html[data-onb-vt]::view-transition-image-pair(*),
+    html[data-onb-vt]::view-transition-old(*),
+    html[data-onb-vt]::view-transition-new(*) {
+      pointer-events: none;
+    }
+
+    /* Everything outside the step (header, progress, overlay) changes at once
+       and stays live; only the step overlaps. */
+    html[data-onb-vt]::view-transition-group(root) {
+      animation: none;
+    }
+
+    html[data-onb-vt]::view-transition-old(root) {
+      display: none;
+    }
+
+    html[data-onb-vt]::view-transition-new(root) {
+      animation: none;
+    }
+
+    html[data-onb-vt]::view-transition-group(onb-step) {
+      animation-duration: 420ms;
+      animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html[data-onb-vt]::view-transition-old(onb-step) {
+      mix-blend-mode: normal;
+      animation: onb-host-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+    }
+
+    html[data-onb-vt]::view-transition-new(onb-step) {
+      mix-blend-mode: normal;
+      animation: onb-host-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-first="true"][data-direction] {
       animation: none;
-    }
-
-    /* The leaving step (set by transitionOnboarding). Still the one real,
-       mounted step; it only stops taking taps while it leaves. */
-    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-direction][data-leaving][data-leaving] {
-      --onb-x: 14px;
-      animation: onb-host-out 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
-      pointer-events: none;
-    }
-
-    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-direction][data-leaving="back"][data-leaving] {
-      --onb-x: -14px;
     }
 
     /* Hero and headline are their own layers, a beat apart. The step host
