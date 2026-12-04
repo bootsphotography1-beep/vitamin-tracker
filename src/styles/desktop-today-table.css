@@ -247,6 +247,16 @@
 .dtt-row[data-selected="true"] .dtt-btn.dtt-more { background: transparent; color: var(--mike-ink-2); }
 .dtt-btn.dtt-more:hover,
 .dtt-row:hover .dtt-btn.dtt-more:hover { background: var(--mike-surface); color: var(--mike-ink); }
+
+/* M2-P1 (R7): the row "···" reads as an enabled control. The 16 px glyph keeps its
+ * 24-unit path but its stroke is 4 units (2.67 px at 16 px), so each dot is a solid
+ * point rather than a 1.2 px speck. Hover and keyboard focus are both visible. */
+.dtt-btn.dtt-more { color: var(--mike-ink-2); }
+.dtt-btn.dtt-more svg { stroke-width: 4; }
+.dtt-btn.dtt-more:hover,
+.dtt-row:hover .dtt-btn.dtt-more:hover,
+.dtt-row[data-selected="true"] .dtt-btn.dtt-more:hover { background: var(--mike-track); color: var(--mike-ink); }
+.dtt-btn.dtt-more:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
 .dtt-meal-actions { gap: 4px; }
 
 /* ---- Menu ---- */
