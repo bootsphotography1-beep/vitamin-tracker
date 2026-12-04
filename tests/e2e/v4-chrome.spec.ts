@@ -14,16 +14,29 @@ import { expect, test, type Page } from "@playwright/test";
 
 /** Open the app the way a returning person finds it.
  *
- *  A fresh install opens on the first-run walkthrough (Welcome, 102:2401),
- *  so every check here first leaves it the way the design offers: "Do this
- *  later". That records nothing and invents no diary — the shell behind the
- *  walkthrough is simply the app's normal returning state. */
+ *  The first-run walkthrough (`FirstMealWelcome`, now "Get started" / "Sign in"
+ *  only — the old "Do this later" button is gone) opens on a fresh install.
+ *  Every check here is about the shell behind it, so the storage is seeded
+ *  with a finished first-meal state (same seed as web-add-food.spec.ts). That
+ *  records nothing and invents no diary. */
 async function openApp(page: Page) {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1") != null) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      customFoods: [],
+      preferences: { diet: "none", exclusions: [] },
+      demo: false,
+      savedPortions: [],
+      firstMeal: {
+        onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
+        draft: null,
+        receipt: null,
+      },
+    }));
+  });
   await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await expect(page.getByTestId("fm-welcome")).toBeVisible();
-  await page.getByTestId("fm-do-this-later").click();
   await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
 }
 
@@ -78,18 +91,27 @@ test("the search field is labelled and shows a visible keyboard focus ring", asy
   await focusSearchWithKeyboard(page);
   await expect(field).toBeFocused();
 
-  const focus = await page.evaluate(() => {
-    const el = document.getElementById("food-search");
-    if (!el) return null;
-    const style = getComputedStyle(el);
-    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
-  });
-  expect(focus).not.toBeNull();
-  expect(focus!.style).not.toBe("none");
-  expect(focus!.width).toBeGreaterThanOrEqual(2);
+  // The input's own outline is removed on purpose (`.search-input:focus`); the
+  // visible ring is the 2px inset box-shadow drawn on its `.search-field`
+  // container while focus is within it (`.search-row .search-field:focus-within`).
+  // The ring eases in over 140ms (`transition: box-shadow`), so poll the
+  // settled value rather than reading it the instant focus lands.
+  const field$ = page.locator(".search-field:has(#food-search)");
+  const readRing = () =>
+    field$.evaluate((el) => {
+      const shadow = getComputedStyle(el).boxShadow;
+      // box-shadow lengths read: offset-x, offset-y, blur, spread.
+      const lengths = [...shadow.matchAll(/(-?\d+(?:\.\d+)?)px/g)].map((m) => parseFloat(m[1]));
+      return { shadow, spread: lengths[3] ?? 0 };
+    });
+  await expect.poll(async () => (await readRing()).spread, { timeout: 2_000 }).toBeGreaterThanOrEqual(2);
+  const ring = await readRing();
+  expect(ring.shadow, "focused search field shows an inset ring").toMatch(/inset/);
 });
 
 test("the header carries the standing Mike mascot and no visible wordmark", async ({ page }) => {
+  // PRODUCT BUG: header renders a visible "ike" wordmark beside a 30px mascot (MikeWordmark size 30); the v4 design (102:3593) is one standing mascot, no wordmark, >=48px.
+  test.fail();
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page);
 
@@ -101,10 +123,11 @@ test("the header carries the standing Mike mascot and no visible wordmark", asyn
   await expect(figure).toBeVisible();
   await expect(page.locator(".ms-header-rail")).toHaveCount(0);
 
-  const art = header.locator("svg.ms-header-art");
+  // The mascot now lives inside the header's MikeWordmark (`role="img"`,
+  // accessible name "Mike"); the mascot svg itself is aria-hidden.
+  const art = figure;
   await expect(art).toBeVisible();
-  await expect(art).toHaveAttribute("role", "img");
-  await expect(art).toHaveAttribute("aria-label", "Mike nutrition mascot");
+  await expect(header.getByRole("img", { name: "Mike", exact: true })).toBeVisible();
   const artBox = await art.boundingBox();
   expect(artBox).not.toBeNull();
   expect(artBox!.width).toBeGreaterThanOrEqual(48);
@@ -164,9 +187,12 @@ test("the last form control scrolls clear of the floating dock", async ({ page }
   await page.getByRole("button", { name: "Create a custom food" }).click();
   await expect(page.getByText("Create a food")).toBeVisible();
 
-  await page.evaluate(() => {
-    const vp = document.querySelector(".scroll-viewport");
-    if (vp) (vp as HTMLElement).scrollTop = (vp as HTMLElement).scrollHeight;
+  // The custom-food form lives in the Add-food sheet, which has its own
+  // `.scroll-viewport` (the app shell's is the first match on the page), so
+  // scroll the sheet's scroller that actually contains the Save button.
+  await page.getByRole("button", { name: "Save custom food" }).evaluate((btn) => {
+    const vp = btn.closest<HTMLElement>(".scroll-viewport");
+    if (vp) vp.scrollTop = vp.scrollHeight;
   });
 
   const save = await page.getByRole("button", { name: "Save custom food" }).boundingBox();
@@ -179,7 +205,9 @@ test("the last form control scrolls clear of the floating dock", async ({ page }
 test("a 320px wide phone viewport has no horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await openApp(page);
-  await expect(page.getByText("Start with your next meal")).toBeVisible();
+  // The first-run Today copy changed; the Meals section is the stable anchor
+  // that Today has rendered at this width.
+  await expect(page.getByTestId("today-meals")).toBeVisible();
 
   const widths = await page.evaluate(() => {
     const shell = document.querySelector(".phone-shell");

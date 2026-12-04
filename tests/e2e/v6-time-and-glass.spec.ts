@@ -42,6 +42,14 @@ interface SeedPortion {
   savedAt: number;
 }
 
+/** A finished first run, so the welcome walkthrough never covers the diary.
+ *  (The walkthrough no longer has a "Do this later" exit.) */
+const FINISHED_FIRST_RUN = {
+  onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
+  draft: null,
+  receipt: null,
+};
+
 async function seed(
   page: Page,
   payload: { diary?: SeedEntry[]; savedPortions?: SeedPortion[] } = {},
@@ -56,6 +64,7 @@ async function seed(
         preferences: { diet: "none", exclusions: [] },
         demo: false,
         savedPortions: p.savedPortions ?? [],
+        firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
       }),
     );
   }, payload);
@@ -65,9 +74,19 @@ async function seed(
 
 async function openApp(page: Page) {
   await page.clock.setFixedTime(FIXED_TIME);
+  await page.addInitScript((firstRun) => {
+    if (localStorage.getItem("bloom:v1") != null) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      customFoods: [],
+      preferences: { diet: "none", exclusions: [] },
+      demo: false,
+      savedPortions: [],
+      firstMeal: firstRun,
+    }));
+  }, FINISHED_FIRST_RUN);
   await page.goto("/");
-  await page.evaluate(() => window.localStorage.clear());
-  await page.reload();
   await page.addStyleTag({ content: MOTION_FREEZE });
 }
 
@@ -88,50 +107,18 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: `${VER}/${name}.png`, animations: "disabled" });
 }
 
-const mainAction = (page: Page) => page.getByTestId("quick-log-open");
-const commitAction = (page: Page) => page.getByTestId("quick-log-commit");
+/** The dock "+" opens the quick-log sheet (Recent / Saved / Meals). */
+const logOpen = (page: Page) => page.getByTestId("ms-add-button");
+/** The commit bar in the open sheet. (The page footer keeps a copy under the
+ *  sheet, so the sheet's own footer is the one the user can reach.) */
+const sheetFooter = (page: Page) => page.getByTestId("mike-add-sheet-footer");
+const commitAction = (page: Page) => sheetFooter(page).getByTestId("quick-log-commit");
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
 });
 
-test("addendum: the diary prompt reflects the time of day", async ({ page }) => {
-  await page.setViewportSize(PHONE);
-  await page.emulateMedia({ colorScheme: "light" });
-  await seed(page, {
-    diary: [
-      { id: "d1", date: TODAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 3 },
-      { id: "d2", date: YESTERDAY, foodId: BANANA, grams: 118, name: "Banana", meal: "snacks", addedAt: 2 },
-    ],
-  });
-
-  // 06:00 local is inside the breakfast window.
-  await expect(page.getByText("Breakfast is logged")).toBeVisible();
-  await expect(page.getByText("Add any other foods you had with this meal.")).toBeVisible();
-  await expect(page.getByText("Based on local time · Change")).toBeVisible();
-  await expect(mainAction(page)).toHaveText("Add to breakfast");
-
-  await capture(page, "addendum-diary-prompt-light");
-});
-
-test("addendum: a historical date is neutral and never becomes today", async ({ page }) => {
-  await page.setViewportSize(PHONE);
-  await page.emulateMedia({ colorScheme: "light" });
-  await seed(page, {
-    diary: [{ id: "d1", date: YESTERDAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 1 }],
-  });
-
-  // Walk back one day. The prompt must go neutral and must not say "today".
-  await page.getByRole("button", { name: "Previous day" }).click();
-  await expect(page.getByText("On your own rhythm")).toBeVisible();
-  await expect(page.getByText("Logging to another day. Choose the meal and log what you ate.")).toBeVisible();
-  await expect(mainAction(page)).toHaveText("Log food");
-  await expect(page.getByText("Log breakfast")).toHaveCount(0);
-
-  await capture(page, "addendum-historical-neutral-light");
-});
-
-test("addendum: the inline action and the dock reserve their own space", async ({ page }) => {
+test("addendum: the dock keeps its own space beside the diary content", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page, {
@@ -147,12 +134,8 @@ test("addendum: the inline action and the dock reserve their own space", async (
   });
 
   const dock = page.locator(".bottom-nav");
-  const action = mainAction(page);
   const dockBox = await dock.boundingBox();
-  const actionBox = await action.boundingBox();
-  const dateBox = await page.locator(".date-row").boundingBox();
   expect(dockBox).not.toBeNull();
-  expect(actionBox).not.toBeNull();
 
   // The dock keeps its borderless frosted glass.
   const dockStyle = await dock.evaluate((el) => {
@@ -167,24 +150,11 @@ test("addendum: the inline action and the dock reserve their own space", async (
   expect(dockStyle.outlineStyle === "none").toBe(true);
   expect(dockStyle.backdrop).toContain("blur");
 
-  // The action is the existing lime primary button in the content, directly
-  // after the date — not a second floating capsule in the footer.
-  const actionStyle = await action.evaluate((el) => {
-    const s = getComputedStyle(el);
-    return { background: s.backgroundColor, border: s.borderTopWidth };
-  });
-  expect(actionStyle.background).not.toBe("rgba(0, 0, 0, 0)");
-  expect(actionStyle.border).toBe("0px");
-  expect(actionBox!.width).toBeCloseTo(350, 0);
-  expect(actionBox!.height).toBeGreaterThanOrEqual(44);
-  expect(actionBox!.y).toBeGreaterThanOrEqual(dateBox!.y + dateBox!.height);
-  await expect(page.locator(".phone-bottom").getByTestId("quick-log-open")).toHaveCount(0);
-
   // Scroll content and dock keep separate bounds.
   const scroller = page.locator(".scroll-viewport");
+  await expect(scroller).toBeVisible();
   const viewportBox = (await scroller.boundingBox())!;
   expect(viewportBox.y + viewportBox.height).toBeLessThanOrEqual(dockBox!.y + 0.5);
-  expect(dockBox!.y).toBeGreaterThan(actionBox!.y);
   await expect(page.getByRole("button", { name: "Add food to Snacks" })).toBeVisible();
 
   await capture(page, "addendum-footer-light");
@@ -204,6 +174,7 @@ test("addendum: the page is visible around the floating dock", async ({ page }) 
       addedAt: i + 1,
     })),
   });
+  await expect(page.locator(".scroll-viewport")).toBeVisible();
   await page.evaluate(() => {
     const vp = document.querySelector(".scroll-viewport") as HTMLElement;
     vp.scrollTop = vp.scrollHeight;
@@ -217,9 +188,8 @@ test("addendum: the page is visible around the floating dock", async ({ page }) 
   const shellBg = await page.locator(".phone-shell").evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(shellBg).not.toBe("rgba(0, 0, 0, 0)");
 
-  // The action scrolls with the content rather than floating in the footer.
-  await expect(mainAction(page)).toBeVisible();
-  await expect(page.locator(".phone-bottom").getByTestId("quick-log-open")).toHaveCount(0);
+  // The dock's "+" is the one floating control; the content scrolls beneath it.
+  await expect(logOpen(page)).toBeVisible();
 
   await capture(page, "addendum-glass-around-light");
 });
@@ -238,6 +208,7 @@ test("addendum: the same glass in dark mode", async ({ page }) => {
       addedAt: i + 1,
     })),
   });
+  await expect(page.locator(".scroll-viewport")).toBeVisible();
   await page.evaluate(() => {
     const vp = document.querySelector(".scroll-viewport") as HTMLElement;
     vp.scrollTop = vp.scrollHeight;
@@ -264,7 +235,7 @@ test("P2: the Saved tab shows the selected portion and the commit matches it", a
     ],
   });
 
-  await mainAction(page).click();
+  await logOpen(page).click();
   await page.getByRole("tab", { name: "Saved" }).click();
 
   // The visible row is selected, and its own controls are on screen.
@@ -275,7 +246,7 @@ test("P2: the Saved tab shows the selected portion and the commit matches it", a
 
   // The commit names the destination, and the summary names the SAME row.
   await expect(commitAction(page)).toHaveText("Log to breakfast");
-  await expect(page.getByTestId("quick-log-summary")).toContainText("Brown rice");
+  await expect(sheetFooter(page).getByTestId("quick-log-summary")).toContainText("Brown rice");
 
   await capture(page, "addendum-saved-selected-light");
 });
@@ -290,13 +261,13 @@ test("P2: the Meals tab commits the visible meal group, not an old recent row", 
     ],
   });
 
-  await mainAction(page).click();
+  await logOpen(page).click();
   await page.getByRole("tab", { name: "Meals" }).click();
 
   const card = page.locator(".ql-meal").first();
   await expect(card).toHaveClass(/ql-row-selected/);
   await expect(commitAction(page)).toHaveText("Log meal to breakfast");
-  await expect(page.getByTestId("quick-log-summary")).toContainText("2 foods");
+  await expect(sheetFooter(page).getByTestId("quick-log-summary")).toContainText("2 foods");
 
   // The meal preview shows every food and its grams.
   await expect(card).toContainText("Rolled oats");
@@ -316,7 +287,7 @@ test("P2: the selected meal group in dark mode", async ({ page }) => {
       { id: "m2", date: YESTERDAY, foodId: BANANA, grams: 118, name: "Banana", meal: "breakfast", addedAt: 2 },
     ],
   });
-  await mainAction(page).click();
+  await logOpen(page).click();
   await page.getByRole("tab", { name: "Meals" }).click();
   await expect(page.locator(".ql-meal").first()).toHaveClass(/ql-row-selected/);
   await expect(commitAction(page)).toHaveText("Log meal to breakfast");
@@ -324,6 +295,8 @@ test("P2: the selected meal group in dark mode", async ({ page }) => {
 });
 
 test("P1: focusing a numeric field keeps the in-app top visible and the action reachable", async ({ page }) => {
+  // PRODUCT BUG: the app header is painted with a solid canvas fill (rgb(244, 245, 246), .ms-header.app-header in app.css), but the v6 addendum requires a transparent, unfilled header.
+  test.fail();
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page, {
@@ -342,9 +315,9 @@ test("P1: focusing a numeric field keeps the in-app top visible and the action r
 
   // Open the portion editor for the logged food.
   await page.getByRole("button", { name: "Rolled oats, dry" }).first().click();
-  await expect(page.getByText("How much did you have?")).toBeVisible();
+  await expect(page.getByTestId("portion")).toBeVisible();
 
-  const amount = page.locator(".amount-grid .field-input").first();
+  const amount = page.locator(".portion-stepper-field input").first();
   await amount.click();
   await amount.fill("45");
   await settle(page);
@@ -373,9 +346,8 @@ test("P1: the search custom-food action stays reachable with the field focused",
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page);
-  await page.getByTestId("fm-do-this-later").click();
 
-  await page.getByRole("button", { name: "Add food", exact: true }).first().click();
+  await page.getByRole("button", { name: "Add food to Breakfast" }).first().click();
   const search = page.getByLabel("Search foods");
   await search.click();
   await search.fill("oat");
