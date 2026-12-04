@@ -77,6 +77,12 @@ This folder is pure static HTML/CSS/JS and requires **no build step**. Security 
 - **Analytics (optional):** Add your PostHog project key in `landing/config.js` to track ad clicks → signups → TestFlight taps.
 - **Other static hosts:** `landing/vercel.json` is also included if you ever deploy to Vercel or Netlify (set Root Directory to `landing`, Build Command blank, Output Directory `.`).
 
+## Privacy and support pages
+
+`landing/privacy.html` and `landing/support.html` are the App Store Privacy Policy and Support URLs (`/privacy`, `/support`). Cloudflare Pages serves them without the extension automatically and there is no `_redirects` file, so nothing else needs configuring. They share `styles.css` (tokens, fonts) and `legal.css` (document layout and dark mode).
+
+Before release, replace `support@example.com` in the `data-contact` link on both pages (search for `data-contact`). Update the privacy policy whenever the app starts syncing the diary, adds in-app account deletion, or changes analytics or AI providers' data handling.
+
 ## 4. Export emails anytime (App Store Connect CSV format)
 
 Run in Supabase SQL Editor or export from the `testflight_signups` table:

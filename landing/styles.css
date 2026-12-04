@@ -461,11 +461,33 @@ a { color: inherit; }
 .finale-head {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 16px;
-  padding-top: 18px;
+  padding-top: 6px;
 }
 
 .finale-head a { color: var(--ink); text-underline-offset: 3px; }
+.finale-head > .label { white-space: nowrap; }
+
+.finale-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0 22px;
+}
+
+/* Privacy and Support are the App Store's policy and support URLs; full-size tap targets. */
+.site-links { display: flex; gap: 0 22px; }
+
+.site-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration-color: var(--rule);
+}
+
+.site-links a:hover { text-decoration-color: var(--accent); }
 
 .finale-body {
   display: grid;
