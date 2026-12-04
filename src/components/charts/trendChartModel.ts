@@ -455,7 +455,8 @@ export interface TrendLayoutInput {
   readonly target?: number;
   readonly band?: { readonly min: number; readonly max: number };
   readonly decimals?: number;
-  /** Most x-axis date labels; default 5 (6 when wide). */
+  /** Accepted for the existing call sites only. The date axis is built by
+   *  `evenDateTicks` in TrendChart.tsx, so this field no longer changes the layout. */
   readonly maxXTicks?: number;
 }
 
@@ -465,20 +466,12 @@ export interface TrendTickLabel {
   readonly label: string;
 }
 
-export interface XTick {
-  readonly index: number;
-  readonly x: number;
-  readonly label: string;
-  readonly anchor: "start" | "middle" | "end";
-}
-
 export interface TrendLayout {
   readonly width: number;
   readonly height: number;
   readonly plot: { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number };
   readonly decimals: number;
   readonly yTicks: readonly TrendTickLabel[];
-  readonly xTicks: readonly XTick[];
   readonly rawPaths: readonly string[];
   /** Single logged days with an unlogged day on both sides (drawn as dots). */
   readonly rawDots: readonly XY[];
@@ -530,24 +523,6 @@ export function layoutTrend(input: TrendLayoutInput): TrendLayout | null {
 
   const yTicks = scale.ticks.map((value, k) => ({ value, y: yOf(value), label: labels[k] }));
 
-  // 5–6 date ticks, fewer only when the plot is too narrow to keep labels apart.
-  const wantTicks = input.maxXTicks ?? (width >= 520 ? 6 : 5);
-  const fits = Math.max(3, Math.floor((plot.right - plot.left) / 62));
-  const tickCount = Math.min(wantTicks, fits, n);
-  const seen = new Set<number>();
-  const xTicks: XTick[] = [];
-  for (let k = 0; k < tickCount; k += 1) {
-    const index = tickCount === 1 ? 0 : Math.round((k * (n - 1)) / (tickCount - 1));
-    if (seen.has(index)) continue;
-    seen.add(index);
-    xTicks.push({
-      index,
-      x: xOf(index),
-      label: formatTickDate(window[index].date, n),
-      anchor: n === 1 ? "middle" : k === 0 ? "start" : k === tickCount - 1 ? "end" : "middle",
-    });
-  }
-
   const trendRuns = knownRuns(window, "trend");
   const trendPaths = trendRuns
     .filter((run) => run.length >= 2)
@@ -576,7 +551,6 @@ export function layoutTrend(input: TrendLayoutInput): TrendLayout | null {
     plot,
     decimals,
     yTicks,
-    xTicks,
     rawPaths,
     rawDots,
     trendPaths,

@@ -295,15 +295,12 @@ describe("layoutTrend", () => {
     expect(l.targetY!).toBeGreaterThan(l.bandRect!.y);
   });
 
-  it("makes 4–5 dashed gridlines and 5–6 date ticks on a normal chart", () => {
+  it("makes 4–5 dashed gridlines on a normal chart (date ticks are evenDateTicks, tested in trend-chart.test.tsx)", () => {
     const win = windowDaily(buildDaily(series(60, (i) => 2800 + i * 3)), "All");
     const l = layoutTrend({ ...base, window: win })!;
     expect(l.yTicks.length).toBeGreaterThanOrEqual(4);
     expect(l.yTicks.length).toBeLessThanOrEqual(5);
-    expect(l.xTicks.length).toBe(6);
-    expect(layoutTrend({ ...base, width: 360, window: win })!.xTicks.length).toBe(5);
-    expect(l.xTicks[0].anchor).toBe("start");
-    expect(l.xTicks[l.xTicks.length - 1].anchor).toBe("end");
+    expect(l).not.toHaveProperty("xTicks");
   });
 
   it("maps pointer x to the nearest day and clamps", () => {
