@@ -21,7 +21,9 @@ import {
   applyRemoteBatch,
   carriedChanges,
   countSignedOutChanges,
+  createRowOwners,
   createShadowStore,
+  isSnapshotFoodId,
   markAllLocalOnly,
   observeLocal,
   planSignedOutCarry,
@@ -57,6 +59,7 @@ import {
 } from "./outbox";
 import { sameEntryContent } from "./merge";
 import { isUuid, toIso, type CredentialsProvider, type SyncCustomFood } from "./types";
+import type { DiaryEntry } from "../storage";
 
 /* ------------------------------------------------------------------ public view */
 
@@ -182,7 +185,30 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   const outbox = createOutbox({ ownerId: userId, store: accountStore, fallback: fallback ? guarded(fallback) : null, now });
   const stateStore = createSyncStateStore(userId, accountStore);
   const lock = options.lock ?? createSyncLock(store);
-  const ctx = (): AdapterContext => ({ lookupFor: options.lookupFor, now: now() });
+  /** Which account created / pulled each local row (S-02-R4). Device-level, shared by every tab; written while signed in. */
+  const owners = createRowOwners(store, fallback);
+  /** `adopt` = the explicit hand-over paths (first-sign-in union, signed-out carry) where unowned guest rows become this account's. */
+  const ctx = (adopt = false): AdapterContext => ({ lookupFor: options.lookupFor, now: now(), owners: { userId, ownerOf: owners.ownerOf, adopt } });
+
+  /** NEVER push a row another account owns (enforced at enqueue and again at push). Unowned rows are the guest's. */
+  function mayPush(kind: "entry" | "custom_food", id: string): boolean {
+    const keys = kind === "entry" ? [`entry:${id}`, `entry:${shadowStore.read().entries[id]?.localId ?? id}`] : [`custom:${id}`];
+    return keys.every((key) => {
+      const owner = owners.ownerOf(key);
+      return owner === null || owner === userId;
+    });
+  }
+
+  /** Rows this account is about to send become this account's (adoption), so no later account can claim them. */
+  function stampEnqueued(changes: LocalChanges): void {
+    const shadow = shadowStore.read();
+    const keys: string[] = [];
+    for (const food of changes.customFoods) keys.push(`custom:${food.clientId}`);
+    for (const entry of changes.entries) keys.push(`entry:${shadow.entries[entry.clientEntryId]?.localId ?? entry.clientEntryId}`);
+    owners.stamp(userId, keys);
+  }
+  /** Signed-out edits whose row was moved by another device meanwhile (counted in `signedOutChanges.conflicts`). */
+  const carriedKeys = new Set<string>();
 
   let ready = false;
   let stopped = false;
@@ -215,6 +241,20 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     lock,
     getCredentials: options.getCredentials,
     guestStore: accountStore,
+    canPush: mayPush,
+    serverWins: (kind, id) => carriedKeys.has(`${kind}:${id}`),
+    onRebase: (kind, payload) => {
+      // The change won the re-merge and was re-queued as the next version on top of the row that moved.
+      const shadow = shadowStore.read();
+      if (kind === "entry") {
+        const known = shadow.entries[(payload as { clientEntryId: string }).clientEntryId];
+        if (known) shadow.entries[known.clientEntryId] = { ...known, editVersion: payload.editVersion };
+      } else {
+        const known = shadow.customs[(payload as SyncCustomFood).clientId];
+        if (known) shadow.customs[known.clientId] = { ...known, editVersion: payload.editVersion };
+      }
+      shadowStore.write(shadow);
+    },
     applyRemote,
     now,
     ...(options.newId ? { newId: options.newId } : {}),
@@ -230,15 +270,67 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     if (flushLocal()) scheduleEnqueueSync();
     const disk = local.read();
     const shadow = shadowStore.read();
+    const lost = batch.afterConflict ? yieldToServer(shadow, batch) : [];
     const result = applyRemoteBatch(shadow, disk, batch, ctx());
     if (result.changed) local.write(result.local); // throws → the engine keeps the cursor and the queue
     shadowStore.write(shadow); // after the local write: a crash in between only replays the pull
+    // Pulled rows belong to this account (S-02-R4): stamped so a later account on this device can never push them.
+    owners.stamp(userId, [
+      ...batch.customFoods.map((food) => `custom:${food.clientId}`),
+      ...batch.entries.map((entry) => `entry:${shadow.entries[entry.clientEntryId]?.localId ?? entry.clientEntryId}`),
+    ]);
+    if (lost.length) for (const key of lost) dropQueued(key);
     if (result.overridden.length) options.onOverridden?.(result.overridden);
+  }
+
+  /** A signed-out edit's conditional write found the row moved by another device (S-02-R4): the server's copy wins,
+   *  whatever the timestamps say, and this device's copy is kept as a conflict record (never silently dropped). Rewinds the
+   *  shadow row just enough that the ordinary merge applies the server's row. Returns the outbox keys of the changes that lost.
+   *  Any other lost write is re-merged by the usual rules (the engine already decided who wins). */
+  function yieldToServer(shadow: ShadowState, batch: RemoteBatch): string[] {
+    const lost: string[] = [];
+    for (const remote of batch.entries) {
+      const key = `entry:${remote.clientEntryId}`;
+      const known = shadow.entries[remote.clientEntryId];
+      if (!carriedKeys.has(key) || !known) continue;
+      carriedKeys.delete(key);
+      lost.push(key);
+      const same = sameEntryContent(shadowToSync(known, () => undefined), { ...remote, updatedAt: known.updatedAt, editVersion: known.editVersion });
+      if (known.editVersion >= remote.editVersion) shadow.entries[remote.clientEntryId] = { ...known, editVersion: remote.editVersion - 1, updatedAt: toIso(0) };
+      if (same) continue;
+      recordConflict(shadow, {
+        kind: "entry", id: remote.clientEntryId, name: known.name, date: known.date, grams: known.grams, meal: known.meal,
+        madeAt: known.updatedAt, localVersion: known.editVersion, remoteVersion: remote.editVersion,
+      });
+      noteConflict();
+    }
+    for (const remote of batch.customFoods) {
+      const key = `custom_food:${remote.clientId}`;
+      const known = shadow.customs[remote.clientId];
+      if (!carriedKeys.has(key) || !known) continue;
+      carriedKeys.delete(key);
+      lost.push(key);
+      if (known.editVersion >= remote.editVersion) shadow.customs[remote.clientId] = { ...known, editVersion: remote.editVersion - 1, updatedAt: toIso(0) };
+      const same = known.name === remote.name && known.servingGrams === remote.servingGrams && known.servingLabel === remote.servingLabel && (known.deletedAt != null) === (remote.deletedAt != null);
+      if (same) continue;
+      recordConflict(shadow, {
+        kind: "custom_food", id: remote.clientId, name: known.name, madeAt: known.updatedAt, localVersion: known.editVersion, remoteVersion: remote.editVersion,
+      });
+      noteConflict();
+    }
+    return lost;
+  }
+
+  /** The queued change lost to the server's row: it must not be sent again. */
+  function dropQueued(key: string): void {
+    const op = outbox.list().find((item) => item.key === key);
+    if (op) outbox.complete(op.key, op.rev);
   }
 
   /* -------------------------------------------------------------- local → outbox */
 
   function enqueueAll(changes: LocalChanges): void {
+    stampEnqueued(changes);
     for (const food of changes.customFoods) engine.enqueueCustomFood(food);
     for (const entry of changes.entries) engine.enqueueEntry(entry);
   }
@@ -253,8 +345,21 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     return true;
   }
 
+  /** S-02-R4: a row first seen in a local transition while this account is signed in is CREATED under it. Stamped at once
+   *  (before sync is ready, before anything is queued) so a tab that dies without signing out still leaves the proof. */
+  function stampCreated(prev: LocalSnapshot, next: LocalSnapshot): void {
+    const before = new Set(prev.diary.map((entry: DiaryEntry) => entry.id));
+    const beforeFoods = new Set(prev.customFoods.map((food) => food.id));
+    owners.stamp(userId, [
+      ...next.diary.filter((entry) => !before.has(entry.id)).map((entry) => `entry:${entry.id}`),
+      ...next.customFoods.filter((food) => !beforeFoods.has(food.id) && !isSnapshotFoodId(food.id)).map((food) => `custom:${food.id}`),
+    ]);
+  }
+
   function observe(prev: LocalSnapshot, next: LocalSnapshot): void {
-    if (!ready || stopped) return;
+    if (stopped) return;
+    stampCreated(prev, next);
+    if (!ready) return;
     const shadow = shadowStore.read();
     const changes = observeLocal(shadow, prev, next, ctx());
     if (!changes.entries.length && !changes.customFoods.length) return;
@@ -287,10 +392,9 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
    *  `onOverridden` and `signedOutChanges.conflicts`. A check that cannot be made (offline, signed out, a service
    *  error) leaves the mark in place and is retried by the next run; the change is counted as pending meanwhile.
    *
-   *  Why a read-then-write and not one conditional request: the sync client (`client.ts`) hard-codes the
-   *  `edit_version.lt.N or (eq.N and updated_at.lt.T)` filter for PATCH, and the engine stamps `updated_at` at push
-   *  time (the pull cursor orders by arrival), so a carried change cannot be made "older". The row-level
-   *  `edit_version` check done here is what makes the outcome independent of those stamps. */
+   *  S-02-R4: this read is only an early exit. The write itself is ONE conditional request (`edit_version=eq.<base>`, base =
+   *  the mark's `base`): if another device moves the row after this read, the write affects zero rows, the engine pulls the
+   *  row, and `serverWins` makes the account's copy win here too (`yieldToServer`), counted in `signedOutChanges.conflicts`. */
   function settleCarried(): Promise<void> {
     if (settling) return settling;
     settling = (async () => {
@@ -325,7 +429,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       if (!mark) continue;
       const remoteVersion = remote ? Number(remote.edit_version) : null;
       if (remoteVersion === null || !(remoteVersion > mark.base)) {
-        engine.enqueueCustomFood(mark.next);
+        carriedKeys.add(`custom_food:${id}`);
+        engine.enqueueCustomFood({ ...mark.next, baseVersion: mark.base });
         shadow.customs[id] = mark.next;
         delete shadow.carry!.customs[id];
         shadowStore.write(shadow);
@@ -360,7 +465,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       const known = shadow.entries[cid];
       const remoteVersion = remote ? Number(remote.edit_version) : null;
       if (!known || remoteVersion === null || !(remoteVersion > mark.base)) {
-        engine.enqueueEntry(shadowToSync(mark.next, ctx().lookupFor(local.read().customFoods)));
+        carriedKeys.add(`entry:${cid}`);
+        engine.enqueueEntry({ ...shadowToSync(mark.next, ctx().lookupFor(local.read().customFoods)), baseVersion: mark.base });
         shadow.entries[cid] = mark.next;
         delete shadow.carry!.entries[cid];
         shadowStore.write(shadow);
@@ -507,7 +613,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       carried = carriedChanges(shadow, restored.pending, ctx().lookupFor(snapshot.customFoods));
       if (marker?.claimedBy === userId && marker.status === "completed") {
         // Explicit changes (journal) and positive evidence, as compare-and-set marks. Written below.
-        const plan = planSignedOutCarry(shadow, snapshot, ctx(), restored.journal, restored.savedAt ?? now());
+        const plan = planSignedOutCarry(shadow, snapshot, ctx(true), restored.journal, restored.savedAt ?? now());
         const total = plan.counts.edited + plan.counts.removed + plan.counts.added;
         if (total > 0) signedOutChanges = { kind: "carried", ...plan.counts };
         else if (plan.declined > 0) signedOutChanges = { kind: "unknown" };
@@ -516,7 +622,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
         for (const food of plan.adds.customFoods) carried.customFoods.push(food);
         shadowStore.write(shadow);
       } else {
-        const counts = countSignedOutChanges(shadow, snapshot, ctx());
+        const counts = countSignedOutChanges(shadow, snapshot, ctx(true));
         if (counts.edited + counts.removed + counts.added > 0) signedOutChanges = { kind: "carried", ...counts };
       }
     } else if (
@@ -571,10 +677,11 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     // Everything on this device, at the version the shadow already holds (or v1), recorded BEFORE the
     // engine enqueues: a crash in between leaves the claim pending, and the next start re-runs this path.
     const shadow = shadowStore.read();
-    const all = allLocalForMigration(shadow, snapshot, ctx());
+    const all = allLocalForMigration(shadow, snapshot, ctx(true));
     for (const entry of carried.entries) if (!all.entries.some((e) => e.clientEntryId === entry.clientEntryId)) all.entries.push(entry);
     for (const food of carried.customFoods) if (!all.customFoods.some((f) => f.clientId === food.clientId)) all.customFoods.push(food);
     shadowStore.write(shadow);
+    stampEnqueued(all); // the hand-over adopts the guest rows: they are this account's from now on
     ready = true;
     const outcome = await engine.firstSignIn({ localEntries: all.entries, localCustomFoods: all.customFoods });
     const finished = outcome.run;

@@ -5,6 +5,7 @@ import {
   createOutbox,
   createSyncController,
   LAST_SYNCED_KEY,
+  ROW_OWNERS_KEY,
   ownerSyncKeys,
   type LocalSnapshot,
   type LocalStore,
@@ -783,7 +784,8 @@ describe("S-02-RETEST 5 · sign-out clears every other sync key", () => {
     c.signOut();
     for (const key of ownerSyncKeys(OWNER)) expect(b.store.dump()[key]).toBeUndefined();
     const keys = Object.keys(b.store.dump()).filter((k) => k.startsWith("mike:sync:"));
-    expect(keys.filter((k) => k !== LAST && k !== GUEST_MARKER)).toEqual([]);
+    // S-02-R4: the device-level row-owner registry (account ids + row ids, no token, no content) is the third device key.
+    expect(keys.filter((k) => k !== LAST && k !== GUEST_MARKER && k !== ROW_OWNERS_KEY)).toEqual([]);
     expect(keys.filter((k) => k.includes(OWNER))).toEqual([]);
     expect(outboxOf(b)).toEqual([]);
     expect(c.engine.getStatus().pending).toBe(0);

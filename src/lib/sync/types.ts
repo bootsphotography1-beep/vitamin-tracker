@@ -57,6 +57,10 @@ export interface SyncEntry {
   editVersion: number;
   /** Soft delete tombstone. Entries are never hard-deleted by the client. */
   deletedAt: string | null;
+  /** S-02-R4: the server `edit_version` this change was made on top of (0 = a new row). The push is ONE conditional
+   *  write `edit_version=eq.<baseVersion>`: zero rows affected = another device moved the row = a conflict.
+   *  Absent = `editVersion - 1`. Set by the engine at enqueue; carried through coalescing. Never sent. */
+  baseVersion?: number;
 }
 
 export const CUSTOM_FOOD_COLUMNS = {
@@ -84,6 +88,8 @@ export interface SyncCustomFood {
   updatedAt: string;
   editVersion: number;
   deletedAt: string | null;
+  /** See `SyncEntry.baseVersion`. */
+  baseVersion?: number;
   /** LOCAL-ONLY fields the schema has no column for (carbohydrates, totalFat,
    *  potassium, sodium, vitaminA, brand, gtinUpc, quickMacro…). Never sent,
    *  never overwritten by a pull: merge keeps the local copy's extra. A custom

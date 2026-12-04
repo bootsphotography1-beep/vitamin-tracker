@@ -9,10 +9,11 @@
  *  WRITE SEMANTICS (no RPC, no schema change assumed):
  *   - insert: `POST ?on_conflict=… ` + `Prefer: resolution=ignore-duplicates`
  *     = insert-if-absent. Returns [] when the row already exists.
- *   - update: `PATCH` with a compare-and-set filter
- *       or=(edit_version.lt.N, and(edit_version.eq.N, updated_at.lt.T))
- *     so a stale device can never overwrite a newer remote row. Returns []
- *     when the remote row is already as new or newer.
+ *   - update (S-02-R4): ONE conditional `PATCH ?owner_id=eq.<uid>&client_entry_id=eq.<id>&edit_version=eq.<expected>`
+ *     + `Prefer: return=representation`. The row is written only if it is still at the version the change was made
+ *     on; zero rows = another device moved it = a conflict the caller resolves by pulling that row. There is no
+ *     read-then-write gap. (Callers that pass no expected version get the older compare-and-set filter
+ *       or=(edit_version.lt.N, and(edit_version.eq.N, updated_at.lt.T)).)
  *   Plain upsert (`merge-duplicates`) is deliberately NOT used: it would
  *   overwrite a newer row, and `edit_version` is not server-incremented. */
 
@@ -49,11 +50,13 @@ export interface SyncClient {
   patchDay(date: string, body: { completed_at: string | null; updated_at: string }): Promise<DayRow | null>;
   getDay(date: string): Promise<DayRow | null>;
   insertCustomFood(row: CustomFoodRow): Promise<CustomFoodRow | null>;
-  patchCustomFood(row: CustomFoodRow): Promise<CustomFoodRow | null>;
+  /** `expectedVersion` given = ONE conditional write (`edit_version=eq.N`); null = zero rows = the row moved. */
+  patchCustomFood(row: CustomFoodRow, expectedVersion?: number): Promise<CustomFoodRow | null>;
   getCustomFood(clientId: string): Promise<CustomFoodRow | null>;
   getCustomFoodsByIds(ids: string[]): Promise<CustomFoodRow[]>;
   insertEntry(row: EntryRow): Promise<EntryRow | null>;
-  patchEntry(row: EntryRow): Promise<EntryRow | null>;
+  /** `expectedVersion` given = ONE conditional write (`edit_version=eq.N`); null = zero rows = the row moved. */
+  patchEntry(row: EntryRow, expectedVersion?: number): Promise<EntryRow | null>;
   getEntry(clientEntryId: string): Promise<EntryRow | null>;
   pull(table: "custom_foods", request: PullRequest): Promise<CustomFoodRow[]>;
   pull(table: "diary_days", request: PullRequest): Promise<DayRow[]>;
@@ -379,7 +382,7 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
     insertCustomFood(row) {
       return first<CustomFoodRow>(send("POST", "custom_foods", params({ on_conflict: "owner_id,client_entry_id" }), row, IGNORE, true));
     },
-    patchCustomFood(row) {
+    patchCustomFood(row, expectedVersion) {
       // Mutable body: everything except identity and created_at.
       const { id: _id, owner_id: _owner, client_entry_id: _client, created_at: _created, ...body } = row;
       void _id; void _owner; void _client; void _created;
@@ -387,7 +390,11 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
         send(
           "PATCH",
           "custom_foods",
-          params({ owner_id: `eq.${owner}`, client_entry_id: `eq.${row.client_entry_id}`, or: casFilter(row.edit_version, row.updated_at) }),
+          params({
+            owner_id: `eq.${owner}`,
+            client_entry_id: `eq.${row.client_entry_id}`,
+            ...(expectedVersion !== undefined ? { edit_version: `eq.${expectedVersion}` } : { or: casFilter(row.edit_version, row.updated_at) }),
+          }),
           body,
           REP,
           true,
@@ -406,7 +413,7 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
     insertEntry(row) {
       return first<EntryRow>(send("POST", "diary_entries", params({ on_conflict: "owner_id,client_entry_id" }), row, IGNORE, true));
     },
-    patchEntry(row) {
+    patchEntry(row, expectedVersion) {
       // ONLY the columns the immutable-snapshot trigger allows to change.
       const body = {
         grams: row.grams,
@@ -425,7 +432,7 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
             client_entry_id: `eq.${row.client_entry_id}`,
             // A row that is on another day is not this entry: never "move" it (immutable).
             diary_day_id: `eq.${row.diary_day_id}`,
-            or: casFilter(row.edit_version, row.updated_at),
+            ...(expectedVersion !== undefined ? { edit_version: `eq.${expectedVersion}` } : { or: casFilter(row.edit_version, row.updated_at) }),
           }),
           body,
           REP,

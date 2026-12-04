@@ -76,6 +76,98 @@ export interface AdapterContext {
   /** Builds a food lookup over the given custom foods (the real one is `getFoodResolver`). */
   lookupFor: (customFoods: CustomFood[]) => FoodLookup;
   now: number;
+  /** S-02-R4 (privacy): who may a row this shadow has never seen be sent for? `userId` = the signed-in account,
+   *  `ownerOf` = the device's row-owner registry, `adopt` = true only on the explicit hand-over paths (first-sign-in
+   *  union, signed-out carry) where unowned guest rows become this account's. A row stamped with ANOTHER account is
+   *  never admitted; an unowned row is admitted only when `adopt`. Absent = no gate (core tests, pure callers). */
+  owners?: { userId: string; ownerOf: (key: string) => string | null; adopt: boolean };
+}
+
+/** Rows this account may enqueue. A refused row is marked local-only (and foreign when its owner is known). */
+function admitted(shadow: ShadowState, ctx: AdapterContext, key: string): boolean {
+  const owners = ctx.owners;
+  if (!owners) return true;
+  const owner = owners.ownerOf(key);
+  if (owner === owners.userId || (owner === null && owners.adopt)) return true;
+  shadow.localOnly[key] = true;
+  if (owner) shadow.foreign = { ...(shadow.foreign ?? {}), [key]: owner };
+  return false;
+}
+
+/* ------------------------------------------------------------------ row owners (S-02-R4) */
+
+/** Device-level registry: which account CREATED (or pulled) each local row. Stamped at creation while signed in and on
+ *  every pull, so privacy never depends on a sign-out having happened (a killed tab writes no provenance). Rows that
+ *  were never stamped are guest rows: unowned until the first-sign-in union adopts them. Holds only account ids
+ *  and row ids: no token, no content. One slot per device, shared by every tab. */
+export const ROW_OWNERS_KEY = "mike:sync:row-owners:v1";
+
+interface RowOwnersDoc {
+  version: 1;
+  users: string[];
+  rows: Record<string, number>;
+}
+
+export interface RowOwners {
+  /** The account a row was created / pulled under, or null (unowned guest row). */
+  ownerOf(key: string): string | null;
+  /** Stamp rows with `userId`. Never re-assigns a row that already has an owner. */
+  stamp(userId: string, keys: readonly string[]): void;
+}
+
+export function createRowOwners(store: KeyValueStore, fallback?: KeyValueStore | null): RowOwners {
+  let memory: RowOwnersDoc = { version: 1, users: [], rows: {} };
+  function read(): RowOwnersDoc {
+    for (const source of [store, fallback ?? null]) {
+      if (!source) continue;
+      try {
+        const raw = source.getItem(ROW_OWNERS_KEY);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as Partial<RowOwnersDoc> | null;
+        if (parsed && parsed.version === 1 && Array.isArray(parsed.users) && parsed.rows && typeof parsed.rows === "object") {
+          memory = parsed as RowOwnersDoc;
+          return memory;
+        }
+      } catch {
+        // unreadable: fall through to memory
+      }
+    }
+    return memory;
+  }
+  return {
+    ownerOf(key) {
+      const doc = read();
+      const index = doc.rows[key];
+      return typeof index === "number" ? doc.users[index] ?? null : null;
+    },
+    stamp(userId, keys) {
+      if (!keys.length) return;
+      const doc = clone(read());
+      let index = doc.users.indexOf(userId);
+      if (index < 0) {
+        doc.users.push(userId);
+        index = doc.users.length - 1;
+      }
+      let changed = false;
+      for (const key of keys) {
+        if (doc.rows[key] !== undefined) continue;
+        doc.rows[key] = index;
+        changed = true;
+      }
+      if (!changed) return;
+      memory = doc;
+      const body = JSON.stringify(doc);
+      for (const target of [store, fallback ?? null]) {
+        if (!target) continue;
+        try {
+          target.setItem(ROW_OWNERS_KEY, body);
+          return;
+        } catch {
+          // try the fallback store; memory still holds it
+        }
+      }
+    },
+  };
 }
 
 /** What the sync side last knew about one entry (the immutable snapshot is NOT stored: it is
@@ -836,6 +928,7 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
     if (before && sameJson(before, food)) continue;
     const known = shadow.customs[food.id];
     if (!known) {
+      if (!admitted(shadow, ctx, `custom:${food.id}`)) continue;
       const created = customToSync(food, { editVersion: 1, updatedAt: toIso(now), deletedAt: null });
       shadow.customs[food.id] = created;
       changes.customFoods.push(created);
@@ -880,6 +973,7 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
     if (shadow.carry?.entries[cid]) continue; // a signed-out change waiting for its check: not a new local change
     const known = shadow.entries[cid];
     if (!known) {
+      if (!admitted(shadow, ctx, `entry:${entry.id}`)) continue;
       const created = newShadowEntry(entry, cid, customIds, lookup, now);
       shadow.entries[cid] = created;
       changes.entries.push(shadowToSync(created, lookup));

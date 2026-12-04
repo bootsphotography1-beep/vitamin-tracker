@@ -75,7 +75,7 @@ import {
   type SyncClient,
   type PullRequest,
 } from "./client";
-import { unionDiaries, type UnionResult } from "./merge";
+import { mergeCustomFood, mergeEntry, unionDiaries, type UnionResult } from "./merge";
 import {
   SyncError,
   isRemoteIdentity,
@@ -102,6 +102,10 @@ export interface RemoteBatch {
   customFoods: SyncCustomFood[];
   days: SyncDay[];
   entries: SyncEntry[];
+  /** S-02-R4: set when this batch is the row a CONDITIONAL PUSH just lost to (zero rows affected: another device moved
+   *  the row past the version the change was made on). The server's copy is the winner; the app keeps its own copy as a
+   *  conflict record instead of re-merging by timestamp. Absent on an ordinary pull. */
+  afterConflict?: boolean;
 }
 
 export type SyncReason = "signin" | "focus" | "visibility" | "interval" | "online" | "manual" | "enqueue";
@@ -184,6 +188,16 @@ export interface SyncEngineConfig {
   random?: () => number;
   newId?: () => string;
   timezone?: () => string;
+  /** S-02-R4 (privacy): false = this row belongs to another account on this device and must never be sent to this one.
+   *  Asked at enqueue AND again right before a push. Default: everything is pushable. */
+  canPush?: (kind: "entry" | "custom_food", id: string) => boolean;
+  /** S-02-R4: true = when this row's conditional write loses, the SERVER's copy wins whatever the timestamps say (a signed-out
+   *  edit must never beat a change another device made meanwhile). Default false: the usual merge rules decide, and a
+   *  winning local edit is re-sent on top of the row that moved. */
+  serverWins?: (kind: "entry" | "custom_food", id: string) => boolean;
+  /** A local change that won the merge after a lost conditional write was re-queued at `payload.editVersion` on top of the
+   *  row that moved: the app's ledger must follow. */
+  onRebase?: (kind: "entry" | "custom_food", payload: SyncEntry | SyncCustomFood) => void;
   pageSize?: number;
   overlapMs?: number;
   maxAttempts?: number;
@@ -366,6 +380,50 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
 
   type PushOutcome = "done" | "superseded";
 
+  /** The version each key was last written at by THIS engine (so an in-flight push whose op was replaced meanwhile
+   *  can rebase the replacement onto what the server now holds). */
+  const written = new Map<string, number>();
+  /** Keys re-queued after a lost conditional write whose local change won the re-merge: sent again within the same run. */
+  const requeued = new Set<string>();
+
+  const permitted = (kind: "entry" | "custom_food", id: string): boolean => (config.canPush ? config.canPush(kind, id) : true);
+
+  function baseOf(kind: "entry" | "custom_food", payload: SyncEntry | SyncCustomFood): number {
+    if (typeof payload.baseVersion === "number") return payload.baseVersion;
+    const key = kind === "entry" ? `entry:${(payload as SyncEntry).clientEntryId}` : `custom_food:${(payload as SyncCustomFood).clientId}`;
+    const existing = outbox.list().find((op) => op.key === key && op.kind === kind);
+    if (existing && existing.kind !== "day") {
+      return typeof existing.payload.baseVersion === "number" ? existing.payload.baseVersion : existing.payload.editVersion - 1;
+    }
+    return payload.editVersion - 1;
+  }
+
+  /** Stored only when it differs from the default (`editVersion - 1`), so an ordinary payload is unchanged. */
+  function withBase<T extends SyncEntry | SyncCustomFood>(kind: "entry" | "custom_food", payload: T): T {
+    const base = baseOf(kind, payload);
+    if (base === payload.editVersion - 1) {
+      if (payload.baseVersion === undefined) return payload;
+      const { baseVersion: _drop, ...rest } = payload;
+      void _drop;
+      return rest as T;
+    }
+    return { ...payload, baseVersion: base };
+  }
+
+  /** The op that replaced `done` while it was in flight was made on top of a version the server has now passed (our
+   *  own write): rebase it, or its conditional write would see our own change as another device's. */
+  function rebaseReplaced(done: OutboxOp): void {
+    if (done.kind === "day") return;
+    const version = written.get(done.key);
+    if (version === undefined) return;
+    const current = outbox.list().find((op) => op.key === done.key && op.kind === done.kind);
+    if (!current || current.kind === "day" || current.rev <= done.rev) return;
+    const base = typeof current.payload.baseVersion === "number" ? current.payload.baseVersion : current.payload.editVersion - 1;
+    if (!(base < version && current.payload.editVersion > version)) return;
+    if (current.kind === "entry") outbox.enqueue({ kind: "entry", payload: { ...current.payload, baseVersion: version }, migration: current.migration ?? null });
+    else outbox.enqueue({ kind: "custom_food", payload: { ...current.payload, baseVersion: version }, migration: current.migration ?? null });
+  }
+
   async function pushEntry(op: Extract<OutboxOp, { kind: "entry" }>): Promise<PushOutcome> {
     const entry = op.payload;
     const stamp = wireStamp(op);
@@ -374,22 +432,45 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     if (entry.refType === "custom" && !foodRefId) throw new SyncError("client", "A custom entry has no custom food id.");
     const row = entryToRow(entry, ownerId, dayId, foodRefId, stamp);
 
-    if (await client.insertEntry(row)) return "done";
-    if (await client.patchEntry(row)) return "done";
+    const base = entry.baseVersion ?? entry.editVersion - 1;
+    if (await client.insertEntry(row)) {
+      written.set(op.key, entry.editVersion);
+      return "done";
+    }
+    // ONE conditional write: only if the row is still at the version this change was made on.
+    if (base > 0 && (await client.patchEntry(row, base))) {
+      written.set(op.key, entry.editVersion);
+      return "done";
+    }
 
-    // Neither wrote: the row exists and is as new or newer. Decide which.
+    // Neither wrote: the row exists and has moved. Decide which way.
     const remote = await client.getEntry(entry.clientEntryId);
     if (!remote) throw new SyncError("conflict", "The entry is not readable yet.");
     if (remote.diary_day_id !== dayId) {
       throw new SyncError("client", "This entry already exists on another day; the snapshot is immutable. Create a new entry instead.");
     }
     const remoteEntry = entryFromRow(remote, entry.date, entry.customFoodClientId);
+    // The server is BEHIND the version this change was made on (e.g. earlier intermediate versions never arrived):
+    // nobody else wrote past it, so apply the change on top of exactly what the server holds, still conditionally.
+    if (remoteEntry.editVersion <= base && remoteEntry.editVersion < entry.editVersion && (await client.patchEntry(row, remoteEntry.editVersion))) {
+      written.set(op.key, entry.editVersion);
+      return "done";
+    }
     const same =
       remoteEntry.editVersion === entry.editVersion &&
       (remoteEntry.deletedAt != null) === (entry.deletedAt != null) &&
       remoteEntry.grams === entry.grams &&
       remoteEntry.meal === entry.meal;
     if (same) return "done"; // a retried push whose first reply was lost
+    // The usual rules re-merge the row that moved: higher edit_version, then the later stamp. A local change that still
+    // wins is re-sent as the NEXT version on top of it (a version is never reused for different content).
+    if (!(config.serverWins?.("entry", entry.clientEntryId) ?? false) && mergeEntry(entry, remoteEntry).source === "local") {
+      const rebased: SyncEntry = { ...entry, editVersion: remoteEntry.editVersion + 1, baseVersion: remoteEntry.editVersion };
+      outbox.enqueue({ kind: "entry", payload: rebased, migration: op.migration ?? null });
+      config.onRebase?.("entry", rebased);
+      requeued.add(op.key);
+      return "superseded";
+    }
     currentRun?.conflicts.push({
       kind: "entry",
       key: op.key,
@@ -397,23 +478,40 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       remote: remoteEntry,
       material: (entry.deletedAt == null && remoteEntry.deletedAt != null) || entry.grams !== remoteEntry.grams || entry.meal !== remoteEntry.meal,
     });
-    await deliver({ customFoods: [], days: [], entries: [remoteEntry] });
+    await deliver({ customFoods: [], days: [], entries: [remoteEntry], afterConflict: true });
     return "superseded";
   }
 
   async function pushCustomFood(op: Extract<OutboxOp, { kind: "custom_food" }>): Promise<PushOutcome> {
     const food = op.payload;
     const row = customFoodToRow(food, ownerId, wireStamp(op));
-    const written = (await client.insertCustomFood(row)) ?? (await client.patchCustomFood(row));
-    if (written) {
-      rememberCustom(written);
+    const base = food.baseVersion ?? food.editVersion - 1;
+    const wrote = (await client.insertCustomFood(row)) ?? (base > 0 ? await client.patchCustomFood(row, base) : null);
+    if (wrote) {
+      rememberCustom(wrote);
+      written.set(op.key, food.editVersion);
       return "done";
     }
     const remote = await client.getCustomFood(food.clientId);
     if (!remote) throw new SyncError("conflict", "The custom food is not readable yet.");
     rememberCustom(remote);
     const remoteFood = customFoodFromRow(remote);
+    if (remoteFood.editVersion <= base && remoteFood.editVersion < food.editVersion) {
+      const retried = await client.patchCustomFood(row, remoteFood.editVersion);
+      if (retried) {
+        rememberCustom(retried);
+        written.set(op.key, food.editVersion);
+        return "done";
+      }
+    }
     if (remoteFood.editVersion === food.editVersion && (remoteFood.deletedAt != null) === (food.deletedAt != null)) return "done";
+    if (!(config.serverWins?.("custom_food", food.clientId) ?? false) && mergeCustomFood(food, remoteFood).source === "local") {
+      const rebased: SyncCustomFood = { ...food, editVersion: remoteFood.editVersion + 1, baseVersion: remoteFood.editVersion };
+      outbox.enqueue({ kind: "custom_food", payload: rebased, migration: op.migration ?? null });
+      config.onRebase?.("custom_food", rebased);
+      requeued.add(op.key);
+      return "superseded";
+    }
     currentRun?.conflicts.push({
       kind: "custom_food",
       key: op.key,
@@ -425,7 +523,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         food.servingGrams !== remoteFood.servingGrams ||
         food.servingLabel !== remoteFood.servingLabel,
     });
-    await deliver({ customFoods: [remoteFood], days: [], entries: [] });
+    await deliver({ customFoods: [remoteFood], days: [], entries: [], afterConflict: true });
     return "superseded";
   }
 
@@ -459,6 +557,9 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   }
 
   async function pushOp(op: OutboxOp): Promise<PushOutcome> {
+    // Privacy: a row that belongs to another account on this device is never sent (checked at enqueue too).
+    if (op.kind === "entry" && !permitted("entry", op.payload.clientEntryId)) return "superseded";
+    if (op.kind === "custom_food" && !permitted("custom_food", op.payload.clientId)) return "superseded";
     if (op.kind === "entry") return pushEntry(op);
     if (op.kind === "custom_food") return pushCustomFood(op);
     return pushDay(op);
@@ -495,7 +596,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       const op = due[index];
       try {
         const outcome = await pushOp(op);
-        outbox.complete(op.key, op.rev);
+        if (!outbox.complete(op.key, op.rev) && outcome === "done") rebaseReplaced(op);
         consecutiveServer = 0;
         if (outcome === "done") result.pushed += 1;
         else result.superseded += 1;
@@ -718,6 +819,15 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         const first = await push(dueOps(pushForce), result);
         const suspects = first.suspects;
         let untried = first.untried;
+        // A change that lost its conditional write but won the re-merge was re-queued on top of the row that moved:
+        // send it now (bounded: each pass needs another device to have written in between).
+        for (let pass = 0; requeued.size && pass < 3; pass += 1) {
+          const again = new Set(requeued);
+          requeued.clear();
+          const next = await push(dueOps(pushForce).filter((op) => again.has(op.key)), result);
+          suspects.push(...next.suspects);
+          untried = [...untried, ...next.untried];
+        }
         await pull(pullFirst ? false : full, result, pullFirst ? null : result.collected);
         // The pull worked, so a run of 5xx was not an outage: push what was left untried.
         for (let pass = 1; untried.length && pass < MAX_PUSH_PASSES; pass += 1) {
@@ -823,9 +933,9 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     if (!writeGuestMarker(config.guestStore, { ...marker, claimedBy: ownerId, status: "pending", importedCounts: counts })) {
       return { status: "pending", union: null, run: null, clientMigrationId: id };
     }
-    for (const food of input.localCustomFoods) outbox.enqueue({ kind: "custom_food", payload: food, migration: id });
+    for (const food of input.localCustomFoods) if (permitted("custom_food", food.clientId)) outbox.enqueue({ kind: "custom_food", payload: withBase("custom_food", food), migration: id });
     for (const day of input.localDays ?? []) outbox.enqueue({ kind: "day", payload: day, migration: id });
-    for (const entry of input.localEntries) outbox.enqueue({ kind: "entry", payload: entry, migration: id });
+    for (const entry of input.localEntries) if (permitted("entry", entry.clientEntryId)) outbox.enqueue({ kind: "entry", payload: withBase("entry", entry), migration: id });
     emit();
 
     // The migration run is a FULL pull so nothing the account already holds is missed.
@@ -849,8 +959,9 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   }
 
   return {
-    enqueueEntry: (entry) => afterEnqueue(outbox.enqueue({ kind: "entry", payload: entry })),
-    enqueueCustomFood: (food) => afterEnqueue(outbox.enqueue({ kind: "custom_food", payload: food })),
+    enqueueEntry: (entry) => (permitted("entry", entry.clientEntryId) ? afterEnqueue(outbox.enqueue({ kind: "entry", payload: withBase("entry", entry) })) : { durable: true }),
+    enqueueCustomFood: (food) =>
+      permitted("custom_food", food.clientId) ? afterEnqueue(outbox.enqueue({ kind: "custom_food", payload: withBase("custom_food", food) })) : { durable: true },
     enqueueDay: (day) => afterEnqueue(outbox.enqueue({ kind: "day", payload: day })),
     syncNow,
     fullPull,

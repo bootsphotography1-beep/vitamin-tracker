@@ -156,7 +156,8 @@ test("signed in, then signed out from You while the Supabase host is down: only 
     return { entries, session, bloom: window.localStorage.getItem("bloom:v1") ?? "" };
   });
   const syncKeys = Object.keys(state.entries).filter((k) => k.startsWith("mike:sync:"));
-  expect(syncKeys.filter((k) => k !== LAST && k !== "mike:sync:guest-marker:v1")).toEqual([]);
+  // S-02-R4: + the device-level row-owner registry (account ids + row ids only; no token, no content).
+  expect(syncKeys.filter((k) => k !== LAST && k !== "mike:sync:guest-marker:v1" && k !== "mike:sync:row-owners:v1")).toEqual([]);
   expect(syncKeys.some((k) => k.includes(OWNER))).toBe(false);
   expect(state.entries[LAST] ?? null).not.toBeNull();
   const everything = [...Object.values(state.entries), ...Object.values(state.session)].join("\n");

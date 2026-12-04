@@ -10,6 +10,7 @@ import {
   type LocalSnapshot,
   type LocalStore,
   type SyncController,
+  ROW_OWNERS_KEY,
 } from "../src/lib/sync";
 import { getFoodResolver } from "../src/lib/foods";
 import type { CustomFood, DiaryEntry } from "../src/lib/storage";
@@ -697,8 +698,8 @@ describe("S-02-R2 · last-synced snapshot across sign-out", () => {
     const c = await signedInWith(server, b, [diaryEntry("e1")]);
     c.signOut();
     expect(syncKeys(b)).toEqual([]); // nothing carries the account id in its name
-    const kept = Object.keys(b.store.dump()).filter((key) => key.startsWith("mike:sync:") && key !== "mike:sync:guest-marker:v1");
-    expect(kept).toEqual([LAST]);
+    const kept = Object.keys(b.store.dump()).filter((key) => key.startsWith("mike:sync:") && key !== "mike:sync:guest-marker:v1" && key !== ROW_OWNERS_KEY);
+    expect(kept).toEqual([LAST]); // S-02-R4: the row-owner registry (account ids + row ids only) is the one other device key
     const raw = b.store.dump()[LAST]!;
     const snapshot = JSON.parse(raw);
     expect(snapshot.ownerId).toBe(OWNER);
@@ -1277,7 +1278,7 @@ describe("S-02 · SyncProvider with a signed-in account", () => {
     expect(snapshotRaw).not.toBeNull();
     expect(JSON.parse(snapshotRaw!).ownerId).toBe(OWNER);
     expect(snapshotRaw).not.toContain(`token-${OWNER}`);
-    expect(sentinelKeys().sort()).toEqual(["mike:sync:guest-marker:v1", "mike:sync:last-synced:v1"]);
+    expect(sentinelKeys().sort()).toEqual(["mike:sync:guest-marker:v1", "mike:sync:last-synced:v1", ROW_OWNERS_KEY]); // S-02-R4: + the row-owner registry
     expect(latestApp.state.diary.map((e) => e.id).sort()).toEqual(diaryBefore);
     expect(JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.map((e: { id: string }) => e.id).sort()).toEqual(diaryBefore);
     // As a guest again: deleting food reaches nobody.

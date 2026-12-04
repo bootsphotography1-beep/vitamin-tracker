@@ -8,6 +8,7 @@ import {
   createSyncController,
   LAST_SYNCED_KEY,
   ownerSyncKeys,
+  ROW_OWNERS_KEY,
   type LocalSnapshot,
   type LocalStore,
   type SyncController,
@@ -475,7 +476,7 @@ describe("S-02-FINALCHECK · (b) tab killed while signed in as A, A's session re
   // FINDING (S-02-FINALCHECK candidate, High, privacy — mirror of F3): B's rows added while B is signed in, B's tab
   // dies too (no sign-out, so no provenance is recorded for B), then A signs in again on the same device. A's
   // surviving shadow treats every row it does not know as new and enqueues it, so B's row reaches A's account.
-  it.fails("FINDING · a row entered while signed in as B (tab killed, no sign-out) is not pushed to A when A signs in again", async () => {
+  it("CLOSED (S-02-R4) · a row entered while signed in as B (tab killed, no sign-out) is not pushed to A when A signs in again", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const a = await signedInWith(server, b, [diaryEntry("a-food")]);
@@ -504,7 +505,7 @@ describe("S-02-FINALCHECK · (c) read-then-push race: another device writes betw
   // `edit_version.lt.N or (eq.N and updated_at.lt.<push stamp>)`. If another device writes the row (edit_version N,
   // updated_at a little before the push) AFTER the GET and BEFORE the PATCH, the stamp of our push is later, so the
   // CAS passes and the other device's newer edit is silently overwritten. S-02-R3 documents this residual race.
-  it.fails("FINDING · a signed-out edit whose row another device changes between the check and the push is not silently overwritten", async () => {
+  it("CLOSED (S-02-R4) · a signed-out edit whose row another device changes between the check and the push is not silently overwritten", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = await signedInWith(server, b, [diaryEntry("e1")]);
@@ -602,5 +603,189 @@ describe("S-02-FINALCHECK · (f) the snapshot and the journal hold no token", ()
     await second.syncNow();
     second.signOut();
     expect(allStored(b)).not.toContain(`token-${OTHER}`);
+  });
+});
+
+/* ================================================================== S-02-R4 · FC-1 (row owners) and FC-2 (one conditional write) */
+
+describe("S-02-R4 · FC-1: a row is owned by the account it was created under, whether or not anyone signed out", () => {
+  it("the owner registry is stamped at creation and on pull, holds no token, and a pushed row carries only its own account's id", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("a-food")]);
+    const registry = JSON.parse(b.store.dump()[ROW_OWNERS_KEY]!);
+    expect(registry.users).toEqual([OWNER]);
+    expect(Object.keys(registry.rows)).toContain("entry:a-food");
+    // a row another device created arrives by pull: owned by this account too
+    server.seedEntry(OWNER, server.db.diary_days[0].id, "remote-1", new Date(b.clock.t + 30_000).toISOString());
+    await settle(c, b);
+    expect(JSON.parse(b.store.dump()[ROW_OWNERS_KEY]!).rows["entry:remote-1"]).toBe(0);
+    expect(allStored(b)).not.toContain(`token-${OWNER}`);
+    c.stop();
+  });
+
+  it("enqueue boundary: a row stamped with another account is refused by the engine, and a custom food too", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const bTab = otherTab(server, b);
+    await bTab.start();
+    edit(bTab, b, (s) => ({ ...s, diary: [diaryEntry("b-food", { meal: "dinner" })], customFoods: [homemade("b-custom")] }));
+    const a = tab(server, b);
+    await a.start();
+    expect(a.engine.enqueueEntry({ clientEntryId: "b-food" } as never)).toEqual({ durable: true });
+    expect(a.engine.enqueueCustomFood({ clientId: "b-custom" } as never)).toEqual({ durable: true });
+    expect(outboxOf(b)).toEqual([]);
+    a.stop();
+    bTab.stop();
+  });
+
+  it("push boundary: an op for another account's row that is already queued is dropped without a request", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const bTab = otherTab(server, b);
+    await bTab.start();
+    edit(bTab, b, (s) => ({ ...s, diary: [diaryEntry("b-food", { meal: "dinner" })] }));
+    // an op that reached A's queue some other way (older build, hand-written)
+    const a = tab(server, b);
+    createOutbox({ ownerId: OWNER, store: b.store }).enqueue({
+      kind: "entry",
+      payload: {
+        clientEntryId: "b-food", date: DAY, refType: "catalogue", customFoodClientId: null, name: "Chicken breast, roasted", qualifier: null,
+        source: "usda", fdcId: null, catalogueVersion: null, per100gSnapshot: { energy: 10 }, servingsSnapshot: null, grams: 100, meal: "dinner",
+        addedAt: new Date(T0).toISOString(), updatedAt: new Date(T0).toISOString(), editVersion: 1, deletedAt: null,
+      },
+    });
+    await a.start();
+    b.clock.t += T_MIN;
+    expect((await a.syncNow()).error).toBeNull();
+    expect(leaked(server, b, OWNER, ["b-food", OTHER])).toEqual([]);
+    expect(outboxOf(b)).toEqual([]);
+    expect(rowsOf(server, OWNER)).toEqual([]);
+    a.stop();
+    bTab.stop();
+  });
+
+  it("A's own rows still sync after B was on the device (no over-blocking), and guest rows are adopted by the first sign-in only", async () => {
+    const server = createFakeSupabase();
+    const b = browser({ diary: [diaryEntry("guest-1")] });
+    const first = tab(server, b);
+    await first.start(); // first sign-in: the union adopts the guest row
+    await settle(first, b);
+    expect(rowsOf(server, OWNER).map((r) => r.client_entry_id)).toEqual(["guest-1"]);
+    expect(JSON.parse(b.store.dump()[ROW_OWNERS_KEY]!).rows["entry:guest-1"]).toBe(0);
+    first.stop();
+    const second = otherTab(server, b); // B on the same device: the diary is A's, nothing of it reaches B
+    await second.start();
+    edit(second, b, (s) => ({ ...s, diary: [...s.diary, diaryEntry("b-1", { meal: "dinner" })] }));
+    await settle(second, b);
+    expect(rowsOf(server, OTHER).map((r) => r.client_entry_id)).toEqual(["b-1"]);
+    second.stop();
+    const back = tab(server, b);
+    await back.start();
+    edit(back, b, (s) => ({ ...s, diary: [...s.diary, diaryEntry("a-2", { meal: "snacks" })] }));
+    await settle(back, b);
+    expect(rowsOf(server, OWNER).map((r) => r.client_entry_id).sort()).toEqual(["a-2", "guest-1"]);
+    expect(leaked(server, b, OWNER, ["b-1", OTHER])).toEqual([]);
+    back.stop();
+  });
+});
+
+describe("S-02-R4 · FC-2: the push is ONE conditional write", () => {
+  it("an edit is a PATCH filtered by edit_version=eq.<the version it was made on> with return=representation; the old read-then-write filter is gone", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1")]);
+    edit(c, b, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 140 })] }));
+    await settle(c, b);
+    const patches = server.calls("PATCH", "diary_entries");
+    expect(patches).toHaveLength(1);
+    expect(patches[0].query).toMatchObject({ edit_version: "eq.1", owner_id: `eq.${OWNER}`, client_entry_id: "eq.e1" });
+    expect(patches[0].query.or).toBeUndefined();
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 140, edit_version: 2 });
+    // a soft delete is the same single conditional write
+    edit(c, b, (s) => ({ ...s, diary: [] }));
+    await settle(c, b);
+    const deletes = server.calls("PATCH", "diary_entries");
+    expect(deletes[1].query.edit_version).toBe("eq.2");
+    expect(entryRow(server, "e1")?.deleted_at).toBeTruthy();
+    c.stop();
+  });
+
+  it("the 300 → 150 interleaving: another device writes between this device's read of the base and its push, and keeps its edit; the conflict is surfaced", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1")]);
+    c.signOut();
+    b.disk.diary = [diaryEntry("e1", { grams: 150 })];
+    let raced = false;
+    const racing: typeof server.fetch = async (input, init) => {
+      const res = await server.fetch(input, init);
+      if (!raced && (init?.method ?? "GET") === "GET" && String(input).includes("diary_entries") && String(input).includes("client_entry_id=eq.e1")) {
+        raced = true;
+        const row = entryRow(server, "e1")!;
+        row.grams = 300;
+        row.edit_version = 2;
+        row.updated_at = pgTime(new Date(b.clock.t - 1_000).toISOString());
+      }
+      return res;
+    };
+    const overridden: unknown[] = [];
+    const again = tab(server, b, { fetchImpl: racing, onOverridden: (rows) => overridden.push(...rows) });
+    await again.start();
+    b.clock.t += T_MIN;
+    await again.syncNow();
+    expect(raced).toBe(true);
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 300, edit_version: 2 });
+    expect(b.disk.diary.find((e) => e.id === "e1")?.grams).toBe(300); // the account's copy is applied here too
+    expect(again.getView().signedOutChanges).toMatchObject({ kind: "carried", conflicts: 1 });
+    expect(overridden.length).toBeGreaterThan(0);
+    expect(outboxOf(b)).toEqual([]); // the lost edit is not re-sent
+    // the conditional write did lose: zero rows came back, nothing was written
+    expect(server.calls("PATCH", "diary_entries").some((l) => l.query.edit_version === "eq.1")).toBe(true);
+    again.stop();
+  });
+
+  it("the same interleaving between two signed-in devices: the later edit wins the re-merge and is re-sent as the next version", async () => {
+    const server = createFakeSupabase();
+    const bA = browser();
+    const cA = await signedInWith(server, bA, [diaryEntry("e1")]);
+    const bB = browser({ diary: [diaryEntry("e1")] });
+    const cB = tab(server, bB);
+    await cB.start();
+    await syncAt(cB, bB, T0 + 2 * T_MIN);
+    bA.clock.t = T0 + 3 * T_MIN;
+    edit(cA, bA, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 120 })] }));
+    await syncAt(cA, bA, T0 + 3 * T_MIN);
+    bB.clock.t = T0 + 4 * T_MIN;
+    edit(cB, bB, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 140 })] }));
+    await syncAt(cB, bB, T0 + 4 * T_MIN);
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 140, edit_version: 3 });
+    // and B's ledger followed: its next edit is made on v3, not on a version the server never had
+    edit(cB, bB, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 160 })] }));
+    await syncAt(cB, bB, T0 + 5 * T_MIN);
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 160, edit_version: 4 });
+    cA.stop();
+    cB.stop();
+  });
+
+  it("an edit made while this device's earlier push is in flight is not mistaken for another device's write", async () => {
+    const server = createFakeSupabase();
+    const b = browser();
+    const c = await signedInWith(server, b, [diaryEntry("e1")]);
+    edit(c, b, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 110 })] }));
+    let release!: () => void;
+    server.control.gate = new Promise<void>((resolve) => (release = resolve));
+    b.clock.t += T_MIN;
+    const running = c.syncNow();
+    await Promise.resolve();
+    edit(c, b, (s) => ({ ...s, diary: [diaryEntry("e1", { grams: 120 })] })); // coalesces into the queued op while v2 is in flight
+    server.control.gate = null;
+    release();
+    await running;
+    await settle(c, b);
+    expect(entryRow(server, "e1")).toMatchObject({ grams: 120, edit_version: 3 });
+    expect(c.getView().error).toBeNull();
+    expect(b.disk.diary.find((e) => e.id === "e1")?.grams).toBe(120);
+    c.stop();
   });
 });

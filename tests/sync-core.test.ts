@@ -450,7 +450,9 @@ describe("push: insert, idempotency, edits, tombstones", () => {
     expect(patches).toHaveLength(1);
     expect(Object.keys(patches[0].body).sort()).toEqual([...MUTABLE_PATCH_KEYS].sort());
     expect(patches[0].query.diary_day_id).toMatch(/^eq\./);
-    expect(patches[0].query.or).toBe(casFilter(2, patches[0].body.updated_at));
+    // S-02-R4: ONE conditional write: only if the row is still at the version the edit was made on (v1 -> v2).
+    expect(patches[0].query.edit_version).toBe("eq.1");
+    expect(patches[0].query.or).toBeUndefined();
     expect(server.db.diary_entries[0]).toMatchObject({ grams: 175, meal: "dinner", edit_version: 2, food_name: "Spinach" });
     expect(server.db.diary_entries).toHaveLength(1);
   });
@@ -614,8 +616,10 @@ describe("conflicts: higher edit_version, then later updated_at; tombstones appl
     b.engine.enqueueEntry(editEntry(v1, { grams: 222 }, b.clock.t));
     ok(await a.engine.syncNow("manual")); // a first: v2, stamped T0
     expect(server.db.diary_entries[0].grams).toBe(111);
-    ok(await b.engine.syncNow("manual")); // b: v2 with a later stamp => wins
-    expect(server.db.diary_entries[0]).toMatchObject({ grams: 222, edit_version: 2 });
+    ok(await b.engine.syncNow("manual")); // b: v2 with a later stamp => wins the re-merge, re-sent on top of a's v2
+    // S-02-R4: b's conditional write (edit_version=eq.1) lost to a's v2; b's later edit still wins, as the NEXT version (v3):
+    // a version is never reused for different content.
+    expect(server.db.diary_entries[0]).toMatchObject({ grams: 222, edit_version: 3 });
     ok(await a.engine.syncNow("manual")); // a converges
     expect(a.local.get("e1")?.grams).toBe(222);
   });
