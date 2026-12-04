@@ -210,6 +210,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
    *  Decided once, when the setup opens, so the count never jumps. */
   const [skipsActivity] = useState(() => activityOverrideEnabled && appleHealthActivity != null);
   const healthAdvance = useRef<number | null>(null);
+  /** False until the person has moved between setup steps. The first step
+   *  arrives with the whole setup (the walkthrough's own transition carries
+   *  it in), so only later steps play their own entrance. */
+  const hasMovedSteps = useRef(false);
 
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -249,7 +253,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     setFieldError(null);
     setStorageError(null);
     setDirection(dir);
-    transitionOnboarding(dir, () => setStep(next), "setup");
+    transitionOnboarding(dir, () => {
+      hasMovedSteps.current = true;
+      setStep(next);
+    }, "setup");
   };
 
   const chooseUnits = (next: UnitSystem) => {
@@ -715,7 +722,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
         </div>
       ) : null}
 
-      <div className="ns-step-content" data-direction={direction} data-enter="true" key={step}>
+      <div
+        className="ns-step-content"
+        data-direction={direction}
+        data-enter="true"
+        data-first={hasMovedSteps.current ? undefined : "true"}
+        key={step}
+      >
         {step === "profile" ? (
           <form className="ns-form" onSubmit={submitAbout} noValidate>
             <div className="fm-step-intro">

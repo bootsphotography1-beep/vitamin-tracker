@@ -1,0 +1,213 @@
+/* Onboarding motion: a blur-crossfade between steps, layered hero and
+ * headline entrances, a quiet repeating micro-motion on the existing product
+ * and mascot heroes, and a clearer press on the Continue buttons.
+ *
+ * Scope: the first-run walkthrough only (.fm-overlay.fm-journey: the
+ * welcome, the name step, the nutrition setup, the first-meal steps) plus the
+ * welcome's hero layers. The journey moment keeps its own choreography.
+ *
+ * Rules of the road
+ *  - transform, opacity and filter only. No layout, no box-model animation.
+ *  - There is exactly one live step tree. The outgoing step plays its exit
+ *    while it is still the real mounted step (see transitionOnboarding.ts sets
+ *    data-leaving on it), then the keyed host is replaced and the incoming step
+ *    plays its entrance. Nothing is cloned.
+ *  - The block at the top is the plain short fade. It is what Reduce Motion
+ *    (the system setting AND the app's data-motion="still" flag), a browser
+ *    without filter support and any failure to load the rest all get. Every
+ *    blur, loop and spring lives in the gated block below it, so there is no
+ *    path where a still setting still animates.
+ *  - The loops use the individual `translate`/`scale`/`rotate` properties so
+ *    they compose with the heroes' existing `transform` (entrances, the welcome
+ *    hero card's expansion, the exploded dish layers) instead of fighting it.
+ *
+ * Values (all in one place):
+ *   exit            140ms  cubic-bezier(.4, 0, 1, 1)   opacity 1 -> 0, blur 0 -> 8px, scale 1 -> .97, x 0 -> -0.7 * 14px
+ *   enter           420ms  cubic-bezier(.22, 1, .36, 1) opacity 0 -> 1, blur 8px -> 0, scale 1.025 -> 1, x 14px -> 0
+ *   hero layer      520ms  same ease, 40ms delay        opacity 0 -> 1, y 12px -> 0, scale .95 -> 1
+ *   headline layer  480ms  same ease, 110ms delay       opacity 0 -> 1, y 8px -> 0, scale .985 -> 1
+ *   back            the x offsets flip sign
+ *   plain fade      140ms  ease-out                     opacity .35 -> 1
+ *   hero loops      4.4s (mascot) / 5.2s (dish layers)  <= 3px of travel, <= 2.5% scale
+ *   press           in 70ms, spring release 260ms       scale .955
+ */
+
+/* ---------- plain short fade: the baseline, and everything Reduce Motion gets ---------- */
+
+.fm-overlay.fm-journey:not([data-screen="journey"]) [data-enter="true"][data-direction] {
+  animation: onb-host-fade 140ms ease-out backwards;
+}
+
+/* The nutrition setup's first step arrives with the setup's own host, so it
+   does not play a second entrance inside the first. (The doubled attribute
+   selector lifts specificity above every entrance rule in this file.) */
+.fm-overlay.fm-journey [data-enter="true"][data-first="true"][data-first="true"][data-direction] {
+  animation: none;
+}
+
+@keyframes onb-host-fade {
+  from { opacity: 0.35; }
+}
+
+/* app.css stills everything under the system setting with a global
+   `* { animation: none !important }`. The onboarding steps are the one place
+   that setting still gets the plain short fade, so these two win it back. */
+@media (prefers-reduced-motion: reduce) {
+  .fm-overlay.fm-journey:not([data-screen="journey"]) [data-enter="true"][data-direction] {
+    animation: onb-host-fade 140ms ease-out backwards !important;
+  }
+
+  .fm-overlay.fm-journey [data-enter="true"][data-first="true"][data-first="true"][data-direction] {
+    animation: none !important;
+  }
+}
+
+/* transitionOnboarding sets this on the overlay for the moment a step is
+   leaving, so a tap cannot reach a handler of the step on its way out. */
+.fm-overlay[data-transitioning="true"] {
+  pointer-events: none;
+}
+
+/* A still app keeps the press and the progress fill still too. */
+.fm-overlay.fm-journey[data-motion="still"] :is(.fm2-primary, .fm2-journey-btn, .lf-cta-primary, .lf-cta-secondary, .mike-button):active {
+  transform: none;
+}
+
+.fm-overlay.fm-journey[data-motion="still"] :is(.fm-progress > span, .fm2-progress > span, .ns-progress-fill) {
+  transition: none;
+}
+
+.lf-welcome[data-motion="still"] .lf-tile {
+  animation: none !important;
+}
+
+/* ---------- full motion ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (filter: blur(1px)) {
+    /* The step host and the setup's step content. */
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] {
+      --onb-x: 14px;
+      animation: onb-host-in 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction="back"] {
+      --onb-x: -14px;
+    }
+
+    /* The portion editor keeps its calm fade: no blur under a numeric field. */
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction]:is([data-testid="fm-portion"], :has([data-testid="fm-portion"])) {
+      animation: onb-host-fade 140ms ease-out backwards;
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-first="true"][data-direction] {
+      animation: none;
+    }
+
+    /* The leaving step (set by transitionOnboarding). Still the one real,
+       mounted step; it only stops taking taps while it leaves. */
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-direction][data-leaving][data-leaving] {
+      --onb-x: 14px;
+      animation: onb-host-out 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
+      pointer-events: none;
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-direction][data-leaving="back"][data-leaving] {
+      --onb-x: -14px;
+    }
+
+    /* Hero and headline are their own layers, a beat apart. The step host
+       sharpens as one blur; these two add a short rise and a stagger on top
+       (opacity and transform only, so there is never a nested filter). */
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] :is(.lf-stage, .fm-result-stage) {
+      --onb-layer-y: 12px;
+      --onb-layer-scale: 0.98;
+      animation: onb-layer-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 40ms backwards;
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] .fm-step-mascot {
+      --onb-layer-y: 12px;
+      --onb-layer-scale: 0.9;
+      animation:
+        onb-layer-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 40ms backwards,
+        onb-hero-breathe 4.4s ease-in-out 1s infinite;
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] :is(.fm-title, .ns-title, .fm2-title, .lf-headline) {
+      --onb-layer-y: 8px;
+      --onb-layer-scale: 0.985;
+      animation: onb-layer-in 480ms cubic-bezier(0.22, 1, 0.36, 1) 110ms backwards;
+    }
+
+    /* The welcome's exploded dish: each layer levitates a hair, out of phase.
+       `translate` composes with the layers' own transform transitions. */
+    .lf-welcome[data-motion="animated"][data-hero-exploded="true"] .lf-layer {
+      animation: onb-layer-hover 5.2s ease-in-out infinite;
+    }
+
+    .lf-welcome[data-motion="animated"][data-hero-exploded="true"] .lf-layer--avocado { animation-delay: -1.3s; }
+    .lf-welcome[data-motion="animated"][data-hero-exploded="true"] .lf-layer--egg { animation-delay: -2.6s; }
+    .lf-welcome[data-motion="animated"][data-hero-exploded="true"] .lf-layer--tomatoes { animation-delay: -3.9s; }
+
+    /* Continue and the other onboarding buttons: a clear press, then a short
+       springy release. Transform only. */
+    .fm-overlay.fm-journey:not([data-motion="still"]) :is(.fm2-primary, .fm2-journey-btn, .lf-cta-primary, .lf-cta-secondary, .mike-button):not(:disabled) {
+      transition:
+        transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        opacity 160ms ease,
+        background-color 160ms ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]) :is(.fm2-primary, .fm2-journey-btn, .lf-cta-primary, .lf-cta-secondary, .mike-button):active:not(:disabled) {
+      transform: scale(0.955);
+      transition:
+        transform 70ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        opacity 160ms ease,
+        background-color 160ms ease;
+    }
+  }
+}
+
+@keyframes onb-host-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(var(--onb-x, 14px), 0, 0) scale(1.025);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes onb-host-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(calc(var(--onb-x, 14px) * -0.7), 0, 0) scale(0.97);
+  }
+}
+
+@keyframes onb-layer-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--onb-layer-y, 10px), 0) scale(var(--onb-layer-scale, 0.97));
+  }
+}
+
+@keyframes onb-hero-breathe {
+  0%, 100% { translate: 0 0; scale: 1; }
+  50% { translate: 0 -2px; scale: 1.025; }
+}
+
+@keyframes onb-layer-hover {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -3px; }
+}

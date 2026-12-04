@@ -89,6 +89,16 @@
   color: var(--mike-ink, #111417);
 }
 
+/* Letter-by-letter reveal: each letter sharpens out of a blur, a little
+ * below its line, 55 ms after the one before (index set inline). Transform,
+ * opacity and filter only. The animation fills backwards, so a letter is
+ * hidden until its turn and untouched once it has played. */
+.cold-start-splash__letter {
+  display: inline-block;
+  animation: cold-start-letter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(40ms + var(--cold-start-letter, 0) * 55ms);
+}
+
 .cold-start-splash__dots {
   display: flex;
   gap: 8px;
@@ -115,6 +125,19 @@
   45% { transform: translateY(0) scale(1.02, 0.98); }
 }
 
+@keyframes cold-start-letter {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @keyframes cold-start-pulse {
   0%, 100% { opacity: var(--cold-start-dot, 1); transform: scale(1); }
   50% { opacity: calc(var(--cold-start-dot, 1) * 0.45); transform: scale(0.85); }
@@ -123,14 +146,18 @@
 /* Reduce Motion: completely still, but the canvas still cross-fades out. */
 @media (prefers-reduced-motion: reduce) {
   .cold-start-splash__mascot,
-  .cold-start-splash__dot {
+  .cold-start-splash__dot,
+  .cold-start-splash__letter {
     animation: none !important;
     transform: none !important;
+    filter: none !important;
   }
 }
 
 .cold-start-splash.is-still .cold-start-splash__mascot,
-.cold-start-splash.is-still .cold-start-splash__dot {
+.cold-start-splash.is-still .cold-start-splash__dot,
+.cold-start-splash.is-still .cold-start-splash__letter {
   animation: none !important;
   transform: none !important;
+  filter: none !important;
 }

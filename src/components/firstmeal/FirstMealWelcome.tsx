@@ -10,6 +10,7 @@ import heroSourdough from "../../assets/welcome/hero-sourdough.png";
 import heroAvocado from "../../assets/welcome/hero-avocado.png";
 import heroEgg from "../../assets/welcome/hero-egg.png";
 import heroTomatoes from "../../assets/welcome/hero-tomatoes.png";
+import "../../styles/onboarding-motion.css";
 
 export interface WelcomeHandoffState {
   phase: "collage" | "expanding" | "exploded";
@@ -223,6 +224,7 @@ export function FirstMealWelcome({
     <div
       className="lf-welcome"
       data-testid="fm-welcome"
+      data-motion={reduced ? "still" : "animated"}
       data-fm-settled={settled ? "true" : "false"}
       data-hero-expanded={isExpanded ? "true" : "false"}
       data-hero-exploded={isExploded ? "true" : "false"}

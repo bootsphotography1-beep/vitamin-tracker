@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
 
@@ -301,4 +301,255 @@ test("settings profile has one clear Close and pickers with visible labels and n
   await expect(page.getByTestId("open-nutrition-profile")).toBeVisible();
   // Closing without saving leaves the profile blank.
   expect(await page.evaluate((key) => localStorage.getItem(key), PROFILE_KEY)).toBeNull();
+});
+
+/* ---------- onboarding motion: blur-crossfade, hero loops, Reduce Motion ---------- */
+
+/** Names of every keyframe set the onboarding motion adds. None of these may
+ *  ever run under Reduce Motion. */
+const ONBOARDING_MOTION_ANIMATIONS = [
+  "onb-host-in",
+  "onb-host-out",
+  "onb-layer-in",
+  "onb-hero-breathe",
+  "onb-layer-hover",
+  "cold-start-letter",
+];
+
+interface MotionProbe {
+  blur: boolean;
+  leaving: boolean;
+  locked: boolean;
+  maxStepHosts: number;
+  maxSetupHosts: number;
+  offsets: string[];
+  animations: string[];
+}
+
+/** A true first launch whose "Your journey starts now" moment was already seen,
+ *  so the walkthrough runs welcome → name → nutrition setup, and parks on the
+ *  welcome. */
+async function openFreshOnboarding(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("mike:customization:v1", JSON.stringify({ journeySeen: true, version: 1 }));
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+}
+
+/** Samples every frame: is any step host blurred or leaving, is the overlay
+ *  locked, how many live step trees exist (there must never be two), which
+ *  direction offset the hosts carry and which keyframes are running. */
+async function startMotionProbe(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const probe: MotionProbe = {
+      blur: false,
+      leaving: false,
+      locked: false,
+      maxStepHosts: 0,
+      maxSetupHosts: 0,
+      offsets: [],
+      animations: [],
+    };
+    (window as unknown as { __onbProbe: MotionProbe }).__onbProbe = probe;
+    const frame = () => {
+      const stepHosts = document.querySelectorAll<HTMLElement>(".fm-step-host");
+      const setupHosts = document.querySelectorAll<HTMLElement>(".ns-step-content");
+      probe.maxStepHosts = Math.max(probe.maxStepHosts, stepHosts.length);
+      probe.maxSetupHosts = Math.max(probe.maxSetupHosts, setupHosts.length);
+      for (const host of [...stepHosts, ...setupHosts]) {
+        const style = getComputedStyle(host);
+        if (style.filter !== "none") probe.blur = true;
+        if (host.hasAttribute("data-leaving")) probe.leaving = true;
+        const offset = style.getPropertyValue("--onb-x").trim();
+        if (offset && !probe.offsets.includes(offset) && host.hasAttribute("data-leaving")) probe.offsets.push(offset);
+      }
+      if (document.querySelector('.fm-overlay[data-transitioning="true"]')) probe.locked = true;
+      for (const animation of document.getAnimations()) {
+        const name = (animation as CSSAnimation).animationName;
+        if (name && !probe.animations.includes(name)) probe.animations.push(name);
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+async function readMotionProbe(page: Page): Promise<MotionProbe> {
+  return page.evaluate(() => (window as unknown as { __onbProbe: MotionProbe }).__onbProbe);
+}
+
+/** Wait for the step on screen to finish its own entrance, so the next move
+ *  plays a full exit instead of cutting an entrance short. */
+async function waitForEntranceToFinish(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll<HTMLElement>(".fm-step-host, .ns-step-content")].every(
+      (host) => !host.getAnimations().some((animation) => animation.playState === "running"),
+    ),
+  );
+}
+
+/** Welcome → Get started → name → skip → setup on its first step. */
+async function walkToSetup(page: Page): Promise<Locator> {
+  await page.getByTestId("fm-get-started").click();
+  await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("fm-name-skip").click();
+  const setup = page.getByTestId("nutrition-setup");
+  await expect(setup).toHaveAttribute("data-step", "profile");
+  return setup;
+}
+
+test("Reduce Motion: onboarding steps swap with a plain short fade, with no blur, no loops and no exit wait", async ({ page }) => {
+  await openFreshOnboarding(page);
+  await startMotionProbe(page);
+  const setup = await walkToSetup(page);
+
+  // The setup's first step never plays a second entrance inside its host, and
+  // the hero has no loop.
+  await expect(page.locator(".fm-step-mascot")).toHaveCSS("animation-name", "none");
+
+  // Instant: the next step is committed by the click itself (a frame or two),
+  // never after a 140 ms exit.
+  const elapsedMs = await page.evaluate(() => new Promise<number>((resolve) => {
+    const root = document.querySelector('[data-testid="nutrition-setup"]')!;
+    const start = performance.now();
+    new MutationObserver((_records, observer) => {
+      if (root.getAttribute("data-step") !== "height") return;
+      observer.disconnect();
+      resolve(performance.now() - start);
+    }).observe(root, { attributes: true, attributeFilter: ["data-step"] });
+    document.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click();
+  }));
+  expect(elapsedMs).toBeLessThan(100);
+  await expect(setup).toHaveAttribute("data-step", "height");
+  await expect(page.locator(".ns-step-content")).toHaveCSS("animation-name", "onb-host-fade");
+
+  await setup.getByTestId("ns-back").click();
+  await expect(setup).toHaveAttribute("data-step", "profile");
+
+  const probe = await readMotionProbe(page);
+  expect(probe.blur).toBe(false);
+  expect(probe.leaving).toBe(false);
+  expect(probe.locked).toBe(false);
+  expect(probe.maxStepHosts).toBeLessThanOrEqual(1);
+  expect(probe.maxSetupHosts).toBeLessThanOrEqual(1);
+  for (const name of ONBOARDING_MOTION_ANIMATIONS) expect(probe.animations).not.toContain(name);
+  await expect(page.locator("[data-leaving]")).toHaveCount(0);
+  await expect(page.locator(".fm-step-mascot")).toHaveCSS("animation-name", "none");
+});
+
+test("Reduce Motion: the cold-start splash shows Mike whole, with no letter animation", async ({ page }) => {
+  await page.goto("/?splash=1");
+  const wordmark = page.locator(".cold-start-splash__wordmark");
+  await expect(wordmark).toHaveText("Mike");
+  const letters = page.locator(".cold-start-splash__letter");
+  await expect(letters).toHaveCount(4);
+  for (const letter of await letters.all()) {
+    await expect(letter).toHaveCSS("animation-name", "none");
+    await expect(letter).toHaveCSS("filter", "none");
+    await expect(letter).toHaveCSS("opacity", "1");
+  }
+});
+
+test.describe("full motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("the cold-start splash reveals Mike letter by letter", async ({ page }) => {
+    await page.goto("/?splash=1");
+    await expect(page.locator(".cold-start-splash__wordmark")).toHaveText("Mike");
+    const letters = page.locator(".cold-start-splash__letter");
+    await expect(letters).toHaveCount(4);
+    const styles = await letters.evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        return { name: style.animationName, delay: parseFloat(style.animationDelay) };
+      }),
+    );
+    expect(styles.map((style) => style.name)).toEqual(Array(4).fill("cold-start-letter"));
+    // Each letter starts after the one before it.
+    for (let index = 1; index < styles.length; index += 1) {
+      expect(styles[index].delay).toBeGreaterThan(styles[index - 1].delay);
+    }
+  });
+
+  test("steps blur out and sharpen in, hero and headline are separate layers, back reverses, one live tree", async ({ page }) => {
+    await openFreshOnboarding(page);
+    await startMotionProbe(page);
+    const setup = await walkToSetup(page);
+    await expect(page.locator("[data-leaving]")).toHaveCount(0);
+
+    // Hero and headline: separate layers a beat apart, and the mascot hero
+    // carries its repeating micro-motion next to its entrance.
+    const layers = await page.evaluate(() => {
+      const read = (selector: string) => {
+        const style = getComputedStyle(document.querySelector(selector)!);
+        return { name: style.animationName, delay: parseFloat(style.animationDelay) };
+      };
+      return { hero: read(".fm-step-mascot"), headline: read(".ns-title") };
+    });
+    expect(layers.hero.name).toContain("onb-layer-in");
+    expect(layers.hero.name).toContain("onb-hero-breathe");
+    expect(layers.headline.name).toBe("onb-layer-in");
+    expect(layers.hero.delay).toBeLessThan(layers.headline.delay);
+
+    await waitForEntranceToFinish(page);
+    await setup.getByTestId("ns-about-continue").click();
+    await expect(setup).toHaveAttribute("data-step", "height");
+    await waitForEntranceToFinish(page);
+    await setup.getByTestId("ns-back").click();
+    await expect(setup).toHaveAttribute("data-step", "profile");
+    await expect(page.locator("[data-leaving]")).toHaveCount(0);
+
+    const probe = await readMotionProbe(page);
+    expect(probe.leaving).toBe(true);
+    expect(probe.blur).toBe(true);
+    expect(probe.locked).toBe(true);
+    expect(probe.animations).toContain("onb-host-out");
+    expect(probe.animations).toContain("onb-host-in");
+    // Forward leaves one way, back leaves the other.
+    expect(probe.offsets).toContain("14px");
+    expect(probe.offsets).toContain("-14px");
+    // Never a second live copy of a step while it crossfades.
+    expect(probe.maxStepHosts).toBeLessThanOrEqual(1);
+    expect(probe.maxSetupHosts).toBeLessThanOrEqual(1);
+    // Nothing is left blurred, locked or leaving once the step has landed.
+    await expect(page.locator('.fm-overlay[data-transitioning="true"]')).toHaveCount(0);
+    await expect(page.locator(".ns-step-content")).toHaveCSS("filter", "none");
+  });
+
+  test("rapid activation lands on exactly one next step and a quick Back returns one step", async ({ page }) => {
+    await openFreshOnboarding(page);
+    await startMotionProbe(page);
+    const setup = await walkToSetup(page);
+    await expect(page.locator("[data-leaving]")).toHaveCount(0);
+    await expect(page.locator(".ns-step-content")).toHaveCSS("filter", "none");
+
+    // Two activations in the same tick: one step forward, not two, and it stays.
+    await page.evaluate(() => {
+      const button = document.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!;
+      button.click();
+      button.click();
+    });
+    await expect(setup).toHaveAttribute("data-step", "height");
+    await page.waitForTimeout(800);
+    await expect(setup).toHaveAttribute("data-step", "height");
+    await expect(page.locator("[data-leaving]")).toHaveCount(0);
+    await expect(page.locator(".ns-step-content")).toHaveCount(1);
+
+    // Continue then Back as fast as the pointer allows. The tap during the
+    // exit waits its turn, then goes back exactly one step.
+    await setup.getByRole("button", { name: "Continue", exact: true }).click();
+    await setup.getByTestId("ns-back").click();
+    await expect(setup).toHaveAttribute("data-step", "height");
+    await page.waitForTimeout(800);
+    await expect(setup).toHaveAttribute("data-step", "height");
+    await expect(page.locator("[data-leaving]")).toHaveCount(0);
+    await expect(page.locator('.fm-overlay[data-transitioning="true"]')).toHaveCount(0);
+    await expect(page.locator(".ns-step-content")).toHaveCount(1);
+    await expect(page.locator(".ns-step-content")).toHaveCSS("filter", "none");
+
+    const probe = await readMotionProbe(page);
+    expect(probe.maxStepHosts).toBeLessThanOrEqual(1);
+    expect(probe.maxSetupHosts).toBeLessThanOrEqual(1);
+  });
 });

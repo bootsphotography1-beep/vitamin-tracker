@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { MikeMascot } from "./motion/MikeMascot";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import "../styles/cold-start-splash.css";
@@ -34,6 +34,11 @@ export function isColdStartSplashHeld(): boolean {
     return false;
   }
 }
+
+/** The wordmark is revealed one letter at a time (CSS staggers each letter by
+ *  its index). The letters are plain inline text, so the wordmark still reads
+ *  "Mike" to anything that reads the DOM; the splash itself is a labelled image. */
+const WORDMARK_LETTERS = ["M", "i", "k", "e"];
 
 export interface ColdStartSplashProps {
   /** The app has painted and its saved data is loaded. */
@@ -104,7 +109,17 @@ export function ColdStartSplash({
         <div className="cold-start-splash__mascot" data-testid="cold-start-mascot">
           <MikeMascot size={150} pose="smile" variant="stage" />
         </div>
-        <p className="cold-start-splash__wordmark">Mike</p>
+        <p className="cold-start-splash__wordmark">
+          {WORDMARK_LETTERS.map((letter, index) => (
+            <span
+              key={index}
+              className="cold-start-splash__letter"
+              style={{ "--cold-start-letter": index } as CSSProperties}
+            >
+              {letter}
+            </span>
+          ))}
+        </p>
         <div className="cold-start-splash__dots" data-testid="cold-start-dots">
           <span className="cold-start-splash__dot" />
           <span className="cold-start-splash__dot" />

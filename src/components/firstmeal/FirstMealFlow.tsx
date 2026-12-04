@@ -10,7 +10,9 @@ import { mealTitle, mealTitleLower } from "./firstMealFormat";
 import { DeferredScreen, deferredScreen } from "../DeferredScreen";
 import { Toast } from "../Toast";
 import type { SigninScreenProps } from "../SigninScreen";
-import { transitionOnboarding } from "./transitionOnboarding";
+import { cancelOnboardingTransition, transitionOnboarding } from "./transitionOnboarding";
+import { useReducedMotion } from "../motion/useReducedMotion";
+import "../../styles/onboarding-motion.css";
 import { deferLabel, deferMessage } from "./firstMealFormat";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
 import { markPostOnboardingHelpPending } from "../../lib/foodScalePicks";
@@ -104,6 +106,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const { state, dispatch } = useAppState();
   const auth = useAuth();
   const customization = useMikeCustomizationOptional();
+  /** The app's Reduce Motion answer (the same hook the splash, the welcome and
+   *  the shell read). The overlay mirrors it as `data-motion` so the step
+   *  transitions, the hero loops and the press feedback all go still together;
+   *  the CSS also honours the system setting directly. */
+  const reducedMotion = useReducedMotion();
   /** A saved nutrition profile (any field beyond the optional Phase 2
    *  `firstName`) means this is not a fresh first run: the walkthrough opens
    *  straight on the nutrition setup, exactly as it always did. Saving only a
@@ -168,6 +175,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const returningToWelcome = step === "welcome" && screen === "none" && welcomeSettled;
   const isWelcomeBleed = step === "welcome" && screen === "none";
   const progress = screen === "none" && rank >= 1 && rank <= 3 ? rank : 0;
+
+  // A step change that is still waiting on its exit must not fire after the
+  // walkthrough has gone.
+  useEffect(() => cancelOnboardingTransition, []);
 
   // PostHog onboarding funnel tracking: started once per mount + each viewed step.
   useEffect(() => {
@@ -430,6 +441,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       data-step={step}
       data-screen={screen}
       data-welcome-bleed={isWelcomeBleed ? "true" : undefined}
+      data-motion={reducedMotion ? "still" : "animated"}
       role="dialog"
       aria-modal="true"
       aria-label={`Log your first meal — ${stepDescription}`}
@@ -464,7 +476,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       <div
         className="fm-step-host"
         data-direction={direction}
-        data-enter={(screen !== "none" || (step !== "welcome" && step !== "result")) ? "true" : undefined}
+        data-enter={(screen !== "none" || step !== "welcome" || returningToWelcome) ? "true" : undefined}
         key={stepKey}
       >
         {screen === "discard" ? (
