@@ -124,6 +124,23 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   });
 }
 
+test("everything renders behind a loader before the story shows", async ({ page }) => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/story3d.js*", async (route) => { await gate; await route.continue(); });
+  await page.goto(landing);
+  await expect(page.locator(".story-loader")).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe("hidden");
+  await page.mouse.wheel(0, 2000);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  release();
+  await expect(page.locator("html")).toHaveClass(/story-ready/, { timeout: 20_000 });
+  await expect(page.locator(".story-loader")).toBeHidden();
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe("hidden");
+  await page.mouse.wheel(0, 1200);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+});
+
 test("the tile flight uses the nutrient map's timing", async ({ page }) => {
   await openStory(page);
   const { launch } = await tileState(page, 0);

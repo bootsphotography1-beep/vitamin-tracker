@@ -76,9 +76,17 @@
     return [a * 0.55, 0.45 + b * 0.55];
   });
 
+  // The stage fills the large viewport so nothing is cut off behind a browser toolbar;
+  // S is the part that is always visible (the small viewport), where everything is placed.
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none";
+  document.body.append(probe);
+  let S = 0;
+
   function measure() {
     W = stage.clientWidth;
     H = stage.clientHeight;
+    S = Math.min(H, probe.offsetHeight || H);
     const rect = story.getBoundingClientRect();
     top = window.scrollY + rect.top;
     travel = Math.max(1, story.offsetHeight - H);
@@ -93,7 +101,7 @@
       signupRest = { top: r.top - stageRect.top, left: r.left - stageRect.left, w: r.width, h: r.height };
     }
     if (api) {
-      api.resize(W, H);
+      api.resize(W, H, S);
       starts = tiles.map((_, i) => api.segmentScreen(i, launchAt(i)));
     }
   }
@@ -201,38 +209,58 @@
     requestAnimationFrame(() => document.getElementById("beta-email")?.focus({ preventScroll: true }));
   });
 
+  const loader = document.querySelector(".story-loader");
+  const progressTo = (v) => loader?.style.setProperty("--load", String(clamp(v)));
+  // Everything renders before the story shows: the page waits behind a loader, at the top, until the
+  // 3D is built, every shader is compiled and a first frame is drawn.
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  window.scrollTo(0, 0);
+
+  let dead = false;
   async function start() {
+    progressTo(0.1);
     const canvas = document.createElement("canvas");
     canvas.className = "story-canvas";
     const context = canvas.getContext("webgl2", { antialias: true, alpha: true, powerPreference: "high-performance" });
     if (!context) throw new Error("no webgl2");
     glHost.append(canvas);
     const mod = await import("./story3d.js");
+    if (dead) return;
+    progressTo(0.35);
     T = mod.T;
     ease = mod.tileEase;
     tiles.forEach((tile, i) => { tile.el.dataset.launch = launchAt(i).toFixed(4); });
     api = await mod.mountStory(canvas, context, {
       screens: ["./assets/screens/story-meal.jpg", "./assets/screens/story-chat.jpg", "./assets/screens/story-today.jpg"],
-      mascotUrl: "./assets/brand/mike-3d.svg",
+      onProgress: progressTo,
     });
-    await api.warm(stage.clientWidth, stage.clientHeight);
-    canvas.addEventListener("webglcontextlost", () => {
-      api = null;
-      root.classList.remove("story-on");
-      story.classList.remove("is-ready");
-    }, { once: true });
+    if (dead) return;
+    measure();
+    await api.warm(W, H, S);
+    if (dead) return;
+    canvas.addEventListener("webglcontextlost", fallBack, { once: true });
     story.classList.add("is-ready");
     relayout();
+    draw();
+    // reveal on the next frame, once the first real frame is on screen
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    root.classList.add("story-ready");
+  }
+
+  function fallBack() {
+    // No 3D (or too slow to load): the static page, right away.
+    dead = true;
+    api = null;
+    root.classList.remove("story-on");
+    root.classList.add("story-ready");
+    story.classList.remove("is-ready");
+    glHost.replaceChildren();
   }
 
   measure();
   queue();
   window.addEventListener("scroll", queue, { passive: true });
   new ResizeObserver(relayout).observe(stage);
-  start().catch(() => {
-    // No 3D: fall back to the static page.
-    root.classList.remove("story-on");
-    story.classList.remove("is-ready");
-    glHost.replaceChildren();
-  });
+  const giveUp = setTimeout(() => { if (!root.classList.contains("story-ready")) fallBack(); }, 15000);
+  start().then(() => clearTimeout(giveUp), () => { clearTimeout(giveUp); fallBack(); });
 })();

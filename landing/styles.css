@@ -347,14 +347,54 @@ a { color: inherit; }
   text-underline-offset: 3px;
 }
 
+/* ---------- Loading: everything renders before the story shows ---------- */
+.story-loader { display: none; }
+
+.story-on .story-loader {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 22px;
+  background: var(--paper);
+  transition: opacity 450ms ease, visibility 0s linear 450ms;
+}
+
+.story-on.story-ready .story-loader { opacity: 0; visibility: hidden; pointer-events: none; }
+.story-on:not(.story-ready) { overflow: hidden; }
+
+.story-loader-mike { width: 84px; height: auto; overflow: visible; }
+
+.story-loader-bar {
+  display: block;
+  width: 148px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.story-loader-bar span {
+  display: block;
+  width: calc(var(--load, 0) * 100%);
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 300ms var(--ease-tile);
+}
+
 /* ---------- The story, pinned: one stage, one 3D scene, words that change with it ---------- */
-.story-on .story { position: relative; height: 680svh; }
+/* The stage fills the large viewport (nothing is cut off behind a browser toolbar); what must stay
+   visible sits inside the small viewport: --safe-bottom is the strip a toolbar may cover. */
+.story-on .story { position: relative; height: 540svh; overflow: clip; --safe-bottom: calc(100lvh - 100svh); }
 
 .story-on .story-stage {
   position: sticky;
   top: 0;
   width: 100%;
-  height: 100svh;
+  height: 100lvh;
   padding: 0;
   overflow: clip;
 }
@@ -364,6 +404,7 @@ a { color: inherit; }
   position: absolute;
   inset: 0;
 }
+
 
 .story-canvas {
   position: absolute;
@@ -386,7 +427,7 @@ a { color: inherit; }
 
 .story-on .beat {
   position: absolute;
-  inset: 0;
+  inset: 0 0 var(--safe-bottom);
   display: flex;
   align-items: center;
   padding: 0 var(--side);
@@ -405,16 +446,6 @@ a { color: inherit; }
 .story-on .beat[data-beat="0"] .beat-copy { opacity: 1; }
 .story-on .beat-hint { display: block; margin-top: 22px; }
 .story-on .beat-phone, .story-on .beat-mike { display: none; }
-
-/* While the 3D loads, the first screen stands in for the phone. */
-.story-on .story:not(.is-ready) .beat[data-beat="0"] .beat-phone {
-  display: block;
-  position: absolute;
-  top: 50%;
-  left: calc(72% - clamp(180px, 15vw, 230px) / 2);
-  width: clamp(180px, 15vw, 230px);
-  transform: translateY(-50%) rotate(-4deg);
-}
 
 .story-on .nutrient-tiles {
   position: absolute;
@@ -456,7 +487,7 @@ a { color: inherit; }
   .signup-button { padding-inline: 14px; font-size: 13px; }
   .signup-fields input::placeholder { font-size: 14px; }
 
-  .story-on .story { height: 720svh; }
+  .story-on .story { height: 580svh; }
   .story-on .beat { align-items: flex-start; padding-top: 60px; }
   .story-on .beat-copy { width: 100%; }
   .story-on .beat h1 { font-size: clamp(40px, 11.4vw, 60px); }
@@ -464,17 +495,9 @@ a { color: inherit; }
   .story-on .beat-copy > p:not(.label) { font-size: 15px; margin-top: 10px; }
   .story-on .beat-hint { margin-top: 12px; }
 
-  .story-on .story:not(.is-ready) .beat[data-beat="0"] .beat-phone {
-    top: auto;
-    bottom: 6svh;
-    left: calc(50% - 26vw);
-    width: 52vw;
-    transform: rotate(-4deg);
-  }
-
   .story-on .nutrient-tiles {
     top: auto;
-    bottom: max(20px, 3svh);
+    bottom: calc(max(20px, 3svh) + var(--safe-bottom));
     left: var(--side);
     right: var(--side);
     width: auto;

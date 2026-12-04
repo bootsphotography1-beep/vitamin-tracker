@@ -1,6 +1,6 @@
 import {
   AmbientLight, NoToneMapping, CanvasTexture, Color, DirectionalLight, ExtrudeGeometry, Float32BufferAttribute, Group, LineCurve3, Mesh,
-  MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, PerspectiveCamera, PlaneGeometry,
+  MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, PerspectiveCamera, PlaneGeometry,
   PMREMGenerator, QuadraticBezierCurve3, Quaternion, RoomEnvironment, Scene, Shape, ShapeGeometry, SphereGeometry,
   SRGBColorSpace, SVGLoader, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, Box3, Path, toCreasedNormals,
   BoxGeometry, Euler,
@@ -77,7 +77,7 @@ function creased(geo) {
   }
   return g;
 }
-const extrude = (shape, o) => creased(new ExtrudeGeometry(shape, Object.assign({ curveSegments: 20, bevelSegments: 4 }, o)));
+const extrude = (shape, o) => creased(new ExtrudeGeometry(shape, Object.assign({ curveSegments: 14, bevelSegments: 3 }, o)));
 function blobTexture() {
   const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
   const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -185,26 +185,29 @@ function buildRing() {
 }
 
 /* ---------- Mike (from the mascot SVG, as the X ad's buildMike), with hip pivots for walking ---------- */
+/* The mascot SVG (assets/brand/mike-3d.svg), inlined so Mike needs no extra request. */
+const MASCOT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="86 49 388 412" overflow="visible"><g id="x-fig"><g id="x-legs"><g id="x-leg-l" style="transform-origin:268px 370px"><path d="M268 368 Q262 400 248 430" fill="none" stroke="#102B3F" stroke-width="17" stroke-linecap="round"/><path d="M265 425 Q253 417 240 421 Q218 425 216 442 Q216 455 233 456 H267 Q280 456 280 444 Q279 433 265 425 Z" fill="#102B3F"/><path d="M228 443 H266" fill="none" stroke="#8BBBAA" stroke-width="4.5" stroke-linecap="round"/></g><g id="x-leg-r" style="transform-origin:294px 370px"><path d="M294 368 Q300 400 314 430" fill="none" stroke="#102B3F" stroke-width="17" stroke-linecap="round"/><path d="M297 425 Q309 417 322 421 Q344 425 346 442 Q346 455 329 456 H295 Q282 456 282 444 Q283 433 297 425 Z" fill="#102B3F"/><path d="M296 443 H334" fill="none" stroke="#8BBBAA" stroke-width="4.5" stroke-linecap="round"/></g></g><g id="x-arm-l" style="transform-origin:152px 288px"><path d="M152 288 Q126 306 113 331" fill="none" stroke="#102B3F" stroke-width="13" stroke-linecap="round"/><path d="M101 332 a11 12 0 1 0 22 0 a11 12 0 1 0 -22 0 Z" fill="#102B3F"/></g><g id="x-arm-r" style="transform-origin:411px 302px"><path d="M411 302 Q437 313 448 336" fill="none" stroke="#102B3F" stroke-width="13" stroke-linecap="round"/><path d="M437 338 a11 12 0 1 0 22 0 a11 12 0 1 0 -22 0 Z" fill="#102B3F"/></g><g id="x-body"><defs><linearGradient id="x-grad" gradientUnits="userSpaceOnUse" x1="144" y1="0" x2="419" y2="0"><stop offset="0" stop-color="#31DEB6"/><stop offset=".5" stop-color="#6FE998"/><stop offset="1" stop-color="#AFF36A"/></linearGradient><linearGradient id="x-shade" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#0B3B33" stop-opacity="0"/><stop offset="1" stop-color="#0B3B33" stop-opacity=".12"/></linearGradient></defs><path id="x-m" d="M144 357 V215 C144 152 180 118 226 118 C252 118 270 127 281 142 C292 127 310 118 336 118 C382 118 419 152 419 215 V357 A31 31 0 0 1 357 357 V319 A23.5 23.5 0 0 0 310 319 V355 A29 29 0 0 1 252 355 V319 A23 23 0 0 0 206 319 V357 A31 31 0 0 1 144 357 Z" fill="url(#x-grad)"/><path d="M144 357 V215 C144 152 180 118 226 118 C252 118 270 127 281 142 C292 127 310 118 336 118 C382 118 419 152 419 215 V357 A31 31 0 0 1 357 357 V319 A23.5 23.5 0 0 0 310 319 V355 A29 29 0 0 1 252 355 V319 A23 23 0 0 0 206 319 V357 A31 31 0 0 1 144 357 Z" fill="url(#x-shade)"/></g><g id="x-sprout" style="transform-origin:339px 126px"><path d="M339 126 Q343 97 324 78" fill="none" stroke="#38A95B" stroke-width="8" stroke-linecap="round"/><path d="M332 104 C306 101 294 81 299 57 C323 58 343 77 332 104 Z" fill="#38A95B"/><path d="M340 112 C344 89 364 73 389 78 C389 100 367 114 340 112 Z" fill="#69C94B"/></g><g id="x-glasses"><path d="M193 218 L185 212 M367 218 L378 212 M263 220 Q280 208 296 220" fill="none" stroke="#102B3F" stroke-width="9" stroke-linecap="round"/><g fill="#FFFDF2" stroke="#102B3F" stroke-width="9"><ellipse cx="231" cy="220" rx="33" ry="31"/><ellipse cx="330" cy="220" rx="33" ry="31"/></g></g><g><path d="M200 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86"/><path d="M334 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86"/></g><g id="x-eyes" style="transform-origin:280px 224px"><path d="M220 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F"/><path d="M230.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2"/><path d="M318 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F"/><path d="M328.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2"/></g><g id="x-mouth"><path d="M254 259 Q281 269 307 258 Q304 289 281 292 Q258 289 254 259 Z" fill="#102B3F"/><path d="M269 284 Q281 277 293 284 Q281 293 269 284 Z" fill="#FF8C86"/></g></g></svg>`;
 const MK = { cx: 281, cy: 255 };
 function buildMike(svgText, envMap) {
   const root = new Group();
   const P2 = (v) => new Vector2(v.x - MK.cx, -(v.y - MK.cy));
-  const flip = (shapes) => shapes.map((sh) => { const ex = sh.extractPoints(24), s = new Shape(ex.shape.map(P2)); s.holes = ex.holes.map((h) => new Path(h.map(P2))); return s; });
+  const flip = (shapes) => shapes.map((sh) => { const ex = sh.extractPoints(16), s = new Shape(ex.shape.map(P2)); s.holes = ex.holes.map((h) => new Path(h.map(P2))); return s; });
   const data = new SVGLoader().parse(svgText);
-  const phys = (o) => new MeshPhysicalMaterial(Object.assign({ envMap, envMapIntensity: 1 }, o));
-  const navy = phys({ color: "#0F2536", roughness: 0.4, clearcoat: 0.35, clearcoatRoughness: 0.2 });
-  const cream = phys({ color: "#FFFDF2", roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05 });
-  const pink = phys({ color: "#FF8C86", roughness: 0.55 });
-  const leafA = phys({ color: "#2E9C50", roughness: 0.5 }), leafB = phys({ color: "#58BE3E", roughness: 0.5 });
-  const sole = phys({ color: "#8BBBAA", roughness: 0.5 });
-  const bodyM = phys({ vertexColors: true, color: "#ffffff", roughness: 0.36, clearcoat: 0.8, clearcoatRoughness: 0.14 });
+  // Standard materials (not physical/clearcoat): far quicker to compile on phones, same toy gloss with the room light.
+  const std = (o) => new MeshStandardMaterial(Object.assign({ envMap, envMapIntensity: 1, metalness: 0 }, o));
+  const navy = std({ color: "#0F2536", roughness: 0.34 });
+  const cream = std({ color: "#FFFDF2", roughness: 0.18 });
+  const pink = std({ color: "#FF8C86", roughness: 0.55 });
+  const leafA = std({ color: "#2E9C50", roughness: 0.45 }), leafB = std({ color: "#58BE3E", roughness: 0.45 });
+  const sole = std({ color: "#8BBBAA", roughness: 0.5 });
+  const bodyM = std({ vertexColors: true, color: "#ffffff", roughness: 0.24, envMapIntensity: 1.15 });
   const DEP = 70, BT = 18, FRONT = DEP / 2 + BT;
   const parts = { arms: {}, legs: {}, eyes: null, sprout: null };
   const at = (x, y, z = 0) => new Vector3(x - MK.cx, -(y - MK.cy), z);
   const tube = (pts, r, mat, z) => {
     const v = pts.map((p) => at(p[0], p[1], z));
     const curve = v.length === 3 ? new QuadraticBezierCurve3(...v) : new LineCurve3(...v);
-    const m = new Mesh(new TubeGeometry(curve, 20, r, 12, false), mat);
+    const m = new Mesh(new TubeGeometry(curve, 16, r, 10, false), mat);
     for (const e of [v[0], v[v.length - 1]]) { const cap = new Mesh(new SphereGeometry(r, 14, 10), mat); cap.position.copy(e); m.add(cap); }
     return m;
   };
@@ -215,7 +218,7 @@ function buildMike(svgText, envMap) {
   for (const p of data.paths) {
     const node = p.userData.node, gid = (node.closest && node.closest("g[id]") && node.closest("g[id]").id) || "", fill = (p.userData.style.fill || "").toUpperCase();
     if (node.id === "x-m") {
-      const geo = extrude(flip(SVGLoader.createShapes(p)), { depth: DEP, bevelThickness: BT, bevelSize: 15, bevelOffset: -15, bevelSegments: 6 });
+      const geo = extrude(flip(SVGLoader.createShapes(p)), { depth: DEP, bevelThickness: BT, bevelSize: 15, bevelOffset: -15, bevelSegments: 4 });
       geo.translate(0, 0, -DEP / 2);
       const pos = geo.attributes.position, cols = [], c = new Color(), a = new Color().setRGB(0.192, 0.871, 0.714, SRGBColorSpace),
         mid = new Color().setRGB(0.435, 0.914, 0.596, SRGBColorSpace), b = new Color().setRGB(0.686, 0.953, 0.416, SRGBColorSpace);
@@ -275,31 +278,38 @@ function buildMike(svgText, envMap) {
 }
 
 /* ---------- layout ---------- */
-function layoutFor(W, H) {
+/* H is the whole stage (the large viewport, so nothing is cut off behind a browser toolbar);
+   S is the part that is always visible (the small viewport). Content is placed inside S,
+   whose centre sits (H - S) / 2 above the stage centre. */
+function layoutFor(W, H, S = H) {
   const narrow = W < 760;
+  const c = (H - S) / 2;
   if (narrow) {
-    const phoneH = Math.min(H * 0.56, W * 1.25);
+    const phoneH = Math.min(S * 0.56, W * 1.25);
     return {
-      narrow, W, H,
-      phone: { x: 0, y: -H * 0.14, w: phoneH / PHONE_H },
-      ring: { x: 0, y: -H * 0.1, r: Math.min(W * 0.36, H * 0.2) },
-      mike: { h: Math.min(H * 0.27, W * 0.6), groundY: -H * 0.5 + H * 0.12, stopX: 0 },
+      narrow, W, H, S,
+      phone: { x: 0, y: c - S * 0.14, w: phoneH / PHONE_H },
+      ring: { x: 0, y: c - S * 0.1, r: Math.min(W * 0.36, S * 0.2) },
+      mike: { h: Math.min(S * 0.27, W * 0.6), groundY: c - S * 0.5 + S * 0.12, stopX: 0 },
     };
   }
-  const phoneH = H * 0.74;
+  const phoneH = S * 0.74;
   const right = W * 0.22;
   return {
-    narrow, W, H,
-    phone: { x: right, y: -H * 0.015, w: phoneH / PHONE_H },
-    ring: { x: right, y: 0, r: Math.min(H * 0.24, W * 0.15) },
-    mike: { h: Math.min(H * 0.3, 320), groundY: -H * 0.5 + H * 0.11, stopX: W * 0.16 },
+    narrow, W, H, S,
+    phone: { x: right, y: c - S * 0.015, w: phoneH / PHONE_H },
+    ring: { x: right, y: c, r: Math.min(S * 0.24, W * 0.15) },
+    mike: { h: Math.min(S * 0.3, 320), groundY: c - S * 0.5 + S * 0.11, stopX: W * 0.16 },
   };
 }
 
 /* ---------- mount ---------- */
-export async function mountStory(canvas, context, { screens: screenUrls, mascotUrl }) {
+export async function mountStory(canvas, context, { screens: screenUrls, onProgress = () => {} }) {
   const loadImage = (src) => new Promise((resolve, reject) => { const img = new Image(); img.decoding = "async"; img.onload = () => resolve(img); img.onerror = reject; img.src = src; });
-  const [images, svgText] = await Promise.all([Promise.all(screenUrls.map(loadImage)), fetch(mascotUrl).then((r) => r.text())]);
+  const images = await Promise.all(screenUrls.map(loadImage));
+  await Promise.all(images.map((img) => img.decode?.().catch(() => {})));
+  onProgress(0.45);
+  const svgText = MASCOT;
 
   const renderer = new WebGLRenderer({ canvas, context, antialias: true, alpha: true });
   renderer.setClearColor(0x000000, 0);
@@ -315,6 +325,7 @@ export async function mountStory(canvas, context, { screens: screenUrls, mascotU
   scene.add(key, rim);
   const camera = new PerspectiveCamera(30, 1, 10, 20000);
 
+  onProgress(0.55);
   const screens = makeScreens(images);
   const phone = buildPhone(screens.texture);
   const phoneRoot = new Group(); phoneRoot.add(phone.group); scene.add(phoneRoot);
@@ -325,6 +336,7 @@ export async function mountStory(canvas, context, { screens: screenUrls, mascotU
   ringScene.add(new AmbientLight(0xffffff, 1.0), ringKey, ringFill);
   const ring = buildRing(); ringScene.add(ring.holder);
   const mike = buildMike(svgText, env);
+  onProgress(0.7);
   const mikeRoot = new Group(); const mikeTurn = new Group();
   mikeRoot.add(mikeTurn); mikeTurn.add(mike.root); scene.add(mikeRoot);
   const shadowMat = new MeshBasicMaterial({ map: blobTexture(), color: 0x0d2420, transparent: true, depthWrite: false, opacity: 0.18 });
@@ -482,8 +494,8 @@ export async function mountStory(canvas, context, { screens: screenUrls, mascotU
     shadowMat.opacity = 0.18 * groundShadow;
   }
 
-  function resize(W, H) {
-    L = layoutFor(W, H);
+  function resize(W, H, S) {
+    L = layoutFor(W, H, S);
     liftReady = false;
     const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2_600_000 / Math.max(1, W * H)));
     renderer.setPixelRatio(ratio);
@@ -512,15 +524,17 @@ export async function mountStory(canvas, context, { screens: screenUrls, mascotU
   }
 
   /* Compile every shader and upload every mesh before the canvas shows, so nothing compiles mid-scroll. */
-  async function warm(W, H) {
-    resize(W, H);
+  async function warm(W, H, S) {
+    resize(W, H, S);
     const all = [phoneRoot, ring.holder, mikeRoot, shadow];
     all.forEach((o) => { o.visible = true; o.traverse((c) => { c.visible = true; }); });
     renderer.toneMapping = NeutralToneMapping;
     if (renderer.compileAsync) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera);
+    onProgress(0.85);
     renderer.toneMapping = NoToneMapping;
     if (renderer.compileAsync) await renderer.compileAsync(ringScene, camera); else renderer.compile(ringScene, camera);
     for (const p of [0.3, 0.45, 0.8, 0.86, 0.95, 0]) render(p, { top: H * 0.6, cx: W / 2 });
+    onProgress(1);
   }
 
   return { resize, render, warm, segmentScreen, T, layout: () => L };
