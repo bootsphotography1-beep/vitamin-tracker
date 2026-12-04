@@ -10,8 +10,10 @@
  *      delete → soft delete, undo → restore) — it watches the reducer's state transitions, so every
  *      writer (Add food, Quick Log, first meal, Undo, backup restore, other tabs) is covered;
  *    - merges pulled rows into bloom:v1 and mirrors them into state with `syncApplied`;
- *    - on the first sign-in with an existing local diary unions it with the account diary and records
- *      exactly one `guest_migrations` row;
+ *    - guest data (diary rows, custom foods, goals, preferences, recipes, saved portions that NO account owns) is never
+ *      taken by a sign-in. The first account to sign in is asked once, "Add this iPhone's diary to your account?"
+ *      (`AdoptDeviceDiarySheet`, mounted below): Add unions the diary with the account diary and records exactly one
+ *      `guest_migrations` row; Keep leaves it on the device for good (R5-D1LEGACY, src/lib/sync/adoption.ts);
  *    - keeps ONE writer across tabs (the engine's per-account lock);
  *    - on sign-out stops, clears outbox / cursors / confirmed ledger / status / credentials and KEEPS the
  *      local diary (see "LAST-SYNCED SNAPSHOT" below for the one thing that is deliberately kept).
@@ -85,6 +87,13 @@
  *                             Persists across reloads until `dismissKeptCopies()`.
  *    sync.unattributedCount   optional (S-02-R5). Rows on this device that no account may receive because nothing proves whose
  *                             they are; they are NOT backed up. Omitted when 0.
+ *    sync.adoption            optional (R5-D1LEGACY). { entries, customFoods, recipes, savedPortions, goals, preferences }: this
+ *                             device holds GUEST data and the signed-in account has not answered the question yet. Nothing of
+ *                             it is sent until `adoptGuestData()`. Omitted when there is nothing to ask or the account kept it.
+ *    sync.adoptionOpen        the question is showing (Escape closes it without an answer: `closeAdoption()`; it is asked
+ *                             again at the next start; `openAdoption()` re-opens it from the status panel's "Review").
+ *    sync.adoptGuestData()    Add: stamp the guest data to the account and send it (one `guest_migrations` row).
+ *    sync.keepGuestData()     Keep on this device only: never sent; this account is not asked again.
  *    sync.dismissKeptCopies() the person has seen the kept copies: forget them.
  *    sync.syncNow()           manual "Sync now" (starts a run; resolves when it ends).
  *    sync.retry()             reopen refused changes and run again.
@@ -98,6 +107,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -139,10 +149,21 @@ import {
 import { PROFILE_STORAGE_KEY, clearProfile, loadProfile, saveProfile } from "../lib/nutrientReference";
 import { toPersisted, useAppState, type AppState } from "./AppStateContext";
 import { useAuth, type LocalTeardown } from "./AuthContext";
+import { AdoptDeviceDiarySheet } from "../components/AdoptDeviceDiarySheet";
 
 export type { SyncUiPhase, SyncViewState } from "../lib/sync";
 
 export interface SyncStatusApi extends SyncViewState {
+  /** R5-D1LEGACY: the "Add this iPhone's diary to your account?" question is open (it is waiting AND not closed with Escape). */
+  adoptionOpen: boolean;
+  /** Re-open the question after Escape (the status panel's "Review"). */
+  openAdoption(): void;
+  /** Close the question without answering: nothing is stored, it is asked again at the next start. */
+  closeAdoption(): void;
+  /** Add: the guest diary and documents become this account's and are sent. */
+  adoptGuestData(): Promise<void>;
+  /** Keep on this device only: never sent, this account is not asked again. */
+  keepGuestData(): void;
   syncNow(): Promise<void>;
   retry(): Promise<void>;
   /** Forget the kept copies (`keptCopies`) once the person has seen them. */
@@ -151,6 +172,11 @@ export interface SyncStatusApi extends SyncViewState {
 
 const NOOP_API: SyncStatusApi = Object.freeze({
   ...DISABLED_VIEW,
+  adoptionOpen: false,
+  openAdoption: () => undefined,
+  closeAdoption: () => undefined,
+  adoptGuestData: async () => undefined,
+  keepGuestData: () => undefined,
   syncNow: async () => undefined,
   retry: async () => undefined,
   dismissKeptCopies: () => undefined,
@@ -479,6 +505,29 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     controllerRef.current?.dismissKeptCopies();
   }, []);
 
-  const api = useMemo<SyncStatusApi>(() => ({ ...view, syncNow, retry, dismissKeptCopies }), [view, syncNow, retry, dismissKeptCopies]);
-  return <SyncContext.Provider value={api}>{children}</SyncContext.Provider>;
+  /* ---- guest data: the one-time "Add this iPhone's diary to your account?" (R5-D1LEGACY) ---- */
+  // Escape / closing is not an answer: it is remembered for this page only (never stored), per account.
+  const [closedFor, setClosedFor] = useState<string | null>(null);
+  const adoptionOpen = !!view.adoption && !!active && closedFor !== active;
+  const openAdoption = useCallback(() => setClosedFor(null), []);
+  const closeAdoption = useCallback(() => setClosedFor(active), [active]);
+  const adoptGuestData = useCallback(async () => {
+    await controllerRef.current?.adoptGuestData();
+  }, []);
+  const keepGuestData = useCallback(() => {
+    controllerRef.current?.keepGuestData();
+  }, []);
+
+  const api = useMemo<SyncStatusApi>(
+    () => ({ ...view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, syncNow, retry, dismissKeptCopies }),
+    [view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, syncNow, retry, dismissKeptCopies],
+  );
+  return (
+    <SyncContext.Provider value={api}>
+      {children}
+      {adoptionOpen && view.adoption ? (
+        <AdoptDeviceDiarySheet summary={view.adoption} onAdd={() => void adoptGuestData()} onKeep={keepGuestData} onClose={closeAdoption} />
+      ) : null}
+    </SyncContext.Provider>
+  );
 }

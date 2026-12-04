@@ -794,6 +794,7 @@ describe("S-02-R4-TEST · (d) the row-owner registry holds only account ids and 
     const b = browser({ diary: [diaryEntry("guest-1", { name: "Guest secret lunch" })] });
     const a = tab(server, b);
     await a.start();
+    await a.adoptGuestData(); // R5-D1LEGACY: the guest row is the account's only after Add
     await settle(a, b);
     edit(a, b, (s) => ({ ...s, diary: s.diary.map((e) => (e.id === "guest-1" ? { ...e, grams: 333 } : e)), customFoods: [homemade("c-own", { name: "Private soup name" })] }));
     await settle(a, b);

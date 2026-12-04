@@ -4,7 +4,9 @@
  *  down; a guest never gets one, so a guest makes ZERO sync requests by construction).
  *
  *    - builds the engine (client, outbox, state, lock) for the account,
- *    - runs the bootstrap: first-sign-in union + one `guest_migrations` row, or a plain catch-up,
+ *    - runs the bootstrap: a plain catch-up. Guest data (rows and documents nobody owns) is NEVER handed to the account
+ *      by the bootstrap: the view says `adoption` and waits for the person's Add (`adoptGuestData()`: the first-sign-in
+ *      union + one `guest_migrations` row) or Keep (`keepGuestData()`); see adoption.ts,
  *    - feeds the outbox from local state transitions (`observe`),
  *    - merges pulled remote rows into the local store (`applyRemote`, durable BEFORE the cursor moves),
  *    - starts the triggers (focus, visibility, online, 60 s while visible, manual, debounced enqueue),
@@ -46,6 +48,7 @@ import {
   type ShadowState,
   type ShadowStore,
 } from "./adapter";
+import { EMPTY_GUEST, guestTotal, readAdoptionChoice, sameGuest, writeAdoptionChoice, type GuestSummary } from "./adoption";
 import { createSyncClient, customFoodFromRow, entryFromRow } from "./client";
 import { createDocumentsSync, dropRetainedDocumentsBaseline, type DocumentsLocal, type DocumentsSync } from "./documents";
 import {
@@ -113,6 +116,12 @@ export interface SyncViewState {
    *  50 are in `records`; the oldest fall off); show "1 change kept as a copy" from it, and call `dismissKeptCopies()` once the
    *  person has seen them. `signedOutChanges.conflicts` counts the subset found at sign-in. */
   keptCopies?: { count: number; records: ConflictRecord[] };
+  /** Additive (R5-D1LEGACY): this device holds GUEST data (diary rows, custom foods, goals, preferences, recipes, saved portions
+   *  that no account owns) and the signed-in account has not answered "Add this iPhone's diary to your account?" yet. The counts
+   *  are what Add would send. Nothing of it is sent until `adoptGuestData()`; `keepGuestData()` leaves it on the device for good.
+   *  Omitted when there is nothing to ask, or the account chose Keep. Closing the question without an answer asks again at
+   *  the next start. */
+  adoption?: GuestSummary;
   /** Additive (S-02-R5): rows on this device that no account may receive because nothing proves whose they are (made while no
    *  account was signed in, or by a session that cannot be told apart from another account's). They stay on this device only
    *  and are NOT backed up. Omitted when 0. */
@@ -189,6 +198,11 @@ export interface SyncController {
   signOut(): void;
   /** The person has seen the kept copies (`keptCopies`): forget them. */
   dismissKeptCopies(): void;
+  /** "Add": every guest item on this device becomes this account's and is sent (one `guest_migrations` row when the device's
+   *  diary had not been handed over yet). Resolves when the run ends. */
+  adoptGuestData(): Promise<void>;
+  /** "Keep on this iPhone only": the guest data stays on the device, unowned and never sent; this account is not asked again. */
+  keepGuestData(): void;
   /** Test/diagnostic access to the engine. */
   readonly engine: SyncEngine;
 }
@@ -217,8 +231,9 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   const lock = options.lock ?? createSyncLock(store);
   /** Which account created / pulled each local row (S-02-R4). Device-level, shared by every tab; written while signed in. */
   const owners = createRowOwners(store, fallback);
-  /** `adopt` = the explicit hand-over paths (first-sign-in union, signed-out carry) where unowned guest rows become this account's. */
-  const ctx = (adopt = false): AdapterContext => ({ lookupFor: options.lookupFor, now: now(), owners: { userId, ownerOf: owners.ownerOf, adopt } });
+  /** Only rows stamped with this account are admitted: guest rows (no owner) are never enqueued by any path but the person's Add,
+   *  which stamps them first (R5-D1LEGACY). */
+  const ctx = (): AdapterContext => ({ lookupFor: options.lookupFor, now: now(), owners: { userId, ownerOf: owners.ownerOf } });
 
   /** NEVER push a row another account owns (enforced at enqueue and again at push). Unowned rows are the guest's. */
   function mayPush(kind: "entry" | "custom_food", id: string): boolean {
@@ -251,6 +266,13 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   let keptCache: ConflictRecord[] | null = null;
   const keptRecords = (): ConflictRecord[] => (keptCache ??= shadowStore.read().conflicts ?? []);
   let unattributed = 0;
+  /** R5-D1LEGACY: the guest data this device holds, and whether the person is being asked about it. */
+  let guest: GuestSummary = EMPTY_GUEST;
+  let offered = false;
+  /** Add or Keep was answered in this controller (a write the store refused must not ask again within the session). */
+  let answered = false;
+  /** Settles when this controller's bootstrap has finished (an Add clicked early waits for it). */
+  let booted: Promise<void> = Promise.resolve();
   let settling: Promise<void> | null = null;
   let stopAuto: (() => void) | null = null;
   let enqueueTimer: ReturnType<typeof setTimeout> | null = null;
@@ -392,16 +414,60 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     return true;
   }
 
+  /** GUEST rows: on this device, owned by nobody, and not in this account's own ledger (nor another account's last-synced
+   *  snapshot). Nothing proves they are this account's, so they are never sent without the person's Add (R5-D1LEGACY). */
+  function guestRowKeys(snapshot: LocalSnapshot, shadow: ShadowState): string[] {
+    const keys: string[] = [];
+    for (const entry of snapshot.diary) {
+      const key = `entry:${entry.id}`;
+      if (!shadow.entries[shadow.byLocalId[entry.id] ?? entry.id] && !shadow.foreign?.[key]) keys.push(key);
+    }
+    for (const food of snapshot.customFoods) {
+      const key = `custom:${food.id}`;
+      if (!isSnapshotFoodId(food.id) && !shadow.customs[food.id] && !shadow.foreign?.[key]) keys.push(key);
+    }
+    return keys.length ? owners.unowned(keys) : [];
+  }
+
+  function summarizeGuest(snapshot: LocalSnapshot, shadow: ShadowState): GuestSummary {
+    const keys = guestRowKeys(snapshot, shadow);
+    const docs = documents?.guestSummary();
+    return {
+      entries: keys.filter((key) => key.startsWith("entry:")).length,
+      customFoods: keys.filter((key) => key.startsWith("custom:")).length,
+      recipes: docs?.recipes ?? 0,
+      savedPortions: docs?.savedPortions ?? 0,
+      goals: docs?.goals ?? false,
+      preferences: docs?.preferences ?? false,
+    };
+  }
+
   /** Rows on this device that no account may receive and nothing proves whose they are (S-02-R5): reported, never silent. */
   function countUnattributed(snapshot: LocalSnapshot, shadow: ShadowState): void {
-    const keys: string[] = [];
-    for (const entry of snapshot.diary) if (!shadow.entries[shadow.byLocalId[entry.id] ?? entry.id]) keys.push(`entry:${entry.id}`);
-    for (const food of snapshot.customFoods) if (!isSnapshotFoodId(food.id) && !shadow.customs[food.id]) keys.push(`custom:${food.id}`);
-    const count = keys.length ? owners.unowned(keys).length : 0;
+    const count = guestRowKeys(snapshot, shadow).length;
     if (count !== unattributed) {
       unattributed = count;
       refresh();
     }
+    refreshGuest(snapshot, shadow);
+  }
+
+  /** Re-count the guest data; the question closes by itself once nothing is left to ask about. */
+  function refreshGuest(snapshot: LocalSnapshot = local.read(), shadow: ShadowState = shadowStore.read()): void {
+    const next = summarizeGuest(snapshot, shadow);
+    if (offered && guestTotal(next) === 0) offered = false;
+    if (!sameGuest(next, guest)) {
+      guest = next;
+      refresh();
+    }
+  }
+
+  /** The account has not answered yet: offer the confirm (once per start; Add / Keep close it for good). */
+  function offerAdoption(): void {
+    const snapshot = local.read();
+    guest = summarizeGuest(snapshot, shadowStore.read());
+    const choice = readAdoptionChoice(userId, store, fallback);
+    offered = guestTotal(guest) > 0 && choice !== "keep" && !answered;
   }
 
   /** S-02-R4: a row first seen in a local transition while this account is signed in is CREATED under it. Stamped at once
@@ -644,6 +710,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       ...(docsState && docs ? { documents: { state: docsState, pending: docs.pending } } : {}),
       ...(records.length ? { keptCopies: { count: records.length, records } } : {}),
       ...(unattributed > 0 ? { unattributedCount: unattributed } : {}),
+      ...(offered && guestTotal(guest) > 0 ? { adoption: guest } : {}),
     };
   }
 
@@ -665,7 +732,14 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   /** Another tab changed the shared sync keys (outbox, cursors, marker): re-read the view. */
   function onStorage(event: StorageEvent): void {
     if (event.key === null || event.key === shadowStorageKey(userId)) keptCache = null; // another tab recorded (or cleared) kept copies
-    if (event.key === null || event.key.startsWith("mike:sync:")) refresh();
+    if (event.key === null || event.key.startsWith("mike:sync:")) {
+      // Another tab may have answered the question (Add stamps the rows, Keep records the choice): re-count before showing it.
+      if (offered && !stopped && !answered) {
+        if (readAdoptionChoice(userId, store, fallback) === "keep") offered = false;
+        refreshGuest();
+      }
+      refresh();
+    }
   }
   function onOnlineChange(): void {
     refresh();
@@ -680,10 +754,11 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
 
   /** S-02-R5: a row nobody stamped is NOT provably anyone's, except through the device session: the account whose sync
    *  last started here and was never signed out is the one whose session any unstamped row was created in (its tab
-   *  died before the stamp ran). Those rows are stamped to THAT account now, so it uploads them when it is the one
-   *  starting (nothing is silently never backed up) and no other account can ever adopt them (the privacy rule).
-   *  Only once the guest diary has been handed over: before that, unowned rows are the guest's and the first sign-in
-   *  union adopts them. This account becomes the device's session owner afterwards. */
+   *  died before the stamp ran). Those rows are stamped to THAT account (`previous`, never to the account that is starting
+   *  now unless it is the same one), so no other account can ever be offered or adopt them (the privacy rule). This is
+   *  proof about rows made during a session, not a guess about guest data: it applies only once the device's diary has
+   *  been handed over to an account (`claimed`); with no hand-over, unowned rows are guest data and the person is asked
+   *  (R5-D1LEGACY). This account becomes the device's session owner afterwards. */
   function claimDeviceSession(snapshot: LocalSnapshot, claimed: boolean): void {
     const previous = readSessionOwner(store, fallback);
     if (previous && claimed) {
@@ -718,13 +793,17 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       shadowStore.write(shadow);
     }
 
+    // Guest data (nobody's) is only ASKED about here, never taken (R5-D1LEGACY).
+    offerAdoption();
+    refresh();
+
     let carried: LocalChanges = { entries: [], customFoods: [] };
     if (restored.status === "restored") {
       const shadow = shadowStore.read();
       carried = carriedChanges(shadow, restored.pending, ctx().lookupFor(snapshot.customFoods));
       if (marker?.claimedBy === userId && marker.status === "completed") {
         // Explicit changes (journal) and positive evidence, as compare-and-set marks. Written below.
-        const plan = planSignedOutCarry(shadow, snapshot, ctx(true), restored.journal, restored.savedAt ?? now());
+        const plan = planSignedOutCarry(shadow, snapshot, ctx(), restored.journal, restored.savedAt ?? now());
         const total = plan.counts.edited + plan.counts.removed + plan.counts.added;
         if (total > 0) signedOutChanges = { kind: "carried", ...plan.counts };
         else if (plan.declined > 0) signedOutChanges = { kind: "unknown" };
@@ -733,7 +812,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
         for (const food of plan.adds.customFoods) carried.customFoods.push(food);
         shadowStore.write(shadow);
       } else {
-        const counts = countSignedOutChanges(shadow, snapshot, ctx(true));
+        const counts = countSignedOutChanges(shadow, snapshot, ctx());
         if (counts.edited + counts.removed + counts.added > 0) signedOutChanges = { kind: "carried", ...counts };
       }
     } else if (
@@ -774,7 +853,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
 
     // Unclaimed, or claimed by this account but not finished: the migration path.
     const hasLocal = snapshot.diary.length > 0 || snapshot.customFoods.length > 0;
-    if (!hasLocal && !marker?.claimedBy) {
+    if (!hasLocal && !marker?.claimedBy && !(guestTotal(guest) > 0 && offered)) {
       // Nothing to hand over: claim the (empty) diary for this account so a later account never
       // inherits whatever this one logs. No guest_migrations row (there is nothing to migrate).
       const claimed = marker ?? {
@@ -792,14 +871,23 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       return;
     }
 
-    // Everything on this device, at the version the shadow already holds (or v1), recorded BEFORE the
-    // engine enqueues: a crash in between leaves the claim pending, and the next start re-runs this path.
+    if (marker?.claimedBy !== userId) {
+      // R5-D1LEGACY: the device's diary has not been handed over, and a sign-in never hands it over by itself. What this account
+      // made while signed in (stamped) syncs as ordinary changes; the guest rows wait for the person's Add (`adoptGuestData`).
+      flushLocal();
+      ready = true;
+      await run("signin");
+      return;
+    }
+
+    // This account's hand-over was interrupted after its Add: everything stamped to it is sent, at the version the shadow
+    // already holds (or v1), recorded BEFORE the engine enqueues; a crash in between leaves the claim pending.
     const shadow = shadowStore.read();
-    const all = allLocalForMigration(shadow, snapshot, ctx(true));
+    const all = allLocalForMigration(shadow, snapshot, ctx());
     for (const entry of carried.entries) if (!all.entries.some((e) => e.clientEntryId === entry.clientEntryId)) all.entries.push(entry);
     for (const food of carried.customFoods) if (!all.customFoods.some((f) => f.clientId === food.clientId)) all.customFoods.push(food);
     shadowStore.write(shadow);
-    stampEnqueued(all); // the hand-over adopts the guest rows: they are this account's from now on
+    stampEnqueued(all); // rows this account already owns (the hand-over of the guest rows stamped them at Add)
     ready = true;
     const outcome = await engine.firstSignIn({ localEntries: all.entries, localCustomFoods: all.customFoods });
     const finished = outcome.run;
@@ -808,6 +896,71 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       if (box.pending === 0 && box.blocked === 0) roundTripConfirmed = true;
     }
     if (!finished?.error) await syncDocuments("signin");
+    refresh();
+  }
+
+  /* -------------------------------------------------------------- guest data: Add / Keep (R5-D1LEGACY) */
+
+  /** "Add": the ONLY place guest rows and documents become this account's. They are stamped first (so the same gate that guards
+   *  every other path admits them), then sent: the first-sign-in union with one `guest_migrations` row when the device's diary
+   *  had not been handed over, otherwise as ordinary new rows. */
+  async function adoptGuestData(): Promise<void> {
+    await booted;
+    if (stopped) return;
+    const outcome = await lock.run(`adopt:${userId}`, async () => {
+      const snapshot = local.read();
+      const shadow = shadowStore.read();
+      const keys = guestRowKeys(snapshot, shadow);
+      owners.stamp(userId, keys);
+      for (const key of keys) delete shadow.localOnly[key]; // they were held back as guest rows; now they are this account's
+      shadowStore.write(shadow);
+      try {
+        documents?.adoptGuest();
+      } catch {
+        // best effort: the documents stay guest and the question comes back
+      }
+      answered = true;
+      offered = false;
+      writeAdoptionChoice(userId, "add", now(), store, fallback);
+      refreshGuest(snapshot, shadow);
+      refresh();
+      const marker = readGuestMarker(store);
+      if (!marker?.claimedBy && keys.length > 0 && ready) {
+        const fresh = shadowStore.read();
+        const all = allLocalForMigration(fresh, snapshot, ctx());
+        shadowStore.write(fresh);
+        stampEnqueued(all);
+        // The hand-over is the GUEST diary: what the account already holds (or queued itself) is not part of its count.
+        const handedEntries = new Set(keys.filter((key) => key.startsWith("entry:")).map((key) => fresh.byLocalId[key.slice(6)] ?? key.slice(6)));
+        const handedFoods = new Set(keys.filter((key) => key.startsWith("custom:")).map((key) => key.slice(7)));
+        const first = await engine.firstSignIn({
+          localEntries: all.entries.filter((entry) => handedEntries.has(entry.clientEntryId)),
+          localCustomFoods: all.customFoods.filter((food) => handedFoods.has(food.clientId)),
+        });
+        const finished = first.run;
+        if (!stopped && first.status === "synced" && finished && !finished.skipped && !finished.error && !finished.moreToPull) {
+          const box = engine.getStatus();
+          if (box.pending === 0 && box.blocked === 0) roundTripConfirmed = true;
+        }
+        if (!finished?.error) await syncDocuments("manual");
+        refresh();
+        return;
+      }
+      if (ready) {
+        flushLocal();
+        await run("manual");
+      }
+    });
+    if (!outcome.acquired) refreshGuest();
+  }
+
+  /** "Keep on this iPhone only": nothing of it is ever sent, and this account is not asked again. Not an inference, not a default:
+   *  it is the person's answer. */
+  function keepGuestData(): void {
+    if (stopped) return;
+    answered = true;
+    offered = false;
+    writeAdoptionChoice(userId, "keep", now(), store, fallback);
     refresh();
   }
 
@@ -869,10 +1022,12 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       startTriggers();
       // Bootstrap marker decisions are made under their own lock so two tabs signing in at the same
       // moment cannot both claim the diary (the engine run itself takes the account's outbox lock).
-      const claimed = await lock.run(`bootstrap:${userId}`, async () => {
+      const booting = lock.run(`bootstrap:${userId}`, async () => {
         await bootstrap();
         return true;
       }).catch(() => ({ acquired: true as const, value: false }));
+      booted = booting.then(() => undefined);
+      const claimed = await booting;
       if (!claimed.acquired) {
         // Another tab is bootstrapping this account: just catch up with what it leaves behind.
         flushLocal();
@@ -884,6 +1039,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     observe,
     documentsChanged,
     syncNow: () => run("manual"),
+    adoptGuestData,
+    keepGuestData,
     dismissKeptCopies() {
       const shadow = shadowStore.read();
       if (!shadow.conflicts?.length) return;

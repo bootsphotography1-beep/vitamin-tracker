@@ -640,6 +640,7 @@ describe("S-02-TEST 4 · first sign-in with a local diary", () => {
     const t1 = tab(server, b);
     const t2 = tab(server, b);
     await Promise.all([t1.start(), t2.start()]);
+    await Promise.all([t1.adoptGuestData(), t2.adoptGuestData()]); // R5-D1LEGACY: the union runs on the person's Add (both tabs show the question)
     b.clock.t += 60_000;
     await t1.syncNow();
     const t3 = tab(server, b); // reload

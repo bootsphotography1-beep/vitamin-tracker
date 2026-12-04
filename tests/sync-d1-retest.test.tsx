@@ -79,8 +79,15 @@ function device(initial: Partial<DocValues> = {}) {
 const recipe = (id: string, name = id) => ({ id, name, servings: 1, createdAt: 1, ingredients: [] });
 const ids = (list: unknown) => (list as Array<{ id: string }>).map((r) => r.id).sort();
 const names = (list: unknown) => (list as Array<{ id: string; name: string }>).map((r) => r.name).sort();
-const syncFor = (srv: ReturnType<typeof backend>, owner: string, dev: ReturnType<typeof device>) =>
+/** The account's documents sync after its person answered Add to "Add this iPhone's diary to your account?" (R5-D1LEGACY): the
+ *  device's unowned items are the account's. `guestSyncFor` is the same sync with NO answer: guest data stays guest. */
+const guestSyncFor = (srv: ReturnType<typeof backend>, owner: string, dev: ReturnType<typeof device>) =>
   createDocumentsSync({ ownerId: owner, rest: srv.rest, local: dev.local, store: dev.store, now: () => 1_700_000_000_000 });
+const syncFor = (srv: ReturnType<typeof backend>, owner: string, dev: ReturnType<typeof device>) => {
+  const sync = guestSyncFor(srv, owner, dev);
+  sync.adoptGuest();
+  return sync;
+};
 
 /* ------------------------------------------------------------------ 1 · account switching A → B → A */
 
@@ -329,11 +336,11 @@ describe("RETEST · the device registry", () => {
 
 /* ------------------------------------------------------------------ 6 · guest-made items */
 
-describe("RETEST · guest-made items are adopted by the first account only", () => {
-  it("a guest's items go to the first account that signs in; a later account never receives them, and items made after that are the next account's only if made while signed out", async () => {
+describe("RETEST · guest-made items go to an account only on its Add", () => {
+  it("a guest's items go to the account that answered Add; a later account never receives them", async () => {
     const srv = backend();
     const dev = device({ custom_recipes: [recipe("g1", "Guest soup")] });
-    await syncFor(srv, A, dev).sync(); // first account adopts the guest's item
+    await syncFor(srv, A, dev).sync(); // the first account answered Add: it takes the guest's item
     expect(ids(srv.body(A, "custom_recipes"))).toEqual(["g1"]);
 
     // Later, the same device: B signs in and must see none of A's items.
@@ -376,7 +383,9 @@ describe("RETEST · caveat (a): a delete made while signed out", () => {
 });
 
 describe("RETEST · caveat (b): unstamped items on a device that ran the previous build", () => {
-  it.fails("FINDING (high, privacy on a shared device): items left by an account signed in under the PREVIOUS build (no registry yet) are adopted by the next account that signs in", async () => {
+  // FIXED in R5-D1LEGACY (was high, privacy on a shared device; an `it.fails`): items nobody owns are GUEST data and no account
+  // takes them without the person's Add. B signs in on the new build with NO answer: nothing of them is sent, not even a field.
+  it("FIXED in R5-D1LEGACY (was high, privacy on a shared device): items left by an account signed in under the PREVIOUS build (no registry yet) are NOT adopted by the next account that signs in", async () => {
     const srv = backend();
     // The previous build synced the diary for A on this device; its documents were never synced, so they are unstamped.
     const dev = device({
@@ -384,7 +393,7 @@ describe("RETEST · caveat (b): unstamped items on a device that ran the previou
       nutrition_profile: { firstName: "Ana", age: 41 } as never,
     });
     dev.store.setItem(`mike:sync:state:v1:${A}`, "{}");
-    await syncFor(srv, B, dev).sync(); // B is the first to sign in on the new build
+    await guestSyncFor(srv, B, dev).sync(); // B is the first to sign in on the new build, and has not answered Add
     expect(srv.sentFor(B).some((s) => /Ana|legacy|firstName/.test(s.body))).toBe(false);
     expect(srv.body(B, "custom_recipes")).toBeUndefined();
     expect(srv.body(B, "nutrition_profile")).toBeUndefined();

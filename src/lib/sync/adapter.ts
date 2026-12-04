@@ -78,10 +78,11 @@ export interface AdapterContext {
   lookupFor: (customFoods: CustomFood[]) => FoodLookup;
   now: number;
   /** S-02-R4 (privacy): who may a row this shadow has never seen be sent for? `userId` = the signed-in account,
-   *  `ownerOf` = the device's row-owner registry, `adopt` = true only on the explicit hand-over paths (first-sign-in
-   *  union, signed-out carry) where unowned guest rows become this account's. A row stamped with ANOTHER account is
-   *  never admitted; an unowned row is admitted only when `adopt`. Absent = no gate (core tests, pure callers). */
-  owners?: { userId: string; ownerOf: (key: string) => string | null; adopt: boolean };
+   *  `ownerOf` = the device's row-owner registry. Only a row stamped with `userId` is admitted (a row created while signed in,
+   *  pulled from the account, or handed over by the person's explicit "Add"). A row stamped with ANOTHER account is never
+   *  admitted, and neither is an UNOWNED row: that is guest data, which no path hands to an account silently (R5-D1LEGACY).
+   *  Absent = no gate (core tests, pure callers). */
+  owners?: { userId: string; ownerOf: (key: string) => string | null };
 }
 
 /** Rows this account may enqueue. A refused row is marked local-only (and foreign when its owner is known). */
@@ -89,7 +90,7 @@ function admitted(shadow: ShadowState, ctx: AdapterContext, key: string): boolea
   const owners = ctx.owners;
   if (!owners) return true;
   const owner = owners.ownerOf(key);
-  if (owner === owners.userId || (owner === null && owners.adopt)) return true;
+  if (owner === owners.userId) return true;
   shadow.localOnly[key] = true;
   if (owner) shadow.foreign = { ...(shadow.foreign ?? {}), [key]: owner };
   return false;
@@ -99,7 +100,7 @@ function admitted(shadow: ShadowState, ctx: AdapterContext, key: string): boolea
 
 /** Device-level registry: which account CREATED (or pulled) each local row. Stamped at creation while signed in and on
  *  every pull, so privacy never depends on a sign-out having happened (a killed tab writes no provenance). Rows that
- *  were never stamped are guest rows: unowned until the first-sign-in union adopts them. Holds only account ids
+ *  were never stamped are guest rows: unowned until the person adds them to an account (R5-D1LEGACY). Holds only account ids
  *  and row ids: no token, no content. One slot per device, shared by every tab. */
 export const ROW_OWNERS_KEY = "mike:sync:row-owners:v1";
 

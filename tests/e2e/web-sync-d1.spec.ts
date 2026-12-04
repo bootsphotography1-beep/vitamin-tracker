@@ -114,6 +114,9 @@ test("signed in: the Account row shows the live backup status; the goals profile
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize(PHONE);
   await page.goto("/");
+  // R5-D1LEGACY: the goals profile on the device was made before this account signed in: it is guest data, and goes up only
+  // once the person says Add to "Add this browser's diary to your account?".
+  await page.getByTestId("adopt-add").click();
   await openMore(page);
 
   const account = page.getByRole("button", { name: "Account, Open account" });
@@ -136,6 +139,7 @@ test("signed in, documents table not applied yet: the diary syncs (no error) and
   await seedSignedIn(page);
   await page.setViewportSize(PHONE);
   await page.goto("/");
+  await page.getByTestId("adopt-add").click(); // the guest goals profile is the account's only after Add (R5-D1LEGACY)
   await openMore(page);
   const account = page.getByRole("button", { name: "Account, Open account" });
   await expect(account).toContainText(/Diary synced · \d{1,2}:\d{2}\s?[AP]M · goals & recipes on this device only/, { timeout: 20_000 });

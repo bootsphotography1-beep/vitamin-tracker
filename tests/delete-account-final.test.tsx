@@ -14,7 +14,6 @@ import {
   DOC_RETAINED_KEY,
   LAST_SYNCED_KEY,
   ROW_OWNERS_KEY,
-  createDocumentsSync,
   createMemoryStore,
   createRowOwners,
   docsStorageKey,
@@ -26,6 +25,7 @@ import {
   type DocumentsLocal,
   type RestRequest,
 } from "../src/lib/sync";
+import { createAdoptingDocumentsSync as createDocumentsSync } from "./helpers/adoptingDocs";
 import { handleRequest } from "../supabase/functions/delete-account/index";
 
 /* M2-D2-FINALCHECK · independent tester (Claude Haiku 5.5) of D2 round 3 (commit 6ee7d11). Verification only: no fix here.
@@ -202,7 +202,7 @@ function seedAccountA(): void {
   );
   for (const key of ownerSyncKeys(A)) if (!key.startsWith("mike:sync:outbox")) window.localStorage.setItem(key, "{}");
   window.localStorage.setItem(ROW_OWNERS_KEY, JSON.stringify({ version: 1, users: [A], rows: { "entry:e1": 0 } }));
-  window.localStorage.setItem(DOC_OWNERS_KEY, JSON.stringify({ "custom_recipes:r1": { o: A, h: "abc" } }));
+  window.localStorage.setItem(DOC_OWNERS_KEY, JSON.stringify({ v: 1, items: { "custom_recipes:r1": { o: A, h: "abc" } } }));
   window.localStorage.setItem(DOC_COPIES_KEY, JSON.stringify({ v: 1, copies: { "custom_recipes:r1": { o: A, v: { id: "r1", name: "A soup" } } }, shelf: {} }));
   window.localStorage.setItem(DOC_RETAINED_KEY, JSON.stringify({ v: 1, ownerId: A, savedAt: T0, baselines: { "custom_recipes:r1": "abc" } }));
   window.localStorage.setItem(docsStorageKey(A), JSON.stringify({ v: 1, baselines: {} }));
@@ -230,6 +230,14 @@ async function signInAndSync(userId: string, guestRows = [LENTILS], { unclaimDia
   await mountStack();
   // Two runs: the first writes the day and the migration, the second the entries that wait behind them.
   await act(async () => void (await latestSync!.syncNow()));
+  await flush(120);
+  await act(async () => void (await latestSync!.syncNow()));
+  await flush(120);
+}
+
+/** The person answers Add to "Add this iPhone's diary to your account?" (R5-D1LEGACY). Nothing of the guest data is sent before this. */
+async function answerAdd(): Promise<void> {
+  await act(async () => void (await latestSync!.adoptGuestData()));
   await flush(120);
   await act(async () => void (await latestSync!.syncNow()));
   await flush(120);
@@ -277,7 +285,7 @@ describe("FINALCHECK · an unticked delete keeps the diary, and the next account
     expect(window.localStorage.getItem(DOC_COPIES_KEY)).toContain("A soup");
   });
 
-  it("a second account signs in: zero requests carry the kept row, its id or the deleted account id; its own row is still pushed (control)", async () => {
+  it("a second account signs in: zero requests carry the kept row, its id or the deleted account id; its own guest row waits for its Add", async () => {
     seedAccountA();
     await mountStack(createElement(DeleteAccountSheet, { onClose, onExport: () => {}, reload }));
     await deleteAccountWith(false);
@@ -294,7 +302,7 @@ describe("FINALCHECK · an unticked delete keeps the diary, and the next account
     expect(createRowOwners(window.localStorage).ownerOf("entry:e1")).toBe(A);
   });
 
-  it("CONTROL: with the device's guest claim re-opened, B's own unowned row IS pushed and A's kept row still is not (the per-row stamp alone protects it)", async () => {
+  it("CONTROL: with the device's guest claim re-opened, B's own unowned row is GUEST data: not pushed until B adds it, then it IS pushed and A's kept row still is not (the per-row stamp alone protects it)", async () => {
     seedAccountA();
     await mountStack(createElement(DeleteAccountSheet, { onClose, onExport: () => {}, reload }));
     await deleteAccountWith(false);
@@ -303,6 +311,11 @@ describe("FINALCHECK · an unticked delete keeps the diary, and the next account
 
     await signInAndSync(B, [LENTILS], { unclaimDiary: true });
 
+    // No Add yet: B's unowned row is asked about, not sent. A's kept row is not even offered (it is stamped to A).
+    expect(leaks(), JSON.stringify(leaks(), null, 2)).toEqual([]);
+    expect(requestsFor(B).some((r) => r.method !== "GET" && r.body.includes("Lentils"))).toBe(false);
+    expect(latestSync!.adoption).toMatchObject({ entries: 1 });
+    await answerAdd();
     expect(leaks(), JSON.stringify(leaks(), null, 2)).toEqual([]);
     expect(requestsFor(B).some((r) => r.method !== "GET" && r.body.includes("Lentils")), JSON.stringify(sent.map((r) => [r.method, r.url]))).toBe(true);
   });
@@ -334,6 +347,8 @@ describe("FINALCHECK · the leak check can fail (negative control)", () => {
     sent = [];
     window.localStorage.removeItem(ROW_OWNERS_KEY); // simulate the old behaviour: the stamp is gone, the row is unowned
     await signInAndSync(B, [], { unclaimDiary: true });
+    expect(leaks()).toEqual([]); // unowned = guest: not sent without an Add, even with the stamp gone
+    await answerAdd(); // ... but B saying Add DOES take it: the check above can fail
     expect(leaks().length).toBeGreaterThan(0);
   });
 });
@@ -378,6 +393,7 @@ describe("FINALCHECK · a re-registered account (same email, new id) does not ad
     sent = [];
 
     await signInAndSync(C, [LENTILS], { unclaimDiary: true });
+    await answerAdd();
 
     expect(leaks(), JSON.stringify(leaks(), null, 2)).toEqual([]);
     expect(requestsFor(C).some((r) => r.method !== "GET" && r.body.includes("Lentils"))).toBe(true);

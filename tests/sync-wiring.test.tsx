@@ -421,6 +421,7 @@ describe("S-02 · local changes become outbox ops", () => {
     const b = browser({ diary: [diaryEntry("e1")] });
     const c = tab(server, b);
     await c.start();
+    await c.adoptGuestData(); // the guest row e1 is added to the account (R5-D1LEGACY)
     edit(c, b, (s) => ({ ...s, diary: [diaryEntry("e1", { foodId: OATS, name: "Oats" })] }));
     await settle(c, b);
     const rows = entryRows(server);
@@ -584,6 +585,11 @@ describe("S-02 · first sign-in with an existing local diary", () => {
     const b = browser({ diary: [diaryEntry("guest-1"), diaryEntry("guest-2", { meal: "dinner", grams: 220 })], customFoods: [homemade("cf1")] });
     const c = tab(server, b);
     await c.start();
+    // R5-D1LEGACY: starting never hands the guest diary over; the person's Add does.
+    expect(c.getView().adoption).toMatchObject({ entries: 2, customFoods: 1 });
+    expect(entryRows(server).map((r) => r.client_entry_id)).toEqual(["account-1"]);
+    expect(server.db.guest_migrations).toHaveLength(0);
+    await c.adoptGuestData();
 
     expect(b.disk.diary.map((e) => e.id).sort()).toEqual(["account-1", "guest-1", "guest-2"]);
     expect(entryRows(server).map((r) => r.client_entry_id).sort()).toEqual(["account-1", "guest-1", "guest-2"]);
@@ -610,6 +616,7 @@ describe("S-02 · first sign-in with an existing local diary", () => {
     const a = tab(server, b);
     const other = tab(server, b);
     await Promise.all([a.start(), other.start()]);
+    await Promise.all([a.adoptGuestData(), other.adoptGuestData()]); // both tabs show the question; both people tap Add
     await settle(a, b);
     expect(server.db.guest_migrations).toHaveLength(1);
     expect(entryRows(server).map((r) => r.client_entry_id).sort()).toEqual(["guest-1", "guest-2"]);
@@ -757,12 +764,18 @@ describe("S-02-R2 · last-synced snapshot across sign-out", () => {
     b.clock.t += 60_000;
     expect((await again.syncNow()).error).toBeNull();
     expect(entryRow(server, "keep")?.meal).toBe("snacks");
+    // R5-D1LEGACY: a row made while signed out is guest data: it waits for the person's Add, it is not carried silently.
+    expect(entryRow(server, "new")).toBeUndefined();
+    expect(again.getView().adoption).toMatchObject({ entries: 1 });
+    await again.adoptGuestData();
+    b.clock.t += 60_000;
+    expect((await again.syncNow()).error).toBeNull();
     expect(entryRow(server, "new")?.grams).toBe(40);
     expect(entryRow(server, "drop")?.deleted_at).toBeTruthy();
     const customs = server.db.custom_foods.filter((r) => r.owner_id === OWNER);
     expect(customs.find((r) => r.client_entry_id === "cf-edit")?.name).toBe("Chickpea salad v2");
     expect(customs.find((r) => r.client_entry_id === "cf-drop")?.deleted_at).toBeTruthy();
-    expect(again.getView().signedOutChanges).toEqual({ kind: "carried", edited: 2, removed: 2, added: 1 });
+    expect(again.getView().signedOutChanges).toEqual({ kind: "carried", edited: 2, removed: 2, added: 0 });
     again.stop();
   });
 
@@ -1242,8 +1255,14 @@ describe("S-02 · SyncProvider with a signed-in account", () => {
     );
     const view = mount(tree({ fetchImpl: server.fetch, enqueueDelayMs: 20, autoSync: false }));
     await waitFor(() => expect(latestSync.roundTripConfirmed).toBe(true));
+    // R5-D1LEGACY: signing in sends nothing of the guest diary; the person's Add does.
+    expect(entryRows(server)).toEqual([]);
+    expect(latestSync.adoption).toMatchObject({ entries: 1 });
+    await act(async () => {
+      await latestSync.adoptGuestData();
+    });
+    await waitFor(() => expect(latestSync.migration).toBe("completed"));
     expect(latestSync.phase).toBe("idle");
-    expect(latestSync.migration).toBe("completed");
     expect(entryRows(server).map((r) => r.client_entry_id)).toEqual(["guest-1"]);
     expect(server.db.guest_migrations).toHaveLength(1);
 
@@ -1278,7 +1297,7 @@ describe("S-02 · SyncProvider with a signed-in account", () => {
     expect(snapshotRaw).not.toBeNull();
     expect(JSON.parse(snapshotRaw!).ownerId).toBe(OWNER);
     expect(snapshotRaw).not.toContain(`token-${OWNER}`);
-    expect(sentinelKeys().sort()).toEqual(["mike:sync:guest-marker:v1", "mike:sync:last-synced:v1", ROW_OWNERS_KEY]); // S-02-R4: + the row-owner registry
+    expect(sentinelKeys().sort()).toEqual(["mike:sync:adoption:v1", "mike:sync:guest-marker:v1", "mike:sync:last-synced:v1", ROW_OWNERS_KEY]); // S-02-R4: + the row-owner registry
     expect(latestApp.state.diary.map((e) => e.id).sort()).toEqual(diaryBefore);
     expect(JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.map((e: { id: string }) => e.id).sort()).toEqual(diaryBefore);
     // As a guest again: deleting food reaches nobody.
@@ -1514,13 +1533,16 @@ describe("S-02-R3 · signed-out journal, compare-and-set carry and provenance", 
     back.stop();
   });
 
-  it("guest-created rows (no owner) still follow the first-sign-in union", async () => {
+  it("guest-created rows (no owner) are NOT taken by a sign-in (R5-D1LEGACY); the first-sign-in union happens on the person's Add", async () => {
     const server = createFakeSupabase();
     const b = browser({ diary: [diaryEntry("guest-1")] });
     const c = tab(server, b);
     await c.start();
     b.clock.t += MIN;
     expect((await c.syncNow()).error).toBeNull();
+    expect(rowsOf(server, OWNER)).toEqual([]);
+    expect(c.getView().adoption).toMatchObject({ entries: 1 });
+    await c.adoptGuestData();
     expect(rowsOf(server, OWNER).map((r) => r.client_entry_id)).toEqual(["guest-1"]);
     c.stop();
   });
@@ -1551,6 +1573,10 @@ describe("S-02-R3 · the provider writes the journal while signed out", () => {
     );
     const view = mount(tree({ fetchImpl: server.fetch, enqueueDelayMs: 20, autoSync: false }));
     await waitFor(() => expect(latestSync.roundTripConfirmed).toBe(true));
+    await act(async () => {
+      await latestSync.adoptGuestData(); // the rows are the account's only after Add (R5-D1LEGACY)
+    });
+    await waitFor(() => expect(latestSync.migration).toBe("completed"));
     await act(async () => {
       await latestAuth.signOut();
     });

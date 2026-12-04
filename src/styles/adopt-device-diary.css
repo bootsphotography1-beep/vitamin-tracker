@@ -1,0 +1,111 @@
+/* "Add this iPhone's diary to your account?" (R5-D1LEGACY). Stone & Tide tokens only, no divider lines: space and soft fills
+   separate things. Same structure as the delete-account sheet: a bottom sheet below 768 px, a centred card above. */
+
+.mike-adopt-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  max-width: 100%; /* beat the UA `dialog:modal` max-width inset */
+  max-height: 90dvh;
+  margin: 0 auto;
+  padding: 24px 20px max(24px, env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+}
+
+.mike-adopt-sheet::backdrop {
+  background: rgb(0 0 0 / 0.48);
+}
+
+.mike-adopt-sheet:focus {
+  outline: none;
+}
+
+.mike-adopt-body {
+  display: grid;
+  gap: 12px;
+}
+
+.mike-adopt-sheet h2 {
+  margin: 0;
+  font: 400 28px/1.1 var(--mike-display, inherit);
+  color: var(--mike-ink);
+  text-wrap: balance;
+}
+
+/* The heading takes focus when the sheet opens (so a stray Enter cannot answer Add) but is not operable: no ring on it. */
+.mike-adopt-sheet h2:focus,
+.mike-adopt-sheet h2:focus-visible {
+  outline: none;
+}
+
+.mike-adopt-sheet p {
+  margin: 0;
+}
+
+.mike-adopt-lead {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--mike-ink);
+}
+
+.mike-adopt-hint {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--mike-ink-2);
+}
+
+.mike-adopt-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.mike-adopt-primary,
+.mike-adopt-secondary {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  cursor: pointer;
+}
+
+.mike-adopt-primary {
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+}
+
+.mike-adopt-secondary {
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+}
+
+.mike-adopt-sheet button:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+/* ---- tablet / desktop: a centred card, not a bottom sheet ---- */
+@media (min-width: 768px) {
+  .mike-adopt-sheet {
+    inset: 0;
+    margin: auto;
+    width: 440px;
+    max-width: calc(100% - 32px);
+    max-height: min(90dvh, 640px);
+    padding: 28px;
+    border-radius: 20px;
+  }
+}

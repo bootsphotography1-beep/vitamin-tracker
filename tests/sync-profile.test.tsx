@@ -6,7 +6,6 @@ import { createRoot, type Root } from "react-dom/client";
 import {
   DOC_KEYS,
   SyncError,
-  createDocumentsSync,
   createMemoryStore,
   documentHash,
   isEmptyDocument,
@@ -16,6 +15,7 @@ import {
   type DocumentsLocal,
   type RestRequest,
 } from "../src/lib/sync";
+import { createAdoptingDocumentsSync as createDocumentsSync } from "./helpers/adoptingDocs";
 import { AuthProvider, useAuth } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { SyncProvider, useSyncStatus, type SyncStatusApi } from "../src/state/SyncContext";
@@ -337,7 +337,17 @@ describe("M2-D1 · signed in: sync starts by itself and backs the documents up",
       expect(latestAuth.status).toBe("authenticated");
       await waitFor(() => expect(latestSync.roundTripConfirmed).toBe(true));
 
+      // R5-D1LEGACY: goals, recipes and preferences nobody owns are GUEST data. The cold start sends none of them and asks.
       expect(latestSync.phase).toBe("idle");
+      expect(docRow(server, "nutrition_profile")).toBeUndefined();
+      expect(docRow(server, "custom_recipes")).toBeUndefined();
+      expect(docRow(server, "diet_preferences")).toBeUndefined();
+      expect(latestSync.adoption).toMatchObject({ recipes: 1, goals: true, preferences: true });
+      // The person says Add: now they go up, with no toggle.
+      await act(async () => {
+        await latestSync.adoptGuestData();
+      });
+      await waitFor(() => expect(latestSync.adoption).toBeUndefined());
       expect(latestSync.pendingCount).toBe(0);
       expect(latestSync.documents).toBeUndefined(); // nothing needs attention
       expect(docRow(server, "nutrition_profile")?.body.value).toMatchObject({ age: 34, heightCm: 168, weightKg: 62, goal: "cut" });

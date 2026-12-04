@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSyncStatus, type SyncStatusApi } from "../state/SyncContext";
-import type { SyncViewState } from "../lib/sync";
+import type { ConflictRecord, SyncViewState } from "../lib/sync";
+import { diaryPlace } from "./AdoptDeviceDiarySheet";
 import { Icon, type IconName } from "./ui/Icon";
 import { isNativeShell } from "../lib/webRoutes";
 import "../styles/sync-status.css";
@@ -182,6 +183,31 @@ export function describeSyncData(view: SyncViewState): string {
   return `${FIRST_SYNC_PENDING_TITLE}. Your diary is stored in ${thisPlace()} until it syncs.`;
 }
 
+/** R5-D1LEGACY: the short line for guest data still on the device ("This iPhone's diary isn't on your account yet"), or null. */
+export function describeAdoptionLine(view: SyncViewState): string | null {
+  if (!view.adoption) return null;
+  const place = diaryPlace();
+  return `${place === "browser" ? "This browser" : `This ${place}`}\u2019s diary isn\u2019t on your account yet.`;
+}
+
+/** R5-S02: "1 change kept as a copy" (the changes another device beat; nothing was dropped), or null. */
+export function describeKeptCopies(view: SyncViewState): string | null {
+  const count = view.keptCopies?.count ?? 0;
+  return count > 0 ? `${plural(count, "change", "changes")} kept as ${count === 1 ? "a copy" : "copies"}` : null;
+}
+
+/** One kept copy in words: what it was, and when it was made on this device. */
+export function describeKeptRecord(record: ConflictRecord, now: number = Date.now()): { what: string; when: string } {
+  const made = Date.parse(record.madeAt);
+  const when = Number.isFinite(made) && made > 0 ? formatSyncTime(made, now) : "earlier";
+  if (record.kind === "custom_food") return { what: record.deleted ? `${record.name} (removed here)` : record.name, when };
+  const day = record.date ? new Date(`${record.date}T12:00:00`) : null;
+  const dayText = day && Number.isFinite(day.getTime()) ? day.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : record.date;
+  const detail = [dayText, record.meal, record.grams != null ? `${record.grams} g` : null].filter(Boolean).join(" · ");
+  const base = detail ? `${record.name} · ${detail}` : record.name;
+  return { what: record.deleted ? `${base} (removed here)` : base, when };
+}
+
 const ANNOUNCE: Partial<Record<SyncKey, string>> = {
   error: "Sync problem. Your changes are kept on this device.",
   offline: "Offline. Changes will sync when you're back online.",
@@ -253,6 +279,9 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
   const d = describeSync(sync);
   const guest = sync.phase === "disabled";
   const message = useSyncAnnouncement(d.key, (announce ?? true) && !wide);
+  const [keptOpen, setKeptOpen] = useState(false);
+  const kept = describeKeptCopies(sync);
+  const adoptionLine = describeAdoptionLine(sync);
   return (
     <div className="sync-status" data-sync-state={d.key}>
       <p className="sync-status-title">
@@ -260,6 +289,53 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
         <span>{d.title}</span>
       </p>
       <p className="sync-status-detail">{d.detail}</p>
+      {adoptionLine ? (
+        <p className="sync-status-note" data-testid="sync-adoption-line">
+          {adoptionLine}{" "}
+          <button type="button" className="sync-status-link" onClick={sync.openAdoption}>
+            Review
+          </button>
+        </p>
+      ) : null}
+      {kept && sync.keptCopies ? (
+        <div className="sync-status-kept" data-testid="sync-kept-copies">
+          <p className="sync-status-note">
+            {kept} ·{" "}
+            <button type="button" className="sync-status-link" aria-expanded={keptOpen} onClick={() => setKeptOpen((open) => !open)}>
+              {keptOpen ? "Hide" : "Review"}
+            </button>
+          </p>
+          {keptOpen ? (
+            <>
+              <p className="sync-status-detail">Another device changed {sync.keptCopies.count === 1 ? "this" : "these"} first, so your version from this device is kept here, not sent.</p>
+              <ul className="sync-status-kept-list">
+                {sync.keptCopies.records.slice(0, 8).map((record) => {
+                  const line = describeKeptRecord(record);
+                  return (
+                    <li key={`${record.kind}:${record.id}:${record.localVersion}`}>
+                      <span>{line.what}</span>
+                      <span className="sync-status-kept-when">{line.when}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              {sync.keptCopies.count > 8 ? <p className="sync-status-detail">and {sync.keptCopies.count - 8} more</p> : null}
+              <div className="sync-status-actions">
+                <button
+                  type="button"
+                  className="sync-status-button"
+                  onClick={() => {
+                    sync.dismissKeptCopies();
+                    setKeptOpen(false);
+                  }}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {guest ? null : (
         <div className="sync-status-actions">
           {d.canRetry ? (

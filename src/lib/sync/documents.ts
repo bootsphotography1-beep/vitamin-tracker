@@ -24,8 +24,11 @@
  *  registry `mike:sync:doc-owners:v1` (item -> the account it belongs to + its content hash), the same idea as the
  *  diary's `mike:sync:row-owners:v1`:
  *    - an item created / edited while an account is signed in, or pulled from it, is stamped with that account;
- *    - an item with no stamp (made as a guest, or before this existed) is adopted by the account that signs in: the
- *      documented first-sign-in union;
+ *    - an item with no stamp (made as a guest, or before this existed) is GUEST data (R5-D1LEGACY): nobody's. It is never
+ *      pushed, never counted as pending, never treated as deleted, and never stamped by a sync. Only the person's explicit
+ *      "Add this iPhone's diary to your account?" (`adoptGuest()`) gives it to the account; an edit made while signed in
+ *      to a guest item, or a new item made while signed in, is stamped as that account's (the guest register
+ *      `mike:sync:doc-guest:v1` is what tells an item present when the account signed in from one made since);
  *    - an item stamped with ANOTHER account is invisible to this account's sync: never pushed (not even one field of
  *      it), never counted as pending, never treated as deleted. It stays on the device, and only an explicit edit made
  *      while this account is signed in (or this account's own copy replacing it) changes who owns it.
@@ -55,6 +58,7 @@
 import { hashValue } from "../hash";
 import type { RestRequest } from "./client";
 import type { KeyValueStore } from "./outbox";
+import type { GuestSummary } from "./adoption";
 import { SyncError, toIso, toSyncError } from "./types";
 
 export const DOC_KEYS = ["nutrition_profile", "diet_preferences", "custom_recipes", "saved_portions"] as const;
@@ -136,6 +140,10 @@ export interface DocumentsSync {
    *  edit is noticed and when the controller stops, so an edit made while signed in is this account's even if the
    *  account then signs out before it is pushed. */
   claim(): void;
+  /** Cheap, offline: the guest items (nobody's) on this device, counted for the "Add this iPhone's diary?" confirm. */
+  guestSummary(): Pick<GuestSummary, "recipes" | "savedPortions" | "goals" | "preferences">;
+  /** The person said Add: every guest item becomes this account's (it is pushed by the next sync). Returns how many. */
+  adoptGuest(): number;
 }
 
 export function docsStorageKey(ownerId: string): string {
@@ -148,6 +156,9 @@ export const DOC_OWNERS_KEY = "mike:sync:doc-owners:v1";
 export const DOC_COPIES_KEY = "mike:sync:doc-copies:v1";
 /** Device-level, ONE slot: the signed-out account's documents baseline (hashes only), kept for its re-sign-in. */
 export const DOC_RETAINED_KEY = "mike:sync:docs-retained:v1";
+/** Device-level (R5-D1LEGACY): the guest items (no owner) this device held when an account's sync last looked, as item id ->
+ *  content hash. It is what tells "was here before sign-in" (guest, stays unowned) from "made while signed in" (stamped). */
+export const DOC_GUEST_KEY = "mike:sync:doc-guest:v1";
 
 interface CopiesDoc {
   v: 1;
@@ -199,7 +210,7 @@ export function dropRetainedDocumentsBaseline(ownerId: string, store: KeyValueSt
 /** "Erase this device": every device-level documents key (registry, copies + shelf, retained baseline). */
 export function clearDocumentsDeviceState(store: KeyValueStore | null | undefined): void {
   if (!store) return;
-  for (const key of [DOC_OWNERS_KEY, DOC_COPIES_KEY, DOC_RETAINED_KEY]) {
+  for (const key of [DOC_OWNERS_KEY, DOC_COPIES_KEY, DOC_RETAINED_KEY, DOC_GUEST_KEY]) {
     try {
       store.removeItem(key);
     } catch {
@@ -422,11 +433,38 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
       if (Object.keys(next).length === 0 && store.getItem(DOC_OWNERS_KEY) === null) return; // nothing to remember: no key
       store.setItem(DOC_OWNERS_KEY, JSON.stringify({ v: 1, items: next }));
     } catch {
-      // Not remembered: items then count as nobody's and are adopted by the next account to sign in — but only after
-      // this account's own claim, which runs on every sync, so this account's items are stamped again first.
+      // Not remembered: items then count as nobody's (guest) and the person is asked before any account takes them — but
+      // this account's own claim, which runs on every sync, stamps what it edits or creates again first.
     }
   }
   const ownerKey = (key: DocKey, item: string): string => `${key}:${item}`;
+
+  /* ---- guest register (device level): items nobody owns, as item id -> content hash ---- */
+
+  function readGuest(): Record<string, string> {
+    try {
+      const raw = store.getItem(DOC_GUEST_KEY);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+      const items = isObject(parsed) && isObject(parsed.items) ? parsed.items : {};
+      const out: Record<string, string> = {};
+      for (const [id, h] of Object.entries(items)) if (typeof h === "string") out[id] = h;
+      return out;
+    } catch {
+      return {};
+    }
+  }
+  function writeGuest(next: Record<string, string>): void {
+    try {
+      if (Object.keys(next).length === 0) {
+        if (store.getItem(DOC_GUEST_KEY) !== null) store.removeItem(DOC_GUEST_KEY);
+        return;
+      }
+      const body = JSON.stringify({ v: 1, items: next });
+      if (store.getItem(DOC_GUEST_KEY) !== body) store.setItem(DOC_GUEST_KEY, body);
+    } catch {
+      // Not remembered: the next look sees the same unowned items and records them as guest again; nothing is stamped.
+    }
+  }
 
   /* ---- content copies + shelf (device level) ---- */
 
@@ -476,6 +514,8 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
     }
     const owners = readOwners();
     const doc = readCopies();
+    const guest = readGuest();
+    const guestBefore = JSON.stringify(guest);
     let changed = false;
     for (const key of DOC_KEYS) {
       const live = new Set<string>();
@@ -486,6 +526,18 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
         const h = hashValue(value);
         const entry = owners[id];
         if (!entry) {
+          // R5-D1LEGACY: an item nobody owns is GUEST data. It stays nobody's unless it is NEW (not on this device when the
+          // account's sync last looked) or EDITED since, while this account is signed in: those are the account's own.
+          const known = guest[id];
+          if (known === undefined && mode === "absorb") {
+            guest[id] = h; // present before this account's session: a guest item (or one a killed tab never stamped)
+            continue;
+          }
+          if (known !== undefined && (known === h || mode === "absorb")) {
+            guest[id] = h;
+            continue;
+          }
+          delete guest[id];
           owners[id] = { o: ownerId, h };
           doc.copies[id] = { o: ownerId, v: value };
           changed = true;
@@ -511,9 +563,11 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
           changed = true;
         }
       }
+      for (const id of Object.keys(guest)) if (id.startsWith(`${key}:`) && (!live.has(id) || owners[id])) delete guest[id]; // deleted, or stamped since
     }
     for (const id of Object.keys(doc.copies)) if (!owners[id]) delete doc.copies[id];
     if (changed) writeOwners(owners);
+    if (JSON.stringify(guest) !== guestBefore) writeGuest(guest);
     writeCopies(doc);
   }
 
@@ -544,6 +598,15 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
     }
     writeOwners(owners);
     writeCopies(doc);
+    const guest = readGuest();
+    let guestChanged = false;
+    for (const id of Object.keys(guest)) {
+      if (id.startsWith(`${key}:`) && (!live.has(id) || owners[id])) {
+        delete guest[id];
+        guestChanged = true;
+      }
+    }
+    if (guestChanged) writeGuest(guest);
   }
 
   function withItem(key: DocKey, value: unknown, item: string, next: unknown): unknown {
@@ -650,7 +713,8 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
     const foreign: Array<[string, unknown]> = [];
     for (const entry of itemEntries(key, value)) {
       const owner = owners[ownerKey(key, entry[0])];
-      (owner && owner.o !== ownerId ? foreign : mine).push(entry);
+      // Another account's item, or one nobody owns (guest): neither is this account's to push, count or delete.
+      (!owner || owner.o !== ownerId ? foreign : mine).push(entry);
     }
     const noId = SPEC[key].kind === "list" && Array.isArray(value) ? value.filter((item) => !hasId(item)) : [];
     return { mine, foreign, rest: noId };
@@ -750,7 +814,8 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
       const doc = readCopies();
       for (const [k, v] of replacedForeign) {
         const holder = holders[ownerKey(key, k)];
-        if (holder) doc.shelf[`${holder.o}|${ownerKey(key, k)}`] = v;
+        // A guest item the account's own copy replaced is kept (never lost, never sent), under "guest".
+        doc.shelf[`${holder ? holder.o : "guest"}|${ownerKey(key, k)}`] = v;
       }
       writeCopies(doc);
     }
@@ -862,6 +927,57 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
     },
     claim() {
       claimLocal("live");
+    },
+    guestSummary() {
+      const out = { recipes: 0, savedPortions: 0, goals: false, preferences: false };
+      try {
+        const values = readLocal();
+        const owners = readOwners();
+        const guest = readGuest();
+        for (const key of DOC_KEYS) {
+          let n = 0;
+          for (const [item, value] of itemEntries(key, values[key])) {
+            const id = ownerKey(key, item);
+            if (isDefaultField(key, item, value) || owners[id] || guest[id] === undefined) continue;
+            n += 1;
+          }
+          if (key === "custom_recipes") out.recipes = n;
+          else if (key === "saved_portions") out.savedPortions = n;
+          else if (key === "nutrition_profile") out.goals = n > 0;
+          else out.preferences = n > 0;
+        }
+      } catch {
+        // unreadable: nothing is offered
+      }
+      return out;
+    },
+    adoptGuest() {
+      let values: DocValues;
+      try {
+        values = readLocal();
+      } catch {
+        return 0;
+      }
+      const owners = readOwners();
+      const doc = readCopies();
+      const guest = readGuest();
+      let n = 0;
+      for (const key of DOC_KEYS) {
+        for (const [item, value] of itemEntries(key, values[key])) {
+          const id = ownerKey(key, item);
+          if (isDefaultField(key, item, value) || owners[id] || guest[id] === undefined) continue;
+          owners[id] = { o: ownerId, h: hashValue(value) };
+          doc.copies[id] = { o: ownerId, v: value };
+          delete guest[id];
+          n += 1;
+        }
+      }
+      if (n > 0) {
+        writeOwners(owners);
+        writeCopies(doc);
+        writeGuest(guest);
+      }
+      return n;
     },
   };
   return api;

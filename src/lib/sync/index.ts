@@ -8,3 +8,4 @@ export * from "./engine";
 export * from "./adapter";
 export * from "./controller";
 export * from "./documents";
+export * from "./adoption";

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import {
   DISABLED_VIEW,
   DOC_OWNERS_KEY,
-  createDocumentsSync,
   createMemoryStore,
   type DocKey,
   type DocValues,
@@ -12,6 +11,7 @@ import {
   type RestRequest,
   type SyncViewState,
 } from "../src/lib/sync";
+import { createAdoptingDocumentsSync as createDocumentsSync } from "./helpers/adoptingDocs";
 import { describeSync, describeSyncCompact, describeSyncData } from "../src/components/SyncStatus";
 
 /* M2-D1 · round 2. Item-level merge (no resurrection), per-account provenance on a shared device, truthful copy.

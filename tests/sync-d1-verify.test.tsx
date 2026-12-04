@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   DISABLED_VIEW,
-  createDocumentsSync,
   createMemoryStore,
   createSyncClient,
   createSyncController,
@@ -12,6 +11,7 @@ import {
   type DocumentsLocal,
   type SyncViewState,
 } from "../src/lib/sync";
+import { createAdoptingDocumentsSync as createDocumentsSync } from "./helpers/adoptingDocs";
 import { getFoodResolver } from "../src/lib/foods";
 import { describeSync, describeSyncCompact } from "../src/components/SyncStatus";
 

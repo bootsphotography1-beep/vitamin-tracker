@@ -4,7 +4,6 @@ import {
   DOC_OWNERS_KEY,
   DOC_RETAINED_KEY,
   clearOwnerSyncState,
-  createDocumentsSync,
   createMemoryStore,
   docsStorageKey,
   signOutOwnerSyncState,
@@ -13,6 +12,7 @@ import {
   type DocumentsLocal,
   type RestRequest,
 } from "../src/lib/sync";
+import { createAdoptingDocumentsSync as createDocumentsSync } from "./helpers/adoptingDocs";
 
 /* M2-D1-R3 · who made a document change, and what a signed-out change does. In-memory doubles only. */
 

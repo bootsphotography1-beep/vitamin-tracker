@@ -4,7 +4,6 @@ import {
   DOC_OWNERS_KEY,
   DOC_RETAINED_KEY,
   clearOwnerSyncState,
-  createDocumentsSync,
   createMemoryStore,
   retireOwnerSyncState,
   docsStorageKey,
@@ -14,6 +13,7 @@ import {
   type DocumentsLocal,
   type RestRequest,
 } from "../src/lib/sync";
+import { createAdoptingDocumentsSync as createDocumentsSync } from "./helpers/adoptingDocs";
 
 /* M2-D1-FINALCHECK · independent adversarial check of D1 round 3 (commit b20a806). In-memory doubles only: no network,
  * no real account. The `it.fails` findings were fixed in S-02-R5 and flipped to `it`.

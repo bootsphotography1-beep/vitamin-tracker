@@ -135,6 +135,12 @@ async function signedInSession(server: ReturnType<typeof createDocsServer>, user
   seedSession(userId, `token-${userId}`);
   const view = mount(tree({ fetchImpl: server.fetchImpl, enqueueDelayMs: 20, autoSync: false, documentsWatchMs: 0 }));
   await waitFor(() => expect(latestSync.roundTripConfirmed).toBe(true));
+  // R5-D1LEGACY: goals that were on the device before the account signed in are guest data until the person says Add.
+  if (latestSync.adoption) {
+    await act(async () => {
+      await latestSync.adoptGuestData();
+    });
+  }
   return view;
 }
 

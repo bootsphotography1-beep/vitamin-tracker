@@ -665,11 +665,12 @@ describe("S-02-R4 · FC-1: a row is owned by the account it was created under, w
     bTab.stop();
   });
 
-  it("A's own rows still sync after B was on the device (no over-blocking), and guest rows are adopted by the first sign-in only", async () => {
+  it("A's own rows still sync after B was on the device (no over-blocking), and guest rows are adopted only by the Add of the account that answers it first", async () => {
     const server = createFakeSupabase();
     const b = browser({ diary: [diaryEntry("guest-1")] });
     const first = tab(server, b);
-    await first.start(); // first sign-in: the union adopts the guest row
+    await first.start(); // first sign-in: the guest row is only offered (R5-D1LEGACY) ...
+    await first.adoptGuestData(); // ... and the person's Add takes it
     await settle(first, b);
     expect(rowsOf(server, OWNER).map((r) => r.client_entry_id)).toEqual(["guest-1"]);
     expect(JSON.parse(b.store.dump()[ROW_OWNERS_KEY]!).rows["entry:guest-1"]).toBe(0);

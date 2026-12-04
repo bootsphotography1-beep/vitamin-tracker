@@ -465,7 +465,7 @@ describe("S-02-RETEST 1 · same account re-sign-in: edits, deletes, adds, custom
     third.stop();
   });
 
-  it("(c) adds made while signed out reach the account as new rows, and no existing row is touched", async () => {
+  it("(c) adds made while signed out are guest rows (R5-D1LEGACY): not sent by the sign-in, sent as new rows on the person's Add, and no existing row is touched", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = await signedInWith(server, b, [diaryEntry("e1")]);
@@ -475,10 +475,16 @@ describe("S-02-RETEST 1 · same account re-sign-in: edits, deletes, adds, custom
     await again.start();
     b.clock.t += T_MIN;
     expect((await again.syncNow()).error).toBeNull();
+    expect(entryRow(server, "e9")).toBeUndefined();
+    expect(entryRow(server, "e10")).toBeUndefined();
+    expect(again.getView().adoption).toMatchObject({ entries: 2 });
+    await again.adoptGuestData();
+    b.clock.t += T_MIN;
+    expect((await again.syncNow()).error).toBeNull();
     expect(entryRow(server, "e9")?.grams).toBe(40);
     expect(entryRow(server, "e10")?.grams).toBe(5);
     expect(entryRow(server, "e1")?.edit_version).toBe(1);
-    expect(again.getView().signedOutChanges).toEqual({ kind: "carried", edited: 0, removed: 0, added: 2 });
+    expect(again.getView().signedOutChanges).toBeUndefined(); // nothing signed-out was carried: the adds were the person's Add
     again.stop();
   });
 
