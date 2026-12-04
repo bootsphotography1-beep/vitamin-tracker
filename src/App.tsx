@@ -885,6 +885,11 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         ? (PRIMARY_TABS[tabIndex - 1] ?? null)
         : null;
 
+  /* While the Add food sheet is open it is a modal: the page and dock behind it are
+   * inert, so focus stays in the sheet (R6-MODAL). The page keeps its existing
+   * aria-hidden: Playwright's role queries (and older AT) ignore inert subtrees. */
+  const behindSheetInert = isAddFoodSheetOpen ? { inert: "" } : {};
+
   return (
     <RouteFooterContext.Provider value={footerEl}>
     <div
@@ -894,7 +899,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       data-mike-chat-open={state.mikeChatOpen ? "true" : undefined}
       data-log-motion={state.pendingLogMotion ? "true" : undefined}
     >
-      <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || state.mikeChatOpen || undefined}>
+      <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || state.mikeChatOpen || undefined} {...behindSheetInert}>
         <AppHeader
           headerRef={setHeaderEl}
           scrollTitle={headerScrollTitle(baseRoute, state.view)}
@@ -946,7 +951,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         open={isAddFoodSheetOpen}
         onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
       />
-      <footer ref={phoneFooter} className={footerRemovalToast ? "phone-bottom has-removal-toast" : "phone-bottom"}>
+      <footer ref={phoneFooter} className={footerRemovalToast ? "phone-bottom has-removal-toast" : "phone-bottom"} {...behindSheetInert}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />

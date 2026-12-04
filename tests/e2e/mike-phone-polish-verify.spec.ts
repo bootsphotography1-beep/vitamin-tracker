@@ -183,12 +183,10 @@ test("with Add food open, Tab reaches the commit lane before any dock control", 
   expect(dockAt === -1 || commitAt < dockAt, `commit lane precedes dock in ${JSON.stringify(seq)}`).toBe(true);
 });
 
-// FINDING R5PT-1 (important): focus escapes the open Add food sheet into the dock behind it. Nothing
-// makes the page behind the sheet inert (App.tsx sets `inert` only on the Mike pager neighbour), so
-// Tab from the sheet's last control lands on dock buttons that the sheet covers. Keyboard focus is
-// then on a control the user cannot see (WCAG 2.4.3 focus order; 2.4.11 focus not obscured). A
-// modal sheet should keep focus inside itself.
-test.fail("FINDING R5PT-1: Tab from the open Add food sheet never lands on the dock behind it", async ({ page }) => {
+// R5PT-1 (important, was a FINDING): focus escaped the open Add food sheet into the dock behind it.
+// Fixed in R6-MODAL: the page and dock behind the sheet are inert while it is open, and Tab cycles
+// inside the sheet (WCAG 2.4.3 focus order; 2.4.11 focus not obscured).
+test("R5PT-1: Tab from the open Add food sheet never lands on the dock behind it", async ({ page }) => {
   await openDiary(page);
   await openBananaPortion(page);
   await page.locator(".mike-add-sheet").locator("button, input, [tabindex]:not([tabindex='-1'])").first().focus();
@@ -205,9 +203,9 @@ test.fail("FINDING R5PT-1: Tab from the open Add food sheet never lands on the d
   expect(seq.includes("dock"), `focus reached the dock behind the sheet: ${JSON.stringify(seq)}`).toBe(false);
 });
 
-// FINDING R5PT-2 (medium): the Add food sheet is not exposed as a modal dialog (no role="dialog",
-// no aria-modal). Screen readers therefore do not announce it as a dialog or scope navigation to it.
-test.fail("FINDING R5PT-2: the Add food sheet is announced as a modal dialog", async ({ page }) => {
+// R5PT-2 (medium, was a FINDING): the Add food sheet was not exposed as a modal dialog. Fixed in
+// R6-MODAL: role="dialog" and aria-modal="true" on the sheet.
+test("R5PT-2: the Add food sheet is announced as a modal dialog", async ({ page }) => {
   await openDiary(page);
   await openBananaPortion(page);
   const sheet = page.locator(".mike-add-sheet");

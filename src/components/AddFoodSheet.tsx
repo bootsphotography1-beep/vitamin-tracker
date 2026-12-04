@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type TouchEvent } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { RouteFooterContext } from "./AppShell";
 import { SearchScreen } from "./SearchScreen";
@@ -20,6 +20,21 @@ const SUBROUTE_DEPTH: Record<SheetSubRoute, number> = {
   custom: 1,
 };
 
+/** Controls Tab can reach inside a container (disabled and hidden ones are left out). */
+const FOCUSABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(", ");
+
+function focusablesIn(scope: HTMLElement): HTMLElement[] {
+  return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE))
+    .filter((el) => !el.closest("[inert]") && el.getClientRects().length > 0);
+}
+
 export interface AddFoodSheetProps {
   open: boolean;
   /** Called right as the sheet starts closing so the bottom dock springs back up. */
@@ -31,6 +46,10 @@ export interface AddFoodSheetProps {
  * Barcode scan, Snap meal photo, Quick Log, Custom food, and new-entry Portion.
  *
  * - Rises smoothly from the bottom over the dock with a subtle spring overshoot.
+ * - A modal dialog (`role="dialog"`, `aria-modal`): focus moves into it on open,
+ *   Tab and Shift+Tab cycle inside it, and focus returns to the opening control
+ *   on close. While open, the page and dock behind it are `inert` (the caller
+ *   sets that); a dialog opened from inside the sheet is trapped the same way.
  * - Slides smoothly back down on close (marked `aria-hidden` while exiting so
  *   underlying Diary is immediately interactive and accessible).
  * - Supports interactive pull-down-to-dismiss when scrolled at the top.
@@ -45,6 +64,8 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
 
   const sheetRef = useRef<HTMLDivElement>(null);
+  /** The control that had focus when the sheet opened; focus returns there on close. */
+  const openerRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(open);
@@ -83,6 +104,8 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
   useEffect(() => {
     if (open && !wasOpen.current) {
       wasOpen.current = true;
+      const active = document.activeElement;
+      openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
       setRendered(true);
       setPhase("entering");
       const timer = window.setTimeout(() => setPhase("open"), reduced ? 16 : 590);
@@ -91,6 +114,14 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     if (!open && wasOpen.current) {
       wasOpen.current = false;
       onClosingRef.current?.();
+      // Hand focus back to the control that opened the sheet. The caller releases
+      // `inert` in the same commit, so the opener is reachable again.
+      const opener = openerRef.current;
+      openerRef.current = null;
+      const active = document.activeElement;
+      if (opener?.isConnected && (!active || active === document.body || sheetRef.current?.contains(active))) {
+        opener.focus({ preventScroll: true });
+      }
       // A new log starts the log-to-ring motion on Today: the sheet must not stay
       // on screen over the entering food card, so it goes at once. A manual close
       // keeps the smooth slide-down.
@@ -105,6 +136,17 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     }
     return undefined;
   }, [open, reduced]);
+
+  // Focus moves into the dialog when it opens and when its content changes, unless
+  // something inside it already has focus (a dialog opened from inside keeps its own).
+  useEffect(() => {
+    if (!open || !rendered) return;
+    const el = sheetRef.current;
+    if (!el) return;
+    const active = document.activeElement;
+    if (active && el.contains(active)) return;
+    el.focus({ preventScroll: true });
+  }, [open, rendered, subRoute]);
 
   // Directional horizontal push/pop between screens INSIDE the sheet
   useLayoutEffect(() => {
@@ -222,6 +264,33 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     }
   };
 
+  /** Tab and Shift+Tab cycle inside the sheet, or inside the nested dialog that holds focus. */
+  const onSheetKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab" || !open) return;
+    const sheetEl = sheetRef.current;
+    const active = document.activeElement as HTMLElement | null;
+    // Focus outside the sheet (the page, or a dialog portalled to the body) is not ours to move.
+    if (!sheetEl || !active || !sheetEl.contains(active)) return;
+    const nested = active.closest<HTMLElement>("dialog, [role='dialog'], [role='alertdialog']");
+    const scope = nested && nested !== sheetEl && sheetEl.contains(nested) ? nested : sheetEl;
+    const items = focusablesIn(scope);
+    if (items.length === 0) {
+      event.preventDefault();
+      sheetEl.focus({ preventScroll: true });
+      return;
+    }
+    const index = items.indexOf(active);
+    if (event.shiftKey) {
+      if (index <= 0) {
+        event.preventDefault();
+        items[items.length - 1].focus({ preventScroll: true });
+      }
+    } else if (index === -1 || index === items.length - 1) {
+      event.preventDefault();
+      items[0].focus({ preventScroll: true });
+    }
+  };
+
   if (!rendered) return null;
 
   const activeContent = open ? (
@@ -254,7 +323,13 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
         className={`mike-add-sheet${phase === "entering" ? " is-entering" : ""}${isExiting ? " is-exiting" : ""}`}
         data-testid="mike-add-sheet"
         data-sheet-route={subRoute}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add food"
+        tabIndex={-1}
+        style={{ outline: "none" }}
         aria-hidden={isExiting || undefined}
+        onKeyDown={onSheetKeyDown}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={finishPull}
