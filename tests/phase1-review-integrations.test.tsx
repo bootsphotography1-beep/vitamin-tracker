@@ -343,7 +343,7 @@ describe("Phase 1 WS 4 & 5: Streak opt-outs and photo removal", () => {
       createElement(
         Providers,
         null,
-        createElement("div", null, createElement(AppHeader), createElement(PreferencesScreen)),
+        createElement("div", null, createElement(AppHeader, { minimal: true }), createElement(PreferencesScreen)),
       ),
     );
 

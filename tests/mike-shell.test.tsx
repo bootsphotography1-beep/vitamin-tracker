@@ -308,7 +308,7 @@ describe("the rendered dock", () => {
 describe("the header", () => {
   it("carries no Mike wordmark, streak counter or section name: the profile avatar is the only control", () => {
     const { host, unmount } = renderInto(
-      createElement(AppStateProvider, null, createElement(AppHeader)),
+      createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true })),
     );
     expect(host.querySelector("[data-testid='ms-header-mascot']")).toBeNull();
     expect(host.querySelector(".app-title")).toBeNull();
@@ -322,7 +322,7 @@ describe("the header", () => {
 
   it("keeps the profile avatar at the trailing (top right) edge of the bar", () => {
     const { host, unmount } = renderInto(
-      createElement(AppStateProvider, null, createElement(AppHeader)),
+      createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true })),
     );
     const avatar = host.querySelector("[data-testid='header-profile-avatar']") as HTMLElement;
     expect(avatar.closest(".ms-header")).not.toBeNull();
@@ -335,7 +335,7 @@ describe("the header", () => {
     let app: AppState | undefined;
     function Harness() {
       app = useAppState().state;
-      return createElement(AppHeader);
+      return createElement(AppHeader, { minimal: true });
     }
     const { host, unmount } = renderInto(createElement(AppStateProvider, null, createElement(Harness)));
     const avatar = host.querySelector("[data-testid='header-profile-avatar']") as HTMLElement;
@@ -350,7 +350,7 @@ describe("the header", () => {
 
   it("shows no section name in the bar while a page is scrolled", () => {
     const { host, unmount } = renderInto(
-      createElement(AppStateProvider, null, createElement(AppHeader)),
+      createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true })),
     );
     expect(host.querySelector(".mike-header-section")).toBeNull();
     expect(host.querySelector(".mike-header-context")).toBeNull();
@@ -360,7 +360,7 @@ describe("the header", () => {
 
   it("has no mascot pose left to show, so the header never carries one", () => {
     const { host, unmount } = renderInto(
-      createElement(AppStateProvider, null, createElement(AppHeader)),
+      createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true })),
     );
     expect(host.querySelector(".ms-header")?.hasAttribute("data-mascot-pose")).toBe(false);
     unmount();

@@ -155,6 +155,7 @@ import { toPersisted, useAppState, type AppState } from "./AppStateContext";
 import { useAuth, type LocalTeardown } from "./AuthContext";
 import { AdoptDeviceDiarySheet } from "../components/AdoptDeviceDiarySheet";
 import { SyncStalledNotice } from "../components/SyncStalledNotice";
+import { BottomStackHost } from "../components/BottomStack";
 
 export type { SyncUiPhase, SyncViewState } from "../lib/sync";
 
@@ -524,6 +525,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
   return (
     <SyncContext.Provider value={api}>
       {children}
+      <BottomStackHost />
       {view.stalled && !noticeClosed ? <SyncStalledNotice onDismiss={() => setNoticeClosed(true)} /> : null}
       {adoptionOpen && view.adoption ? (
         <AdoptDeviceDiarySheet summary={view.adoption} onAdd={() => void adoptGuestData()} onKeep={keepGuestData} onClose={closeAdoption} />

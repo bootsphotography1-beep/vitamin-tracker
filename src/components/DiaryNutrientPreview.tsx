@@ -15,8 +15,6 @@ import {
 import { ScoreRing3D, useScoreRing3D, type ScoreRing3DHandle } from "./ScoreRing3D";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
-import { TrendChart } from "./charts/TrendChart";
-import { Icon } from "./ui/Icon";
 import "../styles/score-ring-3d.css";
 import "../styles/phone-trends.css";
 import "../styles/today-health-and-macro.css";
@@ -495,13 +493,20 @@ export function BodyTiles({
       </div>
       <div className="mike-weight-group">
         {onOpenWeightLog ? (
-          <div className="mike-today-tile mike-weight-tile" data-tile="weight">
+          <button
+            type="button"
+            className="mike-today-tile mike-today-tile--btn"
+            data-tile="weight"
+            data-testid="body-tile-weight"
+            onClick={onOpenWeightLog}
+          >
             <span className="mike-today-kicker">Weight</span>
             <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
-            <span className="mike-tile-caption">{weightCaption}</span>
-            <TrendChart label="Weight" unit={units === "imperial" ? "lb" : "kg"} points={[...weightSeries].sort((a, b) => a.date.localeCompare(b.date)).map((point) => ({ date: point.date, value: units === "imperial" ? point.kg * 2.2046226218 : point.kg }))} compact showRange={false} showInsights={false} showLegend={false} className="mike-weight-tile-chart" />
-            <button type="button" className="mike-weight-log-action" data-testid="body-tile-weight" onClick={onOpenWeightLog}><Icon name="edit" size={16} /> Log weight</button>
-          </div>
+            <span className="mike-tile-caption">
+              {weightCaption}
+              <span className="mike-tile-chevron" aria-hidden="true">›</span>
+            </span>
+          </button>
         ) : (
           <div className="mike-today-tile" data-tile="weight">
             <span className="mike-today-kicker">Weight</span>
