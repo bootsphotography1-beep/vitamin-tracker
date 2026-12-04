@@ -49,6 +49,23 @@
   .desktop-main-inner { min-width: 0; }
   .desktop-panel { min-width: 0; }
   .rail-add { margin-top: auto; }
+  /* R4: each rail item is a flex row, so the 20 px glyph and the label share one
+     centre line instead of the inline SVG sitting on the text baseline. */
+  .desktop-shell .rail-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .desktop-shell .rail-item .rail-glyph {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+  .desktop-shell .rail-item .rail-label {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 500;
+  }
 }
 
 @media (min-width: 768px) and (max-width: 1023px) {
