@@ -111,6 +111,10 @@ export interface SyncViewState {
   pendingCount: number;
   /** Changes the server refused. Each automatic re-sync attempt reopens them. */
   blockedCount: number;
+  /** Additive (owner, 2026-12-04, "set aside is best"): changes the server kept refusing through all five automatic attempts.
+   *  They are kept on this device, out of the push queue for good, and never sent again. Omitted when 0. The status shows one
+   *  quiet line about them; sync itself is healthy. */
+  setAsideCount?: number;
   error: { kind: string; message: string } | null;
   /** Automatic re-sync is under way: a run failed, and attempt `attempt` of `of` is waiting or running (5, 10, 20, 40, 80 s apart).
    *  Omitted when sync is healthy, stalled or the sign-in expired. A success clears it. */
@@ -750,6 +754,14 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     return !!result.error || result.failed > 0 || result.blocked > 0 || engine.getStatus().blocked > 0;
   }
 
+  /** After the last attempt: refused changes are the ONLY problem (the run reached the service, pushed and pulled; nothing
+   *  failed, timed out or errored, and no change is parked behind a server failure). */
+  function onlyRefused(result: SyncRunResult): boolean {
+    if (result.halted || result.failed > 0 || result.skipped) return false;
+    const box = engine.getStatus();
+    return box.refused > 0 && box.parked === 0;
+  }
+
   function afterRun(reason: SyncReason, result: SyncRunResult): void {
     const wasAttempt = reason === "retry";
     if (wasAttempt) attemptRunning = false;
@@ -778,6 +790,13 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       resyncAttempts = 0;
     }
     if (wasAttempt && resyncAttempts >= RESYNC_ATTEMPTS) {
+      if (onlyRefused(result) && engine.setAsideRefused() > 0) {
+        // The server only ever refused those changes (everything else got through): set them aside, sync carries on.
+        const box = engine.getStatus();
+        if (!result.moreToPull && box.pending === 0 && unverified === 0) roundTripConfirmed = true;
+        resetResync();
+        return;
+      }
       stall();
       return;
     }
@@ -885,6 +904,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       moreToPull: status.moreToPull,
       pendingCount: status.pending + unverified + (docs?.pending ?? 0),
       blockedCount: status.blocked,
+      ...(status.setAside > 0 ? { setAsideCount: status.setAside } : {}),
       error,
       ...(stalled ? { stalled: true as const } : resyncActive ? { retrying: { attempt: Math.min(RESYNC_ATTEMPTS, attemptRunning ? resyncAttempts : resyncAttempts + 1), of: RESYNC_ATTEMPTS } } : {}),
       roundTripConfirmed,

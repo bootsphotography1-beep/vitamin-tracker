@@ -214,6 +214,16 @@ export function describeAdoptionLine(view: SyncViewState): string | null {
   return `${place === "browser" ? "This browser" : `This ${place}`}\u2019s diary isn\u2019t on your account yet.`;
 }
 
+/** Owner (2026-12-04, "set aside is best"): changes the server kept refusing after every automatic attempt are kept on this
+ *  device, out of the push queue, and never sent again. One quiet line under the status; no button, no notice. */
+export function describeSetAside(view: SyncViewState): string | null {
+  const count = view.setAsideCount ?? 0;
+  if (count <= 0 || view.phase === "disabled") return null;
+  return count === 1
+    ? "1 change couldn't be saved to your account. It's kept on this device."
+    : `${count} changes couldn't be saved to your account. They're kept on this device.`;
+}
+
 /** R5-S02: "1 change kept as a copy" (the changes another device beat; nothing was dropped), or null. */
 export function describeKeptCopies(view: SyncViewState): string | null {
   const count = view.keptCopies?.count ?? 0;
@@ -317,6 +327,7 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
   const [keptOpen, setKeptOpen] = useState(false);
   const kept = describeKeptCopies(sync);
   const adoptionLine = describeAdoptionLine(sync);
+  const setAsideLine = describeSetAside(sync);
   return (
     <div className="sync-status" data-sync-state={d.key}>
       <p className="sync-status-title">
@@ -324,6 +335,11 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
         <span>{d.title}</span>
       </p>
       <p className="sync-status-detail">{d.detail}</p>
+      {setAsideLine ? (
+        <p className="sync-status-note sync-status-note--quiet" data-testid="sync-set-aside">
+          {setAsideLine}
+        </p>
+      ) : null}
       {adoptionLine ? (
         <p className="sync-status-note" data-testid="sync-adoption-line">
           {adoptionLine}{" "}

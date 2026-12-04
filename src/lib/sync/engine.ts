@@ -123,6 +123,12 @@ export interface SyncStatus {
   lastSyncedAt: number | null;
   pending: number;
   blocked: number;
+  /** Of `blocked`: changes the server refused (a permanent rejection). Only these are ever set aside. */
+  refused: number;
+  /** Of `blocked`: changes parked after repeated 5xx (a server failure; never set aside). */
+  parked: number;
+  /** Refused changes set aside for good: kept on this device, out of the push queue, never sent again. */
+  setAside: number;
   /** False while queued work only lives in memory (storage refused it). */
   durable: boolean;
   /** The last pull stopped at `maxPages` with rows still remaining: not fully synced. The next run continues. */
@@ -157,6 +163,8 @@ export interface SyncRunResult {
   /** Ops that failed this run and stay queued. */
   failed: number;
   blocked: number;
+  /** The run itself broke off (the service did not answer, timed out, errored, or the pull failed): not only refused changes. */
+  halted?: true;
   pulled: { customFoods: number; days: number; entries: number };
   /** The pull hit `maxPages` with pages remaining; the cursor is saved and the next run continues. */
   moreToPull: boolean;
@@ -228,6 +236,8 @@ export interface SyncEngine {
    *  the service could not be reached (the caller keeps the record and tries again). */
   recordAdoption(clientMigrationId: string, counts: Record<string, number>): Promise<boolean>;
   retryBlocked(): number;
+  /** Set the refused changes aside for good (see `Outbox.setAsideRefused`). Returns how many. */
+  setAsideRefused(): number;
   getStatus(): SyncStatus;
   subscribe(listener: (status: SyncStatus) => void): () => void;
 }
@@ -298,6 +308,9 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       lastSyncedAt: state.read().lastSyncedAt,
       pending: box.pending,
       blocked: box.blocked,
+      refused: box.refused,
+      parked: box.parked,
+      setAside: box.setAside,
       durable: box.durable,
       moreToPull,
       unreadable: box.unreadable,
@@ -820,6 +833,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       result.error = err;
       if (err.kind === "timeout") {
         // The credentials provider did not answer: retryable, not "signed out". Queued work stays queued.
+        result.halted = true;
         setPhase(phaseFor(err), err);
         return result;
       }
@@ -891,6 +905,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       } catch (raw) {
         const error = toSyncError(raw);
         result.error = error;
+        result.halted = true;
         if (error.kind === "signed-out") setPhase("signed-out");
         else setPhase(phaseFor(error), error);
       } finally {
@@ -1001,6 +1016,21 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     recordAdoption,
     retryBlocked() {
       const count = outbox.retryBlocked();
+      emit();
+      return count;
+    },
+    setAsideRefused() {
+      const count = outbox.setAsideRefused();
+      if (count > 0) {
+        // The run that found them refused had pushed and pulled everything else: with them out of the queue the account is
+        // as up to date as it can be, so the status turns "synced" now instead of showing the old error until the next poll.
+        const box = outbox.status();
+        if (phase === "error" && box.blocked === 0 && box.pending === 0 && !moreToPull) {
+          state.update((s) => void (s.lastSyncedAt = now()));
+          setPhase("idle");
+          return count;
+        }
+      }
       emit();
       return count;
     },
