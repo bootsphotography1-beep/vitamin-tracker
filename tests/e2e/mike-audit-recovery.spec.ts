@@ -58,10 +58,12 @@ async function dateKey(page: Page, offset: number): Promise<string> {
   }, offset);
 }
 
-/* Playwright keeps reporting some notice and list controls as "not stable" in this
- * headless run, although their node and box do not change and every animation has
- * finished. Those clicks check first that the control is the topmost element at its
- * centre, so no overlap is hidden, and then click without the stability wait. */
+/* Clicks on notice, list and dialog controls. The helper waits until the control's own
+ * ancestors have finished their non-looping entrance animations, then checks that the
+ * control is the topmost element at its centre. Only after that is it clicked, with a
+ * normal Playwright click (no `force`), so a real overlap still fails the test. Endless
+ * decorative animations (the Mike wordmark walk) are skipped: they do not move these
+ * controls. */
 async function clickTopmost(target: Locator) {
   // While the log motion plays, the Undo stack is opacity 0 and pointer-events none
   // (log-ring-motion.css), so it cannot be used until the motion has ended.
@@ -84,7 +86,7 @@ async function clickTopmost(target: Locator) {
     return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
   });
   expect(topmost).toBe(true);
-  await target.click({ force: true });
+  await target.click();
 }
 
 async function stored(page: Page) {
@@ -416,14 +418,15 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   expect(saved.diary[0].name).toBe("Banana");
   expect(saved.preferences.exclusions).toContain("dairy");
 
-  // Finishing onboarding opens the post-onboarding spotlight tour on the Diary. Skip it,
-  // then go to Trends, which holds the Essential Nutrients guide behind its own button.
+  // Finishing onboarding opens the post-onboarding spotlight tour on the Diary. Skip it.
+  // The first visit to Trends opens the Essential Nutrients guide by itself (until it has
+  // been seen once: `hasSeenNutrientsTutorial` in EssentialNutrientsTutorial.tsx, read by NutrientsScreen.tsx), so the sheet
+  // covers the Guide button and must be dismissed rather than re-opened.
   await page.getByRole("button", { name: "Skip tour" }).click();
   await page.getByRole("button", { name: "Trends", exact: true }).click();
-  await page.getByTestId("open-nutrients-tutorial").click();
   await expect(page.getByTestId("nutrients-tutorial")).toBeVisible();
   await expect(page.getByTestId("nutrients-tutorial")).toContainText("How familiar are you with macros?");
-  await clickTopmost(page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }));
+  await page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }).click();
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
 
   // You tab has zero Load sample diary, shows signed-in email, and hides redundant Sign in row
