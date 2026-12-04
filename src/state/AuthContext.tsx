@@ -4,11 +4,15 @@ import {
   consumeAuthCallbackFromUrl,
   exchangePkceCode,
   fetchAuthUser,
+  keepSessionFresh,
   nativeOAuthUrl,
   oauthUrl as buildOAuthUrl,
   parseNativeOAuthCallback,
+  readRefreshableSession,
+  REFRESH_LEAD_MS,
   readStoredSession,
   readSupabaseConfig,
+  refreshStoredSession,
   resendVerificationEmail as authResendVerification,
   signInWithAppleIdToken,
   signInWithEmail as authSignIn,
@@ -71,8 +75,17 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 /** Session is restored synchronously so the first render already has the
  *  right status; a malformed or expired payload is discarded by the lib. */
+function hostedRefreshable(): AuthSession | null {
+  const stored = readRefreshableSession();
+  return stored && !stored.accessToken.startsWith("local-") ? stored : null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<AuthSession | null>(() => readStoredSession());
+  // An expired hosted access token is kept (null from `readStoredSession`, but refreshable): the
+  // effects below renew it, and only a rejected refresh token signs the user out.
+  const [session, setSession] = useState<AuthSession | null>(
+    () => readStoredSession() ?? (readSupabaseConfig().configured ? hostedRefreshable() : null),
+  );
   const [configured] = useState(() => readSupabaseConfig().configured);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,11 +121,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // A restored session is rechecked against the live GoTrue user endpoint,
   // but ONLY for a real hosted session in a configured build. A local
   // on-device session (accessToken "local-…") never makes a network call and
-  // is simply honoured from the persisted store.
+  // is simply honoured from the persisted store. An expired / near-expiry /
+  // rejected access token is renewed with the refresh token first; only a
+  // rejected refresh token signs the user out (the diary stays on the device).
   useEffect(() => {
     if (!configured || !session || session.accessToken.startsWith("local-") || session.accessToken === verifiedCallbackToken.current) return;
     let active = true;
-    void fetchAuthUser(session.accessToken).then((result) => {
+    void (async () => {
+      if (session.expiresAt - Date.now() <= REFRESH_LEAD_MS) {
+        // `refreshStoredSession` reports any rotation / sign-out through `keepSessionFresh` below.
+        await refreshStoredSession();
+        return;
+      }
+      const result = await fetchAuthUser(session.accessToken);
       if (!active) return;
       if (result.ok && result.user?.id) {
         setSession((current) =>
@@ -121,15 +142,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             : current,
         );
       } else if (result.unauthorized) {
-        clearStoredSession();
-        setSession(null);
+        // The server rejected an access token we thought was fresh: renew it once.
+        const renewed = await refreshStoredSession({ force: true, rejectedToken: session.accessToken });
+        if (!active) return;
+        if (renewed.status === "none") {
+          clearStoredSession();
+          setSession(null);
+        }
       }
-    });
+    })();
     return () => {
       active = false;
     };
     // The token, not the user object, identifies the session being verified.
   }, [configured, session?.accessToken]);
+
+  // Proactive renewal (REFRESH_LEAD_MS before expiry, on focus/online, retried while offline) and
+  // adoption of another tab's rotated / signed-out session.
+  const sessionIsHosted = !!session && !session.accessToken.startsWith("local-");
+  useEffect(() => {
+    if (!configured || !sessionIsHosted) return;
+    return keepSessionFresh({
+      onSession(renewed) {
+        verifiedCallbackToken.current = renewed.accessToken; // just issued by GoTrue: no /user recheck needed
+        setSession((current) => (current && current.accessToken === renewed.accessToken ? current : renewed));
+      },
+      onSignedOut(message) {
+        resetAnalytics();
+        setSession(null);
+        setError(message || null);
+      },
+    });
+  }, [configured, sessionIsHosted]);
 
   useEffect(() => {
     if (session?.user?.id) {

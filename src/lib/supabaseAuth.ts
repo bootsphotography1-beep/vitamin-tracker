@@ -544,36 +544,415 @@ export function clearStoredSession(): void {
   }
 }
 
-/** Malformed, expired or fake session data is discarded, never trusted. */
+function parseStoredSession(raw: string): AuthSession | null {
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const obj = parsed as Record<string, unknown>;
+  const accessToken = obj.accessToken;
+  const refreshToken = obj.refreshToken;
+  const expiresAt = obj.expiresAt;
+  const user = userFrom(obj.user);
+  if (
+    typeof accessToken !== "string" || !accessToken ||
+    typeof refreshToken !== "string" || !refreshToken ||
+    typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || !user.id
+  ) {
+    return null;
+  }
+  return { accessToken, refreshToken, expiresAt, user };
+}
+
+const isLocalSession = (session: AuthSession): boolean => session.accessToken.startsWith("local-");
+
+/** Malformed or fake session data is discarded, never trusted. An expired access token is not a
+ *  signed-in session (null) — but a hosted session keeps its refresh token on disk so
+ *  `refreshStoredSession` can renew it; only an expired on-device session is deleted here. */
 export function readStoredSession(): AuthSession | null {
   try {
     const raw = localStorage.getItem(AUTH_SESSION_KEY);
     if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) {
+    const session = parseStoredSession(raw);
+    if (!session) {
       clearStoredSession();
       return null;
     }
-    const obj = parsed as Record<string, unknown>;
-    const accessToken = obj.accessToken;
-    const refreshToken = obj.refreshToken;
-    const expiresAt = obj.expiresAt;
-    const user = userFrom(obj.user);
-    if (
-      typeof accessToken !== "string" || !accessToken ||
-      typeof refreshToken !== "string" || !refreshToken ||
-      typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || !user.id
-    ) {
-      clearStoredSession();
+    if (session.expiresAt <= Date.now()) {
+      if (isLocalSession(session)) clearStoredSession();
       return null;
     }
-    if (expiresAt <= Date.now()) {
-      clearStoredSession();
-      return null;
-    }
-    return { accessToken, refreshToken, expiresAt, user };
+    return session;
   } catch {
     clearStoredSession();
     return null;
   }
 }
+
+/** The stored session even when its access token has expired (the refresh token may still be good).
+ *  Never deletes anything. */
+export function readRefreshableSession(): AuthSession | null {
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_KEY);
+    return raw ? parseStoredSession(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Session refresh (hosted accounts only)
+ *
+ *   POST {url}/auth/v1/token?grant_type=refresh_token  { refresh_token }
+ *
+ * - Proactive: `keepSessionFresh` renews REFRESH_LEAD_MS before `expiresAt`.
+ * - On demand: `getAccessCredentials` (sync's credential provider) renews a stale
+ *   token, and `{ forceRefresh }` (a 401) renews even a "fresh" one.
+ * - Single-flight in a tab; across tabs a lock (Web Locks, else a localStorage
+ *   lease) serialises the rotation, and a tab that waited ADOPTS the session the
+ *   winner stored instead of spending the (single-use) refresh token again.
+ * - 400/401 from GoTrue = the refresh token is dead → clear the session (the
+ *   diary is untouched). Network failure / 5xx / 429 → keep the session, retry.
+ * - Tokens never reach a log or an error message.
+ * ------------------------------------------------------------------ */
+
+/** Refresh this long before the access token expires. */
+export const REFRESH_LEAD_MS = 60_000;
+export const SESSION_EXPIRED_MESSAGE = "Your sign-in expired. Sign in again to keep syncing.";
+const REFRESH_TIMEOUT_MS = 12_000;
+const REFRESH_LEASE_KEY = "mike:auth-refresh-lease:v1";
+const REFRESH_LEASE_TTL_MS = 15_000;
+const REFRESH_LEASE_WAIT_MS = 16_000;
+const RETRY_BASE_MS = 15_000;
+const RETRY_MAX_MS = 5 * 60_000;
+const MAX_TIMER_MS = 2_000_000_000;
+
+export type RefreshResult =
+  /** `changed`: storage now holds a different session than the caller started with. */
+  | { status: "ok"; session: AuthSession; changed: boolean }
+  /** Refresh token rejected (400/401): the stored session was cleared. */
+  | { status: "signed-out"; message: string }
+  /** Couldn't reach GoTrue (network, timeout, 5xx, 429): the session is kept. */
+  | { status: "offline"; message: string }
+  /** No hosted session to refresh (guest, on-device account, or unconfigured build). */
+  | { status: "none" };
+
+/** Thrown by the credential getter when the token is unusable and cannot be renewed right now. */
+export class AuthRefreshOfflineError extends Error {
+  constructor() {
+    super(NETWORK_MESSAGE);
+    this.name = "AuthRefreshOfflineError";
+  }
+}
+
+export interface RefreshOptions {
+  /** Renew even if the access token looks fresh (the server just rejected it). */
+  force?: boolean;
+  /** The access token the server rejected: if storage already holds a different, fresh one, adopt it. */
+  rejectedToken?: string;
+}
+
+export type RefreshLock = <T>(work: () => Promise<T>) => Promise<T>;
+
+export interface SessionRefresherOptions {
+  fetchImpl?: typeof fetch;
+  now?: () => number;
+  /** Cross-tab mutex around one rotation. Default: Web Locks, else a localStorage lease. */
+  lock?: RefreshLock;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export interface KeepFreshHandlers {
+  /** A renewed (or another tab's newer) session is in storage. */
+  onSession(session: AuthSession): void;
+  /** The refresh token was rejected (message set), or another tab signed out (message ""). */
+  onSignedOut(message: string): void;
+}
+
+interface Lease {
+  holder: string;
+  expiresAt: number;
+}
+
+function readLease(): Lease | null {
+  try {
+    const raw = localStorage.getItem(REFRESH_LEASE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Lease>;
+    if (typeof parsed.holder === "string" && typeof parsed.expiresAt === "number") return parsed as Lease;
+  } catch {
+    // corrupt lease = no lease
+  }
+  return null;
+}
+
+function leaseMutex(now: () => number, sleep: (ms: number) => Promise<void>): RefreshLock {
+  return async (work) => {
+    const holder = `${now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const deadline = now() + REFRESH_LEASE_WAIT_MS;
+    let owned = false;
+    for (;;) {
+      const current = readLease();
+      if (!current || current.expiresAt <= now()) {
+        try {
+          localStorage.setItem(REFRESH_LEASE_KEY, JSON.stringify({ holder, expiresAt: now() + REFRESH_LEASE_TTL_MS } satisfies Lease));
+        } catch {
+          return work(); // storage unusable: no cross-tab exclusion possible
+        }
+        await sleep(15);
+        if (readLease()?.holder === holder) {
+          owned = true;
+          break;
+        }
+      }
+      // A crashed holder's lease expires; after the wait budget run anyway — `work` re-reads storage first.
+      if (now() >= deadline) return work();
+      await sleep(100);
+    }
+    try {
+      return await work();
+    } finally {
+      try {
+        if (owned && readLease()?.holder === holder) localStorage.removeItem(REFRESH_LEASE_KEY);
+      } catch {
+        // the TTL expires it
+      }
+    }
+  };
+}
+
+function defaultLock(now: () => number, sleep: (ms: number) => Promise<void>): RefreshLock {
+  const lease = leaseMutex(now, sleep);
+  return (work) => {
+    const locks = (globalThis as { navigator?: { locks?: { request?: unknown } } }).navigator?.locks as
+      | { request<T>(name: string, callback: () => Promise<T>): Promise<T> }
+      | undefined;
+    if (locks && typeof locks.request === "function") return locks.request("mike-auth-refresh", () => work());
+    return lease(work);
+  };
+}
+
+function refreshedSession(body: unknown, previous: AuthSession, now: number): AuthSession | null {
+  if (typeof body !== "object" || body === null) return null;
+  const obj = body as Record<string, unknown>;
+  const accessToken = typeof obj.access_token === "string" ? obj.access_token : "";
+  if (!accessToken) return null;
+  // GoTrue rotates the refresh token; keep the old one only if the reply omits it.
+  const refreshToken = typeof obj.refresh_token === "string" && obj.refresh_token ? obj.refresh_token : previous.refreshToken;
+  const seconds = Number(obj.expires_in);
+  const ttl = Number.isFinite(seconds) && seconds > 0 ? seconds : 3600;
+  const user = userFrom(obj.user);
+  return { accessToken, refreshToken, expiresAt: now + ttl * 1000, user: user.id ? user : previous.user };
+}
+
+export function createSessionRefresher(options: SessionRefresherOptions = {}) {
+  const now = options.now ?? (() => Date.now());
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const lock = options.lock ?? defaultLock(now, sleep);
+  let inflight: Promise<RefreshResult> | null = null;
+  const listeners = new Set<KeepFreshHandlers>();
+  /** The access token this refresher last handed to the credential provider. */
+  let served: string | null = null;
+
+  const isFresh = (session: AuthSession): boolean => session.expiresAt - now() > REFRESH_LEAD_MS;
+  const doFetch = (input: string, init: RequestInit) => (options.fetchImpl ?? ((i: RequestInfo | URL, n?: RequestInit) => fetch(i, n)))(input, init);
+
+  async function network(current: AuthSession): Promise<RefreshResult> {
+    const config = readSupabaseConfig();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
+    let response: Response;
+    let data: unknown = null;
+    try {
+      response = await doFetch(`${config.url}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: requestHeaders(config.anonKey),
+        body: JSON.stringify({ refresh_token: current.refreshToken }),
+        signal: controller.signal,
+      });
+      data = await response.json().catch(() => null);
+    } catch {
+      return { status: "offline", message: NETWORK_MESSAGE };
+    } finally {
+      clearTimeout(timer);
+    }
+    if (response.ok) {
+      const next = refreshedSession(data, current, now());
+      if (!next) return { status: "offline", message: NETWORK_MESSAGE };
+      writeStoredSession(next);
+      return { status: "ok", session: next, changed: true };
+    }
+    if (response.status === 400 || response.status === 401) {
+      // The token may simply have been rotated by another path since we read it: adopt that.
+      const latest = readRefreshableSession();
+      if (latest && latest.refreshToken !== current.refreshToken && latest.expiresAt > now()) {
+        return { status: "ok", session: latest, changed: true };
+      }
+      clearStoredSession();
+      return { status: "signed-out", message: SESSION_EXPIRED_MESSAGE };
+    }
+    return { status: "offline", message: NETWORK_MESSAGE };
+  }
+
+  async function run(opts: RefreshOptions): Promise<RefreshResult> {
+    if (!readSupabaseConfig().configured) return { status: "none" };
+    const start = readRefreshableSession();
+    if (!start || isLocalSession(start)) return { status: "none" };
+    if (!opts.force && isFresh(start)) return { status: "ok", session: start, changed: false };
+    const rejected = opts.force ? opts.rejectedToken ?? served ?? start.accessToken : null;
+    return lock(async () => {
+      // Re-read under the lock: another tab may have rotated (or signed out) while we waited.
+      const current = readRefreshableSession();
+      if (!current || isLocalSession(current)) return { status: "none" } as RefreshResult;
+      if (isFresh(current) && (rejected === null || current.accessToken !== rejected)) {
+        return { status: "ok", session: current, changed: current.accessToken !== start.accessToken } as RefreshResult;
+      }
+      return network(current);
+    });
+  }
+
+  /** Single-flight: concurrent callers in this tab share one rotation. */
+  function refresh(opts: RefreshOptions = {}): Promise<RefreshResult> {
+    if (!inflight) {
+      inflight = run(opts)
+        .then((result) => {
+          // Tell this tab's UI about every rotation / sign-out, whoever asked for the refresh.
+          for (const handlers of listeners) {
+            if (result.status === "ok" && result.changed) handlers.onSession(result.session);
+            else if (result.status === "signed-out") handlers.onSignedOut(result.message);
+          }
+          return result;
+        })
+        .finally(() => {
+          inflight = null;
+        });
+    }
+    return inflight;
+  }
+
+  /** Sync's credential provider: a valid token (renewing it if needed), null when signed out,
+   *  or (forced renewal only) an `AuthRefreshOfflineError` when the service can't be reached. */
+  async function getAccessCredentials(opts?: { forceRefresh?: boolean }): Promise<{ userId: string; accessToken: string } | null> {
+    const stored = readRefreshableSession();
+    if (!stored) return null;
+    if (isLocalSession(stored)) return stored.expiresAt <= now() ? null : { userId: stored.user.id, accessToken: stored.accessToken };
+    const force = opts?.forceRefresh === true;
+    if (!force && isFresh(stored)) {
+      served = stored.accessToken;
+      return { userId: stored.user.id, accessToken: stored.accessToken };
+    }
+    const result = await refresh({ force, ...(force ? { rejectedToken: served ?? stored.accessToken } : {}) });
+    if (result.status === "ok") {
+      served = result.session.accessToken;
+      return { userId: result.session.user.id, accessToken: result.session.accessToken };
+    }
+    if (result.status === "signed-out" || result.status === "none") return null;
+    // Offline. The engine's pre-flight check reads every throw as "signed out", so a plain call hands back the
+    // stored token (an expired one is simply answered 401 or never sent) and the request itself reports
+    // "offline"; only the forced retry after a 401 throws, which the client reports as a network error.
+    if (!force) {
+      served = stored.accessToken;
+      return { userId: stored.user.id, accessToken: stored.accessToken };
+    }
+    throw new AuthRefreshOfflineError();
+  }
+
+  /** Keep the stored hosted session fresh for as long as the caller wants: a timer REFRESH_LEAD_MS before
+   *  expiry, re-checked on focus/online, retried with back-off while offline, and other tabs' sessions
+   *  (the `storage` event) adopted. Returns a stop function. */
+  function keepSessionFresh(callbacks: KeepFreshHandlers): () => void {
+    const handlers: KeepFreshHandlers = {
+      onSession(session) {
+        callbacks.onSession(session);
+        schedule();
+      },
+      onSignedOut(message) {
+        clear();
+        callbacks.onSignedOut(message);
+      },
+    };
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    let retry = RETRY_BASE_MS;
+
+    const clear = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    const handle = (result: RefreshResult) => {
+      if (stopped) return;
+      if (result.status === "ok") {
+        retry = RETRY_BASE_MS;
+        schedule();
+      } else if (result.status === "offline") {
+        clear();
+        timer = setTimeout(tick, retry);
+        retry = Math.min(retry * 2, RETRY_MAX_MS);
+      }
+    };
+    const tick = () => {
+      timer = null;
+      void refresh().then(handle);
+    };
+    function schedule() {
+      clear();
+      if (stopped || !readSupabaseConfig().configured) return;
+      const session = readRefreshableSession();
+      if (!session || isLocalSession(session)) return;
+      timer = setTimeout(tick, Math.min(MAX_TIMER_MS, Math.max(0, session.expiresAt - REFRESH_LEAD_MS - now())));
+    }
+    const recheck = () => {
+      if (stopped) return;
+      const session = readRefreshableSession();
+      if (!session || isLocalSession(session)) return;
+      if (isFresh(session)) schedule();
+      else {
+        clear();
+        tick();
+      }
+    };
+    const onVisibility = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") recheck();
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (stopped || event.key !== AUTH_SESSION_KEY) return;
+      if (event.newValue === null) {
+        handlers.onSignedOut(""); // another tab signed out: follow, with no error text
+        return;
+      }
+      let adopted: AuthSession | null = null;
+      try {
+        adopted = parseStoredSession(event.newValue);
+      } catch {
+        adopted = null;
+      }
+      if (adopted && !isLocalSession(adopted)) handlers.onSession(adopted);
+      schedule();
+    };
+
+    listeners.add(handlers);
+    schedule();
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", recheck);
+      window.addEventListener("focus", recheck);
+      window.addEventListener("storage", onStorage);
+    }
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stopped = true;
+      listeners.delete(handlers);
+      clear();
+      if (typeof window !== "undefined") {
+        window.removeEventListener("online", recheck);
+        window.removeEventListener("focus", recheck);
+        window.removeEventListener("storage", onStorage);
+      }
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }
+
+  return { refresh, getAccessCredentials, keepSessionFresh };
+}
+
+const defaultRefresher = createSessionRefresher();
+export const refreshStoredSession = defaultRefresher.refresh;
+export const getAccessCredentials = defaultRefresher.getAccessCredentials;
+export const keepSessionFresh = defaultRefresher.keepSessionFresh;

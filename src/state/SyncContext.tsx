@@ -49,7 +49,7 @@ import {
   type ReactNode,
 } from "react";
 import { getFoodResolver } from "../lib/foods";
-import { AUTH_SESSION_KEY, readSupabaseConfig } from "../lib/supabaseAuth";
+import { getAccessCredentials, readSupabaseConfig } from "../lib/supabaseAuth";
 import {
   browserStore,
   clearOwnerSyncState,
@@ -113,22 +113,11 @@ export interface SyncProviderProps {
   autoSyncOptions?: AutoSyncOptions;
 }
 
-/** The session the auth layer persisted, read WITHOUT the side effects of `readStoredSession` (which
- *  deletes an expired session). Expired or on-device sessions yield null: the engine reports "sign in". */
-export const storedSessionCredentials: CredentialsProvider = async () => {
-  try {
-    const raw = window.localStorage.getItem(AUTH_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { accessToken?: unknown; expiresAt?: unknown; user?: { id?: unknown } } | null;
-    const token = parsed?.accessToken;
-    const id = parsed?.user?.id;
-    if (typeof token !== "string" || !token || typeof id !== "string" || !id) return null;
-    if (typeof parsed?.expiresAt === "number" && parsed.expiresAt <= Date.now()) return null;
-    return { userId: id, accessToken: token };
-  } catch {
-    return null;
-  }
-};
+/** The session the auth layer persisted, renewed with its refresh token when the access token is
+ *  expired / near expiry or the server just rejected it (`forceRefresh`). A dead refresh token or an
+ *  on-device account yields null (the engine reports "sign in"); an unreachable auth service throws, so
+ *  the run ends as "offline" and the session is kept. */
+export const storedSessionCredentials: CredentialsProvider = (opts) => getAccessCredentials(opts);
 
 function sessionStoreOrNull(): KeyValueStore | null {
   try {
