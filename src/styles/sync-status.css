@@ -235,13 +235,8 @@
 
 /* Stopped-sync notice: one persistent, dismissible line over the current screen. Surface, ink and validation tokens only. */
 .sync-stalled-notice {
-  position: fixed;
-  /* At the bottom, where the app's toasts sit: above the phone dock, so it never covers the header's
-     Profile and streak buttons or the tablet's "Today so far" pill. */
-  bottom: calc(104px + var(--safe-bottom, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 70;
+  /* Placed by the shared bottom stack (BottomStack.tsx): lowest in it, with the web save confirmation 12 px above. */
+  order: 0;
   box-sizing: border-box;
   width: min(420px, calc(100vw - 32px));
   display: flex;
@@ -287,11 +282,4 @@
 .sync-stalled-notice-close:focus-visible {
   outline: 2px solid var(--mike-accent);
   outline-offset: 2px;
-}
-
-/* Tablet and desktop have no dock: 24 px from the bottom, clear of the day's actions at the top. */
-@media (min-width: 768px) {
-  .sync-stalled-notice {
-    bottom: 24px;
-  }
 }

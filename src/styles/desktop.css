@@ -263,15 +263,12 @@ html:has(.desktop-shell):has(dialog:modal, [aria-modal="true"]:not(dialog)) { ov
 }
 
 /* The save confirmation floats at the bottom centre of the window instead of
-   pushing Today down while the log-to-ring motion runs. Below dialogs (top
-   layer) and the nutrient map (z 1200); out of flow, so it takes no gap. */
+   pushing Today down while the log-to-ring motion runs. It is portalled into the shared
+   bottom stack (BottomStack.tsx), where it sits above the stopped-sync notice with a 12 px
+   gap, so the two never overlap. Out of flow, so it takes no gap. */
 .desktop-save-toast {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  z-index: 60;
+  order: 1;
   width: min(350px, calc(100vw - 32px));
-  transform: translateX(-50%);
   pointer-events: none;
 }
 .desktop-save-toast:empty { display: none; }

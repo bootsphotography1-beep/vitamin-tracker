@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { stalledCopy } from "./SyncStatus";
 import { Icon } from "./ui/Icon";
+import { BottomStackPortal } from "./BottomStack";
 import "../styles/sync-status.css";
 
 /** Shown once, over the current screen, when sync stopped after the fifth failed automatic attempt (owner's rule, 2026-12-04).
@@ -22,6 +23,7 @@ export function SyncStalledNotice({ onDismiss }: { onDismiss: () => void }) {
     }
   };
   return (
+    <BottomStackPortal>
     <div
       className="sync-stalled-notice"
       role="status"
@@ -37,5 +39,6 @@ export function SyncStalledNotice({ onDismiss }: { onDismiss: () => void }) {
         <Icon name="close" size={16} />
       </button>
     </div>
+    </BottomStackPortal>
   );
 }

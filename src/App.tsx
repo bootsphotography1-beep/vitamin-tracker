@@ -38,6 +38,7 @@ import { installSfxUnlock } from "./lib/sfx";
 import type { SigninScreenProps } from "./components/SigninScreen";
 import { SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { NUTRIENTS } from "./data/nutrients";
+import { BottomStackPortal } from "./components/BottomStack";
 import { DesktopAddFood } from "./components/desktop/DesktopAddFood";
 import { DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
 import { DesktopTodayScoreCard } from "./components/desktop/DesktopTodayScore";
@@ -1400,9 +1401,11 @@ function DesktopDiary() {
   // log-to-ring motion. SavedMealUndo is a lasting link, not a notice, so it stays in the flow.
   return (
     <>
-      <div className="desktop-save-toast">
-        <UndoRow />
-      </div>
+      <BottomStackPortal>
+        <div className="desktop-save-toast">
+          <UndoRow />
+        </div>
+      </BottomStackPortal>
       <SavedMealUndo />
       <DesktopTodayTable lead={<DesktopTodayScoreCard />} />
     </>
