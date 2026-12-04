@@ -216,6 +216,31 @@ test("partial profile (age only) keeps general Daily Values, with no Apple Healt
   await expect(page.getByTestId("active-reference-table")).toHaveText("General FDA Daily Values");
 });
 
+// PRODUCT BUG: first-run setup never enters its Apple Health step (NutritionSetup has no transition to step "health"), so the offer and "Not now" return cannot be reached from onboarding.
+test.fail("partial profile: onboarding offers Apple Health, and Not now returns directly with general Daily Values", async ({ page }) => {
+  await healthAvailable(page);
+  await startFirstRunSetup(page);
+  const setup = page.getByTestId("nutrition-setup");
+  await page.getByTestId("ns-age-input").fill("35");
+  await page.getByTestId("ns-about-continue").click();
+  await page.getByTestId("ns-height-skip").click();
+  await page.getByTestId("ns-weight-skip").click();
+  await page.getByTestId("ns-goal-skip").click();
+  await page.getByTestId("ns-activity-manual").click();
+  await page.getByTestId("ns-activity-option-light").click();
+  await page.getByTestId("ns-activity-continue").click();
+  await page.getByTestId("ns-exclusions-none").click();
+
+  const health = page.getByTestId("apple-health-panel");
+  await expect(health).toHaveAttribute("data-state", "offer");
+  await expect(health).toContainText("You can connect later from You.");
+  await health.getByTestId("apple-health-not-now").click();
+  await expect(setup).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Nutrition profile saved.");
+  expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBeNull();
+  expect(await page.evaluate((key) => localStorage.getItem(key), PROFILE_KEY)).toContain("35");
+});
+
 test("complete profile keeps calculated suggestions and leaves onboarding without an Apple Health step", async ({ page }) => {
   await startFirstRunSetup(page);
   await fillProfileSteps(page, { age: "35", sex: "Male", feet: "5", inches: "9", lb: "154" });
@@ -326,6 +351,23 @@ test("standalone Apple Health settings work independently, with or without a pro
   await expect(populated).toHaveAttribute("data-state", "unavailable");
   await expect(populated.getByTestId("apple-health-connect")).toHaveCount(0);
   await expect(populated.getByText("These estimates are general suggestions and are not intended for medical assessment.")).toBeVisible();
+});
+
+test("Apple Health settings offer connects or stays off, with Back to You and no Not now", async ({ page }) => {
+  await healthAvailable(page);
+  await seedOnboarded(page);
+  await page.goto("/");
+  await openYou(page);
+  await page.getByTestId("open-apple-health").click();
+
+  const offer = page.getByTestId("apple-health-panel");
+  await expect(offer).toHaveAttribute("data-state", "offer");
+  await expect(offer.getByTestId("apple-health-connect")).toBeVisible();
+  await expect(offer.getByTestId("apple-health-not-now")).toHaveCount(0);
+  await expect(offer.getByRole("button", { name: "Back" })).toBeVisible();
+  await offer.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByTestId("open-apple-health")).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBeNull();
 });
 
 test("settings profile has one clear Close and pickers with visible labels and natural values", async ({ page }) => {

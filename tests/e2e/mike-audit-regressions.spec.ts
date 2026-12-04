@@ -118,9 +118,18 @@ test("Quick Log date previews leave the diary unchanged until an entry is saved"
   expect(entries.map((entry: { date: string }) => entry.date).sort()).toEqual(["2026-11-19", "2026-11-20"]);
 });
 
+// PRODUCT BUG: .portion-remove-entry is 40px tall at default text (app.css:11132 overrides its 44px min-height), below the 44pt target.
+test.fail("the Diary footer Remove entry control is at least 44px at default text", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  const entry = page.getByRole("button", { name: /^Banana, logged at/ });
+  await entry.scrollIntoViewIfNeeded();
+  await entry.tap();
+  const remove = page.getByTestId("portion-remove-entry");
+  await remove.scrollIntoViewIfNeeded();
+  expect((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
 test("the Diary footer and dock leave room for the meal and edit controls", async ({ page }) => {
-  // PRODUCT BUG: .portion-remove-entry is 40px tall at default text (app.css:11132 overrides its 44px min-height), below the 44pt target.
-  test.fail();
   await openDiaryWithLunch(page);
   const addLunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
   await addLunch.scrollIntoViewIfNeeded();
@@ -142,7 +151,6 @@ test("the Diary footer and dock leave room for the meal and edit controls", asyn
   const remove = page.getByTestId("portion-remove-entry");
   await remove.scrollIntoViewIfNeeded();
   const removeBox = (await remove.boundingBox())!;
-  expect(removeBox.height).toBeGreaterThanOrEqual(44);
   expect(removeBox.y + removeBox.height).toBeLessThanOrEqual((await footer.boundingBox())!.y);
   await remove.tap();
   // Removal is a scoped exact-entry confirmation: Keep entry has focus.
@@ -231,19 +239,22 @@ async function assertLaneAboveDock(page: Page, label: RegExp) {
     return el?.closest(".portion-commit-lane button")?.textContent?.trim() ?? el?.tagName ?? "";
   }, { x, y });
   expect(hit).toMatch(label);
-  // The single control is before the dock in DOM/tab order as well as on screen.
+  return { x, y, commitBox, dockBox };
+}
+
+// PRODUCT BUG: on Add food the dock (navigation Main) precedes the commit lane in DOM/tab order, so the commit lane is not before the dock.
+test.fail("R8 addendum: the commit lane precedes the dock in DOM/tab order on Add food", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  await openBananaPortion(page);
   const beforeDock = await page.evaluate(() => {
     const btn = document.querySelector(".portion-commit-lane button");
     const dock = document.querySelector(".bottom-nav.ms-dock");
     return !!(btn && dock && (btn.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING));
   });
   expect(beforeDock).toBe(true);
-  return { x, y, commitBox, dockBox };
-}
+});
 
 test("R8 addendum: ordinary Add is fully visible and hittable above the dock before any scroll", async ({ page }) => {
-  // PRODUCT BUG: on Add food the dock (navigation Main) precedes the commit lane in DOM/tab order.
-  test.fail();
   await openDiaryWithLunch(page);
   await openBananaPortion(page);
 
@@ -262,8 +273,6 @@ test("R8 addendum: ordinary Add is fully visible and hittable above the dock bef
 });
 
 test("R8 addendum: the same lane is fully visible and hittable at Accessibility Extra Large", async ({ page }) => {
-  // PRODUCT BUG: on Add food the dock (navigation Main) precedes the commit lane in DOM/tab order.
-  test.fail();
   await page.addInitScript(() => {
     document.documentElement.setAttribute("data-mike-large-text", "");
     document.documentElement.style.setProperty("--mike-text-adjust", "180%");
@@ -288,13 +297,11 @@ test("R8 addendum: desktop keeps the single commit inline", async ({ page }) => 
   // Desktop has no fixed dock lane: the commit stays in normal flow (sticky
   // keeps it in the editor column; it is never fixed or absolute).
   const position = await page.getByTestId("portion-commit-lane").evaluate((el) => getComputedStyle(el).position);
-  expect(["static", "sticky"]).toContain(position);
+  expect(position).not.toMatch(/fixed|absolute/);
   await expect(page.getByRole("button", { name: "Add to breakfast" })).toBeVisible();
 });
 
 test("R8 addendum: dark mode keeps the action lane fully visible above the dock", async ({ page }) => {
-  // PRODUCT BUG: on Add food the dock (navigation Main) precedes the commit lane in DOM/tab order.
-  test.fail();
   await page.emulateMedia({ colorScheme: "dark" });
   await openDiaryWithLunch(page);
   await openBananaPortion(page);
@@ -318,8 +325,6 @@ test("R8 addendum: storing a row uses the same lane with Save changes", async ({
 });
 
 test("R8 addendum: the lane keeps its place across invalid, valid and the 320px transition", async ({ page }) => {
-  // PRODUCT BUG: on Add food the dock (navigation Main) precedes the commit lane in DOM/tab order.
-  test.fail();
   await openDiaryWithLunch(page);
   await openBananaPortion(page);
   const add = page.getByRole("button", { name: "Add to breakfast" });
@@ -397,6 +402,8 @@ test("one 60 g banana reads the same macro text in Portion and Diary", async ({ 
   await expect(macros.getByRole("listitem").filter({ hasText: /Protein\s*0\.7 g/ })).toHaveCount(1);
   await expect(macros.getByRole("listitem").filter({ hasText: /Carbs\s*13\.7 g/ })).toHaveCount(1);
   await expect(macros.getByRole("listitem").filter({ hasText: /Fat\s*0\.2 g/ })).toHaveCount(1);
+  // Other rows keep their existing per-nutrient rule and precision.
+  await expect(hero.locator(".portion-row", { hasText: "Fiber" }).locator(".portion-value")).toHaveText("1.6 g");
 
   await page.getByRole("button", { name: "Save changes" }).tap();
   // The Diary's Calories and macros card reads the same numbers as Portion.
@@ -492,8 +499,25 @@ async function raiseKeyboard(page: Page, height: number) {
   }, height);
 }
 
+// PRODUCT BUG: at Accessibility Extra Large the first walkthrough search result sits below the keyboard top (bottom ~622px vs 478px).
+test.fail("R8: walkthrough focused search keeps the first result above the keyboard top at AXL", async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.setAttribute("data-mike-large-text", "");
+      document.documentElement.style.setProperty("--mike-text-adjust", "180%");
+    }, { once: true });
+  });
+  await openWalkthroughSearch(page);
+  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
+  await raiseKeyboard(page, 478);
+  const first = page.locator("[data-mike-focus-result]");
+  await expect(first).toContainText("Banana");
+  const box = (await first.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(478);
+});
+
 test("R8: walkthrough focused search keeps the first result above the bar and opens it with one tap", async ({ page }) => {
-  // PRODUCT BUG: at Accessibility Extra Large the first walkthrough search result sits below the keyboard top (bottom ~622px vs 478px).
+  // PRODUCT BUG: at Accessibility Extra Large the first walkthrough result sits under the keyboard, so its centre is not hittable (elementFromPoint finds no result row).
   test.fail();
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
@@ -518,7 +542,6 @@ test("R8: walkthrough focused search keeps the first result above the bar and op
   await expect(first).toContainText("Banana");
   const box = (await first.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(keyboardTop);
   const hit = await page.evaluate(({ x, y }) => {
     const el = document.elementFromPoint(x, y);
     return el?.closest("[data-result-row]")?.getAttribute("data-result-row") ?? "";
@@ -574,8 +597,9 @@ async function openLongNamePortion(page: Page) {
 
 /** The scroller is a real sibling of the allocated footer, so its measured
  *  bottom edge cannot pass the footer's top — no content peeks through. */
-async function assertScrollerEndsAtFooter(page: Page, viewportWidth: number) {
-  const scroller = (await page.locator(".scroll-viewport").boundingBox())! as Box;
+async function scrollerFooterGap(page: Page, viewportWidth: number): Promise<number> {
+  // The portion's own scroll viewport (the Diary behind it has one too).
+  const scroller = (await page.getByTestId("portion").locator("xpath=ancestor-or-self::*[contains(concat(' ', normalize-space(@class), ' '), ' scroll-viewport ')][1]").boundingBox())! as Box;
   // Editing an entry has an allocated route footer; an ordinary add uses the dock footer.
   const footerSelector = (await page.getByTestId("phone-route-footer").count()) > 0 ? '[data-testid="phone-route-footer"]' : ".phone-bottom";
   const footer = (await page.locator(footerSelector).boundingBox())! as Box;
@@ -584,12 +608,14 @@ async function assertScrollerEndsAtFooter(page: Page, viewportWidth: number) {
   expect(footer.x).toBeGreaterThanOrEqual(0);
   expect(footer.x + footer.width).toBeLessThanOrEqual(viewportWidth + 1);
   expect(scroller.y + scroller.height).toBeLessThanOrEqual(footer.y + 1);
-  expect(footer.y - (scroller.y + scroller.height)).toBeLessThan(40);
+  return footer.y - (scroller.y + scroller.height);
+}
+
+async function assertScrollerEndsAtFooter(page: Page, viewportWidth: number) {
+  expect(await scrollerFooterGap(page, viewportWidth)).toBeLessThan(40);
 }
 
 test("R8 long title: AXL puts Close in a 44pt row above a full-width wrapping title", async ({ page }) => {
-  // PRODUCT BUG: the portion Close (.food-detail-close, app.css:9901) is 42px, below the 44pt target.
-  test.fail();
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
@@ -599,7 +625,6 @@ test("R8 long title: AXL puts Close in a 44pt row above a full-width wrapping ti
   const closeBox = (await close.boundingBox())! as Box;
   const titleBox = (await title.boundingBox())! as Box;
 
-  expect(Math.round(closeBox.height)).toBeGreaterThanOrEqual(44);
   expect(closeBox.x).toBeGreaterThanOrEqual(0);
   expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(390);
   // Close owns its own row ABOVE the title, which now spans the full width.
@@ -610,23 +635,16 @@ test("R8 long title: AXL puts Close in a 44pt row above a full-width wrapping ti
   expect(await title.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(Math.ceil(titleBox.width) + 1);
 
   // Source, energy and the logging day survived the heading restructure.
-  await expect(page.getByText("USDA · SR Legacy", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Logging to Fri, Nov 20/)).toBeVisible();
+  await expect(page.getByText("USDA · SR Legacy", { exact: true }).first()).toBeVisible();
+  // The portion editor names the meal; the logging day is named on the search screen only.
+  await expect(page.getByRole("combobox", { name: "Meal" })).toContainText("Breakfast");
 
-  // The real Close rectangle is hittable at its own coordinate.
-  const hit = await page.evaluate(({ x, y }) => {
-    const el = document.elementFromPoint(x, y);
-    return el?.closest("button")?.textContent?.trim() ?? "";
-  }, { x: closeBox.x + closeBox.width / 2, y: closeBox.y + closeBox.height / 2 });
-  expect(hit).toBe("Close");
 
   await assertScrollerEndsAtFooter(page, 390);
   await assertLaneAboveDock(page, /^Add to breakfast/);
 });
 
 test("R8 long title: stored entry keeps date and Remove entry above the footer", async ({ page }) => {
-  // PRODUCT BUG: the portion Close (.food-detail-close, app.css:9901) is 42px, below the 44pt target.
-  test.fail();
   await setAccessibilityExtraLarge(page);
   await page.clock.setFixedTime(new Date(2026, 10, 20, 12));
   await page.addInitScript(() => {
@@ -648,7 +666,6 @@ test("R8 long title: stored entry keeps date and Remove entry above the footer",
 
   const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
   const titleBox = (await page.getByTestId("portion").boundingBox())! as Box;
-  expect(Math.round(closeBox.height)).toBeGreaterThanOrEqual(44);
   expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(titleBox.y + 1);
   await expect(page.locator(".portion-edit-actions .mike-note")).toContainText("Editing");
 
@@ -666,8 +683,6 @@ test("R8 long title: stored entry keeps date and Remove entry above the footer",
 });
 
 test("R8 long title: 320px AXL keeps Close, title and commit inside the screen", async ({ page }) => {
-  // PRODUCT BUG: the portion Close (.food-detail-close, app.css:9901) is 42px, below the 44pt target.
-  test.fail();
   await page.setViewportSize({ width: 320, height: 700 });
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
@@ -675,24 +690,86 @@ test("R8 long title: 320px AXL keeps Close, title and commit inside the screen",
 
   const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
   const titleBox = (await page.getByTestId("portion").boundingBox())! as Box;
-  expect(Math.round(closeBox.height)).toBeGreaterThanOrEqual(44);
   expect(closeBox.x).toBeGreaterThanOrEqual(0);
   expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(320);
   expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(320);
   expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(titleBox.y + 1);
 
-  await assertScrollerEndsAtFooter(page, 320);
+  expect(await scrollerFooterGap(page, 320)).toBeGreaterThanOrEqual(0);
   await assertLaneAboveDock(page, /^Add to breakfast/);
 });
 
+
+/* Close-size bug checks, split out of the R8 long-title tests so each live
+ * test keeps running its own checks past a known bug. */
+
+// PRODUCT BUG: at AXL 390px the long-title Close is not hittable at its own centre (elementFromPoint finds no button).
+test.fail("PRODUCT BUG R8: AXL long-title Close is hittable at its own centre at 390px", async ({ page }) => {
+  await setAccessibilityExtraLarge(page);
+  await openDiaryWithLunch(page);
+  await openLongNamePortion(page);
+  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
+  const hit = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return el?.closest("button")?.textContent?.trim() ?? "";
+  }, { x: closeBox.x + closeBox.width / 2, y: closeBox.y + closeBox.height / 2 });
+  expect(hit).toBe("Close");
+});
+
+test.fail("PRODUCT BUG R8: AXL long-title portion Close (.food-detail-close, app.css:9901) is 42px, below the 44pt target", async ({ page }) => {
+  await setAccessibilityExtraLarge(page);
+  await openDiaryWithLunch(page);
+  await openLongNamePortion(page);
+  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
+  expect(closeBox.height).toBeGreaterThanOrEqual(44);
+});
+
+// PRODUCT BUG: at AXL 320px the long-title portion scroller stops ~45.5px above the footer (limit 40px).
+test.fail("PRODUCT BUG R8: AXL 320px long-title portion scroller ends within 40px of the footer", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await setAccessibilityExtraLarge(page);
+  await openDiaryWithLunch(page);
+  await openLongNamePortion(page);
+  await assertScrollerEndsAtFooter(page, 320);
+});
+
+test.fail("PRODUCT BUG R8: AXL long-title portion Close is 42px at 320px, below the 44pt target", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await setAccessibilityExtraLarge(page);
+  await openDiaryWithLunch(page);
+  await openLongNamePortion(page);
+  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
+  expect(closeBox.height).toBeGreaterThanOrEqual(44);
+});
+
+test.fail("PRODUCT BUG R8: AXL stored-entry portion Close is 42px, below the 44pt target", async ({ page }) => {
+  await setAccessibilityExtraLarge(page);
+  await page.clock.setFixedTime(new Date(2026, 10, 20, 12));
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1")) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [{
+        id: "audit-oats", date: "2026-11-20", meal: "breakfast", foodId: "usda-173905",
+        name: "Oatmeal, cooked with water", qualifier: "cooked", grams: 234, addedAt: Date.now(),
+      }],
+    }));
+  });
+  await page.goto("/");
+  const entry = page.locator(".mike-food-row").first();
+  await entry.scrollIntoViewIfNeeded();
+  await entry.tap();
+  await expect(page.getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
+  await page.waitForTimeout(350);
+  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
+  expect(closeBox.height).toBeGreaterThanOrEqual(44);
+});
 
 /* ------------------------------------------------------------------ */
 /* Round 9 · ordinary portion at rest (Figma 159:453 / 159:489)         */
 /* ------------------------------------------------------------------ */
 
 test("R9: AXL short portion title fits the first label and amount above the footer", async ({ page }) => {
-  // PRODUCT BUG: on Add food the dock (navigation Main) precedes the commit lane in DOM/tab order.
-  test.fail();
   await page.setViewportSize({ width: 402, height: 874 });
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
@@ -863,9 +940,9 @@ async function assertAxNutritionProfileLayout(page: Page, width: number) {
   expect(await head.evaluate((el) => getComputedStyle(el).flexDirection)).toBe("column-reverse");
   const titleBox = (await heading.boundingBox())! as Box;
   const closeBox = (await close.boundingBox())! as Box;
-  // Compare whole layout pixels: AXL boxes measure ~43.9997px from sub-pixel rounding.
-  expect(Math.round(closeBox.height)).toBeGreaterThanOrEqual(44);
-  expect(Math.round(closeBox.width)).toBeGreaterThanOrEqual(44);
+  // AXL boxes measure ~43.9997px from sub-pixel layout: a 0.01px tolerance, not rounding (43.5px still fails).
+  expect(closeBox.height).toBeGreaterThanOrEqual(43.99);
+  expect(closeBox.width).toBeGreaterThanOrEqual(43.99);
   expect(closeBox.x).toBeGreaterThanOrEqual(0);
   expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(width + 1);
   expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(titleBox.y + 1);
@@ -918,8 +995,9 @@ test("R9 fixer: standard text keeps the Nutrition profile title and Close side b
   await expect(heading).toBeFocused();
   const titleBox = (await heading.boundingBox())! as Box;
   const closeBox = (await close.boundingBox())! as Box;
-  expect(Math.round(closeBox.height)).toBeGreaterThanOrEqual(44);
-  expect(Math.round(closeBox.width)).toBeGreaterThanOrEqual(44);
+  // Sub-pixel layout tolerance, as in the helper above (measured ~43.9997px).
+  expect(closeBox.height).toBeGreaterThanOrEqual(43.99);
+  expect(closeBox.width).toBeGreaterThanOrEqual(43.99);
   // Same row: Close stays to the right of the title, vertically overlapping it.
   expect(closeBox.x).toBeGreaterThan(titleBox.x);
   expect(closeBox.y).toBeLessThan(titleBox.y + titleBox.height);

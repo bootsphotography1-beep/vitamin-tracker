@@ -90,7 +90,7 @@ test("PortionScreen -> measuring sheet -> Help anchor + axe 0 violations on all 
   await expect(sheet.locator(".mike-guide-sheet__step")).toHaveCount(4);
 
   const sheetVideo = page.getByTestId("measure-sheet-video");
-  await expect(sheetVideo).toHaveAttribute("href", /rFQAUwMsnNk/);
+  await expect(sheetVideo).toHaveAttribute("href", /^https:\/\/www\.youtube\.com\/watch\?v=rFQAUwMsnNk/);
 
   await assertZeroAxeViolations(page, "MeasureGuideSheet");
 
@@ -108,7 +108,7 @@ test("PortionScreen -> measuring sheet -> Help anchor + axe 0 violations on all 
 
   await expect(page.getByTestId("guide-video-measuring-tools")).toHaveAttribute(
     "href",
-    /rFQAUwMsnNk/,
+    /^https:\/\/www\.youtube\.com\/watch\?v=rFQAUwMsnNk/,
   );
 
   // Verify #help-measuring-tools is scrolled into the visible viewport
@@ -156,4 +156,18 @@ test("PortionScreen How to measure opens the cups & spoons sheet for a cup servi
   await page.getByTestId("portion-how-to-measure").click();
   await expect(page.getByTestId("measure-guide-sheet")).toBeVisible();
   await expect(page.getByTestId("measure-sheet-panel-measuring-tools")).toBeVisible();
+});
+
+test("PortionScreen (g unit) measuring sheet: Ask Mike reaches the food-scale guide in chat", async ({ page }) => {
+  await seedNewUser(page);
+  await openOatsPortion(page);
+
+  // Default weight unit (g): the cups & spoons sheet offers the food-scale guide through Ask Mike.
+  await page.getByTestId("portion-how-to-measure").click();
+  await expect(page.getByTestId("measure-guide-sheet")).toBeVisible();
+  await expect(page.getByTestId("measure-sheet-panel-measuring-tools")).toBeVisible();
+  await page.getByTestId("measure-sheet-ask-mike").click();
+
+  await expect(page.getByTestId("measure-guide-sheet")).toHaveCount(0);
+  await expect(page.getByText("How do I use a food scale?", { exact: true }).first()).toBeVisible();
 });
