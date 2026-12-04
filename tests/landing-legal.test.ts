@@ -18,7 +18,7 @@ describe("landing/ privacy and support pages", () => {
       expect(html).toContain('href="./legal.css"');
       expect(html).not.toMatch(/<script\b/i);
     }
-    expect(privacy).toContain("Effective 3 December 2026");
+    expect(privacy).toContain("Effective 4 December 2026");
   });
 
   it("links the owner's support address and nothing else", () => {
@@ -28,9 +28,14 @@ describe("landing/ privacy and support pages", () => {
     }
   });
 
-  it("says plainly that in-app account deletion does not exist yet", () => {
-    expect(privacy).toMatch(/does not have a delete-account button yet/i);
-    expect(support).toMatch(/does not have a delete-account button yet/i);
+  it("describes in-app account deletion and signed-in backup", () => {
+    for (const html of [privacy, support]) {
+      expect(html).not.toMatch(/does not have a delete-account button/i);
+      expect(html).toMatch(/Delete account/);
+      expect(html).not.toMatch(/In this version/);
+    }
+    expect(privacy).toMatch(/keeps them in sync on every device you sign in on/);
+    expect(privacy).toMatch(/Nothing is added unless you choose Add/);
   });
 
   it("links to both pages from the landing footer area", () => {

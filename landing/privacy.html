@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Privacy Policy — Mike: The Micronutrient App</title>
-    <meta name="description" content="How Mike: The Micronutrient App handles your data. Your diary stays on your iPhone; a few optional features send limited data to servers, and this page lists exactly which." />
+    <meta name="description" content="How Mike: The Micronutrient App handles your data. Without an account your diary stays on your iPhone; with one it is backed up to your account. A few optional features send limited data to servers, and this page lists exactly which." />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f4f5f6" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#101315" media="(prefers-color-scheme: dark)" />
@@ -27,17 +27,17 @@
       <div class="shell">
         <article class="doc-body">
           <h1>Privacy Policy</h1>
-          <p class="doc-meta">Mike: The Micronutrient App · Effective 3 December 2026</p>
+          <p class="doc-meta">Mike: The Micronutrient App · Effective 4 December 2026</p>
           <p class="doc-lede">Mike is a food diary for your iPhone. This policy explains what Mike keeps on your phone, what it sends elsewhere, and who receives it. It covers the iPhone app and this website.</p>
 
           <div class="doc-note">
             <p><strong>The short version</strong></p>
             <ul>
-              <li>You can use Mike without an account. Your diary, goals and settings are saved on your iPhone. In this version, Mike does not back up or sync your diary to a server.</li>
+              <li>You can use Mike without an account. Without an account, your diary, goals and settings stay on your iPhone. If you sign in, Mike backs up your diary, custom foods, recipes, saved portions, goals and diet preferences to your account and keeps them in sync on every device you sign in on.</li>
               <li>A few optional features send limited data off your phone: Ask Mike’s cloud replies, nutrition-label and voice reading, online food lookups, signing in, contributing a barcode, and joining the TestFlight list. Each one is described below.</li>
               <li>We do not sell your personal data, show ads, or track you across other companies’ apps and websites. Mike does not use your advertising identifier and does not show the App Tracking Transparency prompt.</li>
               <li>Apple Health data is used only to show you information inside Mike, and to save your meals back to Health if you choose. It is never used for advertising or marketing and is never sold.</li>
-              <li>Mike does not have a delete-account button yet. To have anything stored on a server deleted, <a href="#contact">contact support</a>.</li>
+              <li>You can delete your account, and everything backed up to it, inside the app: More, then Account, then Delete account.</li>
             </ul>
           </div>
 
@@ -72,7 +72,7 @@
             <li>Your Ask Mike conversation history and Mike’s notes.</li>
             <li>Meal reminder times, streak settings and other preferences.</li>
           </ul>
-          <p>In this version of Mike, your diary and profile are not uploaded to a server and are not synced between devices. Because of that, deleting the app removes this data from your phone, and we cannot recover it for you. (A full iPhone backup that you made yourself, for example with iCloud, may bring it back when you restore that backup.) Export your own backup if you want a copy.</p>
+          <p>If you use Mike without an account, none of this is uploaded to a server. Deleting the app removes it from your phone, and we cannot recover it for you. (A full iPhone backup that you made yourself, for example with iCloud, may bring it back when you restore that backup.) Export your own backup if you want a copy. If you sign in, the items listed in section 3 are also backed up to your account.</p>
           <p>Reminders are local notifications that your iPhone schedules itself. Mike does not use a push notification server. Mike’s home-screen widgets read a small summary that the app shares with them on the same device.</p>
           <p>When you export your diary or a backup, the file is created on your phone and handed to the iOS share sheet. You choose where it goes, and we do not receive it.</p>
 
@@ -81,7 +81,9 @@
           <ul>
             <li><strong>When cloud sign-in is available,</strong> your account is handled by our authentication provider (Supabase). It stores your email address, your password in protected form, the identifier Apple or Google gives us when you use those sign-ins, and your session. Your phone keeps your sign-in session in the app’s storage until you sign out.</li>
             <li><strong>When cloud sign-in is not available</strong> in the version you are using, Mike creates an account that exists only on your iPhone. Its password is stored as a salted hash and never leaves the device.</li>
-            <li>Signing in does not upload your diary. In this version, the account is used to sign you in and to let you use the cloud features in section 4.</li>
+            <li><strong>Backup and sync.</strong> When you are signed in with a cloud account, Mike stores these in our Supabase database, linked to your account, and keeps them in sync on every device you sign in on: your food diary, the foods and recipes you create, your saved portions, your goals and profile (age, sex, height, weight, activity level and weight goal) and your diet preferences. Only you can read them; our database rules block every other account. These stay on your iPhone only, even when you are signed in: Apple Health data, your weight log, reminders, your Ask Mike conversations and notes, and display settings.</li>
+            <li><strong>Food logged before you signed in.</strong> The first time you sign in on a device, Mike asks whether to add the diary already on that device to your account. Nothing is added unless you choose Add.</li>
+            <li>The account also lets you use the cloud features in section 4.</li>
           </ul>
 
           <h2 id="ask-mike">4. Ask Mike and other cloud features</h2>
@@ -144,9 +146,10 @@
 
           <h2 id="deletion">11. Keeping, exporting and deleting your data</h2>
           <ul>
-            <li><strong>On your phone.</strong> Data stays until you delete it. You can remove individual foods from your diary in the app, or remove everything by deleting the app. Mike does not yet have a single “erase all my data” button.</li>
+            <li><strong>On your phone.</strong> Data stays until you delete it. You can remove individual foods from your diary in the app, or remove everything by deleting the app. When you delete your account in the app, Mike can also erase everything on this phone; that choice is on by default.</li>
             <li><strong>Export.</strong> In Mike, open More, then Export &amp; backup data. You can export your diary as a CSV spreadsheet or save a full backup file, and restore a backup later.</li>
-            <li><strong>Server-side data.</strong> This is your cloud account, any barcodes you contributed, and your TestFlight sign-up. <strong>Mike does not have an in-app way to delete these yet.</strong> Contact us at the address below and ask us to delete your account and data. We will tell you when it is done. Deleting the app does not delete your cloud account.</li>
+            <li><strong>Deleting your account.</strong> In Mike, open More, then Account, then Delete account. This permanently deletes your cloud account and everything stored with it on our servers: your backed-up diary, foods, recipes, portions, goals and preferences, and your link to any barcodes you contributed. Deleting the app on its own does not delete your cloud account.</li>
+            <li><strong>Other server-side data.</strong> Your TestFlight sign-up is not linked to an account. To have it removed, contact us at the address below.</li>
             <li><strong>Requests.</strong> Depending on where you live, such as the EEA, the UK or California, you may also have the right to ask what we hold about you, to correct it, or to object to its use. Use the same contact details.</li>
             <li><strong>Other companies.</strong> To remove data held by Apple, Google, USDA, Open Food Facts, PostHog or the AI provider, use their own tools. Apple Health data is managed in the Health app.</li>
           </ul>
