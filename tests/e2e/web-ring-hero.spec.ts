@@ -125,6 +125,29 @@ for (const [width, height, stage] of [[1440, 900, 300], [1024, 768, 260], [768, 
   });
 }
 
+test("1440: logging a food never moves the score card or the table; the confirmation floats at the bottom", async ({ page }) => {
+  await openToday(page, 1440, 900);
+  await page.waitForTimeout(800);
+  const card = page.getByTestId("today-score-card");
+  const table = page.getByTestId("today-meals");
+  const cardBefore = (await card.boundingBox())!.y;
+  const tableBefore = (await table.boundingBox())!.y;
+  await addBanana(page);
+  const toast = page.getByTestId("undo-confirmation");
+  await expect(toast).toBeVisible();
+  // Sample through the motion and while the confirmation is up.
+  for (let i = 0; i < 6; i += 1) {
+    expect(Math.abs((await card.boundingBox())!.y - cardBefore), "score card stays put").toBeLessThanOrEqual(1);
+    expect(Math.abs((await table.boundingBox())!.y - tableBefore), "table stays put").toBeLessThanOrEqual(1);
+    await page.waitForTimeout(250);
+  }
+  const box = (await toast.boundingBox())!;
+  expect(box.y + box.height, "floats near the bottom of the window").toBeGreaterThan(900 - 140);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  expect(Math.abs(box.x + box.width / 2 - 720), "centred in the window").toBeLessThanOrEqual(2);
+  await page.screenshot({ path: `${OUT}/save-toast-1440-light.png` });
+});
+
 test("1440 screenshots: light and dark, and the frame strip of the log-to-ring motion", async ({ page }) => {
   for (const scheme of ["light", "dark"] as const) {
     await openToday(page, 1440, 900, scheme);

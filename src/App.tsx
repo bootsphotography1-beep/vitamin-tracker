@@ -1371,9 +1371,14 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
 function DesktopDiary() {
   // The micronutrient score card (the phone's ring, same animations) leads Today's
   // main column at every web width; the context panel keeps the day's numbers.
+  // The save confirmation ("Added to …" + Undo) floats at the bottom centre of the window. In the
+  // flow it pushed the score card and the table down by its height (131 px) for the length of the
+  // log-to-ring motion. SavedMealUndo is a lasting link, not a notice, so it stays in the flow.
   return (
     <>
-      <UndoRow />
+      <div className="desktop-save-toast">
+        <UndoRow />
+      </div>
       <SavedMealUndo />
       <DesktopTodayTable lead={<DesktopTodayScoreCard />} />
     </>
