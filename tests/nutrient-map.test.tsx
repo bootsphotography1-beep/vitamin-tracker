@@ -11,6 +11,7 @@ import type { MicronutrientScore, MicronutrientSegment } from "../src/components
 // Drive animation completion explicitly because Happy DOM has no Web Animations API.
 
 class FakeAnimation {
+  keyframes: Keyframe[] = [];
   playState: "running" | "finished" = "running";
   onfinish: ((event: Event) => void) | null = null;
   cancel(): void {
@@ -62,8 +63,9 @@ beforeEach(() => {
   Object.defineProperty(Element.prototype, "animate", {
     configurable: true,
     writable: true,
-    value() {
+    value(keyframes: Keyframe[]) {
       const animation = new FakeAnimation();
+      animation.keyframes = keyframes;
       started.push(animation);
       return animation as unknown as Animation;
     },
@@ -255,6 +257,30 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
     expect(map()).toBeNull();
     expectRingWhole();
     expect(arcs().every((arc) => arc.style.visibility === "")).toBe(true);
+  });
+
+  it("each tile lands flat and fades to nothing on its ring segment, so no sliver is left over the ring", () => {
+    mount(createElement(DiaryNutrientPreview, props()));
+    tap(stage());
+    advance(900);
+    const before = started.length;
+    tap(document.querySelector('[data-testid="nutrient-map-close"]')!);
+    const returning = started.slice(before).filter((animation) => animation.keyframes.length === 3);
+    expect(returning).toHaveLength(28);
+    returning.forEach((animation) => {
+      const last = animation.keyframes[2];
+      expect(last.opacity).toBe(0);
+      // Not edge-on at arrival: no turn on the end pose.
+      expect(String(last.transform)).not.toMatch(/rotateY/);
+      // Opacity is held first, then falls: the middle stop touches opacity only.
+      expect(animation.keyframes[1]).not.toHaveProperty("transform");
+    });
+  });
+
+  it("the ring's floor shadow fades out while the map is open", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/styles/nutrient-map.css", "utf8");
+    expect(css).toMatch(/\.mike-score-stage\.is-3d\.is-3d-ready\.is-map-open::after\s*{[^}]*opacity:\s*0/);
   });
 
   it("closing in the middle of the unwind also restores every segment", () => {

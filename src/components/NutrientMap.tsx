@@ -11,6 +11,8 @@ const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 /** One tile's flight, ring segment -> grid slot. */
 const OPEN_MS = 420;
 const CLOSE_MS = 260;
+/** On close a tile holds full strength this long (share of its flight), then fades to nothing on arrival. */
+const CLOSE_FADE_FROM = 0.45;
 /** Gap between two tile launches; capped so the last tile lands by OPEN_TOTAL_MAX_MS. */
 const STAGGER_MS = 12;
 const OPEN_TOTAL_MAX_MS = 850;
@@ -104,14 +106,16 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
     root.style.setProperty("--nm-hole-r", `${radius.toFixed(1)}px`);
   };
 
+  /** A tile's pose on its ring segment. Closing lands flat (no turn): a tile edge-on at
+   *  the end of its flight reads as a thin dark sliver over the ring. */
   const ringFrame = useCallback((tile: HTMLElement, index: number) => {
-    if (!stage) return `scale(0.2) rotateY(${FLIP_FROM_DEG}deg)`;
+    if (!stage) return "scale(0.2)";
     const start = segmentTargetPoint(stage.getBoundingClientRect(), index, latest.current.segments.length, latest.current.segments[index]?.coverage ?? 0);
     const rect = tile.getBoundingClientRect();
     const dx = start.x - (rect.left + rect.width / 2);
     const dy = start.y - (rect.top + rect.height / 2);
     const s = SEGMENT_PX / Math.max(1, rect.width);
-    return `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${s.toFixed(3)}) rotateY(${FLIP_FROM_DEG}deg)`;
+    return `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${s.toFixed(3)})`;
   }, [stage]);
 
   useLayoutEffect(() => {
@@ -204,7 +208,14 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
       if (!tile || index >= launched.current) return;
       const inner = tile.firstElementChild as HTMLElement | null;
       if (!inner?.animate) return;
-      inner.animate([{ transform: getComputedStyle(inner).transform }, { transform: ringFrame(tile, index) }], { duration: CLOSE_MS, easing: EASE, fill: "both" });
+      // The tile shrinks onto its segment and is gone by the time it arrives: nothing of the
+      // map is left over the ring when the map unmounts.
+      const now = getComputedStyle(inner);
+      inner.animate([
+        { transform: now.transform, opacity: now.opacity },
+        { opacity: now.opacity, offset: CLOSE_FADE_FROM },
+        { transform: ringFrame(tile, index), opacity: 0 },
+      ], { duration: CLOSE_MS, easing: EASE, fill: "both" });
     });
     const returnCount = launched.current;
     const start = performance.now();

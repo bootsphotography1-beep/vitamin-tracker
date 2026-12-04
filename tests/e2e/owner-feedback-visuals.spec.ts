@@ -1,0 +1,338 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { runDir } from "./runDir";
+
+/* Owner feedback 2026-12-04, visuals (ticket E):
+ *   AC1  the sheet ✕ (Log to …, food page) has a clear spot of its own;
+ *   AC2  no edge or halo around the glass dock while any tab scrolls;
+ *   AC3  the score ring's map opens and closes without leftover tile frames;
+ *   AC4  Today reads as separate groups (one card family, one gap).
+ *
+ * A returning person (walkthrough finished) is seeded; widths are the iPhone range
+ * 390 and 430, in both colour schemes. Captures go to their own run directory. */
+
+const VER = runDir("owner-feedback-visuals");
+const OATS = "usda-173904";
+const WIDTHS = [390, 430] as const;
+const SCHEMES = ["light", "dark"] as const;
+
+test.setTimeout(150_000);
+
+async function seed(page: Page, width: number, scheme: "light" | "dark", opts: { reducedMotion?: boolean } = {}) {
+  await page.emulateMedia({ colorScheme: scheme, reducedMotion: opts.reducedMotion ? "reduce" : "no-preference" });
+  await page.setViewportSize({ width, height: 844 });
+  await page.clock.setFixedTime(new Date(2026, 10, 24, 12));
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1")) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [
+        { id: "a", date: "2026-11-24", meal: "breakfast", foodId: "usda-173904", name: "Rolled oats, dry", grams: 40, addedAt: 1 },
+        { id: "b", date: "2026-11-23", meal: "breakfast", foodId: "usda-173904", name: "Rolled oats, dry", grams: 40, addedAt: 2 },
+      ],
+      preferences: { diet: "none", exclusions: [] },
+      firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
+    }));
+    localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible();
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+const box = async (locator: Locator): Promise<Box> => (await locator.boundingBox())!;
+const intersects = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** The painted 36 pt tile of a close button: its 44 pt box less the 4 pt inset. */
+const tileOf = (b: Box): Box => ({ x: b.x + 4, y: b.y + 4, width: b.width - 8, height: b.height - 8 });
+
+// ───────────────────────── AC1 · sheet close ─────────────────────────
+
+for (const width of WIDTHS) {
+  test(`AC1 the Log sheet's ✕ has its own spot, on the content edge, clear of the bars (${width})`, async ({ page }) => {
+    await seed(page, width, "dark");
+    await page.getByTestId("ms-add-button").click();
+    const sheet = page.getByTestId("mike-add-sheet");
+    await expect(sheet.getByRole("heading", { name: /^Log to / })).toBeVisible();
+    await page.waitForTimeout(700);
+    const close = sheet.getByRole("button", { name: "Close", exact: true });
+    const b = await box(close);
+    expect(b.width).toBeGreaterThanOrEqual(44);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    const heading = await box(sheet.getByRole("heading", { name: /^Log to / }));
+    expect(intersects(b, heading)).toBe(false);
+    // The bar right under the head.
+    const next = await close.evaluate((el) => {
+      const sibling = el.closest(".screen-head")!.nextElementSibling!.getBoundingClientRect();
+      return { x: sibling.x, y: sibling.y, width: sibling.width, height: sibling.height };
+    });
+    const tile = tileOf(b);
+    expect(intersects(b, next)).toBe(false);
+    expect(next.y - (tile.y + tile.height)).toBeGreaterThanOrEqual(8);
+    // Flush with the bars' right edge, not poking past it.
+    expect(Math.abs(tile.x + tile.width - (next.x + next.width))).toBeLessThanOrEqual(1);
+    await sheet.screenshot({ path: `${VER}/ac1-log-sheet-${width}.png` });
+    await close.click();
+    await expect(sheet).toBeHidden();
+  });
+
+  test(`AC1 the food page's ✕ is one tile in its own row, never clipped (${width})`, async ({ page }) => {
+    await seed(page, width, "dark");
+    await page.getByTestId("ms-add-button").click();
+    await expect(page.getByTestId("mike-add-sheet").getByRole("heading", { name: /^Log to / })).toBeVisible();
+    await page.getByText("Search foods, brands, recipes").first().click();
+    await page.locator("input[type=search], input[type=text]").first().fill("rolled oats");
+    await page.waitForTimeout(800);
+    await page.getByTestId("mike-add-sheet").locator(".search-result").first().click();
+    const portion = page.getByTestId("portion");
+    await expect(portion).toBeVisible();
+    await page.waitForTimeout(700);
+    const close = page.locator(".food-detail-close");
+    const b = await box(close);
+    expect(b.width).toBeGreaterThanOrEqual(44);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    // Entirely inside its own row (nothing clips it) and above the title.
+    const row = await box(page.locator(".food-detail-photo"));
+    expect(b.x).toBeGreaterThanOrEqual(row.x - 4.5);
+    expect(b.y).toBeGreaterThanOrEqual(row.y - 0.5);
+    expect(b.y + b.height).toBeLessThanOrEqual(row.y + row.height + 0.5);
+    const title = await box(page.locator(".food-detail-title"));
+    expect(intersects(b, title)).toBe(false);
+    expect(title.y - (b.y + b.height)).toBeGreaterThanOrEqual(4);
+    // One tile only: no second surface behind the ::before tile.
+    const styles = await close.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, radius: cs.borderTopLeftRadius, before: getComputedStyle(el, "::before").backgroundColor };
+    });
+    expect(styles.bg).toBe("rgba(0, 0, 0, 0)");
+    expect(styles.before).not.toBe("rgba(0, 0, 0, 0)");
+    // The tile's left edge is on the title's left edge.
+    expect(Math.abs(tileOf(b).x - title.x)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `${VER}/ac1-food-page-${width}.png` });
+    // The ✕ works: it leaves, or (a draft in progress) asks before discarding it.
+    await close.click();
+    const discard = page.getByRole("button", { name: "Keep editing" });
+    await expect.poll(async () => (await portion.isHidden()) || (await discard.isVisible()), { timeout: 5000 }).toBe(true);
+  });
+
+  test(`AC1 an edited entry's ✕ keeps its spot and still asks before discarding (${width})`, async ({ page }) => {
+    await seed(page, width, "light");
+    await page.getByRole("button", { name: /Rolled oats, dry/ }).first().click();
+    await expect(page.getByTestId("portion")).toBeVisible();
+    await page.waitForTimeout(600);
+    const close = page.locator(".food-detail-close");
+    const b = await box(close);
+    const title = await box(page.locator(".food-detail-title"));
+    expect(intersects(b, title)).toBe(false);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: `${VER}/ac1-edit-page-${width}.png` });
+    // Untouched: closing leaves at once.
+    await close.click();
+    await expect(page.getByTestId("portion")).toBeHidden();
+  });
+}
+
+// ───────────────────────── AC2 · dock edge ─────────────────────────
+
+/** The largest per-channel gap between one screenshot row and the canvas colour. */
+async function rowGapFromCanvas(page: Page, png: Buffer, y: number): Promise<number> {
+  return page.evaluate(async ({ b64, row }) => {
+    const probe = document.createElement("i");
+    probe.style.background = "var(--mike-canvas)";
+    document.body.append(probe);
+    const [r, g, b] = getComputedStyle(probe).backgroundColor.match(/\d+/g)!.map(Number);
+    probe.remove();
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    const { data } = ctx.getImageData(0, row, bitmap.width, 1);
+    let worst = 0;
+    for (let i = 0; i < data.length; i += 4) worst = Math.max(worst, Math.abs(data[i] - r), Math.abs(data[i + 1] - g), Math.abs(data[i + 2] - b));
+    return worst;
+  }, { b64: png.toString("base64"), row: y });
+}
+
+for (const scheme of SCHEMES) for (const width of WIDTHS) {
+  test(`AC2 no edge or halo around the dock on any scrolling tab (${scheme} ${width})`, async ({ page }) => {
+    await seed(page, width, scheme);
+    await page.waitForTimeout(1500);
+    const footer = page.locator(".phone-bottom");
+    const dock = page.locator(".phone-bottom .ms-dock");
+    const fab = page.getByTestId("ms-add-button");
+
+    // The shadow is black (never an ink-coloured glow) and the footer does not clip it.
+    const paint = await page.evaluate(() => {
+      const dockShadow = getComputedStyle(document.querySelector(".phone-bottom .ms-dock")!).boxShadow;
+      const fabShadow = getComputedStyle(document.querySelector('[data-testid="ms-add-button"]')!).boxShadow;
+      return { dockShadow, fabShadow, overflow: getComputedStyle(document.querySelector(".phone-bottom")!).overflow };
+    });
+    const black = /^(rgba\(0, 0, 0,|color\(srgb 0 0 0 \/)/;
+    expect(paint.dockShadow).toMatch(black);
+    expect(paint.fabShadow).toMatch(black);
+    expect(paint.overflow).toBe("visible");
+    // Glass and the + stay.
+    expect(await dock.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain("blur");
+    await expect(fab).toBeVisible();
+
+    const tabs: { name: string; testId?: string }[] = [{ name: "Today" }, { name: "Trends" }, { name: "Mike" }];
+    for (const tab of tabs) {
+      await dock.getByRole("button", { name: tab.name, exact: true }).click();
+      await page.waitForTimeout(700);
+      for (const top of tab.name === "Today" ? [0, 380, 100000] : [0, 100000]) {
+        await page.evaluate((y) => { document.querySelector(".scroll-viewport")!.scrollTop = y; }, top);
+        await page.waitForTimeout(300);
+        const footerBox = await box(footer);
+        const png = await page.screenshot({ path: `${VER}/ac2-${tab.name.toLowerCase()}-${top === 0 ? "top" : top === 380 ? "mid" : "end"}-${scheme}-${width}.png` });
+        // The scroll area fades into the canvas, so the last row above the footer is the
+        // canvas itself: content is never cut off on a straight line.
+        const gap = await rowGapFromCanvas(page, png, Math.round(footerBox.y) - 1);
+        expect(gap, `${tab.name} @${top}: content ends on a straight cut above the dock`).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+}
+
+// ───────────────────────── AC3 · ring → map ─────────────────────────
+
+type Sample = { t: number; rootOpacity: number | null; tiles: { visible: boolean; opacity: number; a3: number }[] };
+
+async function startSampling(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __samples: unknown[]; __stop: boolean };
+    w.__samples = [];
+    w.__stop = false;
+    const tick = () => {
+      const root = document.querySelector(".nm-root");
+      const tiles = [...document.querySelectorAll<HTMLElement>(".nm-tile-inner")].map((el) => {
+        const cs = getComputedStyle(el);
+        const t = cs.transform;
+        const m = t.startsWith("matrix3d(") ? t.slice(9, -1).split(",").map(Number) : null;
+        return { visible: cs.visibility !== "hidden", opacity: Number(cs.opacity), a3: m ? m[8] : 0 };
+      });
+      w.__samples.push({ t: performance.now(), rootOpacity: root ? Number(getComputedStyle(root).opacity) : null, tiles });
+      if (!w.__stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+async function stopSampling(page: Page): Promise<Sample[]> {
+  return page.evaluate(() => {
+    const w = window as unknown as { __samples: unknown[]; __stop: boolean };
+    w.__stop = true;
+    return w.__samples as never;
+  });
+}
+
+for (const scheme of SCHEMES) {
+  test(`AC3 tiles fly out of the ring and back with no leftover frame (${scheme} 390)`, async ({ page }) => {
+    await seed(page, 390, scheme);
+    await page.waitForTimeout(2000);
+    const stage = page.getByTestId("score-stage");
+    const threeD = (await stage.getAttribute("data-ring")) === "3d";
+    const shadow = () => stage.evaluate((el) => Number(getComputedStyle(el, "::after").opacity));
+
+    await startSampling(page);
+    await stage.click();
+    await expect(page.getByTestId("nutrient-map")).toBeVisible();
+    await expect(page.locator(".nm-root[data-open-settled='true']")).toBeAttached({ timeout: 3000 });
+    await page.waitForTimeout(250);
+    const opening = (await stopSampling(page)).filter((s) => s.rootOpacity != null);
+
+    // Nothing of the map shows before its launch: at the first frame at most the first
+    // tile or two are up, and the count never goes back down (no blink, no stray frame).
+    expect(opening.length).toBeGreaterThan(10);
+    expect(opening[0].tiles.filter((t) => t.visible).length).toBeLessThanOrEqual(2);
+    let last = 0;
+    for (const s of opening) {
+      const up = s.tiles.filter((t) => t.visible).length;
+      expect(up).toBeGreaterThanOrEqual(last);
+      last = up;
+    }
+    expect(last).toBe(28);
+    const settled = opening[opening.length - 1];
+    expect(settled.tiles.every((t) => t.opacity === 1 && Math.abs(t.a3) < 0.001)).toBe(true);
+    await page.screenshot({ path: `${VER}/ac3-map-open-${scheme}.png` });
+
+    // The floor shadow is not left under the flying tiles.
+    if (threeD) await expect.poll(shadow, { timeout: 1500 }).toBe(0);
+
+    await startSampling(page);
+    await page.getByTestId("nutrient-map-close").click();
+    await expect(page.getByTestId("nutrient-map")).toBeHidden();
+    await page.waitForTimeout(150);
+    const closing = (await stopSampling(page)).filter((s) => s.rootOpacity != null);
+    expect(closing.length).toBeGreaterThan(5);
+    // No tile is ever edge-on while it returns, and the last frames carry no tile at all.
+    for (const s of closing) for (const t of s.tiles) expect(Math.abs(t.a3)).toBeLessThan(0.02);
+    const tail = closing.slice(-2);
+    for (const s of tail) expect(Math.max(...s.tiles.map((t) => t.opacity))).toBeLessThanOrEqual(0.05);
+    // The ring is whole again and its shadow is back.
+    await expect(stage).not.toHaveClass(/is-map-open/);
+    if (threeD) await expect.poll(shadow, { timeout: 1500 }).toBeGreaterThan(0.9);
+    await page.screenshot({ path: `${VER}/ac3-map-closed-${scheme}.png` });
+  });
+}
+
+test("AC3 reduced motion: the map is instant, nothing flies", async ({ page }) => {
+  await seed(page, 390, "dark", { reducedMotion: true });
+  await page.getByTestId("score-stage").click();
+  await expect(page.getByTestId("nutrient-map")).toBeVisible();
+  expect(await page.locator('.nm-tile[data-waiting="true"]').count()).toBe(0);
+  expect(await page.getByTestId("nutrient-map").evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.getByTestId("nutrient-map-close").click();
+  await expect(page.getByTestId("nutrient-map")).toBeHidden();
+});
+
+// ───────────────────────── AC4 · Today groups ─────────────────────────
+
+for (const scheme of SCHEMES) for (const width of WIDTHS) {
+  test(`AC4 Today's score, calories and meals are distinct cards of one family (${scheme} ${width})`, async ({ page }) => {
+    await seed(page, width, scheme);
+    await page.waitForTimeout(1200);
+    const cards = await page.evaluate(() => {
+      const surface = (() => {
+        const probe = document.createElement("i");
+        probe.style.background = "var(--mike-surface)";
+        document.body.append(probe);
+        const c = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return c;
+      })();
+      const read = (el: Element) => {
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return { top: r.top + window.scrollY, bottom: r.bottom + window.scrollY, left: r.left, right: r.right, bg: cs.backgroundColor, radius: cs.borderTopLeftRadius, border: cs.borderTopWidth, shadow: cs.boxShadow };
+      };
+      const hero = read(document.querySelector(".mike-today-hero")!);
+      const calories = read(document.querySelector(".mike-today-calories")!);
+      const meals = [...document.querySelectorAll(".mike-today .mike-meal")].map(read);
+      return { surface, hero, calories, meals };
+    });
+    const family = [cards.hero, cards.calories, ...cards.meals];
+    expect(cards.meals.length).toBeGreaterThanOrEqual(4);
+    for (const card of family) {
+      expect(card.bg).toBe(cards.surface);
+      expect(card.radius).toBe("16px");
+      // Divider-free app: groups are told apart by the fill and the space, not a hairline.
+      expect(card.border).toBe("0px");
+      // One column, the same edges as the rest of the page.
+      expect(card.left).toBeCloseTo(cards.hero.left, 0);
+      expect(card.right).toBeCloseTo(cards.hero.right, 0);
+    }
+    // The same 12 pt between the score card and the calories card, and between meal cards.
+    expect(cards.calories.top - cards.hero.bottom).toBeCloseTo(12, 0);
+    cards.meals.slice(1).forEach((card, i) => expect(card.top - cards.meals[i].bottom).toBeCloseTo(12, 0));
+    // The swipeable score card still shows its pages edge to edge inside the card.
+    const pages = await page.evaluate(() => {
+      const hero = document.querySelector(".mike-today-hero")!.getBoundingClientRect();
+      const first = document.querySelector(".mike-hero-page")!.getBoundingClientRect();
+      return { hero: { left: hero.left, width: hero.width }, first: { left: first.left, width: first.width } };
+    });
+    expect(Math.abs(pages.first.left - pages.hero.left)).toBeLessThanOrEqual(1.5);
+    expect(pages.first.width).toBeGreaterThan(pages.hero.width - 4);
+    await page.screenshot({ path: `${VER}/ac4-today-${scheme}-${width}.png` });
+    await page.evaluate(() => { document.querySelector(".scroll-viewport")!.scrollTop = 520; });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${VER}/ac4-today-scrolled-${scheme}-${width}.png` });
+  });
+}
