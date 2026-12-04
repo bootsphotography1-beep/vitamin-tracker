@@ -17,13 +17,13 @@
 .desktop-add-header p { margin: 5px 0 0; color: var(--mike-ink-2); font-size: 13px; }
 .desktop-add-header-actions { display: flex; align-items: center; gap: var(--mike-space-12); }
 .desktop-add-mode-wrap { position: relative; z-index: 10; }
-.desktop-add-mode-trigger { display: inline-flex; align-items: center; gap: var(--mike-space-6); min-height: 44px; max-width: 100%; padding: 0 12px 0 14px; border: 1px solid var(--mike-rule); border-radius: 999px; color: var(--mike-ink); background: var(--mike-surface); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.desktop-add-mode-trigger { display: inline-flex; align-items: center; gap: var(--mike-space-6); min-height: 44px; max-width: 100%; padding: 0 12px 0 14px; border: 0; border-radius: 999px; color: var(--mike-ink); background: var(--mike-surface); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .desktop-add-mode-trigger:hover { background: var(--mike-sunken); }
-.desktop-add-mode-trigger[aria-expanded="true"] { border-color: var(--mike-accent); }
+.desktop-add-mode-trigger[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--mike-accent); }
 .desktop-add-mode-trigger:focus-visible, .desktop-add-mode-menu [role="menuitemradio"]:focus-visible { outline: 2px solid var(--mike-focus); outline-offset: 2px; }
 .desktop-add-mode-chevron { flex: 0 0 auto; margin-left: 2px; color: var(--mike-ink-2); }
 .desktop-add-mode-chevron.is-open { color: var(--mike-accent-text); transform: rotate(180deg); }
-.desktop-add-mode-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 10; display: grid; gap: 2px; min-width: 232px; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--mike-rule); border-radius: 16px; background: var(--mike-surface); box-shadow: var(--mike-shadow); transform-origin: top right; }
+.desktop-add-mode-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 10; display: grid; gap: 2px; min-width: 232px; margin: 0; padding: 6px; list-style: none; border: 0; border-radius: 16px; background: var(--mike-surface); box-shadow: var(--mike-shadow); transform-origin: top right; }
 .desktop-add-mode-menu [role="menuitemradio"] { display: flex; align-items: center; gap: var(--mike-space-12); width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--mike-radius-12); color: var(--mike-ink-2); background: transparent; font: inherit; font-size: 15px; text-align: left; white-space: nowrap; cursor: pointer; }
 .desktop-add-mode-menu [role="menuitemradio"]:hover, .desktop-add-mode-menu [role="menuitemradio"]:focus-visible { background: var(--mike-sunken); color: var(--mike-ink); outline: none; }
 .desktop-add-mode-menu [role="menuitemradio"]:focus-visible { box-shadow: inset 0 0 0 2px var(--mike-focus); }
@@ -50,7 +50,7 @@
 .desktop-add-results .food-row { min-height: 56px; border-radius: 10px; cursor: pointer; }
 .desktop-add-results .mike-macro-key { color: var(--mike-ink-2); }
 .desktop-add-results .food-row:focus-visible, .desktop-add-dialog :focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
-.desktop-add-context { min-width: 0; min-height: 0; overflow: auto; padding: 22px 22px 86px; background: var(--mike-canvas); border-left: 1px solid var(--mike-rule); }
+.desktop-add-context { min-width: 0; min-height: 0; overflow: auto; margin: 12px 12px 12px 0; padding: 22px 22px 86px; border-radius: 16px; background: var(--mike-sunken); }
 .desktop-add-empty { display: grid; min-height: 260px; align-content: center; justify-items: center; text-align: center; color: var(--mike-ink-2); }
 .desktop-add-empty h2 { margin: 0 0 8px; color: var(--mike-ink); font-size: 18px; }
 .desktop-add-empty p { max-width: 230px; margin: 0; line-height: 1.5; }
@@ -73,7 +73,7 @@
 .desktop-portion .food-hero .portion-ring-center strong { font-size: 20px; }
 .desktop-portion .food-hero .portion-ring-center span { font-size: 11px; }
 .desktop-portion .food-pinned { display: none; }
-.desktop-portion .portion-commit-lane { position: sticky; bottom: -22px; z-index: 3; margin: 16px -22px -86px; padding: 12px 22px; background: var(--mike-canvas); border-top: 1px solid var(--mike-rule); }
+.desktop-portion .portion-commit-lane { position: sticky; bottom: -22px; z-index: 3; margin: 16px -22px -86px; padding: 12px 22px; background: var(--mike-canvas); }
 .desktop-add-mode-panel { max-height: calc(100dvh - 170px); overflow: auto; padding: 24px; }
 .desktop-add-mode-panel > h2 { margin-top: 0; }
 .desktop-add-mode-panel > p { max-width: 600px; color: var(--mike-ink-2); }
@@ -82,7 +82,7 @@
   .desktop-add-food { max-height: calc(100dvh - 28px); min-height: 0; }
   .desktop-add-grid { grid-template-columns: minmax(0, 1fr); overflow: auto; }
   .desktop-add-results { overflow: visible; border-right: 0; padding: 16px 20px; }
-  .desktop-add-context { flex: 0 0 auto; height: 42dvh; max-height: 42dvh; padding: 18px 20px 78px; border-left: 0; border-top: 1px solid var(--mike-rule); }
+  .desktop-add-context { flex: 0 0 auto; height: calc(42dvh - 12px); max-height: calc(42dvh - 12px); margin: 0 12px 12px; padding: 18px 20px 78px; }
   .desktop-portion .food-hero { grid-template-columns: minmax(72px, 76px) minmax(0, 1fr); }
   .desktop-portion .portion-commit-lane { margin-right: -20px; margin-left: -20px; }
 }
