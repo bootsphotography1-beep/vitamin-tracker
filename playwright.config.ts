@@ -21,5 +21,12 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,
+    // Signed-in sync specs mock /auth/v1 and /rest/v1 with page.route; the app
+    // only builds those requests when Supabase is configured. A fake, unroutable
+    // origin keeps every run self-contained and can never reach a real project.
+    env: {
+      VITE_SUPABASE_URL: process.env.E2E_SUPABASE_URL ?? "https://sync-test.invalid",
+      VITE_SUPABASE_ANON_KEY: process.env.E2E_SUPABASE_ANON_KEY ?? "anon-test-key",
+    },
   },
 });
