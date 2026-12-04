@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { NutrientMap } from "./NutrientMap";
-import { formatSleepDuration } from "../lib/bodyMetrics";
+import { computeWeeklyWeightSummary, formatSleepDuration, type MergedWeightPoint } from "../lib/bodyMetrics";
+import { TodaySleepStages } from "./TodaySleepStages";
 import { MikeFigure, type MikeFigureExpression } from "./motion/MikeFigure";
-import { formatWeight, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
+import { formatWeight, kgToLb, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
 import {
   applySegmentCoverage,
   type CaloriesLeftModel,
@@ -15,6 +16,7 @@ import { ScoreRing3D, useScoreRing3D, type ScoreRing3DHandle } from "./ScoreRing
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
 import "../styles/score-ring-3d.css";
+import "../styles/today-health-and-macro.css";
 
 export { segmentTargetPoint } from "./ScoreRing3D";
 import { segmentTopColor } from "./ScoreRing3D";
@@ -391,6 +393,19 @@ export interface BodyTilesProps {
   weightAvg7dKg?: number | null;
   unitSystem?: UnitSystem;
   onOpenWeightLog?: () => void;
+  /** The selected local day. With it, connected Health shows the night's sleep
+   *  stages as a graph and the week-end weight summary on the week's last day. */
+  date?: string;
+  /** Every weigh-in (Health and manual), one per day, for the week-end summary. */
+  weightSeries?: readonly MergedWeightPoint[];
+}
+
+/** "−0.4 lb" / "+0.4 lb" / "no change", in the person's unit. */
+function weekDeltaText(deltaKg: number, units: UnitSystem): string {
+  const amount = units === "imperial" ? kgToLb(Math.abs(deltaKg)) : Math.round(Math.abs(deltaKg) * 10) / 10;
+  if (amount === 0) return "no change vs last week";
+  const unit = units === "imperial" ? "lb" : "kg";
+  return `${deltaKg < 0 ? "−" : "+"}${amount} ${unit} vs last week`;
 }
 
 /** Sleep and weight tiles on Today. When HealthKit is disconnected and no manual
@@ -404,6 +419,8 @@ export function BodyTiles({
   weightAvg7dKg = null,
   unitSystem,
   onOpenWeightLog,
+  date,
+  weightSeries,
 }: BodyTilesProps) {
   const units = unitSystem ?? loadUnitSystem();
 
@@ -439,36 +456,51 @@ export function BodyTiles({
   const weightValue = latestWeightKg != null ? formatWeight(latestWeightKg, units) : EM_DASH;
   const weightCaption =
     weightAvg7dKg != null ? `7-day avg ${formatWeight(weightAvg7dKg, units)}` : "Tap to log";
+  // Week-end only (Sunday), and only from real readings.
+  const weekSummary = date && weightSeries ? computeWeeklyWeightSummary(weightSeries, date) : null;
+  const weekSummaryNode = weekSummary ? (
+    <div className="mike-weight-week" data-testid="weight-week-summary">
+      <span className="mike-weight-week-title">Week summary</span>
+      <span className="mike-weight-week-body">
+        {`Avg ${formatWeight(weekSummary.avgKg, units)} from ${weekSummary.readings} ${weekSummary.readings === 1 ? "weigh-in" : "weigh-ins"}`}
+        {weekSummary.deltaVsPriorWeekKg != null ? ` · ${weekDeltaText(weekSummary.deltaVsPriorWeekKg, units)}` : ""}
+      </span>
+    </div>
+  ) : null;
 
   return (
-    <section className="mike-today-tiles" aria-label="Sleep and weight">
+    <section className={`mike-today-tiles${date ? " mike-today-tiles--rich" : ""}`} aria-label="Sleep and weight">
       <div className="mike-today-tile" data-tile="sleep">
         <span className="mike-today-kicker">Sleep</span>
         <strong className={`mike-tile-value${sleepValue === EM_DASH ? "" : " has-value"}`}>{sleepValue}</strong>
         <span className="mike-tile-caption">{sleepCaption}</span>
+        {date ? <TodaySleepStages date={date} connected={appleHealthConnected} /> : null}
       </div>
-      {onOpenWeightLog ? (
-        <button
-          type="button"
-          className="mike-today-tile mike-today-tile--btn"
-          data-tile="weight"
-          data-testid="body-tile-weight"
-          onClick={onOpenWeightLog}
-        >
-          <span className="mike-today-kicker">Weight</span>
-          <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
-          <span className="mike-tile-caption">
-            {weightCaption}
-            <span className="mike-tile-chevron" aria-hidden="true">›</span>
-          </span>
-        </button>
-      ) : (
-        <div className="mike-today-tile" data-tile="weight">
-          <span className="mike-today-kicker">Weight</span>
-          <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
-          <span className="mike-tile-caption">{weightCaption}</span>
-        </div>
-      )}
+      <div className="mike-weight-group">
+        {onOpenWeightLog ? (
+          <button
+            type="button"
+            className="mike-today-tile mike-today-tile--btn"
+            data-tile="weight"
+            data-testid="body-tile-weight"
+            onClick={onOpenWeightLog}
+          >
+            <span className="mike-today-kicker">Weight</span>
+            <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
+            <span className="mike-tile-caption">
+              {weightCaption}
+              <span className="mike-tile-chevron" aria-hidden="true">›</span>
+            </span>
+          </button>
+        ) : (
+          <div className="mike-today-tile" data-tile="weight">
+            <span className="mike-today-kicker">Weight</span>
+            <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
+            <span className="mike-tile-caption">{weightCaption}</span>
+          </div>
+        )}
+        {weekSummaryNode}
+      </div>
     </section>
   );
 }

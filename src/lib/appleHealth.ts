@@ -68,6 +68,8 @@ interface MikeHealthPlugin {
     samples?: Array<{ date?: unknown; kg?: unknown; recordedAtIso?: unknown }>;
   }>;
   sleepDuration?(options: { date: string }): Promise<{ minutes?: unknown }>;
+  /** Present only in a native build that reports HealthKit sleep stages. */
+  sleepStages?(options: { date: string }): Promise<unknown>;
   saveFoodEntry?(options: MikeHealthFoodEntryPayload): Promise<{
     saved: boolean;
     syncIdentifier: string;
@@ -997,5 +999,68 @@ export async function readAppleHealthSleep(date: string): Promise<number | null>
     return typeof mins === "number" && Number.isFinite(mins) && mins > 0 ? Math.round(mins) : null;
   } catch {
     return null;
+  }
+}
+
+/* ── Sleep stages ───────────────────────────────────────────────────────────
+ *
+ *  `sleepStages` returns the raw HealthKit `sleepAnalysis` category samples
+ *  (Awake, REM, Core, Deep and the unstaged "asleep" value) for the same
+ *  overnight window as `readAppleHealthSleep`, clipped to it. Nothing is
+ *  invented here: a missing method (an older native build), an unreadable
+ *  payload or a bridge error reads as "unavailable", an empty night as
+ *  "no_data". The overlap rule and the totals live in `bodyMetrics`. */
+
+export type AppleHealthSleepStage = "awake" | "rem" | "core" | "deep" | "unspecified";
+
+export interface AppleHealthSleepSegment {
+  stage: AppleHealthSleepStage;
+  startMs: number;
+  endMs: number;
+}
+
+export type AppleHealthSleepStagesStatus = "ready" | "no_data" | "unavailable";
+
+export interface AppleHealthSleepStages {
+  status: AppleHealthSleepStagesStatus;
+  segments: AppleHealthSleepSegment[];
+}
+
+const SLEEP_STAGE_IDS: ReadonlySet<string> = new Set(["awake", "rem", "core", "deep", "unspecified"]);
+
+/** Narrow a bridge payload to usable segments; anything unreadable is dropped. */
+export function sanitizeAppleHealthSleepStages(raw: unknown): AppleHealthSleepStages {
+  if (!raw || typeof raw !== "object") return { status: "unavailable", segments: [] };
+  const r = raw as Record<string, unknown>;
+  if (r.status === "unavailable") return { status: "unavailable", segments: [] };
+  const list = Array.isArray(r.segments) ? r.segments : [];
+  const segments: AppleHealthSleepSegment[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const seg = item as Record<string, unknown>;
+    if (typeof seg.stage !== "string" || !SLEEP_STAGE_IDS.has(seg.stage)) continue;
+    if (typeof seg.startIso !== "string" || typeof seg.endIso !== "string") continue;
+    const startMs = Date.parse(seg.startIso);
+    const endMs = Date.parse(seg.endIso);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
+    segments.push({ stage: seg.stage as AppleHealthSleepStage, startMs, endMs });
+  }
+  segments.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  return { status: segments.length > 0 ? "ready" : "no_data", segments };
+}
+
+/** The sleep stage segments for the night that ends on `date`.
+ *
+ *  "unavailable" outside native iOS, before opt-in, on a native build
+ *  without `sleepStages`, for a date that is not a local-day key, and when
+ *  the bridge fails. Never throws. */
+export async function readAppleHealthSleepStages(date: string): Promise<AppleHealthSleepStages> {
+  if (!isAppleHealthEnabled() || !isLocalDayKey(date)) return { status: "unavailable", segments: [] };
+  const plugin = nativePlugin();
+  if (!plugin || typeof plugin.sleepStages !== "function") return { status: "unavailable", segments: [] };
+  try {
+    return sanitizeAppleHealthSleepStages(await plugin.sleepStages({ date }));
+  } catch {
+    return { status: "unavailable", segments: [] };
   }
 }

@@ -355,6 +355,8 @@ export function DiaryScreen() {
                 latestWeightKg={weightTrend?.latestKg ?? null}
                 weightAvg7dKg={weightTrend?.avg7dKg ?? null}
                 onOpenWeightLog={() => setWeightSheetOpen(true)}
+                date={date}
+                weightSeries={mergedWeights}
               />
             ),
           },

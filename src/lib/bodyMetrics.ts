@@ -3,6 +3,7 @@
  *  Weights remain in kg on disk and format into the user's lb/kg choice on read. */
 
 import { addDays } from "./dates";
+import type { AppleHealthSleepSegment, AppleHealthSleepStage } from "./appleHealth";
 
 export const WEIGHT_LOG_STORAGE_KEY = "bloom:weight-log:v1";
 export const DAY_CONTEXT_STORAGE_KEY = "bloom:day-context:v1";
@@ -306,4 +307,148 @@ export function toggleDayContextTag(dateKey: string, tag: DayContextTag): DayCon
 
 export function replaceDayContextMap(raw: unknown): boolean {
   return writeDayContextMap(sanitizeDayContextMap(raw));
+}
+
+/* ── Sleep stages ───────────────────────────────────────────────────────── */
+
+export type SleepStageId = "deep" | "rem" | "core" | "awake";
+
+/** Top to bottom as Apple Health draws them. */
+export const SLEEP_STAGE_ORDER: readonly SleepStageId[] = ["awake", "rem", "core", "deep"];
+
+export const SLEEP_STAGE_LABELS: Record<SleepStageId, string> = {
+  awake: "Awake",
+  rem: "REM",
+  core: "Core",
+  deep: "Deep",
+};
+
+/** When two sources claim the same minute, the more specific one wins:
+ *  a staged sample beats the unstaged "asleep" value another source writes
+ *  over the whole night. Deep > REM > Core > Awake > unstaged. */
+const STAGE_PRIORITY: readonly AppleHealthSleepStage[] = ["deep", "rem", "core", "awake", "unspecified"];
+
+export interface ResolvedSleepSegment {
+  stage: AppleHealthSleepStage;
+  startMs: number;
+  endMs: number;
+}
+
+export interface SleepStageSummary {
+  /** Non-overlapping, time-ordered segments. */
+  segments: ResolvedSleepSegment[];
+  startMs: number;
+  endMs: number;
+  /** Whole minutes in each stage; `unspecified` is asleep with no stage. */
+  minutes: Record<AppleHealthSleepStage, number>;
+  /** True when at least one real stage (Deep, REM, Core or Awake) was reported. */
+  staged: boolean;
+}
+
+/** Resolve overlapping HealthKit sleep samples into one timeline.
+ *
+ *  Apple Watch and iPhone (or a third-party app) can both report the same
+ *  night, so samples overlap. Each instant takes the highest-priority stage
+ *  reported for it, so the stage minutes never add up to more than the time
+ *  between the first and last sample. Null when nothing readable is left. */
+export function resolveSleepStages(raw: readonly AppleHealthSleepSegment[]): SleepStageSummary | null {
+  const valid = raw.filter(
+    (s) => Number.isFinite(s.startMs) && Number.isFinite(s.endMs) && s.endMs > s.startMs && STAGE_PRIORITY.includes(s.stage),
+  );
+  if (valid.length === 0) return null;
+
+  const cuts = [...new Set(valid.flatMap((s) => [s.startMs, s.endMs]))].sort((a, b) => a - b);
+  const segments: ResolvedSleepSegment[] = [];
+  for (let i = 0; i < cuts.length - 1; i += 1) {
+    const from = cuts[i];
+    const to = cuts[i + 1];
+    let best = -1;
+    for (const s of valid) {
+      if (s.startMs <= from && s.endMs >= to) {
+        const rank = STAGE_PRIORITY.indexOf(s.stage);
+        if (best === -1 || rank < best) best = rank;
+      }
+    }
+    if (best === -1) continue; // a gap between samples is not sleep
+    const stage = STAGE_PRIORITY[best];
+    const last = segments[segments.length - 1];
+    if (last && last.stage === stage && last.endMs === from) last.endMs = to;
+    else segments.push({ stage, startMs: from, endMs: to });
+  }
+  if (segments.length === 0) return null;
+
+  const ms: Record<AppleHealthSleepStage, number> = { deep: 0, rem: 0, core: 0, awake: 0, unspecified: 0 };
+  for (const seg of segments) ms[seg.stage] += seg.endMs - seg.startMs;
+  const minutes = {
+    deep: Math.round(ms.deep / 60_000),
+    rem: Math.round(ms.rem / 60_000),
+    core: Math.round(ms.core / 60_000),
+    awake: Math.round(ms.awake / 60_000),
+    unspecified: Math.round(ms.unspecified / 60_000),
+  };
+  return {
+    segments,
+    startMs: segments[0].startMs,
+    endMs: segments[segments.length - 1].endMs,
+    minutes,
+    staged: minutes.deep + minutes.rem + minutes.core + minutes.awake > 0,
+  };
+}
+
+/* ── Weekly weight summary ──────────────────────────────────────────────── */
+
+export interface WeeklyWeightSummary {
+  /** Monday of the summarised week. */
+  weekStart: string;
+  /** Sunday of the summarised week (the selected day). */
+  weekEnd: string;
+  avgKg: number;
+  /** Days with a reading in the week. */
+  readings: number;
+  /** This week's average minus the previous Monday-Sunday week's, or null. */
+  deltaVsPriorWeekKg: number | null;
+}
+
+function dayOfWeek(dateKey: string): number {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return new Date(y, m - 1, d).getDay();
+}
+
+/** Monday of the calendar week holding `dateKey` (weeks run Monday to Sunday). */
+export function weekStartKey(dateKey: string): string {
+  const dow = dayOfWeek(dateKey);
+  return addDays(dateKey, dow === 0 ? -6 : 1 - dow);
+}
+
+/** Whether `dateKey` is the last day (Sunday) of a Monday-based week. */
+export function isWeekEnd(dateKey: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && dayOfWeek(dateKey) === 0;
+}
+
+/** The week-end weight summary, shown on the week's last day only.
+ *
+ *  Null on any other day and null when the week has no reading: a summary is
+ *  never made from nothing. The average is over the days with a reading. */
+export function computeWeeklyWeightSummary(
+  series: readonly MergedWeightPoint[],
+  dateKey: string,
+): WeeklyWeightSummary | null {
+  if (!isWeekEnd(dateKey)) return null;
+  const weekStart = weekStartKey(dateKey);
+  const inWeek = (from: string, to: string) => series.filter((pt) => pt.date >= from && pt.date <= to);
+  const avg = (list: readonly MergedWeightPoint[]): number | null =>
+    list.length === 0 ? null : list.reduce((acc, pt) => acc + pt.kg, 0) / list.length;
+
+  const current = inWeek(weekStart, dateKey);
+  const avgKg = avg(current);
+  if (avgKg == null) return null;
+  const priorStart = addDays(weekStart, -7);
+  const priorAvg = avg(inWeek(priorStart, addDays(weekStart, -1)));
+  return {
+    weekStart,
+    weekEnd: dateKey,
+    avgKg: Math.round(avgKg * 100) / 100,
+    readings: current.length,
+    deltaVsPriorWeekKg: priorAvg == null ? null : Math.round((avgKg - priorAvg) * 100) / 100,
+  };
 }
