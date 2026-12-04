@@ -1,6 +1,23 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("a manual barcode match opens portions and the saved food survives reload", async ({ page }) => {
+async function seedReturningUser(page: Page) {
+  await page.clock.setFixedTime(new Date(2026, 10, 24, 12));
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1")) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      firstMeal: {
+        onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
+        draft: null,
+        receipt: null,
+      },
+    }));
+  });
+}
+
+
+test("a manual barcode match opens the portion page directly and the saved food survives reload", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
@@ -9,9 +26,9 @@ test("a manual barcode match opens portions and the saved food survives reload",
       value: { getUserMedia: () => Promise.reject(new DOMException("Denied", "NotAllowedError")) },
     });
   });
+  await seedReturningUser(page);
   await page.goto("/");
-  await page.getByTestId("fm-do-this-later").click();
-  await page.getByRole("button", { name: "Add food", exact: true }).click();
+  await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
   await page.getByRole("button", { name: "Scan barcode", exact: true }).click();
   const scanner = page.getByRole("dialog", { name: "Use the barcode number" });
   await expect(scanner).toBeVisible();
@@ -24,13 +41,12 @@ test("a manual barcode match opens portions and the saved food survives reload",
   await expect(page.getByRole("alert")).toBeVisible();
   await number.fill("021130163502");
   await page.getByRole("button", { name: "Find food" }).click();
-  const confirmation = page.getByRole("dialog", { name: "Confirm the food" });
-  await expect(confirmation.getByText("Signature Farms")).toBeVisible();
-  await expect(confirmation.getByText("021130163502")).toBeVisible();
-  await confirmation.getByRole("button", { name: "Choose portion" }).click();
+  // A found food goes straight to its portion page: no "Confirm the food" / "Choose portion" step.
+  await expect(page.getByRole("button", { name: /^Add to breakfast/ })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Add to breakfast", exact: true }).click();
-  await expect(page.getByText("1 food logged")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose portion" })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Add to breakfast/ }).click();
+  await expect(page.getByRole("button", { name: "Tuesday, November 24, 2026, food logged" })).toBeVisible();
   await page.reload();
   await expect(page.getByText("Ground beef · 96% lean / 4% fat", { exact: true })).toBeVisible();
 });
@@ -62,8 +78,8 @@ test("onboarding can take a confirmed code from the native bridge", async ({ pag
   await expect(page.locator("html")).not.toHaveAttribute("data-camera-started");
   await page.getByRole("button", { name: "Scan barcode", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-camera-started", "true");
-  await page.getByRole("button", { name: "Choose portion", exact: true }).click();
-  await page.getByRole("button", { name: "Add to lunch", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Choose portion", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Add to lunch/ }).click();
   await expect(page.getByTestId("fm-draft-row")).toContainText("Ground beef · 96% lean / 4% fat");
   await expect(page.getByRole("progressbar", { name: "First meal progress" })).toHaveAttribute("aria-valuenow", "2");
 });

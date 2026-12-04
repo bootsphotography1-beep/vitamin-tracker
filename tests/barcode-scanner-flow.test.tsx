@@ -1,7 +1,36 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import type { Food } from "../src/data/foodTypes";
+import { BarcodeScan } from "../src/components/BarcodeScan";
 import { lookupBarcode } from "../src/lib/barcodeLookup";
 import { mapOpenFoodFactsItem } from "../src/lib/onlineFoodSearch";
+
+/* Pass-through seams: every override is null unless a component test sets it,
+ * so the lookup/resolution tests below keep using the real modules. */
+const seams = vi.hoisted(() => ({
+  lookup: null as null | ((...args: any[]) => Promise<any>),
+  remember: null as null | ((food: any) => boolean),
+  native: null as null | { startScan: () => Promise<any>; cancelScan: () => Promise<void> },
+  capture: null as null | ((video: HTMLVideoElement, onCode: (code: any) => void, signal: AbortSignal) => Promise<void>),
+}));
+vi.mock("../src/lib/barcodeLookup", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/barcodeLookup")>();
+  return {
+    ...actual,
+    lookupBarcode: (...args: Parameters<typeof actual.lookupBarcode>) => (seams.lookup ? seams.lookup(...args) : actual.lookupBarcode(...args)),
+    rememberBarcodeFood: (food: Food) => (seams.remember ? seams.remember(food) : actual.rememberBarcodeFood(food)),
+  };
+});
+vi.mock("../src/lib/nativeBarcode", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/nativeBarcode")>();
+  return { ...actual, nativeBarcodePlugin: () => seams.native ?? undefined };
+});
+vi.mock("../src/lib/barcodeCapture", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/barcodeCapture")>();
+  return { ...actual, startBarcodeCapture: (...args: Parameters<typeof actual.startBarcodeCapture>) => (seams.capture ? seams.capture(...args) : actual.startBarcodeCapture(...args)) };
+});
 
 const swift = readFileSync("native/ios/App/App/MikeBarcodePlugin.swift", "utf8");
 
@@ -11,7 +40,10 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "");
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => {
+  vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks();
+  seams.lookup = null; seams.remember = null; seams.native = null; seams.capture = null;
+});
 
 describe("barcode scanner resolution flow", () => {
   it.each(["016000275287", "0016000275287", "00016000275287"]) (
@@ -74,5 +106,174 @@ describe("barcode scanner resolution flow", () => {
     expect(swift).toContain("scanner.regionOfInterest");
     expect(swift).toContain('"flashlight.off.fill"');
     expect(swift).toContain('"flashlight.on.fill"');
+  });
+
+  it("draws one dark scrim with a single cutout that is also the capture area, and no inner square", () => {
+    expect(swift).toContain("final class MikeBarcodeScrimView");
+    expect(swift).toContain("fillRule = .evenOdd");
+    expect(swift).toMatch(/alpha: 0\.\d+\)/); // semi-transparent, never opaque
+    // One rect drives both the visible hole and the VisionKit capture area.
+    expect(swift).toContain("scanner.regionOfInterest = MikeBarcodeScrimView.cutoutRect(in: container.view.bounds)");
+    expect(swift.match(/cutoutRect\(in:/g)?.length).toBeGreaterThanOrEqual(3);
+    // The old reticle (bordered inner square) and per-barcode highlight box are gone.
+    expect(swift).not.toContain("addViewfinder");
+    expect(swift).not.toContain("reticle");
+    expect(swift).not.toMatch(/layer\.borderWidth/);
+    expect(swift).toContain("isHighlightingEnabled: false");
+    // Scrim sits above the camera and below the torch / close buttons.
+    const scrim = swift.indexOf("addScrim(to: container)");
+    expect(swift.indexOf("container.view.addSubview(scanner.view)")).toBeLessThan(scrim);
+    expect(scrim).toBeLessThan(swift.indexOf("addTorchButton(to: container)"));
+    expect(scrim).toBeLessThan(swift.indexOf("addCancelButton(to: container)"));
+  });
+});
+
+describe("barcode scanner routes a found food straight to its portion page", () => {
+  const food = (id: string, name = "Cheerios"): Food => ({ id, name, brand: "General Mills" }) as Food;
+  let host: HTMLDivElement;
+  let root: Root;
+  const onClose = vi.fn();
+  const onSelect = vi.fn();
+  const onCreate = vi.fn();
+  const onCreateWithDraft = vi.fn();
+
+  const flush = async () => { await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); }); };
+  const mount = async () => { await act(async () => { root.render(<BarcodeScan onClose={onClose} onSelect={onSelect} onCreate={onCreate} onCreateWithDraft={onCreateWithDraft} />); }); await flush(); };
+  const text = () => host.textContent ?? "";
+  const buttons = (label: string) => Array.from(host.querySelectorAll("button")).filter((b) => b.textContent?.includes(label));
+  const click = async (label: string) => { await act(async () => { buttons(label)[0].dispatchEvent(new MouseEvent("click", { bubbles: true })); }); await flush(); };
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    for (const fn of [onClose, onSelect, onCreate, onCreateWithDraft]) fn.mockReset();
+    seams.remember = () => true;
+    const proto = HTMLDialogElement.prototype as any;
+    proto.showModal = proto.showModal ?? function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
+    proto.close = proto.close ?? function (this: HTMLDialogElement) { this.removeAttribute("open"); };
+    seams.capture = () => new Promise<void>(() => undefined); // camera starts, never scans, unless a test says so
+  });
+  afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+  it("renders one cutout over the camera and no inner guide square", async () => {
+    await mount();
+    expect(host.querySelectorAll('[data-testid="barcode-cutout"]')).toHaveLength(1);
+    expect(host.querySelector(".barcode-guide")).toBeNull();
+    expect(host.querySelector(".barcode-preview svg")).toBeNull();
+  });
+
+  it("a native scan opens the food with onSelect once, with no intermediate confirm screen", async () => {
+    const lookup = vi.fn(async () => ({ status: "match", foods: [food("usda-1")] }));
+    seams.lookup = lookup;
+    seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect.mock.calls[0][0].id).toBe("usda-1");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(buttons("Choose portion")).toHaveLength(0);
+    expect(text()).not.toContain("Confirm the food");
+  });
+
+  it("a web camera that reports the same code twice looks up and selects once", async () => {
+    let release: (value: any) => void = () => undefined;
+    const lookup = vi.fn(() => new Promise((resolve) => { release = resolve; }));
+    seams.lookup = lookup;
+    seams.capture = async (_video, onCode) => {
+      onCode({ digits: "016000275287", format: "upc12" });
+      onCode({ digits: "016000275287", format: "upc12" });
+    };
+    await mount();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    await act(async () => { release({ status: "match", foods: [food("usda-1")] }); });
+    await flush();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("manual entry also opens the food directly, once", async () => {
+    seams.lookup = vi.fn(async () => ({ status: "match", foods: [food("usda-2")] }));
+    await mount();
+    await click("Enter barcode manually");
+    const input = host.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "016000275287");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush();
+    expect(seams.lookup).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect.mock.calls[0][0].id).toBe("usda-2");
+  });
+
+  it("a lookup that resolves after the scanner closed never selects (stale promise)", async () => {
+    let release: (value: any) => void = () => undefined;
+    seams.lookup = vi.fn(() => new Promise((resolve) => { release = resolve; }));
+    seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(text()).toContain("Checking barcode");
+    const close = host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+    await act(async () => { close.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    await act(async () => { release({ status: "match", foods: [food("usda-1")] }); });
+    await flush();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("cancelling the native scanner closes without selecting", async () => {
+    seams.lookup = vi.fn();
+    seams.native = { startScan: vi.fn(async () => ({ status: "cancelled" })), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(seams.lookup).not.toHaveBeenCalled();
+  });
+
+  it("a no-hit scan shows the photo / create fallback and does not select", async () => {
+    seams.lookup = vi.fn(async () => ({ status: "not-found", message: "no product matched this barcode" }));
+    seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="barcode-not-found"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="barcode-take-label-photo"]')).not.toBeNull();
+    await click("Enter label manually");
+    expect(onCreateWithDraft).toHaveBeenCalledTimes(1);
+    expect(onCreateWithDraft.mock.calls[0][0].gtinUpc).toBe("016000275287");
+  });
+
+  it("a failed lookup shows the unavailable fallback, and Retry can then select once", async () => {
+    const lookup = vi.fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ status: "match", foods: [food("usda-3")] });
+    seams.lookup = lookup;
+    seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(host.querySelector('[data-testid="barcode-not-found"]')).not.toBeNull();
+    expect(onSelect).not.toHaveBeenCalled();
+    await click("Retry lookup");
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a chooser only when several different foods share the code", async () => {
+    seams.lookup = vi.fn(async () => ({ status: "match", foods: [food("a", "Cheerios"), food("b", "Cheerios Honey")] }));
+    seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(buttons("Choose portion")).toHaveLength(2);
+    await click("Choose portion");
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect.mock.calls[0][0].id).toBe("a");
+  });
+
+  it("if the food cannot be saved on the device it stays on the scanner with an error instead of opening", async () => {
+    seams.remember = () => false;
+    seams.lookup = vi.fn(async () => ({ status: "match", foods: [food("usda-1")] }));
+    seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("could not be saved");
   });
 });

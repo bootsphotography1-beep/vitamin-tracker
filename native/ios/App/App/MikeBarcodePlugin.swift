@@ -15,7 +15,8 @@ import VisionKit
 ///   - `startScan()` -> `{ status: "matched", digits, format? }`
 ///                   | `{ status: "cancelled" | "unavailable" }`
 ///   - `cancelScan()` -> void
-/// Design: Figma EZYeeAQZ3xFsG8owT7WDih (camera 122:3017). All titles,
+/// Design: Figma EZYeeAQZ3xFsG8owT7WDih (camera 122:3017); viewfinder is now a single
+/// dark scrim with one clear cutout (MikeBarcodeScrimView). All titles,
 /// permission failures, manual fallback and confirmation stay in the web
 /// overlay; this file only owns the live platform preview and its Cancel.
 ///
@@ -182,6 +183,56 @@ private final class MikeBarcodeScannerContainerViewController: UIViewController 
     }
 }
 
+// MARK: - Viewfinder scrim
+
+/// The ONE visual target of the scanner: a semi-transparent dark scrim over the
+/// whole camera image with a single clear rounded square cut out of it. The
+/// cutout rect is the same rect handed to `DataScannerViewController
+/// .regionOfInterest` (see `cutoutRect(in:)`), so what the user sees as the
+/// target is exactly where barcodes are read. Nothing is drawn inside the
+/// cutout: no border, brackets or inner square.
+private final class MikeBarcodeScrimView: UIView {
+    static let cutoutCornerRadius: CGFloat = 20
+    /// Dark Stone & Tide scanner ground (#131F24) at 62% — dims, never hides.
+    static let scrimColor = UIColor(red: 19.0 / 255, green: 31.0 / 255, blue: 36.0 / 255, alpha: 0.62)
+
+    /// Centered square, ~62% of the width (capped by height on short screens).
+    static func cutoutRect(in bounds: CGRect) -> CGRect {
+        let side = min(bounds.width * 0.62, bounds.height * 0.4)
+        return CGRect(
+            x: bounds.midX - side / 2,
+            y: bounds.midY - side / 2,
+            width: side,
+            height: side
+        )
+    }
+
+    private let shape = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        backgroundColor = .clear
+        shape.fillRule = .evenOdd
+        shape.fillColor = Self.scrimColor.cgColor
+        layer.addSublayer(shape)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        shape.frame = bounds
+        let path = UIBezierPath(rect: bounds)
+        path.append(UIBezierPath(
+            roundedRect: Self.cutoutRect(in: bounds),
+            cornerRadius: Self.cutoutCornerRadius
+        ))
+        shape.path = path.cgPath
+    }
+}
+
 // MARK: - iOS 16 scanner session
 
 /// Owns the VisionKit scanner and all of its iOS 16-only types. Isolated to
@@ -259,7 +310,8 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
             isHighFrameRateTrackingEnabled: true,
             isPinchToZoomEnabled: true,
             isGuidanceEnabled: true,
-            isHighlightingEnabled: true
+            // The cutout is the only target mark: no per-barcode highlight box inside it.
+            isHighlightingEnabled: false
         )
         scanner.delegate = self
         self.scanner = scanner
@@ -272,9 +324,8 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         }
         container.updateScanRegion = { [weak scanner, weak container] in
             guard let scanner, let container, container.view.bounds.width > 0, container.view.bounds.height > 0 else { return }
-            let width = container.view.bounds.width * 0.88
-            let height = container.view.bounds.height * 0.44
-            scanner.regionOfInterest = CGRect(x: (container.view.bounds.width - width) / 2, y: (container.view.bounds.height - height) / 2, width: width, height: height)
+            // Capture area == the visible cutout (scanner view is pinned edge to edge).
+            scanner.regionOfInterest = MikeBarcodeScrimView.cutoutRect(in: container.view.bounds)
         }
 
         container.addChild(scanner)
@@ -287,7 +338,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
             scanner.view.bottomAnchor.constraint(equalTo: container.view.bottomAnchor)
         ])
         scanner.didMove(toParent: container)
-        addViewfinder(to: container)
+        addScrim(to: container)
         addTorchButton(to: container)
 
         addCancelButton(to: container)
@@ -340,19 +391,17 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         finish(.cancelled)
     }
 
-    private func addViewfinder(to container: UIViewController) {
-        let reticle = UIView()
-        reticle.isUserInteractionEnabled = false
-        reticle.layer.borderColor = UIColor.white.withAlphaComponent(0.9).cgColor
-        reticle.layer.borderWidth = 2
-        reticle.layer.cornerRadius = 18
-        reticle.translatesAutoresizingMaskIntoConstraints = false
-        container.view.addSubview(reticle)
+    /// Full-bleed scrim with the single clear cutout; sits above the camera and
+    /// below the torch and close buttons so both stay fully legible and tappable.
+    private func addScrim(to container: UIViewController) {
+        let scrim = MikeBarcodeScrimView()
+        scrim.translatesAutoresizingMaskIntoConstraints = false
+        container.view.addSubview(scrim)
         NSLayoutConstraint.activate([
-            reticle.centerXAnchor.constraint(equalTo: container.view.centerXAnchor),
-            reticle.centerYAnchor.constraint(equalTo: container.view.centerYAnchor),
-            reticle.widthAnchor.constraint(equalTo: container.view.widthAnchor, multiplier: 0.88),
-            reticle.heightAnchor.constraint(equalTo: container.view.heightAnchor, multiplier: 0.44)
+            scrim.leadingAnchor.constraint(equalTo: container.view.leadingAnchor),
+            scrim.trailingAnchor.constraint(equalTo: container.view.trailingAnchor),
+            scrim.topAnchor.constraint(equalTo: container.view.topAnchor),
+            scrim.bottomAnchor.constraint(equalTo: container.view.bottomAnchor)
         ])
     }
 

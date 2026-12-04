@@ -1,0 +1,33 @@
+/* Barcode scanner viewfinder (web camera). Imported locally by BarcodeScan.tsx.
+ *
+ * One clear square cut out of a semi-transparent dark scrim. Nothing is drawn
+ * inside the cutout: no brackets, border or inner square. The scrim is the
+ * only mark, and it stays translucent so the camera image remains visible
+ * around the target. The native iOS scanner (MikeBarcodePlugin.swift) uses the
+ * same proportions: cutout side ≈ 62% of the preview width. */
+
+.barcode-preview {
+  --barcode-scrim: rgba(19, 31, 36, 0.62);
+  --barcode-cutout-radius: 20px;
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  .barcode-preview {
+    --barcode-scrim: color-mix(in srgb, var(--mike-scanner) 62%, transparent);
+  }
+}
+
+.barcode-preview .barcode-cutout {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 62%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: var(--barcode-cutout-radius);
+  background: transparent;
+  /* The cutout is the element; the surround is its oversized shadow, clipped
+   * by .barcode-preview's overflow:hidden. */
+  box-shadow: 0 0 0 100vmax var(--barcode-scrim);
+  pointer-events: none;
+}
