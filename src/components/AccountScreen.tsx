@@ -4,6 +4,7 @@ import { useAppState } from "../state/AppStateContext";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { DataExportPanel } from "./DataExportPanel";
 import { Button } from "./ui/Button";
+import { SyncStatusPanel } from "./SyncStatus";
 
 /** Account & sync. An account is always available: hosted Supabase when
  *  configured, a real on-device account otherwise. */
@@ -42,7 +43,7 @@ export function AccountScreen() {
         <section className="card info-card" data-testid="account-signed-in">
           <p className="strong">Signed in</p>
           <p className="card-body">{auth.user?.email || "Your account"}</p>
-          <p className="card-body">{auth.configured ? "Your logged foods are stored on this device." : "Your account and logged foods are stored on this device."}</p>
+          <SyncStatusPanel announce onSignIn={() => dispatch({ type: "navigate", view: "signin" })} />
           <Button variant="secondary" disabled={auth.busy} onClick={signOut}>
             {auth.busy ? "Signing out…" : "Sign out"}
           </Button>

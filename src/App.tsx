@@ -41,6 +41,7 @@ import { DesktopTodayTable } from "./components/desktop/DesktopTodayTable";
 import { DesktopTrends, DesktopTrendsContext } from "./components/desktop/DesktopTrends";
 import { DesktopMikeContext, DesktopMikePage } from "./components/desktop/DesktopMike";
 import { DesktopYouContext, DesktopYouPage, applyAppearance, applySavedAppearance } from "./components/desktop/DesktopYou";
+import { SyncStatusLine } from "./components/SyncStatus";
 import { StorageBanner, Toast } from "./components/Toast";
 import { todayKey } from "./lib/dates";
 import {
@@ -1283,7 +1284,9 @@ function DesktopApp() {
   useLayoutEffect(() => {
     if (logMotionId) scrollTodayToTop();
   }, [logMotionId]);
-  const panelLabel = SECTION_PANEL_LABEL[section];
+  // While a nutrient detail is open the context panel shows that detail, so its name must say so (S-03).
+  const nutrientDetailOpen = section === "trends" && state.nutrientDetail != null && NUTRIENTS.some(({ id }) => id === state.nutrientDetail);
+  const panelLabel = nutrientDetailOpen ? "Nutrient details" : SECTION_PANEL_LABEL[section];
   const preset = addOpen || state.nutrientDetail ? "S" : SECTION_PRESET[section];
   return (
     <div className="desktop-shell" data-context-open={contextOpen} data-preset={preset} data-section={section}>
@@ -1346,7 +1349,7 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
       <button ref={addRef} className="rail-item rail-add" type="button" aria-label="Add food" aria-haspopup="dialog" aria-expanded={addOpen} onClick={onAdd}>
         <Icon name="plus" size={20} /><span className="rail-label">Add food</span>
       </button>
-      <p className="rail-local-note">Saved in this browser only</p>
+      <SyncStatusLine />
     </nav>
   );
 }

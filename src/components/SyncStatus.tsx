@@ -1,0 +1,238 @@
+import { useEffect, useRef, useState } from "react";
+import { useSyncStatus, type SyncStatusApi } from "../state/SyncContext";
+import type { SyncViewState } from "../lib/sync";
+import { Icon, type IconName } from "./ui/Icon";
+import "../styles/sync-status.css";
+
+/** Shared sync status for the web rail, the web You page and the phone Account screen (ticket S-03).
+ *  Reads `useSyncStatus()` only; it never starts or changes a sync itself.
+ *
+ *  Copy rule: "Synced to your account" appears ONLY when `roundTripConfirmed` is true. Before that a
+ *  signed-in user sees "Signed in — first sync pending", and a guest sees "Stored in this browser only". */
+
+export type SyncKey = "local" | "pending" | "synced" | "syncing" | "offline" | "error";
+
+export interface SyncDescription {
+  key: SyncKey;
+  /** Short line, e.g. "Synced · 2:41 PM". Used by the rail and the panel heading. */
+  title: string;
+  /** One sentence of context for the panel. Never a raw error code or token. */
+  detail: string;
+  icon: IconName;
+  /** Spin the glyph while syncing (CSS only applies it when motion is allowed). */
+  spin: boolean;
+  canSyncNow: boolean;
+  canRetry: boolean;
+  /** The sign-in expired: offer "Sign in again" instead of Retry. */
+  signInAgain: boolean;
+}
+
+export const SYNCED_COPY = "Synced to your account";
+export const LOCAL_ONLY_TITLE = "Stored in this browser only";
+export const FIRST_SYNC_PENDING_TITLE = "Signed in — first sync pending";
+
+const SIGN_IN_EXPIRED = "Your sign-in expired. Sign in again to sync.";
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** "2:41 PM" for today, otherwise "Dec 2, 2:41 PM". */
+export function formatSyncTime(ms: number, now: number = Date.now()): string {
+  const at = new Date(ms);
+  const ref = new Date(now);
+  const sameDay = at.getFullYear() === ref.getFullYear() && at.getMonth() === ref.getMonth() && at.getDate() === ref.getDate();
+  return sameDay
+    ? at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : at.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** Pure mapping from the hook's view to what the UI shows. Exported for tests. */
+export function describeSync(view: SyncViewState, now: number = Date.now()): SyncDescription {
+  const guest = view.phase === "disabled";
+  if (guest) {
+    return {
+      key: "local",
+      title: LOCAL_ONLY_TITLE,
+      detail: "Sign in to sync your diary to your account.",
+      icon: "lock",
+      spin: false,
+      canSyncNow: false,
+      canRetry: false,
+      signInAgain: false,
+    };
+  }
+
+  const pending = view.pendingCount;
+  const pendingLine = pending > 0 ? `${plural(pending, "change", "changes")} waiting to sync.` : "";
+  const blocked = view.blockedCount;
+
+  if (view.phase === "error" || blocked > 0) {
+    const signedOut = view.error?.kind === "signed-out";
+    const detail = signedOut
+      ? SIGN_IN_EXPIRED
+      : blocked > 0
+        ? `${plural(blocked, "change", "changes")} your account didn't accept. Retry to send ${blocked === 1 ? "it" : "them"} again.`
+        : "Sync didn't finish. Your changes are saved on this device and will try again.";
+    return { key: "error", title: "Error", detail, icon: "warning", spin: false, canSyncNow: true, canRetry: !signedOut, signInAgain: signedOut };
+  }
+
+  if (view.phase === "offline") {
+    return {
+      key: "offline",
+      title: "Offline – will sync",
+      detail: pending > 0 ? `${plural(pending, "change", "changes")} saved here, waiting to sync.` : "Changes will sync when you're back online.",
+      icon: "offline",
+      spin: false,
+      canSyncNow: true,
+      canRetry: false,
+      signInAgain: false,
+    };
+  }
+
+  if (view.phase === "syncing" || view.moreToPull) {
+    return {
+      key: "syncing",
+      title: "Syncing…",
+      detail: view.moreToPull ? "Pulling more changes from your account." : "Checking your account for changes.",
+      icon: "syncing",
+      spin: true,
+      canSyncNow: view.phase !== "syncing",
+      canRetry: false,
+      signInAgain: false,
+    };
+  }
+
+  if (view.roundTripConfirmed) {
+    const title = view.lastSyncedAt == null ? "Synced" : `Synced · ${formatSyncTime(view.lastSyncedAt, now)}`;
+    return {
+      key: "synced",
+      title,
+      detail: pending > 0 ? `${SYNCED_COPY}. ${pendingLine}` : SYNCED_COPY,
+      icon: "check",
+      spin: false,
+      canSyncNow: true,
+      canRetry: false,
+      signInAgain: false,
+    };
+  }
+
+  return {
+    key: "pending",
+    title: FIRST_SYNC_PENDING_TITLE,
+    detail: pending > 0 ? `Your diary is stored in this browser until the first sync finishes. ${pendingLine}` : "Your diary is stored in this browser until the first sync finishes.",
+    icon: "info",
+    spin: false,
+    canSyncNow: true,
+    canRetry: false,
+    signInAgain: false,
+  };
+}
+
+/** The short, honest sentence for the You page's Data & storage card. */
+export function describeSyncData(view: SyncViewState): string {
+  const d = describeSync(view);
+  if (view.phase === "disabled") return "Stored in this browser only. Sign in to sync your diary to your account.";
+  if (d.key === "synced") return `${SYNCED_COPY}. A copy also stays in this browser.`;
+  return `${FIRST_SYNC_PENDING_TITLE}. Your diary is stored in this browser until it syncs.`;
+}
+
+const ANNOUNCE: Partial<Record<SyncKey, string>> = {
+  error: "Sync problem. Your changes are kept on this device.",
+  offline: "Offline. Changes will sync when you're back online.",
+};
+
+/** Polite announcements on status CHANGES only. Syncing and ordinary successful runs are silent, so the
+ *  60 s background pull never speaks. "Back in sync." is said only when leaving error or offline. */
+export function useSyncAnnouncement(key: SyncKey, enabled: boolean): string {
+  const previous = useRef<SyncKey | null>(null);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (key === "syncing") return;
+    const before = previous.current;
+    previous.current = key;
+    if (!enabled || before === null || before === key) return;
+    if (key in ANNOUNCE) setMessage(ANNOUNCE[key] ?? "");
+    else if ((before === "error" || before === "offline") && key === "synced") setMessage("Back in sync.");
+    else setMessage("");
+  }, [key, enabled]);
+  return message;
+}
+
+/** True at 1024 px and up, where the rail's status line is visible. */
+function useWideViewport(): boolean {
+  const query = "(min-width: 1024px)";
+  const [wide, setWide] = useState(() => (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query).matches : true));
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia(query);
+    const onChange = () => setWide(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return wide;
+}
+
+function StatusGlyph({ d }: { d: SyncDescription }) {
+  return <Icon name={d.icon} size={16} className={`sync-status-glyph sync-status-glyph--${d.key}${d.spin ? " sync-status-glyph--spin" : ""}`} />;
+}
+
+/** Compact one-line status for the web rail (≥1024 px). Announces changes politely. */
+export function SyncStatusLine() {
+  const sync = useSyncStatus();
+  const d = describeSync(sync);
+  const message = useSyncAnnouncement(d.key, true);
+  return (
+    <div className="rail-local-note sync-status-rail" data-sync-state={d.key}>
+      <span className="sync-status-rail-line">
+        <StatusGlyph d={d} />
+        <span>{d.title}</span>
+        {d.key === "error" ? <span className="sync-status-rail-hint">· open You to retry</span> : null}
+      </span>
+      <span className="sync-status-sr" role="status" aria-live="polite">{message}</span>
+    </div>
+  );
+}
+
+export interface SyncStatusPanelProps {
+  /** Phone Account screen and the narrow web You page: announce here (the rail is hidden below 1024 px). */
+  announce?: boolean;
+  /** Called by "Sign in again" when the sign-in expired. */
+  onSignIn?: () => void;
+}
+
+/** Status panel with Sync now / Retry. Guests get the local-only copy and NO controls. */
+export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {}) {
+  const sync: SyncStatusApi = useSyncStatus();
+  const wide = useWideViewport();
+  const d = describeSync(sync);
+  const guest = sync.phase === "disabled";
+  const message = useSyncAnnouncement(d.key, (announce ?? true) && !wide);
+  return (
+    <div className="sync-status" data-sync-state={d.key}>
+      <p className="sync-status-title">
+        <StatusGlyph d={d} />
+        <span>{d.title}</span>
+      </p>
+      <p className="sync-status-detail">{d.detail}</p>
+      {guest ? null : (
+        <div className="sync-status-actions">
+          {d.canRetry ? (
+            <button type="button" className="sync-status-button sync-status-button--primary" onClick={() => void sync.retry()}>
+              Retry
+            </button>
+          ) : null}
+          {d.signInAgain && onSignIn ? (
+            <button type="button" className="sync-status-button sync-status-button--primary" onClick={onSignIn}>
+              Sign in again
+            </button>
+          ) : null}
+          <button type="button" className="sync-status-button" disabled={!d.canSyncNow} onClick={() => void sync.syncNow()}>
+            Sync now
+          </button>
+        </div>
+      )}
+      <span className="sync-status-sr" role="status" aria-live="polite">{message}</span>
+    </div>
+  );
+}

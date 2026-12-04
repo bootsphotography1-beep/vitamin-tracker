@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useAppState, type View } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
 import { STORAGE_KEY } from "../../lib/storage";
+import { useSyncStatus } from "../../state/SyncContext";
+import { SyncStatusPanel, describeSync, describeSyncData, LOCAL_ONLY_TITLE } from "../SyncStatus";
 import { Icon, type IconName } from "../ui/Icon";
 import "../../styles/desktop-you.css";
 
@@ -87,8 +89,6 @@ function useDiaryStorageBytes(): number | null {
   return useMemo(() => readDiaryStorageBytes(), [state, tick]);
 }
 
-const LOCAL_ONLY_COPY = "Stored in this browser only. Cloud sync isn't available yet, so your diary doesn't reach other devices.";
-
 /** Main column of the desktop You page: the section list, then the content.
  *  With no `children` it shows the built-in settings summary. When W-11 passes
  *  the existing screen for a view (PreferencesScreen, AccountScreen, …) it is
@@ -170,12 +170,13 @@ function AppearanceCard() {
 
 function DataCard() {
   const { dispatch, state } = useAppState();
+  const sync = useSyncStatus();
   const bytes = useDiaryStorageBytes();
   const headingId = useId();
   return (
     <section className="desktop-you-card" aria-labelledby={headingId}>
       <h2 id={headingId}><Icon name="lock" size={20} />Data &amp; storage</h2>
-      <p>{LOCAL_ONLY_COPY}</p>
+      <p>{describeSyncData(sync)}</p>
       <dl className="desktop-you-facts">
         <div><dt>Key</dt><dd><code>{STORAGE_KEY}</code> · localStorage</dd></div>
         <div><dt>Size</dt><dd>{bytes == null ? "Couldn't read this browser's storage" : `≈ ${formatStorageSize(bytes)}`}</dd></div>
@@ -192,11 +193,12 @@ function DataCard() {
 }
 
 function SyncCard() {
+  const { dispatch } = useAppState();
   const headingId = useId();
   return (
     <section className="desktop-you-card" aria-labelledby={headingId}>
       <h2 id={headingId}><Icon name="syncing" size={20} />Cloud sync</h2>
-      <p>Not available yet. No diary sync path exists in this version, so nothing is copied to another device or browser.</p>
+      <SyncStatusPanel announce onSignIn={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
     </section>
   );
 }
@@ -211,14 +213,14 @@ function AccountCard() {
       <h2 id={headingId}><Icon name="account" size={20} />Account</h2>
       {signedIn ? (
         <>
-          <p>Signed in as <strong className="desktop-you-strong">{auth.user?.email || "your account"}</strong>. Your diary is still stored in this browser only.</p>
+          <p>Signed in as <strong className="desktop-you-strong">{auth.user?.email || "your account"}</strong>.</p>
           <div className="desktop-you-actions">
             <button type="button" className="desktop-you-button" onClick={() => dispatch({ type: "navigate", view: "account" })}>Manage account</button>
           </div>
         </>
       ) : (
         <>
-          <p>Signed out. You're using this browser as a guest. Your diary is stored in this browser only, and cloud sync isn't available yet.</p>
+          <p>Signed out. You're using this browser as a guest. Your diary is stored in this browser only. Sign in to sync it to your account.</p>
           <div className="desktop-you-actions">
             <button type="button" className="desktop-you-button desktop-you-button--primary" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })}>Sign in</button>
           </div>
@@ -233,8 +235,10 @@ function AccountCard() {
 export function DesktopYouContext() {
   const { state } = useAppState();
   const auth = useAuth();
+  const sync = useSyncStatus();
   const bytes = useDiaryStorageBytes();
   const signedIn = auth.status === "authenticated";
+  const guest = sync.phase === "disabled";
   const headingId = useId();
   return (
     <aside className="desktop-you-context" aria-labelledby={headingId}>
@@ -243,10 +247,10 @@ export function DesktopYouContext() {
         <h2 id={headingId}>This browser</h2>
       </header>
       <dl className="desktop-you-status">
-        <div><dt>Data</dt><dd>Stored in this browser only</dd></div>
+        <div><dt>Data</dt><dd>{guest ? LOCAL_ONLY_TITLE : sync.roundTripConfirmed ? "Synced to your account" : "Stored in this browser until the first sync"}</dd></div>
         <div><dt>Size</dt><dd>{bytes == null ? "—" : `≈ ${formatStorageSize(bytes)}`}<small>Approximate</small></dd></div>
-        <div><dt>Sync</dt><dd>Off, not built yet</dd></div>
-        <div><dt>Account</dt><dd>{signedIn ? "Signed in · local only" : "Signed out · guest, local only"}</dd></div>
+        <div><dt>Sync</dt><dd>{guest ? "Off · sign in to sync" : describeSync(sync).title}</dd></div>
+        <div><dt>Account</dt><dd>{signedIn ? "Signed in" : "Signed out · guest, local only"}</dd></div>
         <div><dt>Other tabs</dt><dd>Reload this page to see changes made in another tab.</dd></div>
       </dl>
       {state.storageError ? (
