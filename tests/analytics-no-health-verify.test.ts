@@ -254,8 +254,8 @@ describe("runtime: Diary with Apple Health on (weight and sleep read and shown) 
 });
 
 // ---------------------------------------------------------------------------
-// Findings. Each is it.fails: the suite stays green while the defect is open.
-// When the defect is fixed the it.fails flips to failing; then change it to it.
+// Findings. Each was an expected-failure check while the defect was open.
+// The activity_source fix is in, so this check now runs as a normal test.
 // ---------------------------------------------------------------------------
 
 describe("findings (open)", () => {
@@ -265,7 +265,7 @@ describe("findings (open)", () => {
   // is a label, but its presence reveals that the person's activity was derived
   // from HealthKit workouts. Strict App Store 1.0 reading (HealthKit-derived
   // data must not reach analytics): drop it. Product/orchestrator decides.
-  it.fails("FINDING: activity_source 'sync' is not emitted when the level came from Apple Health", async () => {
+  it("FINDING: activity_source 'sync' is not emitted when the level came from Apple Health", async () => {
     installHealth();
     writeStoredAppleHealthWorkoutSummary(trained);
     setAppleHealthActivityOverrideEnabled(true);

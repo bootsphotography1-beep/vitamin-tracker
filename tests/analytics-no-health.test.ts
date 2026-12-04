@@ -68,6 +68,7 @@ const DENIED_KEYS = new Set([
   "resting_energy",
   "workouts",
   "steps",
+  "activity_source",
 ]);
 const DENIED_KEY_PREFIX = /^(health_|sleep_|workout|steps_|weight_|active_energy|resting_energy)/;
 
@@ -359,7 +360,7 @@ describe("runtime: the onboarding setup emits no Health-derived analytics", () =
       (e) => e.event === "onboarding_step_completed" && e.props.step === "activity",
     );
     expect(activityStep, "the Apple Health activity step still reports completion").toBeDefined();
-    expect(activityStep!.props.activity_source).toBe("sync");
+    expect("activity_source" in activityStep!.props).toBe(false);
     expect("activity_level" in activityStep!.props).toBe(false);
     expectNoHealthInEvents("setup with Apple Health");
   });

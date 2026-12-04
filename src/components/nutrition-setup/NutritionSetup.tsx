@@ -463,7 +463,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     trackEvent("onboarding_step_completed", {
       step: "activity",
       skipped: false,
-      activity_source: "sync",
       did_save_profile: profileSaved,
     });
     goTo("exclusions", "forward");
@@ -493,7 +492,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     trackEvent("onboarding_step_completed", {
       step: "activity",
       skipped: !includeActivity,
-      activity_source: activitySource,
       activity_level: chosen ?? null,
       did_save_profile: hasAnyValue,
     });
