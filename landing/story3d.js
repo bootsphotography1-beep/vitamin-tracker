@@ -4,7 +4,8 @@ import {
   PMREMGenerator, QuadraticBezierCurve3, Quaternion, RoomEnvironment, Scene, Shape, ShapeGeometry, SphereGeometry,
   SRGBColorSpace, SVGLoader, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, Box3, Path, toCreasedNormals,
   BoxGeometry, Euler,
-} from "./assets/vendor/three-r187/three-story.min.js";
+  ShaderMaterial,
+} from "./assets/vendor/three-r187/three-story.2.min.js";
 
 /*
  * The scroll story in 3D: the phone, the app's score ring and Mike, in one scene.
@@ -87,7 +88,7 @@ function blobTexture() {
 }
 
 /* ---------- the phone (as the old hero's phone-scene.js) ---------- */
-function buildPhone(display) {
+function buildPhone(screenMaterial) {
   const group = new Group();
   const frame = new Mesh(new ExtrudeGeometry(rrect(0.974, PHONE_H - 0.026, 0.112), { depth: 0.078, bevelEnabled: true, bevelSize: 0.013, bevelThickness: 0.009, bevelSegments: 3, curveSegments: 10 }),
     [new MeshStandardMaterial({ color: 0x161a1b, roughness: 0.6 }), new MeshStandardMaterial({ color: 0x525b61, metalness: 0.6, roughness: 0.3 })]);
@@ -100,7 +101,7 @@ function buildPhone(display) {
   const panelGeo = new ShapeGeometry(rrect(w, h, 0.102), 12);
   const pts = panelGeo.getAttribute("position"), uv = panelGeo.getAttribute("uv");
   for (let i = 0; i < pts.count; i += 1) uv.setXY(i, pts.getX(i) / w + 0.5, pts.getY(i) / h + 0.5);
-  const panel = new Mesh(panelGeo, new MeshBasicMaterial({ map: display, toneMapped: false }));
+  const panel = new Mesh(panelGeo, screenMaterial);
   panel.position.z = 0.048;
   group.add(panel);
   const island = new Mesh(new ShapeGeometry(rrect(0.224, 0.049, 0.024), 8), glass.material);
@@ -113,42 +114,91 @@ function buildPhone(display) {
   return { group, screen: { w, h } };
 }
 
-/* The screen texture: each capture drawn full width under a status-bar inset. */
-function makeScreens(images) {
-  const W = 512, H = Math.round(W * PHONE_H), inset = Math.round(W * 0.11);
-  const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
-  const g = canvas.getContext("2d");
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  const bg = "#f4f5f6";
-  const scale = W / CAPTURE.w;
-  const ring = { x: CAPTURE.ringX * scale, y: inset + CAPTURE.ringY * scale, r: CAPTURE.ringR * scale };
-  let last = "";
-  function drawOne(image, x, clearRing) {
-    g.fillStyle = bg; g.fillRect(x, 0, W, H);
-    const drawH = image.naturalHeight * (W / image.naturalWidth);
-    g.drawImage(image, x, inset, W, drawH);
-    if (clearRing) {
-      g.fillStyle = bg;
-      g.beginPath(); g.ellipse(x + ring.x, ring.y + 6, ring.r * 1.24, ring.r * 1.18, 0, 0, Math.PI * 2); g.fill();
-    }
+/* The phone's screen. Each capture is its own full-resolution, mipmapped texture (uploaded once,
+   behind the loader); the app-style swipe between two screens, the status-bar strip and clearing
+   the ring as it lifts off all happen in this small shader, so nothing is redrawn or re-uploaded
+   while scrolling. Coordinates: x across the screen 0..1, y down from the top in screen widths. */
+const SCREEN = { w: 0.938, h: PHONE_H - 0.065, inset: 0.11 };
+const screenVertex = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
+`;
+const screenFragment = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tA;
+  uniform sampler2D tB;
+  uniform float aspA;
+  uniform float aspB;
+  uniform float clearA;
+  uniform float clearB;
+  uniform float swipe;
+  uniform float panelAspect;
+  uniform float inset;
+  uniform vec3 ring;
+
+  // One capture on the screen. Above and below it, its own edge rows carry on (the app's background).
+  // Once the ring has lifted off, the spot it sat in (ring, shadow and score) takes the background from
+  // the same row of the capture, with a soft edge, so no seam can show. Both samples are taken on every
+  // pixel (no branches before them), so mip selection stays clean right up to every edge.
+  vec4 screenAt(sampler2D tex, float asp, float clearRing, vec2 p) {
+    float y = p.y - inset;
+    float v = clamp(1.0 - y / asp, 0.0, 1.0);
+    vec4 c = texture2D(tex, vec2(p.x, v));
+    vec4 side = texture2D(tex, vec2(0.02, v));
+    vec2 centre = vec2(ring.x, ring.y + ring.z * 0.216);
+    vec2 extent = vec2(ring.z * 1.32, ring.z * 1.41);
+    float corner = ring.z * 0.4;
+    vec2 q = abs(vec2(p.x, y) - centre) - (extent - corner);
+    float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+    return mix(c, side, clearRing * (1.0 - smoothstep(-ring.z * 0.05, 0.0, sd)));
+  }
+
+  void main() {
+    vec2 p = vec2(vUv.x, (1.0 - vUv.y) * panelAspect);
+    float x = p.x + swipe;
+    vec4 a = screenAt(tA, aspA, clearA, vec2(x, p.y));
+    vec4 b = screenAt(tB, aspB, clearB, vec2(x - 1.0, p.y));
+    gl_FragColor = x < 1.0 ? a : b;
+    #include <colorspace_fragment>
+  }
+`;
+function makeScreens(images, anisotropy) {
+  const textures = images.map((img) => {
+    const t = new CanvasTexture(img);
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = anisotropy;
+    return t;
+  });
+  const aspects = images.map((img) => img.naturalHeight / img.naturalWidth);
+  const uniforms = {
+    tA: { value: textures[0] }, tB: { value: textures[0] },
+    aspA: { value: aspects[0] }, aspB: { value: aspects[0] },
+    clearA: { value: 0 }, clearB: { value: 0 }, swipe: { value: 0 },
+    panelAspect: { value: SCREEN.h / SCREEN.w }, inset: { value: SCREEN.inset },
+    ring: { value: new Vector3(CAPTURE.ringX / CAPTURE.w, CAPTURE.ringY / CAPTURE.w, CAPTURE.ringR / CAPTURE.w) },
+  };
+  const material = new ShaderMaterial({ uniforms, vertexShader: screenVertex, fragmentShader: screenFragment, toneMapped: false });
+  // where the app's ring sits on the Today screen, in the screen panel's local coordinates
+  const ringLocal = {
+    x: (CAPTURE.ringX / CAPTURE.w - 0.5) * SCREEN.w,
+    y: SCREEN.h / 2 - (SCREEN.inset + CAPTURE.ringY / CAPTURE.w) * SCREEN.w,
+    r: (CAPTURE.ringR / CAPTURE.w) * SCREEN.w,
+  };
   return {
-    texture,
-    ring: { u: ring.x / W, v: 1 - ring.y / H, r: ring.r / W },
+    material,
+    textures,
+    ringLocal,
     /* a swipe pushes the next screen in from the right, as the app does */
     show(a, b, t, clearRing) {
-      const key = `${a}|${b}|${t.toFixed(3)}|${clearRing}`;
-      if (key === last) return;
-      last = key;
-      if (!b || t <= 0) drawOne(images[a], 0, clearRing && a === 2);
-      else if (t >= 1) drawOne(images[b], 0, clearRing && b === 2);
-      else {
-        const e = smooth(t);
-        drawOne(images[a], -e * W, false);
-        drawOne(images[b], (1 - e) * W, false);
-      }
-      texture.needsUpdate = true;
+      const to = b ?? a;
+      uniforms.tA.value = textures[a]; uniforms.aspA.value = aspects[a];
+      uniforms.tB.value = textures[to]; uniforms.aspB.value = aspects[to];
+      uniforms.swipe.value = b == null ? 0 : smooth(clamp(t));
+      uniforms.clearA.value = clearRing && a === 2 ? 1 : 0;
+      uniforms.clearB.value = clearRing && to === 2 ? 1 : 0;
     },
   };
 }
@@ -326,8 +376,8 @@ export async function mountStory(canvas, context, { screens: screenUrls, onProgr
   const camera = new PerspectiveCamera(30, 1, 10, 20000);
 
   onProgress(0.55);
-  const screens = makeScreens(images);
-  const phone = buildPhone(screens.texture);
+  const screens = makeScreens(images, renderer.capabilities.getMaxAnisotropy());
+  const phone = buildPhone(screens.material);
   const phoneRoot = new Group(); phoneRoot.add(phone.group); scene.add(phoneRoot);
   // The ring is lit exactly as the app lights it (ScoreRing3D.tsx), in its own pass without tone mapping.
   const ringScene = new Scene();
@@ -347,14 +397,17 @@ export async function mountStory(canvas, context, { screens: screenUrls, onProgr
 
   /* ---- phone pose ---- */
   function phonePose(p) {
-    const settle = tileEase(span(p, 0, 0.09));
-    const yaw = lerp(-24, -6, settle) + Math.sin(p * 22) * 2.5 * (1 - span(p, 0.2, 0.27));
-    const pitch = lerp(14, 4, settle);
-    const roll = lerp(-7, 0, settle);
+    // it starts out of frame and slides in from the right, turning to face you as you scroll
+    // (an ease-out, so the slide follows the scroll and settles softly)
+    const enter = 1 - (1 - span(p, 0, 0.09)) ** 3;
+    const offX = L.W / 2 + L.phone.w * 1.15 - L.phone.x;
+    const yaw = lerp(-100, -6, enter) + Math.sin(p * 22) * 2.5 * span(p, 0.085, 0.12) * (1 - span(p, 0.2, 0.27));
+    const pitch = lerp(16, 4, enter);
+    const roll = lerp(14, 0, enter);
     const away = span(p, T.liftStart + 0.02, T.phoneGone);
     const drop = away * away;
     return {
-      x: L.phone.x, y: L.phone.y - drop * (L.H * 0.9), z: 0,
+      x: L.phone.x + offX * (1 - enter), y: L.phone.y - drop * (L.H * 0.9), z: 0,
       rx: (pitch + drop * 28) * RAD, ry: yaw * RAD, rz: (roll - drop * 10) * RAD,
       s: L.phone.w * lerp(1, 0.94, span(p, 0.2, T.liftStart)),
       visible: p < T.phoneGone,
@@ -382,8 +435,8 @@ export async function mountStory(canvas, context, { screens: screenUrls, onProgr
     const m = new Group();
     m.position.set(pose.x, pose.y, pose.z); m.rotation.set(pose.rx, pose.ry, pose.rz); m.scale.setScalar(pose.s);
     const inner = new Group(); m.add(inner);
-    inner.position.set((screens.ring.u - 0.5) * phone.screen.w, (screens.ring.v - 0.5) * phone.screen.h, 0.06);
-    inner.scale.setScalar((screens.ring.r * phone.screen.w) / RING.outer);
+    inner.position.set(screens.ringLocal.x, screens.ringLocal.y, 0.06);
+    inner.scale.setScalar(screens.ringLocal.r / RING.outer);
     m.updateMatrixWorld(true);
     inner.matrixWorld.decompose(liftStart.pos, liftStart.quat, tmpS);
     liftStart.scale = tmpS.x;
@@ -497,7 +550,8 @@ export async function mountStory(canvas, context, { screens: screenUrls, onProgr
   function resize(W, H, S) {
     L = layoutFor(W, H, S);
     liftReady = false;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2_600_000 / Math.max(1, W * H)));
+    // full device resolution (up to 3x) within a 6-megapixel budget
+    const ratio = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(6_000_000 / Math.max(1, W * H)));
     renderer.setPixelRatio(ratio);
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
@@ -533,7 +587,8 @@ export async function mountStory(canvas, context, { screens: screenUrls, onProgr
     onProgress(0.85);
     renderer.toneMapping = NoToneMapping;
     if (renderer.compileAsync) await renderer.compileAsync(ringScene, camera); else renderer.compile(ringScene, camera);
-    for (const p of [0.3, 0.45, 0.8, 0.86, 0.95, 0]) render(p, { top: H * 0.6, cx: W / 2 });
+    screens.textures.forEach((t) => renderer.initTexture(t));
+    for (const p of [0.1, 0.17, 0.3, 0.45, 0.8, 0.86, 0.95, 0]) render(p, { top: H * 0.6, cx: W / 2 });
     onProgress(1);
   }
 

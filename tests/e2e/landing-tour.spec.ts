@@ -39,7 +39,49 @@ const tileState = (page: Page, i: number) => page.evaluate((index) => {
   };
 }, i);
 
+/* Scroll to progress p and report what the 3D canvas drew for that frame: how much of the stage it covers
+   and where the middle of the drawing sits (0 = left edge, 1 = right edge). The frame is read inside the
+   same animation frame that drew it (right after the story marks the new progress), while the drawing
+   buffer still holds it. */
+async function drawnAt(page: Page, p: number) {
+  return page.evaluate((target) => new Promise<{ p: number; cover: number; cx: number }>((resolve) => {
+    const story = document.querySelector<HTMLElement>("[data-story]")!;
+    const stage = story.querySelector<HTMLElement>(".story-stage")!;
+    const gl = story.querySelector<HTMLCanvasElement>(".story-canvas")!;
+    const observer = new MutationObserver(() => {
+      const now = Number(story.dataset.p);
+      if (Math.abs(now - target) > 0.002) return;
+      observer.disconnect();
+      const n = 80;
+      const sample = document.createElement("canvas");
+      sample.width = sample.height = n;
+      const ctx = sample.getContext("2d", { willReadFrequently: true })!;
+      ctx.drawImage(gl, 0, 0, n, n);
+      const px = ctx.getImageData(0, 0, n, n).data;
+      let count = 0, sumX = 0;
+      for (let i = 0; i < n * n; i += 1) if (px[i * 4 + 3] > 32) { count += 1; sumX += (i % n) + 0.5; }
+      resolve({ p: now, cover: count / (n * n), cx: count ? sumX / count / n : NaN });
+    });
+    observer.observe(story, { attributes: true, attributeFilter: ["data-p"] });
+    const top = story.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top: top + (story.offsetHeight - stage.clientHeight) * target, behavior: "instant" });
+  }), p);
+}
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`the phone starts out of frame and slides in from the right as you scroll at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openStory(page);
+    // at the top, nothing is drawn yet: the phone is still off to the right
+    expect((await drawnAt(page, 0.001)).cover).toBe(0);
+    // part way in, it is further right than where it comes to rest
+    const sliding = await drawnAt(page, 0.03);
+    const settled = await drawnAt(page, 0.1);
+    expect(sliding.cover).toBeGreaterThan(0);
+    expect(settled.cover).toBeGreaterThan(0.02);
+    expect(sliding.cx).toBeGreaterThan(settled.cx + 0.05);
+  });
+
   test(`the words follow the story, beat by beat, at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openStory(page);
@@ -123,6 +165,16 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(page.locator("#beta-error")).toBeVisible();
   });
 }
+
+test.describe("on a 3x iPhone screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  test("the 3D draws at the screen's full resolution, not upscaled", async ({ page }) => {
+    await openStory(page);
+    const size = await page.locator(".story-canvas").evaluate((c: HTMLCanvasElement) => ({ w: c.width, h: c.height, cssW: c.clientWidth, cssH: c.clientHeight }));
+    expect(size.w).toBe(size.cssW * 3);
+    expect(size.h).toBe(size.cssH * 3);
+  });
+});
 
 test("everything renders behind a loader before the story shows", async ({ page }) => {
   let release: () => void = () => {};

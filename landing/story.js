@@ -231,7 +231,7 @@
     ease = mod.tileEase;
     tiles.forEach((tile, i) => { tile.el.dataset.launch = launchAt(i).toFixed(4); });
     api = await mod.mountStory(canvas, context, {
-      screens: ["./assets/screens/story-meal.jpg", "./assets/screens/story-chat.jpg", "./assets/screens/story-today.jpg"],
+      screens: ["./assets/screens/story-food.jpg", "./assets/screens/story-chat.2.jpg", "./assets/screens/story-today.2.jpg"],
       onProgress: progressTo,
     });
     if (dead) return;
