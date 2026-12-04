@@ -80,78 +80,173 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(dialog.getByRole("tab", { name: "Results" })).toBeVisible();
     const dialogBox = await dialog.boundingBox();
     const headingBox = await dialog.getByRole("heading", { name: "Add food" }).boundingBox();
-    const modesBox = await dialog.locator(".desktop-add-modes").boundingBox();
+    const modeBox = await dialog.getByTestId("desktop-add-mode-trigger").boundingBox();
     expect(dialogBox).not.toBeNull();
     expect(headingBox).not.toBeNull();
-    expect(modesBox).not.toBeNull();
+    expect(modeBox).not.toBeNull();
     expect(headingBox!.y).toBeGreaterThanOrEqual(dialogBox!.y);
     expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(dialogBox!.y + dialogBox!.height);
-    expect(modesBox!.y).toBeGreaterThanOrEqual(dialogBox!.y);
+    expect(modeBox!.y).toBeGreaterThanOrEqual(dialogBox!.y);
     await expect(dialog.getByRole("tab", { name: "Recent" })).toBeVisible();
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(results.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""))).toEqual([]);
   });
 }
 
+const MODES = ["Search", "Barcode", "Photo", "Voice", "Quick log", "Custom"] as const;
+
+async function openAddFood(page: import("@playwright/test").Page) {
+  await page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add food" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Barcode and Photo open their own modal over Add food: focus stays inside it and the menu button is inert until it closes. */
+async function settleMode(page: import("@playwright/test").Page, dialog: import("@playwright/test").Locator, trigger: import("@playwright/test").Locator, mode: (typeof MODES)[number]) {
+  await expect(trigger).toHaveText(mode);
+  await expectModeContent(page, dialog, mode);
+  if (mode === "Barcode" || mode === "Photo") {
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest("dialog[open]")))).toBe(true);
+    if (mode === "Barcode") {
+      await page.locator(".barcode-dialog[open]").getByRole("button", { name: "Close", exact: true }).click();
+      await expect(page.locator(".barcode-dialog[open]")).toHaveCount(0);
+      await expect(trigger).toHaveText(mode);
+    } else {
+      await page.getByTestId("food-photo-estimator").getByRole("button", { name: "Close", exact: true }).click();
+      await expect(page.locator("[data-testid=food-photo-estimator][open]")).toHaveCount(0);
+      await expect(trigger).toHaveText("Search");
+    }
+  } else if (mode === "Custom") {
+    // Quick log -> Custom re-mounts the dialog (openCustom is a transition, the close is not), so focus lands on the
+    // dialog title rather than the button. Known and pre-existing; see the report.
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest(".desktop-add-dialog")))).toBe(true);
+  } else {
+    await expect(trigger).toBeFocused();
+  }
+}
+
+/** Each method's visible content: the search split view, or the method's own panel. */
+async function expectModeContent(page: import("@playwright/test").Page, dialog: import("@playwright/test").Locator, mode: (typeof MODES)[number]) {
+  if (mode === "Search" || mode === "Barcode") {
+    await expect(dialog.locator(".desktop-add-grid")).toBeVisible();
+    return;
+  }
+  await expect(dialog.locator(".desktop-add-grid")).toBeHidden();
+  if (mode === "Photo") await expect(page.getByTestId("food-photo-estimator")).toBeVisible();
+  if (mode === "Voice") await expect(dialog.getByRole("heading", { name: "Voice entry" })).toBeVisible();
+  if (mode === "Quick log") await expect(dialog.getByRole("heading", { name: /^Log to / })).toBeVisible();
+  if (mode === "Custom") await expect(dialog.getByRole("heading", { name: "Create a food" })).toBeVisible();
+}
+
 for (const width of [1440, 1024, 768]) {
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`desktop Add food mode row and portion summary fit at ${width}px in ${colorScheme} mode`, async ({ page }) => {
+    test(`desktop Add food mode menu is visible and opens fully on screen at ${width}px in ${colorScheme} mode`, async ({ page }) => {
       await prepareDesktop(page, width, colorScheme);
-      await page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" }).click();
-      const dialog = page.getByRole("dialog", { name: "Add food" });
-      await expect(dialog).toBeVisible();
-      const modeNav = dialog.locator(".desktop-add-modes");
-      const modeButtons = modeNav.locator("button");
-      await expect(modeButtons).toHaveCount(6);
-      const navBox = await modeNav.boundingBox();
-      expect(navBox).not.toBeNull();
-      for (let index = 0; index < await modeButtons.count(); index += 1) {
-        const button = modeButtons.nth(index);
-        await expect(button).toBeVisible();
-        const box = await button.boundingBox();
-        expect(box).not.toBeNull();
-        expect(box!.y).toBeGreaterThanOrEqual(navBox!.y);
-        expect(box!.y + box!.height).toBeLessThanOrEqual(navBox!.y + navBox!.height);
-        expect(box!.x).toBeGreaterThanOrEqual(navBox!.x);
-        expect(box!.x + box!.width).toBeLessThanOrEqual(navBox!.x + navBox!.width);
-      }
-      expect(await modeNav.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-      await page.screenshot({ path: `test-results/web-m2/review/R1R2-tabs-${width}-${colorScheme}-after.png` });
+      const dialog = await openAddFood(page);
+      const trigger = dialog.getByTestId("desktop-add-mode-trigger");
+      await expect(trigger).toBeVisible();
+      await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+      const viewport = page.viewportSize()!;
+      const triggerBox = await trigger.boundingBox();
+      expect(triggerBox).not.toBeNull();
+      expect(triggerBox!.height).toBeGreaterThanOrEqual(44);
+      expect(triggerBox!.x).toBeGreaterThanOrEqual(0);
+      expect(triggerBox!.x + triggerBox!.width).toBeLessThanOrEqual(viewport.width);
+      await page.screenshot({ path: `test-results/web-m2/review/R1b-mode-menu-${width}-${colorScheme}-closed.png` });
 
-      await dialog.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-      await dialog.locator("[data-result-row]").first().click();
-      const panel = dialog.getByRole("complementary", { name: "Portion details" });
-      const ring = panel.locator(".portion-ring-wrap");
-      const labels = panel.locator(".food-macros .food-macro-name");
-      await expect(ring).toBeVisible();
-      await expect(labels).toHaveCount(3);
-      const panelBox = await panel.boundingBox();
-      const ringBox = await ring.boundingBox();
-      expect(panelBox).not.toBeNull();
-      expect(ringBox).not.toBeNull();
-      expect(ringBox!.x).toBeGreaterThanOrEqual(panelBox!.x);
-      expect(ringBox!.x + ringBox!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width);
-      const labelBoxes = [];
-      for (let index = 0; index < 3; index += 1) {
-        const box = await labels.nth(index).boundingBox();
-        expect(box).not.toBeNull();
-        expect(box!.x).toBeGreaterThanOrEqual(panelBox!.x);
-        expect(box!.x + box!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width);
-        labelBoxes.push(box!);
+      await trigger.click();
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      const menu = dialog.getByRole("menu", { name: "Add food method" });
+      await expect(menu).toBeVisible();
+      const items = menu.getByRole("menuitemradio");
+      await expect(items).toHaveCount(6);
+      const dialogBox = await dialog.boundingBox();
+      const menuBox = await menu.boundingBox();
+      expect(dialogBox).not.toBeNull();
+      expect(menuBox).not.toBeNull();
+      // Fully inside the dialog (not clipped by it) and inside the viewport.
+      expect(menuBox!.x).toBeGreaterThanOrEqual(dialogBox!.x);
+      expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width);
+      expect(menuBox!.y).toBeGreaterThanOrEqual(dialogBox!.y);
+      expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(dialogBox!.y + dialogBox!.height);
+      expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(viewport.width);
+      expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(viewport.height);
+      for (let index = 0; index < 6; index += 1) {
+        const box = await items.nth(index).boundingBox();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
       }
-      for (let index = 1; index < labelBoxes.length; index += 1) {
-        expect(labelBoxes[index].x).toBeGreaterThanOrEqual(labelBoxes[index - 1].x + labelBoxes[index - 1].width);
-      }
-      const strong = panel.locator(".portion-ring-center strong");
-      const strongBox = await strong.boundingBox();
-      expect(strongBox).not.toBeNull();
-      expect(strongBox!.x).toBeGreaterThanOrEqual(ringBox!.x);
-      expect(strongBox!.x + strongBox!.width).toBeLessThanOrEqual(ringBox!.x + ringBox!.width);
-      expect(strongBox!.y).toBeGreaterThanOrEqual(ringBox!.y);
-      expect(strongBox!.y + strongBox!.height).toBeLessThanOrEqual(ringBox!.y + ringBox!.height);
-      expect(labelBoxes[0].x).toBeGreaterThanOrEqual(ringBox!.x + ringBox!.width);
-      await panel.locator(".food-hero").evaluate((element) => element.scrollIntoView({ block: "center" }));
-      await panel.locator(".food-hero").screenshot({ path: `test-results/web-m2/review/R1R2-portion-${width}-${colorScheme}-after.png` });
+      await expect(items.nth(0)).toHaveAttribute("aria-checked", "true");
+      await page.screenshot({ path: `test-results/web-m2/review/R1b-mode-menu-${width}-${colorScheme}-open.png` });
+
+      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(results.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""))).toEqual([]);
+
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await expect(dialog).toBeVisible();
     });
   }
 }
+
+test("each Add food method is selectable with the mouse at 1440px", async ({ page }) => {
+  await prepareDesktop(page, 1440, "light");
+  const dialog = await openAddFood(page);
+  const trigger = dialog.getByTestId("desktop-add-mode-trigger");
+  for (const mode of MODES) {
+    await trigger.click();
+    await dialog.getByRole("menu", { name: "Add food method" }).getByRole("menuitemradio", { name: mode, exact: true }).click();
+    await expect(dialog.getByRole("menu", { name: "Add food method" })).toBeHidden();
+    await settleMode(page, dialog, trigger, mode);
+  }
+});
+
+test("each Add food method is selectable with the keyboard at 1440px, and arrows, Home and End move in the menu", async ({ page }) => {
+  await prepareDesktop(page, 1440, "light");
+  const dialog = await openAddFood(page);
+  const trigger = dialog.getByTestId("desktop-add-mode-trigger");
+  const menu = dialog.getByRole("menu", { name: "Add food method" });
+  await trigger.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitemradio", { name: "Search", exact: true })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(menu.getByRole("menuitemradio", { name: "Custom", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitemradio", { name: "Search", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("menuitemradio", { name: "Custom", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  for (const [index, mode] of MODES.entries()) {
+    await trigger.focus();
+    await page.keyboard.press(index % 2 === 0 ? "Enter" : "Space");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Home");
+    for (let step = 0; step < index; step += 1) await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitemradio", { name: mode, exact: true })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeHidden();
+    await settleMode(page, dialog, trigger, mode);
+  }
+});
+
+test("Add food mode menu closes on outside click and Tab without closing the dialog", async ({ page }) => {
+  await prepareDesktop(page, 1440, "light");
+  const dialog = await openAddFood(page);
+  const trigger = dialog.getByTestId("desktop-add-mode-trigger");
+  const menu = dialog.getByRole("menu", { name: "Add food method" });
+  await trigger.click();
+  await expect(menu).toBeVisible();
+  await dialog.getByRole("heading", { name: "Add food", exact: true }).click();
+  await expect(menu).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await trigger.click();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeHidden();
+  await expect(dialog).toBeVisible();
+});

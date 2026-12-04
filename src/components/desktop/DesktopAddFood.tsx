@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { useAppState } from "../../state/AppStateContext";
 import { SearchScreen } from "../SearchScreen";
 import { PortionScreen } from "../PortionScreen";
@@ -23,6 +23,136 @@ const ADD_MODES = [
   { label: "Quick log", icon: "quickLog" },
   { label: "Custom", icon: "custom" },
 ] as const;
+
+/** One compact WAI-ARIA menu button that switches the Add food method (desktop dialog only). */
+function AddModeMenu({ current, dialogOpen, onSelect }: { current: DesktopAddFoodMode; dialogOpen: boolean; onSelect: (mode: DesktopAddFoodMode) => void }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const pendingIndex = useRef<number | null>(null);
+  const menuOpenRef = useRef(false);
+  const menuId = useId();
+  const currentIndex = Math.max(0, ADD_MODES.findIndex((mode) => mode.label === current));
+  const currentMode = ADD_MODES[currentIndex];
+  const count = ADD_MODES.length;
+
+  const focusItem = (index: number) => itemRefs.current[(index + count) % count]?.focus({ preventScroll: true });
+
+  useEffect(() => {
+    menuOpenRef.current = menuOpen;
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (!dialogOpen) setMenuOpen(false);
+  }, [dialogOpen]);
+
+  // Focus moves into the menu when it opens: the current method, or first/last for arrow keys.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const index = pendingIndex.current ?? currentIndex;
+    pendingIndex.current = null;
+    itemRefs.current[index]?.focus({ preventScroll: true });
+  }, [menuOpen, currentIndex]);
+
+  // Click or tap anywhere outside the control closes the menu without moving focus.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [menuOpen]);
+
+  const choose = (mode: DesktopAddFoodMode) => {
+    setMenuOpen(false);
+    menuOpenRef.current = false;
+    onSelect(mode);
+    const returnFocus = () => {
+      // Never pull focus out of a menu the user has already reopened.
+      if (!menuOpenRef.current) triggerRef.current?.focus({ preventScroll: true });
+    };
+    returnFocus();
+    // The chosen panel moves focus to its own heading as it mounts; hand focus back to the button after that settles.
+    // (An open Barcode or Photo modal makes the button inert, so focus stays in that modal instead.)
+    window.requestAnimationFrame(() => window.requestAnimationFrame(returnFocus));
+  };
+
+  const onTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      pendingIndex.current = event.key === "ArrowDown" ? 0 : count - 1;
+      setMenuOpen(true);
+    }
+  };
+
+  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>) => {
+    const index = itemRefs.current.indexOf(document.activeElement as HTMLButtonElement);
+    switch (event.key) {
+      case "ArrowDown": event.preventDefault(); focusItem(index + 1); break;
+      case "ArrowUp": event.preventDefault(); focusItem(index - 1); break;
+      case "Home": event.preventDefault(); focusItem(0); break;
+      case "End": event.preventDefault(); focusItem(count - 1); break;
+      case "Escape":
+        // Escape closes the menu only; the dialog stays open.
+        event.preventDefault();
+        event.stopPropagation();
+        setMenuOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+        break;
+      case "Tab": setMenuOpen(false); break;
+    }
+  };
+
+  return (
+    <div ref={wrapRef} className="desktop-add-mode-wrap">
+      <button
+        ref={triggerRef}
+        type="button"
+        className="desktop-add-mode-trigger"
+        data-testid="desktop-add-mode-trigger"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        aria-controls={menuOpen ? menuId : undefined}
+        onKeyDown={onTriggerKeyDown}
+        onClick={() => {
+          if (menuOpen) { setMenuOpen(false); return; }
+          pendingIndex.current = null;
+          setMenuOpen(true);
+        }}
+      >
+        <Icon name={currentMode.icon} size={16} />
+        <span>{currentMode.label}</span>
+        <Icon name="chevronDown" size={16} className={menuOpen ? "desktop-add-mode-chevron is-open" : "desktop-add-mode-chevron"} />
+      </button>
+      {menuOpen ? (
+        <ul id={menuId} role="menu" aria-label="Add food method" className="desktop-add-mode-menu" onKeyDown={onMenuKeyDown}>
+          {ADD_MODES.map(({ label, icon }, index) => {
+            const checked = label === current;
+            return (
+              <li key={label} role="none">
+                <button
+                  ref={(element) => { itemRefs.current[index] = element; }}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={checked}
+                  tabIndex={-1}
+                  className={checked ? "is-current" : ""}
+                  onClick={() => choose(label)}
+                >
+                  <Icon name={icon} size={16} />
+                  <span>{label}</span>
+                  {checked ? <Icon name="check" size={16} className="desktop-add-mode-check" /> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 export interface DesktopAddFoodProps {
   open: boolean;
@@ -141,15 +271,11 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
       <div className="desktop-add-food" data-testid="desktop-add-food">
         <header className="desktop-add-header">
           <div><h1 id="desktop-add-title" ref={titleRef} tabIndex={-1}>Add food</h1><p>Saved on this device · no account required</p></div>
-          <button type="button" className="mike-close-btn" aria-label="Close Add food" onClick={close}><Icon name="close" size={20} /></button>
+          <div className="desktop-add-header-actions">
+            <AddModeMenu current={activeMode} dialogOpen={open} onSelect={selectMode} />
+            <button type="button" className="mike-close-btn" aria-label="Close Add food" onClick={close}><Icon name="close" size={20} /></button>
+          </div>
         </header>
-        <nav className="desktop-add-modes" aria-label="Add food method">
-          {ADD_MODES.map(({ label, icon }) => (
-            <button key={label} type="button" aria-pressed={activeMode === label} className={activeMode === label ? "is-active" : ""} onClick={() => selectMode(label)}>
-              <Icon name={icon} size={16} />{label}
-            </button>
-          ))}
-        </nav>
         {activeMode === "Search" || activeMode === "Barcode" ? <div className="desktop-add-grid">
           <section className="desktop-add-results" aria-label="Search and results"><SearchScreen desktop startInBarcode={activeMode === "Barcode"} /></section>
           <aside className="desktop-add-context" role="complementary" aria-label="Portion details" tabIndex={0}>{state.portion ? <PortionScreen desktop /> : <div className="desktop-add-empty"><h2>Choose a food</h2><p>Its portion and day total will appear here.</p></div>}</aside>
