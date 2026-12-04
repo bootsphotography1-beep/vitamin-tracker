@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { todayKey } from "../../lib/dates";
 import {
   APPLE_HEALTH_ACTIVITY_OVERRIDE_EVENT,
@@ -27,6 +27,7 @@ import {
   type MikeHealthDailyEnergy,
 } from "../../lib/appleHealth";
 import { ACTIVITY_OPTIONS, NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
+import { MikeMascot } from "../motion/MikeMascot";
 import { healthDateLabel } from "./healthFormat";
 
 export type AppleHealthView =
@@ -38,6 +39,33 @@ export type AppleHealthView =
   | "error"
   | "unavailable";
 
+/** Remembers that first-run setup already put the Apple Health question to the
+ *  person ("connected" or "declined"), so the step is never repeated. */
+export const APPLE_HEALTH_ONBOARDING_OFFER_KEY = "mike:apple-health-onboarding-offer:v1";
+
+export function hasAnsweredAppleHealthOffer(): boolean {
+  try {
+    return window.localStorage.getItem(APPLE_HEALTH_ONBOARDING_OFFER_KEY) != null;
+  } catch {
+    return false;
+  }
+}
+
+function recordAppleHealthOfferAnswer(answer: "connected" | "declined"): void {
+  try {
+    window.localStorage.setItem(APPLE_HEALTH_ONBOARDING_OFFER_KEY, answer);
+  } catch {
+    // Not stored: the offer may be shown again. That is harmless.
+  }
+}
+
+/** What the first-run offer says. It only promises what the native bridge
+ *  really reads (active and resting energy, workouts, body weight, sleep). */
+const ONBOARDING_OFFER_LEAD =
+  "Optional. With Apple Health, Mike can use your active and resting energy to estimate how much you burn each day, which helps set your calorie target.";
+const ONBOARDING_OFFER_READS =
+  "Mike also reads your workouts, weight and sleep where available, so you can follow them next to what you eat. You choose what to share in Apple’s sheet, and you can change it any time in You.";
+
 export interface AppleHealthPanelProps {
   /** The local day to read. Defaults to today. */
   date?: string;
@@ -47,6 +75,8 @@ export interface AppleHealthPanelProps {
   onBack?: () => void;
   /** Continue to the next step (the onboarding flow). */
   onContinue?: () => void;
+  /** The heading ref the setup uses to move focus when the step opens. */
+  headingRef?: RefObject<HTMLHeadingElement>;
   /** The local enablement preference changed. */
   onEnabledChange?: (enabled: boolean) => void;
 }
@@ -79,6 +109,7 @@ export function AppleHealthPanel({
   variant = "onboarding",
   onBack,
   onContinue,
+  headingRef,
   onEnabledChange,
 }: AppleHealthPanelProps) {
   const [currentView, setView] = useState<AppleHealthView>("checking");
@@ -160,6 +191,7 @@ export function AppleHealthPanel({
       return;
     }
     setEnabled(true);
+    if (!isSettings) recordAppleHealthOfferAnswer("connected");
     onEnabledChange?.(true);
     await read(date);
   };
@@ -179,8 +211,23 @@ export function AppleHealthPanel({
     setView("offer");
   };
 
-  const title = view === "offer" ? "Bring in active calories" : "Apple Health";
   const isSettings = variant === "settings";
+  const isOnboardingOffer = !isSettings && view === "offer";
+  const title = isOnboardingOffer ? "Bring in Apple Health" : view === "offer" ? "Bring in active calories" : "Apple Health";
+
+  // The panel only knows its answer after the availability check, so focus
+  // moves to the heading once the offer (or its result) is on screen.
+  const focused = useRef(false);
+  useEffect(() => {
+    if (isSettings || view === "checking" || focused.current) return;
+    focused.current = true;
+    headingRef?.current?.focus({ preventScroll: true });
+  }, [isSettings, view, headingRef]);
+
+  const declineOffer = () => {
+    recordAppleHealthOfferAnswer("declined");
+    onContinue?.();
+  };
   const bothEnergyPresent = energy != null && energy.activeKcal != null && energy.restingKcal != null;
   const connectedLabel = bothEnergyPresent
     ? `Calories out · ${healthDateLabel(date)}`
@@ -203,7 +250,19 @@ export function AppleHealthPanel({
 
       {view !== "checking" ? (
         <>
-          <h1 className="ns-title">{title}</h1>
+          {isOnboardingOffer ? (
+            <div className="fm-step-intro">
+              <div>
+                <h1 ref={headingRef} className="ns-title" tabIndex={-1}>{title}</h1>
+                <p className="ns-body">{ONBOARDING_OFFER_LEAD}</p>
+              </div>
+              <div className="fm-step-mascot" aria-hidden="true">
+                <MikeMascot size={62} variant="stage" pose="smile" attentive />
+              </div>
+            </div>
+          ) : (
+            <h1 ref={headingRef} className="ns-title" tabIndex={-1}>{title}</h1>
+          )}
 
           {view === "connected" ? (
             <>
@@ -227,7 +286,9 @@ export function AppleHealthPanel({
             </>
           ) : null}
 
-          {view === "offer" ? (
+          {isOnboardingOffer ? <p className="ns-body">{ONBOARDING_OFFER_READS}</p> : null}
+
+          {view === "offer" && !isOnboardingOffer ? (
             <p className="ns-body">
               If you wear an Apple Watch or another wearable that syncs with Apple Health, Mike can read the
               active and resting energy, workouts, body weight, and sleep it records.
@@ -250,10 +311,12 @@ export function AppleHealthPanel({
             </p>
           ) : null}
 
-          <p className="ns-note">
-            Mike asks to read active and resting energy, workouts, body weight, and sleep (read-only unless you turn on
-            Save meals to Apple Health).
-          </p>
+          {isOnboardingOffer ? null : (
+            <p className="ns-note">
+              Mike asks to read active and resting energy, workouts, body weight, and sleep (read-only unless you turn on
+              Save meals to Apple Health).
+            </p>
+          )}
           <p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>
 
           <div className="ns-actions">
@@ -349,16 +412,20 @@ export function AppleHealthPanel({
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet"
                 data-testid="apple-health-not-now"
-                onClick={onContinue}
+                onClick={declineOffer}
               >
                 Not now
               </button>
             ) : null}
           </div>
 
-          <AppleHealthMealWriteSection unavailable={view === "unavailable"} />
+          {isSettings ? (
+            <>
+              <AppleHealthMealWriteSection unavailable={view === "unavailable"} />
 
-          <AppleHealthActivitySection heading="Apple Health activity" />
+              <AppleHealthActivitySection heading="Apple Health activity" />
+            </>
+          ) : null}
         </>
       ) : (
         <p className="ns-body">Checking Apple Health…</p>

@@ -216,8 +216,7 @@ test("partial profile (age only) keeps general Daily Values, with no Apple Healt
   await expect(page.getByTestId("active-reference-table")).toHaveText("General FDA Daily Values");
 });
 
-// PRODUCT BUG: first-run setup never enters its Apple Health step (NutritionSetup has no transition to step "health"), so the offer and "Not now" return cannot be reached from onboarding.
-test.fail("partial profile: onboarding offers Apple Health, and Not now returns directly with general Daily Values", async ({ page }) => {
+test("partial profile: onboarding offers Apple Health where available, and Not now moves on without repeating", async ({ page }) => {
   await healthAvailable(page);
   await startFirstRunSetup(page);
   const setup = page.getByTestId("nutrition-setup");
@@ -225,20 +224,63 @@ test.fail("partial profile: onboarding offers Apple Health, and Not now returns 
   await page.getByTestId("ns-about-continue").click();
   await page.getByTestId("ns-height-skip").click();
   await page.getByTestId("ns-weight-skip").click();
+
+  // After the body basics and before the goal: a numbered step of seven.
+  const health = page.getByTestId("apple-health-panel");
+  await expect(setup).toHaveAttribute("data-step", "health");
+  await expect(health).toHaveAttribute("data-state", "offer");
+  await expect(setup.locator(".ns-header-label")).toHaveText("4 of 7");
+  await expect(health.getByRole("heading", { name: "Bring in Apple Health" })).toBeFocused();
+  await expect(health).toContainText("Optional.");
+  await expect(health).toContainText("estimate how much you burn each day");
+  await expect(health).toContainText("calorie target");
+  await expect(health).toContainText("workouts, weight and sleep where available");
+  await expect(health).toContainText("You choose what to share in Apple’s sheet");
+  await expect(health).toContainText("change it any time in You");
+  await expect(health.getByTestId("apple-health-connect")).toHaveText("Connect Apple Health");
+  await expect(health.getByTestId("apple-health-not-now")).toHaveText("Not now");
+  // No settings-only sections inside the first-run step.
+  await expect(health.getByTestId("apple-health-meal-write")).toHaveCount(0);
+  await expect(health.getByTestId("apple-health-activity")).toHaveCount(0);
+
+  await health.getByTestId("apple-health-not-now").click();
+  await expect(setup).toHaveAttribute("data-step", "goal");
+  await expect(page.getByRole("heading", { name: "What’s your goal?" })).toBeFocused();
+  await expect(setup.locator(".ns-header-label")).toHaveText("5 of 7");
+  expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBeNull();
+
   await page.getByTestId("ns-goal-skip").click();
   await page.getByTestId("ns-activity-manual").click();
   await page.getByTestId("ns-activity-option-light").click();
   await page.getByTestId("ns-activity-continue").click();
   await page.getByTestId("ns-exclusions-none").click();
 
-  const health = page.getByTestId("apple-health-panel");
-  await expect(health).toHaveAttribute("data-state", "offer");
-  await expect(health).toContainText("You can connect later from You.");
-  await health.getByTestId("apple-health-not-now").click();
-  await expect(setup).toHaveCount(0);
-  await expect(page.getByRole("status")).toHaveText("Nutrition profile saved.");
+  await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
+  await expect(page.getByTestId("apple-health-panel")).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBeNull();
   expect(await page.evaluate((key) => localStorage.getItem(key), PROFILE_KEY)).toContain("35");
+  await finishFirstRunToToday(page);
+  await openTrends(page);
+  await expect(page.getByTestId("macro-suggested-energy")).toHaveCount(0);
+  await expect(page.getByTestId("active-reference-table")).toHaveText("General FDA Daily Values");
+});
+
+test("onboarding Apple Health: Connect enables the connection and continues to the goal", async ({ page }) => {
+  await healthAvailable(page);
+  await startFirstRunSetup(page);
+  const setup = page.getByTestId("nutrition-setup");
+  await page.getByTestId("ns-age-input").fill("35");
+  await page.getByTestId("ns-about-continue").click();
+  await page.getByTestId("ns-height-skip").click();
+  await page.getByTestId("ns-weight-skip").click();
+
+  const health = page.getByTestId("apple-health-panel");
+  await expect(health).toHaveAttribute("data-state", "offer");
+  await health.getByTestId("apple-health-connect").click();
+  await expect(health).toHaveAttribute("data-state", "no-data");
+  expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBe("true");
+  await health.getByTestId("apple-health-continue").click();
+  await expect(setup).toHaveAttribute("data-step", "goal");
 });
 
 test("complete profile keeps calculated suggestions and leaves onboarding without an Apple Health step", async ({ page }) => {

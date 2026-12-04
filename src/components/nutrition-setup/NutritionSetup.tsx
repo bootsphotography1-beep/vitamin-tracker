@@ -26,6 +26,8 @@ import { formatNumber, groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
 import {
   APPLE_HEALTH_WORKOUT_DAYS,
+  isAppleHealthAvailable,
+  isAppleHealthEnabled,
   setAppleHealthActivityOverrideEnabled,
   syncAppleHealthWorkoutActivity,
 } from "../../lib/appleHealth";
@@ -37,7 +39,7 @@ import { MikeMascot } from "../motion/MikeMascot";
 import { Icon } from "../ui/Icon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeMultiSelect } from "../ui/MikeMultiSelect";
-import { AppleHealthPanel } from "./AppleHealthPanel";
+import { AppleHealthPanel, hasAnsweredAppleHealthOffer } from "./AppleHealthPanel";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
 import { WeightGoalWheel } from "./WeightGoalWheel";
 import { GoalPacePanel } from "./GoalPacePanel";
@@ -93,10 +95,9 @@ const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
   { id: "gluten", label: "Gluten" },
 ];
 
-/** The setup runs in six steps. The wearable step is not one of them: it
- *  can be opened on its own, from More. */
-const TOTAL_STEPS = 6;
-
+/** The setup runs in six steps (see `sequence` below). The Apple Health step
+ *  is a seventh, and only where Apple Health can really be offered (native
+ *  iOS, not yet answered). */
 const STEP_INDEX: Record<NutritionSetupStep, number> = {
   profile: 1,
   height: 2,
@@ -211,6 +212,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   const [skipsActivity] = useState(() => activityOverrideEnabled && appleHealthActivity != null);
   const healthAdvance = useRef<number | null>(null);
 
+  /** Whether the Apple Health offer is part of this setup. It is only true on
+   *  native iOS where Apple Health is available, and not again once the person
+   *  has connected or said "Not now". On the web it stays false: no step, no
+   *  dead button. Decided once when the setup opens, so the count settles. */
+  const [offersHealth, setOffersHealth] = useState(false);
+
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(() => Object.keys(profile).length > 0);
@@ -220,11 +227,42 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const finish = () => onFinish(profileSaved);
 
-  const totalSteps = skipsActivity ? TOTAL_STEPS - 1 : TOTAL_STEPS;
-  const stepNum = skipsActivity && STEP_INDEX[step] > STEP_INDEX.activity ? STEP_INDEX[step] - 1 : STEP_INDEX[step];
+  // The steps this setup actually walks, in order. The Apple Health offer sits
+  // after the body basics and before the goal, so what Apple Health can say
+  // about energy is known before the targets are shown.
+  const sequence: NutritionSetupStep[] = [
+    "profile",
+    "height",
+    "weight",
+    ...(offersHealth ? (["health"] as const) : []),
+    "goal",
+    ...(skipsActivity ? [] : (["activity"] as const)),
+    "exclusions",
+  ];
+  const totalSteps = sequence.length;
+  const sequenceIndex = sequence.indexOf(step === "reminders" ? "exclusions" : step);
+  const stepNum =
+    sequenceIndex >= 0
+      ? sequenceIndex + 1
+      : step === "health"
+        ? 0
+        : skipsActivity && STEP_INDEX[step] > STEP_INDEX.activity
+          ? STEP_INDEX[step] - 1
+          : STEP_INDEX[step];
 
   useEffect(() => () => {
     if (healthAdvance.current != null) window.clearTimeout(healthAdvance.current);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void isAppleHealthAvailable().then((available) => {
+      if (cancelled) return;
+      setOffersHealth(available && !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer());
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -385,7 +423,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       did_save_profile: hasAnyValue,
     });
     setActivityBackStep("goal");
-    goTo("goal", "forward");
+    goTo(offersHealth ? "health" : "goal", "forward");
   };
 
   const persistAndGoActivity = (includeGoal = true) => {
@@ -650,7 +688,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     }
     if (step === "height") goTo("profile", "back");
     else if (step === "weight") goTo("height", "back");
-    else if (step === "goal") goTo("weight", "back");
+    else if (step === "health") goTo("weight", "back");
+    else if (step === "goal") goTo(offersHealth ? "health" : "weight", "back");
     else if (step === "activity") goTo(activityBackStep, "back");
     else if (step === "exclusions") goTo(skipsActivity ? activityBackStep : "activity", "back");
     else if (step === "reminders") goTo("exclusions", "back");
@@ -696,10 +735,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
           Back
         </button>
         <MikeWordmark className="ns-wordmark" size={26} />
-        <p className="ns-header-label">{step === "health" ? "Setup" : `${stepNum} of ${totalSteps}`}</p>
+        <p className="ns-header-label">{stepNum === 0 ? "Setup" : `${stepNum} of ${totalSteps}`}</p>
       </div>
 
-      {step !== "health" ? (
+      {stepNum !== 0 ? (
         <div
           className="ns-progress"
           role="progressbar"
@@ -1407,7 +1446,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             </div>
           </>
         ) : (
-          <AppleHealthPanel date={todayKey()} onContinue={finish} />
+          <AppleHealthPanel
+            date={todayKey()}
+            variant="onboarding"
+            headingRef={stepHeading}
+            onContinue={sequenceIndex >= 0 ? () => goTo("goal", "forward") : finish}
+          />
         )}
       </div>
     </div>
