@@ -61,6 +61,20 @@ export const DOC_KEYS = ["nutrition_profile", "diet_preferences", "custom_recipe
 export type DocKey = (typeof DOC_KEYS)[number];
 export type DocValues = Record<DocKey, unknown>;
 
+/** S-02-R5 · the goals profile lives under its own localStorage key and raises no state change, so a write is announced by
+ *  name: the writer calls `announceDocumentsChanged()` right after a successful write and the sync provider (when an
+ *  account is signed in) claims the edit for that account in the same tick. Without it the edit would only be attributed
+ *  by the 2.5 s watcher, and a reload inside that window would hand it to whichever account owned the field before. */
+export const DOCUMENTS_CHANGED_EVENT = "mike:documents-changed";
+
+export function announceDocumentsChanged(): void {
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(DOCUMENTS_CHANGED_EVENT));
+  } catch {
+    // an environment without events: the watcher still finds the edit
+  }
+}
+
 export const DOCUMENTS_TABLE = "account_documents";
 export const DOCUMENT_VERSION = 1;
 

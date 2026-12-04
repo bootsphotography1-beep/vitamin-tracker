@@ -19,7 +19,7 @@ import type { CustomFood, DiaryEntry } from "../src/lib/storage";
  * tab died before the controller stamped it, (c) the custom-food signed-out-carry conflict path, (d) the row-owner
  * registry content, (f) an in-flight own push plus a new local edit.
  * Harness copied from tests/sync-wiring-final.test.tsx (not shared). In-memory PostgREST double, no network, no real
- * Supabase, no real account. Open findings are `it.fails` with a "FINDING" comment. */
+ * Supabase, no real account. The five R4 findings were fixed in S-02-R5 and flipped to `it` (assertions unchanged). */
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -510,10 +510,10 @@ describe("S-02-R4-TEST · FC-2: the push is ONE conditional PATCH; a zero-row re
     c.stop();
   });
 
-  // FINDING (S-02-R4-TEST, High, data loss without record): the signed-in loser's edit (here a soft delete) is dropped and
+  // FIXED in S-02-R5 (was: FINDING, S-02-R4-TEST, High, data loss without record): the signed-in loser's edit (here a soft delete) is dropped and
   // NOT kept as a conflict record. The engine pushes a `currentRun.conflicts` entry that no code reads (controller and UI
   // never consume it), so nothing counts it and nothing keeps the local copy. Expected per the R4 contract: local copy kept as conflict, counted.
-  it.fails("FINDING · a signed-in delete that loses to another device's later write is kept as a conflict record (not silently dropped)", async () => {
+  it("FIXED (S-02-R5) · a signed-in delete that loses to another device's later write is kept as a conflict record (not silently dropped)", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = await signedInWith(server, b, [diaryEntry("e1")]);
@@ -607,11 +607,11 @@ describe("S-02-R4-TEST · (a) three devices, two accounts, interleaved", () => {
     d3.stop();
   });
 
-  // FINDING (S-02-R4-TEST, High, silent loss of the newest edit): device 3's edit (stamped T0+3min, the later EDIT) is
+  // FIXED in S-02-R5 (was: FINDING, S-02-R4-TEST, High, silent loss of the newest edit): device 3's edit (stamped T0+3min, the later EDIT) is
   // discarded when device 1's older-stamped edit (T0+1min) reaches the server first. The server's updated_at is the push
   // ARRIVAL time (engine `wireStamp`), so the comparison is an edit time against an arrival time. The losing edit is
   // then dropped with no conflict record and no count (the engine's conflicts list is never read).
-  it.fails("FINDING · device 3's later edit is not silently discarded when device 1's edit reached the server first (kept, or recorded as a conflict)", async () => {
+  it("FIXED (S-02-R5) · device 3's later edit is not silently discarded when device 1's edit reached the server first (kept, or recorded as a conflict)", async () => {
     const server = createFakeSupabase();
     const { b3, d1, d2, d3 } = await threeDevices(server);
     const kept = entryRow(server, "a1-food")?.grams === 130;
@@ -679,10 +679,10 @@ describe("S-02-R4-TEST · (b) a row created signed-in whose tab dies before the 
     a.stop();
   });
 
-  // FINDING (S-02-R4-TEST, Medium, silent): a row created while signed in whose tab died before observe() is never
+  // FIXED in S-02-R5 (was: FINDING, S-02-R4-TEST, Medium, silent): a row created while signed in whose tab died before observe() is never
   // uploaded by its own account and nothing reports it: the plain flush refuses unowned rows (adopt=false), so the row
   // stays local-only forever with pendingCount 0, blockedCount 0, error null.
-  it.fails("FINDING · a row created signed-in whose tab died before the stamp is uploaded to its account or reported as pending/blocked/error (not silently never uploaded)", async () => {
+  it("FIXED (S-02-R5) · a row created signed-in whose tab died before the stamp is uploaded to its account or reported as pending/blocked/error (not silently never uploaded)", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = await signedInWith(server, b, [diaryEntry("a-food")]);
@@ -704,11 +704,11 @@ describe("S-02-R4-TEST · (b) a row created signed-in whose tab dies before the 
 /* ================================================================== (c) custom food: signed-out carry conflict path */
 
 describe("S-02-R4-TEST · (c) custom food signed-out carry conflict (no R4 test existed)", () => {
-  // FINDING (S-02-R4-TEST, High, silent divergence): the custom-food push treats an EQUAL edit_version as "a retried push
+  // FIXED in S-02-R5 (was: FINDING, S-02-R4-TEST, High, silent divergence): the custom-food push treats an EQUAL edit_version as "a retried push
   // whose first reply was lost" and returns "done" without comparing content (engine.ts pushCustomFood). Here the other device
   // wrote v2 "theirs" and this device's carried edit is v2 "mine": the server keeps "theirs", this device keeps "mine",
   // no conflict record, no count. (The entry path compares grams/meal and is not affected by this.)
-  it.fails("FINDING · a signed-out custom-food edit whose row another device changes between the check and the push is not overwritten; the server copy is applied and the local copy kept as a conflict", async () => {
+  it("FIXED (S-02-R5) · a signed-out custom-food edit whose row another device changes between the check and the push is not overwritten; the server copy is applied and the local copy kept as a conflict", async () => {
     const server = createFakeSupabase();
     const b = browser();
     const c = await signedInWith(server, b, [], [homemade("c1")]);
@@ -762,10 +762,10 @@ describe("S-02-R4-TEST · (c) custom food signed-out carry conflict (no R4 test 
 /* ================================================================== (d) the registry holds only account ids and row ids */
 
 describe("S-02-R4-TEST · (c-2) custom food, two signed-in devices, equal edit_version", () => {
-  // FINDING (S-02-R4-TEST, High, silent divergence): same root cause as (c) on the signed-in path. Device 1 pushes v2
+  // FIXED in S-02-R5 (was: FINDING, S-02-R4-TEST, High, silent divergence): same root cause as (c) on the signed-in path. Device 1 pushes v2
   // "theirs" first; device 2, which also made v2 from v1 with "mine", gets zero rows, reads v2 with the same version, and
   // returns "done". Device 2 keeps "mine", the server keeps "theirs", nothing is recorded.
-  it.fails("FINDING · two signed-in devices edit the same custom food from v1: the second write is not silently dropped (server copy applied or conflict recorded)", async () => {
+  it("FIXED (S-02-R5) · two signed-in devices edit the same custom food from v1: the second write is not silently dropped (server copy applied or conflict recorded)", async () => {
     const server = createFakeSupabase();
     const bA = browser();
     const cA = await signedInWith(server, bA, [], [homemade("c1")]);

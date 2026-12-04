@@ -20,6 +20,7 @@ import {
   allLocalForMigration,
   applyRemoteBatch,
   carriedChanges,
+  clearSessionOwner,
   countSignedOutChanges,
   createRowOwners,
   createShadowStore,
@@ -29,11 +30,15 @@ import {
   observeLocal,
   ownerSyncKeys,
   planSignedOutCarry,
+  readSessionOwner,
   recordConflict,
   restoreLastSynced,
   shadowToSync,
+  shadowStorageKey,
   signOutOwnerSyncState,
+  writeSessionOwner,
   type AdapterContext,
+  type ConflictRecord,
   type FoodLookup,
   type LocalChanges,
   type LocalSnapshot,
@@ -61,7 +66,7 @@ import {
   type KeyValueStore,
 } from "./outbox";
 import { sameEntryContent } from "./merge";
-import { isUuid, toIso, type CredentialsProvider, type SyncCustomFood } from "./types";
+import { isUuid, toIso, type CredentialsProvider, type SyncCustomFood, type SyncEntry } from "./types";
 import type { DiaryEntry } from "../storage";
 
 /* ------------------------------------------------------------------ public view */
@@ -102,6 +107,16 @@ export interface SyncViewState {
    *  something needs attention: `pending` = not on the account yet, `unavailable` = the account has no documents
    *  table yet (they stay on this device; the diary sync is unaffected), `error` = the last document sync failed. */
   documents?: { state: "pending" | "unavailable" | "error"; pending: number };
+  /** Additive (S-02-R5): local changes that LOST to another device's change and are kept as copies, never dropped (a
+   *  signed-in edit or delete that met a newer or equal-version change, a signed-out edit whose row moved). Omitted when none.
+   *  Persisted with the account's ledger on this device, so it survives a reload. `count` is every kept copy (newest
+   *  50 are in `records`; the oldest fall off); show "1 change kept as a copy" from it, and call `dismissKeptCopies()` once the
+   *  person has seen them. `signedOutChanges.conflicts` counts the subset found at sign-in. */
+  keptCopies?: { count: number; records: ConflictRecord[] };
+  /** Additive (S-02-R5): rows on this device that no account may receive because nothing proves whose they are (made while no
+   *  account was signed in, or by a session that cannot be told apart from another account's). They stay on this device only
+   *  and are NOT backed up. Omitted when 0. */
+  unattributedCount?: number;
 }
 
 export const DISABLED_VIEW: SyncViewState = Object.freeze({
@@ -172,6 +187,8 @@ export interface SyncController {
   /** Sign-out: `stop()` and forget the account's outbox, cursors, ledger, shadow and status. The diary stays.
    *  Only an inert, owner-scoped last-synced snapshot (no token, outbox, cursor or status) is kept. */
   signOut(): void;
+  /** The person has seen the kept copies (`keptCopies`): forget them. */
+  dismissKeptCopies(): void;
   /** Test/diagnostic access to the engine. */
   readonly engine: SyncEngine;
 }
@@ -230,6 +247,10 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   /** Signed-out edits / removals still waiting for their compare-and-set check (counted as pending). */
   let unverified = 0;
   let conflictCount = 0;
+  /** Kept copies (the shadow's conflict records), cached: read lazily, refreshed when they change. */
+  let keptCache: ConflictRecord[] | null = null;
+  const keptRecords = (): ConflictRecord[] => (keptCache ??= shadowStore.read().conflicts ?? []);
+  let unattributed = 0;
   let settling: Promise<void> | null = null;
   let stopAuto: (() => void) | null = null;
   let enqueueTimer: ReturnType<typeof setTimeout> | null = null;
@@ -303,42 +324,46 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     if (result.overridden.length) options.onOverridden?.(result.overridden);
   }
 
-  /** A signed-out edit's conditional write found the row moved by another device (S-02-R4): the server's copy wins,
-   *  whatever the timestamps say, and this device's copy is kept as a conflict record (never silently dropped). Rewinds the
-   *  shadow row just enough that the ordinary merge applies the server's row. Returns the outbox keys of the changes that lost.
-   *  Any other lost write is re-merged by the usual rules (the engine already decided who wins). */
+  /** A conditional write found the row moved by another device and the engine decided the SERVER's row wins (S-02-R4 for a
+   *  carried signed-out edit, whatever the timestamps say; S-02-R5 for every other lost write, by `localWinsLost`). The local
+   *  copy that lost is kept as a record (never silently dropped) and counted, and the shadow row is rewound just enough
+   *  that the ordinary merge applies the server's row. Returns the outbox keys of carried changes that must not be re-sent.
+   *  A change the person has edited again since (the shadow is past what was sent) is left alone: its own push decides. */
   function yieldToServer(shadow: ShadowState, batch: RemoteBatch): string[] {
-    const lost: string[] = [];
-    for (const remote of batch.entries) {
-      const key = `entry:${remote.clientEntryId}`;
-      const known = shadow.entries[remote.clientEntryId];
-      if (!carriedKeys.has(key) || !known) continue;
-      carriedKeys.delete(key);
-      lost.push(key);
-      const same = sameEntryContent(shadowToSync(known, () => undefined), { ...remote, updatedAt: known.updatedAt, editVersion: known.editVersion });
-      if (known.editVersion >= remote.editVersion) shadow.entries[remote.clientEntryId] = { ...known, editVersion: remote.editVersion - 1, updatedAt: toIso(0) };
-      if (same) continue;
-      recordConflict(shadow, {
-        kind: "entry", id: remote.clientEntryId, name: known.name, date: known.date, grams: known.grams, meal: known.meal,
-        madeAt: known.updatedAt, localVersion: known.editVersion, remoteVersion: remote.editVersion,
-      });
-      noteConflict();
+    const dropped: string[] = [];
+    for (const lost of batch.lost ?? []) {
+      const carried = carriedKeys.delete(lost.key);
+      let record: ConflictRecord;
+      if (lost.kind === "entry") {
+        const mine = lost.local as SyncEntry;
+        const remote = lost.remote as SyncEntry;
+        const known = shadow.entries[mine.clientEntryId];
+        if (!known || !(carried || known.editVersion === mine.editVersion)) continue;
+        if (carried) dropped.push(lost.key);
+        if (known.editVersion >= remote.editVersion) shadow.entries[mine.clientEntryId] = { ...known, editVersion: remote.editVersion - 1, updatedAt: toIso(0) };
+        record = {
+          kind: "entry", id: mine.clientEntryId, name: mine.name, date: mine.date, grams: mine.grams, meal: mine.meal,
+          madeAt: mine.updatedAt, localVersion: mine.editVersion, remoteVersion: remote.editVersion,
+          ...(mine.deletedAt != null ? { deleted: true as const } : {}),
+        };
+      } else if (lost.kind === "custom_food") {
+        const mine = lost.local as SyncCustomFood;
+        const remote = lost.remote as SyncCustomFood;
+        const known = shadow.customs[mine.clientId];
+        if (!known || !(carried || known.editVersion === mine.editVersion)) continue;
+        if (carried) dropped.push(lost.key);
+        if (known.editVersion >= remote.editVersion) shadow.customs[mine.clientId] = { ...known, editVersion: remote.editVersion - 1, updatedAt: toIso(0) };
+        record = {
+          kind: "custom_food", id: mine.clientId, name: mine.name, madeAt: mine.updatedAt, localVersion: mine.editVersion, remoteVersion: remote.editVersion,
+          ...(mine.deletedAt != null ? { deleted: true as const } : {}),
+        };
+      } else continue;
+      if (!lost.material) continue; // the same content under another version: nothing was lost
+      recordConflict(shadow, record);
+      keptCache = null;
+      if (carried) noteConflict();
     }
-    for (const remote of batch.customFoods) {
-      const key = `custom_food:${remote.clientId}`;
-      const known = shadow.customs[remote.clientId];
-      if (!carriedKeys.has(key) || !known) continue;
-      carriedKeys.delete(key);
-      lost.push(key);
-      if (known.editVersion >= remote.editVersion) shadow.customs[remote.clientId] = { ...known, editVersion: remote.editVersion - 1, updatedAt: toIso(0) };
-      const same = known.name === remote.name && known.servingGrams === remote.servingGrams && known.servingLabel === remote.servingLabel && (known.deletedAt != null) === (remote.deletedAt != null);
-      if (same) continue;
-      recordConflict(shadow, {
-        kind: "custom_food", id: remote.clientId, name: known.name, madeAt: known.updatedAt, localVersion: known.editVersion, remoteVersion: remote.editVersion,
-      });
-      noteConflict();
-    }
-    return lost;
+    return dropped;
   }
 
   /** The queued change lost to the server's row: it must not be sent again. */
@@ -357,12 +382,26 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
 
   /** Compare disk with the shadow and enqueue what differs (idempotent). */
   function flushLocal(): boolean {
+    const snapshot = local.read();
     const shadow = shadowStore.read();
-    const changes = observeLocal(shadow, null, local.read(), ctx());
+    const changes = observeLocal(shadow, null, snapshot, ctx());
+    countUnattributed(snapshot, shadow);
     if (!changes.entries.length && !changes.customFoods.length) return false;
     enqueueAll(changes); // enqueue first, record second
     shadowStore.write(shadow);
     return true;
+  }
+
+  /** Rows on this device that no account may receive and nothing proves whose they are (S-02-R5): reported, never silent. */
+  function countUnattributed(snapshot: LocalSnapshot, shadow: ShadowState): void {
+    const keys: string[] = [];
+    for (const entry of snapshot.diary) if (!shadow.entries[shadow.byLocalId[entry.id] ?? entry.id]) keys.push(`entry:${entry.id}`);
+    for (const food of snapshot.customFoods) if (!isSnapshotFoodId(food.id) && !shadow.customs[food.id]) keys.push(`custom:${food.id}`);
+    const count = keys.length ? owners.unowned(keys).length : 0;
+    if (count !== unattributed) {
+      unattributed = count;
+      refresh();
+    }
   }
 
   /** S-02-R4: a row first seen in a local transition while this account is signed in is CREATED under it. Stamped at once
@@ -510,6 +549,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       shadowStore.write(shadow);
       changed = true;
     }
+    keptCache = null; // the check above may have recorded kept copies
     const after = shadowStore.read();
     unverified = Object.keys(after.carry?.customs ?? {}).length + Object.keys(after.carry?.entries ?? {}).length;
     if (changed || unverified) refresh();
@@ -589,6 +629,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     // The browser knows it is offline before any request fails: say so, and say it will sync later.
     if (!online() && phase !== "syncing") phase = "offline";
     const docs = documents?.getState();
+    const records = keptRecords();
     const docsState = !docs ? null : docs.unavailable ? "unavailable" : docs.error ? "error" : docs.pending > 0 ? "pending" : null;
     return {
       phase,
@@ -601,6 +642,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       migration: status.migration,
       ...(signedOutChanges ? { signedOutChanges } : {}),
       ...(docsState && docs ? { documents: { state: docsState, pending: docs.pending } } : {}),
+      ...(records.length ? { keptCopies: { count: records.length, records } } : {}),
+      ...(unattributed > 0 ? { unattributedCount: unattributed } : {}),
     };
   }
 
@@ -621,6 +664,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
 
   /** Another tab changed the shared sync keys (outbox, cursors, marker): re-read the view. */
   function onStorage(event: StorageEvent): void {
+    if (event.key === null || event.key === shadowStorageKey(userId)) keptCache = null; // another tab recorded (or cleared) kept copies
     if (event.key === null || event.key.startsWith("mike:sync:")) refresh();
   }
   function onOnlineChange(): void {
@@ -634,10 +678,30 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     return Object.keys(shadow.entries).length > 0 || Object.keys(shadow.customs).length > 0;
   }
 
+  /** S-02-R5: a row nobody stamped is NOT provably anyone's, except through the device session: the account whose sync
+   *  last started here and was never signed out is the one whose session any unstamped row was created in (its tab
+   *  died before the stamp ran). Those rows are stamped to THAT account now, so it uploads them when it is the one
+   *  starting (nothing is silently never backed up) and no other account can ever adopt them (the privacy rule).
+   *  Only once the guest diary has been handed over: before that, unowned rows are the guest's and the first sign-in
+   *  union adopts them. This account becomes the device's session owner afterwards. */
+  function claimDeviceSession(snapshot: LocalSnapshot, claimed: boolean): void {
+    const previous = readSessionOwner(store, fallback);
+    if (previous && claimed) {
+      const keys = [
+        ...snapshot.diary.map((entry) => `entry:${entry.id}`),
+        ...snapshot.customFoods.filter((food) => !isSnapshotFoodId(food.id)).map((food) => `custom:${food.id}`),
+      ];
+      owners.stamp(previous, owners.unowned(keys));
+    }
+    writeSessionOwner(accountStore, userId, now());
+  }
+
   async function bootstrap(): Promise<void> {
     const snapshot = local.read();
     const marker = readGuestMarker(store);
+    claimDeviceSession(snapshot, !!marker?.claimedBy);
 
+    keptCache = null; // the shadow may be restored below
     // This account's last-synced snapshot (kept across sign-out) becomes its shadow again, so what the
     // device changed while signed out is seen; another account's is discarded.
     const restored = restoreLastSynced(userId, store, snapshot);
@@ -685,7 +749,14 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     if (marker?.claimedBy && marker.claimedBy !== userId) {
       // This device's diary already belongs to another account: it never reaches this one.
       const shadow = shadowStore.read();
-      markAllLocalOnly(shadow, snapshot);
+      // The diary that was handed over to the other account is theirs and stays local. Rows THIS account created or pulled are
+      // its own (stamped, or already in its ledger) and keep syncing across reloads (S-02-R5): flagging them local-only here
+      // silently stopped every later edit of an account that is not the device's first.
+      const keys = [...snapshot.diary.map((entry) => `entry:${entry.id}`), ...snapshot.customFoods.map((food) => `custom:${food.id}`)];
+      const mine = owners.ownedBy(userId, keys);
+      const known = (key: string): boolean =>
+        key.startsWith("entry:") ? !!shadow.entries[shadow.byLocalId[key.slice(6)] ?? key.slice(6)] : !!shadow.customs[key.slice(7)];
+      markAllLocalOnly(shadow, snapshot, (key) => !shadow.foreign?.[key] && (mine.has(key) || known(key)));
       shadowStore.write(shadow);
       ready = true;
       await run("signin");
@@ -764,12 +835,12 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   }
 
   function documentsChanged(): void {
-    if (stopped || !ready || !documents) return;
+    if (stopped || !documents) return;
     const fingerprint = documents.fingerprint();
     if (fingerprint === lastFingerprint) return;
     lastFingerprint = fingerprint;
-    documents.claim(); // an edit made now, while this account is signed in, is this account's
-    if (documents.hasLocalChange()) {
+    documents.claim(); // an edit made now, while this account is signed in, is this account's (at once, even before the first run)
+    if (ready && documents.hasLocalChange()) {
       refresh(); // the status shows "pending" at once
       scheduleEnqueueSync();
     }
@@ -813,6 +884,14 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     observe,
     documentsChanged,
     syncNow: () => run("manual"),
+    dismissKeptCopies() {
+      const shadow = shadowStore.read();
+      if (!shadow.conflicts?.length) return;
+      delete shadow.conflicts;
+      shadowStore.write(shadow);
+      keptCache = null;
+      refresh();
+    },
     async retry() {
       engine.retryBlocked();
       return run("manual");
@@ -836,6 +915,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
  *  every kept row and item stays stamped to the deleted account id, so no other account ever adopts or pushes it. It
  *  stays on the device, local only. (Erasing the device is `clearOwnerSyncState`, which drops those registries too.) */
 export function retireOwnerSyncState(ownerId: string, stores: Array<KeyValueStore | null | undefined>): void {
+  clearSessionOwner(stores);
   for (const store of stores) {
     if (!store) continue;
     for (const key of [...ownerSyncKeys(ownerId), LAST_SYNCED_KEY]) {

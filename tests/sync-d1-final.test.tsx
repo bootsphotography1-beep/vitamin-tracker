@@ -16,7 +16,7 @@ import {
 } from "../src/lib/sync";
 
 /* M2-D1-FINALCHECK · independent adversarial check of D1 round 3 (commit b20a806). In-memory doubles only: no network,
- * no real account. Each `it.fails` is an open defect (FINDING) that the test proves; flip to `it` when it is fixed.
+ * no real account. The `it.fails` findings were fixed in S-02-R5 and flipped to `it`.
  * The sign-in of "B" on a shared device, the delete sheet's erase, and the 2.5 s watcher are modelled with the same
  * functions the app calls (createDocumentsSync, signOutOwnerSyncState, clearOwnerSyncState). */
 
@@ -155,31 +155,35 @@ describe("FINALCHECK · B edits A's goal field (nutrition_profile)", () => {
     expect(srv.accountText(A)).not.toMatch(/"age":50/);
   });
 
-  it.fails("FINDING (medium, cross-account goal edit — watcher window): B edits A's age and the page is reloaded before the 2.5 s watcher claims it → B's edit is absorbed as A's own change and is pushed to A's account", async () => {
+  // FIXED in S-02-R5 (was FINDING, medium): the goals profile now ANNOUNCES its writes (`announceDocumentsChanged`, raised by
+  // useNutritionProfile and heard by the sync provider, which calls `documentsChanged()` → `claim()` in the same tick). So B's edit is
+  // B's before any reload. The tests below model the app: B's sync exists from sign-in, the edit is claimed at write time (`claim()` is
+  // exactly what the announcement runs), THEN the page reloads (a new sync, absorb) before the 2.5 s watcher could have run. The
+  // assertions are the ones the defect was written with. The announce wiring itself is tested in tests/sync-r5-s02.test.tsx.
+  it("FIXED (S-02-R5) · B edits A's age and the page is reloaded before the 2.5 s watcher: B's edit is not absorbed as A's own change and is never pushed to A's account", async () => {
     const srv = backend();
     const dev = device({ nutrition_profile: { firstName: "Ana", age: 41 } as never });
     await syncFor(srv, A, dev).sync();
-    // B signs in and edits the goals profile. Goals are not announced to sync (the app only raises a documents change
-    // for preferences / recipes / portions), so no claim runs until the 2.5 s watcher. The tab is then reloaded.
-    dev.values.nutrition_profile = { firstName: "Ana", age: 50 } as never;
+    const signedInB = syncFor(srv, B, dev); // B signs in
+    dev.values.nutrition_profile = { firstName: "Ana", age: 50 } as never; // B edits the goals profile …
+    signedInB.claim(); // … and the write is announced: claimed for B at once (no watcher needed)
     await syncFor(srv, B, dev).sync(); // the reload: a new sync is created (absorb claim) and runs
     await syncFor(srv, A, dev).sync(); // A's next sign-in
-    // Expected: A's account keeps age 41. Actual (defect): A's account now holds age 50, B's edit.
     expect(srv.body(A, "nutrition_profile")).toEqual({ firstName: "Ana", age: 41 });
   });
 
-  it.fails("FINDING (medium, cross-account goal delete — watcher window): B clears A's age and reloads before the watcher claims it → A's age is treated as deleted and removed from A's account", async () => {
+  it("FIXED (S-02-R5) · B clears A's age and reloads before the watcher: A's age is not treated as deleted and not removed from A's account", async () => {
     const srv = backend();
     const dev = device({ nutrition_profile: { firstName: "Ana", age: 41 } as never });
     await syncFor(srv, A, dev).sync();
-    dev.values.nutrition_profile = { firstName: "Ana" } as never; // B clears age; no claim before the reload
+    const signedInB = syncFor(srv, B, dev);
+    dev.values.nutrition_profile = { firstName: "Ana" } as never; // B clears age …
+    signedInB.claim(); // … announced at write time
     await syncFor(srv, B, dev).sync();
     await syncFor(srv, A, dev).sync();
     expect(srv.body(A, "nutrition_profile")).toEqual({ firstName: "Ana", age: 41 });
   });
 });
-
-/* ------------------------------------------------------------------ 3 · shelf / copies never sent to the wrong account */
 
 describe("FINALCHECK · the shelf and content copies never leave the device for the wrong account", () => {
   it("across a full two-account session, no request for one account carries the other account's content or the device keys", async () => {

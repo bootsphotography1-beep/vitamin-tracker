@@ -7,6 +7,7 @@ import {
   saveProfile,
   type NutritionProfile,
 } from "../../lib/nutrientReference";
+import { announceDocumentsChanged } from "../../lib/sync/documents";
 import {
   estimateNutritionTargets,
   validateNutritionProfile,
@@ -186,6 +187,7 @@ export function useNutritionProfile(): NutritionProfileApi {
     }
 
     const clean = cleanProfile(next);
+    announceDocumentsChanged(); // a signed-in account claims this edit now, not at the next watcher tick
     setProfile(clean);
     setError(null);
     notifySameTab(clean);
@@ -198,6 +200,7 @@ export function useNutritionProfile(): NutritionProfileApi {
       setError(message);
       return message;
     }
+    announceDocumentsChanged();
     setProfile({});
     setError(null);
     notifySameTab({});

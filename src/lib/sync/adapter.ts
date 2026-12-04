@@ -114,6 +114,10 @@ export interface RowOwners {
   ownerOf(key: string): string | null;
   /** Stamp rows with `userId`. Never re-assigns a row that already has an owner. */
   stamp(userId: string, keys: readonly string[]): void;
+  /** The subset of `keys` nobody owns (one read of the registry, not one per key). */
+  unowned(keys: readonly string[]): string[];
+  /** The subset of `keys` stamped with `userId` (one read of the registry). */
+  ownedBy(userId: string, keys: readonly string[]): Set<string>;
 }
 
 export function createRowOwners(store: KeyValueStore, fallback?: KeyValueStore | null): RowOwners {
@@ -140,6 +144,15 @@ export function createRowOwners(store: KeyValueStore, fallback?: KeyValueStore |
       const doc = read();
       const index = doc.rows[key];
       return typeof index === "number" ? doc.users[index] ?? null : null;
+    },
+    unowned(keys) {
+      const doc = read();
+      return keys.filter((key) => typeof doc.rows[key] !== "number");
+    },
+    ownedBy(userId, keys) {
+      const doc = read();
+      const index = doc.users.indexOf(userId);
+      return new Set(index < 0 ? [] : keys.filter((key) => doc.rows[key] === index));
     },
     stamp(userId, keys) {
       if (!keys.length) return;
@@ -169,6 +182,51 @@ export function createRowOwners(store: KeyValueStore, fallback?: KeyValueStore |
       }
     },
   };
+}
+
+/* ------------------------------------------------------------------ device session (S-02-R5) */
+
+/** Device-level, one slot: the account whose sync last started on this device and has not signed out since, with no
+ *  signed-out state observed in between. It is the proof that a row nobody stamped was created in THAT account's
+ *  session (a tab killed before the stamp ran leaves exactly such a row): the next controller start stamps the unowned
+ *  rows to this account (or, when another account starts, to this one, never to the new account). Written when a
+ *  controller starts; removed on sign-out, on account deletion and whenever the app is seen signed out. Holds only an
+ *  account id and a time: no token, no content. */
+export const SESSION_OWNER_KEY = "mike:sync:session-owner:v1";
+
+export function readSessionOwner(...stores: Array<KeyValueStore | null | undefined>): string | null {
+  for (const store of stores) {
+    if (!store) continue;
+    try {
+      const raw = store.getItem(SESSION_OWNER_KEY);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as { version?: unknown; ownerId?: unknown } | null;
+      if (parsed && parsed.version === 1 && typeof parsed.ownerId === "string" && parsed.ownerId) return parsed.ownerId;
+    } catch {
+      // unreadable: no proof
+    }
+  }
+  return null;
+}
+
+export function writeSessionOwner(store: KeyValueStore | null | undefined, ownerId: string, now: number): void {
+  if (!store) return;
+  try {
+    store.setItem(SESSION_OWNER_KEY, JSON.stringify({ version: 1, ownerId, at: now }));
+  } catch {
+    // Not remembered: a killed tab's unstamped rows are then reported as unattributed instead of uploaded, never leaked.
+  }
+}
+
+export function clearSessionOwner(stores: Array<KeyValueStore | null | undefined>): void {
+  for (const store of stores) {
+    if (!store) continue;
+    try {
+      if (store.getItem(SESSION_OWNER_KEY) !== null) store.removeItem(SESSION_OWNER_KEY);
+    } catch {
+      // best effort
+    }
+  }
 }
 
 /** What the sync side last knew about one entry (the immutable snapshot is NOT stored: it is
@@ -231,6 +289,8 @@ export interface ConflictRecord {
   madeAt: string;
   localVersion: number;
   remoteVersion: number;
+  /** S-02-R5: the lost local change was a removal (the row is still there). Absent otherwise. */
+  deleted?: true;
 }
 
 export function emptyShadow(): ShadowState {
@@ -311,6 +371,7 @@ export function ownerSyncKeys(ownerId: string): string[] {
 /** Sign-out: forget everything sync knows about this owner. The local diary is NOT touched.
  *  (The last-synced snapshot below is NOT part of this: it is a separate, inert, device-level key.) */
 function removeOwnerKeys(ownerId: string, stores: Array<KeyValueStore | null | undefined>): void {
+  clearSessionOwner(stores); // the account's session is over: a later start cannot claim anything on its behalf
   for (const store of stores) {
     if (!store) continue;
     for (const key of ownerSyncKeys(ownerId)) {
@@ -1054,9 +1115,9 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
 }
 
 /** Mark everything currently on this device as never-to-sync (the diary belongs to another account). */
-export function markAllLocalOnly(shadow: ShadowState, local: LocalSnapshot): void {
-  for (const entry of local.diary) shadow.localOnly[`entry:${entry.id}`] = true;
-  for (const food of local.customFoods) shadow.localOnly[`custom:${food.id}`] = true;
+export function markAllLocalOnly(shadow: ShadowState, local: LocalSnapshot, isOwn: (key: string) => boolean = () => false): void {
+  for (const entry of local.diary) if (!isOwn(`entry:${entry.id}`)) shadow.localOnly[`entry:${entry.id}`] = true;
+  for (const food of local.customFoods) if (!isOwn(`custom:${food.id}`)) shadow.localOnly[`custom:${food.id}`] = true;
 }
 
 /** First sign-in / migration: EVERY local row as a SyncEntry (a row the shadow already holds keeps

@@ -78,6 +78,14 @@
  *                             `conflicts` (omitted when 0) = changes NOT sent because another device changed
  *                             the same row meanwhile (the account's copy was kept); or
  *                             { kind: "unknown" }: the device cannot tell, both copies were kept.
+ *    sync.keptCopies          optional (S-02-R5). { count, records }: local changes that lost to another device's change and are
+ *                             KEPT as copies on this device, never dropped ("1 change kept as a copy"). `records` are the newest
+ *                             50 ({ kind, id, name, date?, grams?, meal?, madeAt, localVersion, remoteVersion, deleted? }); a
+ *                             signed-in edit or delete that met another device's change, or a signed-out edit whose row moved.
+ *                             Persists across reloads until `dismissKeptCopies()`.
+ *    sync.unattributedCount   optional (S-02-R5). Rows on this device that no account may receive because nothing proves whose
+ *                             they are; they are NOT backed up. Omitted when 0.
+ *    sync.dismissKeptCopies() the person has seen the kept copies: forget them.
  *    sync.syncNow()           manual "Sync now" (starts a run; resolves when it ends).
  *    sync.retry()             reopen refused changes and run again.
  *
@@ -112,6 +120,8 @@ import {
   type SyncLock,
   signOutOwnerSyncState,
   clearOwnerSyncState,
+  clearSessionOwner,
+  DOCUMENTS_CHANGED_EVENT,
   retireOwnerSyncState,
   LAST_SYNCED_KEY,
   ROW_OWNERS_KEY,
@@ -135,12 +145,15 @@ export type { SyncUiPhase, SyncViewState } from "../lib/sync";
 export interface SyncStatusApi extends SyncViewState {
   syncNow(): Promise<void>;
   retry(): Promise<void>;
+  /** Forget the kept copies (`keptCopies`) once the person has seen them. */
+  dismissKeptCopies(): void;
 }
 
 const NOOP_API: SyncStatusApi = Object.freeze({
   ...DISABLED_VIEW,
   syncNow: async () => undefined,
   retry: async () => undefined,
+  dismissKeptCopies: () => undefined,
 });
 
 const SyncContext = createContext<SyncStatusApi>(NOOP_API);
@@ -239,6 +252,12 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
   useEffect(() => {
     const previous = lastAuthOwner.current;
     lastAuthOwner.current = authOwner;
+    // Signed out (or an on-device account) is observed: no account's uninterrupted session reaches past this point, so a
+    // row made from here on is never claimed for the account that signed in before (S-02-R5).
+    if (!authOwner) {
+      const p = propsRef.current;
+      clearSessionOwner([p.store === undefined ? browserStore() : p.store, p.fallbackStore === undefined ? sessionStoreOrNull() : p.fallbackStore]);
+    }
     if (previous && previous !== authOwner) {
       const p = propsRef.current;
       const stores = [p.store === undefined ? browserStore() : p.store, p.fallbackStore === undefined ? sessionStoreOrNull() : p.fallbackStore];
@@ -407,6 +426,13 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     recordSignedOutChange(p.store === undefined ? browserStore() : p.store, before, next, (p.now ?? Date.now)());
   }, [state.diary, state.customFoods, state.demo]);
 
+  /* ---- the goals profile has no state change: its writer announces it (S-02-R5), so the edit is claimed at once ---- */
+  useEffect(() => {
+    const onAnnounced = () => controllerRef.current?.documentsChanged();
+    window.addEventListener(DOCUMENTS_CHANGED_EVENT, onAnnounced);
+    return () => window.removeEventListener(DOCUMENTS_CHANGED_EVENT, onAnnounced);
+  }, []);
+
   /* ---- documents (preferences, recipes, saved portions) → account: this tab's edits go out soon ---- */
   useEffect(() => {
     controllerRef.current?.documentsChanged();
@@ -449,6 +475,10 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     await controllerRef.current?.retry();
   }, []);
 
-  const api = useMemo<SyncStatusApi>(() => ({ ...view, syncNow, retry }), [view, syncNow, retry]);
+  const dismissKeptCopies = useCallback(() => {
+    controllerRef.current?.dismissKeptCopies();
+  }, []);
+
+  const api = useMemo<SyncStatusApi>(() => ({ ...view, syncNow, retry, dismissKeptCopies }), [view, syncNow, retry, dismissKeptCopies]);
   return <SyncContext.Provider value={api}>{children}</SyncContext.Provider>;
 }

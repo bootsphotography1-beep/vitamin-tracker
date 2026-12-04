@@ -116,6 +116,18 @@ export function mergeEntries(local: readonly SyncEntry[], remote: readonly SyncE
   return { merged, toApply, toPush, overridden };
 }
 
+/** Every synced column of a custom food (name, serving, tombstone and each nutrient), ignoring version and stamps. Two
+ *  devices that wrote the SAME edit_version are the same food only if all of this matches (S-02-R5). */
+export function sameCustomContent(a: SyncCustomFood, b: SyncCustomFood): boolean {
+  if ((a.deletedAt != null) !== (b.deletedAt != null)) return false;
+  if (a.name !== b.name || a.servingGrams !== b.servingGrams || a.servingLabel !== b.servingLabel) return false;
+  const keys = new Set([...Object.keys(a.perServing), ...Object.keys(b.perServing)]);
+  for (const key of keys) {
+    if ((a.perServing[key as keyof typeof a.perServing] ?? null) !== (b.perServing[key as keyof typeof b.perServing] ?? null)) return false;
+  }
+  return true;
+}
+
 export function mergeCustomFood(local: SyncCustomFood, remote: SyncCustomFood): MergeResult<SyncCustomFood> {
   const order = compareVersions(local, remote);
   const sameContent =

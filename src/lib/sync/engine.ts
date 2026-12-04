@@ -75,7 +75,7 @@ import {
   type SyncClient,
   type PullRequest,
 } from "./client";
-import { mergeCustomFood, mergeEntry, unionDiaries, type UnionResult } from "./merge";
+import { sameCustomContent, unionDiaries, type UnionResult } from "./merge";
 import {
   SyncError,
   isRemoteIdentity,
@@ -106,6 +106,9 @@ export interface RemoteBatch {
    *  the row past the version the change was made on). The server's copy is the winner; the app keeps its own copy as a
    *  conflict record instead of re-merging by timestamp. Absent on an ordinary pull. */
   afterConflict?: boolean;
+  /** S-02-R5: with `afterConflict`, the local changes that lost (exactly what was queued, and the server row that won). The app
+   *  keeps each material loser as a record the person can see; nothing is dropped without one. */
+  lost?: PushConflict[];
 }
 
 export type SyncReason = "signin" | "focus" | "visibility" | "interval" | "online" | "manual" | "enqueue";
@@ -424,6 +427,28 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     else outbox.enqueue({ kind: "custom_food", payload: { ...current.payload, baseVersion: version }, migration: current.migration ?? null });
   }
 
+  /** Who wins a conditional write that affected zero rows (another device moved the row past the version this change was
+   *  made on). S-02-R5: no timestamp is ever read as "the other device edited at …". The server's `updated_at` is the
+   *  moment the other device's push ARRIVED (it orders the pull cursor), and an arrival is never earlier than the edit it
+   *  carries, so a local edit made after that arrival is provably the later one, and nothing else is provable:
+   *    1. a carried signed-out edit never beats another device's change (`serverWins`);
+   *    2. the higher `edit_version` (more edits on top of the same base) wins;
+   *    3. at the same version, this device wins only when its edit was made after the other row arrived. Anything else
+   *       (the other row arrived later than our edit, so which edit came last is unknowable) keeps the server's row.
+   *  Whoever loses is never silent: a losing local change is kept as a record (see `RemoteBatch.lost`), and the row a
+   *  winning local change replaced was an older edit of the same value. */
+  function localWinsLost(kind: "entry" | "custom_food", id: string, local: SyncEntry | SyncCustomFood, remote: SyncEntry | SyncCustomFood): boolean {
+    if (config.serverWins?.(kind, id) ?? false) return false;
+    if (local.editVersion !== remote.editVersion) return local.editVersion > remote.editVersion;
+    const edited = parseTime(local.updatedAt);
+    const arrived = parseTime(remote.updatedAt);
+    return Number.isFinite(edited) && Number.isFinite(arrived) && edited > arrived;
+  }
+
+  function entryMaterial(local: SyncEntry, remote: SyncEntry): boolean {
+    return (local.deletedAt != null) !== (remote.deletedAt != null) || local.grams !== remote.grams || local.meal !== remote.meal || !sameInstant(local.addedAt, remote.addedAt);
+  }
+
   async function pushEntry(op: Extract<OutboxOp, { kind: "entry" }>): Promise<PushOutcome> {
     const entry = op.payload;
     const stamp = wireStamp(op);
@@ -462,23 +487,18 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       remoteEntry.grams === entry.grams &&
       remoteEntry.meal === entry.meal;
     if (same) return "done"; // a retried push whose first reply was lost
-    // The usual rules re-merge the row that moved: higher edit_version, then the later stamp. A local change that still
-    // wins is re-sent as the NEXT version on top of it (a version is never reused for different content).
-    if (!(config.serverWins?.("entry", entry.clientEntryId) ?? false) && mergeEntry(entry, remoteEntry).source === "local") {
+    // Re-decide the row that moved (see `localWinsLost`). A local change that still wins is re-sent as the NEXT version on
+    // top of it (a version is never reused for different content); one that loses is handed back with the winner.
+    if (localWinsLost("entry", entry.clientEntryId, entry, remoteEntry)) {
       const rebased: SyncEntry = { ...entry, editVersion: remoteEntry.editVersion + 1, baseVersion: remoteEntry.editVersion };
       outbox.enqueue({ kind: "entry", payload: rebased, migration: op.migration ?? null });
       config.onRebase?.("entry", rebased);
       requeued.add(op.key);
       return "superseded";
     }
-    currentRun?.conflicts.push({
-      kind: "entry",
-      key: op.key,
-      local: entry,
-      remote: remoteEntry,
-      material: (entry.deletedAt == null && remoteEntry.deletedAt != null) || entry.grams !== remoteEntry.grams || entry.meal !== remoteEntry.meal,
-    });
-    await deliver({ customFoods: [], days: [], entries: [remoteEntry], afterConflict: true });
+    const conflict: PushConflict = { kind: "entry", key: op.key, local: entry, remote: remoteEntry, material: entryMaterial(entry, remoteEntry) };
+    currentRun?.conflicts.push(conflict);
+    await deliver({ customFoods: [], days: [], entries: [remoteEntry], afterConflict: true, lost: [conflict] });
     return "superseded";
   }
 
@@ -504,26 +524,19 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         return "done";
       }
     }
-    if (remoteFood.editVersion === food.editVersion && (remoteFood.deletedAt != null) === (food.deletedAt != null)) return "done";
-    if (!(config.serverWins?.("custom_food", food.clientId) ?? false) && mergeCustomFood(food, remoteFood).source === "local") {
+    // Equal version is "a retried push whose first reply was lost" only when EVERY synced column matches. Two devices that
+    // each made version N from N-1 with different content is a conflict, never "done" (S-02-R5).
+    if (remoteFood.editVersion === food.editVersion && sameCustomContent(food, remoteFood)) return "done";
+    if (localWinsLost("custom_food", food.clientId, food, remoteFood)) {
       const rebased: SyncCustomFood = { ...food, editVersion: remoteFood.editVersion + 1, baseVersion: remoteFood.editVersion };
       outbox.enqueue({ kind: "custom_food", payload: rebased, migration: op.migration ?? null });
       config.onRebase?.("custom_food", rebased);
       requeued.add(op.key);
       return "superseded";
     }
-    currentRun?.conflicts.push({
-      kind: "custom_food",
-      key: op.key,
-      local: food,
-      remote: remoteFood,
-      material:
-        (food.deletedAt == null && remoteFood.deletedAt != null) ||
-        food.name !== remoteFood.name ||
-        food.servingGrams !== remoteFood.servingGrams ||
-        food.servingLabel !== remoteFood.servingLabel,
-    });
-    await deliver({ customFoods: [remoteFood], days: [], entries: [], afterConflict: true });
+    const conflict: PushConflict = { kind: "custom_food", key: op.key, local: food, remote: remoteFood, material: !sameCustomContent(food, remoteFood) };
+    currentRun?.conflicts.push(conflict);
+    await deliver({ customFoods: [remoteFood], days: [], entries: [], afterConflict: true, lost: [conflict] });
     return "superseded";
   }
 
