@@ -6,7 +6,7 @@
  *  rows reach the app), so a missed, duplicated, reordered or forged event can change nothing but when a pull runs.
  *
  *  Wire format: the Phoenix channel protocol Supabase Realtime speaks (vsn 1.0.0, JSON objects).
- *    join       {topic: "realtime:<name>", event: "phx_join", payload: {config: {postgres_changes: [...]}, access_token}}
+ *    join       {topic: "realtime:<name>", event: "phx_join", payload: {config: {postgres_changes: [INSERT, UPDATE per table]}, access_token}}
  *    heartbeat  {topic: "phoenix", event: "heartbeat"} every 25 s; a missed reply reconnects
  *    token      {topic, event: "access_token", payload: {access_token}} when the session's token was refreshed
  *    change     {topic, event: "postgres_changes", payload: {data: {table, type, ...}}}
@@ -223,7 +223,12 @@ export function createRealtimeSync(options: RealtimeOptions): RealtimeSync {
           config: {
             broadcast: { ack: false, self: false },
             presence: { key: "" },
-            postgres_changes: tables.map((table) => ({ event: "*", schema: "public", table, filter: `owner_id=eq.${options.userId}` })),
+            // INSERT and UPDATE only. The app never hard-deletes a synced row (a delete is an UPDATE that sets `deleted_at`),
+            // and Realtime cannot apply the filter or row-level security to DELETE events: subscribing to them would deliver
+            // other accounts' deletions (their primary keys) to this socket. Account deletion is handled by sign-out instead.
+            postgres_changes: tables.flatMap((table) =>
+              (["INSERT", "UPDATE"] as const).map((event) => ({ event, schema: "public", table, filter: `owner_id=eq.${options.userId}` })),
+            ),
             private: false,
           },
           access_token: token,

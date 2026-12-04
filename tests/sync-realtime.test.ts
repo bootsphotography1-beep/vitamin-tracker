@@ -132,7 +132,7 @@ describe("Realtime client · connecting and joining", () => {
     expect(realtimeUrl("not a url", "pk")).toBeNull();
   });
 
-  it("joins one channel per user with a postgres_changes entry for each synced table, filtered to the owner and authorised by the access token", async () => {
+  it("joins one channel per user with INSERT and UPDATE postgres_changes entries for each synced table (never DELETE or *), filtered to the owner and authorised by the access token", async () => {
     const c = client();
     const socket = await join(c);
     expect(socket.url).toBe(`wss://sync-test.invalid/realtime/v1/websocket?apikey=${ANON}&vsn=1.0.0`);
@@ -141,7 +141,9 @@ describe("Realtime client · connecting and joining", () => {
     expect(joinMessage.topic).toBe(TOPIC);
     expect(joinMessage.payload.access_token).toBe("token-1");
     expect(joinMessage.payload.config.postgres_changes).toEqual(
-      ["diary_entries", "diary_days", "custom_foods", "account_documents"].map((table) => ({ event: "*", schema: "public", table, filter: `owner_id=eq.${UID}` })),
+      ["diary_entries", "diary_days", "custom_foods", "account_documents"].flatMap((table) =>
+        ["INSERT", "UPDATE"].map((event) => ({ event, schema: "public", table, filter: `owner_id=eq.${UID}` })),
+      ),
     );
     expect([...REALTIME_TABLES]).toEqual(["diary_entries", "diary_days", "custom_foods", "account_documents"]);
     expect(c.rt.joined()).toBe(true);

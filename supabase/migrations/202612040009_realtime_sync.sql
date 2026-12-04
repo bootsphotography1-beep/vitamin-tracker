@@ -15,6 +15,9 @@
 -- Not added on purpose: profiles, preferences, consents, guest_migrations, diary_day_totals,
 -- recommendation_responses, account_deletion_jobs, audit_log and every catalogue table. Nothing syncs live from them.
 --
+-- The client subscribes to INSERT and UPDATE only. Realtime cannot apply filters or RLS to DELETE events, so a DELETE
+-- subscription would hear other accounts' deletions (primary keys only). Synced rows are never hard-deleted by the app.
+--
 -- Replica identity stays at its default: updates are soft deletes (`deleted_at`) and row versions, and the filter
 -- column `owner_id` is in every new row, so no `replica identity full` (extra WAL volume) is needed.
 --
