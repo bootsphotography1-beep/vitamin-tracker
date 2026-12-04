@@ -102,3 +102,29 @@ div.ql-row-main {
     transform: none;
   }
 }
+
+/* Log sheet footer (owner feedback round 2). The "N selected" line and the Log button are one
+ * stack with 8 px between them (they were flush), the footer has 12 px above that stack, and a
+ * 20 px fade into the canvas sits on the footer's top edge so scrolling rows dim out instead of
+ * being cut on a hard line under the footer. The scroll area keeps 28 px of scroll-padding at
+ * its bottom: a row or the "Recently logged" heading scrolled into view stops above that fade,
+ * never under it. */
+.mike-add-sheet .mike-add-sheet-footer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+}
+.mike-add-sheet .mike-add-sheet-footer:empty { display: none; }
+.mike-add-sheet .mike-add-sheet-footer::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 20px;
+  background: linear-gradient(to bottom, transparent, var(--mike-canvas));
+  pointer-events: none;
+}
+.mike-add-sheet .mike-add-sheet-scroll.scroll-viewport { scroll-padding-block: 8px 28px; }

@@ -118,6 +118,40 @@ test("a weekday shows no week summary", async ({ page }) => {
   await expect(page.getByTestId("weight-week-summary")).toHaveCount(0);
 });
 
+test("disconnected Sleep & weight is one stacked column: readable title, both actions reachable, no cramped row", async ({ page }) => {
+  await seed(page, FRIDAY, "2026-12-04", false);
+  const carousel = page.getByTestId("score-carousel");
+  await expect(carousel).toBeVisible();
+  await carousel.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
+  const section = page.getByTestId("body-tiles-disconnected");
+  await expect(section).toBeVisible();
+  const title = section.getByText("Sleep & weight", { exact: true });
+  const connect = section.getByRole("button", { name: "Connect Health" });
+  const log = section.getByRole("button", { name: "Log weight" });
+  const [t, c, l, card] = await Promise.all([
+    title.boundingBox(), connect.boundingBox(), log.boundingBox(),
+    page.getByTestId("score-page-body").boundingBox(),
+  ]);
+  // The title is one line (22/30), not wrapped beside the actions.
+  expect(t!.height).toBeLessThanOrEqual(31);
+  // Stacked top to bottom: title, then Connect Health, then Log weight; nothing side by side.
+  expect(c!.y).toBeGreaterThanOrEqual(t!.y + t!.height);
+  expect(l!.y).toBeGreaterThanOrEqual(c!.y + c!.height + 8);
+  // Both actions are real touch targets on the one button family (48 pt) and fit the card.
+  for (const b of [c!, l!]) {
+    expect(b.height).toBeGreaterThanOrEqual(48);
+    expect(b.width).toBeGreaterThanOrEqual(200);
+    expect(b.x).toBeGreaterThanOrEqual(card!.x);
+    expect(b.x + b.width).toBeLessThanOrEqual(card!.x + card!.width);
+  }
+  // Centred in the card, and the stack fills at least half the card's height (not mostly empty).
+  expect(Math.abs(c!.x + c!.width / 2 - (card!.x + card!.width / 2))).toBeLessThanOrEqual(2);
+  expect((l!.y + l!.height - t!.y) / card!.height).toBeGreaterThanOrEqual(0.5);
+  // Log weight still opens the weight sheet.
+  await log.click();
+  await expect(page.getByRole("heading", { name: "Log weight" })).toBeVisible();
+});
+
 test("Macro split has page dots instead of a Ring / Bars toggle, and a swipe stays in the panel", async ({ page }) => {
   await seed(page, FRIDAY, "2026-12-04", false);
   await page.getByRole("button", { name: "Trends", exact: true }).click();

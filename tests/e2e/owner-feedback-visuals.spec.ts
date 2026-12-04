@@ -194,7 +194,7 @@ for (const scheme of SCHEMES) for (const width of WIDTHS) {
 
 // ───────────────────────── AC3 · ring → map ─────────────────────────
 
-type Sample = { t: number; rootOpacity: number | null; tiles: { visible: boolean; opacity: number; a3: number }[] };
+type Sample = { t: number; rootOpacity: number | null; backdropOpacity: number; holeR: number; tiles: { visible: boolean; opacity: number; a3: number }[] };
 
 async function startSampling(page: Page) {
   await page.evaluate(() => {
@@ -209,7 +209,9 @@ async function startSampling(page: Page) {
         const m = t.startsWith("matrix3d(") ? t.slice(9, -1).split(",").map(Number) : null;
         return { visible: cs.visibility !== "hidden", opacity: Number(cs.opacity), a3: m ? m[8] : 0 };
       });
-      w.__samples.push({ t: performance.now(), rootOpacity: root ? Number(getComputedStyle(root).opacity) : null, tiles });
+      const backdrop = document.querySelector(".nm-backdrop");
+      const holeR = root ? parseFloat((root as HTMLElement).style.getPropertyValue("--nm-hole-r")) || 0 : 0;
+      w.__samples.push({ t: performance.now(), rootOpacity: root ? Number(getComputedStyle(root).opacity) : null, backdropOpacity: backdrop ? Number(getComputedStyle(backdrop).opacity) : 1, holeR, tiles });
       if (!w.__stop) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -266,10 +268,91 @@ for (const scheme of SCHEMES) {
     for (const s of closing) for (const t of s.tiles) expect(Math.abs(t.a3)).toBeLessThan(0.02);
     const tail = closing.slice(-2);
     for (const s of tail) expect(Math.max(...s.tiles.map((t) => t.opacity))).toBeLessThanOrEqual(0.05);
+    // No tile ghosts over the ring, in any frame of the collapse (the first ones included):
+    // whenever Today's ring can be seen (the dimming backdrop is not fully opaque, or its
+    // hole over the ring is open) every tile is gone.
+    let tileFrames = 0;
+    for (const s of closing) {
+      const ringShows = s.backdropOpacity < 0.99 || s.holeR > 0.5;
+      const strongest = Math.max(...s.tiles.map((t) => (t.visible ? t.opacity : 0)));
+      if (strongest > 0.02) tileFrames++;
+      if (ringShows) expect(strongest, `a tile (${strongest.toFixed(2)}) is over the visible ring at ${s.t.toFixed(0)} ms (backdrop ${s.backdropOpacity}, hole ${s.holeR}px)`).toBeLessThanOrEqual(0.02);
+    }
+    // ...and the tiles do collapse in view first: the map is not simply cut away.
+    expect(tileFrames).toBeGreaterThanOrEqual(3);
     // The ring is whole again and its shadow is back.
     await expect(stage).not.toHaveClass(/is-map-open/);
     if (threeD) await expect.poll(shadow, { timeout: 1500 }).toBeGreaterThan(0.9);
     await page.screenshot({ path: `${VER}/ac3-map-closed-${scheme}.png` });
+  });
+}
+
+/* 30 fps close strips (CAPTURE_STRIPS=1): the compositor frames are screencast from Chromium,
+ * resampled onto a 30 fps clock (the newest frame at or before each tick), from two frames
+ * before the tap through the map's end, and laid out as one labelled strip per scheme. */
+for (const scheme of SCHEMES) {
+  test(`AC3 close frame strip at 30 fps (${scheme} 390)`, async ({ page, context }) => {
+    test.skip(!process.env.CAPTURE_STRIPS, "set CAPTURE_STRIPS=1 to capture strips");
+    await seed(page, 390, scheme);
+    await page.waitForTimeout(2000);
+    await page.getByTestId("score-stage").click();
+    await expect(page.locator(".nm-root[data-open-settled='true']")).toBeAttached({ timeout: 3000 });
+    await page.waitForTimeout(400);
+
+    const cdp = await context.newCDPSession(page);
+    const frames: { ts: number; data: string }[] = [];
+    cdp.on("Page.screencastFrame", (f: { data: string; sessionId: number; metadata: { timestamp?: number } }) => {
+      frames.push({ ts: (f.metadata.timestamp ?? Date.now() / 1000) * 1000, data: f.data });
+      void cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId });
+    });
+    await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+    await page.waitForTimeout(200);
+    // The tap is the page's own click event (Playwright's click() spends tens of ms on
+    // actionability checks first).
+    await page.evaluate(() => {
+      document.addEventListener("click", () => { (window as unknown as { __tap: number }).__tap = performance.now(); }, { capture: true, once: true });
+    });
+    await page.getByTestId("nutrient-map-close").click();
+    // Page time -> screencast (real wall) time: the fixed Date clock is not usable here, so the
+    // offset is measured once with a performance.now() read bracketed by Node's wall clock.
+    const n0 = Date.now();
+    const probe = await page.evaluate(() => ({ now: performance.now(), tap: (window as unknown as { __tap: number }).__tap }));
+    const n1 = Date.now();
+    const tap = (n0 + n1) / 2 - (probe.now - probe.tap);
+    await expect(page.getByTestId("nutrient-map")).toBeHidden();
+    await page.waitForTimeout(250);
+    await cdp.send("Page.stopScreencast");
+
+    const first = tap - 2 * (1000 / 30);
+    const end = frames[frames.length - 1].ts - 100;
+    const picked: { t: number; data: string }[] = [];
+    for (let t = first; t <= end && picked.length < 60; t += 1000 / 30) {
+      const before = frames.filter((f) => f.ts <= t);
+      const frame = before.length ? before[before.length - 1] : frames[0];
+      picked.push({ t: t - tap, data: frame.data });
+    }
+    expect(picked.length).toBeGreaterThanOrEqual(8);
+    const sheet = await context.newPage();
+    await sheet.setContent("<body style='margin:0;background:#888'></body>");
+    const png = await sheet.evaluate(async (items) => {
+      const imgs = await Promise.all(items.map((it) => new Promise<HTMLImageElement>((res) => { const i = new Image(); i.onload = () => res(i); i.src = `data:image/png;base64,${it.data}`; })));
+      const W = 195, H = Math.round(W * imgs[0].height / imgs[0].width), cols = 8, rows = Math.ceil(imgs.length / cols);
+      const c = document.createElement("canvas");
+      c.width = cols * W; c.height = rows * (H + 16);
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#888"; g.fillRect(0, 0, c.width, c.height);
+      imgs.forEach((img, i) => {
+        const x = (i % cols) * W, y = Math.floor(i / cols) * (H + 16);
+        g.drawImage(img, x, y + 16, W - 2, H);
+        g.fillStyle = "#000"; g.font = "12px monospace";
+        g.fillText(`${items[i].t >= 0 ? "+" : ""}${items[i].t.toFixed(0)} ms  #${i}`, x + 4, y + 12);
+      });
+      return c.toDataURL("image/png").split(",")[1];
+    }, picked);
+    await sheet.close();
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(`${VER}/ac3-close-strip-30fps-${scheme}.png`, Buffer.from(png, "base64"));
+    console.log(`strip ${scheme}: ${picked.length} frames, ${frames.length} raw compositor frames`);
   });
 }
 

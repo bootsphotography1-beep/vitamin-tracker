@@ -426,25 +426,26 @@ export function BodyTiles({
 
   if (!appleHealthConnected && latestWeightKg == null) {
     return (
-      <section className="mike-today-section mike-today-health" aria-label="Sleep and weight">
+      <section className="mike-today-section mike-today-health" aria-label="Sleep and weight" data-testid="body-tiles-disconnected">
         <span className="mike-health-copy">
           <span className="mike-today-section-title">Sleep &amp; weight</span>
           <span className="mike-today-kicker">Tunes your targets</span>
         </span>
+        <p className="mike-health-lead">Connect Apple Health for last night’s sleep and your weight, or log your weight yourself.</p>
         <div className="mike-health-actions">
+          <button type="button" className="mike-tile-connect" data-testid="connect-health-disconnected" onClick={onConnect}>
+            Connect Health
+          </button>
           {onOpenWeightLog ? (
             <button
               type="button"
-              className="text-link mike-tile-log-weight"
+              className="mike-tile-log-weight"
               data-testid="open-weight-log-disconnected"
               onClick={onOpenWeightLog}
             >
               Log weight
             </button>
           ) : null}
-          <button type="button" className="mike-tile-connect" onClick={onConnect}>
-            Connect Health
-          </button>
         </div>
       </section>
     );

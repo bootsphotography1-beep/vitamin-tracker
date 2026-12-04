@@ -191,3 +191,33 @@ test("reopening the Log sheet after a save starts empty again", async ({ page })
   await expect(commit(page)).toBeDisabled();
   await expect(summary(page)).toHaveCount(0);
 });
+
+test("the footer keeps space between 'N selected' and the Log button, and scrolled rows clear it", async ({ page }) => {
+  await seedAndOpenLog(page);
+  await page.getByRole("button", { name: "Add Rolled oats, dry" }).first().click();
+  await expect(summary(page)).toHaveText("1 selected");
+  const gap = await page.evaluate(() => {
+    const footer = document.querySelector('[data-testid="mike-add-sheet-footer"]')!;
+    const line = footer.querySelector('[data-testid="quick-log-summary"]')!.getBoundingClientRect();
+    const button = footer.querySelector('[data-testid="quick-log-commit"]')!.getBoundingClientRect();
+    return button.top - line.bottom;
+  });
+  expect(gap).toBeGreaterThanOrEqual(8);
+
+  // A heading or row scrolled to the bottom of the list stops 28 pt above the footer's top edge
+  // (scroll-padding), clear of the footer's fade.
+  const clearance = await page.evaluate(() => {
+    const scroll = document.querySelector<HTMLElement>(".mike-add-sheet-scroll")!;
+    const label = [...document.querySelectorAll<HTMLElement>(".ql-list-label")].find((el) => el.textContent === "Recently logged")!;
+    label.scrollIntoView({ block: "end" });
+    return scroll.getBoundingClientRect().bottom - label.getBoundingClientRect().bottom;
+  });
+  expect(clearance).toBeGreaterThanOrEqual(27.5);
+  // The footer's top edge fades into the canvas instead of cutting the rows on a line.
+  const fade = await page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector(".mike-add-sheet-footer")!, "::before");
+    return { height: cs.height, image: cs.backgroundImage };
+  });
+  expect(fade.height).toBe("20px");
+  expect(fade.image).toContain("linear-gradient");
+});
