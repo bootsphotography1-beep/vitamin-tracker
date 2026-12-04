@@ -258,6 +258,8 @@ describe("lookupBarcode — status contract", () => {
   });
 
   it("handles plain-text 404 and immediate AbortSignal on native CapacitorHttp", async () => {
+    // A local verified-store endpoint may be configured before native lookup runs.
+    vi.stubGlobal("fetch", fakeFetch([]));
     const nativePromise = vi.fn(async (_plugin: string, _method: string, opts: { url: string }) => {
       if (opts.url.includes("openfoodfacts.org")) {
         return { status: 404, data: "Not Found" };
@@ -267,12 +269,14 @@ describe("lookupBarcode — status contract", () => {
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true, nativePromise });
     const notFound = await lookupBarcode("077034085228");
     expect(notFound.status).toBe("not-found");
+    expect(nativePromise).toHaveBeenCalled();
 
     // Verify abort settles immediately even when nativePromise hangs.
     const hanging = vi.fn(() => new Promise(() => {}));
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true, nativePromise: hanging });
     const controller = new AbortController();
     const pending = lookupBarcode("077034085228", undefined, { signal: controller.signal });
+    await vi.waitFor(() => expect(hanging).toHaveBeenCalled());
     controller.abort();
     const aborted = await pending;
     expect(aborted.status).toBe("unavailable");

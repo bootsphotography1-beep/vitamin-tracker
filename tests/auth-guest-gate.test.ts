@@ -247,4 +247,3 @@ describe("Quick Log R3-F01 — stepping days", () => {
     expect(pickedBack.quickLog.selection).toEqual([pick]);
   });
 });
-
