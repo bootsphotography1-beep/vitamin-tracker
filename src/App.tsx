@@ -17,6 +17,7 @@ import {
   restoreTabScroll,
 } from "./components/AppShell";
 import { clearMikeChatHistory } from "./lib/mikeChatHistory";
+import { clearMikeNotesConversation } from "./lib/mikeNotes";
 import {
   playDockSpringRebound,
   useInteractiveTabSwipe,
@@ -266,9 +267,11 @@ function scrollTodayToTop(scroller?: HTMLElement | null): void {
   clearTabScroll("diary");
 }
 
-/** Leaving the Mike tab wipes its saved conversation, so a chat lasts one visit.
- *  Fires on the committed view change only: a cancelled swipe, a pushed page
- *  inside the tab, or the first mount never clears it. */
+/** Leaving the Mike tab wipes its whole conversation (the notes lines, Mike's
+ *  replies and the logged-food cards, plus the saved recipe chat), so a chat
+ *  lasts one visit. Diary entries are never touched. Fires on the committed
+ *  view change only: a cancelled swipe, a pushed page inside the tab, or the
+ *  first mount never clears it. */
 export function useWipeMikeChatOnLeave(view: View): void {
   const last = useRef(view);
   useEffect(() => {
@@ -277,6 +280,7 @@ export function useWipeMikeChatOnLeave(view: View): void {
     if (from === view) return;
     if (activeNavId(from) === "recommendations" && activeNavId(view) !== "recommendations") {
       clearMikeChatHistory();
+      clearMikeNotesConversation();
     }
   }, [view]);
 }

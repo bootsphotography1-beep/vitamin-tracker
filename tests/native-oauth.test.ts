@@ -524,6 +524,9 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
       button.click();
       button.click();
     });
+    // The sheet opens after the nonce is prepared, which can take more than a tick
+    // under load; finish it only once it is really open, never before.
+    await vi.waitFor(() => expect(plugin.signInWithApple).toHaveBeenCalled());
     await act(async () => {
       finish({ canceled: true });
     });

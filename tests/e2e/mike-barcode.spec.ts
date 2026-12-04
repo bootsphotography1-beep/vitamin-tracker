@@ -71,7 +71,15 @@ test("onboarding can take a confirmed code from the native bridge", async ({ pag
     });
   });
   await page.goto("/");
-  await page.getByTestId("fm-log-a-meal").click();
+  // The current first-run route: Welcome, Get started, name (skipped), the journey
+  // moment, the personalisation steps (each skipped), then the first meal.
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await page.getByTestId("fm-get-started").click();
+  await page.getByTestId("fm-name-skip").click();
+  await page.getByTestId("fm-journey-begin").click();
+  await page.getByTestId("ns-skip-for-now").click();
+  await page.getByTestId("ns-activity-skip").click();
+  await page.getByTestId("ns-exclusions-none").click();
   await page.getByTestId("fm-meal-lunch").click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByTestId("fm-add-another-food").click();

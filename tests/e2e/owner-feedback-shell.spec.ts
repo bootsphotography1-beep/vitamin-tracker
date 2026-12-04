@@ -4,7 +4,8 @@ import { runDir } from "./runDir";
 /* Owner feedback, shell and Today (2026-12-04):
  *   - the score card has no "Low today" row;
  *   - Today has no "Today was…" day-context chips;
- *   - leaving the Mike tab wipes its saved chat, and the diary notes are kept.
+ *   - leaving the Mike tab wipes the whole conversation (the default notes page and
+ *     the saved recipe chat), while the diary entries it logged stay.
  *
  * Seeded storage stands in for a returning person, so the walkthrough is not
  * on the path. Captures go to their own run directory. */
@@ -56,7 +57,7 @@ test("Today has no Today was day-context chips", async ({ page }) => {
   await expect(page.getByRole("group", { name: "Day context" })).toHaveCount(0);
 });
 
-test("leaving the Mike tab wipes the saved chat and keeps the diary notes", async ({ page }) => {
+test("leaving the Mike tab wipes the saved recipe chat and leaves the notes store emptied, not removed", async ({ page }) => {
   await seedReturningDiary(page);
   const session = {
     id: "chat-shell-1",
@@ -83,6 +84,7 @@ test("leaving the Mike tab wipes the saved chat and keeps the diary notes", asyn
 
   expect(await page.evaluate((key) => localStorage.getItem(key), CHAT_KEY)).toBeNull();
   expect(await page.evaluate((key) => localStorage.getItem(key), CHAT_ACTIVE_KEY)).toBeNull();
+  // The notes store stays, emptied, with its migration flag still set.
   expect(await page.evaluate((key) => localStorage.getItem(key), NOTES_KEY)).toBe(NOTES_SEED);
 
   // Coming back starts with no saved conversation to resume.
@@ -90,4 +92,55 @@ test("leaving the Mike tab wipes the saved chat and keeps the diary notes", asyn
   await expect(page.getByRole("button", { name: "Mike", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("mike-chat-continue")).toHaveCount(0);
   await page.screenshot({ path: `${VER}/mike-after-leave-390.png` });
+});
+
+test("leaving the default Mike tab wipes the typed line, its Logged card and the draft, and the diary entry stays", async ({ page }) => {
+  // No cloud parse: only the app's own origin answers, so the typed line is read
+  // on the device (a configured local .env would otherwise wait on a remote call).
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+  await seedReturningDiary(page);
+  const mikeTab = page.getByRole("button", { name: "Mike", exact: true });
+  const todayTab = page.getByRole("button", { name: "Today", exact: true });
+  const diaryEntries = () => page.evaluate(
+    (key) => (JSON.parse(localStorage.getItem(key) ?? "{}").diary ?? []).map((entry: { name: string; date: string }) => `${entry.date} ${entry.name}`),
+    DIARY_KEY,
+  );
+
+  await mikeTab.click();
+  await expect(mikeTab).toHaveAttribute("aria-current", "page");
+  const input = page.getByRole("textbox", { name: "Write a note to Mike" });
+  await input.fill("2 eggs");
+  await input.press("Enter");
+
+  // The person's line and Mike's Logged card are on the page.
+  await expect(page.getByTestId("note-user-line").locator("textarea")).toHaveValue("2 eggs");
+  await expect(page.getByTestId("note-logged")).toContainText("Logged to Lunch");
+  await page.screenshot({ path: `${VER}/mike-notes-before-leave-390.png` });
+  expect(await diaryEntries()).toHaveLength(2);
+
+  // An unfinished draft is part of the conversation too.
+  await input.fill("an unfinished thought");
+
+  await todayTab.click();
+  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible();
+  await expect(page.getByText("Egg", { exact: false }).first()).toBeVisible();
+
+  // The notes document is wiped; the migration flag stays so the old recipe chat cannot return.
+  expect(await page.evaluate((key) => localStorage.getItem(key), NOTES_KEY)).toBe(NOTES_SEED);
+  expect(await diaryEntries()).toHaveLength(2);
+
+  await mikeTab.click();
+  await expect(mikeTab).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("note-user-line")).toHaveCount(0);
+  await expect(page.getByTestId("note-mike-reply")).toHaveCount(0);
+  await expect(page.getByTestId("note-logged")).toHaveCount(0);
+  await expect(page.getByText("Logged to Lunch")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Write a note to Mike" })).toHaveValue("");
+  await page.screenshot({ path: `${VER}/mike-notes-after-return-390.png` });
+
+  // The egg is still in the diary: only the conversation went.
+  expect(await diaryEntries()).toHaveLength(2);
+  await todayTab.click();
+  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible();
+  await expect(page.getByText("Egg", { exact: false }).first()).toBeVisible();
 });

@@ -208,7 +208,7 @@ describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
 });
 
 describe("Quick Log R3-F01 — stepping days", () => {
-  it("restores Today's preselection when stepping back from yesterday, which stays safe/unselected", () => {
+  it("opens with nothing selected and keeps the person's own pick across date changes", () => {
     const OATS = "usda-173904";
     expect(FOOD_MAP[OATS]).toBeTruthy();
     const state = initialAppState();
@@ -224,8 +224,9 @@ describe("Quick Log R3-F01 — stepping days", () => {
       addedAt: 1,
     }];
 
+    // Nothing is chosen for the person: the list is a menu, not a preselection.
     const opened = reducer({ ...state, diary }, { type: "openQuickLog" });
-    expect(opened.quickLog.selection).toEqual({ kind: "recent", foodId: OATS, grams: 40 });
+    expect(opened.quickLog.selection).toEqual(NO_SELECTION);
 
     const onYesterday = reducer(opened, { type: "setQuickLogDate", date: yesterday });
     expect(onYesterday.quickLog.date).toBe(yesterday);
@@ -233,6 +234,17 @@ describe("Quick Log R3-F01 — stepping days", () => {
 
     const backToToday = reducer(onYesterday, { type: "setQuickLogDate", date: today });
     expect(backToToday.quickLog.date).toBe(today);
-    expect(backToToday.quickLog.selection).toEqual({ kind: "recent", foodId: OATS, grams: 40 });
+    expect(backToToday.quickLog.selection).toEqual(NO_SELECTION);
+
+    // An explicit pick is the person's batch and survives stepping days both ways.
+    const pick = { kind: "recent" as const, foodId: OATS, grams: 40 };
+    const picked = reducer(opened, { type: "selectQuickLog", selection: [pick] });
+    expect(picked.quickLog.selection).toEqual([pick]);
+    const pickedYesterday = reducer(picked, { type: "setQuickLogDate", date: yesterday });
+    expect(pickedYesterday.quickLog.selection).toEqual([pick]);
+    const pickedBack = reducer(pickedYesterday, { type: "setQuickLogDate", date: today });
+    expect(pickedBack.quickLog.date).toBe(today);
+    expect(pickedBack.quickLog.selection).toEqual([pick]);
   });
 });
+

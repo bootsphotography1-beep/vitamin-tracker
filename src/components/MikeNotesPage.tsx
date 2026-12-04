@@ -26,6 +26,8 @@ import {
   linkedLoggedEntryIds,
   loadNotesStore,
   markLogUndone,
+  MIKE_NOTES_CLEARED_EVENT,
+  mikeNotesGeneration,
   removeNoteEntry,
   resolveNoteFoodLine,
   saveNotesStore,
@@ -57,8 +59,15 @@ const LEAVE_COMMIT_MS = 240;
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const PLACEHOLDER = "Type what you ate, or ask Mike anything";
 
-/** The day last viewed, so coming back from the portion editor lands on it. */
+/** The day last viewed, so coming back from the portion editor lands on it.
+ *  It belongs to one conversation: a wipe (leaving the Mike tab) forgets it. */
 let lastPickedDate: string | null = null;
+let lastPickedGeneration = 0;
+
+function rememberPickedDate(dateKey: string | null): void {
+  lastPickedDate = dateKey;
+  lastPickedGeneration = mikeNotesGeneration();
+}
 
 /** Builds today's context for Ask Mike (and the weekly-plan chat). */
 export function useMikeChatContext(weeklyPlanDay?: MikeChatContext["weeklyPlanDay"]): () => MikeChatContext {
@@ -215,7 +224,7 @@ export function MikeNotesPage() {
   const store = storeRef.current;
   const [, setRevision] = useState(0);
   const [clock, setClock] = useState(0);
-  const [picked, setPicked] = useState<string | null>(lastPickedDate);
+  const [picked, setPicked] = useState<string | null>(() => (lastPickedGeneration === mikeNotesGeneration() ? lastPickedDate : null));
   // The active-line draft is kept per day, so an earlier day opens on a clean line
   // and Today's unfinished text is still there when you come back.
   const [draftByDate, setDraftByDate] = useState<Record<string, string>>({});
@@ -263,6 +272,8 @@ export function MikeNotesPage() {
   const diaryIds = useMemo(() => new Set(state.diary.map((entry) => entry.id)), [state.diary]);
 
   const commit = useCallback(() => {
+    // A late callback from before a wipe holds the old document: it never writes it back.
+    if (store !== storeRef.current) return;
     saveNotesStore(store);
     if (aliveRef.current) setRevision((value) => value + 1);
   }, [store]);
@@ -313,10 +324,38 @@ export function MikeNotesPage() {
     };
   }, [finishLeave]);
 
+  // The conversation was wiped (the Mike tab was left): commit what is pending on
+  // its own terms, then drop every in-memory copy of the old notes, so nothing
+  // already on screen, in flight or waiting can write the old conversation back.
+  useEffect(() => {
+    const onCleared = () => {
+      for (const key of [...leavingRef.current.keys()]) finishLeave(key);
+      abortRef.current?.abort();
+      abortRef.current = null;
+      busyRef.current = false;
+      if (streamTimer.current != null) window.clearInterval(streamTimer.current);
+      streamTimer.current = null;
+      void speechRef.current?.cancel();
+      speechRef.current = null;
+      storeRef.current = { version: 1, migratedChatHistory: true, days: {} };
+      setDraftByDate({});
+      setReadingId(null);
+      setStreaming(null);
+      setOpenLogs(new Set());
+      setAppearId(null);
+      setConfirmLineId(null);
+      setListening(false);
+      setSpeechError(null);
+      setPicked(null);
+      setRevision((value) => value + 1);
+    };
+    window.addEventListener(MIKE_NOTES_CLEARED_EVENT, onCleared);
+    return () => window.removeEventListener(MIKE_NOTES_CLEARED_EVENT, onCleared);
+  }, [finishLeave]);
 
   const selectDay = useCallback((dateKey: string) => {
     haptic("selection");
-    lastPickedDate = dateKey;
+    rememberPickedDate(dateKey);
     setPicked(dateKey);
     // A page you come back to always starts with its drop-downs collapsed.
     setOpenLogs(new Set());
@@ -442,9 +481,12 @@ export function MikeNotesPage() {
       if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
       addMikeReply(date, "I couldn't finish that reply. Try again.", line.id);
     } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-      busyRef.current = false;
-      if (aliveRef.current) setReadingId(null);
+      // A wipe already reset the busy flag for whatever comes next; a late finish leaves it alone.
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        busyRef.current = false;
+        if (aliveRef.current) setReadingId(null);
+      }
     }
   }, [addMikeReply, commit, dispatch, getChatContext, profile, setDraftFor, store]);
 
@@ -459,7 +501,7 @@ export function MikeNotesPage() {
       return;
     }
     dispatch({ type: "consumeMikeChatPrompt" });
-    lastPickedDate = null;
+    rememberPickedDate(null);
     setPicked(null);
     void submitLine(pendingPrompt, todayKey(getDayCutoffHour()));
   }, [dispatch, pendingPrompt, state.mikeChatOpen, submitLine]);
@@ -547,26 +589,27 @@ export function MikeNotesPage() {
     setSpeechError(null);
     haptic("light");
     const dictationDate = selectedRef.current;
+    const generation = mikeNotesGeneration();
     dictationDateRef.current = dictationDate;
     setListening(true);
     try {
       const session = await startSpeechCapture({
         onPartial: (transcript) => {
-          if (aliveRef.current) setDraftFor(dictationDate, transcript);
+          if (aliveRef.current && generation === mikeNotesGeneration()) setDraftFor(dictationDate, transcript);
         },
         onError: (message) => {
-          if (!aliveRef.current) return;
+          if (!aliveRef.current || generation !== mikeNotesGeneration()) return;
           setSpeechError(message);
           setListening(false);
         },
       });
-      if (!aliveRef.current) {
+      if (!aliveRef.current || generation !== mikeNotesGeneration()) {
         await session.cancel();
         return;
       }
       speechRef.current = session;
     } catch (error) {
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || generation !== mikeNotesGeneration()) return;
       setListening(false);
       setSpeechError(
         error instanceof SpeechCaptureError || error instanceof Error
@@ -579,12 +622,13 @@ export function MikeNotesPage() {
   const stopDictation = useCallback(async () => {
     haptic("light");
     const active = speechRef.current;
+    const stopGeneration = mikeNotesGeneration();
     speechRef.current = null;
     setListening(false);
     if (active) {
       try {
         const finalText = await active.stop();
-        if (aliveRef.current && finalText.trim()) setDraftFor(dictationDateRef.current ?? selectedRef.current, finalText.trim());
+        if (aliveRef.current && finalText.trim() && stopGeneration === mikeNotesGeneration()) setDraftFor(dictationDateRef.current ?? selectedRef.current, finalText.trim());
       } catch {
         // keep whatever the partial transcript already put in the line
       }
