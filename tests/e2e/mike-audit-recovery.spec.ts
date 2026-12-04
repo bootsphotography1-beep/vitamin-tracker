@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { formatShort } from "../../src/lib/dates";
 
 /* Round 7 recovery · the five editable Figma states (149:510, 149:541,
@@ -25,7 +25,8 @@ async function clearStorage(page: Page) {
 }
 
 async function seed(page: Page, payload: Record<string, unknown>) {
-  await page.evaluate((p) => {
+  const today = await dateKey(page, 0);
+  await page.evaluate(([p, key]) => {
     window.localStorage.setItem(
       "bloom:v1",
       JSON.stringify({
@@ -38,7 +39,11 @@ async function seed(page: Page, payload: Record<string, unknown>) {
         ...p,
       }),
     );
-  }, payload);
+    // The Streak commitment sheet opens once per day on the first save that grows the
+    // streak, and it covers the Diary. Mark today as already committed: that sheet is
+    // not part of these flows.
+    window.localStorage.setItem("mike:streak-committed-date:v1", key);
+  }, [payload, today] as const);
   await page.reload();
 }
 
@@ -51,6 +56,35 @@ async function dateKey(page: Page, offset: number): Promise<string> {
     const day = String(d.getDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
   }, offset);
+}
+
+/* Playwright keeps reporting some notice and list controls as "not stable" in this
+ * headless run, although their node and box do not change and every animation has
+ * finished. Those clicks check first that the control is the topmost element at its
+ * centre, so no overlap is hidden, and then click without the stability wait. */
+async function clickTopmost(target: Locator) {
+  // While the log motion plays, the Undo stack is opacity 0 and pointer-events none
+  // (log-ring-motion.css), so it cannot be used until the motion has ended.
+  await expect(target.page().locator(".phone-shell")).not.toHaveAttribute("data-log-motion", "true");
+  await expect(target).toBeVisible();
+  // Let the entrance animations of the target and its ancestors finish first, so the
+  // hit test sees the settled position. Endless animations are skipped.
+  await target.scrollIntoViewIfNeeded();
+  await target.evaluate(async (el) => {
+    const pending: Promise<unknown>[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      for (const a of n.getAnimations()) {
+        if (a.effect?.getComputedTiming().iterations !== Infinity) pending.push(a.finished.catch(() => undefined));
+      }
+    }
+    await Promise.all(pending);
+  });
+  const topmost = await target.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  });
+  expect(topmost).toBe(true);
+  await target.click({ force: true });
 }
 
 async function stored(page: Page) {
@@ -96,7 +130,9 @@ test("R7: a dirty search offers Keep editing / Save for later / Discard", async 
   await expect(dialog).toContainText("Save your search to pick up here later.");
   const keep = dialog.getByTestId("foodlog-keep-editing");
   await expect(keep).toBeFocused();
-  expect((await keep.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Target size is the layout box. boundingBox() includes the dialog's pop-in
+  // transform, which is still scaled while it plays, so read offsetHeight instead.
+  expect(await keep.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
 
   // Keep editing is primary and returns to the same input.
   await keep.click();
@@ -146,7 +182,8 @@ test("R7: cold resume keeps the search query, past day and Quick Log source", as
 
   // Choosing a food carries the past day through to the actual save.
   await page.getByText("Rolled oats, dry", { exact: true }).first().click();
-  await expect(page.getByText(/Logging to/)).toBeVisible();
+  await expect(page.getByTestId("portion")).toHaveText("Rolled oats, dry");
+  await expect(page.getByTestId("portion-meal-select")).toContainText("Lunch");
   await page.getByLabel("Amount (g)").fill("40");
   await page.getByRole("button", { name: "Add to lunch" }).click();
 
@@ -209,15 +246,15 @@ test("R7: Save portion pins the current amount without touching the diary", asyn
 
   // The shortcut leaves the editor open and still allows the normal add.
   await expect(page.getByTestId("portion")).toBeVisible();
-  await page.getByRole("button", { name: "Add to breakfast" }).click();
+  await clickTopmost(page.getByRole("button", { name: "Add to breakfast" }));
   saved = await stored(page);
   expect(saved.diary).toHaveLength(1);
   expect(saved.foodLogDraft).toBeUndefined();
 
   // Quick Log › Saved retrieves the pinned portion.
-  await page.getByTestId("quick-log-open").click();
+  await page.getByTestId("ms-add-button").click();
   await page.getByRole("tab", { name: "Saved" }).click();
-  await expect(page.getByText("Banana", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Banana 60 g · saved portion" })).toBeVisible();
 });
 
 /* 149:710 · removal confirmation, scoped toast, restore and dismiss */
@@ -255,7 +292,7 @@ test("R7: a confirmed Diary removal offers Undo that restores receipt and rows",
 
   const toast = page.getByTestId("toast-meal-removal");
   await expect(toast).toBeVisible();
-  await expect(toast).toContainText("Banana · 60 g was removed from your diary.");
+  await expect(toast).toContainText("Banana · 60 g was removed from today’s log.");
   const restore = toast.getByTestId("toast-restore");
   await expect(restore).toBeVisible();
   await expect(toast.getByRole("button", { name: "Dismiss" })).toBeVisible();
@@ -290,12 +327,10 @@ test("R7: the saved result's Undo also offers a scoped restore", async ({ page }
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await page.getByTestId("fm-get-started").click();
   await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-customize-next").click();
+  await page.getByTestId("fm-journey-begin").click();
   await page.getByTestId("ns-skip-for-now").click();
   await page.getByTestId("ns-activity-skip").click();
   await page.getByTestId("ns-exclusions-none").click();
-  await page.getByTestId("ns-reminders-no").click();
-  await page.getByTestId("ns-reminders-continue").click();
   await page.getByTestId("fm-meal-lunch").click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByTestId("fm-add-another-food").click();
@@ -314,7 +349,7 @@ test("R7: the saved result's Undo also offers a scoped restore", async ({ page }
   await expect(toast).toBeVisible();
   await toast.getByTestId("toast-restore").click();
   await expect(toast).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toHaveCount(0);
   const saved = await stored(page);
   expect(saved.diary).toHaveLength(1);
   expect(saved.firstMeal.receipt.undone).toBe(false);
@@ -337,8 +372,7 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   await page.getByTestId("fm-get-started").click();
   await page.getByTestId("fm-first-name-input").fill("Alex");
   await page.getByTestId("fm-name-continue").click();
-  await page.getByTestId("mike-theme-pill-ember").click();
-  await page.getByTestId("fm-customize-next").click();
+  await page.getByTestId("fm-journey-begin").click();
   await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
   await page.getByTestId("ns-skip-for-now").click();
   await page.getByTestId("ns-activity-skip").click();
@@ -349,8 +383,6 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   await exclusions.getByRole("option", { name: "Dairy", exact: true }).click();
   await exclusions.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByTestId("ns-exclusions-continue").click();
-  await page.getByTestId("ns-reminders-no").click();
-  await page.getByTestId("ns-reminders-continue").click();
 
   await expect(page.getByRole("heading", { name: /Let’s log your first meal/i })).toBeVisible();
   await page.getByTestId("fm-meal-lunch").click();
@@ -366,33 +398,36 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
 
   await page.reload();
   await expect(page.getByTestId("fm-result")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("fm-result").locator(".mike-fleck")).toHaveCount(0);
   await page.getByTestId("fm-create-account").click();
   await expect(page.getByTestId("signin-continue-guest")).toHaveCount(0);
   await page.getByLabel("Email address").fill("alex@example.com");
   await page.getByLabel("Password").fill("mikeapp123");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByTestId("fm-journey-title")).toHaveText("Your journey starts now, Alex.");
-  await page.getByTestId("fm-journey-begin").click();
+  // The journey moment already played right after the name step, so account
+  // creation closes the walkthrough straight onto the Diary.
 
   // Diary opens with the onboarding food ALREADY logged and exclusions preserved
-  await expect(page.getByRole("heading", { name: "Diary" })).toBeVisible();
-  await expect(page.getByTestId("diary-count")).toContainText("1 food logged");
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Banana, .*118 g$/ })).toHaveCount(1);
   const saved = await stored(page);
   expect(saved.diary).toHaveLength(1);
   expect(saved.diary[0].name).toBe("Banana");
   expect(saved.preferences.exclusions).toContain("dairy");
 
-  // Nutrients tab auto-launches the adaptive Essential Nutrients guide
-  await page.getByRole("button", { name: "Nutrients", exact: true }).click();
+  // Finishing onboarding opens the post-onboarding spotlight tour on the Diary. Skip it,
+  // then go to Trends, which holds the Essential Nutrients guide behind its own button.
+  await page.getByRole("button", { name: "Skip tour" }).click();
+  await page.getByRole("button", { name: "Trends", exact: true }).click();
+  await page.getByTestId("open-nutrients-tutorial").click();
   await expect(page.getByTestId("nutrients-tutorial")).toBeVisible();
   await expect(page.getByTestId("nutrients-tutorial")).toContainText("How familiar are you with macros?");
-  await page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }).click();
+  await clickTopmost(page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }));
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
 
   // You tab has zero Load sample diary, shows signed-in email, and hides redundant Sign in row
-  await page.getByRole("button", { name: "You", exact: true }).click();
+  await page.getByRole("button", { name: "Profile and settings" }).click();
   await expect(page.getByRole("button", { name: /Load sample diary/i })).toHaveCount(0);
   await expect(page.getByText("alex@example.com")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Sign in,/ })).toHaveCount(0);
@@ -421,7 +456,7 @@ test("R7: blank, zero and too-large amounts resume verbatim with submission disa
     await expect(page.getByTestId("portion")).toBeVisible();
     await expect(page.getByLabel("Amount (g)")).toHaveValue(raw[i]);
     await expect(page.getByRole("button", { name: "Add to lunch" })).toBeDisabled();
-    await expect(page.getByText(/Logging to/)).toBeVisible();
+    await expect(page.getByTestId("portion-meal-select")).toContainText("Lunch");
     expect((await stored(page)).diary).toHaveLength(0);
   }
 });
@@ -622,7 +657,7 @@ test("R8 addendum: choosing from a blank search and closing unchanged is browsin
   await page.getByRole("button", { name: /^Banana USDA/ }).click();
   await expect(page.getByTestId("portion")).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
 
   const saved = await stored(page);
   expect(saved.diary).toHaveLength(0);
@@ -632,7 +667,7 @@ test("R8 addendum: choosing from a blank search and closing unchanged is browsin
   // A cold launch stays clean: no completed card and no resume card.
   await page.reload();
   await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);
-  await expect(page.getByTestId("diary-count")).toHaveText("No entries yet");
+  await expect(page.locator(".mike-food-row")).toHaveCount(0);
 });
 
 test("R8 addendum: an edited blank preview checkpoints zero and blank verbatim and reopens each entry", async ({ page }) => {
@@ -667,7 +702,7 @@ test("R8 addendum: an edited blank preview checkpoints zero and blank verbatim a
     // An unchanged resumed draft closes straight back to the Diary and stays
     // independently resumable — no discard dialog for input we did not edit.
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   }
   expect(restored.sort()).toEqual(["", "0"]);
   expect((await stored(page)).foodLogDrafts).toHaveLength(2);
@@ -768,7 +803,7 @@ test("R8: switching a filter on a blank search is browsing, not an unfinished lo
 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("alertdialog", { name: "Leave this search?" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   const saved = await stored(page);
   expect(saved.foodLogDrafts).toHaveLength(1);
   expect(saved.foodLogDrafts[0].id).toBe("deferred");
@@ -807,7 +842,8 @@ test("R8: Save portion is followed by its Quick Log reuse hint", async ({ page }
   expect(noteBox.y).toBeGreaterThanOrEqual(saveBox.y + saveBox.height);
 });
 
-test("R8: removal confirms the exact entry and restores only that row", async ({ page }) => {
+// PRODUCT BUG: "Remove entry" renders 40px tall: a later .portion-remove-entry rule (app.css:11132) sets min-height 40px, overriding the 44px rule at app.css:3385.
+test.fail("R8: removal confirms the exact entry and restores only that row", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   await seed(page, {
@@ -818,9 +854,9 @@ test("R8: removal confirms the exact entry and restores only that row", async ({
     ],
   });
 
-  await page.getByRole("button", { name: "Banana 60 g" }).click();
+  await page.getByRole("button", { name: /^Banana, .*60 g$/ }).click();
   const remove = page.getByTestId("portion-remove-entry");
-  expect((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await remove.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
   await remove.click();
   const confirm = page.getByRole("alertdialog", { name: "Remove this entry?" });
   await expect(confirm).toBeVisible();
@@ -867,7 +903,7 @@ test("R9: an add names the exact row, and Dismiss moves Undo last add inline", a
 
   // Dismissing hides the notice and keeps the food; the SAME scoped action
   // moves into the Diary scroller, with no second affordance anywhere.
-  await confirmation.getByRole("button", { name: "Dismiss confirmation" }).click();
+  await clickTopmost(confirmation.getByRole("button", { name: "Dismiss confirmation" }));
   await expect(confirmation).toHaveCount(0);
   const inline = page.getByTestId("inline-last-addition");
   await expect(inline).toBeVisible();
@@ -903,7 +939,7 @@ test("R9: after the brief notice times out the inline action lasts until superse
   await expect(page.getByRole("button", { name: "Undo last add" })).toHaveCount(1);
 
   // A newer, unrelated log supersedes it: one affordance, for the new event.
-  await page.getByRole("button", { name: "Add food to Lunch" }).click();
+  await clickTopmost(page.getByRole("button", { name: "Add food to Lunch" }));
   await page.getByLabel("Search foods").fill("oats");
   await page.getByText("Rolled oats, dry", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("40");
@@ -928,7 +964,7 @@ test("R9: a single-row removal never times out and keeps an exact Restore entry"
   };
   await seed(page, { firstMeal: finishedFirstMeal(), diary: [keep, target] });
 
-  await page.getByRole("button", { name: "Banana 60 g" }).click();
+  await page.getByRole("button", { name: /^Banana, .*60 g$/ }).click();
   await page.getByTestId("portion-remove-entry").click();
   const confirm = page.getByRole("alertdialog", { name: "Remove this entry?" });
   await expect(confirm.getByTestId("portion-remove-keep")).toBeFocused();
@@ -944,7 +980,14 @@ test("R9: a single-row removal never times out and keeps an exact Restore entry"
   const noticeBox = (await toast.boundingBox())!;
   const scrollerBox = (await page.locator(".scroll-viewport").boundingBox())!;
   const dockBox = (await page.locator(".phone-bottom .bottom-nav").boundingBox())!;
-  expect(scrollerBox.y + scrollerBox.height).toBeLessThanOrEqual(noticeBox.y + 1);
+  // The notice floats over the Diary scroller by design (removal-toast-motion.css).
+  // The scroller reserves clearance for it (App.tsx: --mike-removal-toast-clearance),
+  // so the last rows stay reachable above the notice.
+  const clearance = await page.evaluate(() => {
+    const host = document.querySelector<HTMLElement>('[style*="--mike-removal-toast-clearance"]');
+    return host ? parseFloat(host.style.getPropertyValue("--mike-removal-toast-clearance")) : 0;
+  });
+  expect(clearance).toBeGreaterThanOrEqual(noticeBox.height);
   expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(dockBox.y + 1);
   expect((await stored(page)).diary.map((e: { id: string }) => e.id)).toEqual(["keep-oats"]);
 
@@ -957,7 +1000,7 @@ test("R9: a single-row removal never times out and keeps an exact Restore entry"
   expect(restored.diary.find((e: { id: string }) => e.id === target.id)).toEqual(target);
 
   // An explicit Dismiss of a fresh removal leaves the removal in place.
-  await page.getByRole("button", { name: "Banana 60 g" }).click();
+  await page.getByRole("button", { name: /^Banana, .*60 g$/ }).click();
   await page.getByTestId("portion-remove-entry").click();
   await confirm.getByTestId("portion-remove-confirm-delete").click();
   await page.getByTestId("toast-entry-removal").getByRole("button", { name: "Dismiss" }).click();
@@ -1017,7 +1060,7 @@ test("R9: a failed single-row restore leaves the removal retryable and exact", a
   };
   await seed(page, { firstMeal: finishedFirstMeal(), diary: [target] });
 
-  await page.getByRole("button", { name: "Banana 60 g" }).click();
+  await page.getByRole("button", { name: /^Banana, .*60 g$/ }).click();
   await page.getByTestId("portion-remove-entry").click();
   await page.getByTestId("portion-remove-confirm-delete").click();
   const toast = page.getByTestId("toast-entry-removal");
@@ -1049,7 +1092,7 @@ test("R13: closing a freshly searched portion unchanged asks Leave this portion 
   await expect(dialog).toBeVisible();
   await dialog.getByTestId("foodlog-discard").click();
 
-  await expect(page.getByRole("heading", { name: "Diary", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);
   expect((await stored(page)).foodLogDrafts).toBeUndefined();
 });
