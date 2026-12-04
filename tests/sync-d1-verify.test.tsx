@@ -21,8 +21,8 @@ import { describeSync, describeSyncCompact } from "../src/components/SyncStatus"
  * reached through the REAL `createSyncClient` (so URL filters, headers, status → SyncError mapping are the production
  * code). No real network, no real project, no real accounts.
  *
- * Open defects are written as `it.fails` with a `FINDING` comment: the test passes while the defect exists and turns
- * red when it is fixed (then flip `it.fails` → `it`). */
+ * The four defects this verification found were written as expected-failures; D1-R2 fixed them and they are now
+ * ordinary tests (titles keep "FIXED D1-R2 (was …)" so the history stays readable). */
 
 const OWNER_A = "11111111-1111-4111-8111-111111111111";
 const OWNER_B = "22222222-2222-4222-8222-222222222222";
@@ -294,8 +294,8 @@ describe("C · the account row only says what is true", () => {
     expect(describeSyncCompact(view, NOW)).toBe(describeSync(view, NOW).title);
   });
 
-  it.fails(
-    "FINDING (medium, copy overclaims): with the documents table missing, goals/recipes/preferences/portions are NOT on the account, yet the row still reads 'Synced · <time>' — the view's `documents.state` is ignored by describeSync",
+  it(
+    "FIXED D1-R2 (was medium, copy overclaims): with the documents table missing, goals/recipes/preferences/portions are NOT on the account, yet the row still reads 'Synced · <time>' — the view's `documents.state` is ignored by describeSync",
     () => {
       const view = signedInIdle({ roundTripConfirmed: true, documents: { state: "unavailable", pending: 0 } });
       // Truthful copy must not call the account "Synced" while four documents are kept on this device only.
@@ -307,8 +307,8 @@ describe("C · the account row only says what is true", () => {
 /* ================================================================== D · the risk D1 flagged, and cross-account */
 
 describe("D · whole-document merge: deletions and account switching", () => {
-  it.fails(
-    "FINDING (medium, data resurrection): recipe X deleted on device A; device B (which also edited recipe Y) syncs → X comes back on both devices",
+  it(
+    "FIXED D1-R2 (was medium, data resurrection): recipe X deleted on device A; device B (which also edited recipe Y) syncs → X comes back on both devices",
     async () => {
       const backend = fakeBackend();
       const a = device({ custom_recipes: [recipe("x", "Deleted soup"), recipe("y", "Oat bowl")] });
@@ -330,8 +330,8 @@ describe("D · whole-document merge: deletions and account switching", () => {
     },
   );
 
-  it.fails(
-    "FINDING (low, field resurrection): goals field height removed on device A; device B edits age → the removed height comes back",
+  it(
+    "FIXED D1-R2 (was low, field resurrection): goals field height removed on device A; device B edits age → the removed height comes back",
     async () => {
       const backend = fakeBackend();
       const a = device({ nutrition_profile: { age: 30, heightCm: 170 } as never });
@@ -355,8 +355,8 @@ describe("D · whole-document merge: deletions and account switching", () => {
     expect(result.pushed).toContain("custom_recipes");
   });
 
-  it.fails(
-    "FINDING (high, privacy — cross-account): account A signs out, account B signs in on the same device → A's recipes and goals are uploaded to B's account",
+  it(
+    "FIXED D1-R2 (was high, privacy — cross-account): account A signs out, account B signs in on the same device → A's recipes and goals are uploaded to B's account",
     async () => {
       const backend = fakeBackend();
       const shared = device({ custom_recipes: [recipe("a-recipe", "A's private recipe")], nutrition_profile: { firstName: "Ana" } as never });

@@ -1,4 +1,6 @@
 -- HELD FOR APPROVAL (ticket M2-D1): NOT applied anywhere. The owner applies it.
+-- D1-R2: only change = anon/authenticated revoke at the end. The item-level merge (deletes, goals fields) and the
+-- per-account provenance live on the device and need no new column: the body stays { "v": 1, "value": ... }.
 --
 -- Account documents: the small, per-account settings that are not diary rows, so a signed-in account is
 -- backed up in full ("sign in just saves to Supabase so it's always backed up"):
@@ -67,4 +69,7 @@ create trigger account_documents_guard
   before update on public.account_documents
   for each row execute function public.account_documents_guard();
 
+-- Signed-in clients only: nothing is readable or writable anonymously (same hardening as 202612020007).
+revoke all on public.account_documents from anon;
+revoke all on public.account_documents from authenticated;
 grant select, insert, update on public.account_documents to authenticated;

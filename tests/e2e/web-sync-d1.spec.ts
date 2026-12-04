@@ -131,13 +131,13 @@ test("signed in: the Account row shows the live backup status; the goals profile
   expect(keys).toContain("nutrition_profile");
 });
 
-test("signed in, documents table not applied yet: the diary still reads Synced (no error)", async ({ page }) => {
+test("signed in, documents table not applied yet: the diary syncs (no error) and the row says goals & recipes are on this device only", async ({ page }) => {
   await mockSupabase(page, { documentsTable: false });
   await seedSignedIn(page);
   await page.setViewportSize(PHONE);
   await page.goto("/");
   await openMore(page);
   const account = page.getByRole("button", { name: "Account, Open account" });
-  await expect(account).toContainText(/Synced · \d{1,2}:\d{2}\s?[AP]M/, { timeout: 20_000 });
+  await expect(account).toContainText(/Diary synced · \d{1,2}:\d{2}\s?[AP]M · goals & recipes on this device only/, { timeout: 20_000 });
   await expect(account).not.toContainText("error");
 });

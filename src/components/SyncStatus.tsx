@@ -25,10 +25,15 @@ export interface SyncDescription {
   canRetry: boolean;
   /** The sign-in expired: offer "Sign in again" instead of Retry. */
   signInAgain: boolean;
+  /** Set only on "synced" when the goals / recipes / preferences / saved portions are NOT on the account (the
+   *  documents table is not there, or their last sync failed): the diary is synced, those are on this device only. */
+  documentsCaveat?: string;
 }
 
 export const SYNCED_COPY = "Synced to your account";
 export const LOCAL_ONLY_TITLE = "Stored in this browser only";
+export const DOCUMENTS_LOCAL_ONLY = "goals & recipes on this device only";
+export const DOCUMENTS_NOT_SYNCED = "goals & recipes not synced yet";
 export const FIRST_SYNC_PENDING_TITLE = "Signed in — first sync pending";
 
 const SIGN_IN_EXPIRED = "Your sign-in expired. Sign in again to sync.";
@@ -104,11 +109,18 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
   }
 
   if (view.roundTripConfirmed) {
-    const title = view.lastSyncedAt == null ? "Synced" : `Synced · ${formatSyncTime(view.lastSyncedAt, now)}`;
+    // D1-R2: the diary is synced, but if the account cannot take the goals / recipes / preferences / portions (the
+    // documents table is missing, or their last sync failed) they are on this device only — never say "Synced" alone.
+    const docsState = view.documents?.state;
+    const caveat = docsState === "unavailable" ? DOCUMENTS_LOCAL_ONLY : docsState === "error" ? DOCUMENTS_NOT_SYNCED : undefined;
+    const word = caveat ? "Diary synced" : "Synced";
+    const title = view.lastSyncedAt == null ? word : `${word} · ${formatSyncTime(view.lastSyncedAt, now)}`;
+    const base = caveat ? `Your diary is synced to your account; ${caveat}` : SYNCED_COPY;
     return {
       key: "synced",
       title,
-      detail: pending > 0 ? `${SYNCED_COPY}. ${pendingLine}` : SYNCED_COPY,
+      ...(caveat ? { documentsCaveat: caveat } : {}),
+      detail: pending > 0 ? `${base}. ${pendingLine}` : caveat ? `${base}.` : base,
       icon: "check",
       spin: false,
       canSyncNow: true,
@@ -142,7 +154,8 @@ export function describeSyncCompact(view: SyncViewState, now: number = Date.now(
     case "error":
       return d.signInAgain ? "Sign in again to sync" : "Sync error · Retry";
     default:
-      return d.title; // "Synced · 2:41 PM", "Syncing…", "Offline – will sync"
+      // "Synced · 2:41 PM", "Syncing…", "Offline – will sync"; with a documents caveat: "Diary synced · 2:41 PM · goals & recipes on this device only"
+      return d.documentsCaveat ? `${d.title} · ${d.documentsCaveat}` : d.title;
   }
 }
 
@@ -150,7 +163,11 @@ export function describeSyncCompact(view: SyncViewState, now: number = Date.now(
 export function describeSyncData(view: SyncViewState): string {
   const d = describeSync(view);
   if (view.phase === "disabled") return "Stored in this browser only. Sign in to sync your diary to your account.";
-  if (d.key === "synced") return `${SYNCED_COPY}. A copy also stays in this browser.`;
+  if (d.key === "synced") {
+    return d.documentsCaveat
+      ? `Your diary is synced to your account; ${d.documentsCaveat}. A copy also stays in this browser.`
+      : `${SYNCED_COPY}. A copy also stays in this browser.`;
+  }
   return `${FIRST_SYNC_PENDING_TITLE}. Your diary is stored in this browser until it syncs.`;
 }
 

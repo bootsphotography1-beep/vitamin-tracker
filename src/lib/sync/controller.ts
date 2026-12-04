@@ -741,6 +741,12 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   /* -------------------------------------------------------------- lifecycle */
 
   function stop(): void {
+    // Whatever this account edited on the device is stamped as its own before it can sign out (D1-R2 provenance).
+    try {
+      documents?.claim();
+    } catch {
+      // best effort
+    }
     stopped = true;
     ready = false;
     stopAuto?.();
@@ -760,6 +766,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     const fingerprint = documents.fingerprint();
     if (fingerprint === lastFingerprint) return;
     lastFingerprint = fingerprint;
+    documents.claim(); // an edit made now, while this account is signed in, is this account's
     if (documents.hasLocalChange()) {
       refresh(); // the status shows "pending" at once
       scheduleEnqueueSync();

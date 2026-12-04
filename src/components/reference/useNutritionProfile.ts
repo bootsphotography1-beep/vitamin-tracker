@@ -25,7 +25,8 @@ import {
 
 /** The local, opt-in nutrition profile.
  *
- *  It is stored on this device only, under its own key, and never synced.
+ *  It is stored on this device under its own key. A signed-in account also backs it up (account document
+ *  `nutrition_profile`, src/lib/sync/documents.ts); a guest's profile never leaves the device.
  *  A corrupted payload degrades to "unset" (see sanitizeProfile).
  *
  *  Two observers keep every live instance honest:
