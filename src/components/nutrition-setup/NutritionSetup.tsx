@@ -464,7 +464,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       step: "activity",
       skipped: false,
       activity_source: "sync",
-      activity_level: appleHealthActivity,
       did_save_profile: profileSaved,
     });
     goTo("exclusions", "forward");
