@@ -23,10 +23,17 @@
   background: var(--mike-sunken);
   color: var(--mike-ink);
 }
+/* R7 / W-13(2): the meal ••• reads as an active control, not a disabled one.
+   Ink-2 on the sunken disc and on the row, with a 16 px glyph in the 32 px disc. */
+.mike-icon-button.mike-meal-more {
+  color: var(--mike-ink-2);
+}
 @media (pointer: coarse) {
   .mike-icon-button { inline-size: 44px; block-size: 44px; min-inline-size: 44px; }
-  .mike-icon-button.mike-meal-add,
-  .mike-icon-button.mike-meal-more { inline-size: 44px; block-size: 44px; min-inline-size: 44px; }
+  .mike-icon-button.mike-meal-add { inline-size: 44px; block-size: 44px; min-inline-size: 44px; }
+  /* Touch keeps a 44 pt target: the visible disc stays 32 px and the hit area grows around it. */
+  .mike-icon-button.mike-meal-more { position: relative; }
+  .mike-icon-button.mike-meal-more::after { content: ""; position: absolute; inset: -6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mike-icon-button { transition: none !important; }

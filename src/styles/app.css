@@ -8934,7 +8934,7 @@ html[data-mike-large-text] .mike-diary-streak-row {
 }
 
 .phone-bottom .ms-dock .nav-icon svg {
-  stroke-width: 2;
+  stroke-width: 1.75;
 }
 
 .phone-bottom .ms-dock .nav-item.nav-item-active {
@@ -8946,7 +8946,7 @@ html[data-mike-large-text] .mike-diary-streak-row {
 }
 
 .phone-bottom .ms-dock .nav-item.nav-item-active .nav-icon svg {
-  stroke-width: 2.2;
+  stroke-width: 1.75;
 }
 
 .phone-bottom .ms-dock .nav-label {
@@ -18735,8 +18735,8 @@ html[data-mike-large-text] .mike-nt-skip {
 }
 
 .mike-meal-more svg {
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
 }
 
 @media (prefers-reduced-motion: reduce) {

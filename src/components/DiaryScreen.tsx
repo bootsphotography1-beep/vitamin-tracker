@@ -615,7 +615,7 @@ export function MealGroup({
             setMenuOpen(true);
           }}
         >
-          <Icon name="more" size={20} />
+          <Icon name="more" size={16} />
         </button>
         <button
           type="button"
