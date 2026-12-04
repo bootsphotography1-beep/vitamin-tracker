@@ -45,15 +45,39 @@ function prefersReducedMotion(): boolean {
   }
 }
 
+/** Opt-in options for a single haptic call. */
+export interface HapticOptions {
+  /** With no Capacitor Haptics plugin, buzz through `navigator.vibrate` where
+   *  the browser has it. Off by default so existing taps stay silent on web. */
+  webFallback?: boolean;
+}
+
+/** A short tick, in milliseconds, for the browser fallback. */
+const WEB_FALLBACK_MS = 10;
+
+function webVibrate(): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(WEB_FALLBACK_MS);
+    }
+  } catch {
+    // Vibration is decorative; a blocked call never matters.
+  }
+}
+
 /**
  * Fire a haptic for the given kind. Safe to call anywhere: on web, when the
  * plugin is missing, when reduced motion is requested, or when the native call
- * rejects, it does nothing and never throws.
+ * rejects, it does nothing and never throws. Pass `{ webFallback: true }` to
+ * use `navigator.vibrate` when the native plugin is absent.
  */
-export function haptic(kind: HapticKind): void {
+export function haptic(kind: HapticKind, options: HapticOptions = {}): void {
   if (prefersReducedMotion()) return;
   const plugin = hapticsPlugin();
-  if (!plugin) return;
+  if (!plugin) {
+    if (options.webFallback) webVibrate();
+    return;
+  }
   try {
     let pending: Promise<void> | undefined;
     switch (kind) {

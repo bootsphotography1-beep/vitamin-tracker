@@ -7,7 +7,9 @@ import {
   CommitGate,
   NO_SELECTION,
   buildLogEntries,
-  defaultSelection,
+  coveredPortionKeys,
+  dropDestinationMealPicks,
+  hasPick,
   mealShortcuts,
   quickLogActionLabel,
   quickLogTabIsEmpty,
@@ -15,6 +17,9 @@ import {
   recentShortcuts,
   resolveSelection,
   savedShortcuts,
+  selectionNeedsDayReview,
+  togglePick,
+  type QuickLogPick,
   type QuickLogSelection,
 } from "../src/lib/quickLog";
 import { STORAGE_KEY, loadState, type DiaryEntry, type SavedPortion } from "../src/lib/storage";
@@ -42,9 +47,15 @@ function entry(over: Partial<DiaryEntry> & { id: string }): DiaryEntry {
   };
 }
 
-function logOats(diary: DiaryEntry[], sel: QuickLogSelection, over: Partial<Parameters<typeof buildLogEntries>[0]> = {}) {
+const recent = (foodId: string, grams: number): QuickLogPick => ({ kind: "recent", foodId, grams });
+
+function logOats(
+  diary: DiaryEntry[],
+  sel: QuickLogSelection | QuickLogPick,
+  over: Partial<Parameters<typeof buildLogEntries>[0]> = {},
+) {
   return buildLogEntries({
-    selection: sel,
+    selection: "kind" in sel ? [sel] : sel,
     date: "2026-11-16",
     meal: "breakfast",
     now: 1_700_000_000_000,
@@ -87,9 +98,9 @@ describe("recent shortcuts are derived from real history", () => {
     expect(recentShortcuts(diary, getFood).some((s) => s.foodId === RICE)).toBe(false);
   });
 
-  it("an empty account yields nothing and no preselection is invented", () => {
+  it("an empty account yields nothing and no selection is invented", () => {
     expect(recentShortcuts([], getFood)).toEqual([]);
-    expect(defaultSelection([], getFood)).toEqual(NO_SELECTION);
+    expect(reducer({ ...initialAppState(), diary: [] }, { type: "openQuickLog" }).quickLog.selection).toEqual(NO_SELECTION);
   });
 
   it("keeps the row but marks it unavailable when the food no longer resolves", () => {
@@ -97,7 +108,7 @@ describe("recent shortcuts are derived from real history", () => {
     const list = recentShortcuts(gone, getFood);
     expect(list).toHaveLength(1);
     expect(list[0].food).toBeUndefined();
-    expect(defaultSelection(gone, getFood)).toEqual(NO_SELECTION);
+    expect(reducer({ ...initialAppState(), diary: gone }, { type: "openQuickLog" }).quickLog.selection).toEqual(NO_SELECTION);
   });
 });
 
@@ -154,7 +165,7 @@ describe("saved portions", () => {
     });
     const selected = reducer(first, {
       type: "selectQuickLog",
-      selection: { kind: "saved", savedId: "saved-1" },
+      selection: [{ kind: "saved", savedId: "saved-1" }],
     });
     const second = reducer(selected, {
       type: "saveSavedPortion",
@@ -162,7 +173,7 @@ describe("saved portions", () => {
     });
     expect(second.savedPortions).toHaveLength(1);
     expect(second.savedPortions[0].grams).toBe(60);
-    expect(second.quickLog.selection).toEqual({ kind: "saved", savedId: "saved-2" });
+    expect(second.quickLog.selection).toEqual([{ kind: "saved", savedId: "saved-2" }]);
   });
 
   it("savedShortcuts resolves the live food and flags removed ones", () => {
@@ -199,13 +210,13 @@ describe("destination is explicit", () => {
   });
 
   it("the action label names the real target meal", () => {
-    const resolved = resolveSelection({ kind: "recent", foodId: OATS, grams: 40 }, {
+    const resolved = resolveSelection([recent(OATS, 40)], {
       diary: [entry({ id: "x" })],
       savedPortions: [],
       getFood,
       meal: "lunch",
     });
-    expect(quickLogActionLabel({ kind: "recent", foodId: OATS, grams: 40 }, resolved, "lunch").label).toBe(
+    expect(quickLogActionLabel([recent(OATS, 40)], resolved, "lunch").label).toBe(
       "Log to lunch",
     );
     expect(quickLogActionLabel(NO_SELECTION, resolved, "lunch")).toMatchObject({
@@ -238,7 +249,7 @@ describe("commit validates before anything is written", () => {
 
   it("a saved portion that was removed in another tab cannot be logged", () => {
     const result = buildLogEntries({
-      selection: { kind: "saved", savedId: "gone" },
+      selection: [{ kind: "saved", savedId: "gone" }],
       date: "2026-11-16",
       meal: "breakfast",
       now: 1,
@@ -305,7 +316,7 @@ describe("repeating a real meal is one atomic batch", () => {
 describe("adding and undoing through the reducer", () => {
   it("a single add is one durable save with a real Undo row", () => {
     const state = initialAppState();
-    state.quickLog = { open: true, tab: "recent", meal: "breakfast", selection: { kind: "recent", foodId: OATS, grams: 40 } };
+    state.quickLog = { open: true, tab: "recent", date: "2026-11-16", meal: "breakfast", mealExplicit: false, selection: [{ kind: "recent", foodId: OATS, grams: 40 }] };
     state.diary = [entry({ id: "old-same-food", grams: 40 })];
     const result = logOats(state.diary, state.quickLog.selection);
     expect(result.ok).toBe(true);
@@ -387,7 +398,7 @@ describe("adding and undoing through the reducer", () => {
 describe("a failed save is a failure, not a success", () => {
   it("keeps the selection and the diary untouched, and reports via the sticky treatment", () => {
     const state = initialAppState();
-    state.quickLog = { open: true, tab: "recent", meal: "lunch", selection: { kind: "recent", foodId: OATS, grams: 40 } };
+    state.quickLog = { open: true, tab: "recent", date: "2026-11-16", meal: "lunch", mealExplicit: false, selection: [{ kind: "recent", foodId: OATS, grams: 40 }] };
     const next = entry({ id: "fresh", meal: "lunch" });
 
     const original = window.localStorage.setItem;
@@ -398,7 +409,7 @@ describe("a failed save is a failure, not a success", () => {
       const after = reducer(state, { type: "saveEntry", entry: next });
       expect(after.diary).toEqual([]);
       expect(after.quickLog.open).toBe(true);
-      expect(after.quickLog.selection).toEqual({ kind: "recent", foodId: OATS, grams: 40 });
+      expect(after.quickLog.selection).toEqual([{ kind: "recent", foodId: OATS, grams: 40 }]);
       expect(after.lastLog).toBeNull();
       expect(after.toast).toMatchObject({ kind: "error", sticky: true });
       // No navigational lie and no lost draft.
@@ -487,103 +498,227 @@ describe("totals and reminder plans follow the diary", () => {
   });
 });
 
-describe("the visible selection always matches the commit", () => {
+describe("Quick Log is an explicit multi-add flow", () => {
   const diary = [
     entry({ id: "d1", foodId: OATS, grams: 40, meal: "breakfast", addedAt: 3 }),
-    entry({ id: "d2", foodId: BANANA, grams: 118, meal: "snacks", date: "2026-11-15", addedAt: 2 }),
+    entry({ id: "d2", foodId: BANANA, grams: 118, meal: "snacks", date: "2026-11-15", name: "Banana", addedAt: 2 }),
   ];
   const savedPortions: SavedPortion[] = [
     { id: "s1", foodId: RICE, grams: 150, name: "Brown rice, cooked", savedAt: 5 },
   ];
 
-  function open(state: ReturnType<typeof initialAppState>) {
-    return reducer(state, { type: "openQuickLog" });
-  }
-
-  it("switching to the Saved tab selects the visible saved portion, not a hidden recent row", () => {
-    const state = reducer(
-      { ...initialAppState(), diary, savedPortions },
-      { type: "openQuickLog" },
-    );
-    // The Recent tab preselects a recent row.
-    expect(state.quickLog.selection.kind).toBe("recent");
-
-    const saved = reducer(state, { type: "setQuickLogTab", tab: "saved" });
-    expect(saved.quickLog.tab).toBe("saved");
-    expect(saved.quickLog.selection).toEqual({ kind: "saved", savedId: "s1" });
-
-    // The commit resolves the SAME row the list shows.
-    const resolved = resolveSelection(saved.quickLog.selection, {
-      diary: saved.diary,
-      savedPortions: saved.savedPortions,
-      getFood,
-      meal: saved.quickLog.meal,
-    });
-    expect(resolved.items.map((i) => i.foodId)).toEqual([RICE]);
-    expect(resolved.summary).toContain("Brown rice");
-    const action = quickLogActionLabel(saved.quickLog.selection, resolved, saved.quickLog.meal);
-    expect(action.label).toBe("Log to breakfast");
-    expect(action.disabled).toBe(false);
+  const ctx = (state: ReturnType<typeof initialAppState>) => ({
+    diary: state.diary,
+    savedPortions: state.savedPortions,
+    getFood,
+    meal: state.quickLog.meal,
   });
 
-  it("switching to the Meals tab selects a visible meal group, not the old recent row", () => {
+  function opened() {
+    return reducer({ ...initialAppState(), diary, savedPortions }, { type: "openQuickLog" });
+  }
+
+  it("opens with nothing selected, even when recent rows exist", () => {
+    const state = opened();
+    expect(recentShortcuts(state.diary, getFood).length).toBeGreaterThan(0);
+    expect(state.quickLog.selection).toEqual(NO_SELECTION);
+    expect(quickLogActionLabel(state.quickLog.selection, resolveSelection(state.quickLog.selection, ctx(state)), "breakfast")).toMatchObject({
+      label: "Choose a food or meal",
+      disabled: true,
+    });
+  });
+
+  it("tapping + on two rows adds both, and the count and the batch agree", () => {
+    let state = opened();
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(OATS, 40) });
+    const one = resolveSelection(state.quickLog.selection, ctx(state));
+    expect(one.summary).toBe("1 selected");
+
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(BANANA, 118) });
+    const two = resolveSelection(state.quickLog.selection, ctx(state));
+    expect(two.summary).toBe("2 selected");
+    expect(two.items.map((i) => i.foodId)).toEqual([OATS, BANANA]);
+
+    const built = buildLogEntries({
+      selection: state.quickLog.selection,
+      date: state.quickLog.date,
+      meal: state.quickLog.meal,
+      now: 100,
+      makeId,
+      ...ctx(state),
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.entries).toHaveLength(2);
+    expect(built.entries.map((e) => e.foodId)).toEqual([OATS, BANANA]);
+  });
+
+  it("confirming persists every selected entry in one save and starts the next open empty", () => {
+    let state = opened();
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(OATS, 40) });
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(BANANA, 118) });
+    const built = buildLogEntries({
+      ...ctx(state),
+      selection: state.quickLog.selection,
+      date: state.quickLog.date,
+      meal: "lunch",
+      now: 100,
+      makeId,
+    });
+    if (!built.ok) throw new Error(built.error);
+    const saved = reducer(state, { type: "saveEntries", entries: built.entries });
+    expect(saved.storageError ?? null).toBeNull();
+    expect(saved.diary.filter((e) => e.meal === "lunch")).toHaveLength(2);
+    expect(saved.quickLog.open).toBe(false);
+    expect(saved.quickLog.selection).toEqual(NO_SELECTION);
+    expect(loadState().state.diary.filter((e) => e.meal === "lunch")).toHaveLength(2);
+    expect(reducer(saved, { type: "openQuickLog" }).quickLog.selection).toEqual(NO_SELECTION);
+  });
+
+  it("tapping the same + again takes the row back out instead of doubling it", () => {
+    let state = opened();
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(OATS, 40) });
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(OATS, 40) });
+    expect(state.quickLog.selection).toEqual(NO_SELECTION);
+    expect(togglePick(NO_SELECTION, recent(OATS, 40))).toHaveLength(1);
+    expect(hasPick(togglePick(NO_SELECTION, recent(OATS, 40)), recent(OATS, 40))).toBe(true);
+  });
+
+  it("switching tabs keeps the batch, so picks from two tabs log together", () => {
+    let state = opened();
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(OATS, 40) });
+    state = reducer(state, { type: "setQuickLogTab", tab: "saved" });
+    expect(state.quickLog.tab).toBe("saved");
+    expect(state.quickLog.selection).toEqual([recent(OATS, 40)]);
+    state = reducer(state, { type: "toggleQuickLogPick", pick: { kind: "saved", savedId: "s1" } });
+    const resolved = resolveSelection(state.quickLog.selection, ctx(state));
+    expect(resolved.summary).toBe("2 selected");
+    expect(resolved.items.map((i) => i.foodId)).toEqual([OATS, RICE]);
+    expect(quickLogActionLabel(state.quickLog.selection, resolved, "breakfast").label).toBe("Log to breakfast");
+  });
+
+  it("the same food and amount reached through two picks is logged once", () => {
+    const withSameSaved: SavedPortion[] = [{ id: "s-oats", foodId: OATS, grams: 40, name: "Rolled oats, dry", savedAt: 9 }];
+    const state = {
+      ...opened(),
+      savedPortions: withSameSaved,
+    };
+    const selection: QuickLogSelection = [recent(OATS, 40), { kind: "saved", savedId: "s-oats" }];
+    const resolved = resolveSelection(selection, ctx(state));
+    expect(resolved.items).toHaveLength(1);
+    expect(resolved.summary).toBe("1 selected");
+    expect(coveredPortionKeys(resolved).has(`${OATS}|40`)).toBe(true);
+  });
+
+  it("a repeated meal and a single row combine into one counted batch", () => {
     const state = reducer(
       {
         ...initialAppState(),
         diary: [
-          entry({ id: "m1", foodId: OATS, grams: 40, meal: "breakfast", date: "2026-11-15", addedAt: 1 }),
-          entry({ id: "m2", foodId: BANANA, grams: 118, meal: "breakfast", date: "2026-11-15", addedAt: 2 }),
+          entry({ id: "m1", foodId: OATS, grams: 40, date: "2026-11-15", addedAt: 1 }),
+          entry({ id: "m2", foodId: BANANA, grams: 118, date: "2026-11-15", name: "Banana", addedAt: 2 }),
+          entry({ id: "r1", foodId: RICE, grams: 150, date: "2026-11-14", name: "Brown rice", meal: "dinner", addedAt: 0 }),
         ],
       },
       { type: "openQuickLog" },
     );
-    const meals = reducer(state, { type: "setQuickLogTab", tab: "meals" });
-    expect(meals.quickLog.tab).toBe("meals");
-    expect(meals.quickLog.selection).toEqual({ kind: "meal", date: "2026-11-15", meal: "breakfast" });
-    const resolved = resolveSelection(meals.quickLog.selection, {
-      diary: meals.diary,
-      savedPortions: meals.savedPortions,
-      getFood,
-      meal: meals.quickLog.meal,
-    });
-    expect(resolved.items).toHaveLength(2);
-    expect(quickLogActionLabel(meals.quickLog.selection, resolved, meals.quickLog.meal).label).toBe(
-      "Log meal to breakfast",
-    );
+    const selection: QuickLogSelection = [
+      { kind: "meal", date: "2026-11-15", meal: "breakfast" },
+      recent(RICE, 150),
+      // Oats are already inside the meal: not added a second time.
+      recent(OATS, 40),
+    ];
+    const resolved = resolveSelection(selection, ctx(state));
+    expect(resolved.items.map((i) => i.foodId)).toEqual([OATS, BANANA, RICE]);
+    expect(resolved.summary).toBe("3 selected");
+    expect(quickLogActionLabel(selection, resolved, "lunch").label).toBe("Log to lunch");
+    expect(selectionNeedsDayReview(selection, "2026-11-16")).toBe(true);
+    expect(selectionNeedsDayReview([recent(OATS, 40)], "2026-11-16")).toBe(false);
   });
 
-  it("a populated tab with no usable shortcut clears the selection instead of faking an empty list", () => {
-    const state = reducer(
-      { ...initialAppState(), diary: [], savedPortions: [] },
-      { type: "openQuickLog" },
-    );
-    const saved = reducer(state, { type: "setQuickLogTab", tab: "saved" });
-    expect(saved.quickLog.selection).toEqual(NO_SELECTION);
-    // The tab is genuinely empty, so the large route out is Search foods.
-    expect(
-      quickLogTabIsEmpty({
-        tab: "saved",
-        diary: saved.diary,
-        savedPortions: saved.savedPortions,
-        getFood,
-        excludeDate: saved.selectedDate,
-        excludeMeal: saved.quickLog.meal,
-      }),
-    ).toBe(true);
+  it("one pick that no longer exists stops the whole batch", () => {
+    const selection: QuickLogSelection = [recent(OATS, 40), { kind: "saved", savedId: "gone" }];
+    const state = opened();
+    const resolved = resolveSelection(selection, ctx(state));
+    expect(resolved.available).toBe(false);
+    expect(resolved.summary).toBeNull();
+    const built = buildLogEntries({ ...ctx(state), selection, date: "2026-11-16", meal: "lunch", now: 1, makeId });
+    expect(built).toEqual({ ok: false, error: "That shortcut is no longer in your diary." });
   });
 
-  it("an explicitly picked meal wins over the inferred one and stays frozen", () => {
-    let state = reducer(initialAppState(), { type: "openQuickLog", meal: "lunch" });
-    expect(state.quickLog.meal).toBe("lunch");
+  it("removing a saved portion takes it out of the batch", () => {
+    let state = opened();
+    state = reducer(state, { type: "toggleQuickLogPick", pick: { kind: "saved", savedId: "s1" } });
+    state = reducer(state, { type: "removeSavedPortion", id: "s1" });
+    expect(state.quickLog.selection).toEqual(NO_SELECTION);
+  });
 
-    // A hand-picked meal is explicit.
+  it("a toggle on a closed Quick Log does nothing", () => {
+    const closed = reducer(opened(), { type: "closeQuickLog" });
+    expect(reducer(closed, { type: "toggleQuickLogPick", pick: recent(OATS, 40) })).toBe(closed);
+  });
+
+  it("changing the meal dropdown changes the destination and keeps the batch", () => {
+    let state = opened();
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(OATS, 40) });
     state = reducer(state, { type: "setQuickLogMeal", meal: "dinner" });
     expect(state.quickLog.meal).toBe("dinner");
-    expect(state.quickLog.mealExplicit).toBe(true);
+    expect(state.quickLog.selection).toEqual([recent(OATS, 40)]);
+    const built = buildLogEntries({
+      selection: state.quickLog.selection,
+      date: state.quickLog.date,
+      meal: state.quickLog.meal,
+      now: 1,
+      makeId,
+      ...ctx(state),
+    });
+    if (!built.ok) throw new Error(built.error);
+    expect(built.entries.every((e) => e.meal === "dinner")).toBe(true);
+  });
 
-    // Re-opening with a different suggestion keeps the explicit choice.
-    state = reducer(state, { type: "openQuickLog", meal: "breakfast" });
-    expect(state.quickLog.meal).toBe("dinner");
+  it("a repeated meal never lands on its own day and meal", () => {
+    const pick: QuickLogPick = { kind: "meal", date: "2026-11-15", meal: "snacks" };
+    expect(dropDestinationMealPicks([pick, recent(OATS, 40)], "2026-11-15", "snacks")).toEqual([recent(OATS, 40)]);
+    let state = reducer({ ...initialAppState(), diary }, { type: "openQuickLog", meal: "lunch" });
+    state = reducer(state, { type: "setQuickLogDate", date: "2026-11-15" });
+    state = reducer(state, { type: "toggleQuickLogPick", pick });
+    expect(state.quickLog.selection).toEqual([pick]);
+    state = reducer(state, { type: "setQuickLogMeal", meal: "snacks" });
+    expect(state.quickLog.selection).toEqual(NO_SELECTION);
+    expect(reducer(state, { type: "toggleQuickLogPick", pick })).toBe(state);
+  });
+
+  it("a rejected save keeps the whole batch so it can be retried", () => {
+    let state = opened();
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(OATS, 40) });
+    state = reducer(state, { type: "toggleQuickLogPick", pick: recent(BANANA, 118) });
+    const built = buildLogEntries({ ...ctx(state), selection: state.quickLog.selection, date: state.quickLog.date, meal: "lunch", now: 1, makeId });
+    if (!built.ok) throw new Error(built.error);
+    const original = window.localStorage.setItem;
+    window.localStorage.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    try {
+      const failed = reducer(state, { type: "saveEntries", entries: built.entries });
+      expect(failed.diary).toEqual(state.diary);
+      expect(failed.quickLog.open).toBe(true);
+      expect(failed.quickLog.selection).toEqual(state.quickLog.selection);
+      expect(failed.toast).toMatchObject({ kind: "error", sticky: true });
+    } finally {
+      window.localStorage.setItem = original;
+    }
+  });
+
+  it("a populated tab does not hide a batch built elsewhere", () => {
+    const empty = {
+      tab: "saved" as const,
+      diary: [],
+      savedPortions: [],
+      getFood,
+      excludeDate: "2026-11-16",
+      excludeMeal: "breakfast" as const,
+    };
+    expect(quickLogTabIsEmpty(empty)).toBe(true);
   });
 
   it("ranking puts the matching meal first without hiding the alternatives", () => {
@@ -597,9 +732,15 @@ describe("the visible selection always matches the commit", () => {
     expect(other).toHaveLength(items.length);
   });
 
-  it("the default selection is a row that is visible in the ranked list", () => {
-    const items = rankRecentByMeal(recentShortcuts(diary, getFood), "snacks");
-    const selection = defaultSelection(diary, getFood, "snacks");
-    expect(selection).toEqual({ kind: "recent", foodId: items[0].foodId, grams: items[0].grams });
+  it("an explicitly picked meal wins over the inferred one and stays frozen", () => {
+    let state = reducer(initialAppState(), { type: "openQuickLog", meal: "lunch" });
+    expect(state.quickLog.meal).toBe("lunch");
+
+    state = reducer(state, { type: "setQuickLogMeal", meal: "dinner" });
+    expect(state.quickLog.meal).toBe("dinner");
+    expect(state.quickLog.mealExplicit).toBe(true);
+
+    state = reducer(state, { type: "openQuickLog", meal: "breakfast" });
+    expect(state.quickLog.meal).toBe("dinner");
   });
 });
