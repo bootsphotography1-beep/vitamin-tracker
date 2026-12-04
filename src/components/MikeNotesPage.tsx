@@ -127,7 +127,7 @@ function DayStrip({
             type="button"
             className={`mike-note-chip${isSelected ? " is-selected" : ""}${has ? " has-note" : ""}`}
             aria-pressed={isSelected}
-            aria-label={`${formatNoteDateStamp(key)}${has ? ", has notes" : ""}`}
+            aria-label={`${weekdayLetter(key)}${dayNumber(key)}, ${formatNoteDateStamp(key)}${has ? ", has notes" : ""}`}
             data-testid={`note-day-${key}`}
             data-has-note={has ? "true" : "false"}
             onClick={() => onSelect(key)}

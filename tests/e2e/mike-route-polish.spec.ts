@@ -339,11 +339,11 @@ test.describe("touch phone", () => {
       });
       expect(moreHit).toEqual({ left21: true, right21: true, left23: false, right23: false });
 
-      // Filled cards only: the chevron sits in the name button, left of ⋯ and +. Measured 12 px from
-      // its right edge to the ⋯ disc. The audit's 8 px gap was to the + tile, which is two controls away now.
+      // Filled cards only: the chevron sits in the name button, left of ⋯ and +. Its right edge to the
+      // ⋯ button is the 8 px token gap (.mike-today .mike-meal-head), as the T1 audit expects (W3).
       if (await card.locator(".mike-chevron").count()) {
         const chevronBox = (await card.locator(".mike-chevron").boundingBox())!;
-        expect(Math.abs((moreBox.x - (chevronBox.x + chevronBox.width)) - 12)).toBeLessThanOrEqual(1);
+        expect(Math.abs((moreBox.x - (chevronBox.x + chevronBox.width)) - 8)).toBeLessThanOrEqual(1);
         // The rightmost control (the + tile) keeps the 17.5 px band from the card's inner right edge (measured 16.0).
         expect(Math.abs(((cardBox.x + cardBox.width) - (addBox.x + addBox.width)) - 17.5)).toBeLessThanOrEqual(1.5);
       }

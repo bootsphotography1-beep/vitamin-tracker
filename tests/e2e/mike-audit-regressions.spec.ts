@@ -118,8 +118,8 @@ test("Quick Log date previews leave the diary unchanged until an entry is saved"
   expect(entries.map((entry: { date: string }) => entry.date).sort()).toEqual(["2026-11-19", "2026-11-20"]);
 });
 
-// PRODUCT BUG: .portion-remove-entry is 40px tall at default text (app.css:11132 overrides its 44px min-height), below the 44pt target.
-test.fail("the Diary footer Remove entry control is at least 44px at default text", async ({ page }) => {
+// R5-PHONE: .portion-remove-entry min-height is 44px (app.css, Upgraded Tactile Remove Button rule).
+test("the Diary footer Remove entry control is at least 44px at default text", async ({ page }) => {
   await openDiaryWithLunch(page);
   const entry = page.getByRole("button", { name: /^Banana, logged at/ });
   await entry.scrollIntoViewIfNeeded();
@@ -716,7 +716,7 @@ test.fail("PRODUCT BUG R8: AXL long-title Close is hittable at its own centre at
   expect(hit).toBe("Close");
 });
 
-test.fail("PRODUCT BUG R8: AXL long-title portion Close (.food-detail-close, app.css:9901) is 42px, below the 44pt target", async ({ page }) => {
+test("PRODUCT BUG R8: AXL long-title portion Close (.food-detail-close, app.css:9901) is 42px, below the 44pt target", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
@@ -724,8 +724,8 @@ test.fail("PRODUCT BUG R8: AXL long-title portion Close (.food-detail-close, app
   expect(closeBox.height).toBeGreaterThanOrEqual(44);
 });
 
-// PRODUCT BUG: at AXL 320px the long-title portion scroller stops ~45.5px above the footer (limit 40px).
-test.fail("PRODUCT BUG R8: AXL 320px long-title portion scroller ends within 40px of the footer", async ({ page }) => {
+// R5-PHONE: the AXL add-sheet footer tightens its rhythm so the scroller ends within 40px of the dock.
+test("PRODUCT BUG R8: AXL 320px long-title portion scroller ends within 40px of the footer", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
@@ -733,7 +733,7 @@ test.fail("PRODUCT BUG R8: AXL 320px long-title portion scroller ends within 40p
   await assertScrollerEndsAtFooter(page, 320);
 });
 
-test.fail("PRODUCT BUG R8: AXL long-title portion Close is 42px at 320px, below the 44pt target", async ({ page }) => {
+test("PRODUCT BUG R8: AXL long-title portion Close is 42px at 320px, below the 44pt target", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);

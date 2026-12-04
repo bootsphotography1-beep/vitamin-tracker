@@ -855,9 +855,9 @@ test("R8: Save portion is followed by its Quick Log reuse hint", async ({ page }
   expect(noteBox.y).toBeGreaterThanOrEqual(saveBox.y + saveBox.height);
 });
 
-// PRODUCT BUG: "Remove entry" renders 40px tall: a later .portion-remove-entry rule (app.css:11132) sets min-height 40px, overriding the 44px rule at app.css:3385.
-// Only the height check is expected to fail; the flow below it runs live.
-test.fail("R8: Remove entry is at least 44px tall (PRODUCT BUG)", async ({ page }) => {
+// R5-PHONE: "Remove entry" is 44px (the later .portion-remove-entry rule no longer overrides it).
+// The height check and the flow below it both run live.
+test("R8: Remove entry is at least 44px tall (PRODUCT BUG)", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   await seed(page, {

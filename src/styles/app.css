@@ -23,6 +23,7 @@
   --mike-carbs-soft: #FBF1DF;
   --mike-fat-soft: #FBE9E9;
   --mike-space-6: 6px;
+  --mike-space-8: 8px;
   --mike-space-12: 12px;
   --mike-space-18: 18px;
   --mike-space-24: 24px;
@@ -7873,7 +7874,7 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 .mike-today .mike-meal-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--mike-space-8);
   min-height: 60px;
 }
 
@@ -9902,8 +9903,8 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   position: absolute;
   top: 12px;
   inset-inline-start: 12px;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--mike-radius-pill);
   border: 0;
   background: var(--mike-surface);
@@ -10990,6 +10991,17 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   margin-inline: auto;
 }
 
+/* Accessibility text on narrow phones: the commit lane wraps to more lines, so
+ * tighten the footer's rhythm to keep the portion scroller within 40px of the
+ * dock. Wider phones keep the ordinary footer, where the scroller already ends
+ * at the dock. */
+@media (max-width: 340px) {
+  html[data-mike-large-text] .mike-add-sheet-footer {
+    padding-top: var(--space-1);
+    padding-bottom: calc(var(--space-1) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+}
+
 html.kb-open .mike-add-sheet-footer {
   padding-bottom: 10px;
 }
@@ -11134,7 +11146,7 @@ html.kb-open .mike-add-sheet-footer {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 14px;
   border: 1px solid color-mix(in srgb, var(--mike-accent) 26%, transparent);
   border-radius: 12px;

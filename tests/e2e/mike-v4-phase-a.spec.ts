@@ -287,9 +287,9 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, `mike-chat-${scheme}`);
     });
 
-    // PRODUCT BUG: note-day chips (.mike-note-chip) set aria-label to the full date, hiding the visible
-    // weekday letter (axe label-content-name-mismatch, serious x7). Not patched here; see T1f report.
-    test.fail("Mike chat tab: axe (PRODUCT BUG)", async ({ page }) => {
+    // R5-PHONE: note-day chips name themselves as their visible weekday letter and day number, then the full date.
+    // (axe label-content-name-mismatch, serious x7, fixed in R5-PHONE.)
+    test("Mike chat tab: axe", async ({ page }) => {
       await seed(page, { dismissHelp: true });
       await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Mike$/ }).click();
       await page.waitForTimeout(400);
