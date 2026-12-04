@@ -34,7 +34,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        return .portrait
+        // iPhone stays portrait-only; iPad rotates freely (matches Info.plist).
+        return UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
     }
 
     func application(_ application: UIApplication,

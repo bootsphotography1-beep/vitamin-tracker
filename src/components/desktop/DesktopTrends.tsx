@@ -12,6 +12,7 @@ import { formatAmountWithUnit } from "../macroTotalsModel";
 import { kgToLb, loadUnitSystem } from "../nutrition-setup/units";
 import { buildDesktopTrendRows, type TrendsGroup, type TrendsRange, type TrendRow } from "./desktopTrendsModel";
 import { DesktopNutrientContext } from "./DesktopNutrientContext";
+import { thisPlace } from "../SyncStatus";
 import "../../styles/desktop-trends.css";
 
 type Store = { groups: TrendsGroup[]; below: boolean; range: TrendsRange };
@@ -45,7 +46,7 @@ function TrendsFilters() {
     <h2>Filters</h2>
     <fieldset><legend>Show groups</legend>{(["Macros", "Vitamins", "Minerals", "Other"] as TrendsGroup[]).map((group) => <label key={group}><input type="checkbox" checked={filters.groups.includes(group)} onChange={(event) => updateStore({ groups: event.target.checked ? [...filters.groups, group] : filters.groups.filter((item) => item !== group) })} />{group}</label>)}</fieldset>
     <fieldset><legend>Rows</legend><label><input type="checkbox" checked={filters.below} onChange={(event) => updateStore({ below: event.target.checked })} />Below 70% only</label></fieldset>
-    <p>Values come from foods logged in this browser. Missing or partly reported amounts are left out of averages and days met.</p>
+    <p>Values come from foods logged in {thisPlace()}. Missing or partly reported amounts are left out of averages and days met.</p>
   </aside>;
 }
 
@@ -151,6 +152,6 @@ export function DesktopTrends() {
     ) : <p className="desktop-trends-note">No nutrients match these filters.</p>}
     <p className="desktop-trends-footnote">Days met counts complete logged amounts at or above the reference target. A dash means the amount or comparable target is unknown.</p>
     <section className="desktop-trends-charts" aria-label="Daily trends">{chartRows.map((row) => <section className="desktop-trends-chart-card" key={row.id}><h2>{row.label}</h2><TrendChart points={historyPoints(row.id)} label={row.label} unit={row.unit} target={row.target ?? undefined} compact smoothing={row.id === "energy" ? "ema" : "none"} showLegend /></section>)}
-      <section className="desktop-trends-chart-card"><h2>Weight</h2><p className="desktop-trends-chart-note">Manual weight entries · this browser</p><TrendChart points={weightPoints} label="Weight" unit={units === "imperial" ? "lb" : "kg"} compact showLegend /></section></section>
+      <section className="desktop-trends-chart-card"><h2>Weight</h2><p className="desktop-trends-chart-note">Manual weight entries · {thisPlace()}</p><TrendChart points={weightPoints} label="Weight" unit={units === "imperial" ? "lb" : "kg"} compact showLegend /></section></section>
   </section>;
 }

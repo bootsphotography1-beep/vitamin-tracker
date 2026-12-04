@@ -13,6 +13,7 @@ import { useAppState, type PortionTarget } from "../../state/AppStateContext";
 import { useRemindersOptional } from "../../state/ReminderContext";
 import { useMikeChatContext } from "../MikeNotesPage";
 import { Icon } from "../ui/Icon";
+import { thisPlace } from "../SyncStatus";
 import "../../styles/desktop-mike.css";
 
 /* Desktop Mike (W-09): the recommendations page and the docked Ask Mike panel.
@@ -36,7 +37,11 @@ export type MikeAsk = (request: {
 }) => Promise<MikeAnswer>;
 
 const OFFLINE_NOTE = "You’re offline. Ask Mike needs a connection. The gap list still works.";
-const CLOUD_UNAVAILABLE_NOTE = "Cloud Ask Mike isn’t available in this browser: it isn’t set up here, or you need to sign in. Replies come from this device.";
+/** Web says "this browser"; the iPhone/iPad app says "this app". */
+function cloudUnavailableNote(): string {
+  const where = thisPlace() === "this device" ? "in this app" : "in this browser";
+  return `Cloud Ask Mike isn’t available ${where}: it isn’t set up here, or you need to sign in. Replies come from this device.`;
+}
 const REACH_ERROR = "Couldn’t reach Mike. Check your connection and try again.";
 const HISTORY_TURNS = 8;
 
@@ -222,7 +227,7 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
       <header className="dmk-head">
         <h1 id="dmk-page-title" className="dmk-title" tabIndex={-1}>Mike</h1>
         <p className="dmk-sub">Gaps in today’s log, measured against general daily values. Nothing is logged until you confirm it.</p>
-        {!isOnline ? <p className="dmk-notice" role="status"><Icon name="offline" size={16} />Offline: gap suggestions still work from this browser’s data.</p> : null}
+        {!isOnline ? <p className="dmk-notice" role="status"><Icon name="offline" size={16} />Offline: gap suggestions still work from {thisPlace() === "this device" ? "this device’s" : "this browser’s"} data.</p> : null}
       </header>
 
       <section aria-labelledby="dmk-gaps-title" className="dmk-block">
@@ -360,7 +365,7 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
       {!isOnline ? (
         <p id="dmk-ask-note" className="dmk-notice" role="status"><Icon name="offline" size={16} />{OFFLINE_NOTE}</p>
       ) : !cloudReady ? (
-        <p id="dmk-ask-note" className="dmk-notice"><Icon name="info" size={16} />{CLOUD_UNAVAILABLE_NOTE}</p>
+        <p id="dmk-ask-note" className="dmk-notice"><Icon name="info" size={16} />{cloudUnavailableNote()}</p>
       ) : null}
 
       <div className="dmk-thread" role="log" aria-live="polite" aria-label="Ask Mike conversation" data-testid="dmk-thread">

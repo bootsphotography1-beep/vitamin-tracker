@@ -92,8 +92,11 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     private var lastSafeTop: CGFloat = -1
     private var lastSafeBottom: CGFloat = -1
 
+    // iPhone stays portrait-only; iPad rotates freely (matches Info.plist).
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        .portrait
+        isPad ? .all : .portrait
     }
 
     override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
@@ -101,7 +104,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     }
 
     override var shouldAutorotate: Bool {
-        false
+        isPad
     }
 
     override func viewDidLoad() {

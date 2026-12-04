@@ -759,7 +759,8 @@ function MealBody(props: MealBodyProps) {
           label={label}
           hidden={folded}
           roving={props.currentId === row.entry.id}
-          selected={props.tableFocused && props.currentId === row.entry.id}
+          /* A meal's ⋯ menu holds focus inside the table, but it is not a row selection: the first row must not light up behind it. */
+          selected={props.tableFocused && menu?.kind !== "meal" && props.currentId === row.entry.id}
           justLogged={props.justLogged === row.entry.id}
           menuOpen={menu?.kind === "row" && menu.id === row.entry.id}
           setMenu={setMenu}

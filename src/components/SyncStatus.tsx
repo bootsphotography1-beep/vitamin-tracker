@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSyncStatus, type SyncStatusApi } from "../state/SyncContext";
 import type { SyncViewState } from "../lib/sync";
 import { Icon, type IconName } from "./ui/Icon";
+import { isNativeShell } from "../lib/webRoutes";
 import "../styles/sync-status.css";
 
 /** Shared sync status for the web rail, the web You page and the phone Account screen (ticket S-03).
@@ -32,6 +33,16 @@ export interface SyncDescription {
 
 export const SYNCED_COPY = "Synced to your account";
 export const LOCAL_ONLY_TITLE = "Stored in this browser only";
+export const LOCAL_ONLY_TITLE_NATIVE = "Stored on this device only";
+
+/** Where the diary lives: "this device" inside the iPhone/iPad app, "this browser" on the web. */
+export function thisPlace(): "this device" | "this browser" {
+  return isNativeShell() ? "this device" : "this browser";
+}
+/** The guest storage title for the current platform (web keeps the browser wording). */
+export function localOnlyTitle(): string {
+  return isNativeShell() ? LOCAL_ONLY_TITLE_NATIVE : LOCAL_ONLY_TITLE;
+}
 export const DOCUMENTS_LOCAL_ONLY = "goals & recipes on this device only";
 export const DOCUMENTS_NOT_SYNCED = "goals & recipes not synced yet";
 export const FIRST_SYNC_PENDING_TITLE = "Signed in — first sync pending";
@@ -58,7 +69,7 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
   if (guest) {
     return {
       key: "local",
-      title: LOCAL_ONLY_TITLE,
+      title: localOnlyTitle(),
       detail: "Sign in to sync your diary to your account.",
       icon: "lock",
       spin: false,
@@ -132,7 +143,7 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
   return {
     key: "pending",
     title: FIRST_SYNC_PENDING_TITLE,
-    detail: pending > 0 ? `Your diary is stored in this browser until the first sync finishes. ${pendingLine}` : "Your diary is stored in this browser until the first sync finishes.",
+    detail: pending > 0 ? `Your diary is stored in ${thisPlace()} until the first sync finishes. ${pendingLine}` : `Your diary is stored in ${thisPlace()} until the first sync finishes.`,
     icon: "info",
     spin: false,
     canSyncNow: true,
@@ -162,13 +173,13 @@ export function describeSyncCompact(view: SyncViewState, now: number = Date.now(
 /** The short, honest sentence for the You page's Data & storage card. */
 export function describeSyncData(view: SyncViewState): string {
   const d = describeSync(view);
-  if (view.phase === "disabled") return "Stored in this browser only. Sign in to sync your diary to your account.";
+  if (view.phase === "disabled") return `${localOnlyTitle()}. Sign in to sync your diary to your account.`;
   if (d.key === "synced") {
     return d.documentsCaveat
-      ? `Your diary is synced to your account; ${d.documentsCaveat}. A copy also stays in this browser.`
-      : `${SYNCED_COPY}. A copy also stays in this browser.`;
+      ? `Your diary is synced to your account; ${d.documentsCaveat}. A copy also stays ${isNativeShell() ? "on this device" : "in this browser"}.`
+      : `${SYNCED_COPY}. A copy also stays ${isNativeShell() ? "on this device" : "in this browser"}.`;
   }
-  return `${FIRST_SYNC_PENDING_TITLE}. Your diary is stored in this browser until it syncs.`;
+  return `${FIRST_SYNC_PENDING_TITLE}. Your diary is stored in ${thisPlace()} until it syncs.`;
 }
 
 const ANNOUNCE: Partial<Record<SyncKey, string>> = {

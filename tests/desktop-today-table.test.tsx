@@ -311,6 +311,15 @@ describe("DesktopTodayTable", () => {
     expect(document.activeElement).toBe(more);
   });
 
+  it("opening a meal's More menu does not light up the first row as selected", async () => {
+    await mount();
+    const mealMore = host.querySelector<HTMLButtonElement>('[data-meal="lunch"] button[aria-label^="More options for"]');
+    expect(mealMore).not.toBeNull();
+    await act(async () => mealMore!.click());
+    expect(host.querySelector('[role="menu"]')).not.toBeNull();
+    expect(host.querySelector('.dtt-row[data-selected="true"]')).toBeNull();
+  });
+
   it("shows — for unknown values and marks partial sums honestly", async () => {
     localStorage.clear();
     seed(

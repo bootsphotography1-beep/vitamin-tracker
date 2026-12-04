@@ -82,6 +82,36 @@ afterEach(() => {
   host?.remove();
 });
 
+describe("native app wording (iPhone/iPad shell says 'this device', web keeps 'this browser')", () => {
+  afterEach(() => {
+    delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+  });
+  function asNative() {
+    (window as unknown as { Capacitor?: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios" };
+  }
+
+  it("guest title and You-page sentence say 'this device' on native", () => {
+    asNative();
+    expect(describeSync(view({ phase: "disabled" })).title).toBe("Stored on this device only");
+    expect(describeSyncData(view({ phase: "disabled" }))).toBe("Stored on this device only. Sign in to sync your diary to your account.");
+  });
+
+  it("pending and synced sentences never say 'browser' on native", () => {
+    asNative();
+    const pending = describeSync(view({ phase: "idle", roundTripConfirmed: false })).detail;
+    expect(pending).toContain("stored in this device");
+    expect(pending).not.toMatch(/browser/);
+    const synced = describeSyncData(view({ phase: "idle", roundTripConfirmed: true, lastSyncedAt: 1 }));
+    expect(synced).toContain("A copy also stays on this device.");
+    expect(synced).not.toMatch(/browser/);
+  });
+
+  it("web keeps the browser wording", () => {
+    expect(describeSync(view({ phase: "disabled" })).title).toBe("Stored in this browser only");
+    expect(describeSyncData(view({ phase: "idle", roundTripConfirmed: true, lastSyncedAt: 1 }))).toContain("A copy also stays in this browser.");
+  });
+});
+
 describe("describeSync (one entry per phase)", () => {
   it("guest (phase disabled): local-only copy, lock icon, no controls", () => {
     const d = describeSync(view({ phase: "disabled" }));
