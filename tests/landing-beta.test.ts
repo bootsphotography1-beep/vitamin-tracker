@@ -49,7 +49,7 @@ describe("landing/ TestFlight email gate", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("unlocks and persists the instant TestFlight public link after a valid signup", async () => {
+  it("after joining, says you're on the list and offers TestFlight from the App Store, never the beta link", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -68,7 +68,6 @@ describe("landing/ TestFlight email gate", () => {
     const form = document.getElementById("beta-form") as HTMLFormElement;
     const input = document.getElementById("beta-email") as HTMLInputElement;
     const unlockedEl = document.getElementById("beta-unlocked") as HTMLElement;
-    const openLink = document.getElementById("open-testflight-link") as HTMLAnchorElement;
 
     input.value = "Tester@Example.com";
     form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
@@ -78,22 +77,29 @@ describe("landing/ TestFlight email gate", () => {
     });
 
     expect(form.hidden).toBe(true);
-    expect(openLink.hidden).toBe(false);
-    expect(openLink.href).toBe("https://testflight.apple.com/join/LiveCode99");
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("unlock-title")!.textContent).toBe("You’re on the list.");
+    expect(unlockedEl.textContent).toContain("We’ll let you know when the first public beta is available.");
+    const install = Array.from(unlockedEl.querySelectorAll("a")).filter((a) => !a.hidden);
+    expect(install.map((a) => [a.textContent, a.href])).toEqual([["Install TestFlight", "https://apps.apple.com/app/testflight/id899247664"]]);
+    // the beta's join link, and the old copy and change-email controls, are gone
+    expect(document.querySelector('a[href*="testflight.apple.com"]')).toBeNull();
+    expect(unlockedEl.querySelectorAll("button")).toHaveLength(0);
+    expect(document.body.innerHTML).not.toContain("LiveCode99");
 
-    // Re-mounting restores the unlocked state from sessionStorage
-    const saved = sessionStorage.getItem("mike_beta_unlock_v1");
-    expect(saved).toContain("LiveCode99");
+    // the tab remembers the signup, but not the link
+    const saved = sessionStorage.getItem("mike_beta_unlock_v1")!;
+    expect(saved).toContain("tester@example.com");
+    expect(saved).not.toContain("LiveCode99");
   });
 
-  it("renders the clean waitlist state when TESTFLIGHT_PUBLIC_URL is not configured yet", async () => {
+  it("shows the same confirmation without a TestFlight link, and knows when you were already on the list", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
           ok: true,
           mode: "waitlist",
-          alreadySignedUp: false,
+          alreadySignedUp: true,
           testflightUrl: null,
           email: "waitlist@example.com",
         }),
@@ -106,8 +112,6 @@ describe("landing/ TestFlight email gate", () => {
     const form = document.getElementById("beta-form") as HTMLFormElement;
     const input = document.getElementById("beta-email") as HTMLInputElement;
     const unlockedEl = document.getElementById("beta-unlocked") as HTMLElement;
-    const openLink = document.getElementById("open-testflight-link") as HTMLAnchorElement;
-    const titleEl = document.getElementById("unlock-title") as HTMLElement;
 
     input.value = "waitlist@example.com";
     form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
@@ -116,8 +120,9 @@ describe("landing/ TestFlight email gate", () => {
       expect(unlockedEl.hidden).toBe(false);
     });
 
-    expect(titleEl.textContent).toContain("beta list");
-    expect(openLink.hidden).toBe(true);
+    expect(document.getElementById("unlock-title")!.textContent).toBe("You’re already on the list.");
+    expect(unlockedEl.textContent).toContain("We’ll let you know when the first public beta is available.");
+    expect(document.getElementById("testflight-appstore-link")!.textContent).toBe("Install TestFlight");
   });
 
   it("fills the TestFlight tile's bar as the signup progresses", async () => {
@@ -154,9 +159,6 @@ describe("landing/ TestFlight email gate", () => {
     await vi.waitFor(() => {
       expect(fill()).toBe("100%");
     });
-
-    document.getElementById("unlock-reset")?.click();
-    expect(fill()).toBe("0%");
   });
 
   it("has no browser demo and a single TestFlight signup at the end of the page", () => {

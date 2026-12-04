@@ -86,7 +86,7 @@ test.describe("analytics, as on a visitor's iPhone", () => {
       contentType: "application/json",
       body: JSON.stringify({ ok: true, mode: "instant", alreadySignedUp: false, testflightUrl: "https://testflight.apple.com/join/TEST1234", email: "visitor@example.com" }),
     }));
-    await context.route("https://testflight.apple.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>TestFlight</title>" }));
+    await context.route("https://apps.apple.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>TestFlight</title>" }));
     await openStory(page);
     await scrollToProgress(page, 1);
 
@@ -95,12 +95,17 @@ test.describe("analytics, as on a visitor's iPhone", () => {
     await page.getByRole("button", { name: "Join TestFlight" }).click();
     await email.fill("visitor@example.com");
     await page.getByRole("button", { name: "Join TestFlight" }).click();
-    const open = page.getByRole("link", { name: "Open in TestFlight" });
-    await expect(open).toBeVisible();
-    const [testflight] = await Promise.all([context.waitForEvent("page"), open.click()]);
-    await testflight.close();
 
-    await expect.poll(() => named(sent, "beta_testflight_clicked").length).toBe(1);
+    // on the list: one button to install TestFlight, and never the beta's join link
+    await expect(page.getByText("You’re on the list.")).toBeVisible();
+    await expect(page.getByText("We’ll let you know when the first public beta is available.")).toBeVisible();
+    await expect(page.locator('a[href*="testflight.apple.com"]')).toHaveCount(0);
+    const install = page.getByRole("link", { name: "Install TestFlight" });
+    await expect(install).toHaveAttribute("href", "https://apps.apple.com/app/testflight/id899247664");
+    const [store] = await Promise.all([context.waitForEvent("page"), install.click()]);
+    await store.close();
+
+    await expect.poll(() => named(sent, "beta_testflight_install_clicked").length).toBe(1);
     expect(named(sent, "beta_signup_started")).toHaveLength(1);
     expect(named(sent, "beta_signup_failed").map((e) => e.properties.reason)).toEqual(["invalid_email"]);
     expect(named(sent, "beta_signup_unlocked")[0].properties).toMatchObject({ mode: "instant", already_signed_up: false, beta_signed_up: true });

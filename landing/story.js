@@ -346,7 +346,10 @@
   measure();
   queue();
   window.addEventListener("scroll", queue, { passive: true });
-  new ResizeObserver(relayout).observe(stage);
+  // The stage, and the signup tile: it changes height when you join, and Mike holds its top edge.
+  const sizes = new ResizeObserver(relayout);
+  sizes.observe(stage);
+  if (signupTile) sizes.observe(signupTile);
   const giveUp = setTimeout(() => { if (!root.classList.contains("story-ready")) fallBack("timeout"); }, 15000);
   start().then(() => clearTimeout(giveUp), () => { clearTimeout(giveUp); fallBack("error"); });
 })();

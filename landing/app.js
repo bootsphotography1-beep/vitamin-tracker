@@ -22,12 +22,7 @@
   const errorEl = document.getElementById("beta-error");
   const unlockedEl = document.getElementById("beta-unlocked");
   const unlockTitleEl = document.getElementById("unlock-title");
-  const unlockSubEl = document.getElementById("unlock-sub");
-  const openTestflightLink = document.getElementById("open-testflight-link");
-  const copyLinkBtn = document.getElementById("copy-link-btn");
-  const unlockStepsEl = document.getElementById("unlock-steps");
   const appStoreLink = document.getElementById("testflight-appstore-link");
-  const resetBtn = document.getElementById("unlock-reset");
   const confirmation = unlockedEl?.querySelector(".signup-confirmation");
   const tile = form?.closest("[data-tile]");
 
@@ -75,37 +70,14 @@
     tile?.style.setProperty("--tile-fill", `${percent}%`);
   }
 
+  // Signing up puts you on the list: we let people know when the first public beta is available,
+  // so the TestFlight join link is never shown here, even if the server sends one back.
   function showUnlockedState(state) {
     const wasInForm = form.contains(document.activeElement);
     form.hidden = true;
     unlockedEl.hidden = false;
     setTileFill(100);
-
-    const hasInstantLink =
-      state.mode === "instant" &&
-      typeof state.testflightUrl === "string" &&
-      state.testflightUrl.startsWith("https://testflight.apple.com/");
-
-    if (hasInstantLink) {
-      unlockTitleEl.textContent = state.alreadySignedUp
-        ? "Your TestFlight link is ready"
-        : "You’re in the Mike beta";
-      unlockSubEl.textContent = "Open TestFlight on your iPhone to install Mike.";
-      openTestflightLink.href = state.testflightUrl;
-      openTestflightLink.hidden = false;
-      copyLinkBtn.hidden = false;
-      copyLinkBtn.dataset.url = state.testflightUrl;
-      unlockStepsEl.hidden = false;
-    } else {
-      unlockTitleEl.textContent = state.alreadySignedUp
-        ? "You're already on the beta list"
-        : "You're on the beta list";
-      unlockSubEl.textContent = `We’ll send your TestFlight invite to ${state.email}.`;
-      openTestflightLink.hidden = true;
-      copyLinkBtn.hidden = true;
-      unlockStepsEl.hidden = true;
-    }
-
+    if (unlockTitleEl) unlockTitleEl.textContent = state.alreadySignedUp ? "You’re already on the list." : "You’re on the list.";
     if (wasInForm) confirmation?.focus({ preventScroll: true });
   }
 
@@ -180,7 +152,6 @@
         email: data.email || email,
         mode: data.mode || (data.testflightUrl ? "instant" : "waitlist"),
         alreadySignedUp: Boolean(data.alreadySignedUp),
-        testflightUrl: typeof data.testflightUrl === "string" ? data.testflightUrl : null,
       };
 
       persistUnlock(unlocked);
@@ -208,43 +179,9 @@
     }
   });
 
-  if (openTestflightLink) {
-    // It leaves for TestFlight, so this goes as a beacon that outlives the page.
-    openTestflightLink.addEventListener("click", () => analytics.capture("beta_testflight_clicked", {}, { beacon: true }));
-  }
-
-  if (copyLinkBtn) {
-    copyLinkBtn.addEventListener("click", async () => {
-      const url = copyLinkBtn.dataset.url;
-      if (!url) return;
-      try {
-        await navigator.clipboard.writeText(url);
-        const prev = copyLinkBtn.textContent;
-        copyLinkBtn.textContent = "Copied!";
-        setTimeout(() => {
-          copyLinkBtn.textContent = prev;
-        }, 1800);
-        analytics.capture("beta_testflight_link_copied");
-      } catch {
-        window.prompt("Copy your TestFlight link:", url);
-      }
-    });
-  }
-
-  if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
-      try {
-        sessionStorage.removeItem(STORAGE_KEY);
-      } catch {
-        // ignore
-      }
-      unlockedEl.hidden = true;
-      form.hidden = false;
-      emailInput.value = "";
-      setTileFill(0);
-      clearError();
-      emailInput.focus();
-    });
+  if (appStoreLink) {
+    // It leaves for the App Store, so this goes as a beacon that outlives the page.
+    appStoreLink.addEventListener("click", () => analytics.capture("beta_testflight_install_clicked", {}, { beacon: true }));
   }
 
   restoreUnlock();

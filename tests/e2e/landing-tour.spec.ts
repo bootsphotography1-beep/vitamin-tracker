@@ -157,6 +157,58 @@ test.describe("on a 3x iPhone screen", () => {
   });
 });
 
+test("after joining, Mike moves up with the taller tile and keeps holding its top edge", async ({ page, context }) => {
+  // the signup goes to a stand-in on the test server, never the real list
+  await context.route("**/landing/config.js*", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.MIKE_BETA_CONFIG = { endpoint: location.origin + "/__signup", posthogKey: "", testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664" };`,
+  }));
+  await context.route("**/__signup", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, mode: "waitlist", alreadySignedUp: false, email: "visitor@example.com" }) }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStory(page);
+  await scrollToProgress(page, 0.99);
+
+  /* The top of what the 3D draws (Mike, at the end of the story) and the tile's top, in the next frame drawn after an action. */
+  const frameAfter = async (action: () => Promise<unknown>) => {
+    await page.evaluate(() => {
+      const w = window as unknown as { nextFrame?: Promise<{ top: number; tileTop: number } | null> };
+      w.nextFrame = new Promise((resolve) => {
+        const story = document.querySelector<HTMLElement>("[data-story]")!;
+        const gl = story.querySelector<HTMLCanvasElement>(".story-canvas")!;
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          // still inside the frame that drew it, so the drawing buffer holds that frame
+          const n = 200, h = Math.round((n * gl.height) / gl.width);
+          const sample = Object.assign(document.createElement("canvas"), { width: n, height: h });
+          const ctx = sample.getContext("2d", { willReadFrequently: true })!;
+          ctx.drawImage(gl, 0, 0, n, h);
+          const px = ctx.getImageData(0, 0, n, h).data;
+          let row = -1;
+          for (let y = 0; y < h && row < 0; y += 1) for (let x = 0; x < n; x += 1) if (px[(y * n + x) * 4 + 3] > 32) { row = y; break; }
+          const stageTop = story.querySelector(".story-stage")!.getBoundingClientRect().top;
+          resolve({ top: (row * gl.clientHeight) / h, tileTop: story.querySelector("[data-tile]")!.getBoundingClientRect().top - stageTop });
+        });
+        observer.observe(story, { attributes: true, attributeFilter: ["data-p"] });
+        setTimeout(() => { observer.disconnect(); resolve(null); }, 3000);
+      });
+    });
+    await action();
+    return page.evaluate(() => (window as unknown as { nextFrame: Promise<{ top: number; tileTop: number } | null> }).nextFrame);
+  };
+
+  const before = await frameAfter(() => scrollToProgress(page, 1));
+  expect(before).not.toBeNull();
+  const after = await frameAfter(async () => {
+    await page.getByLabel("Email address").fill("visitor@example.com");
+    await page.getByRole("button", { name: "Join TestFlight" }).click();
+    await expect(page.getByText("You’re on the list.")).toBeVisible();
+  });
+  expect(after, "the story redraws when the tile changes height").not.toBeNull();
+  const grew = before!.tileTop - after!.tileTop;
+  expect(grew).toBeGreaterThan(20);
+  expect(Math.abs(before!.top - after!.top - grew)).toBeLessThan(4);
+});
+
 test("everything renders behind a loader before the story shows", async ({ page }) => {
   let release: () => void = () => {};
   const gate = new Promise<void>((resolve) => { release = resolve; });

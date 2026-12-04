@@ -2,7 +2,7 @@
 
 Standalone static landing page matching the Mike launch film (`mike-launch-v11-final.mp4`) and the Stone & Tide palette in `DESIGN.md`.
 
-Captures emails through the `testflight-signup` Supabase Edge Function (`supabase/functions/testflight-signup/index.ts`), stores them in `public.testflight_signups`, and immediately unlocks your TestFlight Public Link from server-side secrets.
+Captures emails through the `testflight-signup` Supabase Edge Function (`supabase/functions/testflight-signup/index.ts`), stores them in `public.testflight_signups`, and tells the visitor they are on the list, with an Install TestFlight button (Apple's TestFlight app in the App Store). We let the list know when the first public beta is available, so the page never shows the TestFlight join link, even though the function still returns it when `TESTFLIGHT_PUBLIC_URL` is set.
 
 The page is one scroll story (`story.js`): the phone, the app's micronutrient score ring and a 3D Mike are drawn in one Three.js scene (`story3d.js`, loaded only with WebGL 2 and motion allowed), while the words, the 28 nutrient tiles and the signup tile are HTML laid over it. Without WebGL 2, or with reduced motion, the same content shows as a static page. The phone screens are captures of the current app (`assets/screens/story-*.jpg`, made with the App Store capture seed). Mike is built from the mascot SVG (`assets/brand/mike-3d.svg`), as in the X ad. [Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) (`assets/vendor/three-r187/three-story.2.min.js`, a tree-shaken ESM build with SVGLoader, RoomEnvironment and BufferGeometryUtils) · [Vendor license](assets/vendor/three-r187/LICENSE)
 
@@ -25,7 +25,7 @@ Optional environment secrets:
 - `TESTFLIGHT_ALLOWED_ORIGINS="https://yourdomain.com,https://www.yourdomain.com"` (restrict CORS once your domain is live)
 - `TESTFLIGHT_RATE_LIMIT="10"` (max signups per IP per 10 minutes; default `10`)
 
-> If `TESTFLIGHT_PUBLIC_URL` is not set yet, the page automatically shows a clean waitlist confirmation instead of an invite link.
+> The page shows the same confirmation either way (“You’re on the list.” and an Install TestFlight button) and never shows the link. With the secret set, signups are saved with status `unlocked` and the response includes the link; without it they are saved as `waitlisted`.
 
 ## 3. Deploy `landing/` to Cloudflare Pages (Free)
 
@@ -89,7 +89,7 @@ This folder is pure static HTML/CSS/JS and requires **no build step**. Security 
 | `story_skipped_to_signup` | the skip link or keyboard focus jumps to the signup | `from_beat` |
 | `story_fallback` | the 3D gave up after showing (the plain page takes over) | `reason`, `at_beat` |
 | `beta_signup_started` / `beta_signup_failed` / `beta_signup_unlocked` | first keystroke in the form / an error / joined | `reason` (`invalid_email`, `empty_email`, `network`, `rate_limited`, …) / `mode`, `already_signed_up` |
-| `beta_testflight_clicked` / `beta_testflight_link_copied` | the TestFlight link is opened or copied | |
+| `beta_testflight_install_clicked` | the Install TestFlight button (App Store) is tapped after joining | |
 
 Every event after a beat carries `story_furthest_beat`, `story_furthest_beat_name` and `story_mode`, and after joining `beta_signed_up`, as super properties, so they are on `$pageleave` too.
 

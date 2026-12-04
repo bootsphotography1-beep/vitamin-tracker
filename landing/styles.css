@@ -332,20 +332,6 @@ a { color: inherit; }
 
 .signup-confirmation { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .signup-confirmation p { margin: 2px 0 0; color: var(--muted-ink); }
-.signup-actions { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; }
-.signup-steps { flex-basis: 100%; color: var(--muted-ink); }
-.signup-steps a { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 3px; }
-
-.signup-text-button {
-  padding: 4px 2px;
-  min-height: 44px;
-  border: 0;
-  color: var(--ink);
-  background: transparent;
-  font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 
 /* ---------- Loading: everything renders before the story shows ---------- */
 .story-loader { display: none; }
