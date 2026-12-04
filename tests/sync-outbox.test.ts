@@ -733,3 +733,77 @@ describe("S-01F · a 5xx backs off exponentially, bounded, jittered and persiste
     expect(reloaded.due()).toHaveLength(1);
   });
 });
+
+describe("S-01F-R2 · parked 5xx ops, mirror recovery and unique uids", () => {
+  const MIN = 60_000;
+  const serverError = () => new SyncError("server", "boom", 500);
+
+  it("a parked op stays visible as blocked, becomes due on a 10 min..1 h capped schedule, and a permanent block is never auto-retried", () => {
+    const store = createMemoryStore();
+    const clock = { t: T0 };
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => clock.t, random: () => 1 - Number.EPSILON });
+    outbox.enqueue({ kind: "entry", payload: entry("p") });
+    outbox.enqueue({ kind: "entry", payload: entry("q") });
+    const [p, q] = outbox.list();
+    outbox.park(p.key, p.rev, serverError());
+    outbox.block(q.key, q.rev, new SyncError("client", "bad", 400));
+    expect(outbox.status()).toMatchObject({ pending: 0, blocked: 2 });
+    expect(outbox.due(true)).toHaveLength(0);
+    clock.t += 10 * MIN + 1;
+    expect(outbox.due().map((op) => op.key)).toEqual(["entry:p"]); // q (permanent) never comes back by itself
+    for (let n = 0; n < 12; n += 1) {
+      const current = outbox.list().find((op) => op.key === "entry:p")!;
+      outbox.recordFailure(current.key, current.rev, serverError());
+      const after = outbox.list().find((op) => op.key === "entry:p")!;
+      expect(after.status).toBe("blocked");
+      expect(after.nextAttemptAt - clock.t).toBeLessThanOrEqual(60 * MIN);
+    }
+    expect(outbox.retryBlocked()).toBe(2);
+    expect(outbox.due().map((op) => op.key)).toEqual(["entry:p", "entry:q"]);
+  });
+
+  it("a clock corrected backwards pulls a parked op's retry time in to the 1 h cap", () => {
+    const store = createMemoryStore();
+    const clock = { t: T0 + 3 * 24 * 60 * MIN };
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => clock.t, random: () => 0.5 });
+    outbox.enqueue({ kind: "entry", payload: entry("p") });
+    const op = outbox.list()[0];
+    outbox.park(op.key, op.rev, serverError());
+    clock.t = T0;
+    expect(outbox.due()).toHaveLength(0);
+    clock.t = T0 + 60 * MIN + 1;
+    expect(outbox.due().map((item) => item.key)).toEqual(["entry:p"]);
+  });
+
+  it("uids never repeat across a full queue reset", () => {
+    const store = createMemoryStore();
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => T0, random: () => 0.5 });
+    const first = outbox.enqueue({ kind: "entry", payload: entry("u") }).op.uid;
+    store.removeItem(outboxStorageKey(OWNER));
+    store.removeItem(`${outboxStorageKey(OWNER)}:prev`);
+    const second = createOutbox({ ownerId: OWNER, store, now: () => T0, random: () => 0.5 }).enqueue({ kind: "entry", payload: entry("u") }).op.uid;
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+  });
+
+  it("a damaged newest copy is recovered from the mirror, and status.unreadable stays 0", () => {
+    const store = createMemoryStore();
+    const make = () => createOutbox({ ownerId: OWNER, store, now: () => T0, random: () => 0.5 });
+    make().enqueue({ kind: "entry", payload: entry("m") });
+    store.setItem(outboxStorageKey(OWNER), "{damaged");
+    const reloaded = make();
+    expect(reloaded.list().map((op) => op.key)).toEqual(["entry:m"]);
+    expect(reloaded.status().unreadable).toBe(0);
+  });
+
+  it("a damaged copy nothing can replace stays quarantined and is counted in status.unreadable", () => {
+    const store = createMemoryStore();
+    const key = outboxStorageKey(OWNER);
+    store.setItem(key, '{"version":1,"ownerId":"x","gen":7,"ops":[');
+    const outbox = createOutbox({ ownerId: OWNER, store, now: () => T0, random: () => 0.5 });
+    expect(outbox.list()).toHaveLength(0);
+    expect(outbox.status().unreadable).toBe(1);
+    expect(Object.keys(store.dump()).some((k) => k.startsWith(`${key}:corrupt:`))).toBe(true);
+  });
+});

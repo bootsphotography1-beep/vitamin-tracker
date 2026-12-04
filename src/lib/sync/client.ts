@@ -219,11 +219,11 @@ function errorFromResponse(status: number, body: unknown): SyncError {
   return new SyncError("client", `The server rejected this change${detail}.`, status, code);
 }
 
-/** Wait for the response headers, rejecting as soon as `signal` aborts even when the
- *  fetch implementation ignores the signal and never settles (a hung connection, a test
- *  double). Without this the header wait itself has no bound. */
-function awaitHeaders(pending: Promise<Response>, signal: AbortSignal): Promise<Response> {
-  return new Promise<Response>((resolve, reject) => {
+/** Wait for `pending` (credentials, then the response headers), rejecting as soon as `signal`
+ *  aborts even when the work ignores the signal and never settles (a hung connection, a
+ *  credentials provider that never answers, a test double). Without this the wait has no bound. */
+function awaitHeaders<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
     if (signal.aborted) return onAbort();
     signal.addEventListener("abort", onAbort, { once: true });
@@ -285,14 +285,15 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
     prefer: string | null,
     retryAuth: boolean,
   ): Promise<unknown[]> {
-    const creds = await credentials(!retryAuth);
     const controller = new AbortController();
-    // The bound covers headers AND the body: a server that answers 200 and then
-    // never finishes the body must not hold the sync lease forever.
+    // ONE bound covers credentials, headers AND the body: a credentials provider that never
+    // answers, or a server that answers 200 and then never finishes the body, must not hold
+    // the sync lease forever.
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response: Response;
     let text: string;
     try {
+      const creds = await awaitHeaders(credentials(!retryAuth), controller.signal);
       const qs = query.toString();
       response = await awaitHeaders(doFetch(`${base}/rest/v1/${table}${qs ? `?${qs}` : ""}`, {
         method,
@@ -308,6 +309,8 @@ export function createSyncClient(config: SyncClientConfig): SyncClient {
       }), controller.signal);
       text = await readBody(response, controller.signal);
     } catch (error) {
+      // Not signed in / wrong account is an answer from the credentials provider: keep its kind.
+      if (error instanceof SyncError && !controller.signal.aborted) throw error;
       const aborted = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
       throw new SyncError(aborted ? "timeout" : "network", aborted ? "The sync service did not answer in time." : "Couldn’t reach the sync service.");
     } finally {

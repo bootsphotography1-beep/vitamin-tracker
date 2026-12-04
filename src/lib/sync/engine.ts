@@ -23,12 +23,19 @@
  *  5xx with no success between, this run stops PUSHING (looks like an outage) but still
  *  PULLS (the pull is the probe: if it works the outage theory was wrong and the untried
  *  ops are pushed; if it fails the run ends with that error). A 5xx that keeps hitting
- *  one op after the pull worked is parked (`blocked`, kept, `retryBlocked` reopens it)
- *  after `maxAttempts`.
+ *  one op after the pull worked is PARKED after `maxAttempts`: shown as `blocked` (kept,
+ *  visible) but retried BY ITSELF on a long capped backoff (10 min doubling to 1 h, see
+ *  `parkedDelay`), so it is sent once the server heals; `retryBlocked` reopens it at once.
+ *  A permanent 4xx rejection (validation, forbidden) stays blocked until `retryBlocked`.
+ *
+ *  CREDENTIALS: `getCredentials` is bounded like a request (`credentialsTimeoutMs`, default
+ *  15 s). A provider that never answers ends the run as a retryable `timeout` (phase
+ *  "offline"), never as "signed out", and never holds the run (or `inflight`) forever.
  *
  *  PULL CAP: a pull that stops at `maxPages` with pages remaining is NOT "synced":
- *  `lastSyncedAt` stays put, `moreToPull` is set (run result and status) and the next run
- *  continues from the saved cursor.
+ *  `lastSyncedAt` stays put, `moreToPull` is set (run result, status and the persisted sync
+ *  state, so it survives a restart) and the next run continues from the saved cursor. It is
+ *  only reported when a one-row probe past the last page confirms rows really remain.
  *  Phases: "offline" = no answer at all; anything the service answered is "error".
  *
  *  KNOWN SCHEMA LIMITS (no server change assumed; see types.ts header):
@@ -58,6 +65,7 @@ import {
   type SyncStateStore,
 } from "./outbox";
 import {
+  DEFAULT_TIMEOUT_MS,
   customFoodFromRow,
   customFoodToRow,
   dayFromRow,
@@ -109,6 +117,8 @@ export interface SyncStatus {
   durable: boolean;
   /** The last pull stopped at `maxPages` with rows still remaining: not fully synced. The next run continues. */
   moreToPull: boolean;
+  /** Damaged stored queue copies that nothing could recover (kept quarantined, may hold lost ops). 0 normally. */
+  unreadable: number;
   error: { kind: string; message: string } | null;
   migration: "none" | "pending" | "completed";
 }
@@ -180,6 +190,8 @@ export interface SyncEngineConfig {
   /** Focus/visibility/interval triggers are skipped inside this window. */
   minIntervalMs?: number;
   maxPages?: number;
+  /** Bound on `getCredentials` (default 15 s, the same as a request). On expiry the run ends as a retryable `timeout`. */
+  credentialsTimeoutMs?: number;
 }
 
 export interface SyncEngine {
@@ -227,6 +239,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   const maxAttempts = config.maxAttempts ?? 8;
   const minIntervalMs = config.minIntervalMs ?? 15_000;
   const maxPages = config.maxPages ?? 500;
+  const credentialsTimeoutMs = config.credentialsTimeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   const listeners = new Set<(status: SyncStatus) => void>();
   let phase: SyncPhase = "idle";
@@ -235,8 +248,9 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   let rerun: SyncReason | null = null;
   /** The run in progress (one at a time per engine); push helpers report conflicts into it. */
   let currentRun: SyncRunResult | null = null;
-  /** True after a pull stopped at `maxPages` with rows left; cleared by a pull that reached the end. */
-  let moreToPull = false;
+  /** True after a pull stopped at `maxPages` with rows left; cleared by a pull that reached the end.
+   *  Persisted in the sync state, so a restart reports it truthfully until a pull reaches the end. */
+  let moreToPull = state.read().moreToPull === true;
 
   /* ------------------------------------------------------------ status */
 
@@ -255,6 +269,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       blocked: box.blocked,
       durable: box.durable,
       moreToPull,
+      unreadable: box.unreadable,
       error: lastError ? { kind: lastError.kind, message: lastError.message } : null,
       migration: migrationState(),
     };
@@ -281,10 +296,21 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
 
   async function gate(): Promise<void> {
     let creds = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      creds = await config.getCredentials();
-    } catch {
+      // Bounded like a request: a provider that never answers must not hold the run (and `inflight`) forever.
+      creds = await Promise.race([
+        (async () => config.getCredentials())(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new SyncError("timeout", "Checking your sign-in took too long.")), credentialsTimeoutMs);
+        }),
+      ]);
+    } catch (error) {
+      // A hang is not "signed out": it is retryable. Any other failure means there are no credentials.
+      if (error instanceof SyncError && error.kind === "timeout") throw error;
       creds = null;
+    } finally {
+      clearTimeout(timer);
     }
     if (!isRemoteIdentity(creds)) throw new SyncError("signed-out", "Sign in to sync.");
     if (creds.userId !== ownerId) throw new SyncError("owner-mismatch", "The signed-in account changed.");
@@ -515,15 +541,16 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   const MAX_PUSH_PASSES = 4;
 
   /** After the pull also worked, a 5xx that keeps coming back for one op is that op's
-   *  problem, not an outage: park it (kept, visible, `retryBlocked` reopens it) once its
-   *  retries are exhausted so it stops costing a request on every run. */
+   *  problem, not an outage: park it once its retries are exhausted, so it stops costing a
+   *  request on every run. Parked = shown as blocked, retried by itself on a long capped
+   *  backoff (it is sent once the server heals); `retryBlocked` reopens it immediately. */
   function parkIsolated(suspects: Suspect[], result: SyncRunResult): void {
     if (!suspects.length) return;
     const queue = outbox.list();
     for (const suspect of suspects) {
       const op = queue.find((item) => item.key === suspect.key && item.rev === suspect.rev);
       if (!op || op.status !== "pending" || op.attempts < maxAttempts) continue;
-      outbox.block(suspect.key, suspect.rev, suspect.error);
+      outbox.park(suspect.key, suspect.rev, suspect.error);
       result.blocked += 1;
       result.failed = Math.max(0, result.failed - 1);
     }
@@ -602,8 +629,10 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       if (rows.length < pageSize) return false;
       request = { limit: pageSize, after: last };
     }
-    // The cap was reached on a full page: more rows may remain. The cursor is saved; the next run continues.
-    return true;
+    // The cap was reached on a full page. Ask for one more row past it: only a row that really
+    // exists means "more to pull" (a full last page with nothing behind it is simply done).
+    const probe = (await client.pull(table as "diary_entries", { ...request, limit: 1 })) as unknown[];
+    return probe.length > 0;
   }
 
   async function pull(full: boolean, result: SyncRunResult, collect: RemoteBatch | null): Promise<void> {
@@ -615,6 +644,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     ];
     moreToPull = more.some(Boolean);
     result.moreToPull = moreToPull;
+    if ((state.read().moreToPull === true) !== moreToPull) state.update((s) => void (s.moreToPull = moreToPull));
     // A capped full pull has not covered everything: it is not the clock-skew repair yet.
     if (full && !moreToPull) state.update((s) => void (s.lastFullPullAt = now()));
   }
@@ -656,7 +686,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     if (collect) result.collected = { customFoods: [], days: [], entries: [] };
     const last = state.read().lastSyncedAt;
     const background = reason === "focus" || reason === "visibility" || reason === "interval";
-    if (!force && background && !moreToPull && last != null && now() - last < minIntervalMs && outbox.status().pending === 0) {
+    if (!force && background && !moreToPull && last != null && now() - last >= 0 && now() - last < minIntervalMs && outbox.status().pending === 0) {
       result.skipped = "throttled";
       return result;
     }
@@ -664,8 +694,13 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       await gate();
     } catch (error) {
       const err = toSyncError(error);
-      result.skipped = "signed-out";
       result.error = err;
+      if (err.kind === "timeout") {
+        // The credentials provider did not answer: retryable, not "signed out". Queued work stays queued.
+        setPhase(phaseFor(err), err);
+        return result;
+      }
+      result.skipped = "signed-out";
       setPhase(err.kind === "signed-out" ? "signed-out" : "error", err.kind === "signed-out" ? null : err);
       return result;
     }

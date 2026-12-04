@@ -21,9 +21,8 @@ import {
  * Not covered by the author's tests on purpose. No network: stub SyncClient or a
  * fetch double only.
  *
- * `it.fails` marks an OPEN defect: the assertion states the expected behaviour, the
- * test passes while the defect is present, and it starts failing (so flip it to `it`)
- * once the defect is fixed. Every `it.fails` below names its finding id (F-n). */
+ * Round 2 (S-01F-R2): every finding F-1a..F-5a is fixed, so each former `it.fails` is now a plain `it`
+ * with its assertion unchanged (the F-1a test only passes a short `credentialsTimeoutMs` to the engine). */
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const T0 = Date.parse("2026-12-03T10:00:00.000Z");
@@ -121,7 +120,7 @@ function stubClient() {
 
 function engineWith(
   client: ReturnType<typeof stubClient>,
-  options: { store?: KeyValueStore; fallback?: KeyValueStore; clock?: { t: number }; pageSize?: number; maxPages?: number; maxAttempts?: number; getCredentials?: () => Promise<unknown> } = {},
+  options: { store?: KeyValueStore; fallback?: KeyValueStore; clock?: { t: number }; pageSize?: number; maxPages?: number; maxAttempts?: number; getCredentials?: () => Promise<unknown>; credentialsTimeoutMs?: number } = {},
 ) {
   const store = options.store ?? createMemoryStore();
   const clock = options.clock ?? { t: T0 };
@@ -141,6 +140,7 @@ function engineWith(
     pageSize: options.pageSize,
     maxPages: options.maxPages,
     maxAttempts: options.maxAttempts,
+    credentialsTimeoutMs: options.credentialsTimeoutMs,
     overlapMs: 0,
   });
   return { engine, store, clock };
@@ -226,7 +226,7 @@ describe("S-01F-TEST · 5xx: queue and pull keep moving", () => {
   /* F-1b (open, medium): the ticket says a 5xx op is "retried later". Once parked by
    * parkIsolated (pull healthy, maxAttempts reached) nothing reopens it on a later
    * interval/manual run; only the user's retryBlocked does. */
-  it.fails("F-1b (open, medium): a 5xx op parked after maxAttempts is retried by a later run once the server heals, without retryBlocked", async () => {
+  it("F-1b (open, medium): a 5xx op parked after maxAttempts is retried by a later run once the server heals, without retryBlocked", async () => {
     const client = stubClient();
     client.insertEntry.mockRejectedValue(serverError());
     const { engine, clock } = engineWith(client, { maxAttempts: 2 });
@@ -277,9 +277,9 @@ describe("S-01F-TEST · 5xx: queue and pull keep moving", () => {
   });
 
   /* F-1a (open): credentials are awaited before the request timer starts. */
-  it.fails("F-1a (open, important): a getCredentials that never resolves cannot hold the run forever (syncNow settles within the bound)", async () => {
+  it("F-1a (open, important): a getCredentials that never resolves cannot hold the run forever (syncNow settles within the bound)", async () => {
     const client = stubClient();
-    const { engine } = engineWith(client, { getCredentials: () => new Promise(() => undefined) });
+    const { engine } = engineWith(client, { getCredentials: () => new Promise(() => undefined), credentialsTimeoutMs: 50 });
     engine.enqueueEntry(entry("e1"));
     const outcome = await Promise.race([engine.syncNow("manual").then(() => "settled"), new Promise((resolve) => setTimeout(() => resolve("hung"), 300))]);
     expect(outcome).toBe("settled");
@@ -309,7 +309,7 @@ describe("S-01F-TEST · confirmed ops never come back", () => {
   /* F-2a (open): the ledger write is best effort and not retried. A quota failure on the
    * :done key while the queue itself persists leaves the ledger without the confirmation;
    * then a damaged newest copy falls back to the :prev backup, which still lists the op. */
-  it.fails("F-2a (open, important): a quota failure on the :done ledger write cannot re-send a confirmed op when the newest copy is later damaged", () => {
+  it("F-2a (open, important): a quota failure on the :done ledger write cannot re-send a confirmed op when the newest copy is later damaged", () => {
     const { store, control } = quotaStore();
     const clock = { t: T0 };
     const make = () => createOutbox({ ownerId: OWNER, store, now: () => clock.t, random: () => 0.5 });
@@ -344,7 +344,7 @@ describe("S-01F-TEST · confirmed ops never come back", () => {
    * not re-sent: the :prev backup holds only the generation before, and the mirror copy is
    * only refreshed when the other store already held one. The report calls the loss of the
    * newest generation an accepted trade-off; this test keeps it visible. */
-  it.fails("F-2c (open, medium): a NEW op under a confirmed key is still queued once when the newest copy is damaged (no mirror store)", () => {
+  it("F-2c (open, medium): a NEW op under a confirmed key is still queued once when the newest copy is damaged (no mirror store)", () => {
     const store = createMemoryStore();
     const clock = { t: T0 };
     const make = () => createOutbox({ ownerId: OWNER, store, now: () => clock.t, random: () => 0.5 });
@@ -362,7 +362,7 @@ describe("S-01F-TEST · confirmed ops never come back", () => {
   /* F-2b (open, low): uid is derived from the generation counter. If every copy of the
    * queue is lost but the ledger survives, a fresh op can reuse uid "1" and rev 1, which the
    * ledger still lists as confirmed, so the NEW op is silently dropped. */
-  it.fails("F-2b (open, low): a new op is not silently dropped when the queue copies are gone but the :done ledger survives", () => {
+  it("F-2b (open, low): a new op is not silently dropped when the queue copies are gone but the :done ledger survives", () => {
     const store = createMemoryStore();
     const clock = { t: T0 };
     const make = () => createOutbox({ ownerId: OWNER, store, now: () => clock.t, random: () => 0.5 });
@@ -439,7 +439,7 @@ describe("S-01F-TEST · client request bound", () => {
   });
 
   /* F-3a (open, important): the bound starts after credentials resolve. */
-  it.fails("F-3a (open, important): a getCredentials that never resolves is bounded by the request timeout (rejects as timeout, not hangs)", async () => {
+  it("F-3a (open, important): a getCredentials that never resolves is bounded by the request timeout (rejects as timeout, not hangs)", async () => {
     const client = createSyncClient({
       baseUrl: "https://sync-test.invalid", anonKey: "anon", ownerId: OWNER, timeoutMs: 20,
       getCredentials: () => new Promise(() => undefined),
@@ -479,7 +479,7 @@ describe("S-01F-TEST · maxPages cap is never 'synced'", () => {
 
   /* F-4a (open, low): a page that is exactly full at the cap, with nothing left, is still
    * reported as "more to pull" until one further run finds it empty. */
-  it.fails("F-4a (open, low): a pull whose capped final page leaves nothing remaining is reported as synced in the same run", async () => {
+  it("F-4a (open, low): a pull whose capped final page leaves nothing remaining is reported as synced in the same run", async () => {
     const client = stubClient();
     client.pull.mockImplementation(pagedPull([1, 2].map(remoteRow)));
     const { engine } = engineWith(client, { pageSize: 2, maxPages: 1 });
@@ -490,7 +490,7 @@ describe("S-01F-TEST · maxPages cap is never 'synced'", () => {
 
   /* F-4b (open, low): moreToPull lives only in memory. After the app restarts with rows still
    * behind the saved cursor, the status forgets it and the UI can no longer say so. */
-  it.fails("F-4b (open, low): moreToPull survives an engine restart while the saved cursor shows rows still to pull", async () => {
+  it("F-4b (open, low): moreToPull survives an engine restart while the saved cursor shows rows still to pull", async () => {
     const store = createMemoryStore();
     const client = stubClient();
     client.pull.mockImplementation(pagedPull([1, 2, 3, 4, 5].map(remoteRow)));
@@ -506,7 +506,7 @@ describe("S-01F-TEST · clock skew cannot freeze a retry", () => {
   /* F-5a (open, medium): nextAttemptAt is an absolute time written from the device clock.
    * If the clock was ahead when the op failed and is then corrected backwards, the op waits
    * out the whole skew (here two days) instead of the 5-minute backoff cap. */
-  it.fails("F-5a (open, medium): after the device clock is corrected backwards, a failed op is due again within the 5-minute cap", () => {
+  it("F-5a (open, medium): after the device clock is corrected backwards, a failed op is due again within the 5-minute cap", () => {
     const store = createMemoryStore();
     const clock = { t: T0 + 2 * 24 * 60 * MIN }; // device clock two days fast
     const outbox = createOutbox({ ownerId: OWNER, store, now: () => clock.t, random: () => 0.5 });

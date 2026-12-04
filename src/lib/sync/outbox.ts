@@ -16,18 +16,27 @@
  *     generation is lower than the newest copy is superseded and ignored, so
  *     a stale fallback that could not be cleared can never bring back ops
  *     that were already confirmed and removed.
- *   - UNREADABLE NEWEST COPY: when the newest generation is damaged (so its
- *     counter cannot be read), the queue falls back to the last readable
- *     generation (the other store, or the `:prev` backup written before every
- *     persist). Ops already confirmed by the server are recorded in a tiny
- *     separate ledger (`:done`), so that older generation can never bring them
- *     back: a confirmed op is never re-sent.
+ *   - UNREADABLE NEWEST COPY: every persist also writes the SAME body to a mirror
+ *     key (`:prev`, written right after the main key), so a damaged main key
+ *     loses nothing: the mirror holds the newest generation, including an op
+ *     queued a moment ago and including the removal of a confirmed op. If the
+ *     mirror cannot be written it is removed, never left stale. Ops already
+ *     confirmed by the server are also recorded in a tiny separate ledger
+ *     (`:done`), a second line of defence if both copies were ever older than a
+ *     confirmation. A confirmed op is never re-sent. Damage nothing can recover
+ *     stays quarantined and is counted in `status().unreadable`.
  *   - IDEMPOTENT RETRY: an op is only removed after the server confirmed it.
  *     A partial push leaves the unconfirmed ops queued. Re-enqueueing the
  *     same key coalesces to the newest state and bumps `rev` so an in-flight
  *     older push can never delete the newer op.
  *   - FAILURES ARE PARKED, NOT DELETED: a permanently rejected op becomes
- *     `blocked` (kept, visible, retryable by `retryBlocked`). */
+ *     `blocked` (kept, visible, retryable by `retryBlocked`). An op that kept
+ *     hitting 5xx is PARKED: `blocked` too (visible), but on a long capped backoff
+ *     (10 min doubling to 1 h) it becomes due again by itself, so a healed server
+ *     gets it without anyone tapping retry.
+ *   - CLOCK SKEW: `nextAttemptAt` is device time. A value further ahead than the
+ *     longest backoff that could have produced it means the clock moved back; it is
+ *     clamped to now + that backoff the first time it is seen. */
 
 import type { SyncCustomFood, SyncDay, SyncEntry, PullCursor, SyncTable } from "./types";
 import { parseTime, SyncError } from "./types";
@@ -86,6 +95,10 @@ interface OpBase {
   /** Unique for the life of one queued op (kept across coalescing). Lets the
    *  confirmed-ops ledger tell this op from a later one under the same key. */
   uid?: string;
+  /** Parked after repeated 5xx: shown as `blocked`, but due again at `nextAttemptAt`. */
+  parked?: boolean;
+  /** How many times this op has been parked (drives the parked backoff). */
+  parkCount?: number;
 }
 export type OutboxOp =
   | (OpBase & { kind: "entry"; payload: SyncEntry })
@@ -114,9 +127,24 @@ export function backoffDelay(attempts: number, random: () => number = Math.rando
   return Math.round(exp * (0.5 + random() * 0.5));
 }
 
+/** Longest ordinary retry delay. */
+export const MAX_BACKOFF_MS = 5 * 60_000;
+/** Parked (5xx) ops: first delay 10 min, doubling, never longer than 1 h. */
+export const PARKED_BASE_MS = 10 * 60_000;
+export const PARKED_CAP_MS = 60 * 60_000;
+
+/** Delay before a parked op is tried again; `parkCount` ≥ 1. Jittered to [50 %, 100 %], capped. */
+export function parkedDelay(parkCount: number, random: () => number = Math.random): number {
+  const exp = Math.min(PARKED_CAP_MS, PARKED_BASE_MS * 2 ** Math.max(0, parkCount - 1));
+  return Math.round(exp * (0.5 + random() * 0.5));
+}
+
 export interface OutboxStatus {
   pending: number;
   blocked: number;
+  /** Damaged stored copies that no readable copy could replace (kept quarantined; may
+   *  have held queued ops that need manual recovery). 0 in the normal case. */
+  unreadable: number;
   /** False when the last write could not reach storage (memory shadow only). */
   durable: boolean;
 }
@@ -147,6 +175,8 @@ export interface Outbox {
   recordFailure(key: string, rev: number, error: SyncError, maxAttempts?: number): "retry" | "blocked";
   /** Park an op after a permanent rejection. Never deletes it. */
   block(key: string, rev: number, error: SyncError): void;
+  /** Park an op that kept hitting 5xx: `blocked` for display, retried by itself on a long capped backoff. */
+  park(key: string, rev: number, error: SyncError): void;
   /** Stamp the wire `updated_at` once; returns the stamped value. */
   stampWire(key: string, rev: number, value: string): string;
   /** Re-open blocked ops (e.g. after a server fix) with attempts reset. */
@@ -164,13 +194,13 @@ export function outboxStorageKey(ownerId: string): string {
 /** `corrupt` = the whole payload is unusable; `malformed` = how many individual
  *  records were skipped from an otherwise valid queue. Either one means the raw
  *  text holds something the next write would destroy, so the caller quarantines it. */
-function parseOps(raw: string | null, ownerId: string): { ops: OutboxOp[]; corrupt: boolean; malformed: number; gen: number } {
+function parseOps(raw: string | null, ownerId: string): { ops: OutboxOp[]; corrupt: boolean; malformed: number; gen: number; foreign?: boolean } {
   if (!raw) return { ops: [], corrupt: false, malformed: 0, gen: 0 };
   try {
     const parsed = JSON.parse(raw) as { version?: number; ownerId?: string; ops?: unknown; gen?: unknown } | null;
     if (!parsed || parsed.version !== OUTBOX_VERSION || !Array.isArray(parsed.ops)) return { ops: [], corrupt: true, malformed: 0, gen: 0 };
     // A payload for another owner is never ours to read.
-    if (parsed.ownerId !== ownerId) return { ops: [], corrupt: false, malformed: 0, gen: 0 };
+    if (parsed.ownerId !== ownerId) return { ops: [], corrupt: false, malformed: 0, gen: 0, foreign: true };
     const ops = (parsed.ops as OutboxOp[]).filter(
       (op) => op && typeof op.key === "string" && op.ownerId === ownerId && typeof op.kind === "string" && op.payload,
     );
@@ -200,6 +230,23 @@ function opIdentity(op: OutboxOp): string {
   return op.uid ?? `L${op.seq}:${op.enqueuedAt}`;
 }
 
+/** Unique across generation resets, tabs and devices (a counter would repeat after the queue copies are lost). */
+function newUid(clock: number): string {
+  try {
+    const c = (globalThis as { crypto?: Crypto }).crypto;
+    if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  } catch {
+    // fall through
+  }
+  return `${clock.toString(36)}-${Math.random().toString(36).slice(2, 12)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/** The generation a damaged payload claimed, when its header is still readable. */
+function guessGen(raw: string): number | null {
+  const match = /"gen"\s*:\s*(\d+)/.exec(raw);
+  return match ? Number(match[1]) : null;
+}
+
 /** `[key, identity, highest confirmed rev]` — the confirmed-ops ledger. */
 type LedgerEntry = [string, string, number];
 const LEDGER_LIMIT = 500;
@@ -226,6 +273,10 @@ function newerPayload(a: OutboxOp, b: OutboxOp): OutboxOp {
     return compareVersions(a.payload, b.payload as typeof a.payload) >= 0 ? a : b;
   }
   return a;
+}
+
+function backoffCapOf(op: OutboxOp): number {
+  return op.parked ? PARKED_CAP_MS : MAX_BACKOFF_MS;
 }
 
 export function createOutbox(options: OutboxOptions): Outbox {
@@ -339,15 +390,18 @@ export function createOutbox(options: OutboxOptions): Outbox {
     }
   }
 
-  function read(source: KeyValueStore | null): { ops: OutboxOp[]; gen: number } {
-    if (!source) return { ops: [], gen: 0 };
+  /** Damaged raw payloads seen this session that no readable copy covered (`status().unreadable`). */
+  const unrecovered = new Set<string>();
+
+  function read(source: KeyValueStore | null): { ops: OutboxOp[]; gen: number; damaged: string | null; foreign: boolean } {
+    if (!source) return { ops: [], gen: 0, damaged: null, foreign: false };
     let raw: string | null = null;
     try {
       raw = source.getItem(key);
     } catch {
-      return { ops: [], gen: 0 };
+      return { ops: [], gen: 0, damaged: null, foreign: false };
     }
-    const { ops, corrupt, malformed, gen } = parseOps(raw, ownerId);
+    const { ops, corrupt, malformed, gen, foreign } = parseOps(raw, ownerId);
     if (raw && (corrupt || malformed > 0)) {
       // Quarantine instead of overwriting: a damaged queue (or a damaged record
       // next to valid ones) may still be recoverable by hand. If no store accepts
@@ -357,15 +411,27 @@ export function createOutbox(options: OutboxOptions): Outbox {
     } else {
       protectedStores.delete(source);
     }
-    return { ops, gen };
+    return { ops, gen, damaged: raw && (corrupt || malformed > 0) ? raw : null, foreign: foreign === true };
   }
 
   function load(): OutboxOp[] {
     // An unreadable copy reports generation 0, so the newest READABLE generation wins:
     // the other store, or the `:prev` backup. Ops confirmed since are filtered by the ledger.
-    const copies = [read(store), read(fallback), readPrev(store), readPrev(fallback)];
+    const mains = [read(store), read(fallback)];
+    // Another owner's payload under this key is not damage, it is not ours at all: nothing here to mirror-recover.
+    const copies = [...mains, ...[store, fallback].map((source, index) => (mains[index].foreign ? { ops: [] as OutboxOp[], gen: 0 } : readPrev(source)))];
     ledger = readLedger();
     loadedGen = Math.max(0, ...copies.map((copy) => copy.gen));
+    for (const main of mains) {
+      if (!main.damaged) continue;
+      // The mirror normally holds the same generation as the damaged main copy: nothing lost.
+      // Only a damaged copy that claims a NEWER generation than anything readable (or one with
+      // no readable header while nothing else is readable) may have held ops nobody has.
+      const claimed = guessGen(main.damaged);
+      // A readable header (`main.gen > 0`) means only individual records were damaged: no copy has them.
+      const covered = main.gen > 0 ? false : claimed != null ? loadedGen >= claimed && loadedGen > 0 : loadedGen > 0;
+      if (!covered) unrecovered.add(main.damaged);
+    }
     const byKey = new Map<string, OutboxOp>();
     // A copy older than the newest one was superseded by a later persist that had
     // already merged it in: whatever it still lists was confirmed and removed since.
@@ -405,17 +471,19 @@ export function createOutbox(options: OutboxOptions): Outbox {
     }
   }
 
-  /** Keep the copy about to be replaced as the last readable generation, but only when it
-   *  IS readable: a damaged copy must never overwrite a good backup. */
-  function backupCurrent(target: KeyValueStore): void {
+  /** Mirror the body just written. A mirror that cannot be refreshed is removed, never left
+   *  one generation behind (it could list an op that was confirmed since). */
+  function mirror(target: KeyValueStore, body: string): void {
     try {
-      const raw = target.getItem(key);
-      if (!raw) return;
-      const parsed = parseOps(raw, ownerId);
-      if (parsed.corrupt || parsed.gen === 0) return;
-      target.setItem(prevKey, raw);
+      target.setItem(prevKey, body);
+      return;
     } catch {
-      // best effort
+      // cannot refresh; try to clear it
+    }
+    try {
+      target.removeItem(prevKey);
+    } catch {
+      // the ledger and the generation counter still guard against a stale mirror
     }
   }
 
@@ -425,9 +493,9 @@ export function createOutbox(options: OutboxOptions): Outbox {
     for (const target of [store, fallback]) {
       if (!target || protectedStores.has(target)) continue;
       try {
-        backupCurrent(target);
         target.setItem(key, body);
         loadedGen = gen;
+        mirror(target, body);
         // The other copy now holds an older generation: mirror or clear it.
         tidy(target === store ? fallback : store, body);
         shadow = [];
@@ -472,7 +540,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
           lastErrorKind: null,
           wireUpdatedAt: null,
           migration: input.migration ?? existing?.migration ?? null,
-          ...(existing ? (existing.uid ? { uid: existing.uid } : {}) : { uid: String(loadedGen + 1) }),
+          ...(existing ? (existing.uid ? { uid: existing.uid } : {}) : { uid: newUid(now()) }),
         };
         let op: OutboxOp;
         if (existing && existing.kind === input.kind && existing.kind !== "day" && input.kind !== "day") {
@@ -491,7 +559,16 @@ export function createOutbox(options: OutboxOptions): Outbox {
     list: () => load(),
     due(force = false) {
       const t = now();
-      return load().filter((op) => op.status === "pending" && (force || op.nextAttemptAt <= t));
+      let ops = load();
+      // A retry time further ahead than the longest backoff that could have set it means the
+      // device clock was corrected backwards: pull it in, once, so the op is not frozen.
+      if (ops.some((op) => op.nextAttemptAt > t + backoffCapOf(op))) {
+        ops = mutate((list) => {
+          for (const op of list) if (op.nextAttemptAt > t + backoffCapOf(op)) op.nextAttemptAt = t + backoffCapOf(op);
+          return [...list];
+        });
+      }
+      return ops.filter((op) => (op.status === "pending" ? force || op.nextAttemptAt <= t : op.status === "blocked" && op.parked === true && op.nextAttemptAt <= t));
     },
     complete(opKeyValue, rev) {
       return mutate((ops) => {
@@ -509,6 +586,16 @@ export function createOutbox(options: OutboxOptions): Outbox {
         op.attempts += 1;
         op.lastError = error.message;
         op.lastErrorKind = error.kind;
+        if (op.parked) {
+          // Already parked: stay parked; a 5xx again lengthens the wait (capped at 1 h).
+          if (error.kind === "server") {
+            op.parkCount = (op.parkCount ?? 1) + 1;
+            op.nextAttemptAt = now() + parkedDelay(op.parkCount, random);
+          } else {
+            op.nextAttemptAt = now() + backoffDelay(op.attempts, random);
+          }
+          return "blocked" as const;
+        }
         // Connectivity errors never park an op: food stays queued for as long as it takes.
         const parks = !error.stopsRun && op.attempts >= maxAttempts;
         if (parks) {
@@ -524,6 +611,20 @@ export function createOutbox(options: OutboxOptions): Outbox {
         const op = ops.find((item) => item.key === opKeyValue);
         if (!op || op.rev !== rev) return;
         op.status = "blocked";
+        delete op.parked; // a permanent rejection is never retried by itself
+        delete op.parkCount;
+        op.lastError = error.message;
+        op.lastErrorKind = error.kind;
+      });
+    },
+    park(opKeyValue, rev, error) {
+      mutate((ops) => {
+        const op = ops.find((item) => item.key === opKeyValue);
+        if (!op || op.rev !== rev || op.status !== "pending") return;
+        op.status = "blocked";
+        op.parked = true;
+        op.parkCount = 1;
+        op.nextAttemptAt = now() + parkedDelay(1, random);
         op.lastError = error.message;
         op.lastErrorKind = error.kind;
       });
@@ -544,6 +645,8 @@ export function createOutbox(options: OutboxOptions): Outbox {
           op.status = "pending";
           op.attempts = 0;
           op.nextAttemptAt = 0;
+          delete op.parked;
+          delete op.parkCount;
           count += 1;
         }
         return count;
@@ -555,6 +658,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
         pending: ops.filter((op) => op.status === "pending").length,
         blocked: ops.filter((op) => op.status === "blocked").length,
         durable,
+        unreadable: unrecovered.size,
       };
     },
     countMigration(migration) {
@@ -567,6 +671,8 @@ export function createOutbox(options: OutboxOptions): Outbox {
 
 export interface SyncState {
   version: 1;
+  /** The last pull stopped at its page cap with rows left (survives a restart). */
+  moreToPull?: boolean;
   cursors: Partial<Record<SyncTable, PullCursor>>;
   /** local_date → diary_days.id */
   dayIds: Record<string, string>;
