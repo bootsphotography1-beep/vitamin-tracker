@@ -1,0 +1,659 @@
+/** Sync wiring · adapter between the app's local diary and the sync core (S-02).
+ *
+ *  The local diary has no `edit_version`, no tombstones and no snapshot, and
+ *  it hard-deletes. Rather than change that format (it is shared with the
+ *  iPhone app), the sync side keeps its OWN per-owner ledger — the SHADOW — of
+ *  what it last knew about every entry and custom food:
+ *
+ *      local state ──diff vs shadow──▶ SyncEntry / SyncCustomFood ──▶ outbox
+ *      remote batch ──merge vs shadow──▶ local diary + custom foods (+ shadow)
+ *
+ *  Everything here is PURE or storage-backed; no React, no network.
+ *
+ *  RULES THE DIFF FOLLOWS
+ *   - add             → editVersion 1.
+ *   - grams/meal/addedAt change → editVersion + 1 (the only columns the server lets change).
+ *   - delete          → soft delete: tombstone, editVersion + 1. Never a hard delete.
+ *   - undo of delete  → restore: live again, editVersion + 1 (beats the tombstone).
+ *   - food/date/name changed on the SAME local id → the old row is tombstoned and a NEW
+ *     `clientEntryId` (`<localId>~<time>`) carries the entry on (snapshots are immutable).
+ *   - Removals are only ever inferred from a prev→next TRANSITION of this tab's own state
+ *     (or from a fresh read of disk at start-up), never from "this tab's copy lacks a row
+ *     that the shadow has": a stale tab must not tombstone another tab's food.
+ *   - Entries the account must never receive (the local diary was claimed by ANOTHER
+ *     account) are flagged `localOnly` and are never enqueued, edited or tombstoned.
+ *
+ *  REMOTE MERGE follows §8.3 through `mergeEntry` / `mergeCustomFood`: higher edit_version
+ *  wins, then later updated_at, a tombstone beats a live row on a tie, and a remote row that
+ *  cannot be resolved to a food this device knows is kept through a hidden quick-macro
+ *  custom food built from the row's own per-100 g snapshot — food is never dropped.
+ *
+ *  CRASH ORDER: an op is enqueued BEFORE the shadow records it (a crash in between just
+ *  re-enqueues on the next start, which coalesces); a remote batch is written to the local
+ *  store BEFORE the shadow records it (the cursor has not moved, so the pull replays). */
+
+import type { CustomFood, DiaryEntry } from "../storage";
+import type { Food } from "../../data/foodTypes";
+import { mergeCustomFood, mergeEntry, type Overridden } from "./merge";
+import type { KeyValueStore } from "./outbox";
+import { outboxStorageKey } from "./outbox";
+import type { RemoteBatch } from "./engine";
+import {
+  CUSTOM_FOOD_COLUMNS,
+  packServingsSnapshot,
+  parseTime,
+  sameInstant,
+  toIso,
+  unpackFoodId,
+  type CustomNutrientKey,
+  type FoodRefType,
+  type FoodSource,
+  type MealSlot,
+  type NutrientMap,
+  type SyncCustomFood,
+  type SyncEntry,
+} from "./types";
+
+/* ------------------------------------------------------------------ shapes */
+
+export interface LocalSnapshot {
+  diary: DiaryEntry[];
+  customFoods: CustomFood[];
+}
+
+export type FoodLookup = (id: string) => Food | undefined;
+
+export interface AdapterContext {
+  /** Builds a food lookup over the given custom foods (the real one is `getFoodResolver`). */
+  lookupFor: (customFoods: CustomFood[]) => FoodLookup;
+  now: number;
+}
+
+/** What the sync side last knew about one entry (the immutable snapshot is NOT stored: it is
+ *  rebuilt from the food when an op needs it, which keeps this ledger small). */
+export interface ShadowEntry {
+  localId: string;
+  clientEntryId: string;
+  /** The app's local food id (what `DiaryEntry.foodId` holds). */
+  foodId: string;
+  date: string;
+  refType: FoodRefType;
+  customFoodClientId: string | null;
+  name: string;
+  qualifier: string | null;
+  source: FoodSource;
+  fdcId: number | null;
+  grams: number;
+  meal: MealSlot;
+  addedAt: string;
+  updatedAt: string;
+  editVersion: number;
+  deletedAt: string | null;
+}
+
+export interface ShadowState {
+  version: 1;
+  /** clientEntryId → record (tombstones are kept). */
+  entries: Record<string, ShadowEntry>;
+  customs: Record<string, SyncCustomFood>;
+  /** local diary id → clientEntryId, only where they differ. */
+  byLocalId: Record<string, string>;
+  /** `entry:<localId>` / `custom:<id>` that never reach this account. */
+  localOnly: Record<string, true>;
+}
+
+export function emptyShadow(): ShadowState {
+  return { version: 1, entries: {}, customs: {}, byLocalId: {}, localOnly: {} };
+}
+
+export interface LocalChanges {
+  entries: SyncEntry[];
+  customFoods: SyncCustomFood[];
+}
+
+/** Ids of custom foods built from a pulled entry's own snapshot. They are hidden helpers,
+ *  never synced as custom foods. */
+const SNAP_PREFIX = "snap-";
+export const isSnapshotFoodId = (id: string): boolean => id.startsWith(SNAP_PREFIX);
+
+/* ------------------------------------------------------------------ shadow storage */
+
+export const shadowStorageKey = (ownerId: string): string => `mike:sync:shadow:v1:${ownerId}`;
+
+export interface ShadowStore {
+  read(): ShadowState;
+  /** Replace the stored shadow. Returns false when storage refused it (memory keeps it). */
+  write(state: ShadowState): boolean;
+  clear(): void;
+}
+
+export function createShadowStore(ownerId: string, store: KeyValueStore): ShadowStore {
+  const key = shadowStorageKey(ownerId);
+  let memory: ShadowState | null = null;
+  return {
+    read() {
+      try {
+        const raw = store.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<ShadowState> | null;
+          if (parsed && parsed.version === 1 && parsed.entries && parsed.customs) {
+            memory = { ...emptyShadow(), ...parsed } as ShadowState;
+            return clone(memory);
+          }
+        }
+      } catch {
+        // fall through to memory / empty
+      }
+      return clone(memory ?? emptyShadow());
+    },
+    write(state) {
+      memory = clone(state);
+      try {
+        store.setItem(key, JSON.stringify(state));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    clear() {
+      memory = null;
+      try {
+        store.removeItem(key);
+      } catch {
+        // nothing to clear
+      }
+    },
+  };
+}
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/** Every sync key one owner has (outbox + backups + ledger, engine state, shadow). The device-level
+ *  guest marker, the cross-tab lease and any quarantined `:corrupt:` copy are deliberately left. */
+export function ownerSyncKeys(ownerId: string): string[] {
+  const outbox = outboxStorageKey(ownerId);
+  return [outbox, `${outbox}:prev`, `${outbox}:done`, `mike:sync:state:v1:${ownerId}`, shadowStorageKey(ownerId)];
+}
+
+/** Sign-out: forget everything sync knows about this owner. The local diary is NOT touched. */
+export function clearOwnerSyncState(ownerId: string, stores: Array<KeyValueStore | null | undefined>): void {
+  for (const store of stores) {
+    if (!store) continue;
+    for (const key of ownerSyncKeys(ownerId)) {
+      try {
+        store.removeItem(key);
+      } catch {
+        // best effort
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ mapping: local → sync */
+
+const CUSTOM_KEYS = Object.keys(CUSTOM_FOOD_COLUMNS) as CustomNutrientKey[];
+/** Custom-food fields the schema has no column for: local only (see SyncCustomFood.extra). */
+const EXTRA_PER_SERVING = ["carbohydrates", "totalFat", "potassium", "sodium", "vitaminA"] as const;
+
+function finite(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function per100gOf(food: Food | undefined): NutrientMap {
+  const out: NutrientMap = {};
+  if (!food) return out;
+  for (const [key, value] of Object.entries(food.per100g)) if (finite(value)) out[key] = value;
+  return out;
+}
+
+export function customToSync(food: CustomFood, base: { editVersion: number; updatedAt: string; deletedAt: string | null; createdAt?: string }): SyncCustomFood {
+  const perServing: SyncCustomFood["perServing"] = {};
+  for (const key of CUSTOM_KEYS) {
+    const value = (food.perServing as Record<string, number | null | undefined>)[key];
+    perServing[key] = finite(value) ? value : null;
+  }
+  const extra: Record<string, unknown> = {};
+  if (food.brand) extra.brand = food.brand;
+  if (food.gtinUpc) extra.gtinUpc = food.gtinUpc;
+  if (food.sourceLabelPhotoScanned) extra.sourceLabelPhotoScanned = true;
+  if (food.quickMacro) extra.quickMacro = true;
+  for (const key of EXTRA_PER_SERVING) {
+    const value = (food.perServing as Record<string, number | null | undefined>)[key];
+    if (value !== undefined) extra[key] = value;
+  }
+  return {
+    clientId: food.id,
+    name: food.name,
+    servingGrams: food.servingGrams,
+    servingLabel: food.servingLabel,
+    perServing,
+    createdAt: base.createdAt ?? (finite(food.createdAt) ? toIso(food.createdAt) : toIso(Date.now())),
+    updatedAt: base.updatedAt,
+    editVersion: base.editVersion,
+    deletedAt: base.deletedAt,
+    ...(Object.keys(extra).length ? { extra } : {}),
+  };
+}
+
+export function customFromSync(food: SyncCustomFood): CustomFood {
+  const perServing: Record<string, number | null> = {};
+  for (const key of CUSTOM_KEYS) {
+    const value = food.perServing[key];
+    perServing[key] = value == null ? null : value;
+  }
+  const extra = food.extra ?? {};
+  for (const key of EXTRA_PER_SERVING) {
+    const value = extra[key];
+    if (value === null || finite(value)) perServing[key] = value as number | null;
+  }
+  const created = parseTime(food.createdAt);
+  return {
+    id: food.clientId,
+    name: food.name,
+    ...(typeof extra.brand === "string" && extra.brand ? { brand: extra.brand } : {}),
+    ...(typeof extra.gtinUpc === "string" && extra.gtinUpc ? { gtinUpc: extra.gtinUpc } : {}),
+    ...(extra.sourceLabelPhotoScanned === true ? { sourceLabelPhotoScanned: true } : {}),
+    servingGrams: food.servingGrams,
+    servingLabel: food.servingLabel,
+    ...(extra.quickMacro === true ? { quickMacro: true } : {}),
+    perServing: perServing as CustomFood["perServing"],
+    createdAt: Number.isFinite(created) ? created : 0,
+  };
+}
+
+function customContentDiffers(a: SyncCustomFood, b: SyncCustomFood): boolean {
+  if (a.name !== b.name || a.servingGrams !== b.servingGrams || a.servingLabel !== b.servingLabel) return true;
+  return CUSTOM_KEYS.some((key) => (a.perServing[key] ?? null) !== (b.perServing[key] ?? null));
+}
+
+/** A pulled entry whose food this device cannot resolve keeps its nutrients through a hidden
+ *  quick-macro food made from the row's own snapshot (per 100 g). */
+function snapshotFood(entry: SyncEntry): CustomFood {
+  const perServing: Record<string, number | null> = {};
+  for (const [key, value] of Object.entries(entry.per100gSnapshot ?? {})) if (finite(value)) perServing[key] = value;
+  const added = parseTime(entry.addedAt);
+  return {
+    id: `${SNAP_PREFIX}${entry.clientEntryId}`,
+    name: entry.name,
+    servingGrams: 100,
+    servingLabel: "100 g",
+    quickMacro: true,
+    perServing: perServing as CustomFood["perServing"],
+    createdAt: Number.isFinite(added) ? added : 0,
+  };
+}
+
+/** The full wire-neutral entry for a shadow record, with its immutable snapshot rebuilt. */
+export function shadowToSync(shadow: ShadowEntry, lookup: FoodLookup): SyncEntry {
+  const food = lookup(shadow.foodId);
+  return {
+    clientEntryId: shadow.clientEntryId,
+    date: shadow.date,
+    refType: shadow.refType,
+    customFoodClientId: shadow.customFoodClientId,
+    name: shadow.name,
+    qualifier: shadow.qualifier,
+    source: shadow.source,
+    fdcId: shadow.fdcId,
+    catalogueVersion: null,
+    per100gSnapshot: per100gOf(food),
+    servingsSnapshot: packServingsSnapshot(shadow.foodId, food?.servings),
+    grams: shadow.grams,
+    meal: shadow.meal,
+    addedAt: shadow.addedAt,
+    updatedAt: shadow.updatedAt,
+    editVersion: shadow.editVersion,
+    deletedAt: shadow.deletedAt,
+  };
+}
+
+function isoOrNow(ms: number, now: number): string {
+  return toIso(finite(ms) ? ms : now);
+}
+
+function newShadowEntry(entry: DiaryEntry, clientEntryId: string, customIds: ReadonlySet<string>, lookup: FoodLookup, now: number): ShadowEntry {
+  // A hidden snapshot helper is never a synced custom food: the entry carries its nutrients itself.
+  const custom = customIds.has(entry.foodId) && !isSnapshotFoodId(entry.foodId);
+  const food = lookup(entry.foodId);
+  return {
+    localId: entry.id,
+    clientEntryId,
+    foodId: entry.foodId,
+    date: entry.date,
+    refType: custom ? "custom" : "catalogue",
+    customFoodClientId: custom ? entry.foodId : null,
+    name: entry.name,
+    qualifier: entry.qualifier ?? null,
+    source: custom ? "label" : food?.source ?? "usda",
+    fdcId: custom ? null : food?.fdcId ?? null,
+    grams: entry.grams,
+    meal: entry.meal,
+    addedAt: isoOrNow(entry.addedAt, now),
+    updatedAt: toIso(now),
+    editVersion: 1,
+    deletedAt: null,
+  };
+}
+
+function immutableChanged(shadow: ShadowEntry, entry: DiaryEntry): boolean {
+  return shadow.date !== entry.date || shadow.foodId !== entry.foodId || shadow.name !== entry.name || (shadow.qualifier ?? null) !== (entry.qualifier ?? null);
+}
+
+function mutableChanged(shadow: ShadowEntry, entry: DiaryEntry, now: number): boolean {
+  return shadow.grams !== entry.grams || shadow.meal !== entry.meal || !sameInstant(shadow.addedAt, isoOrNow(entry.addedAt, now));
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+function uniqueClientId(shadow: ShadowState, localId: string, now: number): string {
+  let candidate = `${localId}~${now.toString(36)}`;
+  for (let n = 1; shadow.entries[candidate]; n += 1) candidate = `${localId}~${now.toString(36)}.${n}`;
+  return candidate;
+}
+
+/* ------------------------------------------------------------------ local → outbox */
+
+/** Compare this tab's local state with the shadow and return what must be enqueued, updating
+ *  `shadow` IN PLACE (callers persist it after enqueueing).
+ *
+ *  `prev` = the previous state of this tab (a transition: removals and unchanged rows are known
+ *  precisely) or `null` = a fresh read of disk at start-up (everything is compared, and a shadow row
+ *  with no local twin counts as a removal). */
+export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, next: LocalSnapshot, ctx: AdapterContext): LocalChanges {
+  const changes: LocalChanges = { entries: [], customFoods: [] };
+  const lookup = ctx.lookupFor(next.customFoods);
+  const customIds = new Set(next.customFoods.map((food) => food.id));
+  const now = ctx.now;
+
+  /* ---- custom foods ---- */
+  const prevFoods = prev ? new Map(prev.customFoods.map((food) => [food.id, food])) : null;
+  const nextFoodIds = new Set<string>();
+  for (const food of next.customFoods) {
+    nextFoodIds.add(food.id);
+    if (isSnapshotFoodId(food.id) || shadow.localOnly[`custom:${food.id}`]) continue;
+    const before = prevFoods?.get(food.id);
+    if (before && sameJson(before, food)) continue;
+    const known = shadow.customs[food.id];
+    if (!known) {
+      const created = customToSync(food, { editVersion: 1, updatedAt: toIso(now), deletedAt: null });
+      shadow.customs[food.id] = created;
+      changes.customFoods.push(created);
+      continue;
+    }
+    if (known.deletedAt != null) {
+      // A food kept locally after a remote delete (entries still use it) is not a local edit.
+      if (!prev || !before) continue;
+      const restored = customToSync(food, { editVersion: known.editVersion + 1, updatedAt: toIso(now), deletedAt: null, createdAt: known.createdAt });
+      shadow.customs[food.id] = restored;
+      changes.customFoods.push(restored);
+      continue;
+    }
+    const mapped = customToSync(food, { editVersion: known.editVersion, updatedAt: known.updatedAt, deletedAt: null, createdAt: known.createdAt });
+    if (customContentDiffers(known, mapped)) {
+      const edited = { ...mapped, editVersion: known.editVersion + 1, updatedAt: toIso(now) };
+      shadow.customs[food.id] = edited;
+      changes.customFoods.push(edited);
+    } else if (!sameJson(known.extra ?? {}, mapped.extra ?? {})) {
+      // Local-only fields change nothing on the server: remember them, bump nothing.
+      shadow.customs[food.id] = { ...known, ...(mapped.extra ? { extra: mapped.extra } : { extra: undefined }) };
+    }
+  }
+  const goneFoods = prevFoods ? [...prevFoods.keys()].filter((id) => !nextFoodIds.has(id)) : Object.keys(shadow.customs).filter((id) => !nextFoodIds.has(id));
+  for (const id of goneFoods) {
+    const known = shadow.customs[id];
+    if (!known || known.deletedAt != null || isSnapshotFoodId(id) || shadow.localOnly[`custom:${id}`]) continue;
+    const deleted = { ...known, deletedAt: toIso(now), editVersion: known.editVersion + 1, updatedAt: toIso(now) };
+    shadow.customs[id] = deleted;
+    changes.customFoods.push(deleted);
+  }
+
+  /* ---- diary entries ---- */
+  const prevEntries = prev ? new Map(prev.diary.map((entry) => [entry.id, entry])) : null;
+  const nextIds = new Set<string>();
+  for (const entry of next.diary) {
+    nextIds.add(entry.id);
+    if (shadow.localOnly[`entry:${entry.id}`]) continue;
+    const before = prevEntries?.get(entry.id);
+    if (before && sameJson(before, entry)) continue;
+    const cid = shadow.byLocalId[entry.id] ?? entry.id;
+    const known = shadow.entries[cid];
+    if (!known) {
+      const created = newShadowEntry(entry, cid, customIds, lookup, now);
+      shadow.entries[cid] = created;
+      changes.entries.push(shadowToSync(created, lookup));
+      continue;
+    }
+    if (immutableChanged(known, entry)) {
+      // The snapshot is immutable: end the old row and carry the entry on under a new client id.
+      if (known.deletedAt == null) {
+        const ended = { ...known, deletedAt: toIso(now), editVersion: known.editVersion + 1, updatedAt: toIso(now) };
+        shadow.entries[cid] = ended;
+        changes.entries.push(shadowToSync(ended, lookup));
+      }
+      const replacementId = uniqueClientId(shadow, entry.id, now);
+      const created = newShadowEntry(entry, replacementId, customIds, lookup, now);
+      shadow.entries[replacementId] = created;
+      shadow.byLocalId[entry.id] = replacementId;
+      changes.entries.push(shadowToSync(created, lookup));
+      continue;
+    }
+    if (known.deletedAt != null) {
+      // The row came back (Undo of a delete): a live version above the tombstone. A fresh start-up
+      // read (`prev` null) is no proof of an explicit restore, so the tombstone stands there.
+      if (!prev) continue;
+      const restored: ShadowEntry = {
+        ...known,
+        grams: entry.grams,
+        meal: entry.meal,
+        addedAt: isoOrNow(entry.addedAt, now),
+        deletedAt: null,
+        editVersion: known.editVersion + 1,
+        updatedAt: toIso(now),
+      };
+      shadow.entries[cid] = restored;
+      changes.entries.push(shadowToSync(restored, lookup));
+      continue;
+    }
+    if (mutableChanged(known, entry, now)) {
+      const edited: ShadowEntry = {
+        ...known,
+        grams: entry.grams,
+        meal: entry.meal,
+        addedAt: isoOrNow(entry.addedAt, now),
+        editVersion: known.editVersion + 1,
+        updatedAt: toIso(now),
+      };
+      shadow.entries[cid] = edited;
+      changes.entries.push(shadowToSync(edited, lookup));
+    }
+  }
+  const goneIds = prevEntries
+    ? [...prevEntries.keys()].filter((id) => !nextIds.has(id))
+    : Object.values(shadow.entries)
+        // A remote row the local store cannot hold (grams <= 0) was never put on disk: not a removal.
+        .filter((row) => row.grams > 0 && Number.isFinite(row.grams))
+        .map((row) => row.localId)
+        .filter((id) => !nextIds.has(id));
+  for (const localId of goneIds) {
+    if (shadow.localOnly[`entry:${localId}`]) continue;
+    const cid = shadow.byLocalId[localId] ?? localId;
+    const known = shadow.entries[cid];
+    if (!known || known.deletedAt != null) continue;
+    const deleted = { ...known, deletedAt: toIso(now), editVersion: known.editVersion + 1, updatedAt: toIso(now) };
+    shadow.entries[cid] = deleted;
+    changes.entries.push(shadowToSync(deleted, lookup));
+  }
+  return changes;
+}
+
+/** Mark everything currently on this device as never-to-sync (the diary belongs to another account). */
+export function markAllLocalOnly(shadow: ShadowState, local: LocalSnapshot): void {
+  for (const entry of local.diary) shadow.localOnly[`entry:${entry.id}`] = true;
+  for (const food of local.customFoods) shadow.localOnly[`custom:${food.id}`] = true;
+}
+
+/** First sign-in / migration: EVERY local row as a SyncEntry (a row the shadow already holds keeps
+ *  its current version), recorded in `shadow`. Used for the guest-migration input. */
+export function allLocalForMigration(shadow: ShadowState, local: LocalSnapshot, ctx: AdapterContext): LocalChanges {
+  observeLocal(shadow, null, local, ctx);
+  const lookup = ctx.lookupFor(local.customFoods);
+  const entries: SyncEntry[] = [];
+  for (const entry of local.diary) {
+    if (shadow.localOnly[`entry:${entry.id}`]) continue;
+    const known = shadow.entries[shadow.byLocalId[entry.id] ?? entry.id];
+    if (known) entries.push(shadowToSync(known, lookup));
+  }
+  const customFoods: SyncCustomFood[] = [];
+  for (const food of local.customFoods) {
+    if (isSnapshotFoodId(food.id) || shadow.localOnly[`custom:${food.id}`]) continue;
+    const known = shadow.customs[food.id];
+    if (known) customFoods.push(known);
+  }
+  return { entries, customFoods };
+}
+
+/* ------------------------------------------------------------------ remote → local */
+
+export interface RemoteApplyResult {
+  local: LocalSnapshot;
+  changed: boolean;
+  /** Local rows that lost to a different remote winner (never dropped silently: the caller may surface them). */
+  overridden: Overridden<SyncEntry>[];
+}
+
+function lite(shadow: ShadowEntry): SyncEntry {
+  return {
+    clientEntryId: shadow.clientEntryId,
+    date: shadow.date,
+    refType: shadow.refType,
+    customFoodClientId: shadow.customFoodClientId,
+    name: shadow.name,
+    qualifier: shadow.qualifier,
+    source: shadow.source,
+    fdcId: shadow.fdcId,
+    catalogueVersion: null,
+    per100gSnapshot: {},
+    servingsSnapshot: null,
+    grams: shadow.grams,
+    meal: shadow.meal,
+    addedAt: shadow.addedAt,
+    updatedAt: shadow.updatedAt,
+    editVersion: shadow.editVersion,
+    deletedAt: shadow.deletedAt,
+  };
+}
+
+/** Merge one pulled batch into `local` (not mutated) and `shadow` (mutated in place). */
+export function applyRemoteBatch(shadow: ShadowState, local: LocalSnapshot, batch: RemoteBatch, ctx: AdapterContext): RemoteApplyResult {
+  let changed = false;
+  const foods = new Map(local.customFoods.map((food) => [food.id, food]));
+  const diary = new Map(local.diary.map((entry) => [entry.id, entry]));
+  const overridden: Overridden<SyncEntry>[] = [];
+
+  /* ---- custom foods first: entries below may point at them ---- */
+  for (const remote of batch.customFoods) {
+    const known = shadow.customs[remote.clientId];
+    if (!known) {
+      shadow.customs[remote.clientId] = remote;
+      if (remote.deletedAt == null) {
+        foods.set(remote.clientId, customFromSync(remote));
+        changed = true;
+      }
+      continue;
+    }
+    const result = mergeCustomFood(known, remote);
+    if (result.source !== "remote") continue; // local wins (it is queued) or identical
+    shadow.customs[remote.clientId] = result.value;
+    if (result.value.deletedAt != null) {
+      // Entries that still use the food keep it: a deleted food must not blank their nutrients.
+      const used = [...diary.values()].some((entry) => entry.foodId === remote.clientId);
+      if (!used && foods.delete(remote.clientId)) changed = true;
+    } else {
+      foods.set(remote.clientId, customFromSync(result.value));
+      changed = true;
+    }
+  }
+
+  /* ---- diary entries ---- */
+  const lookup = ctx.lookupFor([...foods.values()]);
+  const byClient = new Map<string, string>();
+  for (const [localId, cid] of Object.entries(shadow.byLocalId)) byClient.set(cid, localId);
+  for (const remote of batch.entries) {
+    const cid = remote.clientEntryId;
+    const known = shadow.entries[cid];
+    if (known) {
+      const result = mergeEntry(lite(known), remote);
+      if (result.source !== "remote") {
+        if (result.overridden) overridden.push(result.overridden);
+        continue;
+      }
+      if (result.overridden) overridden.push(result.overridden);
+    }
+    const localId = known?.localId ?? byClient.get(cid) ?? cid;
+    if (remote.deletedAt != null) {
+      shadow.entries[cid] = remoteToShadow(remote, localId, known?.foodId ?? foodIdOf(remote) ?? localId);
+      if (diary.delete(localId)) changed = true;
+      continue;
+    }
+    let foodId = known?.foodId ?? foodIdOf(remote);
+    if (!foodId || !lookup(foodId)) {
+      const helper = snapshotFood(remote);
+      foodId = helper.id;
+      if (!foods.has(helper.id)) {
+        foods.set(helper.id, helper);
+        changed = true;
+      }
+    }
+    shadow.entries[cid] = remoteToShadow(remote, localId, foodId);
+    if (!(remote.grams > 0) || !Number.isFinite(remote.grams)) continue; // the local store cannot hold it; the shadow still knows it
+    const added = parseTime(remote.addedAt);
+    const next: DiaryEntry = {
+      id: localId,
+      date: remote.date,
+      foodId,
+      grams: remote.grams,
+      name: remote.name,
+      ...(remote.qualifier ? { qualifier: remote.qualifier } : {}),
+      meal: remote.meal,
+      addedAt: Number.isFinite(added) ? added : ctx.now,
+    };
+    const current = diary.get(localId);
+    if (!current || !sameJson(current, next)) {
+      diary.set(localId, next);
+      changed = true;
+    }
+  }
+  return { local: { diary: [...diary.values()], customFoods: [...foods.values()] }, changed, overridden };
+}
+
+function foodIdOf(remote: SyncEntry): string | null {
+  const packed = unpackFoodId(remote.servingsSnapshot);
+  if (packed) return packed;
+  if (remote.refType === "custom") return remote.customFoodClientId;
+  return remote.fdcId != null ? `usda-${remote.fdcId}` : null;
+}
+
+function remoteToShadow(remote: SyncEntry, localId: string, foodId: string): ShadowEntry {
+  return {
+    localId,
+    clientEntryId: remote.clientEntryId,
+    foodId,
+    date: remote.date,
+    refType: remote.refType,
+    customFoodClientId: remote.customFoodClientId,
+    name: remote.name,
+    qualifier: remote.qualifier ?? null,
+    source: remote.source,
+    fdcId: remote.fdcId,
+    grams: remote.grams,
+    meal: remote.meal,
+    addedAt: remote.addedAt,
+    updatedAt: remote.updatedAt,
+    editVersion: remote.editVersion,
+    deletedAt: remote.deletedAt,
+  };
+}

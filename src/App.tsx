@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
+import { SyncProvider } from "./state/SyncContext";
 import { ReminderProvider } from "./state/ReminderContext";
 import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
@@ -175,17 +176,19 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
 
   return (
     <AppStateProvider>
-      <MikeCustomizationProvider>
-        <WeeklyMealPlanProvider>
-          <ReminderProvider>
-            <FirstMealHost
-              desktop={desktop}
-              initialWelcomeAction={initialWelcomeAction}
-              welcomeHandoff={welcomeHandoff}
-            />
-          </ReminderProvider>
-        </WeeklyMealPlanProvider>
-      </MikeCustomizationProvider>
+      <SyncProvider>
+        <MikeCustomizationProvider>
+          <WeeklyMealPlanProvider>
+            <ReminderProvider>
+              <FirstMealHost
+                desktop={desktop}
+                initialWelcomeAction={initialWelcomeAction}
+                welcomeHandoff={welcomeHandoff}
+              />
+            </ReminderProvider>
+          </WeeklyMealPlanProvider>
+        </MikeCustomizationProvider>
+      </SyncProvider>
     </AppStateProvider>
   );
 }

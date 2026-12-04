@@ -1,7 +1,9 @@
-/** Sync core public surface (S-01). Standalone: not wired into state or UI. */
+/** Sync core public surface (S-01) + the app wiring layer (S-02: adapter, controller). */
 export * from "./types";
 export * from "./merge";
 export * from "./lock";
 export * from "./outbox";
 export * from "./client";
 export * from "./engine";
+export * from "./adapter";
+export * from "./controller";

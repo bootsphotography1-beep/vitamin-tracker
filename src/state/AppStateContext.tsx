@@ -355,6 +355,10 @@ export type Action =
       external?: { state: PersistedState; rev: string };
     }
   | { type: "dismissTabNotice" }
+  /** S-02 · pure mirror of a durable write the sync layer ALREADY made: remote rows merged into the
+   *  diary and custom foods (bloom:v1 holds exactly this). No notice (it is not another tab), nothing
+   *  is written, and the toast, selected day and drafts are left alone. */
+  | { type: "syncApplied"; diary: DiaryEntry[]; customFoods: CustomFood[]; completedDays: string[]; diskRev: string }
   /** Pure mirror of an explicit restore AFTER its durable write succeeded.
    *  Merging is by exact id, so it is idempotent. */
   | { type: "restoredEntries"; entries: DiaryEntry[]; completedDays?: string[] }
@@ -1363,6 +1367,16 @@ function reduceCore(state: AppState, action: Action): AppState {
     }
     case "dismissTabNotice":
       return state.tabNotice ? { ...state, tabNotice: null } : state;
+    case "syncApplied": {
+      const diary = sortedDiary(action.diary);
+      return {
+        ...state,
+        diary,
+        customFoods: action.customFoods,
+        completedDays: readCompletedDays(action.completedDays, diary),
+        diskRev: action.diskRev,
+      };
+    }
     case "firstMealSync": {
       // PURE mirror of a durable write that already happened on disk.
       // No withSave: the hook's saveState wrote the same payload first.
