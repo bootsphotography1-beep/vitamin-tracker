@@ -145,7 +145,9 @@ test.describe("web routes · deep links (fresh loads)", () => {
     await expect(dateTitle(page)).toContainText("Yesterday");
     await openFresh(page, `/day/${TODAY}`);
     await expect(dateTitle(page)).toContainText("Today");
-    expect(path(page)).toBe("/");
+    // The title can paint under the cold-start splash a few ms before the
+    // canonical replaceState lands, so wait for the URL rather than racing it.
+    await expect.poll(() => path(page)).toBe("/");
   });
 
   test("/add opens the add-food search; a refresh reopens it", async ({ page }) => {
