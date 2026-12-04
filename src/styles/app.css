@@ -154,11 +154,6 @@
   --glass-blur-search: 4px;
   --glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
   --color-focus: var(--mike-focus);
-  --color-field-caret: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23444d49' stroke-width='1.5'/></svg>");
-  --nav-icon-diary: url("/design-assets/v4/bf754.svg");
-  --nav-icon-nutrients: url("/design-assets/v4/b013d.svg");
-  --nav-icon-eat: url("/design-assets/v4/20725.svg");
-  --nav-icon-you: url("/design-assets/v4/2acb8.svg");
   --space-1: var(--mike-space-6);
   --space-2: var(--mike-space-12);
   --space-3: var(--mike-space-18);
@@ -179,11 +174,6 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --color-glassEdgeLine: rgba(156, 166, 162, 0.32);
-    --color-field-caret: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23b2bcb8' stroke-width='1.5'/></svg>");
-    --nav-icon-diary: url("/design-assets/v4/9f09b.svg");
-    --nav-icon-nutrients: url("/design-assets/v4/28349.svg");
-    --nav-icon-eat: url("/design-assets/v4/e5ccc.svg");
-    --nav-icon-you: url("/design-assets/v4/60430.svg");
   }
 }
 
@@ -814,26 +804,12 @@ html[data-mike-theme] {
   font-weight: 500;
 }
 
-.fm-icon-tile {
-  width: 102px;
-  border-radius: 24px;
-  overflow: hidden;
-}
-
-.fm-icon-tile img {
-  display: block;
-}
-
 .fm-welcome {
   min-height: calc(var(--vv-visible, 100dvh) - var(--safe-top) - env(safe-area-inset-bottom, 0px) - var(--space-5) - var(--space-8));
 }
 
 .fm-welcome .fm-wordmark {
   align-self: center;
-}
-
-.fm-welcome .fm-icon-tile {
-  margin-top: clamp(16px, 7vh, 64px);
 }
 
 .fm-welcome .fm-title {
@@ -1934,40 +1910,6 @@ a:focus-visible {
    #285943 light ink is effectively invisible on dark surfaces. */
 
 /* The centre action is 32px, but the whole item stays a full target. */
-
-/* ---------- themed images (light / dark export pairs) ---------- */
-
-.themed-icon.themed-icon {
-  position: relative;
-  display: inline-block;
-  flex: none;
-}
-
-.themed-icon img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-/* Only the export that matches the active colour scheme is shown. */
-.themed-icon img.themed-icon-light,
-.themed-icon img.themed-icon-dark {
-  display: none;
-}
-
-@media (prefers-color-scheme: light) {
-  .themed-icon img.themed-icon-light {
-    display: block;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .themed-icon img.themed-icon-dark {
-    display: block;
-  }
-}
 
 /* ---------- desktop layout ---------- */
 
