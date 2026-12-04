@@ -42,12 +42,8 @@ import { haptic } from "../lib/haptics";
 import {
   BODY_METRICS_EVENT,
   computeWeightTrend,
-  DAY_CONTEXT_OPTIONS,
-  getDayContextTags,
   loadManualWeightLog,
   mergeWeightSeries,
-  toggleDayContextTag,
-  type DayContextTag,
   type HealthWeightSample,
   type ManualWeightEntry,
 } from "../lib/bodyMetrics";
@@ -231,13 +227,11 @@ export function DiaryScreen() {
   const [manualWeights, setManualWeights] = useState<ManualWeightEntry[]>(() => loadManualWeightLog());
   const [healthWeights, setHealthWeights] = useState<HealthWeightSample[]>([]);
   const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
-  const [dayContextTags, setDayContextTags] = useState<DayContextTag[]>(() => getDayContextTags(date));
   const [weightSheetOpen, setWeightSheetOpen] = useState(false);
 
   const refreshLocalBodyMetrics = useCallback(() => {
     setManualWeights(loadManualWeightLog());
-    setDayContextTags(getDayContextTags(date));
-  }, [date]);
+  }, []);
 
   useEffect(() => {
     refreshLocalBodyMetrics();
@@ -365,36 +359,7 @@ export function DiaryScreen() {
             ),
           },
         ]}
-        onSeeAll={() => {
-          clearTabScroll("nutrients");
-          dispatch({ type: "navigate", view: "nutrients" });
-        }}
       />
-
-      <section className="mike-day-context" aria-label="Today was" data-testid="day-context-section">
-        <span className="mike-day-context-label">Today was…</span>
-        <div className="mike-day-context-chips" role="group" aria-label="Day context">
-          {DAY_CONTEXT_OPTIONS.map((opt) => {
-            const active = dayContextTags.includes(opt.id);
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={`mike-context-chip${active ? " is-selected" : ""}`}
-                aria-pressed={active}
-                data-testid={`day-context-${opt.id}`}
-                onClick={() => {
-                  haptic("selection");
-                  setDayContextTags(toggleDayContextTag(date, opt.id));
-                }}
-              >
-                {active ? <FieldIcon name="check" size={14} /> : null}
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
 
       {/* Sheets render on <body>: the Today pager uses CSS containment, which
           would otherwise pin these fixed layers to the page instead of the screen. */}

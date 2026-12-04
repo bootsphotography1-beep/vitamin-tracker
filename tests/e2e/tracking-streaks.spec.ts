@@ -1,15 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { runDir } from "./runDir";
-import { getTrackingStreaks } from "../../src/lib/trackingStreaks";
 import type { MealSlot } from "../../src/lib/nutrition";
 
-/* The two live counters on the Diary home.
+/* The streak counters left the Today header on the owner's feedback (2026-12-04):
+ * the flame and its two counters are no longer on screen at any width.
  *
- *  The capture goes to its own run directory so a rerun never overwrites
- *  accepted evidence. The expected numbers are read from the SAME pure
- *  algorithm the app uses, with the SAME clock, so this spec checks the
- *  wiring (the diary reaches the counters, the counters reach the screen)
- *  while the algorithm itself is pinned by tests/tracking-streaks.test.ts. */
+ *  This spec pins that absence on a diary that WOULD earn a streak, so the
+ *  check cannot pass by accident of an empty diary. The counting algorithm and
+ *  its stored data are untouched and stay pinned by tests/tracking-streaks.test.ts.
+ *  Captures go to their own run directory, so accepted evidence is never overwritten. */
 
 const VER = runDir("tracking-streaks");
 
@@ -40,12 +39,11 @@ function entry(id: string, date: string, meal: MealSlot): SeedEntry {
   return { id, date, foodId: "food-apple", grams: 100, name: "Apple", meal, addedAt: 1 };
 }
 
-/** Seed the persisted payload before the app boots. The onboarding is
- *  deferred so the Diary is the first thing on screen (the sibling owns the
- *  first-meal flow). */
+/** Seed a returning person's diary, with the first-run walkthrough already finished. */
 async function seed(page: Page, diary: SeedEntry[]) {
   await page.addInitScript(
     ([key, payload]) => {
+      if (window.localStorage.getItem(key as string)) return;
       window.localStorage.setItem(key as string, JSON.stringify(payload));
     },
     [
@@ -58,20 +56,13 @@ async function seed(page: Page, diary: SeedEntry[]) {
         demo: false,
         savedPortions: [],
         firstMeal: {
-          onboarding: { step: "welcome", deferred: true, finished: false, startedAt: 0 },
+          onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
           draft: null,
           receipt: null,
         },
       },
     ] as const,
   );
-}
-
-async function counters(page: Page): Promise<{ days: string; meals: string }> {
-  return {
-    days: (await page.getByTestId("streak-days").textContent())?.trim() ?? "",
-    meals: (await page.getByTestId("streak-meals").textContent())?.trim() ?? "",
-  };
 }
 
 /** Wait for the entrance animations to finish, so a capture shows the
@@ -81,167 +72,57 @@ async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(60);
 }
 
-test("the zero state on an empty diary", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await seed(page, []);
-  await page.goto("/");
+/** A diary that would show a streak if the counters were still on screen. */
+const STREAKY_DIARY = [
+  entry("streak-a", localKey(0), "breakfast"),
+  entry("streak-b", localKey(-1), "lunch"),
+  entry("streak-c", localKey(-2), "dinner"),
+];
 
-  await expect(page.getByTestId("streak-days")).toHaveText("0");
-  await expect(page.getByTestId("streak-meals")).toHaveText("0");
-  await expect(page.getByRole("button", { name: "How streaks work" })).toBeVisible();
+test("Today's header shows no streak counter, even with a streak to show", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page, STREAKY_DIARY);
+  await page.goto("/");
+  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible();
+
+  await expect(page.getByTestId("tracking-streaks")).toHaveCount(0);
+  await expect(page.getByTestId("streak-days")).toHaveCount(0);
+  await expect(page.getByTestId("streak-meals")).toHaveCount(0);
+  await expect(page.locator("header.app-header button")).toHaveCount(1);
+  await expect(page.getByTestId("header-profile-avatar")).toBeVisible();
   await settle(page);
-  await page.screenshot({ path: `${VER}/zero-state-390.png` });
-  await page.getByTestId("tracking-streaks").screenshot({ path: `${VER}/zero-streaks-390.png` });
+  await page.locator("header.app-header").screenshot({ path: `${VER}/header-no-streak-390.png` });
 });
 
-test("the counters read the saved diary", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const diary = [
-    entry("y-b", localKey(-1), "breakfast"),
-    entry("y-l", localKey(-1), "lunch"),
-    entry("y-d", localKey(-1), "dinner"),
-    entry("t-b", localKey(0), "breakfast"),
-    entry("t-l", localKey(0), "lunch"),
-    entry("t-d", localKey(0), "dinner"),
-  ];
-  await seed(page, diary);
+test("no streak counter at 320 px either", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await seed(page, STREAKY_DIARY);
   await page.goto("/");
+  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible();
 
-  const expected = getTrackingStreaks(
-    diary.map((e) => ({ id: e.id, date: e.date, meal: e.meal })),
-    new Date(),
-  );
-  const shown = await counters(page);
-  expect(shown.days).toBe(String(expected.days));
-  expect(shown.meals).toBe(String(expected.meals));
-  expect(shown.days).toBe("2");
+  await expect(page.getByTestId("tracking-streaks")).toHaveCount(0);
+  await expect(page.getByTestId("header-profile-avatar")).toBeVisible();
   await settle(page);
-  await page.screenshot({ path: `${VER}/counters-390.png` });
-  await page.getByTestId("tracking-streaks").screenshot({ path: `${VER}/counters-streaks-390.png` });
+  await page.locator("header.app-header").screenshot({ path: `${VER}/header-no-streak-320.png` });
 });
 
-test("the counters read the saved diary in dark mode", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.emulateMedia({ colorScheme: "dark" });
-  const diary = [
-    entry("y-b", localKey(-1), "breakfast"),
-    entry("t-b", localKey(0), "breakfast"),
-  ];
-  await seed(page, diary);
+test("the desktop diary shows no streak counter either", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await seed(page, STREAKY_DIARY);
   await page.goto("/");
+  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible();
 
-  await expect(page.getByTestId("streak-days")).toHaveText("2");
+  await expect(page.getByTestId("tracking-streaks")).toHaveCount(0);
+  await expect(page.getByTestId("streak-days")).toHaveCount(0);
   await settle(page);
-  await page.screenshot({ path: `${VER}/counters-dark-390.png` });
-  await page.getByTestId("tracking-streaks").screenshot({ path: `${VER}/counters-streaks-dark-390.png` });
+  await page.screenshot({ path: `${VER}/desktop-no-streak-1280.png` });
 });
 
-test("the counters stay readable at 320 px", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  const diary = [
-    entry("y-b", localKey(-1), "breakfast"),
-    entry("y-l", localKey(-1), "lunch"),
-    entry("y-d", localKey(-1), "dinner"),
-    entry("t-b", localKey(0), "breakfast"),
-  ];
-  await seed(page, diary);
-  await page.goto("/");
-
-  await expect(page.getByTestId("streak-days")).toBeVisible();
-  await expect(page.getByText("Days in a row")).toBeVisible();
-  await expect(page.getByText("Meals in a row")).toBeVisible();
-
-  // Two equal columns: the label boxes have the same width.
-  const widths = await page.evaluate(() => {
-    const cells = Array.from(document.querySelectorAll<HTMLElement>(".mike-streak"));
-    return cells.map((cell) => Math.round(cell.getBoundingClientRect().width));
-  });
-  expect(widths.length).toBe(2);
-  expect(widths[0]).toBe(widths[1]);
-  await settle(page);
-  await page.screenshot({ path: `${VER}/counters-320.png` });
-  await page.getByTestId("tracking-streaks").screenshot({ path: `${VER}/counters-streaks-320.png` });
-});
-
-test("the desktop diary shows the same component", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await seed(page, [entry("t-b", localKey(0), "breakfast")]);
-  await page.goto("/");
-
-  await expect(page.getByTestId("streak-days")).toBeVisible();
-  await expect(page.getByTestId("streak-meals")).toBeVisible();
-  await settle(page);
-  await page.screenshot({ path: `${VER}/counters-desktop-1280.png` });
-  await page.getByTestId("tracking-streaks").screenshot({ path: `${VER}/counters-streaks-desktop-1280.png` });
-});
-
-test("the help sheet takes focus and gives it back", async ({ page }) => {
+test("the stored diary is kept, not cleared, when Today renders without the counters", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await seed(page, []);
+  await seed(page, STREAKY_DIARY);
   await page.goto("/");
-
-  const trigger = page.getByRole("button", { name: "How streaks work" });
-  await trigger.click();
-
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Days in a row");
-  await expect(dialog).toContainText("Meals in a row");
-  await expect(dialog).toContainText("Upcoming meals do not interrupt a streak.");
-  await settle(page);
-  await page.screenshot({ path: `${VER}/help-sheet-390.png` });
-
-  // Focus is inside the sheet.
-  const inside = await page.evaluate(() => document.activeElement?.getAttribute("role"));
-  expect(inside).toBe("dialog");
-
-  // Escape closes it and the focus returns to the control that opened it.
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  const restored = await page.evaluate(() => document.activeElement?.getAttribute("data-testid"));
-  expect(restored).toBe("streaks-help-open");
-});
-
-test("the sample diary never counts", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const diary = [entry("demo-0-apple", localKey(0), "breakfast")];
-  await seed(page, diary);
-  await page.goto("/");
-
-  await expect(page.getByTestId("streak-days")).toHaveText("0");
-  await expect(page.getByTestId("streak-meals")).toHaveText("0");
-});
-
-/** The pulse is a CSS animation, so the reduced-motion contract is a
- *  computed-style question: with reduced motion the counter still updates
- *  instantly, it simply does not move. */
-async function pulseAnimationName(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const el = document.querySelector('[data-testid="streak-days"]');
-    if (!el) return "missing";
-    el.classList.add("mike-streak-pulse");
-    const name = getComputedStyle(el).animationName;
-    el.classList.remove("mike-streak-pulse");
-    return name;
-  });
-}
-
-test("the counter pulse is a transform animation", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await seed(page, [entry("t-b", localKey(0), "breakfast")]);
-  await page.goto("/");
-
-  await expect(page.getByTestId("streak-days")).toBeVisible();
-  expect(await pulseAnimationName(page)).toBe("mike-streak-pulse");
-});
-
-test("reduced motion keeps the counter still", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await seed(page, [entry("t-b", localKey(0), "breakfast")]);
-  await page.goto("/");
-
-  // The counter is still there and still reads its final value.
-  await expect(page.getByTestId("streak-days")).toHaveText("1");
-  expect(await pulseAnimationName(page)).toBe("none");
+  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible();
+  const diary = await page.evaluate((key) => JSON.parse(window.localStorage.getItem(key)!).diary.length, STORAGE_KEY);
+  expect(diary).toBe(STREAKY_DIARY.length);
 });

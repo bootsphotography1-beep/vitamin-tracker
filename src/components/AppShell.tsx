@@ -1,5 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MikeWordmark } from "./motion/MikeWordmark";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
@@ -10,15 +9,7 @@ import { useAppState, type View } from "../state/AppStateContext";
 import { NAV_ADD_LABEL, NAV_ITEMS, type NavItem, type NavItemId } from "./navItems";
 import { haptic } from "../lib/haptics";
 import { DiaryActions, QuickLogActions } from "./StickyActions";
-import { useMascotMood } from "./motion/useMascotMood";
-import type { MikePose } from "./motion/motionModel";
 import { FieldIcon } from "./ui/FieldIcon";
-import { TrackingStreaks } from "./TrackingStreaks";
-import {
-  STREAKS_VISIBLE_KEY,
-  STREAK_PREFS_EVENT,
-  isStreaksVisible,
-} from "../lib/streakPreferences";
 import {
   DOCK_TAP_SLOP_PX,
   clampPillX,
@@ -87,65 +78,25 @@ export function useRouteFooterTarget(): HTMLElement | null {
   return useContext(RouteFooterContext);
 }
 
+/* The top bar carries one control: the profile avatar at top right. The Mike
+ * wordmark, the section context beside it and the streak counter were removed
+ * on the owner's feedback. Streak data and logic are untouched elsewhere. */
 export function AppHeader({
   headerRef,
-  scrollTitle,
   onNavigate,
-  mascotPose,
-  mascotReactionKey,
-  scrollDir,
-  scroller,
-  logRewardId,
-  dayRewardDismissals,
-  active,
 }: {
   headerRef?: (node: HTMLElement | null) => void;
-  scrollTitle?: string;
   onNavigate?: (view: View) => void;
-  mascotPose?: MikePose;
-  mascotReactionKey?: number;
-  scrollDir?: -1 | 0 | 1;
-  scroller?: HTMLElement | null;
-  logRewardId?: string | null;
-  dayRewardDismissals?: number;
-  active?: boolean;
 }) {
   const { state, dispatch } = useAppState();
-  // Isolate mascot mood inside the header leaf so scrolling never re-renders
-  // MobileApp or the active screen below it.
-  const mood = useMascotMood({
-    logRewardId: logRewardId ?? null,
-    dayRewardDismissals: dayRewardDismissals ?? 0,
-    scroller: mascotPose ? null : (scroller ?? null),
-    active: mascotPose ? false : (active ?? true),
-  });
-  const effectivePose = mascotPose ?? mood.mood;
-  const effectiveKey = mascotReactionKey ?? mood.reactionKey;
   return (
     <header
       ref={headerRef}
       className="app-header ms-header"
       data-scrolled="false"
-      data-mascot-pose={effectivePose}
-      style={scrollDir != null ? ({ "--mike-scroll-dir": scrollDir } as CSSProperties) : undefined}
     >
-      <div className="mike-brand">
-        <MikeWordmark
-          className="app-title"
-          size={30}
-          testId="ms-header-mascot"
-          pose={effectivePose}
-          reactionKey={effectiveKey}
-        />
-        {scrollTitle ? (
-          <span className="mike-header-context" aria-hidden="true">
-            <span className="mike-header-sep">·</span>
-            <span className="mike-header-section">{scrollTitle}</span>
-          </span>
-        ) : null}
-      </div>
-      <div className="mike-header-stats">
-        <HeaderStreaks />
+      {/* Pushed to the trailing edge: the bar has no brand block to its left. */}
+      <div className="mike-header-stats" style={{ marginInlineStart: "auto" }}>
         <button
           type="button"
           className="mike-header-avatar"
@@ -162,27 +113,6 @@ export function AppHeader({
       </div>
     </header>
   );
-}
-
-/** Header streak counter, hidden completely when the user turns streaks off in Settings. */
-function HeaderStreaks() {
-  const [visible, setVisible] = useState(isStreaksVisible);
-
-  useEffect(() => {
-    const sync = () => setVisible(isStreaksVisible());
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === STREAKS_VISIBLE_KEY) sync();
-    };
-    window.addEventListener(STREAK_PREFS_EVENT, sync);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(STREAK_PREFS_EVENT, sync);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
-
-  if (!visible) return null;
-  return <TrackingStreaks compact />;
 }
 
 /** The single accessible content panel. A dock tap fades in the new contents. */
@@ -472,7 +402,7 @@ function isActive(item: NavItem, view: View): boolean {
 
 /** The tab the pill shows, or null on a page with no tab (Settings and
  *  the pages under it). */
-function activeNavId(view: View): NavItemId | null {
+export function activeNavId(view: View): NavItemId | null {
   const item = NAV_ITEMS.find((i) => isActive(i, view));
   return item ? item.id : null;
 }

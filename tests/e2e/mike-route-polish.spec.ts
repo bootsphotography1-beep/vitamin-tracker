@@ -189,7 +189,7 @@ test("AXL dark FoodPhotoEstimator scrolls and reveals manual food search", async
   await expect(page.getByText("Identify food")).toBeVisible();
 });
 
-test("R47: Breakfast expands/collapses, Streaks sit near top, Profile bubble stays clear, and Nutrients tutorial cycles vibrant themes", async ({ page }) => {
+test("R47: Breakfast expands/collapses, no header streak, Profile bubble stays clear, and Nutrients tutorial cycles vibrant themes", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.addInitScript(() => {
@@ -207,10 +207,9 @@ test("R47: Breakfast expands/collapses, Streaks sit near top, Profile bubble sta
   });
   await page.goto("/");
 
-  // 1. Streaks sit near top of Diary above Daily nutrients card
-  const streaksBox = (await page.getByTestId("tracking-streaks").boundingBox())!;
-  const previewBox = (await page.getByTestId("diary-nutrient-preview").boundingBox())!;
-  expect(streaksBox.y).toBeLessThan(previewBox.y);
+  // 1. The header has no streak strip any more: the Daily nutrients card is the first thing under it
+  await expect(page.getByTestId("tracking-streaks")).toHaveCount(0);
+  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible();
 
   // 2. Breakfast collapses & expands smoothly via both toggle button and meal title
   const breakfast = page.locator('section[data-meal="breakfast"]');

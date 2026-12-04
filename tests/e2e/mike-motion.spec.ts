@@ -18,6 +18,18 @@ const SMALL = { width: 320, height: 568 };
 const CHICKEN = "usda-171477";
 const RICE = "usda-169704";
 
+/** A returning person whose first-run walkthrough is already finished. */
+async function seedFinishedDiary(page: Page) {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1")) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
+    }));
+  });
+}
+
 async function clearStorage(page: Page) {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
@@ -296,24 +308,21 @@ test("the dock has one selection pill, and a scrub across Add never opens search
   await expect(page.getByLabel("Search foods")).toBeVisible();
 });
 
-test("Mike holds the same pose through ordinary navigation", async ({ page }) => {
+test("the header holds only the profile avatar, still, through ordinary navigation", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await clearStorage(page);
-  await leaveWalkthrough(page);
+  await seedFinishedDiary(page);
+  await page.goto("/");
 
-  const figure = page.getByTestId("ms-header-mascot");
-  await expect(figure).toHaveCount(1);
-  const legs = figure.locator('[data-mike-part="legs"]');
-  await expect(legs).toHaveCSS("fill", "rgb(183, 199, 185)");
-  expect(await figure.evaluate((element) => getComputedStyle(element, "::before").content)).toBe("none");
+  const header = page.locator("header.app-header");
+  await expect(page.getByTestId("ms-header-mascot")).toHaveCount(0);
+  const avatar = page.getByTestId("header-profile-avatar");
+  await expect(avatar).toBeVisible();
 
-  const resting = await figure.boundingBox();
-  await page.getByRole("button", { name: "Nutrients", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Nutrients", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".tab-panel")).toHaveCSS("transform", "none");
-  await expect(figure).toHaveAttribute("data-ms-hop", "0");
-  expect(await figure.boundingBox()).toEqual(resting);
-  expect(await figure.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+  const resting = await avatar.boundingBox();
+  await page.getByRole("button", { name: "Trends", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Trends", exact: true })).toHaveAttribute("aria-current", "page");
+  expect(await avatar.boundingBox()).toEqual(resting);
+  expect(await header.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
   await page.screenshot({ path: `${VER}/13-header-rest.png`, fullPage: true });
 });
 
@@ -419,34 +428,24 @@ test("a durable Quick Log save shows one confirmation near Undo, and Undo takes 
   expect(diary).toBe(1);
 });
 
-test("a first regular save cues the streaks once when the Diary returns", async ({ page }) => {
+test("no streak cue plays when Today returns: the header counters are gone", async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 10, 19, 9, 0));
-  await clearStorage(page);
-  await leaveWalkthrough(page);
-  await expect(page.getByTestId("streak-days")).toHaveText("0");
+  await seedFinishedDiary(page);
+  await page.goto("/");
   await page.evaluate(() => {
-    const observed: string[] = [];
     document.addEventListener("animationstart", (event) => {
-      if (event.animationName !== "mike-streak-pulse" || !(event.target instanceof HTMLElement)) return;
-      observed.push(event.target.dataset.testid ?? "");
-      document.documentElement.dataset.cuedStreaks = observed.sort().join(",");
+      if (event.animationName !== "mike-streak-pulse") return;
+      document.documentElement.dataset.cuedStreaks = "yes";
     });
   });
 
-  await page.getByRole("button", { name: "Add food", exact: true }).click();
-  await page.getByLabel("Search foods").fill("Chicken breast, roasted");
-  await page.getByText("Chicken breast, roasted", { exact: true }).click();
-  await page.getByLabel("Amount (g)").fill("85");
-  await page.getByRole("button", { name: "Add to breakfast", exact: true }).click();
-
-  await expect(page.getByTestId("streak-days")).toHaveText("1");
-  await expect(page.getByTestId("streak-meals")).toHaveText("1");
-  const cues = page.locator("html");
-  await expect(cues).toHaveAttribute("data-cued-streaks", "streak-days,streak-meals");
-  await page.getByRole("button", { name: "Nutrients", exact: true }).click();
-  await page.getByRole("button", { name: "Diary", exact: true }).click();
+  await expect(page.getByTestId("streak-days")).toHaveCount(0);
+  await page.getByRole("button", { name: "Trends", exact: true }).click();
+  await page.getByRole("button", { name: "Today", exact: true }).click();
   await settle(page);
-  await expect(cues).toHaveAttribute("data-cued-streaks", "streak-days,streak-meals");
+  await expect(page.getByTestId("streak-days")).toHaveCount(0);
+  await expect(page.getByTestId("streak-meals")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.dataset.cuedStreaks)).toBeUndefined();
 });
 
 test("reduced motion keeps Mike still and the copy instant", async ({ page }) => {

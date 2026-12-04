@@ -97,7 +97,6 @@ export interface DiaryNutrientPreviewProps {
   macros: MacroColumnModel[];
   hasEntries: boolean;
   heroRef?: Ref<HTMLElement>;
-  onSeeAll: () => void;
   /** Ticket 5 integration hooks: the log animation can temporarily drive the
    *  displayed score, segment height/colour and landing glow without rebuilding
    *  the underlying diary model. */
@@ -119,7 +118,7 @@ export interface DiaryNutrientPreviewProps {
 
 /** The hero score and the calories-left block. */
 export function DiaryNutrientPreview({
-  score, deltaText, calories, macros, hasEntries, heroRef, onSeeAll,
+  score, deltaText, calories, macros, hasEntries, heroRef,
   displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef, onOpenNutrient, pages = [],
 }: DiaryNutrientPreviewProps) {
   const ring = useScoreRing3D();
@@ -165,9 +164,6 @@ export function DiaryNutrientPreview({
     ? "Micronutrient score unavailable, log food to see your score"
     : `Micronutrient score ${scoreText} of 100, ${covered} of ${score.total} nutrients covered`;
 
-  const lowText = score.lowLabels.length === 0
-    ? (hasEntries ? "none measured" : EM_DASH)
-    : score.lowLabels.slice(0, 3).join(", ");
   return (
     <>
       <section className="mike-today-section mike-today-hero" data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
@@ -254,10 +250,6 @@ export function DiaryNutrientPreview({
           <SubScore label="Vitamins" covered={score.vitamins.covered} total={score.vitamins.total} />
           <SubScore label="Minerals" covered={score.minerals.covered} total={score.minerals.total} />
         </div>
-        <button type="button" className="mike-score-low" onClick={onSeeAll} data-testid="score-low">
-          <span className="mike-score-low-text"><span className="mike-score-low-label">Low today</span> {lowText}</span>
-          <span className="mike-score-low-chevron" aria-hidden="true">›</span>
-        </button>
         </div>
         {pages.map((page) => (
           <div key={page.id} className="mike-hero-page mike-hero-page-extra" aria-label={page.label} data-testid={`score-page-${page.id}`}>

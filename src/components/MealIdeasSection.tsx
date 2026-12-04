@@ -26,11 +26,13 @@ import { askMike, FOOD_SCALE_PROMPT, isMikeRecipeRequest, type MikeChatContext }
 import {
   MAX_CHAT_MESSAGES,
   MAX_CHAT_SESSIONS,
+  MIKE_CHAT_CLEARED_EVENT,
   autoTitleFromPrompt,
   createSession,
   formatChatTimestamp,
   loadActiveSessionId,
   loadSessions,
+  mikeChatGeneration,
   rehydrateSessionMessages,
   saveActiveSessionId,
   saveSessions,
@@ -813,6 +815,36 @@ function AskMikeRecipesPanel({
     };
   }, []);
 
+  /* Leaving the Mike tab wipes the saved chat. A chat still mounted when that
+   * happens drops its copy too, so nothing is shown or written back. */
+  useEffect(() => {
+    const onCleared = () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      void speechRef.current?.cancel();
+      speechRef.current = null;
+      const empty: MikeChatSession[] = [];
+      // Storage is already cleared: keep the save effect from writing [] back.
+      lastSavedSessionsRef.current = empty;
+      setSessions(empty);
+      activeSessionRef.current = null;
+      setActiveSession(null);
+      lookingForRef.current = "anything";
+      setLookingFor("anything");
+      setInput("");
+      setBusy(false);
+      setLoadingRecipes(false);
+      setThoughts([]);
+      setListening(false);
+      setSpeechError(null);
+      setExpandedId(null);
+      setLoggedEntries({});
+      setDrawerOpen(false);
+    };
+    window.addEventListener(MIKE_CHAT_CLEARED_EVENT, onCleared);
+    return () => window.removeEventListener(MIKE_CHAT_CLEARED_EVENT, onCleared);
+  }, []);
+
   useLayoutEffect(() => {
     if (lastSavedSessionsRef.current === sessions) return;
     lastSavedSessionsRef.current = sessions;
@@ -953,6 +985,10 @@ function AskMikeRecipesPanel({
       const controller = new AbortController();
       abortRef.current = controller;
       appliedScrollRef.current = 0;
+      // A reply belongs to the chat that asked for it. A wipe, a stop, or an
+      // unmount makes it stale, and a stale reply is dropped, never appended.
+      const generation = mikeChatGeneration();
+      const isStale = () => !aliveRef.current || controller.signal.aborted || mikeChatGeneration() !== generation;
 
       /* A new turn re-engages the chat's own scrolling: whatever the person
        * did with the thread before sending is their business again. */
@@ -1004,13 +1040,13 @@ function AskMikeRecipesPanel({
           previousLookingFor,
           modeSwitched,
           onThought: (thought) => {
-            if (aliveRef.current && !controller.signal.aborted && abortRef.current === controller) {
+            if (!isStale() && abortRef.current === controller) {
               setThoughts((current) => [...current, thought]);
             }
           },
         })
           .then((reply) => {
-            if (!aliveRef.current || controller.signal.aborted) return;
+            if (isStale()) return;
             appendMessage({
               id: nextId("m"),
               role: "mike",
@@ -1028,7 +1064,7 @@ function AskMikeRecipesPanel({
             });
           })
           .catch((err: unknown) => {
-            if (!aliveRef.current || controller.signal.aborted) return;
+            if (isStale()) return;
             if (err instanceof DOMException && err.name === "AbortError") return;
             appendMessage({
               id: nextId("e"),
@@ -1062,7 +1098,7 @@ function AskMikeRecipesPanel({
               ...(loadedCatalogFoods() ? { catalogFoods: loadedCatalogFoods() } : {}),
               signal: controller.signal,
             });
-            if (!aliveRef.current || controller.signal.aborted) return;
+            if (isStale()) return;
             if (voicePlan.intent === "unclear") {
               // An absurd amount is asked about, never logged.
               appendMessage({
@@ -1119,7 +1155,7 @@ function AskMikeRecipesPanel({
               if (aliveRef.current) setBusy(false);
             }
           } catch (err: unknown) {
-            if (!aliveRef.current || controller.signal.aborted) return;
+            if (isStale()) return;
             if (err instanceof DOMException && err.name === "AbortError") return;
             dispatchAskMike();
           }

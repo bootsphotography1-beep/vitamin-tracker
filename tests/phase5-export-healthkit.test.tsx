@@ -18,6 +18,7 @@ import {
   getDayContextTags,
   mergeSleepIntervals,
   mergeWeightSeries,
+  toggleDayContextTag,
 } from "../src/lib/bodyMetrics";
 import { buildBackupJson, buildDiaryCsv, parseBackupJson } from "../src/lib/dataExport";
 import {
@@ -343,9 +344,13 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
     click(sheet.querySelector('[data-testid="weight-log-save"]'));
     expect(host.querySelector('[data-tile="weight"] .mike-tile-value')?.textContent).toBe("170 lb");
 
-    // Toggle Day Context pills
-    click(host.querySelector('[data-testid="day-context-cycle"]'));
-    click(host.querySelector('[data-testid="day-context-sick"]'));
+    // "Today was…" is no longer on Today. The day context already stored for
+    // the day is kept as it is: removing the chips never rewrites or clears it.
+    toggleDayContextTag(todayKey(), "cycle");
+    toggleDayContextTag(todayKey(), "sick");
+    expect(host.querySelector('[data-testid="day-context-section"]')).toBeNull();
+    expect(host.querySelector('[data-testid="day-context-cycle"]')).toBeNull();
+    expect(host.textContent).not.toContain("Today was");
     expect(getDayContextTags(todayKey())).toEqual(["cycle", "sick"]);
 
     // Verify disconnected BodyTiles empty vs populated keeps legacy test compatibility

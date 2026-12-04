@@ -10,11 +10,13 @@ import {
   BottomNav,
   RouteFooterContext,
   TabPanel,
+  activeNavId,
   clearTabScroll,
   rememberTabScroll,
   savedTabScroll,
   restoreTabScroll,
 } from "./components/AppShell";
+import { clearMikeChatHistory } from "./lib/mikeChatHistory";
 import {
   playDockSpringRebound,
   useInteractiveTabSwipe,
@@ -264,9 +266,25 @@ function scrollTodayToTop(scroller?: HTMLElement | null): void {
   clearTabScroll("diary");
 }
 
+/** Leaving the Mike tab wipes its saved conversation, so a chat lasts one visit.
+ *  Fires on the committed view change only: a cancelled swipe, a pushed page
+ *  inside the tab, or the first mount never clears it. */
+export function useWipeMikeChatOnLeave(view: View): void {
+  const last = useRef(view);
+  useEffect(() => {
+    const from = last.current;
+    last.current = view;
+    if (from === view) return;
+    if (activeNavId(from) === "recommendations" && activeNavId(view) !== "recommendations") {
+      clearMikeChatHistory();
+    }
+  }, [view]);
+}
+
 function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removalInFooter: boolean }) {
   const { state, dispatch } = useAppState();
-  // The main scroller: drives the dynamic scroll-reactive Mike wordmark.
+  useWipeMikeChatOnLeave(state.view);
+  // The main scroller.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [headerEl, setHeaderEl] = useState<HTMLElement | null>(null);
   // The allocated route footer (Save changes on edited entries) is a real flex
@@ -875,15 +893,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       data-log-motion={state.pendingLogMotion ? "true" : undefined}
     >
       <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || state.mikeChatOpen || undefined}>
-        <AppHeader
-          headerRef={setHeaderEl}
-          scrollTitle={headerScrollTitle(baseRoute, state.view)}
-          onNavigate={navigateTab}
-          scroller={scroller}
-          logRewardId={state.logReward?.kind === "first-meal" ? state.logReward.id : null}
-          dayRewardDismissals={state.dayRewardDismissals}
-          active={!suspended && !isAddFoodSheetOpen && !state.mikeChatOpen}
-        />
+        <AppHeader headerRef={setHeaderEl} onNavigate={navigateTab} />
         <div
           className="scroll-viewport"
           ref={setScroller}
@@ -1138,6 +1148,7 @@ function PageContent() {
 
 function DesktopApp() {
   const { state } = useAppState();
+  useWipeMikeChatOnLeave(state.view);
   useEffect(() => {
     window.scrollTo(0, 0);
     const vp = document.querySelector(".desktop-main-inner");

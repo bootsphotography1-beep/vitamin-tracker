@@ -89,43 +89,41 @@ test("the search field is labelled and shows a visible keyboard focus ring", asy
   expect(focus!.width).toBeGreaterThanOrEqual(2);
 });
 
-test("the header carries the standing Mike mascot and no visible wordmark", async ({ page }) => {
+test("the header carries only the profile avatar, at top right: no mascot, wordmark or streak", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openApp(page);
+  // Seeded rather than walked through: the first-run walkthrough is not the subject here.
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1")) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
+    }));
+  });
+  await page.goto("/");
 
   const header = page.locator("header.app-header");
   await expect(header).toHaveCount(1);
 
-  // The header uses a single standing mascot on the canvas.
-  const figure = page.getByTestId("ms-header-mascot");
-  await expect(figure).toBeVisible();
-  await expect(page.locator(".ms-header-rail")).toHaveCount(0);
+  // The standing mascot, the wordmark and the section context are gone.
+  await expect(page.getByTestId("ms-header-mascot")).toHaveCount(0);
+  await expect(header.locator("svg.ms-header-art")).toHaveCount(0);
+  await expect(header.locator(".app-title")).toHaveCount(0);
+  await expect(header.locator(".mike-header-section")).toHaveCount(0);
+  await expect(page.getByTestId("tracking-streaks")).toHaveCount(0);
 
-  const art = header.locator("svg.ms-header-art");
-  await expect(art).toBeVisible();
-  await expect(art).toHaveAttribute("role", "img");
-  await expect(art).toHaveAttribute("aria-label", "Mike nutrition mascot");
-  const artBox = await art.boundingBox();
-  expect(artBox).not.toBeNull();
-  expect(artBox!.width).toBeGreaterThanOrEqual(48);
-  expect(artBox!.height).toBeGreaterThanOrEqual(48);
-
-  // No visible wordmark: the name is kept for assistive technology only, and
-  // it is clipped to the 1px visually-hidden utility, so nothing of it is
-  // painted. The visible mark is the artwork.
-  const title = header.locator(".app-title");
-  await expect(title).toHaveText("Mike");
-  const titleBox = await title.boundingBox();
-  expect(titleBox).not.toBeNull();
-  expect(titleBox!.width).toBeLessThanOrEqual(1);
-  expect(titleBox!.height).toBeLessThanOrEqual(1);
-  expect(await title.evaluate((el) => getComputedStyle(el).clip)).toMatch(
-    /^rect\(0px,\s*0px,\s*0px,\s*0px\)$/,
-  );
-
-  // The mark is drawn artwork, not a raster image.
+  // The profile avatar is the one control, pinned to the top right.
+  await expect(header.locator("button")).toHaveCount(1);
+  const avatar = page.getByTestId("header-profile-avatar");
+  await expect(avatar).toBeVisible();
+  const avatarBox = await avatar.boundingBox();
+  const headerBox = await header.boundingBox();
+  expect(avatarBox).not.toBeNull();
+  expect(headerBox).not.toBeNull();
+  expect(avatarBox!.x + avatarBox!.width).toBeGreaterThanOrEqual(390 - 24);
+  expect(avatarBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+  expect(avatarBox!.y + avatarBox!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
   await expect(header.locator("img")).toHaveCount(0);
-  await expect(page.getByText("Preview", { exact: true })).toHaveCount(0);
 });
 
 test("the system colour scheme changes the page and keeps the search quiet", async ({ page }) => {
