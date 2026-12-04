@@ -429,11 +429,34 @@ test("a held D or Delete acts once: key repeat never copies or removes a second 
   expect(await diaryIds(page)).toEqual(before);
 });
 
-test("at 1024 the serving is identified in the header and the footer stays easy to scan", async ({ page }) => {
+test("the serving is identified for the container width, and the footer stays easy to scan", async ({ page }) => {
+  // Wide container (1024 with the drawer: the .dtt card is ~704 px): Serving is its own column.
   await openToday(page, { width: 1024, fixture: "partial" });
-  await expect(meals(page).locator("thead th").first()).toContainText(/serving/i);
-  // Serving rides inside the Food cell, after the name.
+  await expect(meals(page).locator("thead th.dtt-c-serving")).toBeVisible();
+  await expect(meals(page).locator("thead th.dtt-c-serving")).toHaveText("Serving");
+  await expect(meals(page).locator("thead th.dtt-c-food .dtt-hd-serving")).toBeHidden();
+  await expect(row(page, "Banana").locator(".dtt-serving-inline")).toBeHidden();
+  const wideServing = (await row(page, "Banana").locator("td.dtt-c-serving").innerText()).trim();
+  expect(wideServing).not.toBe("");
+  await expect(row(page, "Banana").locator("td.dtt-c-serving")).toBeVisible();
+  // Figures sit in their columns and the footer labels carry the coverage percentage.
+  const figures = await page.locator("tfoot tr.dtt-foot-row td.dtt-num").evaluateAll((els) =>
+    els.map((el) => ({ text: (el as HTMLElement).innerText.trim(), fits: el.scrollWidth <= el.clientWidth + 1 })));
+  expect(figures.every((c) => c.fits)).toBe(true);
+  // Wide view: a partial total carries its ≥ in the figure, and a partial Remaining its ≤.
+  expect(figures[0].text).toMatch(/≥/);
+  expect(figures.some((c) => /≤/.test(c.text))).toBe(true);
+  await expect(meals(page).locator("tfoot th").first()).toContainText(/% of goal/);
+  await expect(page.locator(".dtt-note")).toHaveText("≥ and ≤ mean some foods don't report that value. — means none do.");
+  await expectFits(page);
+
+  // Narrow container (768 with the drawer: the .dtt card is ~624 px): Serving folds into the Food cell.
+  await openToday(page, { width: 768, fixture: "partial" });
+  await expect(meals(page).locator("thead th.dtt-c-food .dtt-hd-serving")).toBeVisible();
+  await expect(meals(page).locator("thead th.dtt-c-serving")).toBeHidden();
+  // Serving rides inside the Food cell, after the name, and reads the same as the wide column.
   await expect(row(page, "Banana").locator(".dtt-serving-inline")).toBeVisible();
+  expect((await row(page, "Banana").locator(".dtt-serving-inline").innerText()).trim()).toBe(wideServing);
   // Footer cells are plain figures that do not run together: no ≥/≤ glued to a number here.
   const cells = await page.locator("tfoot tr.dtt-foot-row td.dtt-num").evaluateAll((els) =>
     els.map((el) => ({ text: (el as HTMLElement).innerText.trim(), fits: el.scrollWidth <= el.clientWidth + 1 })));
@@ -444,6 +467,7 @@ test("at 1024 the serving is identified in the header and the footer stays easy 
   expect(labels).toMatch(/Totals\s*partial/);
   expect(labels).toMatch(/Remaining\s*at most/);
   await expect(page.locator(".dtt-note")).toHaveText("≥ and ≤ mean some foods don't report that value. — means none do.");
+  await expectFits(page);
 });
 
 test("Add food from a meal's Add control still works end to end", async ({ page }) => {
