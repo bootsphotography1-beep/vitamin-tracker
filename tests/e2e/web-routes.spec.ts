@@ -48,19 +48,27 @@ async function seedReturningUser(page: Page) {
   );
 }
 
-/** A predictable, near-future dinner gives Mike one real local meal idea. */
-async function seedMealIdeaUser(page: Page) {
+/** Midday on the test's own calendar day: the instant the seed and the app both read. */
+const PINNED_NOON = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), 12, 0, 0);
+
+/** A predictable, near-future dinner gives Mike one real local meal idea.
+ *  The clock is pinned first (time keeps flowing from it), so the seed and the
+ *  app agree on "now" whatever the wall time is. If the +60 min dinner crosses
+ *  midnight it is booked for tomorrow, so it is never a past-due occurrence. */
+async function seedMealIdeaUser(page: Page, at: Date = PINNED_NOON) {
+  await page.clock.install({ time: at });
   await seedReturningUser(page);
   await page.addInitScript(() => {
     if (window.localStorage.getItem("bloom:reminders:v1") !== null) return;
     const now = new Date();
-    now.setMinutes(now.getMinutes() + 60);
-    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const dinner = new Date(now.getTime() + 60 * 60_000);
+    const dayOffset = dinner.getDate() === now.getDate() ? 0 : 1;
+    const time = `${String(dinner.getHours()).padStart(2, "0")}:${String(dinner.getMinutes()).padStart(2, "0")}`;
     window.localStorage.setItem("bloom:reminders:v1", JSON.stringify({
       version: 1,
       schedule: {
         id: "route-test-schedule",
-        meals: [{ id: "route-test-dinner", name: "Dinner", time, dayOffset: 0, enabled: true }],
+        meals: [{ id: "route-test-dinner", name: "Dinner", time, dayOffset, enabled: true }],
         bedtime: "23:59",
         quietFrom: "00:00",
         quietUntil: "00:00",
