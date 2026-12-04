@@ -423,7 +423,7 @@ test("a durable Quick Log save shows one confirmation near Undo, and Undo takes 
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
-  await page.locator(".ql-row-main").first().click();
+  await page.getByTestId("ql-pick").first().click();
   await page.getByTestId("quick-log-commit").last().click();
 
   // The compact confirmation appears near Undo.
@@ -593,7 +593,7 @@ test("a second save is a second event: the confirmation replays and the reward i
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
-  await page.locator(".ql-row-main").first().click();
+  await page.getByTestId("ql-pick").first().click();
   await page.getByTestId("quick-log-commit").last().click();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
   const first = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
@@ -601,7 +601,7 @@ test("a second save is a second event: the confirmation replays and the reward i
 
   // Save again: the confirmation enters again for the new rows.
   await page.getByRole("button", { name: "Add food", exact: true }).click();
-  await page.locator(".ql-row-main").first().click();
+  await page.getByTestId("ql-pick").first().click();
   await page.getByTestId("quick-log-commit").last().click();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
   const entries = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);

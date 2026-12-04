@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { getTrackingStreaks } from "../../src/lib/trackingStreaks";
 import { runDir } from "./runDir";
 import type { MealSlot } from "../../src/lib/nutrition";
 

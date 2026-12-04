@@ -48,7 +48,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     // without reduced motion, so wait for it to clear before the first check.
     await expect(page.getByRole("heading", { name: "Today", exact: true }).first()).toBeVisible({ timeout: 15_000 });
     await confirmScreen(page, "Today");
-    const beef = page.getByRole("button", { name: /Beef, ground, 95% lean meat/ });
+    const beef = page.getByRole("button", { name: /^Beef, ground, 95% lean meat/ });
     await expect(beef).toHaveAccessibleDescription(/kcal USDA · SR Legacy/);
 
     // Trends (formerly Nutrients) opens on Stats, behind the adaptive guide.

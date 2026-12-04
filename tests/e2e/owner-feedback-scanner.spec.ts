@@ -92,7 +92,9 @@ test("a native scan of a known code goes straight to the portion page, once", as
   await nativeBridge(page, { status: "matched", digits: "021130163502", format: "upc12" });
   await openScanner(page);
   await expect(page.getByRole("button", { name: /^Add to breakfast/ })).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // No scanner or "Confirm the food" dialog is left: the phone Add food sheet is the one dialog (it is role="dialog").
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
   await expect(page.getByText("Confirm the food")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Choose portion" })).toHaveCount(0);
   // Dev StrictMode mounts the camera effect twice: every start beyond the live one must have been cancelled.
@@ -107,7 +109,9 @@ test("a native scan of a known code goes straight to the portion page, once", as
 test("cancelling the native scanner returns to search without opening a food", async ({ page }) => {
   await nativeBridge(page, { status: "cancelled" });
   await openScanner(page);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // No scanner or "Confirm the food" dialog is left: the phone Add food sheet is the one dialog (it is role="dialog").
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Add to / })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Scan barcode", exact: true })).toBeVisible();
 });

@@ -384,8 +384,8 @@ test("P1: focusing a numeric field keeps the in-app top visible and the action r
   const scrollY = await page.evaluate(() => window.scrollY);
   expect(scrollY).toBe(0);
 
-  // The wordmark is still on screen, not under the status area.
-  const wordmark = await page.locator(".app-title").boundingBox();
+  // The profile avatar (the phone header's only control, no wordmark any more) is still on screen, not under the status area.
+  const wordmark = await page.getByTestId("header-profile-avatar").boundingBox();
   expect(wordmark!.y).toBeGreaterThanOrEqual(0);
   expect(wordmark!.y + wordmark!.height).toBeLessThanOrEqual(header!.height + 0.5);
 

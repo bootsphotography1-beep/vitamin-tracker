@@ -43,7 +43,9 @@ test("a manual barcode match opens the portion page directly and the saved food 
   await page.getByRole("button", { name: "Find food" }).click();
   // A found food goes straight to its portion page: no "Confirm the food" / "Choose portion" step.
   await expect(page.getByRole("button", { name: /^Add to breakfast/ })).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // No scanner or "Confirm the food" dialog is left: the phone Add food sheet is the one dialog (it is role="dialog").
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose portion" })).toHaveCount(0);
   await page.getByRole("button", { name: /^Add to breakfast/ }).click();
   await expect(page.getByRole("button", { name: "Tuesday, November 24, 2026, food logged" })).toBeVisible();
