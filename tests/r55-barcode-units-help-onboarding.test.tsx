@@ -352,22 +352,34 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     }
   });
 
-  it("locks native iOS orientation to portrait only with UIRequiresFullScreen", () => {
+  it("locks iPhone to portrait and allows all orientations on iPad with UIRequiresFullScreen", () => {
     const plist = readFileSync(resolve(process.cwd(), "native/ios/App/App/Info.plist"), "utf8");
     expect(plist).toContain("<key>UIRequiresFullScreen</key>");
-    expect(plist).toContain("<string>UIInterfaceOrientationPortrait</string>");
-    expect(plist).not.toContain("UIInterfaceOrientationLandscapeLeft");
-    expect(plist).not.toContain("UIInterfaceOrientationLandscapeRight");
+    // Extract each orientation array by its exact key so the iPhone and ~ipad lists are checked separately.
+    const orientationsFor = (key: string): string[] => {
+      const match = plist.match(new RegExp(`<key>${key}</key>\\s*<array>([\\s\\S]*?)</array>`));
+      expect(match, `${key} array present`).not.toBeNull();
+      return [...(match?.[1] ?? "").matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]);
+    };
+    expect(orientationsFor("UISupportedInterfaceOrientations")).toEqual(["UIInterfaceOrientationPortrait"]);
+    expect(orientationsFor("UISupportedInterfaceOrientations~ipad")).toEqual([
+      "UIInterfaceOrientationPortrait",
+      "UIInterfaceOrientationPortraitUpsideDown",
+      "UIInterfaceOrientationLandscapeLeft",
+      "UIInterfaceOrientationLandscapeRight",
+    ]);
 
     const appDelegate = readFileSync(resolve(process.cwd(), "native/ios/App/App/AppDelegate.swift"), "utf8");
     expect(appDelegate).toContain("supportedInterfaceOrientationsFor");
-    expect(appDelegate).toContain("return .portrait");
+    expect(appDelegate).toContain("userInterfaceIdiom == .pad ? .all : .portrait");
 
     const barcodePlugin = readFileSync(resolve(process.cwd(), "native/ios/App/App/MikeBarcodePlugin.swift"), "utf8");
     expect(barcodePlugin).toContain('systemName: "xmark"');
     expect(barcodePlugin).not.toContain('config.title = "Cancel"');
 
     const sceneDelegate = readFileSync(resolve(process.cwd(), "native/ios/App/App/SceneDelegate.swift"), "utf8");
+    expect(sceneDelegate).toContain("override var supportedInterfaceOrientations: UIInterfaceOrientationMask {\n        isPad ? .all : .portrait");
+    expect(sceneDelegate).toContain("private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }");
     expect(sceneDelegate).toContain("veil.isUserInteractionEnabled = true");
     expect(sceneDelegate).toContain("veil.isUserInteractionEnabled = false");
   });
