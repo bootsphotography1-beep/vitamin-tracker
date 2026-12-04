@@ -37,6 +37,9 @@ export type AppleRevokeReason =
   | "identity_mismatch"
   /** The verified user has no Apple identity: a code is never exchanged or revoked for an account that is not Apple-linked. */
   | "no_apple_identity"
+  /** The account was already deleted by an earlier call, so its identities cannot be read and Apple is not asked. This says
+   *  nothing about whether the account was ever linked to Apple (M2-R5-DB: it is not "no identity"). */
+  | "account_already_deleted"
   /** Apple's token endpoint could not be reached. */
   | "network"
   /** Apple refused the revoke call. */
@@ -229,6 +232,7 @@ export const APPLE_REASON_MESSAGES: Record<AppleRevokeReason, string> = {
   exchange_rejected: "Apple didn’t accept the confirmation.",
   identity_mismatch: "That Apple confirmation was for a different Apple Account.",
   no_apple_identity: "This account isn’t linked to Apple, so no Apple confirmation was used.",
+  account_already_deleted: "This account was already deleted, so Apple wasn’t asked to disconnect this app.",
   network: "Couldn’t reach Apple.",
   revoke_rejected: "Apple didn’t disconnect the app.",
 };

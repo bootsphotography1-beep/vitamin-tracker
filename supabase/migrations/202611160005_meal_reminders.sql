@@ -106,8 +106,7 @@ create table public.reminder_preferences (
   snooze_minutes      int not null default 15 check (snooze_minutes between 1 and 120),
   min_spacing_minutes int not null default 60 check (min_spacing_minutes between 0 and 720),
   allowed_transports  text[] not null default '{}',
-  updated_at          timestamptz not null default now(),
-  constraint reminder_preferences_owner_id_id_key unique (owner_id, id)
+  updated_at          timestamptz not null default now()
 );
 
 -- ============================================================================

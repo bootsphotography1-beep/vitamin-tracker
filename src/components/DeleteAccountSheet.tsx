@@ -122,6 +122,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
   const [appleNotice, setAppleNotice] = useState<string | null>(null);
   const [appleRevoked, setAppleRevoked] = useState(false);
   const [appleLinked, setAppleLinked] = useState(false);
+  const [alreadyDeleted, setAlreadyDeleted] = useState(false);
   const working = step === "working";
   const onDevice = !auth.configured;
   // Sign in with Apple: an Apple-linked hosted account is asked to confirm with Apple again (native only).
@@ -213,6 +214,8 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
     setErased(eraseDevice);
     setAppleRevoked(outcome.appleRevoked === true);
     setAppleLinked(appleLinkedRef.current);
+    // A retry after an earlier successful delete: the server says so, and the copy must not claim this call removed anything.
+    setAlreadyDeleted(outcome.status === "already_deleted");
     setStep("done");
   };
 
@@ -432,7 +435,11 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
           <>
             <h2 id={titleId} ref={headingRef} tabIndex={-1}>Account deleted</h2>
             <p id={descId} className="mike-delete-lead" role="status" data-testid="delete-done">
-              {onDevice ? "Your account was deleted from this device." : "Your account and the diary data synced to it were deleted."}{" "}
+              {alreadyDeleted
+                ? "This account was already deleted on our servers, so nothing new was removed there."
+                : onDevice
+                  ? "Your account was deleted from this device."
+                  : "Your account and the diary data synced to it were deleted."}{" "}
               {erased ? "Data on this device was erased too." : "Your diary on this device was kept."}
             </p>
             {appleRevoked ? (

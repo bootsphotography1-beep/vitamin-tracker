@@ -512,7 +512,7 @@ describe("FINALCHECK · Apple revoke with no Apple identity fails closed", () =>
   // "this account isn't linked to Apple" for an account whose identities could not be read at all. Expected: the reason
   // does not claim there is no identity (it is unknown here), and the code is not silently discarded for that reason.
   // Actual: `no_apple_identity`, Apple never called, so an Apple grant from the first attempt is not revoked by a retry.
-  it.fails("FINDING (low) · a retry after the account is already deleted does not misreport 'no Apple identity' for an unreadable account", async () => {
+  it("FINDING (low) · a retry after the account is already deleted does not misreport 'no Apple identity' for an unreadable account", async () => {
     const edge = edgeFetch({ gone: true });
     const { status, body } = await deleteRequest(edge.fetchImpl);
     expect(status).toBe(200);

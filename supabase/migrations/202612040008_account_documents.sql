@@ -50,6 +50,7 @@ create policy account_documents_update_own on public.account_documents
 create or replace function public.account_documents_guard()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   if new.owner_id is distinct from old.owner_id

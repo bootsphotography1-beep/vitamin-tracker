@@ -390,7 +390,11 @@ export async function handleRequest(request: Request, options: HandlerOptions): 
   try {
     const result = await runAccountDeletion(token, trackedDb, { log });
     let apple: AppleRevokeResult = { revoked: false, reason: "no_code" };
-    if (result.ok) {
+    if (result.ok && result.status === "already_deleted") {
+      // M2-R5-DB: the user was deleted by an earlier call, so its Apple identities are unreadable here. Never report
+      // "no Apple identity" for that (it is unknown), and never exchange the code without a verified identity to check it against.
+      apple = { revoked: false, reason: "account_already_deleted" };
+    } else if (result.ok) {
       // Best effort and after the data is gone: Apple trouble never undoes or blocks the deletion.
       apple = await revokeAppleTokens({ env, authorizationCode: appleCode, expectedSubjects: appleSubjects, fetch: fetchImpl }).catch(
         (): AppleRevokeResult => ({ revoked: false, reason: "network" }),
