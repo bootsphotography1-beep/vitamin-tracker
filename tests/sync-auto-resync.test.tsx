@@ -413,6 +413,25 @@ describe("the stopped-sync notice", () => {
     host.remove();
   });
 
+  it("Dismiss hands focus back to where it was, never to <body>", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const before = document.createElement("button");
+    before.textContent = "Quick log";
+    document.body.appendChild(before);
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(SyncStalledNotice, { onDismiss: () => root.render(createElement("span")) })));
+    before.focus();
+    const close = host.querySelector("button")!;
+    close.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: before }));
+    close.focus();
+    await act(async () => close.click());
+    expect(document.activeElement).toBe(before);
+    await act(async () => root.unmount());
+    host.remove();
+    before.remove();
+  });
+
   it("native says close and reopen", async () => {
     fake.native = true;
     const host = document.createElement("div");

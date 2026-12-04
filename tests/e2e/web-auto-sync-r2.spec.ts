@@ -180,6 +180,9 @@ test("402 light: Account & sync shows the retrying status, then the stopped copy
   const box = await notice(page).boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(PHONE.width);
+  // At the bottom above the dock, like the app's toasts: never over the header's Profile and streak buttons.
+  expect(box!.y, "in the lower half, clear of the header").toBeGreaterThan(PHONE.height / 2);
+  expect(box!.y + box!.height, "above the dock").toBeLessThanOrEqual(PHONE.height - 100);
   await noRetryButton(page);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}/stalled-notice-402-light.png` });

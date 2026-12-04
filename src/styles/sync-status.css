@@ -236,7 +236,9 @@
 /* Stopped-sync notice: one persistent, dismissible line over the current screen. Surface, ink and validation tokens only. */
 .sync-stalled-notice {
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top, 0px));
+  /* At the bottom, where the app's toasts sit: above the phone dock, so it never covers the header's
+     Profile and streak buttons or the tablet's "Today so far" pill. */
+  bottom: calc(104px + var(--safe-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 70;
@@ -287,10 +289,9 @@
   outline-offset: 2px;
 }
 
-/* Wide screens: the top of the page holds the day's actions, so the notice sits at the bottom instead and never covers them. */
-@media (min-width: 1024px) {
+/* Tablet and desktop have no dock: 24 px from the bottom, clear of the day's actions at the top. */
+@media (min-width: 768px) {
   .sync-stalled-notice {
-    top: auto;
     bottom: 24px;
   }
 }
