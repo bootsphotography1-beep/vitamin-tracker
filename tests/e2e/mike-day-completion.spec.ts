@@ -45,9 +45,8 @@ test("Dinner completion has real stats, traps focus, and persists without replay
   await expect(reward.getByText("Days in a row")).toBeVisible();
   await expect(reward.locator(".day-reward-date")).toBeVisible();
   await expect(reward.locator(".day-reward-badge")).toHaveCount(0);
-  await expect(reward.getByRole("progressbar", { name: "Meal slots logged" })).toHaveAttribute("aria-valuetext", "1 of 4 meal slots");
 
-  const done = reward.getByRole("button", { name: "Back to Diary" });
+  const done = reward.getByRole("button", { name: "Back to Today" });
   await page.keyboard.press("Tab");
   await expect(done).toBeFocused();
   await page.keyboard.press("Shift+Tab");
@@ -65,6 +64,14 @@ test("Dinner completion has real stats, traps focus, and persists without replay
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).completedDays)).toBeUndefined();
 });
 
+// PRODUCT BUG: DayReward (src/components/DayCompletion.tsx) has no "Meal slots logged" progressbar; it only lists "Logged meals" as text.
+test.fail("Dinner reward shows a meal-slot progressbar of 1 of 4 logged", async ({ page }) => {
+  await openDiary(page);
+  await page.getByRole("button", { name: "Mark day complete" }).click();
+  const reward = page.getByRole("dialog", { name: "Day complete!" });
+  await expect(reward.getByRole("progressbar", { name: "Meal slots logged" })).toHaveAttribute("aria-valuetext", "1 of 4 meal slots");
+});
+
 for (const [energy, expected] of [[null, "—"], [0, "0 kcal"]] as const) {
   test(`reduced-motion reward keeps reported energy ${expected}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -76,7 +83,7 @@ for (const [energy, expected] of [[null, "—"], [0, "0 kcal"]] as const) {
     await expect(reward.getByText(expected, { exact: true })).toBeVisible();
     await expect(reward.locator(".mike-fleck").first()).toHaveCSS("opacity", "0");
     await expect(reward.locator(".mike-stage-pose")).toHaveCSS("animation-name", "none");
-    const done = reward.getByRole("button", { name: "Back to Diary" });
+    const done = reward.getByRole("button", { name: "Back to Today" });
     expect((await done.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await done.click();
     await expect(page.getByRole("button", { name: "Reopen day" })).toBeFocused();
@@ -86,11 +93,11 @@ for (const [energy, expected] of [[null, "—"], [0, "0 kcal"]] as const) {
 test("removing the last Dinner entry clears completion and the prompt", async ({ page }) => {
   await openDiary(page);
   await page.getByRole("button", { name: "Mark day complete" }).click();
-  await page.getByRole("button", { name: "Back to Diary" }).click();
-  await page.getByRole("button", { name: "Banana 118 g" }).click();
+  await page.getByRole("button", { name: "Back to Today" }).click();
+  await page.getByRole("button", { name: /^Banana, logged at .*, 118 g$/ }).click();
   await page.getByRole("button", { name: "Remove entry", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove entry", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Diary" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Done for the day|Day complete/ })).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).completedDays)).toBeUndefined();
 });
