@@ -499,8 +499,8 @@ async function raiseKeyboard(page: Page, height: number) {
   }, height);
 }
 
-// PRODUCT BUG: at Accessibility Extra Large the first walkthrough search result sits below the keyboard top (bottom ~622px vs 478px).
-test.fail("R8: walkthrough focused search keeps the first result above the keyboard top at AXL", async ({ page }) => {
+/** AXL walkthrough search with the keyboard raised to 478 px; shared setup for both R8 AXL checks. */
+async function openAxlWalkthroughSearchWithKeyboard(page: Page) {
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.setAttribute("data-mike-large-text", "");
@@ -510,25 +510,10 @@ test.fail("R8: walkthrough focused search keeps the first result above the keybo
   await openWalkthroughSearch(page);
   await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
   await raiseKeyboard(page, 478);
-  const first = page.locator("[data-mike-focus-result]");
-  await expect(first).toContainText("Banana");
-  const box = (await first.boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(478);
-});
+}
 
-test("R8: walkthrough focused search keeps the first result above the bar and opens it with one tap", async ({ page }) => {
-  // PRODUCT BUG: at Accessibility Extra Large the first walkthrough result sits under the keyboard, so its centre is not hittable (elementFromPoint finds no result row).
-  test.fail();
-  await page.addInitScript(() => {
-    document.addEventListener("DOMContentLoaded", () => {
-      document.documentElement.setAttribute("data-mike-large-text", "");
-      document.documentElement.style.setProperty("--mike-text-adjust", "180%");
-    }, { once: true });
-  });
-  await openWalkthroughSearch(page);
-  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  const keyboardTop = 478;
-  await raiseKeyboard(page, keyboardTop);
+test("R8: walkthrough focused search shows the Banana first result at AXL", async ({ page }) => {
+  await openAxlWalkthroughSearchWithKeyboard(page);
   await expect(page.locator("html")).toHaveClass(/kb-open/);
   await expect(page.locator("html")).toHaveClass(/mike-search-focused/);
 
@@ -542,6 +527,21 @@ test("R8: walkthrough focused search keeps the first result above the bar and op
   await expect(first).toContainText("Banana");
   const box = (await first.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
+});
+
+// PRODUCT BUG: at Accessibility Extra Large the first walkthrough search result sits below the keyboard top (bottom ~622px vs 478px).
+test.fail("R8: walkthrough focused search keeps the first result above the keyboard top at AXL (PRODUCT BUG)", async ({ page }) => {
+  await openAxlWalkthroughSearchWithKeyboard(page);
+  const first = page.locator("[data-mike-focus-result]");
+  const box = (await first.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(478);
+});
+
+// PRODUCT BUG: at Accessibility Extra Large the first walkthrough result sits under the keyboard, so its centre is not hittable (elementFromPoint finds no result row).
+test.fail("R8: walkthrough focused search keeps the first result hittable and opens it with one tap (PRODUCT BUG)", async ({ page }) => {
+  await openAxlWalkthroughSearchWithKeyboard(page);
+  const first = page.locator("[data-mike-focus-result]");
+  const box = (await first.boundingBox())!;
   const hit = await page.evaluate(({ x, y }) => {
     const el = document.elementFromPoint(x, y);
     return el?.closest("[data-result-row]")?.getAttribute("data-result-row") ?? "";

@@ -475,6 +475,12 @@ test("a first regular save cues the streaks once when the Diary returns", async 
   await expect(commitment).toHaveCount(0);
 
   await page.getByRole("button", { name: "Trends", exact: true }).click();
+  // Trends auto-opens the Essential Nutrients first-visit sheet (the seen key is
+  // unset after clearStorage). It sits over the dock, so skip it the way a person does.
+  const tutorial = page.getByTestId("nutrients-tutorial");
+  await expect(tutorial).toBeVisible();
+  await tutorial.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(tutorial).toHaveCount(0);
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await settle(page);
   await expect(cues).toHaveAttribute("data-cued-streaks", "streak-days");

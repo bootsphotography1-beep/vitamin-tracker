@@ -280,14 +280,19 @@ for (const scheme of ["light", "dark"] as const) {
       await axeCheck(page, `Sign-up ${scheme}`);
     });
 
-    test("Mike chat tab: suggestion cards and photos, axe", async ({ page }) => {
-      // PRODUCT BUG: note-day chips (.mike-note-chip) set aria-label to the full date, hiding the visible
-      // weekday letter (axe label-content-name-mismatch, serious x7). Not patched here; see T1f report.
-      test.fail();
+    test("Mike chat tab: suggestion cards and photos render", async ({ page }) => {
       await seed(page, { dismissHelp: true });
       await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Mike$/ }).click();
       await page.waitForTimeout(400);
       await shot(page, `mike-chat-${scheme}`);
+    });
+
+    // PRODUCT BUG: note-day chips (.mike-note-chip) set aria-label to the full date, hiding the visible
+    // weekday letter (axe label-content-name-mismatch, serious x7). Not patched here; see T1f report.
+    test.fail("Mike chat tab: axe (PRODUCT BUG)", async ({ page }) => {
+      await seed(page, { dismissHelp: true });
+      await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Mike$/ }).click();
+      await page.waitForTimeout(400);
       await axeCheck(page, `Mike chat ${scheme}`);
     });
   });

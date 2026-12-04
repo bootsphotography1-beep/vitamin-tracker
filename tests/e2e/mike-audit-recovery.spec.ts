@@ -359,6 +359,9 @@ test("R7: the saved result's Undo also offers a scoped restore", async ({ page }
 });
 
 test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, removes sample diary, and walks through Essential Nutrients", async ({ page }) => {
+  // This flow is a full onboarding run: about 25 s on a healthy machine (measured alone, 24.7 s after the
+  // Guide re-open step was added), so the 30 s default is too tight under host load. Not a hang guard.
+  test.setTimeout(60_000);
   await page.route(/\/auth\/v1\/signup(?:\?|$)/, (route) => route.fulfill({
     json: {
       access_token: "local-playwright-signup",
@@ -426,6 +429,13 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   await page.getByRole("button", { name: "Trends", exact: true }).click();
   await expect(page.getByTestId("nutrients-tutorial")).toBeVisible();
   await expect(page.getByTestId("nutrients-tutorial")).toContainText("How familiar are you with macros?");
+  await page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }).click();
+  await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
+  // The Guide button re-opens the sheet on demand once it has been dismissed. It lives in
+  // the Vitamins panel of Stats (NutrientsScreen.tsx), so switch to that tab first.
+  await page.getByRole("tab", { name: "Vitamins", exact: true }).click();
+  await page.getByTestId("open-nutrients-tutorial").click();
+  await expect(page.getByTestId("nutrients-tutorial")).toBeVisible();
   await page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }).click();
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
 
@@ -846,7 +856,8 @@ test("R8: Save portion is followed by its Quick Log reuse hint", async ({ page }
 });
 
 // PRODUCT BUG: "Remove entry" renders 40px tall: a later .portion-remove-entry rule (app.css:11132) sets min-height 40px, overriding the 44px rule at app.css:3385.
-test.fail("R8: removal confirms the exact entry and restores only that row", async ({ page }) => {
+// Only the height check is expected to fail; the flow below it runs live.
+test.fail("R8: Remove entry is at least 44px tall (PRODUCT BUG)", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   await seed(page, {
@@ -860,6 +871,21 @@ test.fail("R8: removal confirms the exact entry and restores only that row", asy
   await page.getByRole("button", { name: /^Banana, .*60 g$/ }).click();
   const remove = page.getByTestId("portion-remove-entry");
   expect(await remove.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
+});
+
+test("R8: removal confirms the exact entry and restores only that row", async ({ page }) => {
+  await clearStorage(page);
+  const today = await dateKey(page, 0);
+  await seed(page, {
+    firstMeal: finishedFirstMeal(),
+    diary: [
+      { id: "banana-60", date: today, meal: "lunch", foodId: BANANA, name: "Banana", grams: 60, addedAt: 1 },
+      { id: "banana-118", date: today, meal: "dinner", foodId: BANANA, name: "Banana", grams: 118, addedAt: 2 },
+    ],
+  });
+
+  await page.getByRole("button", { name: /^Banana, .*60 g$/ }).click();
+  const remove = page.getByTestId("portion-remove-entry");
   await remove.click();
   const confirm = page.getByRole("alertdialog", { name: "Remove this entry?" });
   await expect(confirm).toBeVisible();
