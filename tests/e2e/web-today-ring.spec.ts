@@ -112,9 +112,10 @@ test("Escape closes the map and returns focus to the ring (reduced motion and fu
   }
 });
 
-test("1024 panel shows the ring at the top", async ({ page }) => {
+test("1024 drawer shows the ring at the top (L1: the panel is a drawer below 1280)", async ({ page }) => {
   for (const scheme of ["light", "dark"] as const) {
     await openToday(page, 1024, scheme);
+    await page.locator(".tablet-context-toggle").click();
     await expect(page.locator("#desktop-context").getByTestId("score-stage")).toBeVisible();
     await page.screenshot({ path: shot(`R3-today-ring-1024-${scheme}-after.png`) });
   }

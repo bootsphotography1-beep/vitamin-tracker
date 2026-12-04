@@ -94,6 +94,8 @@ test("768: the drawer shows the same nutrient context", async ({ page }) => {
 test("dark mode at 1024: the panel renders with the dark tokens and no serious axe violations", async ({ page }) => {
   await openTrends(page, 1024, "dark");
   await openVitaminC(page);
+  // L1: below 1280px the context column is the drawer.
+  await page.locator(".tablet-context-toggle").click();
   await expect(page.getByTestId("desktop-nutrient-context")).toBeVisible();
   const results = await new AxeBuilder({ page }).include("#desktop-context").analyze();
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

@@ -1209,7 +1209,8 @@ function isTypingOrModal(target: EventTarget | null): boolean {
 
 function DesktopApp() {
   const { state, dispatch } = useAppState();
-  const tablet = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
+  // The context panel is a drawer from 768 to 1279px (L1); wide desktop shows it inline.
+  const tablet = useMediaQuery("(min-width: 768px) and (max-width: 1279px)");
   const [contextOpen, setContextOpen] = useState(false);
   const contextRef = useRef<HTMLElement>(null);
   const railAddRef = useRef<HTMLButtonElement>(null);

@@ -68,6 +68,28 @@
   }
 }
 
+/* L1: 1024–1279px keeps the full 216 px rail but gives the whole remaining width
+   to the main column; the context panel is the drawer below. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .desktop-shell,
+  .desktop-shell[data-preset="S"],
+  .desktop-shell[data-preset="W"] { grid-template-columns: 216px minmax(0, 1fr); }
+  .tablet-context-toggle { margin-left: 24px; }
+}
+
+/* L1: rail brand row (wordmark + streak + profile) in the 216 px rail. The header
+   keeps its 18 px left inset (so the emblem stays on the rail's text line) but
+   drops the right inset, the streak chip's side padding is 8 px (its 44 px
+   minimum width stays) and the wordmark never shrinks, so "Mike" always shows in
+   full beside a streak of up to 999 (wordmark 67 + gap 12 + chip 70 + 4 + avatar 36). */
+@media (min-width: 1024px) {
+  .desktop-rail > .app-header { padding-right: 0; gap: 8px; }
+  .desktop-rail .mike-brand { flex: none; }
+  .desktop-rail .mike-header-stats { gap: 4px; }
+  .desktop-rail .mike-header-stat-btn { padding-inline: 8px; }
+}
+
+/* Icon rail: 768–1023px only. */
 @media (min-width: 768px) and (max-width: 1023px) {
   .desktop-shell {
     grid-template-columns: 64px minmax(0, 1fr);
@@ -100,8 +122,15 @@
   .desktop-rail > .app-header { padding-inline: 0; }
   .desktop-rail .mike-brand { flex: none; margin-inline: 9px; }
   .rail-glyph { font-size: 22px; line-height: 1; }
+  .desktop-main-inner { padding-inline: 16px; }
+}
+
+/* L1: the context panel is a drawer from 768 up to 1279px (it was 1023px). At
+   1024–1279 the 216 px rail + a 288 px panel left the main column ~424 px, too
+   narrow for the You page, the Trends table and Today's food names. */
+@media (min-width: 768px) and (max-width: 1279px) {
   .desktop-main { min-width: 0; overflow-x: clip; }
-  .desktop-main-inner { min-width: 0; padding-inline: 16px; }
+  .desktop-main-inner { min-width: 0; }
   .tablet-context-toggle {
     position: sticky;
     top: 8px;
