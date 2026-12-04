@@ -2628,6 +2628,13 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   transform: translateY(0.1em);
 }
 
+/* R5: the header and rail wordmark is set at 29 px, so the Complete-M emblem
+   (1.04em) is its intended 30 px tall instead of ~15 px inside 14 px body text.
+   Scoped to the app header: onboarding and sign-in wordmarks keep their sizes. */
+.app-header .mike-wordmark {
+  font-size: 29px;
+}
+
 /* Current screen title glides in next to the "[M]ike" wordmark on scroll. */
 .mike-header-context {
   display: inline-flex;
