@@ -414,6 +414,29 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     // Keyboard dismissal must not throw the iPad page back to the top.
     expect(src).toContain("let pinOrigin = !isPad");
   });
+
+  it("R6-NATIVE: a scroll-locked page (open modal) is frozen at its lock offset on iPad, and keyboard state resets on background and reload", () => {
+    const src = readFileSync(resolve(process.cwd(), "native/ios/App/App/SceneDelegate.swift"), "utf8");
+    // The page reports its own scroll lock (computed overflow-y of <html>, the same fact desktop.css sets
+    // for dialog:modal / [aria-modal] / the context drawer) through a main-frame-only message handler.
+    expect(src).toContain('name: "mikeScrollLock"');
+    expect(src).toContain("getComputedStyle(root).overflowY");
+    expect(src).toContain("guard message.frameInfo.isMainFrame");
+    expect(src).toContain("private var padScrollLocked = false");
+    expect(src).toContain("private var padScrollLockOffsetY: CGFloat = 0");
+    // The contentOffset observer freezes y at the lock offset while locked, ahead of the keyboard clamp.
+    const kvo = src.slice(src.indexOf("scrollOffsetObservation = sv.observe"), src.indexOf("private func pushSafeAreaInsets"));
+    expect(kvo).toContain("if self.padScrollLocked {");
+    expect(kvo).toContain("target.y = self.padScrollLockOffsetY");
+    expect(kvo.indexOf("if self.padScrollLocked {")).toBeLessThan(kvo.indexOf("if self.padKeyboardVisible {"));
+    // Lock is only honoured on iPad; iPhone never reads it.
+    expect(src).toContain("guard isPad else { return }");
+    // Reset: a new document (reload / navigation) posts reset, and the scene resets on resign / background.
+    expect(src).toContain("func resetKeyboardState(");
+    expect(src).toContain("padKeyboardVisible = false");
+    expect(src).toContain("func sceneWillResignActive(_ scene: UIScene)");
+    expect(src).toContain("func sceneDidEnterBackground(_ scene: UIScene)");
+  });
 });
 
 describe("R55 · GPT-6.2 Sol review fixes & intent-first search optimization", () => {

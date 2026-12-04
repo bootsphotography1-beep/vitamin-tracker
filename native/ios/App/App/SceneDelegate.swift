@@ -66,6 +66,23 @@ private final class MikeFirstPaint: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// iPad only (R6-NATIVE): the page tells native when its document is scroll-locked (a modal, drawer or
+/// the context panel set `html { overflow-y: hidden }` in desktop.css). A message with `reset: true` is
+/// posted by every new document (reload, navigation, web-content-process restart) so no keyboard or
+/// lock state survives into it.
+private final class MikeScrollLock: NSObject, WKScriptMessageHandler {
+    weak var controller: MikeBridgeViewController?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
+        let locked = (body["locked"] as? Bool) ?? false
+        let reset = (body["reset"] as? Bool) ?? false
+        DispatchQueue.main.async { [weak self] in
+            if reset { self?.controller?.resetKeyboardState(notifyWeb: false) }
+            self?.controller?.setPadScrollLocked(locked)
+        }
+    }
+}
+
 final class MikeBridgeViewController: CAPBridgeViewController {
     var onAppReady: (() -> Void)?
 
@@ -95,6 +112,12 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     // already had when the keyboard opened, if the document is locked).
     private var padKeyboardVisible = false
     private var padKeyboardBaseOffsetY: CGFloat = 0
+    // iPad only: while the page reports a scroll lock (open modal / drawer) the WebView's scroll view is
+    // frozen at the offset the page had when the lock began, so neither a swipe on the backdrop nor the
+    // keyboard inset can move the page (and the fixed sheet with it).
+    private let scrollLockHandler = MikeScrollLock()
+    private var padScrollLocked = false
+    private var padScrollLockOffsetY: CGFloat = 0
     private var lastSafeTop: CGFloat = -1
     private var lastSafeBottom: CGFloat = -1
 
@@ -231,6 +254,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             webView.configuration.userContentController.add(firstPaintHandler, name: "mikeFirstPaint")
             installAccessibilitySettings(in: webView)
             installKeyboardVisibility(in: webView)
+            installScrollLock(in: webView)
             installSafeArea(in: webView)
             configureScrollView(in: webView)
         }
@@ -335,7 +359,10 @@ final class MikeBridgeViewController: CAPBridgeViewController {
                 if let self, self.isPad {
                     var target = scrollView.contentOffset
                     if target.x != 0 { target.x = 0 }
-                    if self.padKeyboardVisible {
+                    if self.padScrollLocked {
+                        // A locked page does not move: freeze y at the offset the lock began with.
+                        target.y = self.padScrollLockOffsetY
+                    } else if self.padKeyboardVisible {
                         let documentMaxY = scrollView.contentSize.height - scrollView.bounds.height
                         let maxY = max(documentMaxY, self.padKeyboardBaseOffsetY)
                         if target.y > maxY { target.y = maxY }
@@ -440,6 +467,69 @@ final class MikeBridgeViewController: CAPBridgeViewController {
      * keyboard frame is the trustworthy signal. Only a LOCAL keyboard with a
      * real on-screen frame counts: a hardware keyboard never hides the footer
      * or the single commit control. */
+    private func installScrollLock(in webView: WKWebView) {
+        guard isPad else { return } // iPhone never scrolls the document: nothing to freeze, nothing injected.
+        scrollLockHandler.controller = self
+        let content = webView.configuration.userContentController
+        content.add(scrollLockHandler, name: "mikeScrollLock")
+        content.addUserScript(WKUserScript(source: """
+            (() => {
+                const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mikeScrollLock;
+                if (!handler) return;
+                let last = null;
+                let queued = false;
+                function post(locked, reset) {
+                    try { handler.postMessage({ locked: locked, reset: reset }); } catch (e) {}
+                }
+                function check() {
+                    queued = false;
+                    const root = document.documentElement;
+                    if (!root) return;
+                    const locked = getComputedStyle(root).overflowY === "hidden";
+                    if (locked !== last) { last = locked; post(locked, false); }
+                }
+                function schedule() {
+                    if (queued) return;
+                    queued = true;
+                    requestAnimationFrame(check);
+                }
+                // A new document: drop any keyboard or lock state native still holds.
+                post(false, true);
+                new MutationObserver(schedule).observe(document, {
+                    childList: true, subtree: true, attributes: true,
+                    attributeFilter: ["open", "aria-modal", "data-context-open", "hidden"],
+                });
+                window.addEventListener("resize", schedule);
+                window.addEventListener("load", schedule);
+                window.addEventListener("pageshow", schedule);
+                schedule();
+            })();
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    /// Called from the page (MikeScrollLock). The offset is taken when the lock begins.
+    func setPadScrollLocked(_ locked: Bool) {
+        guard isPad else { return }
+        if locked && !padScrollLocked {
+            padScrollLockOffsetY = max(0, webView?.scrollView.contentOffset.y ?? 0)
+        }
+        padScrollLocked = locked
+    }
+
+    /// Forget the iPad keyboard clamp (the keyboard may be gone while the scene is away, and a new
+    /// document starts without one). `notifyWeb` also tells the page the keyboard is closed.
+    func resetKeyboardState(notifyWeb: Bool) {
+        padKeyboardVisible = false
+        padKeyboardBaseOffsetY = 0
+        guard notifyWeb, isPad, let webView = webView else { return }
+        webView.evaluateJavaScript("""
+        (() => {
+          window.__mikeKeyboardVisible = false;
+          window.dispatchEvent(new CustomEvent('mike:keyboard', { detail: { visible: false } }));
+        })();
+        """, completionHandler: nil)
+    }
+
     private func installKeyboardVisibility(in webView: WKWebView) {
         NotificationCenter.default.addObserver(
             self,
@@ -543,6 +633,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+
+    /// The keyboard clamp must not outlive the keyboard: resign active drops the native clamp only
+    /// (a transient resign, e.g. Control Center, can leave the keyboard up); entering the background
+    /// also tells the page the keyboard is closed.
+    func sceneWillResignActive(_ scene: UIScene) {
+        (window?.rootViewController as? MikeBridgeViewController)?.resetKeyboardState(notifyWeb: false)
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        (window?.rootViewController as? MikeBridgeViewController)?.resetKeyboardState(notifyWeb: true)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
