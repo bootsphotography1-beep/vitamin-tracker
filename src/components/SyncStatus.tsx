@@ -23,7 +23,6 @@ export interface SyncDescription {
   icon: IconName;
   /** Spin the glyph while syncing (CSS only applies it when motion is allowed). */
   spin: boolean;
-  canSyncNow: boolean;
   canRetry: boolean;
   /** The sign-in expired: offer "Sign in again" instead of Retry. */
   signInAgain: boolean;
@@ -74,7 +73,6 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       detail: "Sign in to sync your diary to your account.",
       icon: "lock",
       spin: false,
-      canSyncNow: false,
       canRetry: false,
       signInAgain: false,
     };
@@ -91,7 +89,7 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       : blocked > 0
         ? `${plural(blocked, "change", "changes")} your account didn't accept. Retry to send ${blocked === 1 ? "it" : "them"} again.`
         : "Sync didn't finish. Your changes are saved on this device and will try again.";
-    return { key: "error", title: "Error", detail, icon: "warning", spin: false, canSyncNow: true, canRetry: !signedOut, signInAgain: signedOut };
+    return { key: "error", title: "Error", detail, icon: "warning", spin: false, canRetry: !signedOut && blocked > 0, signInAgain: signedOut };
   }
 
   if (view.phase === "offline") {
@@ -101,7 +99,6 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       detail: pending > 0 ? `${plural(pending, "change", "changes")} saved here, waiting to sync.` : "Changes will sync when you're back online.",
       icon: "offline",
       spin: false,
-      canSyncNow: true,
       canRetry: false,
       signInAgain: false,
     };
@@ -114,7 +111,6 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       detail: view.moreToPull ? "Pulling more changes from your account." : "Checking your account for changes.",
       icon: "syncing",
       spin: true,
-      canSyncNow: view.phase !== "syncing",
       canRetry: false,
       signInAgain: false,
     };
@@ -135,7 +131,6 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       detail: pending > 0 ? `${base}. ${pendingLine}` : caveat ? `${base}.` : base,
       icon: "check",
       spin: false,
-      canSyncNow: true,
       canRetry: false,
       signInAgain: false,
     };
@@ -147,7 +142,6 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
     detail: pending > 0 ? `Your diary is stored in ${thisPlace()} until the first sync finishes. ${pendingLine}` : `Your diary is stored in ${thisPlace()} until the first sync finishes.`,
     icon: "info",
     spin: false,
-    canSyncNow: true,
     canRetry: false,
     signInAgain: false,
   };
@@ -164,7 +158,7 @@ export function describeSyncCompact(view: SyncViewState, now: number = Date.now(
     case "pending":
       return "First sync pending";
     case "error":
-      return d.signInAgain ? "Sign in again to sync" : "Sync error · Retry";
+      return d.signInAgain ? "Sign in again to sync" : d.canRetry ? "Sync error · Retry" : "Sync error · will retry";
     default:
       // "Synced · 2:41 PM", "Syncing…", "Offline – will sync"; with a documents caveat: "Diary synced · 2:41 PM · goals & recipes on this device only"
       return d.documentsCaveat ? `${d.title} · ${d.documentsCaveat}` : d.title;
@@ -225,7 +219,7 @@ const ANNOUNCE: Partial<Record<SyncKey, string>> = {
 };
 
 /** Polite announcements on status CHANGES only. Syncing and ordinary successful runs are silent, so the
- *  60 s background pull never speaks. "Back in sync." is said only when leaving error or offline. */
+ *  background pulls never speak. "Back in sync." is said only when leaving error or offline. */
 export function useSyncAnnouncement(key: SyncKey, enabled: boolean): string {
   const previous = useRef<SyncKey | null>(null);
   const [message, setMessage] = useState("");
@@ -269,7 +263,7 @@ export function SyncStatusLine() {
       <span className="sync-status-rail-line">
         <StatusGlyph d={d} />
         <span>{d.title}</span>
-        {d.key === "error" ? <span className="sync-status-rail-hint">· open You to retry</span> : null}
+        {d.key === "error" && d.canRetry ? <span className="sync-status-rail-hint">· open You to retry</span> : null}
       </span>
       <span className="sync-status-sr" role="status" aria-live="polite">{message}</span>
     </div>
@@ -283,7 +277,8 @@ export interface SyncStatusPanelProps {
   onSignIn?: () => void;
 }
 
-/** Status panel with Sync now / Retry. Guests get the local-only copy and NO controls. */
+/** Status panel. Syncing is automatic, so there is no "Sync now": the only controls are Retry (changes the account refused)
+ *  and Sign in again (an expired sign-in). Guests get the local-only copy and NO controls. */
 export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {}) {
   const sync: SyncStatusApi = useSyncStatus();
   const wide = useWideViewport();
@@ -347,7 +342,7 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
           ) : null}
         </div>
       ) : null}
-      {guest ? null : (
+      {guest || !(d.canRetry || (d.signInAgain && onSignIn)) ? null : (
         <div className="sync-status-actions">
           {d.canRetry ? (
             <button type="button" className="sync-status-button sync-status-button--primary" onClick={() => void sync.retry()}>
@@ -359,9 +354,6 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
               Sign in again
             </button>
           ) : null}
-          <button type="button" className="sync-status-button" disabled={!d.canSyncNow} onClick={() => void sync.syncNow()}>
-            Sync now
-          </button>
         </div>
       )}
       <span className="sync-status-sr" role="status" aria-live="polite">{message}</span>

@@ -9,7 +9,7 @@
  *      union + one `guest_migrations` row) or Keep (`keepGuestData()`); see adoption.ts,
  *    - feeds the outbox from local state transitions (`observe`),
  *    - merges pulled remote rows into the local store (`applyRemote`, durable BEFORE the cursor moves),
- *    - starts the triggers (focus, visibility, online, 60 s while visible, manual, debounced enqueue),
+ *    - starts the triggers (focus, visibility, online, an 8 s poll while visible, a live Realtime nudge, debounced enqueue),
  *    - exposes an immutable view (`getView` / `subscribe`) for `useSyncStatus()`.
  *
  *  SINGLE WRITER: every run takes the engine's per-account lock (`createSyncLock`: Web Locks, or a
@@ -54,6 +54,7 @@ import { createDocumentsSync, dropRetainedDocumentsBaseline, type DocumentsLocal
 import {
   createSyncEngine,
   startAutoSync,
+  DEFAULT_POLL_INTERVAL_MS,
   type AutoSyncOptions,
   type RemoteBatch,
   type SyncEngine,
@@ -61,6 +62,7 @@ import {
   type SyncRunResult,
 } from "./engine";
 import { createSyncLock, type SyncLock } from "./lock";
+import { createRealtimeSync, type RealtimeOptions, type RealtimeSync } from "./realtime";
 import {
   createOutbox,
   createSyncStateStore,
@@ -164,11 +166,17 @@ export interface SyncControllerOptions {
   now?: () => number;
   newId?: () => string;
   timezone?: () => string;
-  /** 60 000 by default. */
+  /** 8 000 by default (the poll that backs up the live connection). */
   intervalMs?: number;
   minIntervalMs?: number;
-  /** After a local change, push after this quiet period. 1500 by default; 0 disables. */
+  /** After a local change, push after this quiet period. 500 by default (never later than 1 000 after the first change of a
+   *  burst); 0 disables. */
   enqueueDelayMs?: number;
+  /** Live trigger: a Realtime socket whose events (not their data) start a pull. Off unless set; the React provider sets it.
+   *  `WebSocketImpl` and the timings exist for tests. */
+  realtime?: boolean | Partial<Pick<RealtimeOptions, "WebSocketImpl" | "coalesceMs" | "heartbeatMs" | "backoffBaseMs" | "backoffMaxMs" | "random" | "doc" | "win">>;
+  /** While the live connection is joined, the poll relaxes to one run per this many ms. 30 000 by default. */
+  relaxedPollMs?: number;
   /** Disable focus/visibility/online/interval triggers (tests drive runs by hand). */
   autoSync?: boolean;
   autoSyncOptions?: AutoSyncOptions;
@@ -295,6 +303,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   let lastDocumentsAt = 0;
   let lastFingerprint = documents?.fingerprint() ?? "";
   let documentsTimer: ReturnType<typeof setInterval> | null = null;
+  let realtime: RealtimeSync | null = null;
+  let lastRunAt = 0;
 
   const engine = createSyncEngine({
     ownerId: userId,
@@ -514,14 +524,24 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     scheduleEnqueueSync();
   }
 
+  /** A local change is pushed after a short quiet period, but never later than ENQUEUE_MAX_WAIT_MS after the first change of a
+   *  burst (typing a quantity must not hold the push back for as long as the typing lasts). */
+  const ENQUEUE_MAX_WAIT_MS = 1_000;
+  let enqueueSince = 0;
   function scheduleEnqueueSync(): void {
-    const delay = options.enqueueDelayMs ?? 1500;
+    const delay = options.enqueueDelayMs ?? 500;
     if (delay <= 0 || stopped) return;
-    if (enqueueTimer) clearTimeout(enqueueTimer);
+    const at = Date.now(); // real elapsed time, not the injected sync clock
+    if (enqueueTimer) {
+      clearTimeout(enqueueTimer);
+    } else {
+      enqueueSince = at;
+    }
+    const wait = Math.max(0, Math.min(delay, enqueueSince + Math.max(ENQUEUE_MAX_WAIT_MS, delay) - at));
     enqueueTimer = setTimeout(() => {
       enqueueTimer = null;
       void run("enqueue");
-    }, delay);
+    }, wait);
   }
 
   /* -------------------------------------------------------------- signed-out changes: compare-and-set */
@@ -658,6 +678,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   /* -------------------------------------------------------------- runs + view */
 
   async function run(reason: SyncReason): Promise<SyncRunResult> {
+    lastRunAt = now();
     // Signed-out edits and removals are checked against the account's row before they are sent.
     if (ready && !stopped) await settleCarried();
     // Anything the user changed that this tab has not recorded yet goes out in THIS run.
@@ -682,7 +703,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   async function syncDocuments(reason: SyncReason): Promise<void> {
     if (!documents || stopped || !ready) return;
     const passive = reason === "focus" || reason === "visibility" || reason === "interval" || reason === "online";
-    if (passive && now() - lastDocumentsAt < 10_000 && !documents.hasLocalChange()) return;
+    if (passive && now() - lastDocumentsAt < 5_000 && !documents.hasLocalChange()) return;
     lastDocumentsAt = now();
     const before = documents.fingerprint();
     let pulledAny = false;
@@ -1036,6 +1057,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     ready = false;
     stopAuto?.();
     stopAuto = null;
+    realtime?.stop();
+    realtime = null;
     if (documentsTimer) clearInterval(documentsTimer);
     documentsTimer = null;
     if (enqueueTimer) clearTimeout(enqueueTimer);
@@ -1062,7 +1085,32 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     if (options.autoSync === false || stopAuto) return;
     const watchMs = options.documentsWatchMs ?? 2500;
     if (documents && watchMs > 0 && !documentsTimer) documentsTimer = setInterval(documentsChanged, watchMs);
-    stopAuto = startAutoSync({ syncNow: (reason) => run(reason ?? "manual") }, { intervalMs: options.intervalMs ?? 60_000, ...(options.autoSyncOptions ?? {}) });
+    const relaxedMs = options.relaxedPollMs ?? 30_000;
+    stopAuto = startAutoSync(
+      { syncNow: (reason) => run(reason ?? "manual") },
+      {
+        intervalMs: options.intervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+        // While the live connection is joined the poll is only a safety net: one run every `relaxedMs`.
+        skipTick: () => !!realtime?.joined() && now() - lastRunAt < relaxedMs,
+        ...(options.autoSyncOptions ?? {}),
+      },
+    );
+    startRealtime();
+  }
+
+  /** The live trigger. An event only starts a pull (reason "realtime"): its payload is never applied as data. */
+  function startRealtime(): void {
+    if (!options.realtime || realtime) return;
+    const extra = typeof options.realtime === "object" ? options.realtime : {};
+    realtime = createRealtimeSync({
+      baseUrl: options.baseUrl,
+      anonKey: options.anonKey,
+      userId,
+      getCredentials: options.getCredentials,
+      onChange: () => void run("realtime").catch(() => undefined),
+      ...extra,
+    });
+    realtime.start();
   }
 
   return {

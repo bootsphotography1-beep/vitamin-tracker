@@ -1,7 +1,7 @@
 # Applied to every response from the Pages project (copied to dist/_headers by Vite).
 
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://*.supabase.co https://api.nal.usda.gov https://search.openfoodfacts.org https://world.openfoodfacts.org https://www.themealdb.com https://*.i.posthog.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.nal.usda.gov https://search.openfoodfacts.org https://world.openfoodfacts.org https://www.themealdb.com https://*.i.posthog.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin

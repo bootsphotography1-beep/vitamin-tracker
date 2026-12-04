@@ -4,8 +4,9 @@
  *  on-device account, or a build with no cloud config) it creates nothing: no engine, no timers, no
  *  listeners, ZERO network calls. For a signed-in cloud account it owns one `SyncController`
  *  (`src/lib/sync/controller.ts`) that:
- *    - starts a run on sign-in, window focus, `visibilitychange` → visible, `online`, every 60 s while
- *      visible, a debounced push after a local change, and the manual `syncNow()`;
+ *    - starts a run on sign-in, window focus, `visibilitychange` → visible, `online`, every 8 s while
+ *      visible (30 s while the live connection is joined), a live Supabase Realtime nudge, and a debounced push about
+ *      half a second after a local change. There is NO manual "Sync now": it all happens by itself;
  *    - turns every change of the diary / custom foods into outbox ops (add, edit → edit_version + 1,
  *      delete → soft delete, undo → restore) — it watches the reducer's state transitions, so every
  *      writer (Add food, Quick Log, first meal, Undo, backup restore, other tabs) is covered;
@@ -95,7 +96,6 @@
  *    sync.adoptGuestData()    Add: stamp the guest data to the account and send it (one `guest_migrations` row).
  *    sync.keepGuestData()     Keep on this device only: never sent; this account is not asked again.
  *    sync.dismissKeptCopies() the person has seen the kept copies: forget them.
- *    sync.syncNow()           manual "Sync now" (starts a run; resolves when it ends).
  *    sync.retry()             reopen refused changes and run again.
  *
  *  Outside a `SyncProvider` the hook returns the `disabled` state, so UI can render without one. */
@@ -135,6 +135,7 @@ import {
   retireOwnerSyncState,
   LAST_SYNCED_KEY,
   ROW_OWNERS_KEY,
+  type SyncControllerOptions,
   type SyncViewState,
 } from "../lib/sync";
 import {
@@ -164,7 +165,6 @@ export interface SyncStatusApi extends SyncViewState {
   adoptGuestData(): Promise<void>;
   /** Keep on this device only: never sent, this account is not asked again. */
   keepGuestData(): void;
-  syncNow(): Promise<void>;
   retry(): Promise<void>;
   /** Forget the kept copies (`keptCopies`) once the person has seen them. */
   dismissKeptCopies(): void;
@@ -177,7 +177,6 @@ const NOOP_API: SyncStatusApi = Object.freeze({
   closeAdoption: () => undefined,
   adoptGuestData: async () => undefined,
   keepGuestData: () => undefined,
-  syncNow: async () => undefined,
   retry: async () => undefined,
   dismissKeptCopies: () => undefined,
 });
@@ -205,6 +204,8 @@ export interface SyncProviderProps {
   enqueueDelayMs?: number;
   autoSync?: boolean;
   autoSyncOptions?: AutoSyncOptions;
+  /** The live Realtime trigger. On by default (a no-op where there is no `WebSocket`); tests pass `false` or a mock socket. */
+  realtime?: SyncControllerOptions["realtime"];
   /** How often to look for an edit to the goals profile (it has no change event). Tests only. */
   documentsWatchMs?: number;
 }
@@ -407,6 +408,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
       ...(p.enqueueDelayMs !== undefined ? { enqueueDelayMs: p.enqueueDelayMs } : {}),
       ...(p.autoSync !== undefined ? { autoSync: p.autoSync } : {}),
       ...(p.autoSyncOptions ? { autoSyncOptions: p.autoSyncOptions } : {}),
+      realtime: p.realtime ?? true,
     });
     controllerRef.current = controller;
     const holder = controllerHolder.current;
@@ -494,9 +496,6 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     () => DISABLED_VIEW,
   );
 
-  const syncNow = useCallback(async () => {
-    await controllerRef.current?.syncNow();
-  }, []);
   const retry = useCallback(async () => {
     await controllerRef.current?.retry();
   }, []);
@@ -519,8 +518,8 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
   }, []);
 
   const api = useMemo<SyncStatusApi>(
-    () => ({ ...view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, syncNow, retry, dismissKeptCopies }),
-    [view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, syncNow, retry, dismissKeptCopies],
+    () => ({ ...view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, retry, dismissKeptCopies }),
+    [view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, retry, dismissKeptCopies],
   );
   return (
     <SyncContext.Provider value={api}>
