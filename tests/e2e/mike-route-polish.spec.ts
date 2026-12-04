@@ -68,7 +68,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await confirmScreen(page, "Vitamin guide");
 
     // Mike (formerly Eat better) opens on its Meals view.
-    // The Meal Plan mode is behind the recipes flag (off), so Meals opens on Ask Mike only.
+    // The Meal Plan mode is behind the recipes flag (off). No e2e hook can enable it (src/lib/mikeFeatures.ts
+    // is a module constant), so the Meal Plan steps stay out of e2e; tests/weekly-meal-plan-ui.test.tsx covers it.
     await navigate("Mike");
     await confirmScreen(page, "Meals");
 
@@ -135,6 +136,62 @@ test("a slow secondary route keeps the previous page visible until the new scree
     release();
   }
   await confirmScreen(page, "Vitamin guide");
+});
+
+test("compact Log sheet search keeps the first match above the keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await seedReturningDiary(page, false);
+  await expect(page.getByRole("heading", { name: "Today", exact: true }).first()).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("ms-add-button").click();
+  await expect(page.locator(".mike-add-sheet")).toBeVisible();
+  await page.locator(".mike-add-sheet .ql-log-field").click();
+  await page.getByPlaceholder("Search foods").fill("banana");
+
+  const keyboardTop = 411;
+  await page.evaluate((height) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, "height", { value: height, configurable: true });
+    viewport.dispatchEvent(new Event("resize"));
+  }, keyboardTop);
+
+  await expect(page.locator("html")).toHaveClass(/kb-open/);
+  const banana = page.locator('[data-result-row="usda-173944"]').first();
+  await expect(banana).toBeVisible();
+  const result = (await banana.boundingBox())!;
+  expect(result.y + result.height).toBeLessThanOrEqual(keyboardTop);
+  await banana.click();
+  await confirmScreen(page, "Banana");
+});
+
+test("desktop Add food Photo mode scrolls the estimator and reveals manual food search", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await seedReturningDiary(page, false);
+  await expect(page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" })).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add food" });
+  await expect(dialog).toBeVisible();
+
+  // Photo is picked from the one mode menu button (the mode tabs are gone); a tab row is accepted too.
+  const photoTab = dialog.getByRole("tab", { name: "Photo", exact: true });
+  if (await photoTab.count()) {
+    await photoTab.click();
+  } else {
+    await dialog.getByRole("button", { name: "Search", exact: true }).click();
+    await dialog.getByRole("menu", { name: "Add food method" }).getByRole("menuitemradio", { name: "Photo", exact: true }).click();
+  }
+
+  const estimator = page.getByTestId("food-photo-estimator");
+  await expect(estimator).toBeVisible();
+  const scroll = estimator.locator(".estimator-scroll");
+  const metrics = await scroll.evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+  expect(metrics.scrollHeight).toBeGreaterThanOrEqual(metrics.clientHeight);
+  await scroll.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const manual = estimator.getByTestId("estimator-manual-toggle");
+  await expect(manual).toBeVisible();
+  await manual.click();
+  await expect(page.getByTestId("estimator-food-search")).toBeVisible();
+  await expect(page.getByText("Identify food")).toBeVisible();
 });
 
 test("R47: Breakfast expands/collapses, Streaks sit near top, Profile bubble stays clear, and Nutrients tutorial cycles vibrant themes", async ({ page }) => {
@@ -250,24 +307,46 @@ test.describe("touch phone", () => {
     const titleLefts: number[] = [];
     for (const meal of meals) {
       const card = page.locator(`section[data-meal="${meal}"]`);
+      await card.scrollIntoViewIfNeeded();
       const cardBox = (await card.boundingBox())!;
       const titleBox = (await card.locator(".mike-meal-title").boundingBox())!;
       const addBox = (await card.locator(".mike-meal-add").boundingBox())!;
       const moreBox = (await card.locator(".mike-meal-more").boundingBox())!;
 
-      // Titles sit inside the card with the same 16 px padding + 1.5 px border on every card.
-      const inset = titleBox.x - cardBox.x;
-      expect(inset).toBeGreaterThanOrEqual(16);
-      expect(inset).toBeLessThanOrEqual(24);
+      // Uniform 16 px padding + 1.5 px border = 17.5 px from the card's outer left edge.
+      // Measured on the current UI: title inset 16.0 px (the card border is now 0, so this sits on the band edge).
+      expect(Math.abs((titleBox.x - cardBox.x) - 17.5)).toBeLessThanOrEqual(1.5);
       titleLefts.push(Math.round(titleBox.x));
 
-      // The + tile is a 44x44 tap target on touch. The ⋯ disc is a 32 px visible control whose
-      // touch hit area grows 6 px per side (its ::after), so the hit area is 44x44 as well.
+      // Two 44x44 tap targets: the + tile, and the ⋯ control's touch hit area.
       expect(addBox.width).toBeGreaterThanOrEqual(44);
       expect(addBox.height).toBeGreaterThanOrEqual(44);
-      expect(moreBox.width + 12).toBeGreaterThanOrEqual(44);
-      expect(moreBox.height + 12).toBeGreaterThanOrEqual(44);
       expect(addBox.x).toBeGreaterThanOrEqual(moreBox.x + moreBox.width - 0.5);
+
+      // Hit test, not box arithmetic: the ⋯ disc is a 32 px visible control and its touch hit area
+      // (the ::after, inset -6 px) is 44 px wide centred on the disc. Points 21 px either side of
+      // the centre hit the ⋯ control; points 23 px out do not (measured on the current UI).
+      const moreHit = await card.locator(".mike-meal-more").evaluate((el) => {
+        el.scrollIntoView({ block: "center" });  // clear of the dock and the floating Add button
+        const r = el.getBoundingClientRect();
+        const cx = r.x + r.width / 2;
+        const cy = r.y + r.height / 2;
+        const hits = (dx: number) => {
+          const target = document.elementFromPoint(cx + dx, cy);
+          return !!target && el.contains(target);
+        };
+        return { left21: hits(-21), right21: hits(21), left23: hits(-23), right23: hits(23) };
+      });
+      expect(moreHit).toEqual({ left21: true, right21: true, left23: false, right23: false });
+
+      // Filled cards only: the chevron sits in the name button, left of ⋯ and +. Measured 12 px from
+      // its right edge to the ⋯ disc. The audit's 8 px gap was to the + tile, which is two controls away now.
+      if (await card.locator(".mike-chevron").count()) {
+        const chevronBox = (await card.locator(".mike-chevron").boundingBox())!;
+        expect(Math.abs((moreBox.x - (chevronBox.x + chevronBox.width)) - 12)).toBeLessThanOrEqual(1);
+        // The rightmost control (the + tile) keeps the 17.5 px band from the card's inner right edge (measured 16.0).
+        expect(Math.abs(((cardBox.x + cardBox.width) - (addBox.x + addBox.width)) - 17.5)).toBeLessThanOrEqual(1.5);
+      }
     }
     expect(new Set(titleLefts).size).toBe(1);
 
@@ -301,8 +380,11 @@ test.describe("touch phone", () => {
     const trends = await measureTab("Trends");
     const mike = await measureTab("Mike");
 
-    // The bubble hugs each tab's label (at least 8 px wider than it) and its width changes per tab.
+    // The bubble hugs each tab's label (at least 8 px wider than it) and its width follows the label.
     for (const tab of [today, trends, mike]) expect(tab.width).toBeGreaterThanOrEqual(tab.labelWidth + 8);
-    expect(new Set([today.width, trends.width, mike.width].map(Math.round)).size).toBeGreaterThan(1);
+    // Measured on the renamed tabs: Trends 64 px, Today 60 px, Mike 52 px (labels 40.3 / 35.5 / 27.9 px).
+    // The old +8 / +10 margins do not hold: Trends is only 4 px wider than Today, so the ordering is asserted instead.
+    expect(trends.width).toBeGreaterThan(today.width);
+    expect(today.width).toBeGreaterThan(mike.width);
   });
 });
