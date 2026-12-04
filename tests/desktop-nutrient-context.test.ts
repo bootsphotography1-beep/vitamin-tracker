@@ -21,6 +21,38 @@ describe("nutrient context model", () => {
     expect(model.contributors.some((item) => item.name === "Mystery snack")).toBe(false);
   });
 
+  it("lists only foods with an amount above zero; reported zeros are counted, not listed", () => {
+    const model = buildNutrientContextModel({
+      entries: [
+        { id: "z1", name: "Rolled oats, dry", value: 0 },
+        { id: "z2", name: "Chicken breast, roasted", value: 0 },
+        { id: "p1", name: "Banana", value: 10.4 },
+        { id: "u1", name: "Unknown snack", value: null },
+      ],
+      unit: "mg",
+      target: 90,
+    });
+    expect(model.contributors.map((item) => item.name)).toEqual(["Banana"]);
+    expect(model.zeroCount).toBe(2);
+    expect(model.unreportedCount).toBe(1);
+    expect(model.note).toBe("Reported amounts add up to 12% of the target, so the total is partial. Banana is the largest reported contributor at 10.4 mg.");
+  });
+
+  it("says logged foods report none when every reported value is zero", () => {
+    const model = buildNutrientContextModel({
+      entries: [
+        { id: "z1", name: "Rolled oats, dry", value: 0 },
+        { id: "z2", name: "Chicken breast, roasted", value: 0 },
+      ],
+      unit: "mg",
+      target: 90,
+    });
+    expect(model.contributors).toEqual([]);
+    expect(model.zeroCount).toBe(2);
+    expect(model.unreportedCount).toBe(0);
+    expect(model.note).toBe("Logged foods report none of this nutrient for this day.");
+  });
+
   it("writes the note from the logged values only: share of target and the top contributor", () => {
     const model = buildNutrientContextModel({ entries, unit: "mg", target: 18 });
     // 9.1 + 3.3 + 1.9 = 14.3 mg of 18 mg = 79%

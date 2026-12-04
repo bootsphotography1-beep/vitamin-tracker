@@ -51,10 +51,15 @@ test("1440: the detail replaces the filters with target, contributors and note; 
 
   await openVitaminC(page);
   await expect(panel).toBeVisible();
+  // The main-column note keeps the reference label's own capitals (no lowercased "fda daily value").
+  await expect(page.locator(".desktop-trends-note").first()).toContainText("of the FDA Daily Value.");
   await expect(panel.getByRole("heading", { name: "About this target" })).toBeVisible();
   await expect(panel.getByText(/\/ day · /)).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Today’s contributors" })).toBeVisible();
   await expect(panel.getByText("Banana", { exact: true })).toBeVisible();
+  // Foods that report 0 are not contributors; they are counted in one line.
+  await expect(panel.locator("li", { hasText: "Rolled oats" })).toHaveCount(0);
+  await expect(panel.getByText("2 foods report none.")).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Mike’s note" })).toBeVisible();
   await expect(panel.getByText(/largest reported contributor/)).toBeVisible();
   await expect(page.locator("#desktop-context").getByRole("group", { name: "Show groups" })).toHaveCount(0);

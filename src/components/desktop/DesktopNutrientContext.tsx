@@ -37,6 +37,7 @@ export function DesktopNutrientContext() {
     <section className="desktop-nutrient-context-section desktop-nutrient-contributors" aria-labelledby="nutrient-context-contributors">
       <h2 id="nutrient-context-contributors">{dayLabel}</h2>
       {model.contributors.length ? <ul>{model.contributors.map((item) => <li key={item.id}><span>{item.name}</span><b>{item.valueText}</b></li>)}</ul> : <p>No reported food amounts for this nutrient.</p>}
+      {model.zeroCount ? <p className="desktop-nutrient-zero">{model.zeroCount} {model.zeroCount === 1 ? "food reports" : "foods report"} none.</p> : null}
       {model.unreportedCount ? <p className="desktop-nutrient-unreported">{model.unreportedCount} {model.unreportedCount === 1 ? "food doesn’t" : "foods don’t"} report this.</p> : null}
     </section>
     <section className="desktop-nutrient-context-section desktop-nutrient-mike-note" aria-labelledby="nutrient-context-note">

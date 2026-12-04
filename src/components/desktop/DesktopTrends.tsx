@@ -16,6 +16,15 @@ import "../../styles/desktop-trends.css";
 
 type Store = { groups: TrendsGroup[]; below: boolean; range: TrendsRange };
 let store: Store = { groups: ["Macros", "Vitamins", "Minerals", "Other"], below: false, range: 7 };
+/** A nutrient name for the middle of a sentence: lowercase words, but acronyms
+ *  and codes keep their capitals ("Vitamin B-12" → "vitamin B-12", "Vitamin C" → "vitamin C"). */
+function midSentence(text: string): string {
+  return text.split(" ").map((word) => {
+    const letters = word.replace(/[^A-Za-z]/g, "");
+    return letters && letters === letters.toUpperCase() ? word : word.toLowerCase();
+  }).join(" ");
+}
+
 const listeners = new Set<() => void>();
 function updateStore(next: Partial<Store>) { store = { ...store, ...next }; listeners.forEach((listener) => listener()); }
 function subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); }
@@ -96,16 +105,16 @@ export function DesktopTrends() {
   if (selected) {
     const detailTotal = computeTotals(entriesFor(), getFood).totals[selected.id];
     const referenceLabel = selected.referenceBasis;
-    const note = selected.average == null ? `There are no complete reported ${selected.label.toLowerCase()} amounts in this range.`
+    const note = selected.average == null ? `There are no complete reported ${midSentence(selected.label)} amounts in this range.`
       : selected.percent == null ? `Your log averages ${formatAmountWithUnit(selected.average, selected.unit)}. A comparable daily target is not available, so no percentage is shown.`
-      : selected.percent < 70 ? `Your complete logged days average ${Math.round(selected.percent)}% of the ${referenceLabel.toLowerCase()}. Some foods may not report this nutrient.`
-      : `Your complete logged days average ${Math.round(selected.percent)}% of the ${referenceLabel.toLowerCase()}. This describes logged foods only.`;
+      : selected.percent < 70 ? `Your complete logged days average ${Math.round(selected.percent)}% of the ${referenceLabel}. Some foods may not report this nutrient.`
+      : `Your complete logged days average ${Math.round(selected.percent)}% of the ${referenceLabel}. This describes logged foods only.`;
     return <article className="desktop-trends-page desktop-trends-detail" data-testid="desktop-trend-detail">
       <button type="button" className="desktop-trends-back" onClick={close}><Icon name="chevronLeft" size={16} /> Trends</button><h1>{NUTRIENT_MAP[selected.id].label}</h1>
       <p className="desktop-trends-date">{formatShort(addDays(today, 1 - filters.range))} – {formatShort(today)} · {filters.range} days</p>
       <div className="desktop-trends-stats"><span><small>Range average</small><b>{selected.average == null ? "—" : formatAmountWithUnit(selected.average, selected.unit)}</b></span><span><small>Average of target</small><b>{selected.percent == null ? "—" : `${Math.round(selected.percent)}%`}</b></span><span><small>Days met</small><b>{selected.target == null || !selected.daysObserved ? "—" : `${selected.daysMet}/${selected.daysObserved}`}</b></span></div>
       <p className="desktop-trends-note">{note}</p>
-      {detailTotal.sum != null && !detailTotal.complete ? <p className="desktop-trends-note">Today’s amount is partial because one or more foods do not report {selected.label.toLowerCase()}.</p> : null}
+      {detailTotal.sum != null && !detailTotal.complete ? <p className="desktop-trends-note">Today’s amount is partial because one or more foods do not report {midSentence(selected.label)}.</p> : null}
       <TrendChart key={selected.id} points={historyPoints(selected.id)} label={selected.label} unit={selected.unit} target={selected.target ?? undefined} smoothing={selected.id === "energy" ? "ema" : "none"} defaultRange={filters.range === 90 ? "3M" : filters.range === 30 ? "1M" : "1W"} />
     </article>;
   }
