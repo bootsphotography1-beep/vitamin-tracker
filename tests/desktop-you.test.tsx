@@ -29,11 +29,10 @@ const syncFake = vi.hoisted(() => ({
     migration: "none",
   } as Record<string, unknown>,
   syncNow: () => Promise.resolve(),
-  retry: () => Promise.resolve(),
 }));
 
 vi.mock("../src/state/SyncContext", () => ({
-  useSyncStatus: () => ({ ...syncFake.view, syncNow: syncFake.syncNow, retry: syncFake.retry }),
+  useSyncStatus: () => ({ ...syncFake.view, syncNow: syncFake.syncNow }),
 }));
 
 vi.mock("../src/state/AuthContext", async (importOriginal) => {

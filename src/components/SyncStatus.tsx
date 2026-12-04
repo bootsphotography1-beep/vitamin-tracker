@@ -23,9 +23,7 @@ export interface SyncDescription {
   icon: IconName;
   /** Spin the glyph while syncing (CSS only applies it when motion is allowed). */
   spin: boolean;
-  canSyncNow: boolean;
-  canRetry: boolean;
-  /** The sign-in expired: offer "Sign in again" instead of Retry. */
+  /** The sign-in expired: offer "Sign in again". Syncing itself is automatic and has no button. */
   signInAgain: boolean;
   /** Set only on "synced" when the goals / recipes / preferences / saved portions are NOT on the account (the
    *  documents table is not there, or their last sync failed): the diary is synced, those are on this device only. */
@@ -49,6 +47,17 @@ export const DOCUMENTS_NOT_SYNCED = "goals & recipes not synced yet";
 export const FIRST_SYNC_PENDING_TITLE = "Signed in — first sync pending";
 
 const SIGN_IN_EXPIRED = "Your sign-in expired. Sign in again to sync.";
+export const OFFLINE_TITLE = "Offline · changes saved on this device";
+
+/** The owner's copy for a stopped sync (2026-12-04): the app has no reload, so the native shell says close and reopen. */
+export function stalledCopy(): string {
+  return isNativeShell() ? "Sync stopped. Close and reopen Mike to try again." : "Sync stopped. Reload the page to try again.";
+}
+
+/** "Couldn't sync · trying again (2 of 5)". */
+export function retryingTitle(attempt: number, of: number): string {
+  return `Couldn't sync · trying again (${attempt} of ${of})`;
+}
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -74,8 +83,6 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       detail: "Sign in to sync your diary to your account.",
       icon: "lock",
       spin: false,
-      canSyncNow: false,
-      canRetry: false,
       signInAgain: false,
     };
   }
@@ -84,27 +91,50 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
   const pendingLine = pending > 0 ? `${plural(pending, "change", "changes")} waiting to sync.` : "";
   const blocked = view.blockedCount;
 
-  if (view.phase === "error" || blocked > 0) {
-    const signedOut = view.error?.kind === "signed-out";
-    const detail = signedOut
-      ? SIGN_IN_EXPIRED
-      : blocked > 0
-        ? `${plural(blocked, "change", "changes")} your account didn't accept. Retry to send ${blocked === 1 ? "it" : "them"} again.`
-        : "Sync didn't finish. Your changes are saved on this device and will try again.";
-    return { key: "error", title: "Error", detail, icon: "warning", spin: false, canSyncNow: true, canRetry: !signedOut, signInAgain: signedOut };
+  if (view.stalled) {
+    return {
+      key: "error",
+      title: stalledCopy(),
+      detail: `Your changes are saved ${isNativeShell() ? "on this device" : "in this browser"} and will go out once sync starts again.`,
+      icon: "warning",
+      spin: false,
+      signInAgain: false,
+    };
+  }
+
+  if (view.error?.kind === "signed-out") {
+    return { key: "error", title: "Error", detail: SIGN_IN_EXPIRED, icon: "warning", spin: false, signInAgain: true };
   }
 
   if (view.phase === "offline") {
     return {
       key: "offline",
-      title: "Offline – will sync",
-      detail: pending > 0 ? `${plural(pending, "change", "changes")} saved here, waiting to sync.` : "Changes will sync when you're back online.",
+      title: OFFLINE_TITLE,
+      detail: pending > 0 ? `${plural(pending, "change", "changes")} saved here. They sync as soon as you're back online.` : "Changes sync as soon as you're back online.",
       icon: "offline",
       spin: false,
-      canSyncNow: true,
-      canRetry: false,
       signInAgain: false,
     };
+  }
+
+  if (view.retrying) {
+    return {
+      key: "error",
+      title: retryingTitle(view.retrying.attempt, view.retrying.of),
+      detail: blocked > 0
+        ? `${plural(blocked, "change", "changes")} your account didn't accept. Mike tries ${blocked === 1 ? "it" : "them"} again automatically.`
+        : "Your changes are saved on this device. Mike tries again automatically.",
+      icon: "warning",
+      spin: false,
+      signInAgain: false,
+    };
+  }
+
+  if (view.phase === "error" || blocked > 0) {
+    const detail = blocked > 0
+      ? `${plural(blocked, "change", "changes")} your account didn't accept. Mike tries ${blocked === 1 ? "it" : "them"} again automatically.`
+      : "Sync didn't finish. Your changes are saved on this device and will try again.";
+    return { key: "error", title: "Error", detail, icon: "warning", spin: false, signInAgain: false };
   }
 
   if (view.phase === "syncing" || view.moreToPull) {
@@ -114,8 +144,6 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       detail: view.moreToPull ? "Pulling more changes from your account." : "Checking your account for changes.",
       icon: "syncing",
       spin: true,
-      canSyncNow: view.phase !== "syncing",
-      canRetry: false,
       signInAgain: false,
     };
   }
@@ -135,8 +163,6 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       detail: pending > 0 ? `${base}. ${pendingLine}` : caveat ? `${base}.` : base,
       icon: "check",
       spin: false,
-      canSyncNow: true,
-      canRetry: false,
       signInAgain: false,
     };
   }
@@ -147,8 +173,6 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
     detail: pending > 0 ? `Your diary is stored in ${thisPlace()} until the first sync finishes. ${pendingLine}` : `Your diary is stored in ${thisPlace()} until the first sync finishes.`,
     icon: "info",
     spin: false,
-    canSyncNow: true,
-    canRetry: false,
     signInAgain: false,
   };
 }
@@ -164,7 +188,7 @@ export function describeSyncCompact(view: SyncViewState, now: number = Date.now(
     case "pending":
       return "First sync pending";
     case "error":
-      return d.signInAgain ? "Sign in again to sync" : "Sync error · Retry";
+      return d.signInAgain ? "Sign in again to sync" : view.stalled || view.retrying ? d.title : "Couldn't sync · trying again";
     default:
       // "Synced · 2:41 PM", "Syncing…", "Offline – will sync"; with a documents caveat: "Diary synced · 2:41 PM · goals & recipes on this device only"
       return d.documentsCaveat ? `${d.title} · ${d.documentsCaveat}` : d.title;
@@ -221,11 +245,11 @@ export function describeKeptRecord(record: ConflictRecord, now: number = Date.no
 
 const ANNOUNCE: Partial<Record<SyncKey, string>> = {
   error: "Sync problem. Your changes are kept on this device.",
-  offline: "Offline. Changes will sync when you're back online.",
+  offline: "Offline. Changes are saved on this device and sync when you're back online.",
 };
 
 /** Polite announcements on status CHANGES only. Syncing and ordinary successful runs are silent, so the
- *  60 s background pull never speaks. "Back in sync." is said only when leaving error or offline. */
+ *  background pulls never speak. "Back in sync." is said only when leaving error or offline. */
 export function useSyncAnnouncement(key: SyncKey, enabled: boolean): string {
   const previous = useRef<SyncKey | null>(null);
   const [message, setMessage] = useState("");
@@ -269,7 +293,6 @@ export function SyncStatusLine() {
       <span className="sync-status-rail-line">
         <StatusGlyph d={d} />
         <span>{d.title}</span>
-        {d.key === "error" ? <span className="sync-status-rail-hint">· open You to retry</span> : null}
       </span>
       <span className="sync-status-sr" role="status" aria-live="polite">{message}</span>
     </div>
@@ -283,7 +306,8 @@ export interface SyncStatusPanelProps {
   onSignIn?: () => void;
 }
 
-/** Status panel with Sync now / Retry. Guests get the local-only copy and NO controls. */
+/** Status panel. Syncing is automatic (a failed run is tried again 5 times, then sync stops and the copy says to reload), so there
+ *  is no "Sync now" and no Retry: the only control is Sign in again (an expired sign-in). Guests get the local-only copy and NO controls. */
 export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {}) {
   const sync: SyncStatusApi = useSyncStatus();
   const wide = useWideViewport();
@@ -347,20 +371,10 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
           ) : null}
         </div>
       ) : null}
-      {guest ? null : (
+      {guest || !(d.signInAgain && onSignIn) ? null : (
         <div className="sync-status-actions">
-          {d.canRetry ? (
-            <button type="button" className="sync-status-button sync-status-button--primary" onClick={() => void sync.retry()}>
-              Retry
-            </button>
-          ) : null}
-          {d.signInAgain && onSignIn ? (
-            <button type="button" className="sync-status-button sync-status-button--primary" onClick={onSignIn}>
-              Sign in again
-            </button>
-          ) : null}
-          <button type="button" className="sync-status-button" disabled={!d.canSyncNow} onClick={() => void sync.syncNow()}>
-            Sync now
+          <button type="button" className="sync-status-button sync-status-button--primary" onClick={onSignIn}>
+            Sign in again
           </button>
         </div>
       )}

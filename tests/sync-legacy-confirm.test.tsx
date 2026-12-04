@@ -432,7 +432,7 @@ describe("R5-D1LEGACY · NO silent adoption: a sign-in never takes the guest dia
     const reload = tab(server, b);
     await reload.start();
     await syncAt(reload, b, T0 + 6 * T_MIN);
-    await reload.retry();
+    await reload.syncNow();
     expect(writes(server)).toEqual([]);
     expect(reload.getView().adoption).toMatchObject({ entries: 2, customFoods: 1 }); // still waiting for an answer
     reload.stop();

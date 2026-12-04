@@ -103,7 +103,7 @@ test("guest: rail and You page show local-only copy and no sync controls, and ma
   expect(requests).toEqual([]);
 });
 
-test("signed in and synced: the rail and You page say Synced with the time, and Sync now is available (1440)", async ({ page }) => {
+test("signed in and synced: the rail and You page say Synced with the time, and there is no Sync now (1440)", async ({ page }) => {
   await mockSupabase(page, true);
   await seedSignedIn(page);
   await page.setViewportSize(WIDE);
@@ -115,8 +115,9 @@ test("signed in and synced: the rail and You page say Synced with the time, and 
   await openYou(page);
   const panel = page.locator(".desktop-you-cards .sync-status");
   await expect(panel).toContainText("Synced to your account");
-  await expect(page.getByRole("button", { name: "Sync now" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(panel.getByRole("button")).toHaveCount(0);
 
   const r = await new AxeBuilder({ page }).include(".desktop-rail").include(".desktop-you-cards").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
@@ -130,34 +131,36 @@ test("signed in and synced: the You page panel shows Synced at tablet width (768
   await openYou(page);
   await expect(page.locator(".desktop-you-cards .sync-status")).toHaveAttribute("data-sync-state", "synced", { timeout: 20_000 });
   await expect(page.locator(".desktop-you-cards .sync-status")).toContainText("Synced to your account");
-  await expect(page.getByRole("button", { name: "Sync now" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0);
 
   const r = await new AxeBuilder({ page }).include(".desktop-rail").include(".desktop-you-cards").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
 });
 
-test("signed in with the server failing: the rail and You page show Error with Retry (1440 and 768)", async ({ page }) => {
+test("signed in with the server failing: \"Couldn't sync · trying again\" with no button, then it recovers by itself when the server does (1440 and 768)", async ({ page }) => {
   for (const viewport of [WIDE, TABLET]) {
-    const calls = await mockSupabase(page, false);
+    await mockSupabase(page, false);
     await seedSignedIn(page);
     await page.setViewportSize(viewport);
     await page.goto("/");
     await openYou(page);
     const panel = page.locator(".desktop-you-cards .sync-status");
     await expect(panel).toHaveAttribute("data-sync-state", "error", { timeout: 20_000 });
-    await expect(panel).toContainText("Error");
+    await expect(panel).toContainText(/Couldn't sync · trying again \(\d of 5\)/);
     await expect(panel).not.toContainText("temporarily unavailable");
-    const retry = page.getByRole("button", { name: "Retry" });
-    await expect(retry).toBeVisible();
-    const before = calls.length;
-    await retry.click();
-    await expect.poll(() => calls.length).toBeGreaterThan(before);
-    await expect(page.getByRole("button", { name: "Sync now" })).toBeEnabled();
+    // Nothing to tap: the change is already saved on the device and the automatic re-sync (5, 10, 20, 40, 80 s) tries again.
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0);
+    await expect(panel.getByRole("button")).toHaveCount(0);
     if (viewport === WIDE) {
       await expect(page.locator(".desktop-rail .sync-status-rail")).toHaveAttribute("data-sync-state", "error");
+      await expect(page.locator(".desktop-rail .sync-status-rail")).toContainText(/Couldn't sync · trying again/);
+      await expect(page.locator(".desktop-rail .sync-status-rail")).not.toContainText(/open You to retry|Retry/);
     }
     await page.unroute("**/rest/v1/**");
     await page.unroute("**/auth/v1/**");
+    await mockSupabase(page, true); // the server is back: nobody taps anything
+    await expect(panel).toHaveAttribute("data-sync-state", "synced", { timeout: 25_000 });
   }
 });
 

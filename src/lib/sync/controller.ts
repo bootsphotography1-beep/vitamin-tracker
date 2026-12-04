@@ -9,7 +9,7 @@
  *      union + one `guest_migrations` row) or Keep (`keepGuestData()`); see adoption.ts,
  *    - feeds the outbox from local state transitions (`observe`),
  *    - merges pulled remote rows into the local store (`applyRemote`, durable BEFORE the cursor moves),
- *    - starts the triggers (focus, visibility, online, 60 s while visible, manual, debounced enqueue),
+ *    - starts the triggers (focus, visibility, online, an 8 s poll while visible, debounced enqueue; a live Realtime nudge only when asked for),
  *    - exposes an immutable view (`getView` / `subscribe`) for `useSyncStatus()`.
  *
  *  SINGLE WRITER: every run takes the engine's per-account lock (`createSyncLock`: Web Locks, or a
@@ -54,6 +54,7 @@ import { createDocumentsSync, dropRetainedDocumentsBaseline, type DocumentsLocal
 import {
   createSyncEngine,
   startAutoSync,
+  DEFAULT_POLL_INTERVAL_MS,
   type AutoSyncOptions,
   type RemoteBatch,
   type SyncEngine,
@@ -61,6 +62,7 @@ import {
   type SyncRunResult,
 } from "./engine";
 import { createSyncLock, type SyncLock } from "./lock";
+import { createRealtimeSync, type RealtimeOptions, type RealtimeSync } from "./realtime";
 import {
   createOutbox,
   createSyncStateStore,
@@ -75,6 +77,16 @@ import type { DiaryEntry } from "../storage";
 /* ------------------------------------------------------------------ public view */
 
 export type SyncUiPhase = "idle" | "syncing" | "offline" | "error" | "disabled";
+
+/** Automatic re-sync after a failed run: up to 5 attempts, each after a longer wait (5, 10, 20, 40, then 80 s). The owner's rule
+ *  (2026-12-04): there is no Retry button; if the fifth attempt also fails, sync stops and the person is told to reload. */
+export const RESYNC_DELAYS_MS: readonly number[] = Object.freeze([5_000, 10_000, 20_000, 40_000, 80_000]);
+export const RESYNC_ATTEMPTS = RESYNC_DELAYS_MS.length;
+/** Triggers that start a run by themselves. While a re-sync sequence runs (or after it stalled) they start nothing; `online`
+ *  runs the next attempt at once instead. */
+const AUTOMATIC_REASONS: ReadonlySet<SyncReason> = new Set<SyncReason>(["focus", "visibility", "interval", "realtime", "enqueue", "online"]);
+/** Errors a re-run cannot fix: the person has to sign in again. */
+const NEEDS_SIGN_IN = new Set(["signed-out", "owner-mismatch"]);
 
 /** What happened to this device's edits made while the account was signed out (S-02-R2). */
 export type SignedOutChanges =
@@ -97,9 +109,15 @@ export interface SyncViewState {
   moreToPull: boolean;
   /** Local changes not yet confirmed by the server (queued, waiting, retrying). */
   pendingCount: number;
-  /** Changes the server refused; `retry()` reopens them. */
+  /** Changes the server refused. Each automatic re-sync attempt reopens them. */
   blockedCount: number;
   error: { kind: string; message: string } | null;
+  /** Automatic re-sync is under way: a run failed, and attempt `attempt` of `of` is waiting or running (5, 10, 20, 40, 80 s apart).
+   *  Omitted when sync is healthy, stalled or the sign-in expired. A success clears it. */
+  retrying?: { attempt: number; of: number };
+  /** The fifth automatic attempt failed too: every automatic attempt and the poll have stopped. Reloading starts sync fresh.
+   *  Changes keep saving on the device. */
+  stalled?: true;
   /** True only after a successful push + pull round trip for THIS account in THIS session. */
   roundTripConfirmed: boolean;
   /** The guest-diary → account hand-over. */
@@ -164,11 +182,18 @@ export interface SyncControllerOptions {
   now?: () => number;
   newId?: () => string;
   timezone?: () => string;
-  /** 60 000 by default. */
+  /** 8 000 by default (the poll that backs up the live connection). */
   intervalMs?: number;
   minIntervalMs?: number;
-  /** After a local change, push after this quiet period. 1500 by default; 0 disables. */
+  /** After a local change, push after this quiet period. 500 by default (never later than 1 000 after the first change of a
+   *  burst); 0 disables. */
   enqueueDelayMs?: number;
+  /** Live trigger: a Realtime socket whose events (not their data) start a pull. OFF unless set (the owner chose the 8 s poll on
+   *  2026-12-04); nothing in the app sets it.
+   *  `WebSocketImpl` and the timings exist for tests. */
+  realtime?: boolean | Partial<Pick<RealtimeOptions, "WebSocketImpl" | "coalesceMs" | "heartbeatMs" | "backoffBaseMs" | "backoffMaxMs" | "random" | "doc" | "win">>;
+  /** While the live connection is joined, the poll relaxes to one run per this many ms. 30 000 by default. */
+  relaxedPollMs?: number;
   /** Disable focus/visibility/online/interval triggers (tests drive runs by hand). */
   autoSync?: boolean;
   autoSyncOptions?: AutoSyncOptions;
@@ -190,7 +215,6 @@ export interface SyncController {
   /** A document (goals, preferences, recipes, saved portions) may have changed on this device: push it soon. */
   documentsChanged(): void;
   syncNow(): Promise<SyncRunResult>;
-  retry(): Promise<SyncRunResult>;
   /** Stop triggers and timers. Keeps the stored sync state (a reload resumes it). */
   stop(): void;
   /** Sign-out: `stop()` and forget the account's outbox, cursors, ledger, shadow and status. The diary stays.
@@ -295,6 +319,15 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   let lastDocumentsAt = 0;
   let lastFingerprint = documents?.fingerprint() ?? "";
   let documentsTimer: ReturnType<typeof setInterval> | null = null;
+  let realtime: RealtimeSync | null = null;
+  let lastRunAt = 0;
+  /** Automatic re-sync. `resyncActive` = a run failed and the sequence is under way; `resyncAttempts` = attempts STARTED in it. */
+  let resyncActive = false;
+  let resyncAttempts = 0;
+  let attemptRunning = false;
+  let resyncTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The sequence reached its fifth failed attempt: nothing runs automatically any more until the page is reloaded. */
+  let stalled = false;
 
   const engine = createSyncEngine({
     ownerId: userId,
@@ -514,14 +547,24 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     scheduleEnqueueSync();
   }
 
+  /** A local change is pushed after a short quiet period, but never later than ENQUEUE_MAX_WAIT_MS after the first change of a
+   *  burst (typing a quantity must not hold the push back for as long as the typing lasts). */
+  const ENQUEUE_MAX_WAIT_MS = 1_000;
+  let enqueueSince = 0;
   function scheduleEnqueueSync(): void {
-    const delay = options.enqueueDelayMs ?? 1500;
+    const delay = options.enqueueDelayMs ?? 500;
     if (delay <= 0 || stopped) return;
-    if (enqueueTimer) clearTimeout(enqueueTimer);
+    const at = Date.now(); // real elapsed time, not the injected sync clock
+    if (enqueueTimer) {
+      clearTimeout(enqueueTimer);
+    } else {
+      enqueueSince = at;
+    }
+    const wait = Math.max(0, Math.min(delay, enqueueSince + Math.max(ENQUEUE_MAX_WAIT_MS, delay) - at));
     enqueueTimer = setTimeout(() => {
       enqueueTimer = null;
       void run("enqueue");
-    }, delay);
+    }, wait);
   }
 
   /* -------------------------------------------------------------- signed-out changes: compare-and-set */
@@ -657,7 +700,30 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
 
   /* -------------------------------------------------------------- runs + view */
 
+  function skippedRun(skipped: SyncRunResult["skipped"]): SyncRunResult {
+    return { skipped, pushed: 0, superseded: 0, conflicts: [], failed: 0, blocked: 0, pulled: { customFoods: 0, days: 0, entries: 0 }, moreToPull: false, collected: null, error: null };
+  }
+
+  function clearResyncTimer(): void {
+    if (resyncTimer) clearTimeout(resyncTimer);
+    resyncTimer = null;
+  }
+
+  /** Every run goes through here: the automatic triggers are held back while a re-sync sequence runs, offline or stalled. */
   async function run(reason: SyncReason): Promise<SyncRunResult> {
+    if (AUTOMATIC_REASONS.has(reason) && !stopped) {
+      if (stalled) return skippedRun("throttled"); // stopped for good until a reload
+      if (reason === "online" && resyncActive) return attemptNow(); // the device is back: the next attempt runs at once and counts
+      if (resyncActive) return skippedRun("throttled"); // the sequence owns the schedule
+      if (!online() && reason !== "online") return skippedRun("throttled"); // offline is not a failure: wait for `online`
+    }
+    const result = await runOnce(reason);
+    afterRun(reason, result);
+    return result;
+  }
+
+  async function runOnce(reason: SyncReason): Promise<SyncRunResult> {
+    lastRunAt = now();
     // Signed-out edits and removals are checked against the account's row before they are sent.
     if (ready && !stopped) await settleCarried();
     // Anything the user changed that this tab has not recorded yet goes out in THIS run.
@@ -677,12 +743,103 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     return result;
   }
 
+  /** A run FAILED when the service errored, did not answer while the device is online, or refused changes. A run another tab holds,
+   *  an expired sign-in and the browser being offline are not failures (they start no attempts). */
+  function failed(result: SyncRunResult): boolean {
+    if (result.error && NEEDS_SIGN_IN.has(result.error.kind)) return false;
+    return !!result.error || result.failed > 0 || result.blocked > 0 || engine.getStatus().blocked > 0;
+  }
+
+  function afterRun(reason: SyncReason, result: SyncRunResult): void {
+    const wasAttempt = reason === "retry";
+    if (wasAttempt) attemptRunning = false;
+    if (stopped || stalled || result.skipped) {
+      refresh();
+      return;
+    }
+    if (result.error && NEEDS_SIGN_IN.has(result.error.kind)) {
+      // Signing in again is the person's step, not a sync failure: no attempts.
+      resetResync();
+      return;
+    }
+    if (!failed(result)) {
+      resetResync(); // any success resets the count and returns to the normal 8 s poll
+      return;
+    }
+    if (!online()) {
+      // Offline is not a failure: this attempt does not count; the next one runs the moment `online` fires.
+      if (wasAttempt) resyncAttempts = Math.max(0, resyncAttempts - 1);
+      clearResyncTimer();
+      refresh();
+      return;
+    }
+    if (!resyncActive) {
+      resyncActive = true;
+      resyncAttempts = 0;
+    }
+    if (wasAttempt && resyncAttempts >= RESYNC_ATTEMPTS) {
+      stall();
+      return;
+    }
+    if (wasAttempt || !resyncTimer) scheduleAttempt(); // a manual run that fails mid-sequence keeps the running countdown
+    refresh();
+  }
+
+  function resetResync(): void {
+    clearResyncTimer();
+    resyncActive = false;
+    resyncAttempts = 0;
+    attemptRunning = false;
+    refresh();
+  }
+
+  /** Wait the next step of 5 / 10 / 20 / 40 / 80 s, then run the attempt. Offline at that moment: hold it for `online`. */
+  function scheduleAttempt(): void {
+    clearResyncTimer();
+    if (stopped || stalled || resyncAttempts >= RESYNC_ATTEMPTS) return;
+    resyncTimer = setTimeout(() => {
+      resyncTimer = null;
+      if (stopped || stalled || attemptRunning) return;
+      if (!online()) return; // `online` runs it
+      void attemptNow().catch(() => undefined);
+    }, RESYNC_DELAYS_MS[resyncAttempts]);
+  }
+
+  /** One automatic attempt: reopen refused changes, then a forced run that ignores per-change backoff. */
+  async function attemptNow(): Promise<SyncRunResult> {
+    if (attemptRunning || stalled || stopped) return skippedRun("throttled");
+    clearResyncTimer();
+    resyncActive = true;
+    attemptRunning = true;
+    resyncAttempts += 1;
+    engine.retryBlocked();
+    refresh();
+    const result = await runOnce("retry");
+    afterRun("retry", result);
+    return result;
+  }
+
+  /** The fifth attempt failed: stop every automatic attempt and the poll. Local changes keep saving on the device. */
+  function stall(): void {
+    stalled = true;
+    resyncActive = false;
+    attemptRunning = false;
+    clearResyncTimer();
+    stopAuto?.();
+    stopAuto = null;
+    realtime?.stop();
+    realtime = null;
+    if (enqueueTimer) clearTimeout(enqueueTimer);
+    enqueueTimer = null;
+    refresh();
+  }
+
   /** Push / pull the account documents after the diary round. A missing table or a failure here never changes the diary
    *  status; it shows up only as `documents` in the view. Throttled for the passive triggers (focus, interval…). */
   async function syncDocuments(reason: SyncReason): Promise<void> {
     if (!documents || stopped || !ready) return;
     const passive = reason === "focus" || reason === "visibility" || reason === "interval" || reason === "online";
-    if (passive && now() - lastDocumentsAt < 10_000 && !documents.hasLocalChange()) return;
+    if (passive && now() - lastDocumentsAt < 5_000 && !documents.hasLocalChange()) return;
     lastDocumentsAt = now();
     const before = documents.fingerprint();
     let pulledAny = false;
@@ -713,11 +870,12 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     else if (status.phase === "signed-out") {
       phase = "error";
       error = { kind: "signed-out", message: "Your sign-in expired. Sign in again to sync." };
-    } else if (status.phase === "offline") phase = "offline";
+    } else if (status.phase === "offline") phase = online() ? "error" : "offline"; // no answer while the device is online is a failure
     else if (status.phase === "error") phase = "error";
     else phase = "idle";
     // The browser knows it is offline before any request fails: say so, and say it will sync later.
     if (!online() && phase !== "syncing") phase = "offline";
+    if (stalled) phase = "error";
     const docs = documents?.getState();
     const records = keptRecords();
     const docsState = !docs ? null : docs.unavailable ? "unavailable" : docs.error ? "error" : docs.pending > 0 ? "pending" : null;
@@ -728,6 +886,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       pendingCount: status.pending + unverified + (docs?.pending ?? 0),
       blockedCount: status.blocked,
       error,
+      ...(stalled ? { stalled: true as const } : resyncActive ? { retrying: { attempt: Math.min(RESYNC_ATTEMPTS, attemptRunning ? resyncAttempts : resyncAttempts + 1), of: RESYNC_ATTEMPTS } } : {}),
       roundTripConfirmed,
       migration: status.migration,
       ...(signedOutChanges ? { signedOutChanges } : {}),
@@ -1036,6 +1195,9 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     ready = false;
     stopAuto?.();
     stopAuto = null;
+    clearResyncTimer();
+    realtime?.stop();
+    realtime = null;
     if (documentsTimer) clearInterval(documentsTimer);
     documentsTimer = null;
     if (enqueueTimer) clearTimeout(enqueueTimer);
@@ -1059,10 +1221,35 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   }
 
   function startTriggers(): void {
-    if (options.autoSync === false || stopAuto) return;
+    if (options.autoSync === false || stopAuto || stalled) return;
     const watchMs = options.documentsWatchMs ?? 2500;
     if (documents && watchMs > 0 && !documentsTimer) documentsTimer = setInterval(documentsChanged, watchMs);
-    stopAuto = startAutoSync({ syncNow: (reason) => run(reason ?? "manual") }, { intervalMs: options.intervalMs ?? 60_000, ...(options.autoSyncOptions ?? {}) });
+    const relaxedMs = options.relaxedPollMs ?? 30_000;
+    stopAuto = startAutoSync(
+      { syncNow: (reason) => run(reason ?? "manual") },
+      {
+        intervalMs: options.intervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+        // While the live connection is joined the poll is only a safety net: one run every `relaxedMs`.
+        skipTick: () => !!realtime?.joined() && now() - lastRunAt < relaxedMs,
+        ...(options.autoSyncOptions ?? {}),
+      },
+    );
+    startRealtime();
+  }
+
+  /** The live trigger. An event only starts a pull (reason "realtime"): its payload is never applied as data. */
+  function startRealtime(): void {
+    if (!options.realtime || realtime) return;
+    const extra = typeof options.realtime === "object" ? options.realtime : {};
+    realtime = createRealtimeSync({
+      baseUrl: options.baseUrl,
+      anonKey: options.anonKey,
+      userId,
+      getCredentials: options.getCredentials,
+      onChange: () => void run("realtime").catch(() => undefined),
+      ...extra,
+    });
+    realtime.start();
   }
 
   return {
@@ -1107,10 +1294,6 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       shadowStore.write(shadow);
       keptCache = null;
       refresh();
-    },
-    async retry() {
-      engine.retryBlocked();
-      return run("manual");
     },
     stop,
     signOut() {

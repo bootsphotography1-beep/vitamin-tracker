@@ -7,9 +7,10 @@
  *   2. call `enqueueEntry` / `enqueueCustomFood` / `enqueueDay` after each
  *      local mutation (mapping local → `SyncEntry` is theirs),
  *   3. merge `applyRemote(batch)` into state with `mergeEntries` & friends,
- *   4. call `syncNow(reason)` on sign-in, focus, visibility, a 60 s tick
- *      while visible and the manual button (`startAutoSync` wires the
- *      triggers), and render `getStatus()` truthfully.
+ *   4. call `syncNow(reason)` on sign-in, focus, visibility and an 8 s tick
+ *      while visible (`startAutoSync` wires the triggers), and render
+ *      `getStatus()` truthfully. After a failed run the controller's own
+ *      automatic re-sync (5, 10, 20, 40, 80 s) calls `syncNow("retry")`.
  *
  *  DELIVERY GUARANTEE: an op leaves the outbox only after the server
  *  confirmed it (or proved it already holds the same or newer version).
@@ -111,7 +112,9 @@ export interface RemoteBatch {
   lost?: PushConflict[];
 }
 
-export type SyncReason = "signin" | "focus" | "visibility" | "interval" | "online" | "manual" | "enqueue";
+/** "retry" = one of the automatic re-sync attempts after a failed run (the controller schedules them 5, 10, 20, 40 and 80 s apart):
+ *  like "manual" it ignores per-op backoff, so every queued change is really tried again. */
+export type SyncReason = "signin" | "focus" | "visibility" | "interval" | "online" | "manual" | "enqueue" | "realtime" | "retry";
 export type SyncPhase = "signed-out" | "idle" | "syncing" | "offline" | "error";
 
 export interface SyncStatus {
@@ -245,6 +248,12 @@ function cursorAfter(a: PullCursor, b: PullCursor): boolean {
   return a.id > b.id;
 }
 
+/** Focus, visibility and interval runs closer than this to the last finished run are skipped (a double focus event, a
+ *  tab switch burst). Short on purpose: coming back to a tab must show the other device's change at once. */
+export const DEFAULT_MIN_INTERVAL_MS = 2_000;
+/** How often a visible page looks for changes made elsewhere when no live connection says so. */
+export const DEFAULT_POLL_INTERVAL_MS = 8_000;
+
 export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   if (!isUuid(config.ownerId)) {
     // On-device accounts (`acct-…`) have no remote identity: never sync them.
@@ -259,7 +268,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   const pageSize = config.pageSize ?? 200;
   const overlapMs = config.overlapMs ?? 120_000;
   const maxAttempts = config.maxAttempts ?? 8;
-  const minIntervalMs = config.minIntervalMs ?? 15_000;
+  const minIntervalMs = config.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS;
   const maxPages = config.maxPages ?? 500;
   const credentialsTimeoutMs = config.credentialsTimeoutMs ?? DEFAULT_TIMEOUT_MS;
 
@@ -828,7 +837,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         // First sign-in reads the account BEFORE pushing, so "what the account already had"
         // is observable (the union report) and the local diary can adopt it first.
         if (pullFirst) await pull(full, result, result.collected);
-        const pushForce = force || reason === "manual" || reason === "signin";
+        const pushForce = force || reason === "manual" || reason === "signin" || reason === "retry";
         const first = await push(dueOps(pushForce), result);
         const suspects = first.suspects;
         let untried = first.untried;
@@ -854,7 +863,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         if (!moreToPull) await finalizeMigration();
         const box = outbox.status();
         if (box.blocked > 0) {
-          result.error = result.error ?? new SyncError("client", "Some entries couldn’t be synced. Tap retry.");
+          result.error = result.error ?? new SyncError("client", "Some entries couldn’t be synced.");
           setPhase("error", result.error);
         } else if (box.pending > 0) {
           // Waiting out a backoff (or a dependency): honest about it, not "synced".
@@ -903,7 +912,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       return inflight;
     }
     const start = (why: SyncReason): Promise<SyncRunResult> => {
-      const running = execute(why, options.force ?? (why === "manual" || why === "signin"), false, false).finally(() => {
+      const running = execute(why, options.force ?? (why === "manual" || why === "signin" || why === "retry"), false, false).finally(() => {
         inflight = null;
         if (rerun) {
           const next = rerun;
@@ -1006,16 +1015,18 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
 /* ------------------------------------------------------------------ triggers */
 
 export interface AutoSyncOptions {
+  /** 8 000 by default (`DEFAULT_POLL_INTERVAL_MS`). */
   intervalMs?: number;
+  /** Return true to skip this interval tick (a live connection is delivering changes, so the poll can relax). */
+  skipTick?: () => boolean;
   win?: Pick<Window, "addEventListener" | "removeEventListener">;
   doc?: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">;
   setIntervalFn?: (fn: () => void, ms: number) => unknown;
   clearIntervalFn?: (handle: unknown) => void;
 }
 
-/** Wire the plan's triggers: focus, visibility change, online, every 60 s
- *  while visible. Returns `stop()`. Manual "Sync now" and sign-in are the
- *  caller's own `engine.syncNow("manual" | "signin")`. */
+/** Wire the triggers: focus, visibility change, online, and a poll every 8 s while visible (the live connection's
+ *  safety net). Returns `stop()`. Sign-in is the caller's own `engine.syncNow("signin")`; there is no manual trigger. */
 export function startAutoSync(engine: Pick<SyncEngine, "syncNow">, options: AutoSyncOptions = {}): () => void {
   const win = options.win ?? (typeof window !== "undefined" ? window : undefined);
   const doc = options.doc ?? (typeof document !== "undefined" ? document : undefined);
@@ -1032,8 +1043,8 @@ export function startAutoSync(engine: Pick<SyncEngine, "syncNow">, options: Auto
   win?.addEventListener("online", onOnline);
   doc?.addEventListener("visibilitychange", onVisibility);
   const timer = setTimer(() => {
-    if (visible()) run("interval");
-  }, options.intervalMs ?? 60_000);
+    if (visible() && !options.skipTick?.()) run("interval");
+  }, options.intervalMs ?? DEFAULT_POLL_INTERVAL_MS);
   return () => {
     win?.removeEventListener("focus", onFocus);
     win?.removeEventListener("online", onOnline);
