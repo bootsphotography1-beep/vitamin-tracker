@@ -233,7 +233,7 @@ describe("DeleteAccountSheet · deleting", () => {
     expect(localStorage.getItem("mike:notes:v1")).toBe("[]");
     expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
     expect(localStorage.getItem(LAST_SYNCED_KEY)).toBeNull();
-    expect(localStorage.getItem(ROW_OWNERS_KEY)).toBeNull();
+    expect(localStorage.getItem(ROW_OWNERS_KEY)).toBe("{}"); // D2-R3: the row-owner registry stays, kept rows stay stamped to the deleted account
     for (const key of ownerSyncKeys(OWNER)) expect(localStorage.getItem(key)).toBeNull();
     await click("delete-finish");
     expect(reload).not.toHaveBeenCalled();

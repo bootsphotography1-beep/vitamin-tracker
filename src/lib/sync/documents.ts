@@ -161,6 +161,27 @@ export function retainDocumentsBaseline(ownerId: string, store: KeyValueStore | 
   }
 }
 
+/** Account deleted, device data KEPT (D2-R3): the deleted account's retained baseline is dropped (nobody can sign in as it
+ *  again), but the registry (`doc-owners`) and the copies stay, so every kept recipe / goal / preference item remains
+ *  stamped to that account id. No other account ever adopts, pushes or deletes them: they stay local. A baseline retained
+ *  by a DIFFERENT account is left alone. */
+export function dropRetainedDocumentsBaseline(ownerId: string, store: KeyValueStore | null | undefined): void {
+  if (!store) return;
+  try {
+    const raw = store.getItem(DOC_RETAINED_KEY);
+    if (!raw) return;
+    let retainedOwner: unknown = null;
+    try {
+      retainedOwner = (JSON.parse(raw) as { ownerId?: unknown } | null)?.ownerId;
+    } catch {
+      // unreadable: nobody can use it either
+    }
+    if (retainedOwner === null || retainedOwner === ownerId) store.removeItem(DOC_RETAINED_KEY);
+  } catch {
+    // best effort
+  }
+}
+
 /** "Erase this device": every device-level documents key (registry, copies + shelf, retained baseline). */
 export function clearDocumentsDeviceState(store: KeyValueStore | null | undefined): void {
   if (!store) return;

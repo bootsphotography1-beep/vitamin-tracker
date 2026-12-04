@@ -42,6 +42,11 @@ export interface OAuthOutcome extends AuthOutcome {
   canceled: boolean;
 }
 
+/** What sync must do with the account that just left, when it was DELETED (D2-R3): `erase` = the device is being erased
+ *  (drop every registry too); `retire` = the device's data is kept (forget the account, keep every kept row stamped to
+ *  it so no other account adopts it); `null` = an ordinary sign-out. */
+export type LocalTeardown = "erase" | "retire" | null;
+
 /** Sign out, optionally erasing this device's sync state without ever writing the inert last-synced snapshot. */
 export interface SignOutOptions {
   /** The caller is erasing this device's data (account deletion with "also erase this device"): sync must not
@@ -98,7 +103,7 @@ interface AuthContextValue extends AuthState {
    *  Nothing is signed in or out by this call. */
   reauthenticateWithApple: () => Promise<AppleReauthOutcome>;
   /** For `SyncProvider`: true once if the sign-out that just happened asked sync to erase, not retain. */
-  consumeEraseLocal: () => boolean;
+  consumeEraseLocal: () => LocalTeardown;
   resendVerificationEmail: (email: string) => Promise<AuthOutcome>;
   verifyEmailOtp: (email: string, token: string) => Promise<AuthOutcome>;
   clearError: () => void;
@@ -128,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const verifiedCallbackToken = useRef<string>();
   const oauthInFlight = useRef(false);
   /** Set just before the session is cleared by a sign-out that erases the device; read once by SyncProvider. */
-  const eraseLocalRef = useRef(false);
+  const eraseLocalRef = useRef<LocalTeardown>(null);
 
   // Consume a real signup email callback (access/refresh tokens in the URL
   // hash) exactly once on boot in a configured build.
@@ -254,7 +259,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const outcome = await authSignOut();
       clearStoredSession();
-      eraseLocalRef.current = options.eraseLocal === true;
+      eraseLocalRef.current = options.eraseLocal === true ? "erase" : null;
       setSession(null);
       resetAnalytics();
       if (!outcome.ok) setError(outcome.message);
@@ -275,7 +280,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (outcome.ok) {
         // The account (and every session of it) no longer exists: same local teardown as a sign-out.
         clearStoredSession();
-        eraseLocalRef.current = options.eraseLocal === true;
+        // The account is gone: a kept device is "retired" (never adopted by another account), an erased one is wiped.
+        eraseLocalRef.current = options.eraseLocal === true ? "erase" : "retire";
         setSession(null);
         resetAnalytics();
       }
@@ -322,12 +328,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // SyncProvider (a child) reads and consumes the flag in its own effect, which runs before this one in the
   // same commit; clearing here means a flag nobody consumed can never leak into a later account change.
   const consumeEraseLocal = useCallback(() => {
-    const erase = eraseLocalRef.current;
-    eraseLocalRef.current = false;
-    return erase;
+    const teardown = eraseLocalRef.current;
+    eraseLocalRef.current = null;
+    return teardown;
   }, []);
   useEffect(() => {
-    eraseLocalRef.current = false;
+    eraseLocalRef.current = null;
   }, [session?.user?.id]);
 
   const resendVerificationEmail = useCallback(async (email: string): Promise<AuthOutcome> => {

@@ -112,6 +112,7 @@ import {
   type SyncLock,
   signOutOwnerSyncState,
   clearOwnerSyncState,
+  retireOwnerSyncState,
   LAST_SYNCED_KEY,
   ROW_OWNERS_KEY,
   type SyncViewState,
@@ -127,7 +128,7 @@ import {
 } from "../lib/storage";
 import { PROFILE_STORAGE_KEY, clearProfile, loadProfile, saveProfile } from "../lib/nutrientReference";
 import { toPersisted, useAppState, type AppState } from "./AppStateContext";
-import { useAuth } from "./AuthContext";
+import { useAuth, type LocalTeardown } from "./AuthContext";
 
 export type { SyncUiPhase, SyncViewState } from "../lib/sync";
 
@@ -184,7 +185,7 @@ function sessionStoreOrNull(): KeyValueStore | null {
 }
 
 /** `useAuth` throws outside an AuthProvider (some tests mount the app without one): that is a guest. */
-function useAuthOrGuest(): { userId: string | null; consumeEraseLocal?: () => boolean } {
+function useAuthOrGuest(): { userId: string | null; consumeEraseLocal?: () => LocalTeardown } {
   try {
     const auth = useAuth();
     const id = auth.status === "authenticated" ? auth.user?.id : null;
@@ -243,7 +244,8 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
       const stores = [p.store === undefined ? browserStore() : p.store, p.fallbackStore === undefined ? sessionStoreOrNull() : p.fallbackStore];
       // Account deletion that erases this device (`signOut({ eraseLocal })`): never write the inert last-synced
       // snapshot at all, and drop the row-owner registry and every per-account baseline (outbox, shadow, docs).
-      if (consumeEraseLocal?.() === true) {
+      const teardown = consumeEraseLocal?.() ?? null;
+      if (teardown === "erase") {
         clearOwnerSyncState(previous, stores);
         for (const store of stores) {
           for (const key of [LAST_SYNCED_KEY, ROW_OWNERS_KEY]) {
@@ -254,6 +256,9 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
             }
           }
         }
+      } else if (teardown === "retire") {
+        // Account deleted, device data kept: forget its sync state, keep the ownership registries (no one adopts the rest).
+        retireOwnerSyncState(previous, stores);
       } else {
         signOutOwnerSyncState(previous, stores, (p.now ?? Date.now)());
       }

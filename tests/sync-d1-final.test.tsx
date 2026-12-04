@@ -6,6 +6,7 @@ import {
   clearOwnerSyncState,
   createDocumentsSync,
   createMemoryStore,
+  retireOwnerSyncState,
   docsStorageKey,
   signOutOwnerSyncState,
   type DocKey,
@@ -259,13 +260,13 @@ describe("FINALCHECK · erase this device (clearOwnerSyncState)", () => {
     expect(dev.store.getItem(docsStorageKey(A))).toBeNull();
   });
 
-  it.fails("FINDING (high, cross-account data — erase keeping the device's data): the delete sheet erases the sync ownership but KEEPS the documents when 'Also erase this device's data' is unticked; the next account to sign in on that device then adopts the deleted account's recipes and goals and pushes them to its own account", async () => {
+  it("FINDING (high, cross-account data, fixed in D2-R3 — erase keeping the device's data): the delete sheet erases the sync ownership but KEEPS the documents when 'Also erase this device's data' is unticked; the next account to sign in on that device then adopts the deleted account's recipes and goals and pushes them to its own account", async () => {
     const srv = backend();
     const dev = device({ custom_recipes: [recipe("r1", "Ana's soup")] as never, nutrition_profile: { firstName: "Ana", age: 41 } as never });
     await syncFor(srv, A, dev).sync();
     // A deletes the account on the server (its rows go away) and keeps this device's data (sheet: eraseLocal:true, eraseDevice:false).
     srv.rows.splice(0, srv.rows.length, ...srv.rows.filter((r) => r.owner_id !== A));
-    clearOwnerSyncState(A, [dev.store]); // what SyncContext does for eraseLocal
+    retireOwnerSyncState(A, [dev.store]); // what SyncContext does when the account is deleted and the device's data is KEPT (D2-R3: the registries stay)
     // B signs in on the same shared device.
     const bSync = syncFor(srv, B, dev);
     await bSync.sync();

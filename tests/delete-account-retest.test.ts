@@ -210,7 +210,7 @@ describe("RETEST · the Apple account being revoked must be the signed-in user's
   // Expected: nothing is revoked for an Apple Account that is not linked to the verified user (apple_revoked false,
   // no /auth/revoke call). Actual: /auth/revoke is called. Low: the caller must already hold the user's JWT and a code
   // from another Apple Account; the fix is to fail closed when the user has no Apple identity.
-  it.fails("FINDING (low) · a code from an Apple Account the verified user does not own is not revoked", async () => {
+  it("FINDING (low, fixed in D2-R3) · a code from an Apple Account the verified user does not own is not revoked", async () => {
     const fake = fakeProject({ identities: [] });
     const { body } = await run(post({ apple_authorization_code: CODE }), { ...BASE_ENV, ...APPLE_ENV }, fake);
     expect(body).toMatchObject({ ok: true, status: "deleted", apple_revoked: false });

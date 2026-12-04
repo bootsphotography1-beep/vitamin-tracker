@@ -24,8 +24,10 @@ import {
   createRowOwners,
   createShadowStore,
   isSnapshotFoodId,
+  LAST_SYNCED_KEY,
   markAllLocalOnly,
   observeLocal,
+  ownerSyncKeys,
   planSignedOutCarry,
   recordConflict,
   restoreLastSynced,
@@ -40,7 +42,7 @@ import {
   type ShadowStore,
 } from "./adapter";
 import { createSyncClient, customFoodFromRow, entryFromRow } from "./client";
-import { createDocumentsSync, type DocumentsLocal, type DocumentsSync } from "./documents";
+import { createDocumentsSync, dropRetainedDocumentsBaseline, type DocumentsLocal, type DocumentsSync } from "./documents";
 import {
   createSyncEngine,
   startAutoSync,
@@ -825,4 +827,24 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       stateStore.reset();
     },
   };
+}
+
+/** Account DELETED, this device's data KEPT (M2-D2-R3). Nobody can sign in as that account again, so sync forgets it
+ *  completely (outbox + backups, cursors, shadow, documents baseline, the retained documents baseline, the last-synced
+ *  snapshot) and never writes the inert snapshot. What it deliberately does NOT touch is the ownership registries
+ *  (`mike:sync:row-owners:v1` for the diary, `mike:sync:doc-owners:v1` + copies for recipes / goals / preferences):
+ *  every kept row and item stays stamped to the deleted account id, so no other account ever adopts or pushes it. It
+ *  stays on the device, local only. (Erasing the device is `clearOwnerSyncState`, which drops those registries too.) */
+export function retireOwnerSyncState(ownerId: string, stores: Array<KeyValueStore | null | undefined>): void {
+  for (const store of stores) {
+    if (!store) continue;
+    for (const key of [...ownerSyncKeys(ownerId), LAST_SYNCED_KEY]) {
+      try {
+        store.removeItem(key);
+      } catch {
+        // best effort
+      }
+    }
+    dropRetainedDocumentsBaseline(ownerId, store);
+  }
 }

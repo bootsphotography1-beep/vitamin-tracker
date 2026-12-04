@@ -35,6 +35,8 @@ export type AppleRevokeReason =
   | "exchange_rejected"
   /** The code belongs to a different Apple account than the one being deleted. */
   | "identity_mismatch"
+  /** The verified user has no Apple identity: a code is never exchanged or revoked for an account that is not Apple-linked. */
+  | "no_apple_identity"
   /** Apple's token endpoint could not be reached. */
   | "network"
   /** Apple refused the revoke call. */
@@ -158,7 +160,7 @@ export interface RevokeAppleOptions {
   env: AppleEnv;
   /** The single-use code the app got from a fresh Sign in with Apple, or undefined/empty. */
   authorizationCode: string | undefined;
-  /** Apple subjects (`sub`) of the account's Apple identities, from the verified user. Empty = unknown. */
+  /** Apple subjects (`sub`) of the account's Apple identities, from the verified user. Omitted = not checked (tests); an EMPTY list = the user has no Apple identity, so the code is ignored (D2-R3). */
   expectedSubjects?: readonly string[];
   fetch: AppleFetch;
   now?: () => number;
@@ -168,6 +170,8 @@ export interface RevokeAppleOptions {
 export async function revokeAppleTokens(options: RevokeAppleOptions): Promise<AppleRevokeResult> {
   const code = typeof options.authorizationCode === "string" ? options.authorizationCode.trim() : "";
   if (!code) return { revoked: false, reason: "no_code" };
+  // D2-R3: an explicit empty list means "the verified user has no Apple identity": the code is ignored, never sent to Apple.
+  if (options.expectedSubjects && options.expectedSubjects.length === 0) return { revoked: false, reason: "no_apple_identity" };
   const config = readAppleConfig(options.env);
   if (!config) return { revoked: false, reason: "not_configured" };
 
@@ -224,6 +228,7 @@ export const APPLE_REASON_MESSAGES: Record<AppleRevokeReason, string> = {
   bad_key: "Apple disconnect isn’t set up correctly on our servers.",
   exchange_rejected: "Apple didn’t accept the confirmation.",
   identity_mismatch: "That Apple confirmation was for a different Apple Account.",
+  no_apple_identity: "This account isn’t linked to Apple, so no Apple confirmation was used.",
   network: "Couldn’t reach Apple.",
   revoke_rejected: "Apple didn’t disconnect the app.",
 };

@@ -193,18 +193,21 @@ describe("RETEST · delete with the box unticked (keep the diary)", () => {
     const stored = window.localStorage.getItem(STORAGE_KEY) ?? "";
     expect(stored).toContain("Oats");
     expect(window.localStorage.getItem("unrelated:key")).toBe("keep");
-    for (const key of [LAST_SYNCED_KEY, ROW_OWNERS_KEY, docsStorageKey(OWNER), ...ownerSyncKeys(OWNER)]) {
+    for (const key of [LAST_SYNCED_KEY, docsStorageKey(OWNER), ...ownerSyncKeys(OWNER)]) {
       expect(window.localStorage.getItem(key), key).toBeNull();
     }
+    // D2-R3: the row-owner registry STAYS, so the kept diary rows stay stamped to the deleted account (never adopted).
+    expect(window.localStorage.getItem(ROW_OWNERS_KEY)).toContain(OWNER);
     // The device-level guest marker (and the cross-tab lease) are deliberately kept by sync; nothing of the account is.
-    expect(syncKeys().filter((key) => !key.includes(":lease:") && key !== "mike:sync:guest-marker:v1")).toEqual([]);
+    // D2-R3: apart from those, only the ownership registries remain (they keep the kept data stamped to the deleted account).
+    const keep = new Set(["mike:sync:guest-marker:v1", ROW_OWNERS_KEY, DOC_OWNERS_KEY, DOC_COPIES_KEY]);
+    expect(syncKeys().filter((key) => !key.includes(":lease:") && !keep.has(key))).toEqual([]);
   });
 
-  it("the documents device state (ids, hashes, copies) is cleared as well, since the account is gone", async () => {
+  it("D2-R3: the documents registry and copies are KEPT (stamped to the deleted account, so no one adopts them); only its retained baseline goes", async () => {
     await mountApp();
     await deleteWith(false);
-    expect(window.localStorage.getItem(DOC_OWNERS_KEY)).toBeNull();
-    expect(window.localStorage.getItem(DOC_COPIES_KEY)).toBeNull();
+    expect(window.localStorage.getItem(DOC_OWNERS_KEY)).toContain(OWNER);
     expect(window.localStorage.getItem(DOC_RETAINED_KEY)).toBeNull();
   });
 
@@ -269,7 +272,7 @@ describe("RETEST · a late sync snapshot on the finished screen", () => {
   // damaged payload is not lost) is not in ownerSyncKeys, so the keep-diary delete leaves it behind. It is removed
   // when the erase box is ticked. Expected: no mike:sync:* key of the account after a keep-diary delete.
   // Actual: the quarantined copy remains. (Severity low: it is inert, but it holds the account's pending changes.)
-  it.fails("FINDING (low) · a keep-the-diary delete leaves no quarantined copy of the account's outbox", async () => {
+  it("FINDING (low, fixed in D2-R3) · a keep-the-diary delete leaves no quarantined copy of the account's outbox", async () => {
     window.localStorage.setItem(`mike:sync:outbox:v1:${OWNER}`, "not-json{");
     await mountApp();
     await deleteWith(false);

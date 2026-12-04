@@ -524,6 +524,9 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
       button.click();
       button.click();
     });
+    // The plugin is invoked only after an async SHA-256 of the nonce: wait for that call, or `finish` is still the
+    // no-op above and the cancel is lost (D2-R3: the flake under load).
+    await vi.waitFor(() => expect(plugin.signInWithApple).toHaveBeenCalledTimes(1), { timeout: 3000 });
     await act(async () => {
       finish({ canceled: true });
     });

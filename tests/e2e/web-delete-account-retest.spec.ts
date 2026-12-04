@@ -228,7 +228,7 @@ for (const viewport of VIEWPORTS) {
     // `opener.focus()` while the modal <dialog> is still open, so the page behind is inert and the call is ignored.
     // The dialog is not closed (`dialog.close()`) before focus is restored. A keyboard user loses their place.
     // Happy-dom has no inert semantics, so the unit suites could not see this.
-    test.fail("FINDING (medium) · Escape returns focus to the button that opened the sheet", async ({ page }) => {
+    test("FINDING (medium, fixed in D2-R3) · Escape returns focus to the button that opened the sheet", async ({ page }) => {
       await seedSignedIn(page);
       await mockBackend(page);
       await page.goto("/");
@@ -238,7 +238,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId("account-delete")).toBeFocused();
     });
 
-    test.fail("FINDING (medium) · Cancel returns focus to the button that opened the sheet", async ({ page }) => {
+    test("FINDING (medium, fixed in D2-R3) · Cancel returns focus to the button that opened the sheet", async ({ page }) => {
       await seedSignedIn(page);
       await mockBackend(page);
       await page.goto("/");

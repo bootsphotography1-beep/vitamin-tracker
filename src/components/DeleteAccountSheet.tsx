@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { LAST_SYNCED_KEY, ROW_OWNERS_KEY, ownerSyncKeys } from "../lib/sync/adapter";
+import { DOC_RETAINED_KEY } from "../lib/sync/documents";
+import { outboxStorageKey } from "../lib/sync/outbox";
 import { STORAGE_KEY, defaultState } from "../lib/storage";
 import type { DeleteAccountOutcome } from "../lib/supabaseAuth";
 import { useAppState } from "../state/AppStateContext";
@@ -30,18 +32,40 @@ export function eraseDeviceData(storage: Storage | null = safeStorage()): number
   return doomed.length;
 }
 
-/** What the deleted account left behind on the device even when the rest is kept: the inert last-synced
- *  snapshot (the account's rows, tagged with its owner), the row-to-owner map and that owner's sync state.
- *  A later sign-up then treats the kept local diary as plain local data. */
-export function forgetDeletedAccountSyncState(ownerId: string | null, storage: Storage | null = safeStorage()): void {
+/** What the deleted account left behind on the device that is NOT its data: the inert last-synced snapshot, the account's
+ *  sync state (outbox + backups, cursors, shadow, documents baseline), its retained documents baseline and any quarantined
+ *  copy of its unreadable outbox (`<outbox key>:corrupt:<hash>`).
+ *
+ *  Ownership is the opposite: when the device's data is KEPT, the row-owner registry (`mike:sync:row-owners:v1`) and the
+ *  documents registry stay, so every kept row and item remains stamped to the deleted account id and no other account
+ *  ever adopts or pushes it (D2-R3). Pass `dropRowOwners` only when the device is erased (the registry is then dead). */
+export function forgetDeletedAccountSyncState(
+  ownerId: string | null,
+  storage: Storage | null = safeStorage(),
+  options: { dropRowOwners?: boolean } = {},
+): void {
   if (!storage) return;
-  const keys = [LAST_SYNCED_KEY, ROW_OWNERS_KEY, ...(ownerId ? ownerSyncKeys(ownerId) : [])];
+  const keys = [LAST_SYNCED_KEY, ...(options.dropRowOwners ? [ROW_OWNERS_KEY] : []), ...(ownerId ? ownerSyncKeys(ownerId) : [])];
   for (const key of keys) {
     try {
       storage.removeItem(key);
     } catch {
       // Best effort.
     }
+  }
+  if (!ownerId) return;
+  try {
+    const quarantined = `${outboxStorageKey(ownerId)}:corrupt:`;
+    const doomed: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key && key.startsWith(quarantined)) doomed.push(key);
+    }
+    for (const key of doomed) storage.removeItem(key);
+    const retained = storage.getItem(DOC_RETAINED_KEY);
+    if (retained && (JSON.parse(retained) as { ownerId?: unknown } | null)?.ownerId === ownerId) storage.removeItem(DOC_RETAINED_KEY);
+  } catch {
+    // Best effort.
   }
 }
 
@@ -115,8 +139,21 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
       else dialog.setAttribute("open", "");
     }
     return () => {
+      // Hand focus back only once the modal is really closed: while a modal <dialog> is open the rest of the page is
+      // inert and `focus()` is ignored (focus then falls to <body>). So close it first, then restore (D2-R3).
+      try {
+        if (dialog && typeof dialog.close === "function" && dialog.open) dialog.close();
+        else dialog?.removeAttribute("open");
+      } catch {
+        // already closed or detached
+      }
       const opener = openerRef.current;
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      const restore = () => {
+        if (opener instanceof HTMLElement && opener.isConnected && document.activeElement !== opener) opener.focus();
+      };
+      restore();
+      // The browser may still be settling focus after the dialog left the top layer: one more attempt after it has.
+      queueMicrotask(restore);
     };
   }, []);
 
@@ -127,7 +164,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
   }, [step]);
 
   const finish = () => {
-    forgetDeletedAccountSyncState(ownerRef.current);
+    forgetDeletedAccountSyncState(ownerRef.current, undefined, { dropRowOwners: erased });
     if (erased) (reload ?? (() => window.location.reload()))();
     onClose();
   };
@@ -152,10 +189,14 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
     const ownerId = auth.user?.id ?? null;
     ownerRef.current = ownerId;
     appleLinkedRef.current = appleAccount;
-    // `eraseLocal`: the account is gone, so sync must not retain its last-synced snapshot, baselines or row
-    // owners on this device. Decided before the session clears, so nothing is ever written and nothing is
-    // cleaned up afterwards. (The DIARY is erased, or kept, by the choice below, not by this flag.)
-    const outcome = await auth.deleteAccount({ eraseLocal: true, ...(appleAuthorizationCode ? { appleAuthorizationCode } : {}) });
+    // `eraseLocal` only when the box is ticked: sync then drops every registry too (the device is wiped below). Unticked,
+    // the account is still retired (its outbox, cursors and credentials go) but the kept rows and items stay stamped to
+    // the deleted account id, so no other account that signs in on this device adopts or pushes them. Decided before
+    // the session clears. (The DIARY is erased, or kept, by the choice below, not by this flag.)
+    const outcome = await auth.deleteAccount({
+      ...(eraseDevice ? { eraseLocal: true } : {}),
+      ...(appleAuthorizationCode ? { appleAuthorizationCode } : {}),
+    });
     if (!outcome.ok) {
       setFailure(outcome);
       setStep("error");
@@ -167,7 +208,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
       dispatch({ type: "restoreBackup", mode: "replace", backupState: defaultState() });
       eraseDeviceData();
     }
-    forgetDeletedAccountSyncState(ownerId);
+    forgetDeletedAccountSyncState(ownerId, undefined, { dropRowOwners: eraseDevice });
     dispatch({ type: "toast", toast: { kind: "info", message: "Account deleted" } });
     setErased(eraseDevice);
     setAppleRevoked(outcome.appleRevoked === true);
