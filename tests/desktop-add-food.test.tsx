@@ -29,13 +29,21 @@ afterEach(async () => {
 });
 
 describe("DesktopAddFood", () => {
-  it("uses one modal dialog and exposes all six entry methods with the four search tabs", async () => {
+  it("uses one modal dialog, one mode menu that lists all six entry methods, and the four search tabs", async () => {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => root.render(<AppStateProvider><Harness /></AppStateProvider>));
     expect(host.querySelector('dialog[aria-labelledby="desktop-add-title"][open]')).not.toBeNull();
-    expect([...host.querySelectorAll(".desktop-add-modes button")].map((button) => button.textContent)).toEqual(["Search", "Barcode", "Photo", "Voice", "Quick log", "Custom"]);
+    const trigger = host.querySelector<HTMLButtonElement>('[data-testid="desktop-add-mode-trigger"]');
+    expect(trigger).not.toBeNull();
+    expect(trigger!.getAttribute("aria-haspopup")).toBe("menu");
+    expect(trigger!.textContent).toBe("Search");
+    expect(host.querySelectorAll('[data-testid="desktop-add-mode-trigger"]')).toHaveLength(1);
+    await act(async () => trigger!.click());
+    const items = [...host.querySelectorAll('[role="menu"][aria-label="Add food method"] [role="menuitemradio"]')];
+    expect(items.map((item) => item.textContent)).toEqual(["Search", "Barcode", "Photo", "Voice", "Quick log", "Custom"]);
+    expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false", "false"]);
     expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(["Results", "Recent", "Saved portions", "Mine"]);
     expect(host.querySelector('[role="complementary"][aria-label="Portion details"]')).not.toBeNull();
   });

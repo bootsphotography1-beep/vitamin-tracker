@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { startTransition, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { useAppState } from "../../state/AppStateContext";
 import { SearchScreen } from "../SearchScreen";
 import { PortionScreen } from "../PortionScreen";
@@ -25,10 +25,9 @@ const ADD_MODES = [
 ] as const;
 
 /** One compact WAI-ARIA menu button that switches the Add food method (desktop dialog only). */
-function AddModeMenu({ current, dialogOpen, onSelect }: { current: DesktopAddFoodMode; dialogOpen: boolean; onSelect: (mode: DesktopAddFoodMode) => void }) {
+function AddModeMenu({ current, dialogOpen, triggerRef, onSelect }: { current: DesktopAddFoodMode; dialogOpen: boolean; triggerRef: RefObject<HTMLButtonElement>; onSelect: (mode: DesktopAddFoodMode) => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const pendingIndex = useRef<number | null>(null);
   const menuOpenRef = useRef(false);
@@ -167,6 +166,9 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const openingControl = useRef<HTMLElement | null>(null);
+  const modeTriggerRef = useRef<HTMLButtonElement>(null);
+  const modeFocusPending = useRef(false);
+  const nestedCancel = useRef(false);
   const [mode, setMode] = useState<DesktopAddFoodMode>("Search");
   const [foods, setFoods] = useState(loadedCatalogFoods() ?? FOODS);
   const [voiceText, setVoiceText] = useState("");
@@ -215,6 +217,47 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     }
   }, [open, returnFocusRef]);
 
+  // A nested modal (Barcode, Photo) returns focus to the mode menu button when it closes, unless focus already
+  // landed inside Add food (for example on a food picked from the scanner).
+  useEffect(() => {
+    if (!open) return;
+    const restoreModeFocus = () => {
+      const dialog = dialogRef.current;
+      if (!dialog?.open) return;
+      const active = document.activeElement;
+      if (active && dialog.contains(active)) return;
+      modeTriggerRef.current?.focus({ preventScroll: true });
+    };
+    // One Escape can cancel the nested modal and then Add food; the parent must ignore that second cancel.
+    const onNestedCancel = (event: Event) => {
+      if (event.target === dialogRef.current) return;
+      nestedCancel.current = true;
+      window.setTimeout(() => { nestedCancel.current = false; }, 0);
+    };
+    const onNestedClose = (event: Event) => {
+      const dialog = dialogRef.current;
+      if (!dialog?.open || event.target === dialog) return;
+      window.requestAnimationFrame(() => window.requestAnimationFrame(restoreModeFocus));
+    };
+    document.addEventListener("cancel", onNestedCancel, true);
+    document.addEventListener("close", onNestedClose, true);
+    return () => {
+      document.removeEventListener("cancel", onNestedCancel, true);
+      document.removeEventListener("close", onNestedClose, true);
+    };
+  }, [open]);
+
+  // After a method change, the new panel may move focus to its own heading on mount, and a closed Photo sheet
+  // unmounts without a close event: either way the mode button gets focus back unless focus is already inside Add food.
+  useEffect(() => {
+    const active = document.activeElement;
+    const lost = !active || active === document.body;
+    if (!modeFocusPending.current && !lost) return;
+    modeFocusPending.current = false;
+    if (!lost && !dialogRef.current?.contains(active)) return;
+    modeTriggerRef.current?.focus({ preventScroll: true });
+  }, [activeMode]);
+
   const lastLogRef = useRef(state.lastLog);
   useEffect(() => {
     const completedAdd = Boolean(state.lastLog && state.lastLog !== lastLogRef.current && !state.portion);
@@ -234,11 +277,15 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
 
   const selectMode = (next: DesktopAddFoodMode) => {
     if (next === activeMode) return;
-    if (state.quickLog.open) dispatch({ type: "closeQuickLog" });
-    if (state.customOpen) dispatch({ type: "closeCustom" });
-    if (next === "Quick log") dispatch({ type: "openQuickLog", meal: state.search.meal });
-    else if (next === "Custom") dispatch({ type: "openCustom" });
-    else if (!state.search.open) dispatch({ type: "openSearch", meal: state.search.meal });
+    // Close and open in one transition: a sync close would briefly drop `open` and close/reopen the dialog.
+    startTransition(() => {
+      if (state.quickLog.open) dispatch({ type: "closeQuickLog" });
+      if (state.customOpen) dispatch({ type: "closeCustom" });
+      if (next === "Quick log") dispatch({ type: "openQuickLog", meal: state.search.meal });
+      else if (next === "Custom") dispatch({ type: "openCustom" });
+      else if (!state.search.open) dispatch({ type: "openSearch", meal: state.search.meal });
+    });
+    modeFocusPending.current = next !== "Barcode" && next !== "Photo";
     setMode(next === "Quick log" || next === "Custom" ? "Search" : next);
   };
 
@@ -267,12 +314,12 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   }, [state.customFoods]);
 
   return (
-    <dialog ref={dialogRef} className="desktop-add-dialog" aria-labelledby="desktop-add-title" onCancel={(event) => { event.preventDefault(); close(); }}>
+    <dialog ref={dialogRef} className="desktop-add-dialog" aria-labelledby="desktop-add-title" onCancel={(event) => { event.preventDefault(); if (!nestedCancel.current) close(); }}>
       <div className="desktop-add-food" data-testid="desktop-add-food">
         <header className="desktop-add-header">
           <div><h1 id="desktop-add-title" ref={titleRef} tabIndex={-1}>Add food</h1><p>Saved on this device · no account required</p></div>
           <div className="desktop-add-header-actions">
-            <AddModeMenu current={activeMode} dialogOpen={open} onSelect={selectMode} />
+            <AddModeMenu current={activeMode} dialogOpen={open} triggerRef={modeTriggerRef} onSelect={selectMode} />
             <button type="button" className="mike-close-btn" aria-label="Close Add food" onClick={close}><Icon name="close" size={20} /></button>
           </div>
         </header>

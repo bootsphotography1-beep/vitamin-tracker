@@ -117,13 +117,9 @@ async function settleMode(page: import("@playwright/test").Page, dialog: import(
       await expect(page.locator("[data-testid=food-photo-estimator][open]")).toHaveCount(0);
       await expect(trigger).toHaveText("Search");
     }
-  } else if (mode === "Custom") {
-    // Quick log -> Custom re-mounts the dialog (openCustom is a transition, the close is not), so focus lands on the
-    // dialog title rather than the button. Known and pre-existing; see the report.
-    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest(".desktop-add-dialog")))).toBe(true);
-  } else {
-    await expect(trigger).toBeFocused();
   }
+  // Every method, including Quick log <-> Custom, hands focus back to the mode menu button.
+  await expect(trigger).toBeFocused();
 }
 
 /** Each method's visible content: the search split view, or the method's own panel. */
@@ -250,3 +246,41 @@ test("Add food mode menu closes on outside click and Tab without closing the dia
   await expect(menu).toBeHidden();
   await expect(dialog).toBeVisible();
 });
+
+test("Add food mode menu returns focus to the button after Quick log <-> Custom and keeps the dialog open", async ({ page }) => {
+  await prepareDesktop(page, 1440, "light");
+  const dialog = await openAddFood(page);
+  const trigger = dialog.getByTestId("desktop-add-mode-trigger");
+  const menu = dialog.getByRole("menu", { name: "Add food method" });
+  await page.evaluate(() => {
+    const element = document.querySelector<HTMLDialogElement>("dialog.desktop-add-dialog");
+    (window as unknown as { __addDialogCloses: number }).__addDialogCloses = 0;
+    element?.addEventListener("close", () => { (window as unknown as { __addDialogCloses: number }).__addDialogCloses += 1; });
+  });
+  for (const [from, to] of [["Search", "Quick log"], ["Quick log", "Custom"], ["Custom", "Quick log"]] as const) {
+    await expect(trigger).toHaveText(from);
+    await trigger.click();
+    await menu.getByRole("menuitemradio", { name: to, exact: true }).click();
+    await expect(trigger).toHaveText(to);
+    await expect(trigger).toBeFocused();
+    await expect(dialog).toBeVisible();
+  }
+  // The dialog must never close and reopen during a method switch.
+  expect(await page.evaluate(() => (window as unknown as { __addDialogCloses: number }).__addDialogCloses)).toBe(0);
+});
+
+for (const mode of ["Barcode", "Photo"] as const) {
+  test(`closing ${mode} with Escape returns focus to the Add food mode menu button`, async ({ page }) => {
+    await prepareDesktop(page, 1440, "light");
+    const dialog = await openAddFood(page);
+    const trigger = dialog.getByTestId("desktop-add-mode-trigger");
+    await trigger.click();
+    await dialog.getByRole("menu", { name: "Add food method" }).getByRole("menuitemradio", { name: mode, exact: true }).click();
+    await expect(trigger).toHaveText(mode);
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest("dialog[open]")))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".barcode-dialog[open], [data-testid=food-photo-estimator][open]")).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await expect(trigger).toBeFocused();
+  });
+}
