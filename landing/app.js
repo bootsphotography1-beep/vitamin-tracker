@@ -29,7 +29,7 @@
   const appStoreLink = document.getElementById("testflight-appstore-link");
   const resetBtn = document.getElementById("unlock-reset");
   const confirmation = unlockedEl?.querySelector(".signup-confirmation");
-  const dock = document.getElementById("signup-dock");
+  const tile = form?.closest("[data-tile]");
 
   if (!form || !emailInput || !submitBtn || !errorEl || !unlockedEl) return;
 
@@ -98,10 +98,16 @@
     submitBtn.textContent = isBusy ? "Joining…" : "Join TestFlight";
   }
 
+  // The tile's bar fills like a nutrient tile's: half with a valid email, full once joined.
+  function setTileFill(percent) {
+    tile?.style.setProperty("--tile-fill", `${percent}%`);
+  }
+
   function showUnlockedState(state) {
     const wasInForm = form.contains(document.activeElement);
     form.hidden = true;
     unlockedEl.hidden = false;
+    setTileFill(100);
 
     const hasInstantLink =
       state.mode === "instant" &&
@@ -215,6 +221,7 @@
   });
 
   emailInput.addEventListener("input", () => {
+    setTileFill(EMAIL_REGEX.test(emailInput.value.trim()) ? 50 : 0);
     if (!errorEl.hidden) clearError();
   });
 
@@ -250,39 +257,13 @@
       unlockedEl.hidden = true;
       form.hidden = false;
       emailInput.value = "";
+      setTileFill(0);
       clearError();
       emailInput.focus();
     });
   }
 
   restoreUnlock();
-
-  if (dock) {
-    const syncDockHeight = () => {
-      const height = dock.offsetHeight;
-      if (height) document.documentElement.style.setProperty("--dock-height", `${height}px`);
-    };
-    syncDockHeight();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncDockHeight).observe(dock);
-  }
-
-  const visualViewport = window.visualViewport;
-  if (dock && visualViewport) {
-    let keyboardInset = 0;
-    const keepDockAboveKeyboard = () => {
-      const editing = document.activeElement?.matches("input, textarea, [contenteditable='true']");
-      const inset = editing && visualViewport.scale === 1
-        ? Math.max(0, Math.round(window.innerHeight - visualViewport.height - visualViewport.offsetTop))
-        : 0;
-      if (inset === keyboardInset) return;
-      keyboardInset = inset;
-      dock.style.setProperty("--keyboard-inset", `${inset}px`);
-    };
-    visualViewport.addEventListener("resize", keepDockAboveKeyboard);
-    visualViewport.addEventListener("scroll", keepDockAboveKeyboard);
-    document.addEventListener("focusin", keepDockAboveKeyboard);
-    document.addEventListener("focusout", () => requestAnimationFrame(keepDockAboveKeyboard));
-  }
 
   track("beta_page_view");
 })();

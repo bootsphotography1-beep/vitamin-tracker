@@ -15,7 +15,7 @@ import {
   ShapeGeometry,
   SRGBColorSpace,
   WebGLRenderer,
-} from "./assets/vendor/three-r187/three.min.js";
+} from "./assets/vendor/three-r187/three-landing.min.js";
 
 const phoneHeight = 1956 / 900;
 const radians = Math.PI / 180;

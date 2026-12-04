@@ -11,7 +11,6 @@ const SANITIZED_BODY = (BODY_MATCH ? BODY_MATCH[1] : RAW_HTML).replace(
   "",
 );
 const APP_JS = fs.readFileSync(path.join(LANDING_DIR, "app.js"), "utf8");
-const DEMO_JS = fs.readFileSync(path.join(LANDING_DIR, "demo.js"), "utf8");
 
 function mountLanding(endpoint = "https://ojnrfctypjfnvhslguuu.supabase.co/functions/v1/testflight-signup") {
   document.body.innerHTML = SANITIZED_BODY;
@@ -22,7 +21,6 @@ function mountLanding(endpoint = "https://ojnrfctypjfnvhslguuu.supabase.co/funct
     testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664",
   };
   new Function(APP_JS)();
-  new Function(DEMO_JS)();
 }
 
 describe("landing/ TestFlight email gate", () => {
@@ -122,80 +120,54 @@ describe("landing/ TestFlight email gate", () => {
     expect(openLink.hidden).toBe(true);
   });
 
-  it("carries a logged lunch into Today and the Ask Mike reply, then resets the demo", () => {
-    vi.useFakeTimers();
+  it("fills the TestFlight tile's bar as the signup progresses", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          mode: "waitlist",
+          alreadySignedUp: false,
+          testflightUrl: null,
+          email: "bar@example.com",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
     mountLanding();
 
-    const scoreEl = document.getElementById("sim-score") as HTMLElement;
-    const logLunch = document.querySelector<HTMLButtonElement>('[data-add-food="bowl"]')!;
-    const askMike = document.querySelector<HTMLButtonElement>('[data-show-view="ask"]')!;
-    const lunchQuestion = document.querySelector<HTMLButtonElement>('[data-ask="change"]')!;
+    const tile = document.querySelector<HTMLElement>("[data-tile]")!;
+    const form = document.getElementById("beta-form") as HTMLFormElement;
+    const input = document.getElementById("beta-email") as HTMLInputElement;
+    const fill = () => tile.style.getPropertyValue("--tile-fill");
 
-    expect(document.querySelectorAll("#sim-ring-segments rect")).toHaveLength(28);
-    expect(scoreEl.textContent).toBe("9");
-    logLunch.click();
-    expect(document.getElementById("panel-today")?.hidden).toBe(false);
-    expect(scoreEl.textContent).toBe("34");
-    expect(document.getElementById("demo-last-meal")?.textContent).toBe("Salmon bowl logged");
-    expect(document.querySelector('[data-macro="0"]')?.textContent).toBe("1,098 kcal");
+    expect(tile.contains(form)).toBe(true);
+    expect(fill()).toBe("");
+    input.value = "bar@exam";
+    input.dispatchEvent(new Event("input"));
+    expect(fill()).toBe("0%");
+    input.value = "bar@example.com";
+    input.dispatchEvent(new Event("input"));
+    expect(fill()).toBe("50%");
 
-    askMike.click();
-    lunchQuestion.click();
-    const reply = document.getElementById("sim-chat-reply");
-    expect(document.getElementById("demo-question")?.textContent).toBe("What changed at lunch?");
-    expect(reply?.textContent).toBe("Thinking…");
-    vi.advanceTimersByTime(1499);
-    expect(reply?.textContent).toBe("Thinking…");
-    vi.advanceTimersByTime(1);
-    expect(reply?.textContent).toContain("from 9 to 34");
-    expect(document.getElementById("beta-form")?.hidden).toBe(false);
+    form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => {
+      expect(fill()).toBe("100%");
+    });
 
-    document.getElementById("demo-reset")?.click();
-    expect(scoreEl.textContent).toBe("9");
-    expect(document.getElementById("panel-log")?.hidden).toBe(false);
+    document.getElementById("unlock-reset")?.click();
+    expect(fill()).toBe("0%");
   });
 
-  it("replies to the latest prompt and drops the pending reply when the demo resets", () => {
-    vi.useFakeTimers();
+  it("has no browser demo and a single TestFlight signup at the end of the page", () => {
     mountLanding();
 
-    document.querySelector<HTMLButtonElement>('[data-add-food="bowl"]')!.click();
-    document.querySelector<HTMLButtonElement>('[data-show-view="ask"]')!.click();
-    const lowPrompt = document.querySelector<HTMLButtonElement>('[data-ask="low"]')!;
-    const nextPrompt = document.querySelector<HTMLButtonElement>('[data-ask="next"]')!;
-    const reply = document.getElementById("sim-chat-reply");
-
-    lowPrompt.click();
-    vi.advanceTimersByTime(1000);
-    nextPrompt.click();
-    vi.advanceTimersByTime(500);
-    expect(reply?.textContent).toBe("Thinking…");
-    vi.advanceTimersByTime(1000);
-    expect(reply?.textContent).toContain("Try adding");
-
-    lowPrompt.click();
-    document.getElementById("demo-reset")?.click();
-    vi.advanceTimersByTime(1500);
-    expect(reply?.textContent).toBe("Pick a question about your sample diary.");
-    expect(document.getElementById("demo-question")?.hidden).toBe(true);
-  });
-
-  it("filters the sample USDA foods and logs a result from the sample barcode", () => {
-    mountLanding();
-
-    document.querySelector<HTMLButtonElement>('[data-log-mode="usda"]')!.click();
-    const search = document.querySelector<HTMLInputElement>("#demo-search")!;
-    search.value = "  Atlantic salmon ";
-    search.dispatchEvent(new Event("input"));
-    expect(document.querySelector<HTMLElement>('[data-add-food="salmon"]')?.hidden).toBe(false);
-    expect(document.querySelector<HTMLElement>('[data-add-food="spinach"]')?.hidden).toBe(true);
-
-    document.querySelector<HTMLButtonElement>('[data-log-mode="barcode"]')!.click();
-    const yogurt = document.querySelector<HTMLButtonElement>('[data-add-food="yogurt"]')!;
-    expect(yogurt.hidden).toBe(true);
-    document.getElementById("demo-scan")?.click();
-    expect(yogurt.hidden).toBe(false);
-    yogurt.click();
-    expect(document.getElementById("demo-last-meal")?.textContent).toBe("Blueberry Greek yogurt logged");
+    expect(document.getElementById("mike-demo")).toBeNull();
+    expect(document.getElementById("interactive")).toBeNull();
+    expect(document.querySelectorAll("form")).toHaveLength(1);
+    const main = document.querySelector("main")!;
+    const lastSection = Array.from(main.children).filter((element) => element.tagName === "SECTION").at(-1)!;
+    expect(lastSection.querySelector("#beta-form")).not.toBeNull();
+    expect(Array.from(document.querySelectorAll("a, button")).filter((el) => /testflight/i.test(el.textContent ?? "") && !el.closest("#beta-signup-card") && !el.classList.contains("skip-signup"))).toHaveLength(0);
   });
 });

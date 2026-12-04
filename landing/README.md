@@ -4,7 +4,7 @@ Standalone static landing page matching the Mike launch film (`mike-launch-v11-f
 
 Captures emails through the `testflight-signup` Supabase Edge Function (`supabase/functions/testflight-signup/index.ts`), stores them in `public.testflight_signups`, and immediately unlocks your TestFlight Public Link from server-side secrets.
 
-The scroll tour loads the local Three.js renderer when the phone is visible and WebGL 2 is available. The browser can show the same tour with HTML and CSS if rendering is unavailable. The versioned bundle includes the WebGL exports used by `phone-scene.js` and ships with the Three.js MIT license. [Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) · [Vendor license](assets/vendor/three-r187/LICENSE)
+The scroll tour loads the local Three.js renderer when the phone is visible and WebGL 2 is available. The browser can show the same tour with HTML and CSS if rendering is unavailable. The versioned bundle includes the WebGL exports used by `phone-scene.js` and ships with the Three.js MIT license. [Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) (`assets/vendor/three-r187/three-landing.min.js`, a tree-shaken ESM build that also feeds the nutrient spectrum shader in `spectrum.js`) · [Vendor license](assets/vendor/three-r187/LICENSE)
 
 ## 1. Push the database migration
 

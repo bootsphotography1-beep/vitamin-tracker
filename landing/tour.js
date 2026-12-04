@@ -78,6 +78,14 @@
     return from.pose.map((value, index) => value + (to.pose[index] - value) * amount);
   }
 
+  // Mark the shot on screen so the hero's numbered index follows the phone.
+  function markShot() {
+    if (!distance) return;
+    const progress = Math.max(0, Math.min(1, (scroller.scrollTop - start) / distance));
+    const shot = String(Math.round(sample(screenTrack, Math.min(1, progress / exitAt))[0]));
+    if (tour.dataset.shot !== shot) tour.dataset.shot = shot;
+  }
+
   function draw() {
     frame = 0;
     if (!animations.length || !distance) return;
@@ -121,10 +129,22 @@
     distance = tour.offsetHeight - stageHeight;
     if (distance <= 0) return;
 
-    // Move the shared phone layer so the rendered body, shadow and CSS fallback exit together.
+    // Size the rendered phone first: its overscan decides how far the exit has to go.
+    if (phone) {
+      phone.resize(camera.offsetWidth, parseFloat(getComputedStyle(depth).perspective));
+      lastProgress = null;
+    }
+
+    // Move the shared phone layer so the rendered body, shadow and CSS fallback exit together,
+    // far enough that the whole layer (render overscan included) clears the top of the screen.
+    let stageTop = 0;
+    for (let node = depth; node && node !== scene; node = node.offsetParent) stageTop += node.offsetTop;
+    const render = depth.querySelector(".phone-render");
+    const renderBottom = render ? render.offsetTop + render.offsetHeight : 0;
+    const exitDistance = stageTop + Math.max(stageHeight + camera.offsetHeight / 2, renderBottom) + 4;
     const exitMoves = [
       { transform: "translateY(0)", easing: "cubic-bezier(.5, 0, .8, .65)" },
-      { transform: `translateY(-${stageHeight + camera.offsetHeight / 2}px)` },
+      { transform: `translateY(-${exitDistance}px)` },
     ];
     if (!animations.length) {
       const options = timeline
@@ -150,10 +170,7 @@
       exitAnimation.rangeEnd = `${start + distance}px`;
     }
 
-    if (phone) {
-      phone.resize(camera.offsetWidth, parseFloat(getComputedStyle(depth).perspective));
-      lastProgress = null;
-    }
+    markShot();
     queueFrame();
     startPhoneScene();
   }
@@ -188,7 +205,10 @@
     }
   }
 
-  scrollTarget.addEventListener("scroll", queueFrame, { passive: true });
+  scrollTarget.addEventListener("scroll", () => {
+    markShot();
+    queueFrame();
+  }, { passive: true });
   window.addEventListener("resize", refresh, { passive: true });
   motion.addEventListener("change", refresh);
   document.addEventListener("visibilitychange", () => {
