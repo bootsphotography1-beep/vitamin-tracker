@@ -18,7 +18,7 @@ describe("landing/ privacy and support pages", () => {
       expect(html).toContain('href="./legal.css"');
       expect(html).not.toMatch(/<script\b/i);
     }
-    expect(privacy).toContain("Effective 4 December 2026");
+    expect(privacy).toContain("Effective 5 December 2026");
   });
 
   it("links the owner's support address and nothing else", () => {

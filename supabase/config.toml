@@ -82,11 +82,6 @@ enabled = false
 # 10 minutes, MIKE_AI_USER_DAILY_LIMIT per 24 hours).
 verify_jwt = false
 
-[functions.testflight-signup]
-# Public email gate for the TestFlight beta landing page; enforces honeypot +
-# per-IP rate limiting and writes to testflight_signups via service_role.
-verify_jwt = false
-
 [functions.delete-account]
 # In-app account deletion (App Store Review 5.1.1(v)). The gateway verifies the
 # user's JWT (signature + expiry) before the function runs; the function then

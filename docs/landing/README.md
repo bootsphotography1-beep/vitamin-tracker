@@ -1,12 +1,12 @@
 # Mike — TestFlight Beta Landing Page
 
-> **Frozen by the owner (2026-12-04):** the live TestFlight sign-up site at https://mike-beta.pages.dev must stay exactly as it is. The 2026-12-04 security edits (commit `880dbff3`, Cloudflare Pages deployment `4b222a5f`) are the final edits. Do not edit `landing/` or redeploy the `mike-beta` Pages project unless the owner explicitly asks.
+> **Frozen by the owner (2026-12-04):** the live TestFlight beta site at https://mike-beta.pages.dev must stay exactly as it is. The 2026-12-04 security edits (commit `880dbff3`, Cloudflare Pages deployment `4b222a5f`) are the final edits. Do not edit `landing/` or redeploy the `mike-beta` Pages project unless the owner explicitly asks.
 >
 > This README and `vercel.json` live in `docs/landing/`, not in `landing/`, so they are never published with the site. Everything inside `landing/` is public.
 
 Standalone static landing page matching the Mike launch film (`mike-launch-v11-final.mp4`) and the Stone & Tide palette in `DESIGN.md`.
 
-Links straight to Apple’s public TestFlight join page (https://testflight.apple.com/join/dR94PvbB, set in `landing/config.js` as `testflightPublicUrl`) and shows an Install TestFlight button (Apple's TestFlight app in the App Store). The page collects no email address. The `testflight-signup` Supabase Edge Function (`supabase/functions/testflight-signup/index.ts`) is no longer called by the site; it is still deployed.
+Links straight to Apple’s public TestFlight beta (https://testflight.apple.com/join/dR94PvbB, set in `landing/config.js` as `testflightPublicUrl`) and shows an Install TestFlight button (Apple's TestFlight app in the App Store). The site collects no email address.
 
 The page is one scroll story (`story.js`): the phone, the app's micronutrient score ring and a 3D Mike are drawn in one Three.js scene (`story3d.js`, loaded only with WebGL 2 and motion allowed), while the words, the 28 nutrient tiles and the TestFlight tile are HTML laid over it. Without WebGL 2, or with reduced motion, the same content shows as a static page. The phone screens are captures of the current app (`assets/screens/story-*.jpg`, made with the App Store capture seed). Mike is built from the mascot SVG (`assets/brand/mike-3d.svg`), as in the X ad. [Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) (`assets/vendor/three-r187/three-story.2.min.js`, a tree-shaken ESM build with SVGLoader, RoomEnvironment and BufferGeometryUtils) · [Vendor license](assets/vendor/three-r187/LICENSE)
 
@@ -16,24 +16,7 @@ The page is one scroll story (`story.js`): the phone, the app's micronutrient sc
 supabase db push
 ```
 
-## 2. Set your TestFlight Public Link & deploy the Edge Function
-
-> **No longer called by the site; still deployed.** The page now links straight to the public TestFlight URL in `landing/config.js` (`testflightPublicUrl`), so it collects no email address. The steps below are kept for the deployed Supabase function only.
-
-In App Store Connect → **TestFlight → External Testing → [Your Group] → Enable Public Link**, copy your `https://testflight.apple.com/join/...` URL, then run:
-
-```bash
-supabase secrets set TESTFLIGHT_PUBLIC_URL="https://testflight.apple.com/join/YOUR_CODE"
-supabase functions deploy testflight-signup --no-verify-jwt
-```
-
-Optional environment secrets:
-- `TESTFLIGHT_ALLOWED_ORIGINS="https://yourdomain.com,https://www.yourdomain.com"` (restrict CORS once your domain is live)
-- `TESTFLIGHT_RATE_LIMIT="10"` (max signups per IP per 10 minutes; default `10`)
-
-> The function still saves entries with status `unlocked` and returns the link when the secret is set, or saves them as `waitlisted` without it. The site no longer calls the function, so none of this applies to visitors.
-
-## 3. Deploy `landing/` to Cloudflare Pages (Free)
+## 2. Deploy `landing/` to Cloudflare Pages (Free)
 
 This folder is pure static HTML/CSS/JS and requires **no build step**. Security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`) and immutable caching for `/assets/*` are configured in `landing/_headers`, and the root `wrangler.jsonc` points Cloudflare Pages at `./landing` without affecting the Vite or Capacitor app build.
 
@@ -76,10 +59,6 @@ This folder is pure static HTML/CSS/JS and requires **no build step**. Security 
 ### Post-deploy checklist
 
 - **Custom domain (optional):** In Cloudflare Pages → **mike-beta** → **Custom domains**, attach your domain.
-- **CORS lockdown (recommended once live):** Update `TESTFLIGHT_ALLOWED_ORIGINS` to include your `.pages.dev` and custom domain URLs:
-  ```bash
-  supabase secrets set TESTFLIGHT_ALLOWED_ORIGINS="https://mike-beta.pages.dev,https://yourdomain.com"
-  ```
 - **Analytics:** on, in the app's PostHog project (see *Analytics: where visitors leave* below). Clear `posthogKey` in `landing/config.js` to switch it off.
 - **Other static hosts:** `docs/landing/vercel.json` is kept outside `landing/` so Cloudflare never publishes it. Copy it into `landing/` only for a Vercel or Netlify deploy (set Root Directory to `landing`, Build Command blank, Output Directory `.`).
 
@@ -108,22 +87,3 @@ Every event after a beat carries `story_furthest_beat`, `story_furthest_beat_nam
 `landing/privacy.html` and `landing/support.html` are the App Store Privacy Policy and Support URLs (`/privacy`, `/support`). Cloudflare Pages serves them without the extension automatically and there is no `_redirects` file, so nothing else needs configuring. They share `styles.css` (tokens, fonts) and `legal.css` (document layout and dark mode).
 
 Before release, replace `support@example.com` in the `data-contact` link on both pages (search for `data-contact`). Update the privacy policy whenever the app starts syncing the diary, adds in-app account deletion, or changes analytics or AI providers' data handling.
-
-## 4. Export emails anytime (App Store Connect CSV format)
-
-This covers earlier signups only; the site no longer collects emails.
-
-Run in Supabase SQL Editor or export from the `testflight_signups` table:
-
-```sql
-select
-  '' as "First Name",
-  '' as "Last Name",
-  email::text as "Email",
-  utm_source,
-  utm_campaign,
-  status,
-  created_at
-from public.testflight_signups
-order by created_at desc;
-```
