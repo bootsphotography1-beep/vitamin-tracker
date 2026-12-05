@@ -17,16 +17,16 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
                         <subviews>
-                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="LaunchMark" translatesAutoresizingMaskIntoConstraints="NO" id="MKL-lc-mark" userLabel="M Mark">
-                                <rect key="frame" x="121.5" y="313" width="150" height="150"/>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="LaunchRingMark" translatesAutoresizingMaskIntoConstraints="NO" id="MKL-lc-mark" userLabel="Mike in the ring">
+                                <rect key="frame" x="108.5" y="311" width="176" height="176"/>
                             </imageView>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="MKL-lc-safe"/>
                         <constraints>
                             <constraint firstItem="MKL-lc-mark" firstAttribute="centerX" secondItem="MKL-lc-root" secondAttribute="centerX" id="MKL-lc-c09"/>
-                            <constraint firstItem="MKL-lc-mark" firstAttribute="centerY" secondItem="MKL-lc-root" secondAttribute="centerY" constant="-38" id="MKL-lc-c10"/>
-                            <constraint firstItem="MKL-lc-mark" firstAttribute="width" constant="150" id="MKL-lc-c11"/>
-                            <constraint firstItem="MKL-lc-mark" firstAttribute="height" constant="150" id="MKL-lc-c12"/>
+                            <constraint firstItem="MKL-lc-mark" firstAttribute="centerY" secondItem="MKL-lc-root" secondAttribute="centerY" constant="-27" id="MKL-lc-c10"/>
+                            <constraint firstItem="MKL-lc-mark" firstAttribute="width" constant="176" id="MKL-lc-c11"/>
+                            <constraint firstItem="MKL-lc-mark" firstAttribute="height" constant="176" id="MKL-lc-c12"/>
                         </constraints>
                         <color key="backgroundColor" name="LaunchCanvas"/>
                     </view>
@@ -37,7 +37,7 @@
         </scene>
     </scenes>
     <resources>
-        <image name="LaunchMark" width="96" height="96"/>
+        <image name="LaunchRingMark" width="176" height="176"/>
         <namedColor name="LaunchCanvas">
             <color red="0.9568627450980392" green="0.9607843137254902" blue="0.9647058823529412" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>

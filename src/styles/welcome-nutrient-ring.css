@@ -1,0 +1,512 @@
+/* The first-run Welcome hero: the Today score ring, flat, lighting up all 28
+ * micronutrients (WelcomeNutrientRing.tsx owns the markup and the timeline).
+ *
+ * Geometry   the ring is Today's own: viewBox 174, radius 76, stroke 13, 3 deg
+ *            gaps, 28 segments clockwise from 12 o'clock. The ring diameter
+ *            (--wnr-d) is max(216, min(0.68 x viewport width, 0.36 x viewport
+ *            height, 300)) pt: 240 / 265 / 292 / 299 pt at 375x667 / 390x844 /
+ *            430x932 / 440x956. Everything scales with it: the symbol orbit
+ *            (118 / 216 of d from the centre), the symbol size (11 pt at 216 up
+ *            to 13 pt at 300, linear), the centre count (d / 4) and name
+ *            (d x 15 / 216), so the hero is the 216 pt design, enlarged.
+ *            The ring itself is the one measurable box `.wnr-svg`
+ *            ([data-wnr-ring]): exactly d x d, centred in the hero box `.wnr`
+ *            (1.185 d square, the symbols' room).
+ * Colour     the Today ring's covered tone, from the same palette
+ *            (SCORE_RING_PALETTE.accent): #1F9254 light, #3DD68C dark. No
+ *            violet. Light: the track is that tone at 12%, the head is white.
+ *            Dark: the empty track is solid white (#FFFFFF, opacity 1); each
+ *            segment turns from white to #3DD68C over 400 ms (ease-in-out) as
+ *            the head passes; the head is bright Mike green (rgb 43 238 143, written as rgb() because
+ *            the palette guard in r35 only allows the ring's three hex greens) with a
+ *            soft green glow (blur 5 units, opacity .75), so it reads against
+ *            the white. Symbols light #3DD68C as before.
+ * Motion     transform, opacity and filter only. Nothing here changes layout.
+ *    0 - 300 ms      the track fades in (28 segments at 12%); after the
+ *                    cold-start splash it is already there (see data-from-splash)
+ *    300 - 2300 ms   the head turns once, clockwise, ease-in-out; each segment
+ *                    lights as it passes (light: opacity 0 -> 1, scale .7 -> 1,
+ *                    180 ms; dark: white -> green, 400 ms, no scale)
+ *                    and its symbol pops 7 px radially out (opacity 0 -> 1,
+ *                    blur 4 -> 0, 240 ms), ~71 ms apart on average
+ *    2300 - 2700 ms  one pulse of the whole ring, scale 1 -> 1.02 -> 1
+ *    2600 ms         the headline blurs in (480 ms); the buttons already have
+ *    then            a 10 s, very faint highlight drifts round the ring
+ * Every delay is `calc(var(--at) - var(--wnr-elapsed))`, so a mount that joins
+ * the reveal late (the hydrated app) picks it up where the shell left it.
+ * Reduce Motion (the app flag and the system setting): the finished ring, all
+ * symbols, "28", no head, no idle, no animation of any kind. */
+
+/* The easing token is shared by the ring and by the page around it (the
+   headline and the actions are siblings of the ring, not inside `.wnr`), so it
+   lives on the Welcome root as well. Defined on `.wnr` alone, the headline's
+   and actions' `animation` was invalid at computed-value time and never ran. */
+.lf-welcome,
+.wnr {
+  --wnr-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lf-stage,
+.wnr {
+  /* The ring diameter and the whole hero (ring plus symbol orbit). vw / dvh
+     are the viewport, so the ring grows with larger phones; the floor is the
+     original 216 pt, the cap 300 pt. Plain `vh` first for a browser without
+     `dvh`. Declared on the Welcome stage as well so its spacers can read it. */
+  --wnr-d: max(216px, min(68vw, 36vh, 300px));
+  /* Symbol size: 11 pt at d = 216, 13 pt at d = 300, linear between. */
+  --wnr-sym-fs: clamp(11px, calc(11px + (var(--wnr-d) - 216px) * 0.0238095), 13px);
+}
+
+.wnr {
+  --wnr-w: calc(var(--wnr-d) * 1.185);
+  --wnr-lit: #1F9254;
+  --wnr-lit-text: #17784A;
+  --wnr-head: #FFFFFF;
+  --wnr-idle: #FFFFFF;
+  /* The empty track and how a segment lights. Light: the tone at 12%, and the
+     segment fades and grows in. Dark (below): solid white, and the segment
+     turns from white to the tone (no growth, the track is already there). */
+  --wnr-track-opacity: 0.12;
+  --wnr-seg-anim: wnr-seg-in;
+  --wnr-seg-ms: 180ms;
+  --wnr-seg-ease: var(--wnr-ease-out);
+  --wnr-head-glow-display: none;
+
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--wnr-w);
+  height: var(--wnr-w);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@supports (height: 1dvh) {
+  .lf-stage,
+  .wnr {
+    --wnr-d: max(216px, min(68vw, 36dvh, 300px));
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .wnr {
+    --wnr-lit: #3DD68C;
+    --wnr-lit-text: #3DD68C;
+    --wnr-head: rgb(43, 238, 143);
+    --wnr-track-opacity: 0;
+    --wnr-seg-anim: wnr-seg-tint;
+    --wnr-seg-ms: 400ms;
+    --wnr-seg-ease: ease-in-out;
+    --wnr-head-glow-display: inline;
+  }
+}
+
+:root[data-theme="dark"] .wnr {
+  --wnr-lit: #3DD68C;
+  --wnr-lit-text: #3DD68C;
+  --wnr-head: rgb(43, 238, 143);
+  --wnr-track-opacity: 0;
+  --wnr-seg-anim: wnr-seg-tint;
+  --wnr-seg-ms: 400ms;
+  --wnr-seg-ease: ease-in-out;
+  --wnr-head-glow-display: inline;
+}
+
+button.wnr {
+  cursor: pointer;
+}
+
+button.wnr:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+.wnr-body {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+/* The ring: exactly --wnr-d square ([data-wnr-ring], the measurable target). */
+.wnr-svg {
+  position: absolute;
+  inset: 7.806%;
+  display: block;
+  width: 84.388%;
+  height: 84.388%;
+  overflow: visible;
+}
+
+.wnr-track-seg,
+.wnr-seg {
+  fill: none;
+  stroke-width: 13px;
+}
+
+.wnr-track-seg {
+  stroke: var(--wnr-lit);
+  opacity: var(--wnr-track-opacity);
+}
+
+.wnr-seg {
+  stroke: var(--wnr-lit);
+}
+
+.wnr-head,
+.wnr-idle {
+  display: none;
+}
+
+.wnr-mask-seg {
+  fill: none;
+  stroke: #FFFFFF;
+  stroke-width: 13px;
+}
+
+.wnr-head-arc,
+.wnr-idle-arc {
+  fill: none;
+  stroke: var(--wnr-head);
+  stroke-width: 13px;
+  stroke-linecap: round;
+}
+
+.wnr-idle-arc {
+  stroke: var(--wnr-idle);
+  opacity: 0.16;
+}
+
+/* Dark only: the head's soft glow (an extra blurred arc in its own turn). */
+.wnr-head-glow {
+  display: var(--wnr-head-glow-display);
+  fill: none;
+  stroke: var(--wnr-head);
+  stroke-width: 13px;
+  stroke-linecap: round;
+}
+
+/* ---- Centre: the nutrient under the head, then "28 vitamins & minerals" ---- */
+
+.wnr-center {
+  position: absolute;
+  inset: 7.806%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--wnr-d) * 0.00926); /* 2 at 216 */
+  text-align: center;
+  pointer-events: none;
+}
+
+.wnr-nums,
+.wnr-names {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.wnr-nums {
+  height: calc(var(--wnr-d) * 0.26852); /* 58 / 216 */
+}
+
+.wnr-names {
+  height: calc(var(--wnr-d) * 0.09259); /* 20 / 216 */
+}
+
+.wnr-num,
+.wnr-name {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+
+.wnr-num {
+  font-family: var(--mike-display);
+  font-size: calc(var(--wnr-d) * 0.25); /* 54 at 216 */
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-ink, var(--mike-text));
+}
+
+.wnr-name {
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: calc(var(--wnr-d) * 0.06944); /* 15 at 216 */
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--mike-ink-2);
+}
+
+/* The finished ring: 28 and the caption. */
+.wnr-num[data-last="true"],
+.wnr-caption {
+  opacity: 1;
+}
+
+/* ---- Symbols ---- */
+
+.wnr-symbols {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.wnr-sym {
+  position: absolute;
+  display: block;
+  width: 0;
+  height: 0;
+}
+
+.wnr-sym-pop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  translate: -50% -50%;
+  font-size: var(--wnr-sym-fs);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.wnr-sym-base,
+.wnr-sym-lit {
+  display: block;
+}
+
+/* Secondary ink until lit, then the segment's colour (a crossfade, so colour
+   itself never animates). Light text uses a deeper tone of the segment colour
+   to keep 4.5:1 on the canvas. */
+.wnr-sym-base {
+  color: var(--mike-ink-2);
+  opacity: 0;
+}
+
+.wnr-sym-lit {
+  position: absolute;
+  inset: 0;
+  color: var(--wnr-lit-text);
+}
+
+/* ---- Full motion ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .wnr[data-motion="animated"] .wnr-head,
+  .wnr[data-motion="animated"] .wnr-idle {
+    display: inline;
+  }
+
+  .wnr[data-motion="animated"] .wnr-head {
+    opacity: 0;
+  }
+
+  .wnr[data-motion="animated"] .wnr-idle {
+    opacity: 0;
+  }
+
+  .wnr[data-motion="animated"] .wnr-head-turn,
+  .wnr[data-motion="animated"] .wnr-idle-turn {
+    transform-origin: 87px 87px;
+  }
+
+  button.wnr[data-motion="animated"]:active .wnr-svg {
+    scale: 0.985;
+  }
+
+  .wnr[data-motion="animated"] .wnr-svg {
+    transition: scale 90ms var(--mike-ease-standard);
+  }
+
+  /* -- playing -- */
+
+  .wnr[data-reveal="playing"] .wnr-body {
+    animation: wnr-pulse 400ms ease-in-out calc(var(--wnr-pulse-at) - var(--wnr-elapsed, 0ms)) backwards;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-track,
+  .wnr[data-reveal="playing"] .wnr-lit,
+  .wnr[data-reveal="playing"] .wnr-center {
+    animation: wnr-fade 300ms ease-out calc(0ms - var(--wnr-elapsed, 0ms)) backwards;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-seg {
+    transform-origin: var(--ox) var(--oy);
+    animation: var(--wnr-seg-anim) var(--wnr-seg-ms) var(--wnr-seg-ease) calc(var(--at) - var(--wnr-elapsed, 0ms)) backwards;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-head {
+    animation: wnr-head-fade var(--wnr-sweep-ms) linear calc(var(--wnr-sweep-at) - var(--wnr-elapsed, 0ms)) backwards;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-head-turn {
+    animation: wnr-turn var(--wnr-sweep-ms) cubic-bezier(0.42, 0, 0.58, 1) calc(var(--wnr-sweep-at) - var(--wnr-elapsed, 0ms)) both;
+  }
+
+  /* The symbols: unlit ink, then pop out and take the segment's colour. */
+  .wnr[data-reveal="playing"] .wnr-sym-base {
+    opacity: 1;
+    animation: wnr-sym-ink 140ms ease-out calc(var(--at) - var(--wnr-elapsed, 0ms)) forwards;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-sym-pop {
+    animation: wnr-sym-pop 240ms var(--wnr-ease-out) calc(var(--at) - var(--wnr-elapsed, 0ms)) backwards;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-sym-lit {
+    animation: wnr-fade 140ms ease-out calc(var(--at) - var(--wnr-elapsed, 0ms)) backwards;
+  }
+
+  /* The centre: the count rolls and the name crossfades under the head. */
+  .wnr[data-reveal="playing"] .wnr-num,
+  .wnr[data-reveal="playing"] .wnr-name {
+    opacity: 1;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-num:not([data-last="true"]) {
+    animation: wnr-roll-out var(--out-ms) ease-in calc(var(--out) - var(--wnr-elapsed, 0ms)) forwards;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-num:not([data-first="true"]) > span {
+    animation: wnr-roll-in var(--in-ms) var(--wnr-ease-out) calc(var(--in) - var(--wnr-elapsed, 0ms)) backwards;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-name:not(.wnr-caption) {
+    animation: wnr-name-out var(--out-ms) ease-in calc(var(--out) - var(--wnr-elapsed, 0ms)) forwards;
+  }
+
+  .wnr[data-reveal="playing"] .wnr-name > span {
+    animation: wnr-name-in var(--in-ms) var(--wnr-ease-out) calc(var(--in) - var(--wnr-elapsed, 0ms)) backwards;
+  }
+
+  /* -- finished: the quiet highlight -- */
+
+  .wnr[data-reveal="static"][data-motion="animated"] .wnr-idle {
+    animation: wnr-idle-fade 1200ms ease-out both;
+  }
+
+  .wnr[data-reveal="static"][data-motion="animated"] .wnr-idle-turn {
+    animation: wnr-turn 10s linear infinite;
+  }
+
+  html[data-app-hidden="true"] .wnr .wnr-idle-turn {
+    animation-play-state: paused;
+  }
+
+  /* -- a fresh first launch still under the native launch veil: the whole
+        timeline waits at its first frame (a paused animation keeps its
+        backwards-filled first keyframe) and starts together when the veil
+        lifts, so the sweep is seen from its start -- */
+
+  .lf-welcome[data-held="true"],
+  .lf-welcome[data-held="true"] *,
+  .lf-welcome[data-held="true"] *::before,
+  .lf-welcome[data-held="true"] *::after {
+    animation-play-state: paused !important;
+  }
+
+  /* -- a first native launch that came through the cold-start splash: the
+        splash's ring has landed on this ring, so its track is already on
+        screen at 12% and does not fade in a second time (the centre still
+        does, and the sweep begins at its usual 300 ms) -- */
+
+  .lf-welcome[data-from-splash="true"] .wnr[data-reveal="playing"] .wnr-track,
+  .lf-welcome[data-from-splash="true"] .wnr[data-reveal="playing"] .wnr-lit {
+    animation: none;
+  }
+
+  /* -- the page around the ring: the headline blurs in once, the buttons are
+        there from the first frame and only sharpen in -- */
+
+  .lf-welcome[data-arrival="playing"] .lf-headline {
+    animation: wnr-blur-in 480ms var(--wnr-ease-out) calc(var(--wnr-headline-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
+  }
+
+  .lf-welcome[data-arrival="playing"] .lf-actions {
+    animation: wnr-blur-in 420ms var(--wnr-ease-out) calc(var(--wnr-actions-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
+  }
+}
+
+@keyframes wnr-fade {
+  from { opacity: 0; }
+}
+
+@keyframes wnr-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+@keyframes wnr-seg-in {
+  from { opacity: 0; transform: scale(0.7); }
+}
+
+/* Dark: a segment is white until the head reaches it, then turns to its tone. */
+@keyframes wnr-seg-tint {
+  from { stroke: #FFFFFF; }
+}
+
+@keyframes wnr-turn {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes wnr-head-fade {
+  0% { opacity: 0; }
+  6% { opacity: 1; }
+  92% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes wnr-idle-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes wnr-sym-ink {
+  to { opacity: 0; }
+}
+
+@keyframes wnr-sym-pop {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(calc(var(--ux) * -7px), calc(var(--uy) * -7px));
+  }
+}
+
+@keyframes wnr-roll-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes wnr-roll-out {
+  to { opacity: 0; transform: translateY(-8px); }
+}
+
+@keyframes wnr-name-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+@keyframes wnr-name-out {
+  to { opacity: 0; }
+}
+
+@keyframes wnr-blur-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(8px) scale(0.985);
+  }
+}

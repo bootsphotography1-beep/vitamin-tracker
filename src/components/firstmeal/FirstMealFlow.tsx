@@ -10,7 +10,9 @@ import { mealTitle, mealTitleLower } from "./firstMealFormat";
 import { DeferredScreen, deferredScreen } from "../DeferredScreen";
 import { Toast } from "../Toast";
 import type { SigninScreenProps } from "../SigninScreen";
-import { transitionOnboarding } from "./transitionOnboarding";
+import { cancelOnboardingTransition, transitionOnboarding } from "./transitionOnboarding";
+import { useReducedMotion } from "../motion/useReducedMotion";
+import "../../styles/onboarding-motion.css";
 import { deferLabel, deferMessage } from "./firstMealFormat";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
 import { markPostOnboardingHelpPending } from "../../lib/foodScalePicks";
@@ -99,18 +101,52 @@ const SCREEN_RANK: Record<string, number> = {
   journey: 6,
 };
 
+let mountedFlows = 0;
+
+/** A saved nutrition profile (any field beyond the optional `firstName`). */
+function hasSavedProfileFields(): boolean {
+  return Object.keys(loadProfile().profile).some((key) => key !== "firstName");
+}
+
+/** Code for the screen a welcome tap that was queued before the app arrived
+ *  opens on. The walkthrough mounts straight on that screen (it never saw the
+ *  welcome), so it would suspend on a loading placeholder for a frame or two;
+ *  the fast launch shell waits for this before it hands the tap over, so the
+ *  screen is in the same commit and the welcome stays up until then. */
+export async function preloadQueuedScreen(action: "get-started" | "sign-in"): Promise<void> {
+  try {
+    if (action === "sign-in") {
+      SigninScreen.preload();
+      await import("../SigninScreen");
+    } else if (hasSavedProfileFields()) {
+      NutritionSetup.preload();
+      await import("../nutrition-setup/NutritionSetup");
+    } else {
+      return;
+    }
+    // The wrapper records the loaded component a few microtasks after the
+    // import settles; one task later it is certain to have.
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+  } catch {
+    // The screen still loads (and reports a failure itself) when it mounts.
+  }
+}
+
 export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMealFlowProps = {}) {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
   const auth = useAuth();
   const customization = useMikeCustomizationOptional();
+  /** The app's Reduce Motion answer (the same hook the splash, the welcome and
+   *  the shell read). The overlay mirrors it as `data-motion` so the step
+   *  transitions, the hero loops and the press feedback all go still together;
+   *  the CSS also honours the system setting directly. */
+  const reducedMotion = useReducedMotion();
   /** A saved nutrition profile (any field beyond the optional Phase 2
    *  `firstName`) means this is not a fresh first run: the walkthrough opens
    *  straight on the nutrition setup, exactly as it always did. Saving only a
    *  first name before relaunching keeps the name → look steps reachable. */
-  const [hadSavedProfile] = useState(() =>
-    Object.keys(loadProfile().profile).some((key) => key !== "firstName"),
-  );
+  const [hadSavedProfile] = useState(hasSavedProfileFields);
   /** The journey moment is shown once. Without the provider the state is
    *  read from the same local key, so it still never repeats. */
   const [fallbackCustomization, setFallbackCustomization] = useState(readCustomizationSnapshot);
@@ -131,7 +167,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const dialog = useRef<HTMLDivElement>(null);
   useOnboardingSound(dialog);
   const personalizeButton = useRef<HTMLButtonElement>(null);
-  const [welcomeSettled, setWelcomeSettled] = useState(false);
+  /** The welcome has been left (or was skipped past by a queued tap): coming
+   *  back to it shows the finished ring and never replays the reveal. */
+  const [welcomeSettled, setWelcomeSettled] = useState(() => initialWelcomeAction != null);
   const [profileSaved, setProfileSaved] = useState(false);
   const [editRowId, setEditRowId] = useState<string>();
   const [exitError, setExitError] = useState<string | null>(null);
@@ -168,6 +206,20 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const returningToWelcome = step === "welcome" && screen === "none" && welcomeSettled;
   const isWelcomeBleed = step === "welcome" && screen === "none";
   const progress = screen === "none" && rank >= 1 && rank <= 3 ? rank : 0;
+
+  // A step change that is still waiting on its exit must not fire after the
+  // walkthrough has gone. (React's development double-mount runs this cleanup
+  // once right after the first mount, which must not end a transition that
+  // handed the walkthrough its first step; a remount is told apart by count.)
+  useEffect(() => {
+    mountedFlows += 1;
+    return () => {
+      mountedFlows -= 1;
+      window.setTimeout(() => {
+        if (mountedFlows === 0) cancelOnboardingTransition();
+      }, 0);
+    };
+  }, []);
 
   // PostHog onboarding funnel tracking: started once per mount + each viewed step.
   useEffect(() => {
@@ -315,9 +367,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   /** First-run users finish by creating an account. A mid-meal exit keeps
    *  their draft safe instead of silently dropping them into Diary. */
   const openAccount = (mode: "signup" | "signin") => {
-    setAccountMode(mode);
-    setExitError(null);
-    transitionOnboarding("forward", () => setScreen("account"));
+    transitionOnboarding("forward", () => {
+      setAccountMode(mode);
+      setExitError(null);
+      setScreen("account");
+    });
   };
 
   const mealExit = () => {
@@ -430,6 +484,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       data-step={step}
       data-screen={screen}
       data-welcome-bleed={isWelcomeBleed ? "true" : undefined}
+      data-motion={reducedMotion ? "still" : "animated"}
       role="dialog"
       aria-modal="true"
       aria-label={`Log your first meal — ${stepDescription}`}
@@ -464,7 +519,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       <div
         className="fm-step-host"
         data-direction={direction}
-        data-enter={(screen !== "none" || (step !== "welcome" && step !== "result")) ? "true" : undefined}
+        data-enter={(screen !== "none" || step !== "welcome" || returningToWelcome) ? "true" : undefined}
         key={stepKey}
       >
         {screen === "discard" ? (
@@ -495,11 +550,16 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             themeId={customization?.state.appearance.themeId ?? fallbackCustomization.themeId}
             highlights={[]}
             ctaLabel="Let’s set you up"
-            onBegin={() => {
+            /* The moment keeps its own 640 ms "dome swells away" exit (its
+               button is disabled while it plays, so no input is held); this
+               is the point where it hands off. It used to cut straight to the
+               setup; now the setup crossfades in over the moment's last
+               picture like every other step. */
+            onBegin={() => transitionOnboarding("forward", () => {
               rememberJourney();
               setJourneyAfterName(false);
               setScreen("nutrition");
-            }}
+            })}
           />
         ) : screen === "journey" ? (
           <JourneyStartsMoment
@@ -567,9 +627,13 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             }}
             onGetStarted={() => {
               trackEvent("onboarding_welcome_action", { action: "get_started", from_you: fromYou });
-              setWelcomeSettled(true);
-              setNutritionStep("profile");
-              transitionOnboarding("forward", () => setScreen(hadSavedProfile ? "nutrition" : "name"));
+              // All of it runs inside the transition's update, so the picture
+              // of the welcome that leaves is taken before it settles.
+              transitionOnboarding("forward", () => {
+                setWelcomeSettled(true);
+                setNutritionStep("profile");
+                setScreen(hadSavedProfile ? "nutrition" : "name");
+              });
             }}
             onSignIn={() => {
               trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: fromYou });
@@ -581,9 +645,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             }}
             onPersonalize={() => {
               trackEvent("onboarding_welcome_action", { action: "personalize", from_you: fromYou });
-              setWelcomeSettled(true);
-              setNutritionStep("profile");
-              transitionOnboarding("forward", () => setScreen("nutrition"));
+              transitionOnboarding("forward", () => {
+                setWelcomeSettled(true);
+                setNutritionStep("profile");
+                setScreen("nutrition");
+              });
             }}
             personalizeRef={personalizeButton}
             settled={welcomeSettled}

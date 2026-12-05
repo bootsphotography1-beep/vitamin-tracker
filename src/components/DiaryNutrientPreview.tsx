@@ -21,34 +21,14 @@ import "../styles/today-health-and-macro.css";
 
 export { segmentTargetPoint } from "./ScoreRing3D";
 import { segmentTopColor } from "./ScoreRing3D";
+import { RING_SIZE, segmentPath } from "./micronutrientRingGeometry";
 
 /** Today v3: the micronutrient hero, calories-left with three macro columns,
  *  the pinned summary, Mike's tip and the body-data tiles. Presentational:
  *  every number arrives already computed from the diary model, and an unknown
  *  amount is always the em dash. */
 
-const RING_SIZE = 174;
-const RING_CENTER = RING_SIZE / 2;
-const RING_RADIUS = 76;
-const SEGMENT_GAP_DEG = 3;
-
-function polar(degrees: number): { x: number; y: number } {
-  const radians = (degrees * Math.PI) / 180;
-  return {
-    x: RING_CENTER + RING_RADIUS * Math.cos(radians),
-    y: RING_CENTER + RING_RADIUS * Math.sin(radians),
-  };
-}
-
-/** The clockwise arc of segment `index` out of `count`, starting at 12 o'clock. */
-export function segmentPath(index: number, count: number): string {
-  const step = 360 / count;
-  const start = -90 + index * step + SEGMENT_GAP_DEG / 2;
-  const end = start + step - SEGMENT_GAP_DEG;
-  const from = polar(start);
-  const to = polar(end);
-  return `M${from.x.toFixed(2)} ${from.y.toFixed(2)} A${RING_RADIUS} ${RING_RADIUS} 0 0 1 ${to.x.toFixed(2)} ${to.y.toFixed(2)}`;
-}
+export { segmentPath };
 
 const hexCss = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
 

@@ -1,0 +1,289 @@
+/* Onboarding motion: a true overlapping crossfade between steps, layered hero
+ * and headline entrances, a quiet repeating micro-motion on the existing
+ * product and mascot heroes, and a clearer press on the Continue buttons.
+ *
+ * Scope: the first-run walkthrough only (.fm-overlay.fm-journey: the
+ * welcome, the name step, the nutrition setup, the first-meal steps). The
+ * journey moment keeps its own choreography, and the welcome's ring reveal
+ * lives in welcome-nutrient-ring.css.
+ *
+ * Rules of the road
+ *  - transform, opacity and filter only. No layout, no box-model animation of
+ *    our own, and none of the browser's either: the View Transition group is
+ *    held at the new step's box and the old picture is pinned at its own size
+ *    and place, so neither picture is ever resized or shifted by the group.
+ *  - There is exactly one live step tree. transitionOnboarding.ts commits the
+ *    next step at once and asks the browser for a View Transition: it keeps a
+ *    still picture of the step that was on screen (`::view-transition-old`)
+ *    and shows the live new step (`::view-transition-new`) over it, so the old
+ *    picture blurs, fades and shrinks away WHILE the new step sharpens in.
+ *    Nothing is cloned or mounted twice and nothing waits. A tap during the
+ *    motion is not lost: Chromium sends it to the document while the picture
+ *    layer plays, so transitionOnboarding.ts ends the motion on that press
+ *    and hands the tap to the control under it.
+ *  - The block at the top is the plain short fade. It is what Reduce Motion
+ *    (the system setting AND the app's data-motion="still" flag), a browser
+ *    without View Transitions, a refused capture, a lazy screen that arrived
+ *    late and a step change that interrupts a playing one all get. Every
+ *    blur, loop and spring lives in the gated blocks below it, so there is no
+ *    path where a still setting still animates.
+ *  - The loops use the individual `translate`/`scale`/`rotate` properties so
+ *    they compose with the heroes' existing `transform` (entrances) instead of
+ *    fighting it.
+ *  - The welcome is not given a hero or headline rise here: its ring and
+ *    headline have their own reveal, and a Back to the welcome shows it
+ *    finished, so nothing on it moves after the step overlap.
+ *
+ * Values (all in one place):
+ *   old step out    260ms  cubic-bezier(.4, 0, 1, 1)    opacity 1 -> 0, blur 0 -> 8px, scale 1 -> .97, x 0 -> -0.7 * 14px
+ *   new step in     420ms  cubic-bezier(.22, 1, .36, 1) opacity 0 -> 1, blur 8px -> 0, scale 1.025 -> 1, x 14px -> 0   (starts with the old step's exit: they overlap; in WebKit the blur runs on the live step, see below)
+ *   hero layer      520ms  same ease, 40ms delay        opacity 0 -> 1, y 12px -> 0, scale .95 -> 1
+ *   headline layer  480ms  same ease, 110ms delay       opacity 0 -> 1, y 8px -> 0, scale .985 -> 1
+ *   back            the x offsets flip sign
+ *   plain fade      140ms  ease-out                     opacity .35 -> 1
+ *   hero loop       4.4s (mascot)                        <= 3px of travel, <= 2.5% scale
+ *   press           in 70ms, spring release 260ms       scale .955
+ */
+
+/* ---------- plain short fade: the baseline, and everything Reduce Motion gets ---------- */
+
+.fm-overlay.fm-journey:not([data-screen="journey"]) [data-enter="true"][data-direction] {
+  animation: onb-host-fade 140ms ease-out backwards;
+}
+
+/* The nutrition setup's first step arrives with the setup's own host, so it
+   does not play a second entrance inside the first. (The doubled attribute
+   selector lifts specificity above every entrance rule in this file.) */
+.fm-overlay.fm-journey [data-enter="true"][data-first="true"][data-first="true"][data-direction] {
+  animation: none;
+}
+
+/* A step that has just played the browser's transition does not fade in again
+   when the transition's flag lifts (transitionOnboarding.ts marks it). */
+.fm-overlay.fm-journey:not([data-screen="journey"]) [data-enter="true"][data-onb-played][data-direction] {
+  animation: none;
+}
+
+@keyframes onb-host-fade {
+  from { opacity: 0.35; }
+}
+
+/* app.css stills everything under the system setting with a global
+   `* { animation: none !important }`. The onboarding steps are the one place
+   that setting still gets the plain short fade, so these two win it back. */
+@media (prefers-reduced-motion: reduce) {
+  .fm-overlay.fm-journey:not([data-screen="journey"]) [data-enter="true"][data-direction] {
+    animation: onb-host-fade 140ms ease-out backwards !important;
+  }
+
+  .fm-overlay.fm-journey [data-enter="true"][data-first="true"][data-first="true"][data-direction] {
+    animation: none !important;
+  }
+}
+
+/* A still app keeps the press and the progress fill still too. */
+.fm-overlay.fm-journey[data-motion="still"] :is(.fm2-primary, .fm2-journey-btn, .lf-cta-primary, .lf-cta-secondary, .mike-button):active {
+  transform: none;
+}
+
+.fm-overlay.fm-journey[data-motion="still"] :is(.fm-progress > span, .fm2-progress > span, .ns-progress-fill) {
+  transition: none;
+}
+
+/* ---------- full motion ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (filter: blur(1px)) {
+    /* The step host (or the setup's step content) is the one element the
+       browser lifts into its own layer for the crossfade. */
+    html[data-onb-vt="journey"] .fm-overlay.fm-journey .fm-step-host,
+    html[data-onb-vt="setup"] .fm-overlay.fm-journey .ns-step-content {
+      view-transition-name: onb-step;
+    }
+
+    html[data-onb-vt] {
+      --onb-x: 14px;
+    }
+
+    html[data-onb-vt][data-onb-dir="back"] {
+      --onb-x: -14px;
+    }
+
+    /* While the browser animates the step, the plain fade steps aside (the
+       new step is already live under the picture layer; its hero and headline
+       entrances below keep running inside it). */
+    html[data-onb-vt] .fm-overlay.fm-journey [data-enter="true"][data-direction][data-direction] {
+      animation: none;
+    }
+
+    /* The picture layer asks not to take taps (engines that honour it pass
+       them to the live step; Chromium does not, which the press handler in
+       transitionOnboarding.ts covers). */
+    html[data-onb-vt]::view-transition,
+    html[data-onb-vt]::view-transition-group(*),
+    html[data-onb-vt]::view-transition-image-pair(*),
+    html[data-onb-vt]::view-transition-old(*),
+    html[data-onb-vt]::view-transition-new(*) {
+      pointer-events: none;
+    }
+
+    /* Everything outside the step (header, progress, overlay) changes at once
+       and stays live; only the step overlaps. */
+    html[data-onb-vt]::view-transition-group(root) {
+      animation: none;
+    }
+
+    html[data-onb-vt]::view-transition-old(root) {
+      display: none;
+    }
+
+    html[data-onb-vt]::view-transition-new(root) {
+      animation: none;
+    }
+
+    /* No box animation. By default the browser glides the named group's
+       width, height and position from the old step's box to the new one and
+       fits both pictures to it, which stretches them (the welcome is 390 x 844
+       edge to edge, the next step 354 x 820 inside the padding). The group is
+       just the new step's box; the new picture fills it exactly, and the old
+       picture is set back at its own size and place from the four numbers
+       transitionOnboarding.ts measured (the fallbacks fit it to the group).
+       Only transform, opacity and filter move, on the pictures themselves. */
+    html[data-onb-vt]::view-transition-group(onb-step) {
+      animation: none;
+    }
+
+    html[data-onb-vt]::view-transition-old(onb-step) {
+      left: var(--onb-old-left, 0);
+      top: var(--onb-old-top, 0);
+      width: var(--onb-old-w, 100%);
+      height: var(--onb-old-h, auto);
+      mix-blend-mode: normal;
+      animation: onb-host-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+    }
+
+    html[data-onb-vt]::view-transition-new(onb-step) {
+      mix-blend-mode: normal;
+      animation: onb-host-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    /* WebKit (iOS WKWebView, Safari) draws a FILTERED `::view-transition-new`
+       displaced by the filter's ink outset: about 3 pt down and right when the
+       blur settles, up to 3 x the blur radius early on, then a snap back when
+       the transition lifts. A filter on the element itself is captured in place.
+       So there the new step's blur runs on the live step (transitionOnboarding.ts
+       marks the freshly committed host `data-onb-in`; the old host carries no
+       mark) and the new picture keeps only opacity and transform. The old
+       picture's filter is not affected. Same timing, same ease, same values.
+       `-apple-system-body` is a font keyword only WebKit parses. */
+    @supports (font: -apple-system-body) {
+      html[data-onb-vt]::view-transition-new(onb-step) {
+        animation-name: onb-host-in-flat;
+      }
+
+      html[data-onb-vt] .fm-overlay.fm-journey [data-onb-in][data-onb-in][data-onb-in][data-onb-in] {
+        animation: onb-host-sharpen 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-first="true"][data-direction] {
+      animation: none;
+    }
+
+    /* Hero and headline are their own layers, a beat apart. The step host
+       sharpens as one blur; these two add a short rise and a stagger on top
+       (opacity and transform only, so there is never a nested filter). */
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] .fm-result-stage {
+      --onb-layer-y: 12px;
+      --onb-layer-scale: 0.98;
+      animation: onb-layer-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 40ms backwards;
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] .fm-step-mascot {
+      --onb-layer-y: 12px;
+      --onb-layer-scale: 0.9;
+      animation:
+        onb-layer-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 40ms backwards,
+        onb-hero-breathe 4.4s ease-in-out 1s infinite;
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] :is(.fm-title, .ns-title, .fm2-title) {
+      --onb-layer-y: 8px;
+      --onb-layer-scale: 0.985;
+      animation: onb-layer-in 480ms cubic-bezier(0.22, 1, 0.36, 1) 110ms backwards;
+    }
+
+    /* Continue and the other onboarding buttons: a clear press, then a short
+       springy release. Transform only. */
+    .fm-overlay.fm-journey:not([data-motion="still"]) :is(.fm2-primary, .fm2-journey-btn, .lf-cta-primary, .lf-cta-secondary, .mike-button):not(:disabled) {
+      transition:
+        transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        opacity 160ms ease,
+        background-color 160ms ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .fm-overlay.fm-journey:not([data-motion="still"]) :is(.fm2-primary, .fm2-journey-btn, .lf-cta-primary, .lf-cta-secondary, .mike-button):active:not(:disabled) {
+      transform: scale(0.955);
+      transition:
+        transform 70ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        opacity 160ms ease,
+        background-color 160ms ease;
+    }
+  }
+}
+
+@keyframes onb-host-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(var(--onb-x, 14px), 0, 0) scale(1.025);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* WebKit's picture: the same keyframes without the filter (see the WebKit
+   block above); its blur is `onb-host-sharpen` on the live step. */
+@keyframes onb-host-in-flat {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--onb-x, 14px), 0, 0) scale(1.025);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes onb-host-sharpen {
+  from { filter: blur(8px); }
+  to { filter: blur(0); }
+}
+
+@keyframes onb-host-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(calc(var(--onb-x, 14px) * -0.7), 0, 0) scale(0.97);
+  }
+}
+
+@keyframes onb-layer-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--onb-layer-y, 10px), 0) scale(var(--onb-layer-scale, 0.97));
+  }
+}
+
+@keyframes onb-hero-breathe {
+  0%, 100% { translate: 0 0; scale: 1; }
+  50% { translate: 0 -2px; scale: 1.025; }
+}

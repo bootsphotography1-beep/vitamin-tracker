@@ -25,6 +25,7 @@ import {
   type SwipeDirection,
 } from "./components/motion/useInteractiveTabSwipe";
 import { useReducedMotion } from "./components/motion/useReducedMotion";
+import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { cloneForMotion, RouteBlend, RoutePreviewContext, type SwipeRelease } from "./components/motion/RouteBlend";
 import { registerNutrientHopHost, takeNutrientHop } from "./components/motion/nutrientMapHop";
@@ -133,7 +134,7 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
     let cancelled = false;
     let raf1 = 0;
     let raf2 = 0;
-    const notify = () => {
+    const post = () => {
       if (cancelled) return;
       try {
         const webkit = (window as unknown as {
@@ -143,6 +144,13 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
       } catch {
         // Non-iOS web runtime
       }
+    };
+    // On a first native launch the cold-start splash is still up over the
+    // Welcome: it tells the veil it has painted, and this waits for it to land.
+    const notify = () => {
+      if (cancelled) return;
+      if (welcomeHandoff?.holdForSplash) window.addEventListener(SPLASH_LANDED_EVENT, post, { once: true });
+      else post();
     };
     const schedulePaint = () => {
       if (cancelled) return;
@@ -168,6 +176,7 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
       return () => {
         cancelled = true;
         window.clearTimeout(cap);
+        window.removeEventListener(SPLASH_LANDED_EVENT, post);
         if (raf1) cancelAnimationFrame(raf1);
         if (raf2) cancelAnimationFrame(raf2);
       };
@@ -175,9 +184,12 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
     schedulePaint();
     return () => {
       cancelled = true;
+      window.removeEventListener(SPLASH_LANDED_EVENT, post);
       if (raf1) cancelAnimationFrame(raf1);
       if (raf2) cancelAnimationFrame(raf2);
     };
+    // Once per mount; the hand-off flag is read when the paint is announced.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

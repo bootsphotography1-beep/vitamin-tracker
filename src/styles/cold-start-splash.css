@@ -1,13 +1,43 @@
-/* Cold-start splash (HANDOFF §5 · 07-splash-dark.png / 08-splash-light.png).
- * Canvas, a soft accent-soft glow, the full Mike mascot hopping, the "Mike"
- * wordmark and three pulsing accent dots. No rules, no borders: the only
- * separation is space. Everything is still under Reduce Motion.
+/* Cold-start splash: "Mike in the ring".
  *
- * Geometry matches native LaunchScreen.storyboard / the SceneDelegate veil:
- * the 150 pt mascot is centred horizontally and sits at centre-Y minus 38. */
+ * A plain theme canvas (no glow, no rules, no borders), the existing Mike
+ * mascot (104 pt) inside the Welcome's own unlit 28-segment ring track
+ * (176 pt box; light: track at 12% and a white sweep head; dark: a solid white
+ * track and a bright Mike green head with a soft glow), the head circling once
+ * per 1.1 s while the app loads, and the "Mike" wordmark (Inter 28 pt bold) 20 pt under the
+ * ring, its letters blurring in over ~400 ms.
+ *
+ * Geometry is shared with the native LaunchScreen.storyboard, the UIKit launch
+ * veil (SceneDelegate.swift, the same LaunchRingMark image) and the Welcome:
+ * ring + gap + wordmark line is one 230 pt group centred on the screen, so the
+ * ring's centre is the screen's centre Y minus 27 pt. The first frame (canvas,
+ * track, mascot; no wordmark and no head yet) is what the system launch screen
+ * and the veil show.
+ *
+ * First native launch: the mascot and wordmark fade and the mascot shrinks to
+ * .9 in 200 ms while the ring glides (350 ms, standard ease) onto the live
+ * Welcome ring (ColdStartSplash.tsx measures `svg[data-wnr-ring]`; nothing here
+ * hard-codes where that is). Returning launch: the whole splash dissolves into
+ * Today (opacity, blur 0 to 8 px, scale 1 to .98, 250 ms).
+ * Reduce Motion: static mascot, track and wordmark, a plain crossfade. */
 
 .cold-start-splash {
   --cold-start-limb: #102B3F;
+  /* The Welcome ring's covered tone (welcome-nutrient-ring.css): the track is it at 12%. */
+  --cold-start-lit: #1F9254;
+  /* Light: the track is the tone at 12% and the head is white. Dark (below):
+     the track is solid white and the head is bright Mike green with a glow. */
+  --cold-start-track: var(--cold-start-lit);
+  --cold-start-track-opacity: 0.12;
+  --cold-start-head: #FFFFFF;
+  --cold-start-glow-display: none;
+  --cold-start-ring: 176px;
+  --cold-start-mark: 104px;
+  --cold-start-wordmark-gap: 20px;
+  --cold-start-wordmark-line: 34px;
+  /* ring + gap + wordmark line, centred: 230 pt */
+  --cold-start-group: calc(var(--cold-start-ring) + var(--cold-start-wordmark-gap) + var(--cold-start-wordmark-line));
+  --cold-start-ease: var(--mike-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
   position: fixed;
   inset: 0;
   z-index: 2147483000;
@@ -15,7 +45,7 @@
   background: var(--mike-canvas, #F4F5F6);
   color: var(--mike-ink, #111417);
   opacity: 1;
-  transition: opacity 240ms ease-out;
+  transition: opacity 250ms ease-out;
   pointer-events: auto;
   -webkit-user-select: none;
   user-select: none;
@@ -24,113 +54,281 @@
 @media (prefers-color-scheme: dark) {
   .cold-start-splash {
     --cold-start-limb: #D8FCE4;
+    --cold-start-lit: #3DD68C;
+    --cold-start-track: #FFFFFF;
+    --cold-start-track-opacity: 1;
+    --cold-start-head: #2BEE8F;
+    --cold-start-glow-display: inline;
   }
 }
 
 :root[data-theme="dark"] .cold-start-splash {
   --cold-start-limb: #D8FCE4;
+  --cold-start-lit: #3DD68C;
+  --cold-start-track: #FFFFFF;
+  --cold-start-track-opacity: 1;
+  --cold-start-head: #2BEE8F;
+  --cold-start-glow-display: inline;
 }
 
 :root[data-theme="light"] .cold-start-splash {
   --cold-start-limb: #102B3F;
+  --cold-start-lit: #1F9254;
+  --cold-start-track: #1F9254;
+  --cold-start-track-opacity: 0.12;
+  --cold-start-head: #FFFFFF;
+  --cold-start-glow-display: none;
 }
 
+/* Returning launch (and the Reduce Motion crossfade): the canvas fades; what
+ * is on it blurs a little and shrinks a little as it goes. */
 .cold-start-splash.is-fading {
   opacity: 0;
   pointer-events: none;
 }
 
-/* Soft glow: 260 pt, blur 40, centred on the mascot + wordmark group. */
-.cold-start-splash__glow {
-  position: absolute;
-  left: 50%;
-  top: calc(50% - 18px);
-  width: 260px;
-  height: 260px;
-  margin: -130px 0 0 -130px;
-  border-radius: 50%;
-  background: var(--mike-accent-soft, #E3F1F2);
-  filter: blur(40px);
+/* First native launch: the splash's canvas stays up until the ring has landed
+ * (the Welcome underneath has nothing visible yet), then it is simply gone. */
+.cold-start-splash.is-handoff {
   pointer-events: none;
 }
 
-/* The 150 pt mascot box top = centre-Y - 38 - 75, same as the storyboard mark. */
 .cold-start-splash__stack {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(50% - 113px);
+  top: calc(50% - var(--cold-start-group) / 2);
   display: flex;
   flex-direction: column;
   align-items: center;
+  transition: transform 250ms var(--cold-start-ease), filter 250ms var(--cold-start-ease);
 }
 
+.cold-start-splash.is-fading .cold-start-splash__stack {
+  transform: scale(0.98);
+  filter: blur(8px);
+}
+
+.cold-start-splash__figure {
+  position: relative;
+  width: var(--cold-start-ring);
+  height: var(--cold-start-ring);
+}
+
+/* The ring: the Welcome's track, unlit throughout. Its svg box is the same
+ * 174-unit space as the Welcome's `svg[data-wnr-ring]`, so the glide is a pure
+ * scale and translation of one onto the other. */
+.cold-start-splash__ring {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  /* Own compositing layers from the first frame, not created in the very
+     commit that starts the glide: a cold launch's hand-off began with a
+     60 to 70 ms stall (the first drawn frame was already 88% of the way). */
+  will-change: transform;
+}
+
+.cold-start-splash__seg {
+  fill: none;
+  stroke: var(--cold-start-track);
+  stroke-width: 13px;
+  opacity: var(--cold-start-track-opacity);
+}
+
+.cold-start-splash__head {
+  opacity: 1;
+  transition: opacity 150ms ease-out;
+}
+
+.cold-start-splash__head-turn {
+  transform-origin: 87px 87px;
+  animation: cold-start-turn 1.1s linear infinite;
+}
+
+.cold-start-splash__head-arc {
+  fill: none;
+  stroke: var(--cold-start-head);
+  stroke-width: 13px;
+  stroke-linecap: round;
+}
+
+/* Dark only: the head's soft glow (a blurred arc in the head's own turn). */
+.cold-start-splash__head-glow {
+  display: var(--cold-start-glow-display);
+  fill: none;
+  stroke: var(--cold-start-head);
+  stroke-width: 13px;
+  stroke-linecap: round;
+}
+
+/* The mascot sits centred in the ring. */
 .cold-start-splash__mascot {
-  width: 150px;
-  height: 150px;
+  position: absolute;
+  left: calc((var(--cold-start-ring) - var(--cold-start-mark)) / 2);
+  top: calc((var(--cold-start-ring) - var(--cold-start-mark)) / 2);
+  width: var(--cold-start-mark);
+  height: var(--cold-start-mark);
   --mike-mascot-limb: var(--cold-start-limb);
+  transform-origin: 50% 50%;
+  will-change: opacity, transform;
+}
+
+.cold-start-splash__hop {
+  width: 100%;
+  height: 100%;
   transform-origin: 50% 100%;
   animation: cold-start-hop 1.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
-.cold-start-splash__mascot > * {
+.cold-start-splash__hop > * {
   display: block;
-  width: 150px;
-  height: 150px;
+  width: 100%;
+  height: 100%;
 }
 
 .cold-start-splash__wordmark {
-  margin: 28px 0 0;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
-  font-size: 30px;
-  line-height: 36px;
+  margin: var(--cold-start-wordmark-gap) 0 0;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+  font-size: 28px;
+  line-height: var(--cold-start-wordmark-line);
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--mike-ink, #111417);
+  will-change: opacity;
 }
 
-.cold-start-splash__dots {
-  display: flex;
-  gap: 8px;
-  margin-top: 24px;
+/* Letter-by-letter reveal, ~400 ms in all: each letter sharpens out of a blur,
+ * a little below its line, 40 ms after the one before (index set inline), the
+ * first 30 ms in. Transform, opacity and filter only. The animation fills
+ * backwards, so a letter is hidden until its turn and untouched once it has
+ * played. */
+.cold-start-splash__letter {
+  display: inline-block;
+  animation: cold-start-letter 250ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(30ms + var(--cold-start-letter, 0) * 40ms);
 }
 
-.cold-start-splash__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--mike-accent, #0A6C74);
-  opacity: var(--cold-start-dot, 1);
-  animation: cold-start-pulse 1.2s ease-in-out infinite;
+/* Under the native launch veil nothing moves and only the first frame (canvas,
+ * track, mascot) is there: the head, the hop and the letters all start the
+ * moment the veil begins to lift (see ColdStartSplash). */
+.cold-start-splash.is-awaiting-reveal .cold-start-splash__hop,
+.cold-start-splash.is-awaiting-reveal .cold-start-splash__head-turn,
+.cold-start-splash.is-awaiting-reveal .cold-start-splash__letter {
+  animation-play-state: paused;
 }
 
-.cold-start-splash__dot:nth-child(1) { --cold-start-dot: 1; animation-delay: 0ms; }
-.cold-start-splash__dot:nth-child(2) { --cold-start-dot: 0.6; animation-delay: 160ms; }
-.cold-start-splash__dot:nth-child(3) { --cold-start-dot: 0.3; animation-delay: 320ms; }
+.cold-start-splash.is-awaiting-reveal .cold-start-splash__head {
+  opacity: 0;
+}
+
+/* ---- First native launch: hand the ring to the Welcome ---- */
+
+.cold-start-splash.is-handoff .cold-start-splash__ring {
+  transform: translate3d(var(--cold-start-dx, 0px), var(--cold-start-dy, 0px), 0) scale(var(--cold-start-scale, 1));
+  transition: transform 350ms var(--cold-start-ease);
+  will-change: transform;
+}
+
+.cold-start-splash.is-handoff .cold-start-splash__mascot {
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 200ms var(--cold-start-ease), transform 200ms var(--cold-start-ease);
+}
+
+.cold-start-splash.is-handoff .cold-start-splash__wordmark {
+  opacity: 0;
+  transition: opacity 200ms var(--cold-start-ease);
+}
+
+.cold-start-splash.is-handoff .cold-start-splash__head {
+  opacity: 0;
+}
+
+/* ---- Reduce Motion: completely still, but the canvas still crossfades out ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .cold-start-splash__hop,
+  .cold-start-splash__head-turn,
+  .cold-start-splash__letter {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+  }
+
+  .cold-start-splash__stack,
+  .cold-start-splash.is-fading .cold-start-splash__stack {
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+}
+
+.cold-start-splash.is-still .cold-start-splash__hop,
+.cold-start-splash.is-still .cold-start-splash__head-turn,
+.cold-start-splash.is-still .cold-start-splash__letter {
+  animation: none !important;
+  transform: none !important;
+  filter: none !important;
+}
+
+.cold-start-splash.is-still .cold-start-splash__stack,
+.cold-start-splash.is-still.is-fading .cold-start-splash__stack {
+  transform: none !important;
+  filter: none !important;
+  transition: none !important;
+}
+
+/* Plain opacity fades are all Reduce Motion gets. app.css stills every
+ * transition under the system setting (`* { transition: none !important }`),
+ * so the splash's two fades win it back, the same way the onboarding steps do:
+ * the canvas crossfade out, and the wordmark (not in the native launch frame)
+ * coming in once the veil has lifted. */
+@media (prefers-reduced-motion: reduce) {
+  .cold-start-splash {
+    transition: opacity 250ms ease-out !important;
+  }
+
+  .cold-start-splash__wordmark {
+    transition: opacity 200ms ease-out !important;
+  }
+}
+
+.cold-start-splash.is-still {
+  transition: opacity 250ms ease-out !important;
+}
+
+.cold-start-splash.is-still .cold-start-splash__wordmark {
+  transition: opacity 200ms ease-out !important;
+}
+
+.cold-start-splash.is-still.is-awaiting-reveal .cold-start-splash__wordmark {
+  opacity: 0;
+}
+
+@keyframes cold-start-turn {
+  to { transform: rotate(360deg); }
+}
 
 @keyframes cold-start-hop {
   0%, 55%, 100% { transform: translateY(0) scale(1, 1); }
   10% { transform: translateY(0) scale(1.03, 0.97); }
-  30% { transform: translateY(-10px) scale(0.99, 1.02); }
+  30% { transform: translateY(-6px) scale(0.99, 1.02); }
   45% { transform: translateY(0) scale(1.02, 0.98); }
 }
 
-@keyframes cold-start-pulse {
-  0%, 100% { opacity: var(--cold-start-dot, 1); transform: scale(1); }
-  50% { opacity: calc(var(--cold-start-dot, 1) * 0.45); transform: scale(0.85); }
-}
-
-/* Reduce Motion: completely still, but the canvas still cross-fades out. */
-@media (prefers-reduced-motion: reduce) {
-  .cold-start-splash__mascot,
-  .cold-start-splash__dot {
-    animation: none !important;
-    transform: none !important;
+@keyframes cold-start-letter {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translate3d(0, 8px, 0);
   }
-}
-
-.cold-start-splash.is-still .cold-start-splash__mascot,
-.cold-start-splash.is-still .cold-start-splash__dot {
-  animation: none !important;
-  transform: none !important;
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
 }

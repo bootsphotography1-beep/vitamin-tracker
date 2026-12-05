@@ -211,6 +211,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
    *  Decided once, when the setup opens, so the count never jumps. */
   const [skipsActivity] = useState(() => activityOverrideEnabled && appleHealthActivity != null);
   const healthAdvance = useRef<number | null>(null);
+  /** False until the person has moved between setup steps. The first step
+   *  arrives with the whole setup (the walkthrough's own transition carries
+   *  it in), so only later steps play their own entrance. */
+  const hasMovedSteps = useRef(false);
 
   /** Whether the Apple Health offer is part of this setup. It is only true on
    *  native iOS where Apple Health is available, and not again once the person
@@ -284,10 +288,16 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       window.clearTimeout(healthAdvance.current);
       healthAdvance.current = null;
     }
-    setFieldError(null);
-    setStorageError(null);
-    setDirection(dir);
-    transitionOnboarding(dir, () => setStep(next), "setup");
+    // Everything that changes what is on screen runs inside the transition's
+    // update, so the picture of the step that is leaving is taken before any
+    // of it (an error line, say) is cleared.
+    transitionOnboarding(dir, () => {
+      setFieldError(null);
+      setStorageError(null);
+      setDirection(dir);
+      hasMovedSteps.current = true;
+      setStep(next);
+    }, "setup");
   };
 
   const chooseUnits = (next: UnitSystem) => {
@@ -666,7 +676,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       exclusion_count: nextExclusions.length,
     });
     setAdvancing(false);
-    transitionOnboarding("forward", () => finish(), "setup");
+    // The whole setup hands off to the walkthrough's next screen, so the
+    // walkthrough's step host (not the setup's inner step) is what animates.
+    transitionOnboarding("forward", () => finish());
   };
 
   const chooseDiet = (diet: DietPattern) => {
@@ -751,7 +763,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
         </div>
       ) : null}
 
-      <div className="ns-step-content" data-direction={direction} data-enter="true" key={step}>
+      <div
+        className="ns-step-content"
+        data-direction={direction}
+        data-enter="true"
+        data-first={hasMovedSteps.current ? undefined : "true"}
+        key={step}
+      >
         {step === "profile" ? (
           <form className="ns-form" onSubmit={submitAbout} noValidate>
             <div className="fm-step-intro">

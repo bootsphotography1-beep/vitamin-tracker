@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -8,6 +10,16 @@ import { PreferencesScreen } from "../src/components/PreferencesScreen";
 import { NutrientsScreen } from "../src/components/NutrientsScreen";
 import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup";
 import { FirstMealWelcome } from "../src/components/firstmeal/FirstMealWelcome";
+import {
+  REVEAL_MS,
+  RING_SEGMENTS,
+  SWEEP_END_MS,
+  SWEEP_START_MS,
+} from "../src/components/firstmeal/WelcomeNutrientRing";
+import { RING_NUTRIENT_ORDER, segmentPath } from "../src/components/micronutrientRingGeometry";
+import { segmentPath as todaySegmentPath } from "../src/components/DiaryNutrientPreview";
+import { MICRONUTRIENT_RING_SEGMENTS, SCORE_NUTRIENT_IDS } from "../src/components/diaryNutrientPreviewModel";
+import { SCORE_RING_PALETTE } from "../src/components/ScoreRing3D";
 import { ReferenceSettings } from "../src/components/reference/ReferenceSettings";
 import {
   hasSeenNutrientsTutorial,
@@ -208,24 +220,102 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       }),
     );
     const text = mounted.host.textContent ?? "";
-    expect(text).toContain("Other apps count macros.");
+    expect(mounted.host.querySelector("h1")?.textContent).toBe("Every vitamin and mineral, measured.");
+    expect(text).not.toContain("Other apps count macros");
     expect(text).toContain("Get started");
     expect(text).toContain("Already have an account? Sign in");
     expect(text).not.toMatch(/continue as guest/i);
     expect(text).not.toMatch(/go to diary/i);
 
-    const heroCard = mounted.host.querySelector<HTMLButtonElement>('[data-testid="lf-hero-card"]');
-    expect(heroCard).not.toBeNull();
-    expect(heroCard!.getAttribute("aria-pressed")).toBe("false");
-    act(() => heroCard!.click());
-    expect(heroCard!.getAttribute("aria-pressed")).toBe("true");
-    expect(mounted.host.textContent).toContain("Avocado sourdough");
-    expect(mounted.host.textContent).toContain("Sourdough");
-    expect(mounted.host.textContent).toContain("136 kcal");
-    expect(heroCard!.getAttribute("aria-label")).toContain("Carbs 35 grams, Fat 18 grams, Protein 14 grams");
+    // The hero is the flat nutrient ring: 28 lit segments over a 28-segment
+    // track, a symbol for each, and the finished "28 vitamins & minerals".
+    const ring = mounted.host.querySelector<HTMLElement>('[data-testid="wnr-ring"]');
+    expect(ring).not.toBeNull();
+    expect(mounted.host.querySelector('[data-testid="lf-hero-card"]')).toBeNull();
+    expect(mounted.host.querySelectorAll(".wnr-track-seg")).toHaveLength(28);
+    expect(mounted.host.querySelectorAll(".wnr-seg")).toHaveLength(28);
+    expect(Array.from(mounted.host.querySelectorAll(".wnr-sym-lit"), (el) => el.textContent)).toEqual([
+      "A", "C", "D", "E", "K", "B1", "B2", "B3", "B6", "B9", "B12", "B5", "B7", "Ch",
+      "Ca", "P", "Mg", "Fe", "Zn", "K", "Cu", "Mn", "Se", "I", "F", "Cl", "Mo", "Cr",
+    ]);
+    expect(ring!.getAttribute("data-reveal")).toBe("static");
+    expect(mounted.host.querySelector(".wnr-num[data-last='true']")?.textContent).toBe("28");
+    expect(mounted.host.querySelector(".wnr-caption")?.textContent).toBe("vitamins & minerals");
+    // No ScoreRing3D / three.js in the welcome, and no violet.
+    expect(mounted.host.querySelector("canvas")).toBeNull();
+    const welcomeCss = readFileSync(resolve(process.cwd(), "src/styles/welcome-nutrient-ring.css"), "utf8");
+    // Only the ring's greens, white and the app's own tokens: no violet.
+    const hexes = new Set((welcomeCss.match(/#[0-9a-f]{6}\b/gi) ?? []).map((value) => value.toUpperCase()));
+    expect([...hexes].sort()).toEqual(["#17784A", "#1F9254", "#3DD68C", "#FFFFFF"]);
   });
 
-  it("R41 P0-1 regression: tapping the collapsed hero card always counts to 346 kcal and never loops unattended", () => {
+  it("the ring follows the Today ring's order, geometry and palette", () => {
+    expect(RING_NUTRIENT_ORDER).toEqual(SCORE_NUTRIENT_IDS);
+    expect(RING_SEGMENTS).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
+    expect(RING_SEGMENTS.slice(0, 14).map((segment) => segment.id)).toContain("choline");
+    expect(RING_SEGMENTS.slice(14).map((segment) => segment.id)[0]).toBe("calcium");
+    expect(RING_SEGMENTS.map((segment) => segment.name)).toContain("Pantothenic acid");
+    // The very function Today draws its segments with.
+    expect(segmentPath(0, 28)).toBe(todaySegmentPath(0, 28));
+    expect(segmentPath(27, 28)).toBe(todaySegmentPath(27, 28));
+    const ringCss = readFileSync(resolve(process.cwd(), "src/styles/welcome-nutrient-ring.css"), "utf8");
+    const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`.toUpperCase();
+    expect(ringCss).toContain(`--wnr-lit: ${hex(SCORE_RING_PALETTE.light.accent)};`);
+    expect(ringCss).toContain(`--wnr-lit: ${hex(SCORE_RING_PALETTE.dark.accent)};`);
+  });
+
+  it("the first launch's static import graph (entry and welcome) has no ScoreRing3D, three.js or diary model", () => {
+    const seen = new Set<string>();
+    const packages = new Set<string>();
+    const walk = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const source = readFileSync(file, "utf8");
+      // Static value imports only: `import type` is erased and `import()` is lazy.
+      for (const match of source.matchAll(/(?:^|\n)\s*(?:import|export)\s+(type\s+)?(?:[^"';]*?\s+from\s+)?["']([^"']+)["']/g)) {
+        if (match[1]) continue;
+        const target = match[2];
+        if (!target.startsWith(".")) {
+          packages.add(target);
+          continue;
+        }
+        if (target.endsWith(".css") || /\.(png|jpe?g|svg|webp)$/.test(target)) continue;
+        const base = resolve(file, "..", target);
+        const found = [`${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`].find((candidate) => {
+          try { readFileSync(candidate); return true; } catch { return false; }
+        });
+        if (found) walk(found);
+      }
+    };
+    walk(resolve(process.cwd(), "src/components/firstmeal/FirstMealWelcome.tsx"));
+    // ...and neither is anything the entry module loads before the app does.
+    walk(resolve(process.cwd(), "src/main.tsx"));
+    const files = [...seen].map((file) => file.replace(`${process.cwd()}/`, ""));
+    expect(files).toContain("src/components/firstmeal/WelcomeNutrientRing.tsx");
+    expect(files).toContain("src/components/micronutrientRingGeometry.ts");
+    for (const heavy of ["ScoreRing3D", "DiaryNutrientPreview", "diaryNutrientPreviewModel", "nutrientProgressModel"]) {
+      expect(files.filter((file) => file.includes(heavy))).toEqual([]);
+    }
+    expect([...packages].filter((name) => name === "three" || name.startsWith("three/"))).toEqual([]);
+    // The collage's photographs are no longer imported (the files stay).
+    expect(readFileSync(resolve(process.cwd(), "src/components/firstmeal/FirstMealWelcome.tsx"), "utf8")).not.toMatch(/assets\/welcome/);
+  });
+
+  it("the sweep lights the segments in order across 300 to 2300 ms, about 70 ms apart on average", () => {
+    const times = RING_SEGMENTS.map((segment) => segment.litAt);
+    expect([...times].sort((x, y) => x - y)).toEqual(times);
+    expect(times[0]).toBeGreaterThan(SWEEP_START_MS);
+    expect(times[27]).toBeLessThan(SWEEP_END_MS);
+    const average = (times[27] - times[0]) / 27;
+    expect(average).toBeGreaterThan(55);
+    expect(average).toBeLessThan(75);
+    expect(SWEEP_END_MS - SWEEP_START_MS).toBe(2000);
+    // Ease-in-out: the head is slowest at the start and the end.
+    expect(times[1] - times[0]).toBeGreaterThan(times[14] - times[13]);
+    expect(times[27] - times[26]).toBeGreaterThan(times[14] - times[13]);
+  });
+
+  it("R41 P0-1 regression: the reveal plays once per arrival, replays only on a tap, and never loops unattended", () => {
     vi.useFakeTimers();
     try {
       mounted = mount(
@@ -236,35 +326,144 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
           onStartMeal: () => {},
           onPersonalize: () => {},
           personalizeRef: { current: null },
-          settled: true,
+          settled: false,
           fromYou: false,
           profileSaved: false,
         }),
       );
-      const heroCard = mounted.host.querySelector<HTMLButtonElement>('[data-testid="lf-hero-card"]')!;
-      // Tap immediately while still in collage state
-      act(() => heroCard.click());
-      expect(heroCard.getAttribute("aria-pressed")).toBe("true");
+      const ring = mounted.host.querySelector<HTMLButtonElement>('[data-testid="wnr-ring"]')!;
+      expect(ring.tagName).toBe("BUTTON");
+      expect(ring.getAttribute("data-reveal")).toBe("playing");
+      expect(mounted.host.querySelector('[data-testid="fm-welcome"]')?.getAttribute("data-arrival")).toBe("playing");
 
-      // Advance past the 520 ms calorie roll-up
-      act(() => { vi.advanceTimersByTime(800); });
-      const kcalEl = mounted.host.querySelector(".lf-hero-kcal strong");
-      expect(kcalEl?.textContent).toBe("346");
+      // The two actions are real and clickable from the first frame.
+      expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-get-started"]')!.disabled).toBe(false);
+      expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-welcome-signin"]')!.disabled).toBe(false);
 
-      // Wait 15 seconds: must NOT auto-collapse unattended (P1-3)
-      act(() => { vi.advanceTimersByTime(15_000); });
-      expect(heroCard.getAttribute("aria-pressed")).toBe("true");
-      expect(kcalEl?.textContent).toBe("346");
+      act(() => { vi.advanceTimersByTime(REVEAL_MS - 50); });
+      expect(ring.getAttribute("data-reveal")).toBe("playing");
+      act(() => { vi.advanceTimersByTime(100); });
+      expect(ring.getAttribute("data-reveal")).toBe("static");
+      expect(mounted.host.querySelector('[data-testid="fm-welcome"]')?.getAttribute("data-arrival")).toBe("done");
 
-      // User tap collapses and re-expanding immediately shows 346 (no 0 kcal glitch)
-      act(() => heroCard.click());
-      expect(heroCard.getAttribute("aria-pressed")).toBe("false");
-      act(() => heroCard.click());
-      expect(heroCard.getAttribute("aria-pressed")).toBe("true");
-      expect(mounted.host.querySelector(".lf-hero-kcal strong")?.textContent).toBe("346");
+      // Unattended it stays put.
+      act(() => { vi.advanceTimersByTime(30_000); });
+      expect(ring.getAttribute("data-reveal")).toBe("static");
+
+      // A tap replays it from the start, once.
+      act(() => ring.click());
+      expect(ring.getAttribute("data-reveal")).toBe("playing");
+      expect(ring.style.getPropertyValue("--wnr-elapsed")).toBe("0ms");
+      act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+      expect(ring.getAttribute("data-reveal")).toBe("static");
+      act(() => { vi.advanceTimersByTime(30_000); });
+      expect(ring.getAttribute("data-reveal")).toBe("static");
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("the fast shell's hydration joins the reveal where it is and never restarts or doubles it", () => {
+    const props = {
+      onExit: () => {},
+      onGetStarted: () => {},
+      onSignIn: () => {},
+      onStartMeal: () => {},
+      onPersonalize: () => {},
+      personalizeRef: { current: null },
+      fromYou: false,
+      profileSaved: false,
+    };
+    const ringOf = () => mounted!.host.querySelector<HTMLElement>('[data-testid="wnr-ring"]')!;
+
+    // The shell starts the clock on its first frame...
+    const handoff = { revealStartedAt: null as number | null, revealDone: false };
+    mounted = mount(createElement(FirstMealWelcome, { ...props, settled: false, handoff }));
+    expect(ringOf().getAttribute("data-reveal")).toBe("playing");
+    expect(handoff.revealStartedAt).not.toBeNull();
+    mounted.unmount();
+
+    // ...the hydrated app mounts 1.2 s in and picks the timeline up there.
+    handoff.revealStartedAt = performance.now() - 1200;
+    mounted = mount(createElement(FirstMealWelcome, { ...props, settled: false, handoff }));
+    expect(ringOf().getAttribute("data-reveal")).toBe("playing");
+    const joined = parseFloat(ringOf().style.getPropertyValue("--wnr-elapsed"));
+    expect(joined).toBeGreaterThan(1150);
+    expect(joined).toBeLessThan(1500);
+    expect(handoff.revealDone).toBe(false);
+    mounted.unmount();
+
+    // Mounting after the reveal's end shows the finished ring, silently.
+    handoff.revealStartedAt = performance.now() - (REVEAL_MS + 500);
+    mounted = mount(createElement(FirstMealWelcome, { ...props, settled: false, handoff }));
+    expect(ringOf().getAttribute("data-reveal")).toBe("static");
+    expect(handoff.revealDone).toBe(true);
+    mounted.unmount();
+
+    // Back from a later step: finished at once, whatever the clock says.
+    const early = { revealStartedAt: performance.now() - 300, revealDone: false };
+    mounted = mount(createElement(FirstMealWelcome, { ...props, settled: true, handoff: early }));
+    expect(ringOf().getAttribute("data-reveal")).toBe("static");
+    expect(early.revealDone).toBe(true);
+  });
+
+  it("Reduce Motion shows the finished ring with every label and 28, and no sweep or idle", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      onchange: null,
+      dispatchEvent: () => false,
+    }));
+    mounted = mount(
+      createElement(FirstMealWelcome, {
+        onExit: () => {},
+        onGetStarted: () => {},
+        onSignIn: () => {},
+        onStartMeal: () => {},
+        onPersonalize: () => {},
+        personalizeRef: { current: null },
+        settled: false,
+        fromYou: false,
+        profileSaved: false,
+      }),
+    );
+    const ring = mounted.host.querySelector<HTMLElement>('[data-testid="wnr-ring"]')!;
+    expect(ring.getAttribute("data-reveal")).toBe("static");
+    expect(ring.getAttribute("data-motion")).toBe("still");
+    // Nothing to replay, so the ring is a picture and not a dead button.
+    expect(ring.tagName).toBe("DIV");
+    expect(ring.getAttribute("role")).toBe("img");
+    expect(mounted.host.querySelectorAll(".wnr-sym-lit")).toHaveLength(28);
+    expect(mounted.host.querySelector(".wnr-num[data-last='true']")?.textContent).toBe("28");
+    expect(mounted.host.querySelector(".wnr-head")).toBeNull();
+    expect(mounted.host.querySelector(".wnr-idle")).toBeNull();
+    expect(mounted.host.querySelector('[data-testid="fm-welcome"]')?.getAttribute("data-arrival")).toBe("done");
+    expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-get-started"]')).not.toBeNull();
+    expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-welcome-signin"]')).not.toBeNull();
+  });
+
+  it("replays opened from You keep Close, Log a meal and Personalize", () => {
+    mounted = mount(
+      createElement(FirstMealWelcome, {
+        onExit: () => {},
+        onGetStarted: () => {},
+        onSignIn: () => {},
+        onStartMeal: () => {},
+        onPersonalize: () => {},
+        personalizeRef: { current: null },
+        settled: false,
+        fromYou: true,
+        profileSaved: false,
+      }),
+    );
+    expect(mounted.host.querySelector('[data-testid="fm-welcome-close"]')).not.toBeNull();
+    expect(mounted.host.querySelector('[data-testid="fm-log-a-meal"]')?.textContent).toBe("Log a meal");
+    expect(mounted.host.querySelector('[data-testid="fm-personalize-nutrition"]')?.textContent).toBe("Personalize nutrition");
+    expect(mounted.host.querySelector('[data-testid="fm-get-started"]')).toBeNull();
   });
 });
 
