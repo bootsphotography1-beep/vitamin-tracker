@@ -47,39 +47,46 @@ async function seed(page: Page) {
   await page.reload();
 }
 
+/** Opens the Log sheet. Nothing is picked yet, so the sticky bar is not up; the context pill is the ready signal. */
 async function openLog(page: Page) {
   await page.getByTestId("ms-add-button").click();
-  await expect(commit(page)).toBeVisible();
+  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
 }
 
 const footer = (page: Page) => page.getByTestId("mike-add-sheet-footer");
 const commit = (page: Page) => footer(page).getByTestId("quick-log-commit");
 const summary = (page: Page) => footer(page).getByTestId("quick-log-summary");
-const recentRow = (page: Page, text: string) => page.locator(".ql-list .ql-row").filter({ hasText: text });
+/** One of the list filter chips: All, Favourites or Meals. */
+const chip = (page: Page, name: string) => page.getByRole("group", { name: "Filter list" }).getByRole("button", { name, exact: true });
+const recentRow = (page: Page, text: string) => page.locator(".qla-list .ql-row").filter({ hasText: text });
+/** A food inside a past meal card (the Meals chip). */
+const mealFood = (page: Page, text: string) => page.locator(".ql-meal-item").filter({ hasText: text });
 const favouritesList = (page: Page) => page.getByTestId("ql-favourites");
 const storedFavourites = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("mike:favourite-foods:v1") ?? "[]") as { foodId: string }[]);
 const storedDiary = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1") ?? "{}").diary as { foodId: string; meal: string; date: string }[]);
 
-test("starring a Recent row keeps it out of the batch, lists it under Favourites, and un-starring removes it", async ({ page }) => {
+test("starring a food from a past meal keeps it out of the batch, lists it under Favourites, and un-starring removes it", async ({ page }) => {
   await seed(page);
   await openLog(page);
 
-  const star = recentRow(page, "Rolled oats").getByRole("button", { name: "Favourite Rolled oats, dry" });
+  // Stars on the Meals chip: starring here never adds the food to the batch (see the All test below for All rows).
+  await chip(page, "Meals").click();
+  const star = mealFood(page, "Rolled oats").getByRole("button", { name: "Favourite Rolled oats, dry" });
   await expect(star).toHaveAttribute("aria-pressed", "false");
   await star.click();
   await expect(star).toHaveAttribute("aria-pressed", "true");
-  // Starring is not adding: nothing is selected and nothing can be logged yet.
+  // Starring is not adding: nothing is selected, so there is no commit bar and nothing can be logged yet.
   await expect(summary(page)).toHaveCount(0);
-  await expect(commit(page)).toBeDisabled();
+  await expect(commit(page)).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "Favourites" }).click();
-  await expect(page.getByRole("tab", { name: "Favourites" })).toHaveAttribute("aria-selected", "true");
+  await chip(page, "Favourites").click();
+  await expect(chip(page, "Favourites")).toHaveAttribute("aria-pressed", "true");
   const row = favouritesList(page).getByTestId("ql-favourite-row");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Rolled oats, dry");
-  await expect(row).toContainText("40 g · last portion");
+  await expect(row).toContainText(/40 g · \d+ kcal · last portion/);
 
   await row.getByRole("button", { name: "Favourite Rolled oats, dry" }).click();
   await expect(favouritesList(page)).toHaveCount(0);
@@ -87,29 +94,55 @@ test("starring a Recent row keeps it out of the batch, lists it under Favourites
   expect(await storedFavourites(page)).toEqual([]);
 });
 
+test("starring from All keeps the food out of the batch, lists it under Favourites, and un-starring from All removes it", async ({ page }) => {
+  await seed(page);
+  await openLog(page);
+
+  const oats = recentRow(page, "Rolled oats");
+  const star = oats.getByTestId("food-star");
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  // Starring is not adding: the row stays unpicked, and no commit bar appears.
+  await expect(oats.getByRole("button", { name: "Add Rolled oats, dry" })).toHaveAttribute("aria-pressed", "false");
+  await expect(summary(page)).toHaveCount(0);
+  await expect(commit(page)).toHaveCount(0);
+
+  await chip(page, "Favourites").click();
+  const row = favouritesList(page).getByTestId("ql-favourite-row");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Rolled oats, dry");
+
+  await chip(page, "All").click();
+  await recentRow(page, "Rolled oats").getByTestId("food-star").click();
+  await expect(recentRow(page, "Rolled oats").getByTestId("food-star")).toHaveAttribute("aria-pressed", "false");
+  expect(await storedFavourites(page)).toEqual([]);
+});
+
 test("favourites survive a reload and log through the normal Quick Log batch", async ({ page }) => {
   await seed(page);
   await openLog(page);
-  await recentRow(page, "Rolled oats").getByRole("button", { name: "Favourite Rolled oats, dry" }).click();
-  await recentRow(page, "Banana").getByRole("button", { name: "Favourite Banana" }).click();
+  await chip(page, "Meals").click();
+  await mealFood(page, "Rolled oats").getByRole("button", { name: "Favourite Rolled oats, dry" }).click();
+  await mealFood(page, "Banana").getByRole("button", { name: "Favourite Banana" }).click();
   expect((await storedFavourites(page)).map((f) => f.foodId).sort()).toEqual([BANANA, OATS].sort());
 
   await page.reload();
   await openLog(page);
-  await page.getByRole("tab", { name: "Favourites" }).click();
+  await chip(page, "Favourites").click();
   const rows = favouritesList(page).getByTestId("ql-favourite-row");
   await expect(rows).toHaveCount(2);
   // Newest star first.
   await expect(rows.first()).toContainText("Banana");
 
   await favouritesList(page).getByRole("button", { name: "Add Rolled oats, dry" }).click();
-  await expect(summary(page)).toHaveText("1 selected");
+  await expect(summary(page)).toHaveText("Breakfast · Today");
   await expect(commit(page)).toBeEnabled();
-  await expect(commit(page)).toHaveText("Log to breakfast");
-  // The same portion on the Recent list is the very same pick: it reads as added.
-  await page.getByRole("tab", { name: "Recent" }).click();
+  await expect(commit(page)).toHaveText("Log 1 food");
+  // The same portion on the All list is the very same pick: it reads as added.
+  await chip(page, "All").click();
   await expect(recentRow(page, "Rolled oats").getByRole("button", { name: "Remove Rolled oats, dry" })).toHaveAttribute("aria-pressed", "true");
-  await expect(summary(page)).toHaveText("1 selected");
+  await expect(summary(page)).toHaveText("Breakfast · Today");
 
   await commit(page).click();
   await expect(footer(page)).toHaveCount(0);
@@ -137,7 +170,7 @@ test("a food starred in search resolves after reload and opens its portion page,
 
   await page.reload();
   await openLog(page);
-  await page.getByRole("tab", { name: "Favourites" }).click();
+  await chip(page, "Favourites").click();
   const row = favouritesList(page).getByTestId("ql-favourite-row");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Oatmeal, cooked with water");
@@ -148,34 +181,12 @@ test("a food starred in search resolves after reload and opens its portion page,
   await expect(page.getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
 });
 
-test("every Quick Log list leads each food with an icon and offers a star", async ({ page }) => {
+test("every food in a past meal leads with an icon and a star, and starring it does not add it", async ({ page }) => {
   await seed(page);
   await openLog(page);
 
-  // Usuals (breakfast) and Recently logged.
-  const usual = page.locator(".ql-usual-row").filter({ hasText: "Rolled oats" });
-  await expect(usual.locator(".food-row-icon")).toHaveAttribute("data-food-icon", "grain");
-  await expect(usual.getByRole("button", { name: "Favourite Rolled oats, dry" })).toBeVisible();
-
-  const recents = page.locator(".ql-list .ql-row");
-  const count = await recents.count();
-  expect(count).toBeGreaterThanOrEqual(3);
-  for (let i = 0; i < count; i++) {
-    await expect(recents.nth(i).locator(".food-row-icon")).toHaveCount(1);
-    await expect(recents.nth(i).getByTestId("food-star")).toHaveCount(1);
-  }
-  await expect(recentRow(page, "Banana").locator(".food-row-icon")).toHaveAttribute("data-food-icon", "fruit");
-
-  // Saved. The star is separate from the row's manage button.
-  await page.getByRole("tab", { name: "Saved" }).click();
-  const saved = recentRow(page, "Brown rice");
-  await expect(saved.locator(".food-row-icon")).toHaveAttribute("data-food-icon", "grain");
-  await saved.getByRole("button", { name: "Favourite Brown rice, cooked" }).click();
-  await expect(saved.getByRole("button", { name: /manage saved portion/ })).toHaveAttribute("aria-expanded", "false");
-  await expect(summary(page)).toHaveCount(0);
-
   // Meals: every food inside a past meal.
-  await page.getByRole("tab", { name: "Meals" }).click();
+  await chip(page, "Meals").click();
   const items = page.locator(".ql-meal-item");
   const itemCount = await items.count();
   expect(itemCount).toBeGreaterThanOrEqual(2);
@@ -185,12 +196,35 @@ test("every Quick Log list leads each food with an icon and offers a star", asyn
   }
   await items.filter({ hasText: "Banana" }).getByRole("button", { name: "Favourite Banana" }).click();
   await expect(summary(page)).toHaveCount(0);
+  await expect(commit(page)).toHaveCount(0);
+});
 
-  // Favourites list: its own rows lead with icons too.
-  await page.getByRole("tab", { name: "Favourites" }).click();
+// Owner feedback 2026-12-04 (AC7/AC8): every Quick Log food row leads with a food icon and carries a star.
+test("All rows lead each food with a food icon and offer a star (owner feedback AC7/AC8)", async ({ page }) => {
+  await seed(page);
+  await openLog(page);
+
+  const recents = page.locator(".qla-list .ql-row");
+  const count = await recents.count();
+  expect(count).toBeGreaterThanOrEqual(3);
+  for (let i = 0; i < count; i++) {
+    await expect(recents.nth(i).locator(".food-row-icon")).toHaveCount(1);
+    await expect(recents.nth(i).getByTestId("food-star")).toHaveCount(1);
+  }
+  await expect(recentRow(page, "Banana").locator(".food-row-icon")).toHaveAttribute("data-food-icon", "fruit");
+});
+
+// Same owner feedback (AC8) for the Favourites list. Starred from the Meals chip.
+test("Favourites rows lead each food with a food icon (owner feedback AC8)", async ({ page }) => {
+  await seed(page);
+  await openLog(page);
+  await chip(page, "Meals").click();
+  await mealFood(page, "Banana").getByRole("button", { name: "Favourite Banana" }).click();
+
+  await chip(page, "Favourites").click();
   const favs = favouritesList(page).getByTestId("ql-favourite-row");
-  await expect(favs).toHaveCount(2);
-  for (let i = 0; i < 2; i++) await expect(favs.nth(i).locator(".food-row-icon")).toHaveCount(1);
+  await expect(favs).toHaveCount(1);
+  await expect(favs.first().locator(".food-row-icon")).toHaveCount(1);
 });
 
 test("search results lead with an icon and a star that does not open the row", async ({ page }) => {
@@ -225,6 +259,6 @@ test("Today meal rows lead with an icon, and their star favourites without openi
   expect((await storedFavourites(page)).map((f) => f.foodId)).toEqual([RICE]);
 
   await openLog(page);
-  await page.getByRole("tab", { name: "Favourites" }).click();
+  await chip(page, "Favourites").click();
   await expect(favouritesList(page).getByTestId("ql-favourite-row")).toContainText("Brown rice, cooked");
 });

@@ -80,6 +80,9 @@ export interface DiaryNutrientPreviewProps {
   macros: MacroColumnModel[];
   hasEntries: boolean;
   heroRef?: Ref<HTMLElement>;
+  /** The Calories and macros card. The pinned summary watches it, so the bar
+   *  only appears once the card's own numbers have scrolled away. */
+  caloriesRef?: Ref<HTMLElement>;
   /** Ticket 5 integration hooks: the log animation can temporarily drive the
    *  displayed score, segment height/colour and landing glow without rebuilding
    *  the underlying diary model. */
@@ -105,7 +108,7 @@ export interface DiaryNutrientPreviewProps {
 
 /** The hero score and the calories-left block. */
 export function DiaryNutrientPreview({
-  score, deltaText, calories, macros, hasEntries, heroRef,
+  score, deltaText, calories, macros, hasEntries, heroRef, caloriesRef,
   displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef, onOpenNutrient, pages = [],
   variant = "phone",
 }: DiaryNutrientPreviewProps) {
@@ -262,7 +265,7 @@ export function DiaryNutrientPreview({
         ) : null}
       </section>
 
-      {web ? null : <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros">
+      {web ? null : <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros" ref={caloriesRef}>
         <div className="mike-today-row">
           <span className="mike-today-kicker">
             {calories.trackOnly ? "Calories today" : calories.isOver ? "Calories over" : "Calories left"}

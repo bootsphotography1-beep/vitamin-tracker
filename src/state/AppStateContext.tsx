@@ -1274,9 +1274,10 @@ function reduceCore(state: AppState, action: Action): AppState {
       const meal = state.quickLog.mealExplicit
         ? state.quickLog.meal
         : (action.meal ?? state.quickLog.meal);
+      // The sheet opens OVER the current tab (no view change), so + from Trends
+      // keeps Trends behind it. A saved log still returns to Today on commit.
       return {
         ...state,
-        view: "diary",
         portion: null,
         search: { ...state.search, open: false },
         customOpen: false,

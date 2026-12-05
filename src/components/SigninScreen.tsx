@@ -265,7 +265,12 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             <h1 className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{heading ?? (mode === "signup" ? "Create your account" : "Sign in")}</h1>
             {!onboarding && !hideBack ? <button type="button" className="text-link" onClick={back}>Back</button> : null}
           </div>
-          {(mode === "signin" || onboarding) && subtitle ? <p className="screen-sub">{subtitle}</p> : null}
+          {(mode === "signin" || onboarding) && subtitle ? (
+            <p className="screen-sub">{subtitle}</p>
+          ) : onboarding ? (
+            // Keeps the card's top edge still when the subtitle is absent in sign-up.
+            <p className="signin-sub-slot" aria-hidden="true" />
+          ) : null}
           {summaryNote ? (
             <p className="signin-receipt">
               <Icon name="check" size={20} />
@@ -314,7 +319,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                 label="Password"
                 type="password"
                 autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                placeholder={mode === "signup" ? "At least 8 characters" : undefined}
+                placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
                 value={password}
                 disabled={auth.busy}
                 onChange={(event) => setPassword(event.target.value)}

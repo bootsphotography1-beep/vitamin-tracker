@@ -103,6 +103,17 @@ describe("recent shortcuts are derived from real history", () => {
     expect(reducer({ ...initialAppState(), diary: [] }, { type: "openQuickLog" }).quickLog.selection).toEqual(NO_SELECTION);
   });
 
+  it("opening the sheet leaves the current tab behind it (G2): + from Trends keeps Trends", () => {
+    const base = reducer(initialAppState(), { type: "navigate", view: "trends" });
+    expect(base.view).toBe("trends");
+    const opened = reducer(base, { type: "openQuickLog" });
+    expect(opened.quickLog.open).toBe(true);
+    expect(opened.view).toBe("trends");
+    expect(opened.quickLog.date).toBe(base.selectedDate);
+    // Closing without logging leaves the same tab as well.
+    expect(reducer(opened, { type: "closeQuickLog" }).view).toBe("trends");
+  });
+
   it("keeps the row but marks it unavailable when the food no longer resolves", () => {
     const gone = [{ ...entry({ id: "gone", foodId: "custom-removed", name: "Old potion" }) }];
     const list = recentShortcuts(gone, getFood);

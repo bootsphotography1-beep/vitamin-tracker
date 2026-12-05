@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MikeWordmark } from "./motion/MikeWordmark";
 import type {
   CSSProperties,
@@ -87,6 +87,33 @@ export function useRouteFooterTarget(): HTMLElement | null {
   return useContext(RouteFooterContext);
 }
 
+/* The compact title for the minimal bar. Today's large title owns the page; when
+ * it scrolls past the top edge, DiaryScreen publishes its label here and the bar
+ * fades it in. One screen at a time owns it, and its unmount clears it. */
+export type CompactHeaderTitle = { text: string; scrolled: boolean } | null;
+
+let compactHeaderTitle: CompactHeaderTitle = null;
+const compactHeaderTitleListeners = new Set<() => void>();
+
+function subscribeCompactHeaderTitle(listener: () => void) {
+  compactHeaderTitleListeners.add(listener);
+  return () => {
+    compactHeaderTitleListeners.delete(listener);
+  };
+}
+
+function readCompactHeaderTitle(): CompactHeaderTitle {
+  return compactHeaderTitle;
+}
+
+export function setCompactHeaderTitle(next: CompactHeaderTitle) {
+  const current = compactHeaderTitle;
+  if (current === next) return;
+  if (current && next && current.text === next.text && current.scrolled === next.scrolled) return;
+  compactHeaderTitle = next;
+  compactHeaderTitleListeners.forEach((listener) => listener());
+}
+
 /* The phone's top bar carries one control: the profile avatar at top right
  * (`minimal`). The Mike wordmark, the section context beside it and the streak
  * counter were removed on the owner's feedback. The desktop rail keeps the
@@ -130,14 +157,21 @@ export function AppHeader({
   });
   const effectivePose = mascotPose ?? mood.mood;
   const effectiveKey = mascotReactionKey ?? mood.reactionKey;
+  const compactTitle = useSyncExternalStore(subscribeCompactHeaderTitle, readCompactHeaderTitle, readCompactHeaderTitle);
+  const compactShown = minimal ? compactTitle : null;
   return (
     <header
       ref={headerRef}
       className="app-header ms-header"
-      data-scrolled="false"
+      data-scrolled={compactShown?.scrolled ? "true" : "false"}
       data-mascot-pose={minimal ? undefined : effectivePose}
       style={scrollDir != null ? ({ "--mike-scroll-dir": scrollDir } as CSSProperties) : undefined}
     >
+      {compactShown ? (
+        <span className="mike-header-compact" aria-hidden="true" data-testid="header-compact-title">
+          <span>{compactShown.text}</span>
+        </span>
+      ) : null}
       {minimal ? null : (
         <div className="mike-brand">
           <MikeWordmark

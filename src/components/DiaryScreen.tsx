@@ -22,7 +22,7 @@ import {
   selectDiaryTargets,
 } from "./diaryNutrientPreviewModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
-import { clearTabScroll } from "./AppShell";
+import { clearTabScroll, setCompactHeaderTitle } from "./AppShell";
 import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
@@ -203,14 +203,47 @@ export function DiaryScreen() {
     : null;
 
   const heroRef = useRef<HTMLElement | null>(null);
+  const caloriesRef = useRef<HTMLElement | null>(null);
   const [pinned, setPinned] = useState(false);
   useEffect(() => {
-    const node = heroRef.current;
+    // Watch the Calories card, not the hero: the bar is sticky over the top of
+    // the scroller, so the card only counts as seen where it shows below the bar.
+    const node = caloriesRef.current ?? heroRef.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([change]) => setPinned(!change.isIntersecting), { threshold: 0 });
+    const scroller = node.closest<HTMLElement>(".scroll-viewport");
+    const barHeight = scroller?.querySelector<HTMLElement>(".mike-today-pin-bar")?.offsetHeight ?? 0;
+    const observer = new IntersectionObserver(([change]) => setPinned(!change.isIntersecting), {
+      root: scroller,
+      threshold: 0,
+      rootMargin: `-${barHeight}px 0px 0px 0px`,
+    });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+
+  // The large title scrolls under the top edge and is replaced by the compact
+  // title in the minimal header. "Scrolled" means its top has reached the
+  // scroller's top edge: the root shrinks by the title's own height, so the
+  // large title is never seen sliced.
+  const titleLabel = relativeLabel(date);
+  const titleRef = useRef<HTMLParagraphElement | null>(null);
+  const [titleScrolled, setTitleScrolled] = useState(false);
+  useEffect(() => {
+    const node = titleRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const scroller = node.closest<HTMLElement>(".scroll-viewport");
+    const observer = new IntersectionObserver(([change]) => setTitleScrolled(!change.isIntersecting), {
+      root: scroller,
+      threshold: 0,
+      rootMargin: `-${node.offsetHeight}px 0px 0px 0px`,
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [titleLabel]);
+  useEffect(() => {
+    setCompactHeaderTitle({ text: titleLabel, scrolled: titleScrolled });
+    return () => setCompactHeaderTitle(null);
+  }, [titleLabel, titleScrolled]);
 
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
   const [manualWeights, setManualWeights] = useState<ManualWeightEntry[]>(() => loadManualWeightLog());
@@ -280,10 +313,10 @@ export function DiaryScreen() {
       <PinnedSummary visible={pinned} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
 
-      <header className="mike-today-head">
+      <header className="mike-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
         <div className="mike-today-heading">
           <p className="mike-today-date">{formatDayLabel(date)}</p>
-          <p className="mike-today-title" aria-hidden="true">{relativeLabel(date)}</p>
+          <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
         </div>
       </header>
 
@@ -299,6 +332,7 @@ export function DiaryScreen() {
         macros={macros}
         hasEntries={hasEntries}
         heroRef={heroRef}
+        caloriesRef={caloriesRef}
         displayScoreOverride={ring?.displayScoreOverride}
         segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
         segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}

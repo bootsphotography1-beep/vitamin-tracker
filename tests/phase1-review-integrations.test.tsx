@@ -298,7 +298,7 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     expect(new Date(savedEntry.addedAt).getMinutes()).toBe(30);
   });
 
-  it("renders compact P/C/F on QuickLogScreen recent rows", () => {
+  it("keeps QuickLogScreen rows to two lines: name, then amount and kcal (no P/C/F line)", () => {
     const date = todayKey();
     window.localStorage.setItem(
       STORAGE_KEY,
@@ -329,10 +329,17 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     );
 
     const host = mount(createElement(Providers, null, createElement(QuickLogScreen)));
-    expect(host.querySelector(".mike-food-macros-line")).not.toBeNull();
-    // WS 5 check: QuickLog only has Scan and Ask Mike buttons, no Photo button.
-    const actionLabels = [...host.querySelectorAll(".ql-log-action")].map((b) => b.textContent?.trim());
-    expect(actionLabels).toEqual(["Scan", "Ask Mike"]);
+    const row = host.querySelector(".qla-row");
+    expect(row).not.toBeNull();
+    expect(row?.querySelector(".mike-food-macros-line")).toBeNull();
+    expect(row?.querySelector(".qla-amount")?.textContent).toContain("kcal");
+    // Variant A: the search door with the scan button inset, a quiet Ask Mike link (a guest sees the
+    // locked sign-up link instead), and no Photo button.
+    expect(host.querySelector(".qla-search-door")?.textContent).toContain("Search foods, brands, recipes");
+    expect(host.querySelector('button.qla-scan[aria-label="Scan barcode"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="ql-ask-mike"]')).toBeNull();
+    expect(host.querySelector('[data-testid="ql-ask-mike-locked"]')?.textContent).toContain("Sign up to ask Mike");
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Photo")).toBe(false);
   });
 });
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppStateProvider, useAppState, type AppState, type View } from "../src/state/AppStateContext";
-import { AppHeader, BottomNav } from "../src/components/AppShell";
+import { AppHeader, BottomNav, setCompactHeaderTitle } from "../src/components/AppShell";
 import { useWipeMikeChatOnLeave } from "../src/App";
 import { NAV_ADD_LABEL, NAV_ITEMS } from "../src/components/navItems";
 import {
@@ -355,6 +355,31 @@ describe("the header", () => {
     expect(host.querySelector(".mike-header-section")).toBeNull();
     expect(host.querySelector(".mike-header-context")).toBeNull();
     expect(host.querySelector(".ms-header")?.getAttribute("data-scrolled")).toBe("false");
+    unmount();
+  });
+
+  it("fades the compact Today title in only once the large title has scrolled away, and clears it on leave", () => {
+    const { host, unmount } = renderInto(
+      createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true })),
+    );
+    const bar = () => host.querySelector(".ms-header") as HTMLElement;
+    expect(host.querySelector("[data-testid='header-compact-title']")).toBeNull();
+    // Today on screen, large title still in view: rendered, but not scrolled.
+    act(() => setCompactHeaderTitle({ text: "Today", scrolled: false }));
+    expect(bar().getAttribute("data-scrolled")).toBe("false");
+    // Large title has scrolled to the top edge: the compact title is the one shown.
+    act(() => setCompactHeaderTitle({ text: "Today", scrolled: true }));
+    const compact = host.querySelector("[data-testid='header-compact-title']") as HTMLElement;
+    expect(bar().getAttribute("data-scrolled")).toBe("true");
+    expect(compact.textContent).toBe("Today");
+    expect(compact.getAttribute("aria-hidden")).toBe("true");
+    // Only the avatar is a control; the compact title adds no button or section name.
+    expect(bar().querySelectorAll("button")).toHaveLength(1);
+    expect(host.querySelector(".mike-header-section")).toBeNull();
+    // Leaving Today clears it.
+    act(() => setCompactHeaderTitle(null));
+    expect(host.querySelector("[data-testid='header-compact-title']")).toBeNull();
+    expect(bar().getAttribute("data-scrolled")).toBe("false");
     unmount();
   });
 

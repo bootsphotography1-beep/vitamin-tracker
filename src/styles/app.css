@@ -13163,9 +13163,26 @@ html[data-mike-large-text] .ns-pace-badge {
   margin: 0;
 }
 
+/* Sign up / Sign in must not move Back or the card. Back never wraps under the
+   title (the title shrinks and wraps inside its own box instead), and the title
+   box reserves two lines in both modes, so a two-line "Create your account" and
+   a one-line "Sign in" occupy the same height. */
 .signin .screen-head {
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.signin .screen-head > .heading,
+.signin .screen-head > .fm-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 1.98em;
+}
+
+.signin-onboarding .screen-sub,
+.signin-sub-slot {
+  margin: 0;
+  min-height: 42px;
 }
 
 .signin .text-link {

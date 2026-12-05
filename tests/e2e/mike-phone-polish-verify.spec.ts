@@ -78,7 +78,7 @@ async function openStoredBanana(page: Page) {
 
 async function openQuickLog(page: Page) {
   await page.getByTestId("ms-add-button").tap();
-  await expect(page.getByRole("tablist", { name: "Quick log lists" })).toBeVisible();
+  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
   // The sheet's entrance mounts the commit control late; let it settle before counting.
   await page.waitForTimeout(1000);
 }
@@ -217,18 +217,25 @@ test("R5PT-2: the Add food sheet is announced as a modal dialog", async ({ page 
 /* 3. Quick Log: exactly one commit control in every state.           */
 /* ------------------------------------------------------------------ */
 
-test("Quick Log: exactly one commit control (default state)", async ({ page }) => {
+test("Quick Log: no commit control in the default state, and exactly one once something is picked", async ({ page }) => {
   await openDiary(page);
   await openQuickLog(page);
+  // Nothing picked: the sticky bar is hidden, so there is no commit control at all.
+  await expect(page.locator(QUICK_LOG_COMMIT)).toHaveCount(0);
+  await page.getByRole("button", { name: /^Add Banana/ }).first().tap();
   await expect(page.locator(QUICK_LOG_COMMIT)).toHaveCount(1);
 });
 
-test("Quick Log: exactly one commit control after the meal chip changes", async ({ page }) => {
+test("Quick Log: exactly one commit control after the meal changes in the context pill", async ({ page }) => {
   await openDiary(page);
   await openQuickLog(page);
-  // The meal is a dropdown now (owner feedback), not a chip row.
-  await page.getByTestId("ql-meal-select").tap();
-  await page.getByRole("option", { name: "Dinner" }).tap();
+  // The meal is changed in the pill's popover (one control, not a dropdown or chip row).
+  await page.getByTestId("ql-context-pill").tap();
+  const popover = page.getByRole("dialog", { name: "Meal and day" });
+  await popover.getByRole("radio", { name: "Dinner", exact: true }).tap();
+  await popover.getByRole("button", { name: "Done" }).tap();
+  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: /^Add Banana/ }).first().tap();
   await page.waitForTimeout(400);
   await expect(page.locator(QUICK_LOG_COMMIT)).toHaveCount(1);
 });
@@ -236,7 +243,7 @@ test("Quick Log: exactly one commit control after the meal chip changes", async 
 test("Quick Log: exactly one commit control with a meal group selected", async ({ page }) => {
   await openDiary(page, YESTERDAY_BREAKFAST);
   await openQuickLog(page);
-  await page.getByRole("tab", { name: "Meals" }).tap();
+  await page.getByRole("button", { name: "Meals", exact: true }).tap();
   await page.waitForTimeout(400);
   // Meals add with their own + (owner feedback), not by tapping the card.
   await page.getByRole("button", { name: /^Add Yesterday.s breakfast/ }).tap();
@@ -247,7 +254,7 @@ test("Quick Log: exactly one commit control with a meal group selected", async (
 test("Quick Log: exactly one commit control in the past-day review state", async ({ page }) => {
   await openDiary(page, YESTERDAY_BREAKFAST);
   await openQuickLog(page);
-  await page.getByRole("tab", { name: "Meals" }).tap();
+  await page.getByRole("button", { name: "Meals", exact: true }).tap();
   await page.waitForTimeout(400);
   // Meals add with their own + (owner feedback), not by tapping the card.
   await page.getByRole("button", { name: /^Add Yesterday.s breakfast/ }).tap();

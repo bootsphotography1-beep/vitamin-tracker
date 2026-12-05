@@ -4,6 +4,7 @@ import { labelMeal, useAppState } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
 import { useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
+import { formatShort, relativeLabel } from "../lib/dates";
 import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
 import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
 import { UndoSavedMeal } from "./UndoSavedMeal";
@@ -11,10 +12,15 @@ import {
   CommitGate,
   buildLogEntries,
   quickLogActionLabel,
-  quickLogTabIsEmpty,
   resolveSelection,
   selectionNeedsDayReview,
 } from "../lib/quickLog";
+
+/** "Today", "Yesterday", otherwise the short date ("Thu, Nov 19"). */
+function dayLabel(date: string): string {
+  const rel = relativeLabel(date);
+  return rel === "Today" || rel === "Yesterday" ? rel : formatShort(date);
+}
 
 function newEntryId(index: number): string {
   return `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}-${index}`;
@@ -224,26 +230,10 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
       }),
     [quickLog.selection, quickLog.meal, state.diary, state.savedPortions, getFood],
   );
-  // An empty visible tab is a dead end without the one large route out: the
-  // dominant action becomes Search foods instead of a disabled commit. A batch
-  // already built in another tab is never hidden behind it.
-  const tabEmpty = useMemo(
-    () =>
-      quickLog.selection.length === 0 &&
-      quickLogTabIsEmpty({
-        tab: quickLog.tab,
-        diary: state.diary,
-        savedPortions: state.savedPortions,
-        getFood,
-        excludeDate: date,
-        excludeMeal: quickLog.meal,
-      }),
-    [quickLog.selection, quickLog.tab, quickLog.meal, state.diary, state.savedPortions, date, getFood],
-  );
-  const action = tabEmpty
-    ? { label: "Search foods", opensSearch: true, disabled: false, error: null }
-    : quickLogActionLabel(quickLog.selection, resolved, quickLog.meal);
-  const repeatsEntry = !action.opensSearch && !action.error && resolved.items.some((item) => state.diary.some((entry) =>
+  const action = quickLogActionLabel(quickLog.selection, resolved, quickLog.meal);
+  const count = resolved.items.length;
+  const commitLabel = action.error ? action.label : `Log ${count} food${count === 1 ? "" : "s"}`;
+  const repeatsEntry = !action.error && resolved.items.some((item) => state.diary.some((entry) =>
     entry.date === date && entry.meal === quickLog.meal &&
     entry.foodId === item.foodId && entry.grams === item.grams,
   ));
@@ -259,10 +249,6 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
   }, [state.toast, state.quickLog.open]);
 
   const commit = () => {
-    if (action.opensSearch) {
-      dispatch({ type: "openSearch" });
-      return;
-    }
     if (action.disabled || busy) return;
     if (!confirmed && selectionNeedsDayReview(quickLog.selection, date)) {
       dispatch({ type: "reviewQuickLogMeal", reviewing: true });
@@ -298,20 +284,24 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
     // a second activation in the same frame must not add a second copy.
   };
 
+  // Nothing picked: no bar at all (the sheet has no duplicate "Search foods"
+  // CTA). The later-day confirmation always has a batch, so it still renders.
+  if (quickLog.selection.length === 0 && !confirmed) return null;
+
+  const destination = `${labelMeal(quickLog.meal)} · ${dayLabel(date)}`;
+
   return (
     <>
       {repeatsEntry ? (
         <p className="sticky-action-summary">This meal already has the same food and portion.</p>
       ) : null}
-      {tabEmpty ? (
-        <p className="sticky-action-summary">Nothing here yet · search to add a food</p>
-      ) : action.error ? (
+      {action.error ? (
         <p className="sticky-action-error" role="alert">
           {action.error}
         </p>
       ) : confirmed ? null : resolved.summary ? (
         <p className="sticky-action-summary" data-testid="quick-log-summary">
-          {resolved.summary}
+          {destination}
         </p>
       ) : null}
       <button
@@ -322,7 +312,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
         aria-busy={busy ? "true" : undefined}
         onClick={commit}
       >
-        {repeatsEntry ? "Add another" : confirmed ? action.label.replace(/^Log meal /, "Log ") : action.label}
+        {repeatsEntry ? "Add another" : commitLabel}
       </button>
     </>
   );

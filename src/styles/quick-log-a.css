@@ -1,0 +1,444 @@
+/* Quick Log, Variant A "Search first" (owner, 2026-12-05).
+   Reference: docs/design/food-log-variants/variant-a-search-first.html.
+   Everything is scoped under .qla so the shared Add food sheet is untouched.
+   Colours are the DESIGN.md tokens (--mike-*). */
+
+.qla {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Header: the context pill and Close, on one row. The popover hangs from it. */
+.qla-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.qla-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qla-pill[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 1px var(--mike-accent);
+}
+
+.qla-pill-dot {
+  color: var(--mike-ink-3);
+  font-weight: 500;
+}
+
+.qla-pill svg {
+  color: var(--mike-ink-2);
+  margin-left: 2px;
+}
+
+/* Close: the shared 44 px close target (44 x 44 touch and keyboard area). Its
+   visible disc is the shared sunken ::before, 36 px, the same as the approved
+   sheet's close. The negative margins keep the header row 36 px tall and the
+   disc flush with the sheet edge, where the 36 px close sat. */
+.qla .qla-close {
+  margin: -4px -4px -4px 0;
+  color: var(--mike-ink-2);
+}
+
+/* Meal and day popover */
+.qla-popover {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  padding: 6px 14px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--mike-surface);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+}
+
+.qla-pop-label {
+  margin: 12px 0 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-ink-3);
+}
+
+.qla-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qla-opt {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qla-opt[aria-checked="true"] {
+  background: var(--mike-cta);
+  border-color: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font-weight: 600;
+}
+
+.qla-day-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qla-day-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--mike-ink);
+  cursor: pointer;
+}
+
+.qla-day-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.qla-day-label {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--mike-ink);
+}
+
+.qla-done {
+  width: 100%;
+  height: 44px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Search, the hero: 52 px tall, the scan button inset on the right. Two sibling
+   buttons share one rounded field so neither nests a button inside a button. */
+.qla-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 52px;
+  margin-top: 18px;
+  padding: 0 6px 0 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--mike-surface);
+}
+
+.qla-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--mike-accent);
+}
+
+.qla-search-door {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 14px;
+  border: 0;
+  border-radius: 18px 0 0 18px;
+  background: none;
+  color: var(--mike-ink-3);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.qla-search-door span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qla-scan {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent);
+  cursor: pointer;
+}
+
+.qla-search-door:focus-visible,
+.qla-scan:focus-visible,
+.qla-pill:focus-visible,
+.qla-opt:focus-visible,
+.qla-day-arrow:focus-visible,
+.qla-done:focus-visible,
+.qla-ask:focus-visible,
+.qla-chip:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+/* Ask Mike: a quiet 14 px link. Guests see the locked version. */
+.qla-ask {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.qla-ask-locked {
+  color: var(--mike-ink-3);
+}
+
+/* Heading, chips, rows */
+.qla-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.qla-list-head {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--mike-ink-2);
+}
+
+.qla-chips {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.qla-chip {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mike-surface);
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qla-chip[aria-pressed="true"] {
+  background: var(--mike-cta);
+  border-color: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font-weight: 600;
+}
+
+.qla-rows {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+}
+
+/* A row is flat on the sheet, separated from the next by space, not a card. */
+.qla .ql-row.qla-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.qla .qla-rows > .qla-row + .qla-row {
+  margin-top: 12px;
+}
+
+.qla-row-line {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 4px;
+  min-height: 60px;
+}
+
+/* The food icon leads each row, 12 px from the name (the 4 px row gap plus this). */
+.qla .qla-row-line > .food-row-icon {
+  margin-right: 8px;
+}
+
+.qla-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--mike-ink);
+  font: inherit;
+  text-align: left;
+}
+
+button.qla-row-main {
+  cursor: pointer;
+}
+
+.qla-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qla-name {
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Line 2 of a row: "150 g · 185 kcal" and the tag share one nowrap line; overflow ellipsises the amount, never the tag. */
+.qla-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+  white-space: nowrap;
+}
+
+.qla-meta .qla-amount {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qla-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+/* The + : a 44 px target around a 40 px teal disc; picked fills solid teal. */
+.qla .ql-pick-disc {
+  width: 40px;
+  height: 40px;
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent);
+}
+
+.qla .ql-pick-on .ql-pick-disc {
+  background: var(--mike-accent);
+  color: var(--mike-canvas);
+}
+
+.qla .ql-row-actions {
+  padding: 0 0 12px;
+}
+
+.qla-empty {
+  margin: 28px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  text-align: center;
+  color: var(--mike-ink-2);
+}
+
+/* Meal cards (the Meals chip) keep their own structure; only the outer box is
+   flattened onto the sheet like the rows. */
+.qla .ql-meal {
+  padding: 12px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.qla .qla-rows > .ql-meal + .ql-meal {
+  margin-top: 12px;
+}
+
+.qla .ql-meal.ql-row-added {
+  background: var(--mike-accent-soft);
+}
+
+/* Desktop Add food hosts this screen in a panel with an inline commit bar; with
+   nothing picked the bar renders nothing, so its empty box must not take space. */
+.desktop-quicklog-actions:empty {
+  display: none;
+}

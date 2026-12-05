@@ -25,6 +25,7 @@ import {
   type AppState,
 } from "../src/state/AppStateContext";
 import { NO_SELECTION } from "../src/lib/quickLog";
+import { appCss } from "./cssSection";
 
 /* Round 35 — required account sign-up (no guest bypass), persisted local
  * salted accounts when cloud Supabase is not configured, and Quick Log
@@ -220,6 +221,44 @@ describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
     click(mounted!.host, '[data-testid="signin-skip-account"]');
     click(mounted!.host, '[data-testid="signin-skip-continue"]');
     expect(onSkip).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the same Back link in the heading row across Sign up / Sign in, with the sign-in password placeholder", () => {
+    render(withProviders(createElement("div", null, createElement(SigninScreen))));
+    const back = mounted!.host.querySelector<HTMLButtonElement>(".screen-head .text-link");
+    expect(back?.textContent).toBe("Back");
+    expect(mounted!.host.querySelector<HTMLInputElement>('input[type="password"]')!.placeholder).toBe("At least 8 characters");
+
+    act(() => buttonByText(mounted!.host, "Sign in").click());
+    expect(mounted!.host.querySelector("h1")?.textContent).toBe("Sign in");
+    expect(mounted!.host.querySelector(".screen-head .text-link")).toBe(back);
+    expect(mounted!.host.querySelector<HTMLInputElement>('input[type="password"]')!.placeholder).toBe("Your password");
+
+    act(() => buttonByText(mounted!.host, "Sign up").click());
+    expect(mounted!.host.querySelector(".screen-head .text-link")).toBe(back);
+    expect(mounted!.host.querySelector<HTMLInputElement>('input[type="password"]')!.placeholder).toBe("At least 8 characters");
+  });
+
+  it("reserves the subtitle line in onboarding when there is no subtitle text, so sign-up and sign-in share a layout", () => {
+    render(withProviders(createElement(SigninScreen, { onboarding: true, subtitle: "" })));
+    expect(mounted!.host.querySelector(".signin-sub-slot")).not.toBeNull();
+    expect(mounted!.host.querySelector(".screen-sub")).toBeNull();
+
+    act(() => buttonByText(mounted!.host, "Sign in").click());
+    expect(mounted!.host.querySelector(".signin-sub-slot")).not.toBeNull();
+    expect(mounted!.host.querySelector(".screen-sub")).toBeNull();
+
+    mounted!.unmount();
+    render(withProviders(createElement(SigninScreen, { onboarding: true, subtitle: "Sign in to pick up where you left off." })));
+    expect(mounted!.host.querySelector(".signin-sub-slot")).toBeNull();
+    expect(mounted!.host.querySelector(".screen-sub")?.textContent).toBe("Sign in to pick up where you left off.");
+  });
+
+  it("stylesheet holds the stable-header rules (Back never wraps; title and subtitle reserve their lines)", () => {
+    const css = appCss();
+    expect(css).toMatch(/\.signin \.screen-head \{\s*align-items: center;\s*flex-wrap: nowrap;\s*\}/);
+    expect(css).toMatch(/\.signin \.screen-head > \.heading,\s*\.signin \.screen-head > \.fm-title \{[^}]*min-height: 1\.98em;/);
+    expect(css).toMatch(/\.signin-onboarding \.screen-sub,\s*\.signin-sub-slot \{[^}]*min-height: 42px;/);
   });
 });
 

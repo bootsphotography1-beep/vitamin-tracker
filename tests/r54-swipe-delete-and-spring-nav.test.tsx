@@ -187,7 +187,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     document.body.innerHTML = "";
   });
 
-  it("opens Add food in a full-screen slide-up sheet covering the bottom dock and closes cleanly", () => {
+  it("opens Add food in a full-screen slide-up sheet covering the bottom dock and closes cleanly", async () => {
     seedDiary([]);
     const originalMatchMedia = window.matchMedia;
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -210,8 +210,12 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
 
       // Tap the floating Log (+) beside the dock
       const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-tour="log-plus"]')!;
-      act(() => {
+      await act(async () => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      // The Log sheet's screen is a lazy import: let it mount before reading its controls.
+      await act(async () => {
+        await vi.dynamicImportSettled();
       });
 
       expect(shell.getAttribute("data-sheet-open")).toBe("true");
@@ -219,10 +223,15 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       expect(sheet).not.toBeNull();
       expect(sheet?.getAttribute("data-sheet-route")).toBe("quick-log");
 
-      // "Search foods" in the Log sheet opens the full-screen Add food sheet.
-      const searchFoods = sheet!.querySelector<HTMLButtonElement>("button.sticky-action-main")!;
-      act(() => {
+      // Nothing picked: no duplicate sticky CTA; the search door is the way into full Search.
+      expect(sheet!.querySelector("button.sticky-action-main")).toBeNull();
+      // The search door in the Log sheet opens the full-screen Add food sheet.
+      const searchFoods = sheet!.querySelector<HTMLButtonElement>("button.qla-search-door")!;
+      await act(async () => {
         searchFoods.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {
+        await vi.dynamicImportSettled();
       });
       expect(sheet?.getAttribute("data-sheet-route")).toBe("search");
       expect(sheet?.textContent).toContain("Add food");

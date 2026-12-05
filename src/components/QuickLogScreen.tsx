@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import "../styles/quick-log-selection.css";
+import "../styles/quick-log-a.css";
 import { useAppState, labelMeal } from "../state/AppStateContext";
+import { useAuthOptional } from "../state/AuthContext";
 import { useFoodResolver } from "../lib/foods";
-import { CompactMacros } from "./CompactMacroLine";
 import { MEALS, type MealSlot } from "../lib/nutrition";
 import { addDays, formatShort, isFuture, relativeLabel } from "../lib/dates";
 import {
@@ -19,64 +20,58 @@ import {
   shortcutKcal,
   type MealShortcut,
   type QuickLogPick,
-  type QuickLogTab,
   type RecentShortcut,
   type SavedShortcut,
 } from "../lib/quickLog";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
 import { favouriteAdd, useFavouriteCatalogReady, useFavouriteFoods } from "../lib/foodFavourites";
-import { MikeSelect } from "./ui/MikeSelect";
 import { QuickLogActions } from "./StickyActions";
 import { haptic } from "../lib/haptics";
 import type { Food } from "../data/foodTypes";
 
-/** Quick Log: real recent foods, saved portions and past meals, with an
- *  explicit destination. Opening it never records anything. */
+type ListFilter = "all" | "favourites" | "meals";
+
+/** Quick Log, Variant A "Search first" (owner, 2026-12-05): a meal and day pill,
+ *  the search door with scan inset, a quiet Ask Mike link, then one list of
+ *  recents and saved portions with All / Favourites / Meals chips. Rows add to
+ *  a batch; the sticky bar appears only once something is picked. Opening it
+ *  never records anything. */
 export function QuickLogScreen() {
   const { state } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const { quickLog } = state;
   const reviewing = quickLog.reviewingMeal === true && quickLog.selection.some((pick) => pick.kind === "meal");
-  // Favourites is a list of its own beside the three stored tabs. It is a view
-  // choice only: picking it never changes the stored tab or the selection.
+  // Favourites is a view choice only: picking it never changes the stored tab or
+  // the selection. All is the stored "recent" list (saved portions are folded in).
   const [favouritesOpen, setFavouritesOpen] = useState(false);
-  const current: QuickLogTab | "favourites" = favouritesOpen ? "favourites" : quickLog.tab;
+  const filter: ListFilter = favouritesOpen ? "favourites" : quickLog.tab === "meals" ? "meals" : "all";
 
   return (
-    <>
+    <div className="qla">
       <LogHead />
-      <Destination />
-      {reviewing ? null : (
-        <>
-          <MealSelect />
-          <LogSearchField />
-          <LogActions />
-          <LogUsuals getFood={getFood} />
-        </>
-      )}
       {reviewing ? (
         <LaterDayConfirmation getFood={getFood} />
       ) : (
         <>
-          <div className="chip-row ql-tabs" role="tablist" aria-label="Quick log lists">
-            <Tab id="recent" label="Recent" current={current} onPicked={() => setFavouritesOpen(false)} />
-            <Tab id="saved" label="Saved" current={current} onPicked={() => setFavouritesOpen(false)} />
-            <Tab id="meals" label="Meals" current={current} onPicked={() => setFavouritesOpen(false)} />
-            <Tab id="favourites" label="Favourites" current={current} onPicked={() => setFavouritesOpen(true)} />
-          </div>
-          {current === "favourites" ? (
-            <FavouriteList getFood={getFood} />
-          ) : current === "recent" ? (
-            <RecentList getFood={getFood} />
-          ) : current === "saved" ? (
-            <SavedList getFood={getFood} />
-          ) : (
-            <MealList getFood={getFood} />
-          )}
+          <SearchDoor />
+          <AskMikeLink />
+          <section className="qla-list" aria-label="Foods to add">
+            <h2 className="qla-list-head">
+              {filter === "all" ? "Recent" : filter === "favourites" ? "Favourites" : "Past meals"}
+            </h2>
+            <FilterChips filter={filter} onFavourites={setFavouritesOpen} />
+            {filter === "favourites" ? (
+              <FavouriteList getFood={getFood} />
+            ) : filter === "meals" ? (
+              <MealList getFood={getFood} />
+            ) : (
+              <AllList getFood={getFood} />
+            )}
+          </section>
         </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -144,15 +139,17 @@ function LaterDayConfirmation({ getFood }: { getFood: (id: string) => Food | und
   );
 }
 
-/** The Log sheet's title names the meal the food will land in. */
+/** The sheet's header: one context pill (meal + day) and Close. The sheet has
+ *  no visible title; the heading is for assistive tech and still names the meal. */
 function LogHead() {
   const { state, dispatch } = useAppState();
   return (
-    <div className="screen-head">
-      <h1 className="heading">Log to {labelMeal(state.quickLog.meal)}</h1>
+    <div className="qla-top">
+      <h1 className="sr-only">Log to {labelMeal(state.quickLog.meal)}</h1>
+      <ContextPill />
       <button
         type="button"
-        className="mike-close-btn"
+        className="mike-close-btn qla-close"
         aria-label="Close"
         onClick={() => dispatch({ type: "closeQuickLog" })}
       >
@@ -162,196 +159,234 @@ function LogHead() {
   );
 }
 
-/** The meal the food lands in, as a dropdown. Choosing one never logs anything
- *  and never changes what is already selected. */
-function MealSelect() {
+/** "Today", "Yesterday", otherwise the short date. */
+function pillDay(date: string): string {
+  const rel = relativeLabel(date);
+  return rel === "Today" || rel === "Yesterday" ? rel : formatShort(date);
+}
+
+/** "Breakfast · Today ▾". Opens a popover to change the meal and step the day
+ *  (never into the future). Choosing never logs anything and never changes what
+ *  is already selected. */
+function ContextPill() {
   const { state, dispatch } = useAppState();
+  const { meal, date } = state.quickLog;
+  const [open, setOpen] = useState(false);
+  const pillRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  const close = useCallback((restoreFocus: boolean) => {
+    setOpen(false);
+    if (restoreFocus) pillRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    popRef.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus();
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && (popRef.current?.contains(target) || pillRef.current?.contains(target))) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
+  const pickMeal = (next: MealSlot) => {
+    haptic("selection");
+    dispatch({ type: "setQuickLogMeal", meal: next });
+  };
+
+  const onMealKey = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = MEALS[(index + step + MEALS.length) % MEALS.length];
+    pickMeal(next.id);
+    window.requestAnimationFrame(() => popRef.current?.querySelector<HTMLElement>(`[data-meal="${next.id}"]`)?.focus());
+  };
+
+  const onPopKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape") return;
+    // The popover owns Escape: only it closes, not the whole sheet.
+    event.preventDefault();
+    event.stopPropagation();
+    close(true);
+  };
+
   return (
-    <div className="ql-meal-select">
-      <MikeSelect
-        id="ql-meal"
-        testId="ql-meal-select"
-        ariaLabel="Meal"
-        value={state.quickLog.meal}
-        options={MEALS.map((m) => ({ value: m.id, label: m.label }))}
-        onChange={(next) => {
-          haptic("selection");
-          dispatch({ type: "setQuickLogMeal", meal: next as MealSlot });
-        }}
-      />
-    </div>
+    <>
+      <button
+        ref={pillRef}
+        type="button"
+        className="qla-pill"
+        data-testid="ql-context-pill"
+        aria-haspopup="dialog"
+        aria-expanded={open ? "true" : "false"}
+        aria-label={`Meal and day: ${labelMeal(meal)}, ${pillDay(date)}. Change`}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <span>{labelMeal(meal)}</span>
+        <span className="qla-pill-dot" aria-hidden="true">·</span>
+        <span>{pillDay(date)}</span>
+        <Icon name="chevronDown" size={16} />
+      </button>
+      {open ? (
+        <div
+          ref={popRef}
+          className="qla-popover"
+          role="dialog"
+          aria-label="Meal and day"
+          data-testid="ql-context-popover"
+          onKeyDown={onPopKey}
+        >
+          <p className="qla-pop-label">Meal</p>
+          <div className="qla-seg" role="radiogroup" aria-label="Meal">
+            {MEALS.map((m, index) => (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                className="qla-opt"
+                data-meal={m.id}
+                aria-checked={meal === m.id ? "true" : "false"}
+                tabIndex={meal === m.id ? 0 : -1}
+                onClick={() => pickMeal(m.id)}
+                onKeyDown={(event) => onMealKey(event, index)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <p className="qla-pop-label">Day</p>
+          <div className="qla-day-row" role="group" aria-label="Day">
+            <button
+              type="button"
+              className="qla-day-arrow"
+              aria-label="Previous day"
+              onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, -1) })}
+            >
+              <Icon name="chevronLeft" size={20} />
+            </button>
+            <p className="qla-day-label" aria-live="polite">
+              {relativeLabel(date)} · {formatShort(date)}
+            </p>
+            <button
+              type="button"
+              className="qla-day-arrow"
+              aria-label="Next day"
+              disabled={isFuture(addDays(date, 1))}
+              onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, 1) })}
+            >
+              <Icon name="chevronRight" size={20} />
+            </button>
+          </div>
+          <button type="button" className="qla-done" onClick={() => close(true)}>
+            Done
+          </button>
+        </div>
+      ) : null}
+    </>
   );
 }
 
-/** Opens the full search. The field is a door, not an input, so the Log
- *  sheet stays one screen. */
-function LogSearchField() {
+/** Opens the full search. The field is a door, not an input, so the Log sheet
+ *  stays one screen. The scan button inside it opens the same search with the
+ *  barcode scanner up. */
+function SearchDoor() {
   const { dispatch } = useAppState();
   return (
-    <button
-      type="button"
-      className="ql-log-field"
-      onClick={() => {
-        haptic("light");
-        dispatch({ type: "openSearch" });
-      }}
-    >
-      <Icon name="search" size={20} />
-      <span>Search foods, brands, recipes</span>
-    </button>
-  );
-}
-
-/** Scan opens search with the barcode scanner up, Photo opens it with the
-/** Big one-tap shortcuts for logging. Scan jumps right into the camera barcode
- *  reader when available. Ask Mike closes the sheet and opens the chat. */
-function LogActions() {
-  const { dispatch } = useAppState();
-  return (
-    <div className="ql-log-actions">
+    <div className="qla-search">
       <button
         type="button"
-        className="ql-log-action"
+        className="qla-search-door"
+        onClick={() => {
+          haptic("light");
+          dispatch({ type: "openSearch" });
+        }}
+      >
+        <Icon name="search" size={20} />
+        <span>Search foods, brands, recipes</span>
+      </button>
+      <button
+        type="button"
+        className="qla-scan"
+        aria-label="Scan barcode"
+        title="Scan barcode"
         onClick={() => {
           haptic("light");
           dispatch({ type: "openSearch", autoScan: true });
         }}
       >
         <Icon name="scan" size={20} />
-        <span>Scan</span>
       </button>
+    </div>
+  );
+}
+
+/** A quiet text link under the search. Signed in: closes the sheet and opens
+ *  Mike (the Mike tab). Guests can't write to Mike (owner, 2026-12-05), so they see a lock and
+ *  a way to sign up instead. */
+function AskMikeLink() {
+  const { dispatch } = useAppState();
+  const isGuest = useAuthOptional()?.status === "guest";
+  if (isGuest) {
+    return (
       <button
         type="button"
-        className="ql-log-action"
-        onClick={() => {
-          haptic("light");
-          dispatch({ type: "closeQuickLog" });
-          dispatch({ type: "openMikeChat" });
-        }}
+        className="qla-ask qla-ask-locked"
+        data-testid="ql-ask-mike-locked"
+        onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signup" })}
       >
-        <Icon name="mikeChat" size={20} />
-        <span>Ask Mike</span>
+        <Icon name="lock" size={16} />
+        Sign up to ask Mike
       </button>
-    </div>
-  );
-}
-
-/** The usuals for the destination meal: the foods logged most often in this
- *  meal slot, most frequent first, at the portions they were logged at. */
-function LogUsuals({ getFood }: { getFood: (id: string) => Food | undefined }) {
-  const { state } = useAppState();
-  const { meal } = state.quickLog;
-  const covered = useCoveredPortions(getFood);
-  const usuals = useMemo(() => {
-    const counts = new Map<string, { foodId: string; grams: number; name: string; count: number }>();
-    for (const group of mealShortcuts(state.diary, getFood, { limit: Number.MAX_SAFE_INTEGER })) {
-      if (group.meal !== meal) continue;
-      for (const item of group.items) {
-        const key = `${item.foodId}|${item.grams}`;
-        const seen = counts.get(key);
-        if (seen) seen.count += 1;
-        else counts.set(key, { foodId: item.foodId, grams: item.grams, name: item.name, count: 1 });
-      }
-    }
-    return [...counts.values()]
-      .map((u) => ({ ...u, food: getFood(u.foodId) }))
-      .filter((u) => u.food)
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 3);
-  }, [state.diary, getFood, meal]);
-  if (usuals.length === 0) return null;
-  const mealName = labelMeal(meal).toLowerCase();
-  return (
-    <section className="ql-usuals" aria-label={`Your usuals for ${mealName}`}>
-      <p className="ql-list-label">Your usuals for {mealName}</p>
-      {usuals.map((usual) => {
-        const name = usual.food?.name ?? usual.name;
-        return (
-          <div key={`${usual.foodId}|${usual.grams}`} className="ql-usual-row">
-            <FoodRowIcon size={36} id={usual.foodId} name={name} />
-            <span className="food-content">
-              <span className="food-name">{name}</span>
-              <span className="food-sub">
-                <span>{formatGrams(usual.grams)} g · logged {usual.count}×</span>
-                <span className="mike-sub-dot" aria-hidden="true">·</span>
-                <CompactMacros per100g={usual.food?.per100g} grams={usual.grams} />
-              </span>
-            </span>
-            {kcalLine(usual.food, usual.grams)}
-            <FavouriteStar foodId={usual.foodId} name={name} qualifier={usual.food?.qualifier} />
-            <PickButton
-              pick={{ kind: "recent", foodId: usual.foodId, grams: usual.grams }}
-              name={name}
-              covered={covered.has(portionKey(usual.foodId, usual.grams))}
-            />
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
-/** The destination is explicit and editable: the selected diary date (never
- *  silently replaced with today) and the meal the food will land in. */
-function Destination() {
-  const { state, dispatch } = useAppState();
-  const { quickLog } = state;
-  const { date } = quickLog;
-  return (
-    <div className="ql-destination" role="group" aria-label="Where this will be logged">
-      <div className="date-row">
-        <button
-          type="button"
-          className="date-arrow"
-          aria-label="Previous day"
-          onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, -1) })}
-        >
-          <Icon name="chevronLeft" size={20} />
-        </button>
-        <div className="date-button">
-          <p className="date-title">
-            {relativeLabel(date)} · {formatShort(date)}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="date-arrow"
-          aria-label="Next day"
-          disabled={isFuture(date)}
-          onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, 1) })}
-        >
-          <Icon name="chevronRight" size={20} />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Tab({
-  id,
-  label,
-  current,
-  onPicked,
-}: {
-  id: QuickLogTab | "favourites";
-  label: string;
-  current: QuickLogTab | "favourites";
-  onPicked: () => void;
-}) {
-  const { dispatch } = useAppState();
+    );
+  }
   return (
     <button
       type="button"
-      role="tab"
-      aria-selected={current === id ? "true" : "false"}
-      className={`chip${current === id ? " chip-selected" : ""}`}
+      className="qla-ask"
+      data-testid="ql-ask-mike"
       onClick={() => {
-        onPicked();
-        if (id !== "favourites") dispatch({ type: "setQuickLogTab", tab: id });
+        haptic("light");
+        // The chat lives on the Mike tab, so go there (this also closes the
+        // sheet) and open it, the same hand-off the food scale guide uses.
+        dispatch({ type: "navigate", view: "recommendations" });
+        dispatch({ type: "openMikeChat" });
       }}
     >
-      {label}
+      <Icon name="spark" size={16} />
+      Ask Mike instead
     </button>
+  );
+}
+
+const FILTERS: { id: ListFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "favourites", label: "Favourites" },
+  { id: "meals", label: "Meals" },
+];
+
+function FilterChips({ filter, onFavourites }: { filter: ListFilter; onFavourites: (open: boolean) => void }) {
+  const { dispatch } = useAppState();
+  return (
+    <div className="qla-chips" role="group" aria-label="Filter list">
+      {FILTERS.map((chip) => (
+        <button
+          key={chip.id}
+          type="button"
+          className="qla-chip"
+          aria-pressed={filter === chip.id ? "true" : "false"}
+          onClick={() => {
+            onFavourites(chip.id === "favourites");
+            if (chip.id !== "favourites") dispatch({ type: "setQuickLogTab", tab: chip.id === "meals" ? "meals" : "recent" });
+          }}
+        >
+          {chip.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -422,89 +457,106 @@ function PickButton({
   );
 }
 
-function RecentList({ getFood }: { getFood: (id: string) => Food | undefined }) {
+function Empty({ children }: { children: string }) {
+  return (
+    <p className="qla-empty" aria-live="polite">
+      {children}
+    </p>
+  );
+}
+
+/** Two lines only: the name, then the amount with its kcal and a small teal tag on one line. */
+function RowText({
+  name,
+  grams,
+  food,
+  tag,
+  note,
+}: {
+  name: string;
+  grams: number;
+  food: Food | undefined;
+  tag?: string;
+  note?: string;
+}) {
+  const kcal = shortcutKcal(food, grams);
+  return (
+    <span className="qla-row-text">
+      <span className="qla-name">{name}</span>
+      <span className="qla-meta">
+        <span className="qla-amount">
+          {formatGrams(grams)} g{kcal == null ? "" : ` · ${Math.round(kcal)} kcal`}
+          {note ? ` · ${note}` : ""}
+        </span>
+        {tag ? <span className="qla-tag">{tag}</span> : null}
+      </span>
+    </span>
+  );
+}
+
+/** All: your saved portions first (they are pinned on purpose), then what you
+ *  logged recently with the shortcuts of the destination meal leading. Ranking
+ *  never hides a row. A recent row that a saved portion already covers is not
+ *  listed twice. */
+function AllList({ getFood }: { getFood: (id: string) => Food | undefined }) {
   const { state } = useAppState();
   const covered = useCoveredPortions(getFood);
-  // Ranking never hides a row: the shortcuts that belong to the destination
-  // meal lead, everything else stays reachable underneath.
-  const items = useMemo(
-    () => rankRecentByMeal(recentShortcuts(state.diary, getFood), state.quickLog.meal),
-    [state.diary, getFood, state.quickLog.meal],
-  );
-  if (items.length === 0) {
-    return (
-      <EmptyShortcuts
-        title="Your shortcuts start here"
-        body="Once you log a food, its portion appears here. Save your usuals or repeat a meal next time."
-      />
+  const favourites = useFavouriteFoods();
+  const favouriteIds = useMemo(() => new Set(favourites.map((fav) => fav.foodId)), [favourites]);
+  const saved = useMemo(() => savedShortcuts(state.savedPortions, getFood), [state.savedPortions, getFood]);
+  const recents = useMemo(() => {
+    const savedKeys = new Set(saved.map((item) => portionKey(item.portion.foodId, item.portion.grams)));
+    return rankRecentByMeal(recentShortcuts(state.diary, getFood), state.quickLog.meal).filter(
+      (item) => !savedKeys.has(portionKey(item.foodId, item.grams)),
     );
-  }
+  }, [saved, state.diary, getFood, state.quickLog.meal]);
+
+  if (saved.length === 0 && recents.length === 0) return <Empty>Foods you log show up here.</Empty>;
   return (
-    <div className="ql-list">
-      <p className="ql-list-label">Recently logged</p>
-      {items.map((item) => (
-        <RecentRow key={item.key} item={item} covered={covered.has(portionKey(item.foodId, item.grams))} />
+    <div className="qla-rows">
+      {saved.map((item) => (
+        <SavedRow
+          key={item.portion.id}
+          item={item}
+          covered={covered.has(portionKey(item.portion.foodId, item.portion.grams))}
+        />
+      ))}
+      {recents.map((item) => (
+        <RecentRow
+          key={item.key}
+          item={item}
+          tag={favouriteIds.has(item.foodId) ? "Favourite" : undefined}
+          covered={covered.has(portionKey(item.foodId, item.grams))}
+        />
       ))}
     </div>
   );
 }
 
-function RecentRow({ item, covered }: { item: RecentShortcut; covered: boolean }) {
+function RecentRow({ item, tag, covered }: { item: RecentShortcut; tag?: string; covered: boolean }) {
   const unavailable = !item.food;
   const name = item.food?.name ?? item.name;
   return (
-    <div className="ql-row ql-row-pick">
-      <div className="food-row ql-row-main">
+    <div className="ql-row ql-row-pick qla-row">
+      <div className="qla-row-line">
         <FoodRowIcon size={36} id={item.foodId} name={name} />
-        <span className="food-content">
-          <span className="food-name">{name}</span>
-          <span className="food-sub">
-            <span>
-              {formatGrams(item.grams)} g
-              {unavailable ? " · no longer available" : ""}
-            </span>
-            {!unavailable ? (
-              <>
-                <span className="mike-sub-dot" aria-hidden="true">·</span>
-                <CompactMacros per100g={item.food?.per100g} grams={item.grams} />
-              </>
-            ) : null}
-          </span>
-        </span>
-        {kcalLine(item.food, item.grams)}
+        <div className="qla-row-main">
+          <RowText
+            name={name}
+            grams={item.grams}
+            food={item.food}
+            tag={tag}
+            note={unavailable ? "no longer available" : undefined}
+          />
+        </div>
+        <FavouriteStar foodId={item.foodId} name={name} qualifier={item.qualifier} />
+        <PickButton
+          pick={{ kind: "recent", foodId: item.foodId, grams: item.grams }}
+          name={name}
+          covered={covered}
+          disabled={unavailable}
+        />
       </div>
-      <FavouriteStar foodId={item.foodId} name={name} qualifier={item.qualifier} />
-      <PickButton
-        pick={{ kind: "recent", foodId: item.foodId, grams: item.grams }}
-        name={name}
-        covered={covered}
-        disabled={unavailable}
-      />
-    </div>
-  );
-}
-
-function SavedList({ getFood }: { getFood: (id: string) => Food | undefined }) {
-  const { state } = useAppState();
-  const covered = useCoveredPortions(getFood);
-  const items = useMemo(
-    () => savedShortcuts(state.savedPortions, getFood),
-    [state.savedPortions, getFood],
-  );
-  if (items.length === 0) {
-    return (
-      <EmptyShortcuts
-        title="No saved portions yet"
-        body="Save a portion to pin that food and amount, ready for next time."
-      />
-    );
-  }
-  return (
-    <div className="ql-list">
-      <p className="ql-list-label">Saved by you</p>
-      {items.map((item) => (
-        <SavedRow key={item.portion.id} item={item} covered={covered.has(portionKey(item.portion.foodId, item.portion.grams))} />
-      ))}
     </div>
   );
 }
@@ -517,32 +569,23 @@ function SavedRow({ item, covered }: { item: SavedShortcut; covered: boolean }) 
   const unavailable = !item.food;
   const name = item.food?.name ?? item.portion.name;
   return (
-    <div className="ql-row ql-row-pick-wrap">
-      <div className="ql-row-pick">
+    <div className="ql-row ql-row-pick-wrap qla-row">
+      <div className="qla-row-line">
+        <FoodRowIcon size={36} id={item.portion.foodId} name={name} />
         <button
           type="button"
-          className="food-row ql-row-main"
+          className="qla-row-main"
           aria-expanded={managing ? "true" : "false"}
           aria-label={`${name}, manage saved portion`}
           onClick={() => setManaging((open) => !open)}
         >
-          <FoodRowIcon size={36} id={item.portion.foodId} name={name} />
-          <span className="food-content">
-            <span className="food-name">{name}</span>
-            <span className="food-sub">
-              <span>
-                {formatGrams(item.portion.grams)} g · saved portion
-                {unavailable ? " · no longer available" : ""}
-              </span>
-              {!unavailable ? (
-                <>
-                  <span className="mike-sub-dot" aria-hidden="true">·</span>
-                  <CompactMacros per100g={item.food?.per100g} grams={item.portion.grams} />
-                </>
-              ) : null}
-            </span>
-          </span>
-          {kcalLine(item.food, item.portion.grams)}
+          <RowText
+            name={name}
+            grams={item.portion.grams}
+            food={item.food}
+            tag="Saved portion"
+            note={unavailable ? "no longer available" : undefined}
+          />
         </button>
         <FavouriteStar foodId={item.portion.foodId} name={name} qualifier={item.portion.qualifier} />
         <PickButton
@@ -597,16 +640,10 @@ function MealList({ getFood }: { getFood: (id: string) => Food | undefined }) {
     [state.diary, getFood, state.quickLog.date, state.quickLog.meal],
   );
   if (items.length === 0) {
-    return (
-      <EmptyShortcuts
-        title="No past meals yet"
-        body="Log a meal once and you can repeat it here, with its foods and portions."
-        note="Repeating a meal adds fresh entries to the meal you choose."
-      />
-    );
+    return <Empty>No past meals yet.</Empty>;
   }
   return (
-    <div className="ql-list">
+    <div className="qla-rows">
       {items.map((item) => (
         <MealCard key={item.key} item={item} getFood={getFood} />
       ))}
@@ -664,8 +701,9 @@ function MealCard({
 }
 
 /** The starred foods, newest star first. Each adds through the same + as the
- *  other lists, at the portion the person last logged or saved; a food with no
- *  such portion opens its portion page instead of guessing an amount. */
+ *  other rows, at the portion the person last logged or saved; a food with no
+ *  such portion opens its portion page instead of guessing an amount. The star
+ *  stays here so a favourite can be taken back out. */
 function FavouriteList({ getFood }: { getFood: (id: string) => Food | undefined }) {
   const { state } = useAppState();
   const favourites = useFavouriteFoods();
@@ -682,17 +720,9 @@ function FavouriteList({ getFood }: { getFood: (id: string) => Food | undefined 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [favourites, getFood, state.diary, state.savedPortions, catalogReady],
   );
-  if (rows.length === 0) {
-    return (
-      <EmptyShortcuts
-        title="No favourites yet"
-        body="Tap the star beside any food to keep it here, ready to add."
-      />
-    );
-  }
+  if (rows.length === 0) return <Empty>No favourites yet.</Empty>;
   return (
-    <div className="ql-list" data-testid="ql-favourites">
-      <p className="ql-list-label">Favourites</p>
+    <div className="qla-rows" data-testid="ql-favourites">
       {rows.map(({ fav, food, add }) => (
         <FavouriteRow
           key={fav.foodId}
@@ -726,62 +756,49 @@ function FavouriteRow({
   const { state, dispatch } = useAppState();
   const unavailable = !food;
   return (
-    <div className="ql-row ql-row-pick" data-testid="ql-favourite-row">
-      <div className="food-row ql-row-main">
+    <div className="ql-row ql-row-pick qla-row" data-testid="ql-favourite-row">
+      <div className="qla-row-line">
         <FoodRowIcon size={36} id={foodId} name={name} />
-        <span className="food-content">
-          <span className="food-name">{name}</span>
-          <span className="food-sub">
-            {add.kind === "pick" ? (
-              <>
-                <span>
-                  {formatGrams(add.grams)} g · last portion
-                  {unavailable ? " · no longer available" : ""}
-                </span>
-                {!unavailable ? (
-                  <>
-                    <span className="mike-sub-dot" aria-hidden="true">·</span>
-                    <CompactMacros per100g={food?.per100g} grams={add.grams} />
-                  </>
-                ) : null}
-              </>
-            ) : (
-              <span>{unavailable ? "No longer available" : "Choose an amount"}</span>
-            )}
-          </span>
-        </span>
-        {add.kind === "pick" ? kcalLine(food, add.grams) : null}
+        <div className="qla-row-main">
+          {add.kind === "pick" ? (
+            <RowText
+              name={name}
+              grams={add.grams}
+              food={food}
+              tag="Favourite"
+              note={unavailable ? "no longer available" : "last portion"}
+            />
+          ) : (
+            <span className="qla-row-text">
+              <span className="qla-name">{name}</span>
+              <span className="qla-meta">
+                <span className="qla-amount">{unavailable ? "No longer available" : "Choose an amount"}</span>
+                <span className="qla-tag">Favourite</span>
+              </span>
+            </span>
+          )}
+        </div>
+        <FavouriteStar foodId={foodId} name={name} qualifier={qualifier} />
+        {add.kind === "pick" ? (
+          <PickButton pick={add.pick} name={name} covered={covered} disabled={unavailable} />
+        ) : (
+          <button
+            type="button"
+            className="ql-pick"
+            data-testid="ql-favourite-choose"
+            aria-label={`Choose amount for ${name}`}
+            disabled={unavailable}
+            onClick={() => {
+              haptic("light");
+              dispatch({ type: "openPortion", target: { foodId, meal: state.quickLog.meal } });
+            }}
+          >
+            <span className="ql-pick-disc" aria-hidden="true">
+              <Icon name="plus" size={20} />
+            </span>
+          </button>
+        )}
       </div>
-      <FavouriteStar foodId={foodId} name={name} qualifier={qualifier} />
-      {add.kind === "pick" ? (
-        <PickButton pick={add.pick} name={name} covered={covered} disabled={unavailable} />
-      ) : (
-        <button
-          type="button"
-          className="ql-pick"
-          data-testid="ql-favourite-choose"
-          aria-label={`Choose amount for ${name}`}
-          disabled={unavailable}
-          onClick={() => {
-            haptic("light");
-            dispatch({ type: "openPortion", target: { foodId, meal: state.quickLog.meal } });
-          }}
-        >
-          <span className="ql-pick-disc" aria-hidden="true">
-            <Icon name="plus" size={20} />
-          </span>
-        </button>
-      )}
     </div>
-  );
-}
-
-function EmptyShortcuts({ title, body, note }: { title: string; body: string; note?: string }) {
-  return (
-    <section className="state-card ql-empty" aria-live="polite">
-      <p className="entry-card-title">{title}</p>
-      <p className="entry-card-body">{body}</p>
-      {note ? <p className="state-card-body">{note}</p> : null}
-    </section>
   );
 }

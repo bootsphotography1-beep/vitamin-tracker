@@ -100,3 +100,46 @@
   .mike-today-health .mike-tile-connect,
   .mike-today-health .mike-tile-log-weight { transition: none; }
 }
+
+/* Today's title handover (G5). The large title hides as soon as it reaches the
+ * top edge, and the compact title fades into the minimal header in its place. */
+.mike-today-head .mike-today-title {
+  transition: opacity 180ms var(--mike-ease-standard);
+}
+.mike-today-head[data-title-scrolled="true"] .mike-today-title { opacity: 0; }
+
+.ms-header .mike-header-compact {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 56px;
+  pointer-events: none;
+  font-family: var(--mike-display);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  /* Dark ink is #F1F3F4. Light mode uses the light ink, so the title stays
+   * readable on the light canvas. */
+  color: var(--mike-ink);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 180ms var(--mike-ease-standard), transform 180ms var(--mike-ease-standard);
+}
+.ms-header .mike-header-compact > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ms-header[data-scrolled="true"] .mike-header-compact {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mike-today-head .mike-today-title,
+  .ms-header .mike-header-compact { transition: none; }
+  .ms-header .mike-header-compact { transform: none; }
+}

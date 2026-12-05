@@ -23,15 +23,34 @@ function quickCommit(page: Page) {
   return page.getByTestId("mike-add-sheet-footer").getByTestId("quick-log-commit");
 }
 
-/** Quick Log lives in the Add food sheet, opened from the dock. */
+/** Quick Log lives in the Add food sheet, opened from the dock. Its meal and day are one context pill. */
 async function openQuickLog(page: Page, meal?: "Breakfast" | "Lunch" | "Dinner" | "Snacks") {
   await page.getByTestId("ms-add-button").tap();
-  await expect(page.getByRole("tablist", { name: "Quick log lists" })).toBeVisible();
-  if (meal) {
-    // The meal is a dropdown now (owner feedback), not a chip row.
-    await page.getByTestId("ql-meal-select").tap();
-    await page.getByRole("option", { name: meal, exact: true }).tap();
-  }
+  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
+  if (meal) await chooseMealInPill(page, meal);
+}
+
+/** Opens the context pill's popover (meal and day). Nothing is logged by opening or changing it. */
+async function openPill(page: Page): Promise<Locator> {
+  await page.getByTestId("ql-context-pill").tap();
+  const popover = page.getByRole("dialog", { name: "Meal and day" });
+  await expect(popover).toBeVisible();
+  return popover;
+}
+
+/** Changes the destination meal in the pill's popover, then closes it with Done. */
+async function chooseMealInPill(page: Page, meal: "Breakfast" | "Lunch" | "Dinner" | "Snacks") {
+  const popover = await openPill(page);
+  await popover.getByRole("radio", { name: meal, exact: true }).tap();
+  await popover.getByRole("button", { name: "Done" }).tap();
+  await expect(popover).toHaveCount(0);
+}
+
+/** Steps the day one way from the pill's popover and leaves the popover open. */
+async function stepDayInPill(page: Page, arrow: "Previous day" | "Next day"): Promise<Locator> {
+  const popover = await openPill(page);
+  await popover.getByRole("button", { name: arrow }).tap();
+  return popover;
 }
 
 async function openDiaryWithLunch(page: Page) {
@@ -55,9 +74,10 @@ test("Quick Log asks for a deliberate selection before repeating a food in the s
   await openDiaryWithLunch(page);
   await openQuickLog(page, "Lunch");
 
-  // Rows add with their own + (owner feedback); nothing is preselected.
+  // Rows add with their own + (owner feedback); nothing is preselected, so there is no commit bar at all.
   const banana = page.getByRole("button", { name: /^Add Banana/ }).first();
-  await expect(quickCommit(page)).toBeDisabled();
+  await expect(banana).toHaveAttribute("aria-pressed", "false");
+  await expect(quickCommit(page)).toHaveCount(0);
   await banana.tap();
   await expect(page.getByTestId("mike-add-sheet-footer").getByText("This meal already has the same food and portion.")).toBeVisible();
   await expect(quickCommit(page)).toHaveText("Add another");
@@ -72,27 +92,27 @@ test("Quick Log does not preselect a food from another meal logged that day", as
   await page.getByRole("button", { name: "Save changes" }).tap();
   await openQuickLog(page, "Dinner");
   await expect(page.getByRole("button", { name: /^Add Banana/ }).first()).toHaveAttribute("aria-pressed", "false");
-  await expect(quickCommit(page)).toBeDisabled();
+  await expect(quickCommit(page)).toHaveCount(0);
 });
 
 test("same-day meal repeats need a deliberate selection that can be cleared", async ({ page }) => {
   await openDiaryWithLunch(page);
   await openQuickLog(page, "Dinner");
-  await page.getByRole("tab", { name: "Meals" }).tap();
+  await page.getByRole("button", { name: "Meals", exact: true }).tap();
   // The meal group adds with its own + and takes itself back out with the same control (owner feedback).
   const meal = page.getByRole("button", { name: /^(Add|Remove) Today.s lunch/ });
   const commit = quickCommit(page);
   await expect(meal).toHaveAttribute("aria-pressed", "false");
-  await expect(commit).toBeDisabled();
+  await expect(commit).toHaveCount(0);
   await meal.tap();
   await expect(meal).toHaveAttribute("aria-pressed", "true");
   await expect(commit).toBeEnabled();
   await meal.tap();
   await expect(meal).toHaveAttribute("aria-pressed", "false");
-  await expect(commit).toBeDisabled();
+  await expect(commit).toHaveCount(0);
   await meal.tap();
-  await page.getByTestId("ql-meal-select").tap();
-  await page.getByRole("option", { name: "Lunch", exact: true }).tap();
+  // Moving the destination to the meal this group came from drops the group from Meals.
+  await chooseMealInPill(page, "Lunch");
   await expect(meal).toHaveCount(0);
   await page.getByRole("button", { name: "Close", exact: true }).tap();
   await expectFoodsLogged(page, 1);
@@ -101,8 +121,11 @@ test("same-day meal repeats need a deliberate selection that can be cleared", as
 test("Quick Log date previews leave the diary unchanged until an entry is saved", async ({ page }) => {
   await openDiaryWithLunch(page);
   await openQuickLog(page);
-  await page.getByRole("button", { name: "Previous day" }).tap();
-  await expect(page.getByRole("group", { name: "Where this will be logged" })).toContainText("Thu, Nov 19");
+  // The day preview lives in the context pill: the pill reads Yesterday and the popover names the date.
+  const popover = await stepDayInPill(page, "Previous day");
+  await expect(popover.locator(".qla-day-label")).toContainText("Thu, Nov 19");
+  await expect(page.getByTestId("ql-context-pill")).toContainText("Yesterday");
+  await popover.getByRole("button", { name: "Done" }).tap();
   const close = page.getByRole("button", { name: "Close", exact: true });
   const closeBounds = (await close.boundingBox())!;
   expect(closeBounds.width).toBeGreaterThanOrEqual(44);
@@ -110,9 +133,12 @@ test("Quick Log date previews leave the diary unchanged until an entry is saved"
   await close.tap();
   await expectFoodsLogged(page, 1);
   await openQuickLog(page);
-  await expect(page.getByRole("group", { name: "Where this will be logged" })).toContainText("Fri, Nov 20");
-  await page.getByRole("button", { name: "Previous day" }).tap();
-  await expect(quickCommit(page)).toBeDisabled();
+  const reopened = await openPill(page);
+  await expect(reopened.locator(".qla-day-label")).toContainText("Fri, Nov 20");
+  await reopened.getByRole("button", { name: "Previous day" }).tap();
+  await reopened.getByRole("button", { name: "Done" }).tap();
+  // Nothing picked: no commit bar, so a date preview cannot log anything.
+  await expect(quickCommit(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Search foods, brands, recipes" }).tap();
   await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
   await expect(page.getByText("Log to Breakfast · Thu, Nov 19", { exact: true })).toBeVisible();
@@ -184,7 +210,7 @@ test("large text keeps Add food reachable and the entry above the dock", async (
   const dockBounds = (await page.locator(".phone-bottom").boundingBox())!;
   expect(entryBounds.y + entryBounds.height).toBeLessThanOrEqual(dockBounds.y);
   await add.tap();
-  await expect(page.getByRole("group", { name: "Where this will be logged" })).toBeVisible();
+  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
 });
 
 test("large text wraps the Stats heading between words, not mid-word", async ({ page }) => {
@@ -426,7 +452,7 @@ test("an empty past day keeps Add food and Lunch directly hittable", async ({ pa
   const add = page.getByTestId("ms-add-button");
   await expect(add).toBeInViewport({ ratio: 1 });
   await add.tap();
-  await expect(page.getByRole("group", { name: "Where this will be logged" })).toBeVisible();
+  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).tap();
 
   const lunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });

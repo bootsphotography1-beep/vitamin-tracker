@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/* Owner feedback 2026-12-04: the Log sheet is an explicit multi-add flow.
- *  - the meal is a dropdown, not a chip row
- *  - each "Recently logged" row has a + beside its kcal; tapping adds it
- *  - the footer counts "1 selected", "2 selected", and Log logs the batch
+/* Owner feedback 2026-12-04 + Variant A "Search first" (owner, 2026-12-05): the Log sheet is an
+ *  explicit multi-add flow.
+ *  - the meal and day are one "Breakfast · Today" pill that opens a popover
+ *  - each Recent row has a + beside it; tapping adds it
+ *  - the sticky bar stays hidden until something is picked, then reads "Log N foods"
+ *  - All / Favourites / Meals chips; saved portions are folded into All
  *  - no Selected / Change portion / Save portion state on Recent rows */
 
 test.use({ timezoneId: "America/Denver" });
@@ -56,7 +58,7 @@ async function seedAndOpenLog(page: Page, saved = SAVED) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await page.getByTestId("ms-add-button").click();
-  await expect(commit(page)).toBeVisible();
+  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
 }
 
 // The Log sheet's own footer; the commit bar is mounted once per layout.
@@ -67,16 +69,24 @@ const vibes = (page: Page) => page.evaluate(() => (window as unknown as { __vibe
 const storedDiary = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1") ?? "{}").diary as { foodId: string; meal: string; date: string }[]);
 
-test("the Log sheet opens with nothing selected and a meal dropdown instead of chips", async ({ page }) => {
+test("the Log sheet opens with nothing selected, no commit bar, and one meal and day pill", async ({ page }) => {
   await seedAndOpenLog(page);
-  await expect(commit(page)).toBeDisabled();
+  // Nothing picked: the sticky bar is hidden, and there is no duplicate "Search foods" button.
+  await expect(commit(page)).toHaveCount(0);
   await expect(summary(page)).toHaveCount(0);
-  const select = page.getByTestId("ql-meal-select");
-  await expect(select).toBeVisible();
-  await expect(select).toHaveAttribute("role", "combobox");
-  // The old chip row is gone.
+  await expect(page.getByRole("button", { name: "Search foods", exact: true })).toHaveCount(0);
+  const pill = page.getByTestId("ql-context-pill");
+  await expect(pill).toContainText("Breakfast");
+  await expect(pill).toContainText("Today");
+  // The old dropdown, chip row and four tabs are gone.
+  await expect(page.getByTestId("ql-meal-select")).toHaveCount(0);
   await expect(page.locator(".ql-meal-chips")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Breakfast", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  for (const name of ["All", "Favourites", "Meals"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Search foods, brands, recipes" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scan barcode" })).toBeVisible();
 });
 
 test("Recent rows have a + and no Selected, Change portion or Save portion state", async ({ page }) => {
@@ -88,23 +98,23 @@ test("Recent rows have a + and no Selected, Change portion or Save portion state
   await expect(page.getByText("Selected", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Change portion" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save portion" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Saved portion" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Saved portion", exact: true })).toHaveCount(0);
 });
 
-test("adding two rows counts 1 then 2 selected, buzzes on each add, and logs both on confirm", async ({ page }) => {
+test("adding two rows reads Log 1 food then Log 2 foods, buzzes on each add, and logs both on confirm", async ({ page }) => {
   await seedAndOpenLog(page);
   expect(await vibes(page)).toBe(0);
 
   await page.getByRole("button", { name: "Add Rolled oats, dry" }).first().click();
-  await expect(summary(page)).toHaveText("1 selected");
+  await expect(commit(page)).toHaveText("Log 1 food");
+  await expect(summary(page)).toHaveText("Breakfast · Today");
   expect(await vibes(page)).toBe(1);
 
   await page.getByRole("button", { name: "Add Banana" }).first().click();
-  await expect(summary(page)).toHaveText("2 selected");
+  await expect(commit(page)).toHaveText("Log 2 foods");
   expect(await vibes(page)).toBe(2);
 
   await expect(commit(page)).toBeEnabled();
-  await expect(commit(page)).toHaveText("Log to breakfast");
   await commit(page).click();
 
   await expect(footer(page)).toHaveCount(0);
@@ -116,27 +126,30 @@ test("adding two rows counts 1 then 2 selected, buzzes on each add, and logs bot
   expect(diary).toHaveLength(4);
 });
 
-test("tapping an added row's check takes it back out and the count follows", async ({ page }) => {
+test("tapping an added row's check takes it back out and the bar follows", async ({ page }) => {
   await seedAndOpenLog(page);
   await page.getByRole("button", { name: "Add Rolled oats, dry" }).first().click();
   await page.getByRole("button", { name: "Add Banana" }).first().click();
-  await expect(summary(page)).toHaveText("2 selected");
+  await expect(commit(page)).toHaveText("Log 2 foods");
   await page.getByRole("button", { name: "Remove Banana" }).first().click();
-  await expect(summary(page)).toHaveText("1 selected");
+  await expect(commit(page)).toHaveText("Log 1 food");
   await page.getByRole("button", { name: "Remove Rolled oats, dry" }).first().click();
+  // Back to nothing picked: the sticky bar goes away again.
+  await expect(commit(page)).toHaveCount(0);
   await expect(summary(page)).toHaveCount(0);
-  await expect(commit(page)).toBeDisabled();
 });
 
-test("picks from Recent and Saved log together, and switching tabs keeps the count", async ({ page }) => {
+test("picks from Recent and Saved log together from All, and switching chips keeps the count", async ({ page }) => {
   await seedAndOpenLog(page);
+  // Saved portions are folded into All, tagged, with no separate Saved tab.
+  await expect(page.locator(".ql-row").filter({ hasText: "Brown rice, cooked" }).getByText("Saved portion", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add Rolled oats, dry" }).first().click();
-  await page.getByRole("tab", { name: "Saved" }).click();
-  await expect(summary(page)).toHaveText("1 selected");
   await page.getByRole("button", { name: "Add Brown rice, cooked" }).click();
-  await expect(summary(page)).toHaveText("2 selected");
-  await page.getByRole("tab", { name: "Recent" }).click();
-  await expect(summary(page)).toHaveText("2 selected");
+  await expect(commit(page)).toHaveText("Log 2 foods");
+  await page.getByRole("button", { name: "Meals", exact: true }).click();
+  await expect(commit(page)).toHaveText("Log 2 foods");
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(commit(page)).toHaveText("Log 2 foods");
 
   await commit(page).click();
   await expect(footer(page)).toHaveCount(0);
@@ -146,34 +159,38 @@ test("picks from Recent and Saved log together, and switching tabs keeps the cou
 
 test("a saved row still manages its portion without adding it", async ({ page }) => {
   await seedAndOpenLog(page);
-  await page.getByRole("tab", { name: "Saved" }).click();
   await page.getByRole("button", { name: /Brown rice, cooked, manage saved portion/ }).click();
   await expect(page.getByRole("button", { name: "Change portion" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove saved" })).toBeVisible();
   await expect(summary(page)).toHaveCount(0);
-  await expect(commit(page)).toBeDisabled();
+  await expect(commit(page)).toHaveCount(0);
 });
 
 test("a repeated meal is added from its + and counts the foods it will log", async ({ page }) => {
   await seedAndOpenLog(page);
-  await page.getByRole("tab", { name: "Meals" }).click();
+  await page.getByRole("button", { name: "Meals", exact: true }).click();
   await page.getByRole("button", { name: /^Add Yesterday.s breakfast/ }).click();
-  await expect(summary(page)).toHaveText("1 selected");
-  await page.getByRole("tab", { name: "Recent" }).click();
+  await expect(commit(page)).toHaveText("Log 1 food");
+  await page.getByRole("button", { name: "All", exact: true }).click();
   // The oats in that meal are already covered: the Recent row reads as included.
   await expect(page.getByRole("button", { name: "Rolled oats, dry is already selected" }).first()).toBeDisabled();
 });
 
-test("choosing a meal in the dropdown changes the destination and keeps the picks", async ({ page }) => {
+test("choosing a meal in the pill's popover changes the destination and keeps the picks", async ({ page }) => {
   await seedAndOpenLog(page);
   await page.getByRole("button", { name: "Add Banana" }).first().click();
-  await page.getByTestId("ql-meal-select").click();
-  await page.getByRole("option", { name: "Dinner" }).click();
+  await page.getByTestId("ql-context-pill").click();
+  const popover = page.getByRole("dialog", { name: "Meal and day" });
+  await expect(popover).toBeVisible();
+  await popover.getByRole("radio", { name: "Dinner" }).click();
+  await expect(popover.getByRole("radio", { name: "Dinner" })).toHaveAttribute("aria-checked", "true");
+  await popover.getByRole("button", { name: "Done" }).click();
+  await expect(popover).toHaveCount(0);
 
-  await expect(page.getByTestId("ql-meal-select")).toHaveAttribute("data-value", "dinner");
-  await expect(page.getByRole("heading", { name: "Log to Dinner" })).toBeVisible();
-  await expect(commit(page)).toHaveText("Log to dinner");
-  await expect(summary(page)).toHaveText("1 selected");
+  await expect(page.getByTestId("ql-context-pill")).toContainText("Dinner");
+  await expect(page.getByRole("heading", { name: "Log to Dinner" })).toBeAttached();
+  await expect(commit(page)).toHaveText("Log 1 food");
+  await expect(summary(page)).toHaveText("Dinner · Today");
 
   await commit(page).click();
   await expect(footer(page)).toHaveCount(0);
@@ -182,20 +199,49 @@ test("choosing a meal in the dropdown changes the destination and keeps the pick
   expect(added[0]).toMatchObject({ foodId: BANANA, meal: "dinner" });
 });
 
+test("the popover steps the day back and never into the future; Escape closes only the popover", async ({ page }) => {
+  await seedAndOpenLog(page);
+  await page.getByTestId("ql-context-pill").click();
+  const popover = page.getByRole("dialog", { name: "Meal and day" });
+  await expect(popover.getByRole("button", { name: "Next day" })).toBeDisabled();
+  await popover.getByRole("button", { name: "Previous day" }).click();
+  await expect(popover.getByRole("button", { name: "Next day" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await expect(page.getByTestId("mike-add-sheet")).toBeVisible();
+  await expect(page.getByTestId("ql-context-pill")).toContainText("Yesterday");
+  await expect(page.getByTestId("ql-context-pill")).toBeFocused();
+});
+
+test("Scan opens search with the scanner up, and a guest has no Ask Mike chat", async ({ page }) => {
+  await seedAndOpenLog(page);
+  // Guest: no Ask Mike chat, only the locked sign-up link.
+  await expect(page.getByRole("button", { name: "Ask Mike instead" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Scan barcode" }).first().click();
+  await expect(page.getByTestId("mike-add-sheet")).toHaveAttribute("data-sheet-route", "search");
+});
+
+test("a guest's Ask Mike link is locked and opens sign-up", async ({ page }) => {
+  await seedAndOpenLog(page);
+  await page.getByRole("button", { name: "Sign up to ask Mike" }).click();
+  await expect(page.getByTestId("mike-add-sheet")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /sign up|create/i }).first()).toBeVisible();
+});
+
 test("reopening the Log sheet after a save starts empty again", async ({ page }) => {
   await seedAndOpenLog(page);
   await page.getByRole("button", { name: "Add Banana" }).first().click();
   await commit(page).click();
   await expect(footer(page)).toHaveCount(0);
   await page.getByTestId("ms-add-button").click();
-  await expect(commit(page)).toBeDisabled();
+  await expect(commit(page)).toHaveCount(0);
   await expect(summary(page)).toHaveCount(0);
 });
 
 test("the footer keeps space between 'N selected' and the Log button, and scrolled rows clear it", async ({ page }) => {
   await seedAndOpenLog(page);
   await page.getByRole("button", { name: "Add Rolled oats, dry" }).first().click();
-  await expect(summary(page)).toHaveText("1 selected");
+  await expect(commit(page)).toHaveText("Log 1 food");
   const gap = await page.evaluate(() => {
     const footer = document.querySelector('[data-testid="mike-add-sheet-footer"]')!;
     const line = footer.querySelector('[data-testid="quick-log-summary"]')!.getBoundingClientRect();
@@ -208,7 +254,7 @@ test("the footer keeps space between 'N selected' and the Log button, and scroll
   // (scroll-padding), clear of the footer's fade.
   const clearance = await page.evaluate(() => {
     const scroll = document.querySelector<HTMLElement>(".mike-add-sheet-scroll")!;
-    const label = [...document.querySelectorAll<HTMLElement>(".ql-list-label")].find((el) => el.textContent === "Recently logged")!;
+    const label = [...document.querySelectorAll<HTMLElement>(".qla-list-head")].find((el) => el.textContent === "Recent")!;
     label.scrollIntoView({ block: "end" });
     return scroll.getBoundingClientRect().bottom - label.getBoundingClientRect().bottom;
   });

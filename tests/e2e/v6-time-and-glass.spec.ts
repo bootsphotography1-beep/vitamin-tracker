@@ -116,9 +116,12 @@ const mainAction = (page: Page) => page.getByTestId("quick-log-open");
 // The Log sheet's own footer; the commit bar is mounted once per layout.
 const logFooter = (page: Page) => page.getByTestId("mike-add-sheet-footer");
 const commitAction = (page: Page) => logFooter(page).getByTestId("quick-log-commit");
+/** One of the list filter chips: All, Favourites or Meals. */
+const chip = (page: Page, name: string) => page.getByRole("group", { name: "Filter list" }).getByRole("button", { name, exact: true });
+// Nothing is picked yet, so the sticky bar is not up: the context pill is the ready signal.
 const openLogSheet = async (page: Page) => {
   await page.getByTestId("ms-add-button").click();
-  await expect(commitAction(page)).toBeVisible();
+  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
 };
 
 test.beforeEach(async ({ page }) => {
@@ -232,7 +235,7 @@ test("addendum: the same glass in dark mode", async ({ page }) => {
   await capture(page, "addendum-glass-dark");
 });
 
-test("P2: the Saved tab adds a portion with its + and the commit matches it", async ({ page }) => {
+test("P2: a saved portion in All adds with its + and the commit matches it", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page, {
@@ -244,13 +247,13 @@ test("P2: the Saved tab adds a portion with its + and the commit matches it", as
   });
 
   await openLogSheet(page);
-  // Nothing is preselected, on any tab.
-  await expect(commitAction(page)).toBeDisabled();
-  await page.getByRole("tab", { name: "Saved" }).click();
-  await expect(commitAction(page)).toBeDisabled();
+  // Nothing is preselected, so there is no commit bar at all.
+  await expect(commitAction(page)).toHaveCount(0);
 
-  // The row adds with its own +; managing the portion is a separate control.
+  // Saved portions are folded into All (no Saved chip), tagged "Saved portion".
   const savedRow = page.locator(".ql-row").filter({ hasText: "Brown rice" });
+  await expect(savedRow.getByText("Saved portion", { exact: true })).toBeVisible();
+  // The row adds with its own +; managing the portion is a separate control.
   await expect(savedRow.getByRole("button", { name: "Change portion" })).toHaveCount(0);
   await savedRow.getByRole("button", { name: "Add Brown rice, cooked" }).click();
   await expect(savedRow.getByRole("button", { name: "Remove Brown rice, cooked" })).toHaveAttribute("aria-pressed", "true");
@@ -258,9 +261,9 @@ test("P2: the Saved tab adds a portion with its + and the commit matches it", as
   await expect(savedRow.getByRole("button", { name: "Change portion" })).toBeVisible();
   await expect(savedRow.getByRole("button", { name: "Remove saved" })).toBeVisible();
 
-  // The commit names the destination, and the footer counts the same batch.
-  await expect(commitAction(page)).toHaveText("Log to breakfast");
-  await expect(logFooter(page).getByTestId("quick-log-summary")).toHaveText("1 selected");
+  // The commit counts the foods it will log, and the footer names the same destination.
+  await expect(commitAction(page)).toHaveText("Log 1 food");
+  await expect(logFooter(page).getByTestId("quick-log-summary")).toHaveText("Breakfast · Today");
 
   await capture(page, "addendum-saved-added-light");
 });
@@ -277,15 +280,16 @@ test("P2: the Meals tab adds the visible meal group with its +", async ({ page }
   });
 
   await openLogSheet(page);
-  await page.getByRole("tab", { name: "Meals" }).click();
+  await chip(page, "Meals").click();
 
   const card = page.locator(".ql-meal").first();
   await expect(card).not.toHaveClass(/ql-row-added/);
-  await expect(commitAction(page)).toBeDisabled();
+  await expect(commitAction(page)).toHaveCount(0);
   await card.getByRole("button", { name: /^Add Yesterday.s breakfast/ }).click();
   await expect(card).toHaveClass(/ql-row-added/);
-  await expect(commitAction(page)).toHaveText("Log meal to breakfast");
-  await expect(logFooter(page).getByTestId("quick-log-summary")).toHaveText("2 selected");
+  // The commit counts the two foods in the meal; the footer names the destination.
+  await expect(commitAction(page)).toHaveText("Log 2 foods");
+  await expect(logFooter(page).getByTestId("quick-log-summary")).toHaveText("Breakfast · Today");
 
   // The meal preview shows every food and its grams.
   await expect(card).toContainText("Rolled oats");
@@ -307,17 +311,17 @@ test("P2: the added meal group in dark mode", async ({ page }) => {
     ],
   });
   await openLogSheet(page);
-  await page.getByRole("tab", { name: "Meals" }).click();
+  await chip(page, "Meals").click();
   await page.locator(".ql-meal").first().getByRole("button", { name: /^Add Yesterday.s breakfast/ }).click();
   await expect(page.locator(".ql-meal").first()).toHaveClass(/ql-row-added/);
-  await expect(commitAction(page)).toHaveText("Log meal to breakfast");
+  await expect(commitAction(page)).toHaveText("Log 2 foods");
   await capture(page, "addendum-meal-added-dark");
 });
 
-/* The Quick Log sheet's destination row ("Today · …", with the Previous and
- * Next day arrows). The diary prompt was ported here from the retired Diary
- * panel: the sheet is where a meal is logged now. */
-const destinationTitle = (page: Page) => page.locator(".ql-destination .date-title");
+/* The Quick Log sheet's day lives in the context pill ("Breakfast · Today"). Its
+ * popover steps the day with Previous and Next arrows. The sheet is where a meal
+ * is logged now, so the pill is the destination. */
+const pill = (page: Page) => page.getByTestId("ql-context-pill");
 
 test("addendum: a past day in the Quick Log sheet stays on that day and never becomes today", async ({ page }) => {
   await page.setViewportSize(PHONE);
@@ -327,14 +331,17 @@ test("addendum: a past day in the Quick Log sheet stays on that day and never be
   });
 
   await logOpen(page).click();
-  await expect(destinationTitle(page)).toHaveText(/^Today · /);
+  await expect(pill(page)).toContainText("Today");
 
-  // Walk back one day inside the sheet. The destination follows, and it never
+  // Walk back one day in the pill's popover. The pill follows, and it never
   // quietly snaps back to today.
-  await page.locator(".ql-destination").getByRole("button", { name: "Previous day" }).click();
-  await expect(destinationTitle(page)).toHaveText(/^Yesterday · /);
-  await expect(destinationTitle(page)).not.toContainText("Today");
-  await expect(commitAction(page)).toBeVisible();
+  await pill(page).click();
+  const popover = page.getByRole("dialog", { name: "Meal and day" });
+  await popover.getByRole("button", { name: "Previous day" }).click();
+  await expect(popover.locator(".qla-day-label")).toContainText("Yesterday · ");
+  await popover.getByRole("button", { name: "Done" }).click();
+  await expect(pill(page)).toContainText("Yesterday");
+  await expect(pill(page)).not.toContainText("Today");
 
   await capture(page, "addendum-quick-log-past-day-light");
 });
