@@ -36,7 +36,7 @@ async function recordAnalytics(context: BrowserContext) {
   });
   await context.route("**/landing/config.js*", (route) => route.fulfill({
     contentType: "application/javascript",
-    body: `window.MIKE_BETA_CONFIG = { endpoint: location.origin + "/__signup", posthogKey: "phc_landingTest123", posthogHost: location.origin + "/__posthog", testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664" };`,
+    body: `window.MIKE_BETA_CONFIG = { testflightPublicUrl: "https://testflight.apple.com/join/TESTFLIGHT", posthogKey: "phc_landingTest123", posthogHost: location.origin + "/__posthog", testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664" };`,
   }));
   await context.route("**/__posthog/**", async (route) => {
     const request = route.request();
@@ -80,39 +80,30 @@ test.describe("analytics, as on a visitor's iPhone", () => {
     for (const e of sent) expect(e.properties.$process_person_profile).toBe(false);
   });
 
-  test("the signup reports each step but never the email address", async ({ page, context }) => {
+  test("the TestFlight links are tracked, and no email is ever collected", async ({ page, context }) => {
     const sent = await recordAnalytics(context);
-    await context.route("**/__signup", (route) => route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({ ok: true, mode: "instant", alreadySignedUp: false, testflightUrl: "https://testflight.apple.com/join/TEST1234", email: "visitor@example.com" }),
-    }));
+    // The links open in a new tab: stand in for Apple so the test never leaves the test server.
+    await context.route("https://testflight.apple.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>TestFlight</title>" }));
     await context.route("https://apps.apple.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>TestFlight</title>" }));
     await openStory(page);
     await scrollToProgress(page, 1);
 
-    const email = page.getByLabel("Email address");
-    await email.fill("not-an-email");
-    await page.getByRole("button", { name: "Join TestFlight" }).click();
-    await email.fill("visitor@example.com");
-    await page.getByRole("button", { name: "Join TestFlight" }).click();
+    const join = page.locator("#testflight-join-link");
+    await expect(join).toHaveAttribute("href", "https://testflight.apple.com/join/TESTFLIGHT");
+    const [joinTab] = await Promise.all([context.waitForEvent("page"), join.click()]);
+    await joinTab.close();
+    await expect.poll(() => named(sent, "beta_testflight_join_clicked")).toHaveLength(1);
 
-    // on the list: one button to install TestFlight, and never the beta's join link
-    await expect(page.getByText("You’re on the list.")).toBeVisible();
-    await expect(page.getByText("We’ll let you know when the first public beta is available.")).toBeVisible();
-    await expect(page.locator('a[href*="testflight.apple.com"]')).toHaveCount(0);
-    const install = page.getByRole("link", { name: "Install TestFlight" });
+    const install = page.locator("#testflight-appstore-link");
     await expect(install).toHaveAttribute("href", "https://apps.apple.com/app/testflight/id899247664");
     const [store] = await Promise.all([context.waitForEvent("page"), install.click()]);
     await store.close();
+    await expect.poll(() => named(sent, "beta_testflight_install_clicked")).toHaveLength(1);
 
-    await expect.poll(() => named(sent, "beta_testflight_install_clicked").length).toBe(1);
-    expect(named(sent, "beta_signup_started")).toHaveLength(1);
-    expect(named(sent, "beta_signup_failed").map((e) => e.properties.reason)).toEqual(["invalid_email"]);
-    expect(named(sent, "beta_signup_unlocked")[0].properties).toMatchObject({ mode: "instant", already_signed_up: false, beta_signed_up: true });
-    for (const e of sent) {
-      expect(e.raw).not.toContain("visitor@example.com");
-      expect(e.raw).not.toContain("not-an-email");
-    }
+    // There is no email gate: nothing to fill, and no email in any captured event.
+    expect(await page.locator('input[type="email"]').count()).toBe(0);
+    expect(named(sent, "beta_signup_started")).toHaveLength(0);
+    for (const e of sent) expect(e.raw).not.toContain("@");
   });
 
   test("the skip link counts as a jump to the signup, not as seeing every beat", async ({ page, context }) => {
@@ -120,7 +111,7 @@ test.describe("analytics, as on a visitor's iPhone", () => {
     await openStory(page);
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    await expect(page.getByLabel("Email address")).toBeFocused();
+    await expect(page.locator("#testflight-join-link")).toBeFocused();
     await expect.poll(() => named(sent, "story_beat_reached").map((e) => e.properties.beat_name)).toEqual(["food", "signup"]);
     expect(named(sent, "story_skipped_to_signup").map((e) => e.properties.from_beat)).toEqual([1]);
   });
@@ -131,7 +122,7 @@ test.describe("analytics, as on a visitor's iPhone", () => {
     await page.goto(landing);
     await expect.poll(() => named(sent, "story_ready")[0]?.properties).toMatchObject({ story_mode: "static", static_reason: "reduced_motion" });
     await expect.poll(() => named(sent, "story_beat_reached").map((e) => e.properties.beat)).toEqual([1]);
-    await page.getByRole("button", { name: "Join TestFlight" }).scrollIntoViewIfNeeded();
+    await page.locator("#testflight-join-link").scrollIntoViewIfNeeded();
     await expect.poll(() => named(sent, "story_beat_reached").map((e) => e.properties.beat)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 });

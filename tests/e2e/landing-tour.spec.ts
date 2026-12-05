@@ -130,20 +130,21 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     expect((await tileState(page, 27)).opacity).toBe(0);
   });
 
-  test(`Mike brings the signup up at the end, and it works at ${viewport.width}px`, async ({ page }) => {
+  test(`Mike brings the TestFlight beta up at the end at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openStory(page);
-    await expect(page.getByRole("button", { name: "Join TestFlight" })).not.toBeInViewport();
+    const join = page.locator("#testflight-join-link");
+    await expect(join).not.toBeInViewport();
     await scrollToProgress(page, 0.8);
-    await expect(page.getByRole("button", { name: "Join TestFlight" })).not.toBeInViewport();
+    await expect(join).not.toBeInViewport();
     await scrollToProgress(page, 1);
-    await expect(page.getByRole("button", { name: "Join TestFlight" })).toBeInViewport();
+    await expect(join).toBeInViewport();
+    await expect(page.locator("#beta-signup-card")).toBeInViewport();
+    await expect(join).toHaveAttribute("href", "https://testflight.apple.com/join/dR94PvbB");
+    expect(await page.locator('input[type="email"]').count()).toBe(0);
     await expect(page.locator(".story")).toHaveClass(/is-signup/);
     const rise = await page.locator("[data-tile]").evaluate((el) => Number(/translate3d\(0(?:px)?, ([-\d.]+)px/.exec(el.style.transform)?.[1] ?? NaN));
     expect(Math.abs(rise)).toBeLessThan(1);
-    await page.getByLabel("Email address").fill("not-an-email");
-    await page.getByRole("button", { name: "Join TestFlight" }).click();
-    await expect(page.locator("#beta-error")).toBeVisible();
   });
 }
 
@@ -157,56 +158,18 @@ test.describe("on a 3x iPhone screen", () => {
   });
 });
 
-test("after joining, Mike moves up with the taller tile and keeps holding its top edge", async ({ page, context }) => {
-  // the signup goes to a stand-in on the test server, never the real list
-  await context.route("**/landing/config.js*", (route) => route.fulfill({
-    contentType: "application/javascript",
-    body: `window.MIKE_BETA_CONFIG = { endpoint: location.origin + "/__signup", posthogKey: "", testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664" };`,
-  }));
-  await context.route("**/__signup", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, mode: "waitlist", alreadySignedUp: false, email: "visitor@example.com" }) }));
+test("the beta tile keeps its size at the end of the story", async ({ page }) => {
+  // There is no email gate now, so joining cannot make the tile grow: Mike keeps the same grip.
   await page.setViewportSize({ width: 390, height: 844 });
   await openStory(page);
   await scrollToProgress(page, 0.99);
-
-  /* The top of what the 3D draws (Mike, at the end of the story) and the tile's top, in the next frame drawn after an action. */
-  const frameAfter = async (action: () => Promise<unknown>) => {
-    await page.evaluate(() => {
-      const w = window as unknown as { nextFrame?: Promise<{ top: number; tileTop: number } | null> };
-      w.nextFrame = new Promise((resolve) => {
-        const story = document.querySelector<HTMLElement>("[data-story]")!;
-        const gl = story.querySelector<HTMLCanvasElement>(".story-canvas")!;
-        const observer = new MutationObserver(() => {
-          observer.disconnect();
-          // still inside the frame that drew it, so the drawing buffer holds that frame
-          const n = 200, h = Math.round((n * gl.height) / gl.width);
-          const sample = Object.assign(document.createElement("canvas"), { width: n, height: h });
-          const ctx = sample.getContext("2d", { willReadFrequently: true })!;
-          ctx.drawImage(gl, 0, 0, n, h);
-          const px = ctx.getImageData(0, 0, n, h).data;
-          let row = -1;
-          for (let y = 0; y < h && row < 0; y += 1) for (let x = 0; x < n; x += 1) if (px[(y * n + x) * 4 + 3] > 32) { row = y; break; }
-          const stageTop = story.querySelector(".story-stage")!.getBoundingClientRect().top;
-          resolve({ top: (row * gl.clientHeight) / h, tileTop: story.querySelector("[data-tile]")!.getBoundingClientRect().top - stageTop });
-        });
-        observer.observe(story, { attributes: true, attributeFilter: ["data-p"] });
-        setTimeout(() => { observer.disconnect(); resolve(null); }, 3000);
-      });
-    });
-    await action();
-    return page.evaluate(() => (window as unknown as { nextFrame: Promise<{ top: number; tileTop: number } | null> }).nextFrame);
-  };
-
-  const before = await frameAfter(() => scrollToProgress(page, 1));
+  const before = await page.locator("#beta-signup-card").boundingBox();
+  await scrollToProgress(page, 1);
+  const after = await page.locator("#beta-signup-card").boundingBox();
   expect(before).not.toBeNull();
-  const after = await frameAfter(async () => {
-    await page.getByLabel("Email address").fill("visitor@example.com");
-    await page.getByRole("button", { name: "Join TestFlight" }).click();
-    await expect(page.getByText("You’re on the list.")).toBeVisible();
-  });
-  expect(after, "the story redraws when the tile changes height").not.toBeNull();
-  const grew = before!.tileTop - after!.tileTop;
-  expect(grew).toBeGreaterThan(20);
-  expect(Math.abs(before!.top - after!.top - grew)).toBeLessThan(4);
+  expect(after).not.toBeNull();
+  expect(after!.height).toBeCloseTo(before!.height, 0);
+  expect(await page.locator('input[type="email"]').count()).toBe(0);
 });
 
 test("everything renders behind a loader before the story shows", async ({ page }) => {
@@ -245,10 +208,10 @@ test("the tile flight uses the nutrient map's timing", async ({ page }) => {
 test("the skip link goes straight to the signup", async ({ page }) => {
   await openStory(page);
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Skip to TestFlight signup" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Skip to the TestFlight beta" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Email address")).toBeFocused();
-  await expect(page.getByRole("button", { name: "Join TestFlight" })).toBeInViewport();
+  await expect(page.locator("#testflight-join-link")).toBeFocused();
+  await expect(page.locator("#testflight-join-link")).toBeInViewport();
 });
 
 test("reduced motion shows the story as a plain page", async ({ page }) => {
@@ -260,8 +223,8 @@ test("reduced motion shows the story as a plain page", async ({ page }) => {
   await expect(page.locator(".nt")).toHaveCount(28);
   await expect(page.locator(".nt").first()).toBeVisible();
   await expect(page.locator(".beat-mike img")).toBeVisible();
-  await page.getByRole("button", { name: "Join TestFlight" }).scrollIntoViewIfNeeded();
-  await expect(page.getByRole("button", { name: "Join TestFlight" })).toBeInViewport();
+  await page.locator("#testflight-join-link").scrollIntoViewIfNeeded();
+  await expect(page.locator("#testflight-join-link")).toBeInViewport();
 });
 
 test("without WebGL the story falls back to the plain page", async ({ page }) => {
@@ -276,6 +239,6 @@ test("without WebGL the story falls back to the plain page", async ({ page }) =>
   await expect(page.locator("html")).not.toHaveClass(/story-on/);
   await expect(page.locator(".beat-phone img").first()).toBeVisible();
   await expect(page.locator(".nt").first()).toBeVisible();
-  await page.getByRole("button", { name: "Join TestFlight" }).scrollIntoViewIfNeeded();
-  await expect(page.getByRole("button", { name: "Join TestFlight" })).toBeInViewport();
+  await page.locator("#testflight-join-link").scrollIntoViewIfNeeded();
+  await expect(page.locator("#testflight-join-link")).toBeInViewport();
 });

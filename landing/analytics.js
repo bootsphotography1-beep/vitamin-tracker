@@ -1,6 +1,6 @@
 /*
  * Analytics for the beta page: PostHog, to see how far visitors get through the story, where they
- * leave, and how many join the beta.
+ * leave, and how many open the TestFlight beta links.
  *
  * - Runs only when `posthogKey` is set in config.js, and never in automated browsers, so test runs
  *   cannot reach the real project.
@@ -10,8 +10,8 @@
  *   first 3 s, before the story shows, is not counted.
  * - Privacy, matching the app: nothing is stored on the visitor's device (memory persistence, so
  *   no cookies, and the visit's random ID lasts only while the page is open); no autocapture,
- *   session recording, heatmaps, surveys or performance capture; Do Not Track is honoured; the
- *   email address and form text are never sent.
+ *   session recording, heatmaps, surveys or performance capture; Do Not Track is honoured. The
+ *   page collects no personal details: the beta links open TestFlight directly.
  *
  * Use: window.mikeAnalytics.capture(event, properties, { instant, beacon }) and .register(properties).
  * `instant` sends right away instead of in the next batch; `beacon` survives the page closing.

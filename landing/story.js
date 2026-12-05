@@ -267,7 +267,7 @@
     if (!root.classList.contains("story-on")) return;
     event.preventDefault();
     window.scrollTo({ top: top + travel, behavior: "auto" });
-    requestAnimationFrame(() => document.getElementById("beta-email")?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => document.getElementById("testflight-join-link")?.focus({ preventScroll: true }));
   });
 
   const loader = document.querySelector(".story-loader");

@@ -333,6 +333,37 @@ a { color: inherit; }
 .signup-confirmation { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .signup-confirmation p { margin: 2px 0 0; color: var(--muted-ink); }
 
+/* Direct TestFlight join: one filled action, a short note, a quiet fallback link. */
+.signup-actions {
+  display: grid;
+  gap: 10px;
+  justify-items: stretch;
+}
+
+.signup-actions .signup-button { width: 100%; }
+
+.signup-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted-ink);
+}
+
+.signup-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.signup-secondary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
 /* ---------- Loading: everything renders before the story shows ---------- */
 .story-loader { display: none; }
 

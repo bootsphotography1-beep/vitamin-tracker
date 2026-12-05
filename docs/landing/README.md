@@ -6,9 +6,9 @@
 
 Standalone static landing page matching the Mike launch film (`mike-launch-v11-final.mp4`) and the Stone & Tide palette in `DESIGN.md`.
 
-Captures emails through the `testflight-signup` Supabase Edge Function (`supabase/functions/testflight-signup/index.ts`), stores them in `public.testflight_signups`, and tells the visitor they are on the list, with an Install TestFlight button (Apple's TestFlight app in the App Store). We let the list know when the first public beta is available, so the page never shows the TestFlight join link, even though the function still returns it when `TESTFLIGHT_PUBLIC_URL` is set.
+Links straight to Apple’s public TestFlight join page (https://testflight.apple.com/join/dR94PvbB, set in `landing/config.js` as `testflightPublicUrl`) and shows an Install TestFlight button (Apple's TestFlight app in the App Store). The page collects no email address. The `testflight-signup` Supabase Edge Function (`supabase/functions/testflight-signup/index.ts`) is no longer called by the site; it is still deployed.
 
-The page is one scroll story (`story.js`): the phone, the app's micronutrient score ring and a 3D Mike are drawn in one Three.js scene (`story3d.js`, loaded only with WebGL 2 and motion allowed), while the words, the 28 nutrient tiles and the signup tile are HTML laid over it. Without WebGL 2, or with reduced motion, the same content shows as a static page. The phone screens are captures of the current app (`assets/screens/story-*.jpg`, made with the App Store capture seed). Mike is built from the mascot SVG (`assets/brand/mike-3d.svg`), as in the X ad. [Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) (`assets/vendor/three-r187/three-story.2.min.js`, a tree-shaken ESM build with SVGLoader, RoomEnvironment and BufferGeometryUtils) · [Vendor license](assets/vendor/three-r187/LICENSE)
+The page is one scroll story (`story.js`): the phone, the app's micronutrient score ring and a 3D Mike are drawn in one Three.js scene (`story3d.js`, loaded only with WebGL 2 and motion allowed), while the words, the 28 nutrient tiles and the TestFlight tile are HTML laid over it. Without WebGL 2, or with reduced motion, the same content shows as a static page. The phone screens are captures of the current app (`assets/screens/story-*.jpg`, made with the App Store capture seed). Mike is built from the mascot SVG (`assets/brand/mike-3d.svg`), as in the X ad. [Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) (`assets/vendor/three-r187/three-story.2.min.js`, a tree-shaken ESM build with SVGLoader, RoomEnvironment and BufferGeometryUtils) · [Vendor license](assets/vendor/three-r187/LICENSE)
 
 ## 1. Push the database migration
 
@@ -17,6 +17,8 @@ supabase db push
 ```
 
 ## 2. Set your TestFlight Public Link & deploy the Edge Function
+
+> **No longer called by the site; still deployed.** The page now links straight to the public TestFlight URL in `landing/config.js` (`testflightPublicUrl`), so it collects no email address. The steps below are kept for the deployed Supabase function only.
 
 In App Store Connect → **TestFlight → External Testing → [Your Group] → Enable Public Link**, copy your `https://testflight.apple.com/join/...` URL, then run:
 
@@ -29,7 +31,7 @@ Optional environment secrets:
 - `TESTFLIGHT_ALLOWED_ORIGINS="https://yourdomain.com,https://www.yourdomain.com"` (restrict CORS once your domain is live)
 - `TESTFLIGHT_RATE_LIMIT="10"` (max signups per IP per 10 minutes; default `10`)
 
-> The page shows the same confirmation either way (“You’re on the list.” and an Install TestFlight button) and never shows the link. With the secret set, signups are saved with status `unlocked` and the response includes the link; without it they are saved as `waitlisted`.
+> The function still saves entries with status `unlocked` and returns the link when the secret is set, or saves them as `waitlisted` without it. The site no longer calls the function, so none of this applies to visitors.
 
 ## 3. Deploy `landing/` to Cloudflare Pages (Free)
 
@@ -92,12 +94,12 @@ This folder is pure static HTML/CSS/JS and requires **no build step**. Security 
 | `story_beat_reached` | each beat, once per visit, in order (a fast fling still counts every beat it passes) | `beat` 1–7, `beat_name` (`food`, `chat`, `nutrients`, `ring`, `fill`, `mike`, `signup`), `beat_caption` |
 | `story_skipped_to_signup` | the skip link or keyboard focus jumps to the signup | `from_beat` |
 | `story_fallback` | the 3D gave up after showing (the plain page takes over) | `reason`, `at_beat` |
-| `beta_signup_started` / `beta_signup_failed` / `beta_signup_unlocked` | first keystroke in the form / an error / joined | `reason` (`invalid_email`, `empty_email`, `network`, `rate_limited`, …) / `mode`, `already_signed_up` |
-| `beta_testflight_install_clicked` | the Install TestFlight button (App Store) is tapped after joining | |
+| `beta_testflight_join_clicked` | the “Join the TestFlight beta” link is tapped | |
+| `beta_testflight_install_clicked` | the “Install TestFlight” link is tapped | |
 
-Every event after a beat carries `story_furthest_beat`, `story_furthest_beat_name` and `story_mode`, and after joining `beta_signed_up`, as super properties, so they are on `$pageleave` too.
+Every event after a beat carries `story_furthest_beat`, `story_furthest_beat_name` and `story_mode` as super properties, so they are on `$pageleave` too.
 
-- **Where people leave:** Product analytics → New insight → Funnel, steps `story_beat_reached` filtered to `beat` = 1, 2, … 7, then `beta_signup_unlocked`. The drop-off between steps is where visits end.
+- **Where people leave:** Product analytics → New insight → Funnel, steps `story_beat_reached` filtered to `beat` = 1, 2, … 7, then `beta_testflight_join_clicked`. The drop-off between steps is where visits end.
 - **Last beat per visit:** Trends on `$pageleave`, broken down by `story_furthest_beat_name`. (iOS sends page-leave only when the tab closes or navigates, so the funnel is the complete picture.)
 - **Loading:** `load_ms` on `story_ready` is how long the loader took. A `$pageview` with no `story_ready` is a visit that left during a slow load (over 3 s); visits that end within the first 3 s, before the story shows, are not counted.
 
@@ -108,6 +110,8 @@ Every event after a beat carries `story_furthest_beat`, `story_furthest_beat_nam
 Before release, replace `support@example.com` in the `data-contact` link on both pages (search for `data-contact`). Update the privacy policy whenever the app starts syncing the diary, adds in-app account deletion, or changes analytics or AI providers' data handling.
 
 ## 4. Export emails anytime (App Store Connect CSV format)
+
+This covers earlier signups only; the site no longer collects emails.
 
 Run in Supabase SQL Editor or export from the `testflight_signups` table:
 
