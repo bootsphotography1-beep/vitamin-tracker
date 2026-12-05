@@ -5492,7 +5492,9 @@ html.kb-open .fm-overlay[data-welcome-bleed="true"] {
   justify-content: center;
   min-height: 300px;
   width: 100%;
-  padding-top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px);
+  /* The hero is centred between the top safe area and the headline (which sits
+     6 pt into the footer), so the free space above and below it is equal. */
+  padding-top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 6px);
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }

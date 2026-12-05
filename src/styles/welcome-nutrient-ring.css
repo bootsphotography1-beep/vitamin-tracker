@@ -2,10 +2,16 @@
  * micronutrients (WelcomeNutrientRing.tsx owns the markup and the timeline).
  *
  * Geometry   the ring is Today's own: viewBox 174, radius 76, stroke 13, 3 deg
- *            gaps, 28 segments clockwise from 12 o'clock. The ring box is
- *            clamp(196px, 55.4vw, 232px): 216 pt at 390 pt wide. Symbols sit on
- *            an orbit 118 / 216 of the ring box from the centre, 11.5 pt
- *            semibold, ~26 pt apart along the arc (B12 is ~20 pt wide).
+ *            gaps, 28 segments clockwise from 12 o'clock. The ring diameter
+ *            (--wnr-d) is max(216, min(0.68 x viewport width, 0.36 x viewport
+ *            height, 300)) pt: 240 / 265 / 292 / 299 pt at 375x667 / 390x844 /
+ *            430x932 / 440x956. Everything scales with it: the symbol orbit
+ *            (118 / 216 of d from the centre), the symbol size (11 pt at 216 up
+ *            to 13 pt at 300, linear), the centre count (d / 4) and name
+ *            (d x 15 / 216), so the hero is the 216 pt design, enlarged.
+ *            The ring itself is the one measurable box `.wnr-svg`
+ *            ([data-wnr-ring]): exactly d x d, centred in the hero box `.wnr`
+ *            (1.185 d square, the symbols' room).
  * Colour     the Today ring's covered tone, from the same palette
  *            (SCORE_RING_PALETTE.accent): #1F9254 light, #3DD68C dark. No
  *            violet. The track is that tone at 12%.
@@ -33,8 +39,11 @@
 }
 
 .wnr {
-  /* The ring box and the whole hero (ring plus symbol orbit). */
-  --wnr-d: clamp(196px, 55.4vw, 232px);
+  /* The ring diameter and the whole hero (ring plus symbol orbit). vw / dvh
+     are the viewport, so the ring grows with larger phones; the floor is the
+     original 216 pt, the cap 300 pt. Plain `vh` first for a browser without
+     `dvh`. */
+  --wnr-d: max(216px, min(68vw, 36vh, 300px));
   --wnr-w: calc(var(--wnr-d) * 1.185);
   --wnr-lit: #1F9254;
   --wnr-lit-text: #17784A;
@@ -53,6 +62,12 @@
   color: inherit;
   font: inherit;
   -webkit-tap-highlight-color: transparent;
+}
+
+@supports (height: 1dvh) {
+  .wnr {
+    --wnr-d: max(216px, min(68vw, 36dvh, 300px));
+  }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -82,6 +97,7 @@ button.wnr:focus-visible {
   display: block;
 }
 
+/* The ring: exactly --wnr-d square ([data-wnr-ring], the measurable target). */
 .wnr-svg {
   position: absolute;
   inset: 7.806%;
@@ -138,7 +154,7 @@ button.wnr:focus-visible {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: calc(var(--wnr-d) * 0.00926); /* 2 at 216 */
   text-align: center;
   pointer-events: none;
 }
@@ -151,11 +167,11 @@ button.wnr:focus-visible {
 }
 
 .wnr-nums {
-  height: 58px;
+  height: calc(var(--wnr-d) * 0.26852); /* 58 / 216 */
 }
 
 .wnr-names {
-  height: 20px;
+  height: calc(var(--wnr-d) * 0.09259); /* 20 / 216 */
 }
 
 .wnr-num,
@@ -170,7 +186,7 @@ button.wnr:focus-visible {
 
 .wnr-num {
   font-family: var(--mike-display);
-  font-size: 54px;
+  font-size: calc(var(--wnr-d) * 0.25); /* 54 at 216 */
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -180,7 +196,7 @@ button.wnr:focus-visible {
 
 .wnr-name {
   font-family: var(--font-display, "Newsreader", Georgia, serif);
-  font-size: 15px;
+  font-size: calc(var(--wnr-d) * 0.06944); /* 15 at 216 */
   font-weight: 400;
   line-height: 1;
   white-space: nowrap;
@@ -215,7 +231,8 @@ button.wnr:focus-visible {
   top: 0;
   display: block;
   translate: -50% -50%;
-  font-size: 11.5px;
+  /* 11 pt at d = 216, 13 pt at d = 300, linear between. */
+  font-size: clamp(11px, calc(11px + (var(--wnr-d) - 216px) * 0.0238095), 13px);
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0;

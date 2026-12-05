@@ -120,7 +120,8 @@ export interface RingSegmentSpec {
 
 const COUNT = RING_NUTRIENT_ORDER.length;
 /** Symbols sit on an orbit 118 / 216 of a ring diameter from the centre. In
- *  fractions of the ring box (the box is 216 / 256 of the whole hero). */
+ *  fractions of the hero box (the ring is 1 / 1.185 of it), so the orbit scales
+ *  with the ring diameter set in the stylesheet (216 to 300 pt). */
 const LABEL_RADIUS = 0.461;
 
 export const RING_SEGMENTS: readonly RingSegmentSpec[] = RING_NUTRIENT_ORDER.map((id, index) => {
@@ -349,6 +350,7 @@ export function WelcomeNutrientRing({ reveal, reduced }: WelcomeNutrientRingProp
     <span className="wnr-body" key={reveal.run}>
       <svg
         className="wnr-svg"
+        data-wnr-ring="true"
         viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
         aria-hidden="true"
         focusable="false"
