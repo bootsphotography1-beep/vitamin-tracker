@@ -5488,15 +5488,38 @@ html.kb-open .fm-overlay[data-welcome-bleed="true"] {
   position: relative;
   display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
   min-height: 300px;
   width: 100%;
-  /* The hero is centred between the top safe area and the headline (which sits
-     6 pt into the footer), so the free space above and below it is equal. */
+  /* The headline sits 6 pt below the stage, so the 6 here balances it: with
+     equal spacers the hero is centred between the safe area and the headline. */
   padding-top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 6px);
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
+  /* Hero box edge to the nearest label edge (the label rows are inside the
+     hero box): 0.04965 d - half the symbol size. */
+  --lf-label-inset: calc(var(--wnr-d) * 0.04965 - var(--wnr-sym-fs) / 2);
+}
+
+/* Two growing spacers centre the hero (the midpoint). The one under the hero
+   stops growing once the bottom label row is 48 pt above the headline
+   (6 pt stage-to-headline + the spacer + the label inset = 48), so on a tall phone the
+   extra room goes above the ring, never below. The top spacer keeps the top
+   label row 24 pt under the safe area, which wins over the 48. */
+.lf-stage::before,
+.lf-stage::after {
+  content: "";
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.lf-stage::before {
+  min-height: max(0px, calc(18.1px - var(--lf-label-inset)));
+}
+
+.lf-stage::after {
+  max-height: calc(42px - var(--lf-label-inset));
 }
 
 /* ---------- Bottom Editorial Typography & Actions ---------- */
