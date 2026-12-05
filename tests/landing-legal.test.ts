@@ -44,7 +44,19 @@ describe("landing/ privacy and support pages", () => {
   });
 
   it("has no catch-all that would swallow the extensionless paths", () => {
-    expect(fs.existsSync(path.join(LANDING, "_redirects"))).toBe(false);
+    const redirects = fs.existsSync(path.join(LANDING, "_redirects")) ? read("_redirects") : "";
+    const rules = redirects.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
+    for (const rule of rules) {
+      const from = rule.split(/\s+/)[0];
+      expect(from).not.toMatch(/\*|:splat|^\/$/);
+      expect(from).not.toMatch(/^\/(privacy|support)\b/);
+    }
     expect(read("_headers")).not.toMatch(/\/privacy|\/support/);
+  });
+
+  it("never publishes internal files (README, host configs, env, package files)", () => {
+    for (const name of ["README.md", "vercel.json", "netlify.toml", "package.json", ".env", ".env.local"]) {
+      expect(fs.existsSync(path.join(LANDING, name))).toBe(false);
+    }
   });
 });

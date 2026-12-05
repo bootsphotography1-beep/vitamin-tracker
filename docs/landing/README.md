@@ -1,5 +1,7 @@
 # Mike — TestFlight Beta Landing Page
 
+> This README and `vercel.json` live in `docs/landing/`, not in `landing/`, so they are never published with the site. Everything inside `landing/` is public.
+
 Standalone static landing page matching the Mike launch film (`mike-launch-v11-final.mp4`) and the Stone & Tide palette in `DESIGN.md`.
 
 Captures emails through the `testflight-signup` Supabase Edge Function (`supabase/functions/testflight-signup/index.ts`), stores them in `public.testflight_signups`, and tells the visitor they are on the list, with an Install TestFlight button (Apple's TestFlight app in the App Store). We let the list know when the first public beta is available, so the page never shows the TestFlight join link, even though the function still returns it when `TESTFLIGHT_PUBLIC_URL` is set.
@@ -75,7 +77,7 @@ This folder is pure static HTML/CSS/JS and requires **no build step**. Security 
   supabase secrets set TESTFLIGHT_ALLOWED_ORIGINS="https://mike-beta.pages.dev,https://yourdomain.com"
   ```
 - **Analytics:** on, in the app's PostHog project (see *Analytics: where visitors leave* below). Clear `posthogKey` in `landing/config.js` to switch it off.
-- **Other static hosts:** `landing/vercel.json` is also included if you ever deploy to Vercel or Netlify (set Root Directory to `landing`, Build Command blank, Output Directory `.`).
+- **Other static hosts:** `docs/landing/vercel.json` is kept outside `landing/` so Cloudflare never publishes it. Copy it into `landing/` only for a Vercel or Netlify deploy (set Root Directory to `landing`, Build Command blank, Output Directory `.`).
 
 ## Analytics: where visitors leave
 
