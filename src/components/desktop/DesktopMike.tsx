@@ -10,6 +10,7 @@ import { ideaHeading, servingText } from "../../lib/planCopy";
 import { computeRecommendations, type FoodAddition, type FoodSwap } from "../../lib/recommendations";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { useAppState, type PortionTarget } from "../../state/AppStateContext";
+import { useAuthOptional } from "../../state/AuthContext";
 import { useRemindersOptional } from "../../state/ReminderContext";
 import { useMikeChatContext } from "../MikeNotesPage";
 import { Icon } from "../ui/Icon";
@@ -279,7 +280,9 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
 }
 
 export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeContextProps = {}) {
-  const { state } = useAppState();
+  const { state, dispatch } = useAppState();
+  // Guests can't write to Mike (owner, 2026-12-05). Outside an AuthProvider (some tests) nothing is gated.
+  const isGuest = useAuthOptional()?.status === "guest";
   const { profile } = useNutritionProfile();
   const getChatContext = useMikeChatContext();
   const isOnline = useOnline(online);
@@ -358,6 +361,20 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
   };
 
   const composerDisabled = !isOnline;
+  const openAccount = (mode: "signup" | "signin") => dispatch({ type: "navigate", view: "signin", signinMode: mode });
+
+  if (isGuest) {
+    return (
+      <aside className="dmk-context" aria-labelledby="dmk-ask-title" data-testid="desktop-mike-context">
+        <h2 id="dmk-ask-title" className="dmk-section-title">Ask Mike</h2>
+        <div className="dmk-guest" data-testid="dmk-guest-signup">
+          <p className="dmk-body"><strong>Sign up to talk to Mike.</strong> Create a free account to write to Mike. He answers your questions about today’s log.</p>
+          <button type="button" className="dmk-send" data-testid="dmk-guest-signup-btn" onClick={() => openAccount("signup")}>Sign up</button>
+          <button type="button" className="dmk-guest-signin" data-testid="dmk-guest-signin-btn" onClick={() => openAccount("signin")}>Already have an account? Sign in</button>
+        </div>
+      </aside>
+    );
+  }
 
   return (
     <aside className="dmk-context" aria-labelledby="dmk-ask-title" data-testid="desktop-mike-context">

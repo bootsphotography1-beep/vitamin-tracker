@@ -160,9 +160,12 @@ function NoteUserLine({
   reading,
   onCommit,
   onEmptied,
+  readOnly = false,
 }: {
   entry: NoteUserEntry;
   reading: boolean;
+  /** Guests can read their earlier lines but not edit them (owner, 2026-12-05). */
+  readOnly?: boolean;
   onCommit: (text: string) => void;
   onEmptied: () => boolean;
 }) {
@@ -193,6 +196,7 @@ function NoteUserLine({
         rows={1}
         value={value}
         aria-label="Your note"
+        readOnly={readOnly}
         onChange={(event) => setValue(event.target.value)}
         onBlur={finish}
         onKeyDown={(event) => {
@@ -401,7 +405,8 @@ export function MikeNotesPage() {
 
   const submitLine = useCallback(async (raw: string, date: string) => {
     const text = raw.trim();
-    if (!text || busyRef.current) return;
+    // Guests can't write to Mike at all (owner, 2026-12-05): no logging, no questions.
+    if (!text || busyRef.current || isGuest) return;
     busyRef.current = true;
     const line = appendUserLine(store, date, text);
     setDraftFor(date, "");
@@ -514,10 +519,11 @@ export function MikeNotesPage() {
       return;
     }
     dispatch({ type: "consumeMikeChatPrompt" });
+    if (isGuest) return; // the sign-up card is the answer
     rememberPickedDate(null);
     setPicked(null);
     void submitLine(pendingPrompt, todayKey(getDayCutoffHour()));
-  }, [dispatch, pendingPrompt, state.mikeChatOpen, submitLine]);
+  }, [dispatch, isGuest, pendingPrompt, state.mikeChatOpen, submitLine]);
 
   useEffect(() => {
     if (selected !== today) return;
@@ -665,7 +671,7 @@ export function MikeNotesPage() {
         <section className="mike-guest" data-testid="mike-guest-signup" aria-labelledby="mike-guest-title">
           <span className="mike-guest-mascot" aria-hidden="true"><MikeMascot size={64} pose="smile" /></span>
           <h3 id="mike-guest-title" className="mike-guest-title">Sign up to talk to Mike</h3>
-          <p className="mike-guest-text">Mike answers your questions once you have a free account. You can still type what you ate to log it.</p>
+          <p className="mike-guest-text">Create a free account to write to Mike. He logs what you ate and answers your questions.</p>
           <button type="button" className="mike-button mike-button-full" data-testid="mike-guest-signup-btn" onClick={() => openAccount("signup")}>
             Sign up
           </button>
@@ -689,6 +695,7 @@ export function MikeNotesPage() {
                   <NoteUserLine
                     entry={entry}
                     reading={readingId === entry.id}
+                    readOnly={isGuest}
                     onCommit={(text) => commitEdit(entry.id, text)}
                     onEmptied={() => requestDelete(entry.id)}
                   />
@@ -750,6 +757,8 @@ export function MikeNotesPage() {
           );
         })}
 
+        {isGuest ? null : (
+          <>
         <div className={`mike-note-row mike-note-active${draft ? " has-text" : ""}`} data-testid="note-active-line">
           <span className="mike-note-caret" aria-hidden="true" />
           <div className="mike-note-grow" data-value={`${draft || PLACEHOLDER} `}>
@@ -781,7 +790,9 @@ export function MikeNotesPage() {
             <Icon name="mic" size={20} />
           </button>
         </div>
-        {speechError ? <p className="mike-note-hint" role="status">{speechError}</p> : null}
+            {speechError ? <p className="mike-note-hint" role="status">{speechError}</p> : null}
+          </>
+        )}
       </div>
     </div>
   );

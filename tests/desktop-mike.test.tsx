@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
+import { writeStoredSession } from "../src/lib/supabaseAuth";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { DesktopMikeContext, DesktopMikePage, type MikeAsk } from "../src/components/desktop/DesktopMike";
 import { FOODS } from "../src/data/foods";
@@ -171,7 +172,24 @@ describe("DesktopMikePage", () => {
   });
 });
 
+describe("DesktopMikeContext · guests (no account)", () => {
+  it("shows Sign up to talk to Mike, with no composer, and never asks", async () => {
+    const ask = vi.fn<MikeAsk>(async () => ({ reply: "x", usedCloudAi: false }));
+    const host = mount(withProviders(createElement(DesktopMikeContext, { online: true, cloudAvailable: true, ask })));
+    await flush();
+    expect(host.querySelector('[data-testid="dmk-guest-signup"]')?.textContent).toContain("Sign up to talk to Mike");
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(host.querySelector('[data-testid="dmk-guest-signup-btn"]')).not.toBeNull();
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
 describe("DesktopMikeContext (docked Ask Mike)", () => {
+  // Signed in: guests get the sign-up card instead (see the guest test below).
+  beforeEach(() => {
+    writeStoredSession({ accessToken: "local-test-session", refreshToken: "local-test-refresh", expiresAt: Date.now() + 86_400_000, user: { id: "user-test", email: "tester@example.com" } });
+  });
+
   function ctx(props: Partial<Parameters<typeof DesktopMikeContext>[0]> = {}) {
     return withProviders(createElement(DesktopMikeContext, { online: true, cloudAvailable: true, ...props }));
   }

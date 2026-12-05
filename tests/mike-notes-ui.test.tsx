@@ -681,27 +681,24 @@ describe("Mike notes page · guests (no account)", () => {
     expect(probe(host).getAttribute("data-signin-mode")).toBe("signin");
   });
 
-  it("answers a guest's question with the sign-up invite and never asks Mike", async () => {
+  it("gives guests no line to type in and no dictation (owner, 2026-12-05)", async () => {
     const host = mount(withProviders(createElement(MikeNotesPage)));
     await flush();
-    setValue(activeInput(host), "what should I eat for dinner?");
-    pressEnter(activeInput(host));
-    await waitForText(host, '[data-testid="note-mike-reply"]', "I'll log it.");
+    expect(host.querySelector('[data-testid="note-active-line"]')).toBeNull();
+    expect(host.querySelector('[data-testid="note-mic"]')).toBeNull();
+    expect(host.querySelector("textarea.mike-note-input")).toBeNull();
     expect(askMikeMock).not.toHaveBeenCalled();
-    expect(host.querySelectorAll('[data-testid="note-mike-reply"]')).toHaveLength(1);
-    expect(host.querySelector('[data-testid="note-mike-reply"]')!.textContent).toContain("Sign up for a free account to talk to me.");
-    click(host.querySelector('[data-testid="note-reply-signup"]'));
-    expect(probe(host).getAttribute("data-view")).toBe("signin");
-    expect(probe(host).getAttribute("data-signin-mode")).toBe("signup");
   });
 
-  it("still logs food a guest types, without asking Mike", async () => {
+  it("drops a question handed over from elsewhere: no line, no reply, no log", async () => {
     const host = mount(withProviders(createElement(MikeNotesPage)));
     await flush();
-    await logBreakfast(host);
-    expect(host.querySelector('[data-testid="note-logged-toggle"]')).not.toBeNull();
+    click(host.querySelector('[data-testid="probe-ask"]'));
+    await flush(200);
+    expect(host.querySelectorAll('[data-testid="note-user-line"]')).toHaveLength(0);
+    expect(host.querySelectorAll('[data-testid="note-mike-reply"]')).toHaveLength(0);
     expect(askMikeMock).not.toHaveBeenCalled();
-    expect(loadState().state.diary.filter((entry) => entry.meal === "breakfast")).toHaveLength(2);
+    expect(host.querySelector('[data-testid="mike-guest-signup"]')).not.toBeNull();
   });
 
   it("shows no guest card once signed in", async () => {

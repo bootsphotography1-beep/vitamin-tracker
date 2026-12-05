@@ -98,6 +98,10 @@ test("leaving the default Mike tab wipes the typed line, its Logged card and the
   // No cloud parse: only the app's own origin answers, so the typed line is read
   // on the device (a configured local .env would otherwise wait on a remote call).
   await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+  // Signed in with a local session: guests can't write to Mike (owner, 2026-12-05).
+  await page.addInitScript(() => {
+    localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: "local-e2e-session", refreshToken: "local-e2e-refresh", expiresAt: Date.now() + 86_400_000, user: { id: "user-e2e", email: "tester@example.com" } }));
+  });
   await seedReturningDiary(page);
   const mikeTab = page.getByRole("button", { name: "Mike", exact: true });
   const todayTab = page.getByRole("button", { name: "Today", exact: true });
