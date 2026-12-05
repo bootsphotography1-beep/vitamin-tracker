@@ -17312,6 +17312,39 @@ html[data-mike-large-text] .mike-nt-skip {
   text-align: center;
 }
 
+/* "Skip for now" asks first (owner, 2026-12-04): three plain consequences, then the choice. */
+.signin-skip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.signin-skip-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--mike-ink-2);
+}
+
+.signin-skip-list li strong {
+  color: var(--mike-ink);
+  font-weight: 600;
+}
+
+.signin-skip-list svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--mike-ink-3);
+}
+
+.signin-skip-confirm button {
+  min-height: 48px;
+}
+
 /* ---- WS 2 & 3: Diary timestamps + compact P · C · F macro lines ---------- */
 .mike-food-name-line {
   display: flex;

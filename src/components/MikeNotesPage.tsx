@@ -42,6 +42,7 @@ import { computeTotals } from "../lib/nutrition";
 import { computeRecommendations } from "../lib/recommendations";
 import type { DiaryEntry } from "../lib/storage";
 import { useAppState } from "../state/AppStateContext";
+import { useAuth } from "../state/AuthContext";
 import { MikeMascot } from "./motion/MikeMascot";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { NoteLoggedDropdown } from "./NoteLoggedDropdown";
@@ -58,6 +59,8 @@ const STREAM_WORD_MS = 33;
 const LEAVE_COMMIT_MS = 240;
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const PLACEHOLDER = "Type what you ate, or ask Mike anything";
+/** Mike's cloud coach needs an account (guest access is off server-side), so a guest's question gets this instead. */
+const GUEST_MIKE_REPLY = "Sign up for a free account to talk to me. You can still type what you ate and I'll log it.";
 
 /** The day last viewed, so coming back from the portion editor lands on it.
  *  It belongs to one conversation: a wipe (leaving the Mike tab) forgets it. */
@@ -216,6 +219,11 @@ function NoteUserLine({
 
 export function MikeNotesPage() {
   const { state, dispatch } = useAppState();
+  const auth = useAuth();
+  const isGuest = auth.status === "guest";
+  const openAccount = useCallback((mode: "signup" | "signin") => {
+    dispatch({ type: "navigate", view: "signin", signinMode: mode });
+  }, [dispatch]);
   const { profile } = useNutritionProfile();
   const getChatContext = useMikeChatContext();
   const reduced = useReducedMotion();
@@ -385,8 +393,8 @@ export function MikeNotesPage() {
     }, STREAM_WORD_MS);
   }, [reduced]);
 
-  const addMikeReply = useCallback((date: string, text: string, replyToId: string, isClarification = false) => {
-    const reply = appendMikeReply(store, date, text, { replyToId, isClarification });
+  const addMikeReply = useCallback((date: string, text: string, replyToId: string, isClarification = false, needsAccount = false) => {
+    const reply = appendMikeReply(store, date, text, { replyToId, isClarification, needsAccount });
     commit();
     streamReply(reply.id, text);
   }, [commit, store, streamReply]);
@@ -405,6 +413,11 @@ export function MikeNotesPage() {
     try {
       const kind = classifyNoteLine(text, { customFoods: current.customFoods });
       const answerQuestion = async (questionText: string) => {
+        if (isGuest) {
+          // Talking to Mike needs an account: invite the guest instead of answering. Food they type still logs.
+          addMikeReply(date, GUEST_MIKE_REPLY, line.id, false, true);
+          return;
+        }
         const context = getChatContext();
         const history: AppleIntelligenceHistoryTurn[] = getDayNote(store, date).entries
           .filter((entry) => entry.id !== line.id && (entry.kind === "user" || entry.kind === "mike"))
@@ -488,7 +501,7 @@ export function MikeNotesPage() {
         if (aliveRef.current) setReadingId(null);
       }
     }
-  }, [addMikeReply, commit, dispatch, getChatContext, profile, setDraftFor, store]);
+  }, [addMikeReply, commit, dispatch, getChatContext, isGuest, profile, setDraftFor, store]);
 
   // A question handed over from elsewhere (the food scale guide, Quick Log's
   // "Ask Mike"): the notes page answers it on today's page.
@@ -648,6 +661,20 @@ export function MikeNotesPage() {
       <DayStrip days={days} selected={selected} store={store} onSelect={selectDay} />
       <h2 className="mike-note-date" data-testid="note-date-stamp">{formatNoteDateStamp(selected)}</h2>
 
+      {isGuest ? (
+        <section className="mike-guest" data-testid="mike-guest-signup" aria-labelledby="mike-guest-title">
+          <span className="mike-guest-mascot" aria-hidden="true"><MikeMascot size={64} pose="smile" /></span>
+          <h3 id="mike-guest-title" className="mike-guest-title">Sign up to talk to Mike</h3>
+          <p className="mike-guest-text">Mike answers your questions once you have a free account. You can still type what you ate to log it.</p>
+          <button type="button" className="mike-button mike-button-full" data-testid="mike-guest-signup-btn" onClick={() => openAccount("signup")}>
+            Sign up
+          </button>
+          <button type="button" className="mike-guest-signin" data-testid="mike-guest-signin-btn" onClick={() => openAccount("signin")}>
+            Already have an account? Sign in
+          </button>
+        </section>
+      ) : null}
+
       <div className="mike-note-body" data-testid="note-body">
         {day.entries.map((entry) => {
           if (entry.kind === "user") {
@@ -690,7 +717,17 @@ export function MikeNotesPage() {
                 aria-busy={streaming?.id === entry.id || undefined}
               >
                 <span className="mike-note-glyph" aria-hidden="true"><MikeMascot size={18} pose="smile" /></span>
-                <p className="mike-note-text">{text}</p>
+                {entry.needsAccount && isGuest ? (
+                  <div className="mike-note-account">
+                    <p className="mike-note-text">{text}</p>
+                    <div className="mike-note-account-actions">
+                      <button type="button" className="mike-note-account-primary" data-testid="note-reply-signup" onClick={() => openAccount("signup")}>Sign up</button>
+                      <button type="button" data-testid="note-reply-signin" onClick={() => openAccount("signin")}>Sign in</button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mike-note-text">{text}</p>
+                )}
               </div>
             );
           }
