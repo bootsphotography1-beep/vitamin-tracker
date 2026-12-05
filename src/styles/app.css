@@ -17956,46 +17956,6 @@ html[data-mike-large-text] .mike-nt-skip {
   outline-offset: 2px;
 }
 
-.mike-day-context {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 2px 0 6px;
-}
-
-.mike-day-context-label {
-  font-size: 13px;
-  color: var(--mike-ink-2);
-}
-
-.mike-day-context-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mike-context-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 32px;
-  height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--mike-radius-pill);
-  background: var(--mike-sunken);
-  color: var(--mike-ink);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.mike-context-chip.is-selected {
-  background: var(--mike-ink);
-  color: var(--mike-on-cta);
-  border-color: var(--mike-ink);
-}
-
 .mike-weight-sheet {
   display: flex;
   flex-direction: column;

@@ -67,7 +67,7 @@ const files = readdirSync(STYLES_DIR)
 
 describe("divider-free stylesheets", () => {
   it("finds the stylesheets to scan", () => {
-    expect(files).toEqual(expect.arrayContaining(["app.css", "getting-started.css", "guidance.css", "help-guides.css"]));
+    expect(files).toEqual(expect.arrayContaining(["app.css", "guidance.css", "help-guides.css"]));
   });
 
   for (const file of files) {
