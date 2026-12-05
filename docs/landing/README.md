@@ -2,11 +2,13 @@
 
 > **Frozen by the owner (2026-12-04):** the live TestFlight beta site at https://mike-beta.pages.dev must stay exactly as it is. The 2026-12-04 security edits (commit `880dbff3`, Cloudflare Pages deployment `4b222a5f`) are the final edits. Do not edit `landing/` or redeploy the `mike-beta` Pages project unless the owner explicitly asks.
 >
+> **Owner-requested changes (2026-12-05):** the owner explicitly asked for three landing edits and a redeploy of the `mike-beta` Pages project: the public TestFlight link (no email form), removal of the TestFlight email list, and the free-premium countdown banner (`landing/offer.js`). The freeze above otherwise stands.
+>
 > This README and `vercel.json` live in `docs/landing/`, not in `landing/`, so they are never published with the site. Everything inside `landing/` is public.
 
 Standalone static landing page matching the Mike launch film (`mike-launch-v11-final.mp4`) and the Stone & Tide palette in `DESIGN.md`.
 
-Links straight to Apple’s public TestFlight beta (https://testflight.apple.com/join/dR94PvbB, set in `landing/config.js` as `testflightPublicUrl`) and shows an Install TestFlight button (Apple's TestFlight app in the App Store). The site collects no email address.
+Links straight to Apple’s public TestFlight beta (https://testflight.apple.com/join/dR94PvbB, set in `landing/config.js` as `testflightPublicUrl`) and shows an Install TestFlight button (Apple's TestFlight app in the App Store). The site collects no email address. A countdown banner (`offer.js`, deadline `offerDeadline` in `config.js`) drops in at the top of the home page until Dec 20, 2026.
 
 The page is one scroll story (`story.js`): the phone, the app's micronutrient score ring and a 3D Mike are drawn in one Three.js scene (`story3d.js`, loaded only with WebGL 2 and motion allowed), while the words, the 28 nutrient tiles and the TestFlight tile are HTML laid over it. Without WebGL 2, or with reduced motion, the same content shows as a static page. The phone screens are captures of the current app (`assets/screens/story-*.jpg`, made with the App Store capture seed). Mike is built from the mascot SVG (`assets/brand/mike-3d.svg`), as in the X ad. [Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) (`assets/vendor/three-r187/three-story.2.min.js`, a tree-shaken ESM build with SVGLoader, RoomEnvironment and BufferGeometryUtils) · [Vendor license](assets/vendor/three-r187/LICENSE)
 

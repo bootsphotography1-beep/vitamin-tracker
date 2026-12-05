@@ -12,4 +12,6 @@ window.MIKE_BETA_CONFIG = {
   posthogHost: "https://us.i.posthog.com",
   // App Store URL for Apple's TestFlight app (for first-time testers).
   testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664",
+  // Last moment to join the beta and keep premium free forever (11:59 pm Pacific, Dec 20, 2026).
+  offerDeadline: "2026-12-20T23:59:59-08:00",
 };
