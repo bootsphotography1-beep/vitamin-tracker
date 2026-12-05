@@ -92,3 +92,6 @@
 /* The ring stays visible under the map while it unwinds; it just can't be tapped. */
 .mike-score-stage.is-map-open { pointer-events: none; }
 .mike-score-stage[role="button"]:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 6px; border-radius: 50%; }
+/* The ring's contact shadow is a floor under the ring; with the ring unwound into tiles it
+ * would sit alone under the flying tiles, so it fades out with the map and back with the ring. */
+.mike-score-stage.is-3d.is-3d-ready.is-map-open::after { opacity: 0; transition-duration: 120ms; }

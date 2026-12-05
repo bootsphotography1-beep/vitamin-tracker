@@ -27,7 +27,11 @@ function quickCommit(page: Page) {
 async function openQuickLog(page: Page, meal?: "Breakfast" | "Lunch" | "Dinner" | "Snacks") {
   await page.getByTestId("ms-add-button").tap();
   await expect(page.getByRole("tablist", { name: "Quick log lists" })).toBeVisible();
-  if (meal) await page.getByRole("group", { name: "Meal", exact: true }).getByRole("button", { name: meal, exact: true }).tap();
+  if (meal) {
+    // The meal is a dropdown now (owner feedback), not a chip row.
+    await page.getByTestId("ql-meal-select").tap();
+    await page.getByRole("option", { name: meal, exact: true }).tap();
+  }
 }
 
 async function openDiaryWithLunch(page: Page) {
@@ -51,7 +55,8 @@ test("Quick Log asks for a deliberate selection before repeating a food in the s
   await openDiaryWithLunch(page);
   await openQuickLog(page, "Lunch");
 
-  const banana = page.getByRole("button", { name: /Banana.*118 g/ });
+  // Rows add with their own + (owner feedback); nothing is preselected.
+  const banana = page.getByRole("button", { name: /^Add Banana/ }).first();
   await expect(quickCommit(page)).toBeDisabled();
   await banana.tap();
   await expect(page.getByTestId("mike-add-sheet-footer").getByText("This meal already has the same food and portion.")).toBeVisible();
@@ -66,7 +71,7 @@ test("Quick Log does not preselect a food from another meal logged that day", as
   await page.getByLabel("Amount (g)").fill("236");
   await page.getByRole("button", { name: "Save changes" }).tap();
   await openQuickLog(page, "Dinner");
-  await expect(page.getByRole("button", { name: /Banana.*236 g/ })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: /^Add Banana/ }).first()).toHaveAttribute("aria-pressed", "false");
   await expect(quickCommit(page)).toBeDisabled();
 });
 
@@ -74,20 +79,20 @@ test("same-day meal repeats need a deliberate selection that can be cleared", as
   await openDiaryWithLunch(page);
   await openQuickLog(page, "Dinner");
   await page.getByRole("tab", { name: "Meals" }).tap();
-  const meal = page.getByRole("button", { name: /^Today.s lunch/ });
+  // The meal group adds with its own + and takes itself back out with the same control (owner feedback).
+  const meal = page.getByRole("button", { name: /^(Add|Remove) Today.s lunch/ });
   const commit = quickCommit(page);
   await expect(meal).toHaveAttribute("aria-pressed", "false");
   await expect(commit).toBeDisabled();
   await meal.tap();
   await expect(meal).toHaveAttribute("aria-pressed", "true");
-  await expect(meal.getByText("Selected", { exact: true })).toBeVisible();
   await expect(commit).toBeEnabled();
   await meal.tap();
   await expect(meal).toHaveAttribute("aria-pressed", "false");
-  await expect(meal.getByText("Selected", { exact: true })).toHaveCount(0);
   await expect(commit).toBeDisabled();
   await meal.tap();
-  await page.getByRole("group", { name: "Meal", exact: true }).getByRole("button", { name: "Lunch", exact: true }).tap();
+  await page.getByTestId("ql-meal-select").tap();
+  await page.getByRole("option", { name: "Lunch", exact: true }).tap();
   await expect(meal).toHaveCount(0);
   await page.getByRole("button", { name: "Close", exact: true }).tap();
   await expectFoodsLogged(page, 1);
@@ -436,7 +441,7 @@ test("an empty past day keeps Add food and Lunch directly hittable", async ({ pa
 test("footer undo feedback brings back no second Add food button", async ({ page }) => {
   await openDiaryWithLunch(page);
   await openQuickLog(page, "Lunch");
-  await page.getByRole("button", { name: /Banana.*118 g/ }).tap();
+  await page.getByRole("button", { name: /^Add Banana/ }).first().tap();
   await quickCommit(page).tap();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo last add", exact: true })).toBeVisible();

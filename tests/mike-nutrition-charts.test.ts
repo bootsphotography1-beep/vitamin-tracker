@@ -357,11 +357,54 @@ describe("the chart surface", () => {
     chart.unmount();
   });
 
-  it("names both pages for a screen reader", () => {
+  it("names both pages for a screen reader and marks the current one", () => {
     const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
     const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
     expect(chart.button("Ring view")).toBeTruthy();
     expect(chart.button("Bars view")).toBeTruthy();
+    expect(chart.button("Ring view").getAttribute("aria-current")).toBe("true");
+    expect(chart.button("Bars view").getAttribute("aria-current")).toBeNull();
+    chart.click("Bars view");
+    expect(chart.button("Bars view").getAttribute("aria-current")).toBe("true");
+    expect(chart.button("Ring view").getAttribute("aria-current")).toBeNull();
+    chart.unmount();
+  });
+
+  it("replaces the Ring / Bars text toggle with two page dots", () => {
+    const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
+    const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
+    expect(chart.container.querySelector(".mike-chart-views")).toBeNull();
+    expect(chart.container.querySelector(".mike-segmented")).toBeNull();
+    const dots = chart.container.querySelector("[data-testid='macro-chart-dots']");
+    expect(dots?.getAttribute("role")).toBe("group");
+    expect(dots?.getAttribute("aria-label")).toBe("Macro chart pages");
+    const buttons = Array.from(dots?.querySelectorAll("button") ?? []);
+    expect(buttons).toHaveLength(2);
+    // A dot is a mark, not a word: the accessible name is the only text.
+    expect(buttons.map((b) => b.textContent)).toEqual(["", ""]);
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Ring view", "Bars view"]);
+    chart.unmount();
+  });
+
+  it("moves between the pages with the arrow keys on the dots", () => {
+    const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
+    const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
+    const group = chart.container.querySelector("[data-testid='macro-chart-dots']")!;
+    act(() => {
+      group.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    expect(chart.view()).toBe("bars");
+    act(() => {
+      group.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    expect(chart.view()).toBe("ring");
+    chart.unmount();
+  });
+
+  it("keeps a swipe inside the panel: tab swipes ignore the card and a vertical drag is left to the page", () => {
+    const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
+    const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
+    expect(chart.container.querySelector(".mike-macro-card")?.hasAttribute("data-page-swipe-ignore")).toBe(true);
     chart.unmount();
   });
 

@@ -4,8 +4,9 @@
  *  on-device account, or a build with no cloud config) it creates nothing: no engine, no timers, no
  *  listeners, ZERO network calls. For a signed-in cloud account it owns one `SyncController`
  *  (`src/lib/sync/controller.ts`) that:
- *    - starts a run on sign-in, window focus, `visibilitychange` → visible, `online`, every 60 s while
- *      visible, a debounced push after a local change, and the manual `syncNow()`;
+ *    - starts a run on sign-in, window focus, `visibilitychange` → visible, `online`, every 8 s while
+ *      visible (30 s while the live connection is joined), a live Supabase Realtime nudge, and a debounced push about
+ *      half a second after a local change. There is NO manual "Sync now": it all happens by itself;
  *    - turns every change of the diary / custom foods into outbox ops (add, edit → edit_version + 1,
  *      delete → soft delete, undo → restore) — it watches the reducer's state transitions, so every
  *      writer (Add food, Quick Log, first meal, Undo, backup restore, other tabs) is covered;
@@ -69,7 +70,10 @@
  *    sync.moreToPull          the last pull stopped at its page cap; the next run continues.
  *    sync.pendingCount        local changes not yet confirmed by the server (includes signed-out edits and
  *                             removals still waiting for their check against the account).
- *    sync.blockedCount        changes the server refused (`retry()` reopens them).
+ *    sync.blockedCount        changes the server refused (each automatic attempt reopens them).
+ *    sync.setAsideCount       optional. Changes the server kept refusing through all five automatic attempts: kept on this device, out
+ *                             of the push queue for good, never sent again (the quiet line "1 change couldn't be saved to your
+ *                             account. It's kept on this device."). Sync stays healthy. Omitted when 0.
  *    sync.error               { kind, message } | null.
  *    sync.roundTripConfirmed  true ONLY after a successful push + pull round trip for the signed-in
  *                             account in this session. Say "Synced to your account" only when this is
@@ -95,8 +99,10 @@
  *    sync.adoptGuestData()    Add: stamp the guest data to the account and send it (one `guest_migrations` row).
  *    sync.keepGuestData()     Keep on this device only: never sent; this account is not asked again.
  *    sync.dismissKeptCopies() the person has seen the kept copies: forget them.
- *    sync.syncNow()           manual "Sync now" (starts a run; resolves when it ends).
- *    sync.retry()             reopen refused changes and run again.
+ *    sync.retrying            optional. { attempt, of }: a run failed and automatic attempt `attempt` of `of` (5, 10, 20, 40, 80 s
+ *                             apart) is waiting or running. No Retry button: it tries again by itself.
+ *    sync.stalled             optional. The fifth attempt failed too: every automatic attempt and the poll stopped. The status
+ *                             line says to reload (the iOS app: close and reopen); a one-time notice says it too. A reload starts fresh.
  *
  *  Outside a `SyncProvider` the hook returns the `disabled` state, so UI can render without one. */
 
@@ -135,6 +141,7 @@ import {
   retireOwnerSyncState,
   LAST_SYNCED_KEY,
   ROW_OWNERS_KEY,
+  type SyncControllerOptions,
   type SyncViewState,
 } from "../lib/sync";
 import {
@@ -150,6 +157,8 @@ import { PROFILE_STORAGE_KEY, clearProfile, loadProfile, saveProfile } from "../
 import { toPersisted, useAppState, type AppState } from "./AppStateContext";
 import { useAuth, type LocalTeardown } from "./AuthContext";
 import { AdoptDeviceDiarySheet } from "../components/AdoptDeviceDiarySheet";
+import { SyncStalledNotice } from "../components/SyncStalledNotice";
+import { BottomStackHost } from "../components/BottomStack";
 
 export type { SyncUiPhase, SyncViewState } from "../lib/sync";
 
@@ -164,8 +173,6 @@ export interface SyncStatusApi extends SyncViewState {
   adoptGuestData(): Promise<void>;
   /** Keep on this device only: never sent, this account is not asked again. */
   keepGuestData(): void;
-  syncNow(): Promise<void>;
-  retry(): Promise<void>;
   /** Forget the kept copies (`keptCopies`) once the person has seen them. */
   dismissKeptCopies(): void;
 }
@@ -177,8 +184,6 @@ const NOOP_API: SyncStatusApi = Object.freeze({
   closeAdoption: () => undefined,
   adoptGuestData: async () => undefined,
   keepGuestData: () => undefined,
-  syncNow: async () => undefined,
-  retry: async () => undefined,
   dismissKeptCopies: () => undefined,
 });
 
@@ -205,6 +210,8 @@ export interface SyncProviderProps {
   enqueueDelayMs?: number;
   autoSync?: boolean;
   autoSyncOptions?: AutoSyncOptions;
+  /** The live Realtime trigger. OFF by default (the owner chose the 8 s poll on 2026-12-04); tests may pass a mock socket. */
+  realtime?: SyncControllerOptions["realtime"];
   /** How often to look for an edit to the goals profile (it has no change event). Tests only. */
   documentsWatchMs?: number;
 }
@@ -407,6 +414,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
       ...(p.enqueueDelayMs !== undefined ? { enqueueDelayMs: p.enqueueDelayMs } : {}),
       ...(p.autoSync !== undefined ? { autoSync: p.autoSync } : {}),
       ...(p.autoSyncOptions ? { autoSyncOptions: p.autoSyncOptions } : {}),
+      realtime: p.realtime ?? false, // the owner chose the 8 s poll (2026-12-04); the live connection stays off unless a caller asks
     });
     controllerRef.current = controller;
     const holder = controllerHolder.current;
@@ -494,13 +502,6 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     () => DISABLED_VIEW,
   );
 
-  const syncNow = useCallback(async () => {
-    await controllerRef.current?.syncNow();
-  }, []);
-  const retry = useCallback(async () => {
-    await controllerRef.current?.retry();
-  }, []);
-
   const dismissKeptCopies = useCallback(() => {
     controllerRef.current?.dismissKeptCopies();
   }, []);
@@ -508,6 +509,8 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
   /* ---- guest data: the one-time "Add this iPhone's diary to your account?" (R5-D1LEGACY) ---- */
   // Escape / closing is not an answer: it is remembered for this page only (never stored), per account.
   const [closedFor, setClosedFor] = useState<string | null>(null);
+  // The stopped-sync notice shows once per page load: closing it does not restart sync and it never comes back.
+  const [noticeClosed, setNoticeClosed] = useState(false);
   const adoptionOpen = !!view.adoption && !!active && closedFor !== active;
   const openAdoption = useCallback(() => setClosedFor(null), []);
   const closeAdoption = useCallback(() => setClosedFor(active), [active]);
@@ -519,12 +522,14 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
   }, []);
 
   const api = useMemo<SyncStatusApi>(
-    () => ({ ...view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, syncNow, retry, dismissKeptCopies }),
-    [view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, syncNow, retry, dismissKeptCopies],
+    () => ({ ...view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, dismissKeptCopies }),
+    [view, adoptionOpen, openAdoption, closeAdoption, adoptGuestData, keepGuestData, dismissKeptCopies],
   );
   return (
     <SyncContext.Provider value={api}>
       {children}
+      <BottomStackHost />
+      {view.stalled && !noticeClosed ? <SyncStalledNotice onDismiss={() => setNoticeClosed(true)} /> : null}
       {adoptionOpen && view.adoption ? (
         <AdoptDeviceDiarySheet summary={view.adoption} onAdd={() => void adoptGuestData()} onKeep={keepGuestData} onClose={closeAdoption} />
       ) : null}

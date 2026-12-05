@@ -36,7 +36,7 @@ Checked against the built `dist/` output and the source (no runtime browser chec
 | `img-src` | `'self' data: blob: https:` | Recipe thumbnails come from remote `https:` URLs returned by the recipe service (TheMealDB or the AI endpoint). `data:` comes from canvas JPEG exports, and `blob:` from photo previews. |
 | `font-src` | `'self'` | Fonts are bundled from `@fontsource`. There is no Google Fonts request. |
 | `media-src` | `'self' blob:` | Sound effects are local `mp3` files. |
-| `connect-src` | `'self'`, `https://*.supabase.co`, USDA FoodData Central `api.nal.usda.gov`, Open Food Facts `search.openfoodfacts.org` and `world.openfoodfacts.org`, TheMealDB `www.themealdb.com`, PostHog `*.i.posthog.com` | Every `fetch` in `src/` that is not same-origin. Supabase Auth, data and the `mike-chat` function use `*.supabase.co`. |
+| `connect-src` | `'self'`, `https://*.supabase.co`, USDA FoodData Central `api.nal.usda.gov`, Open Food Facts `search.openfoodfacts.org` and `world.openfoodfacts.org`, TheMealDB `www.themealdb.com`, PostHog `*.i.posthog.com` | Every `fetch` in `src/` that is not same-origin. Supabase Auth, data and the `mike-chat` function use `*.supabase.co`. Sync is the 8 s poll, so no `wss://` socket is allowed (Realtime is off). |
 | `frame-ancestors` / `X-Frame-Options` | `'none'` / `DENY` | Clickjacking protection. Both are set for older clients. |
 | `object-src`, `base-uri`, `form-action` | `'none'`, `'self'`, `'self'` | Minimal surface. |
 

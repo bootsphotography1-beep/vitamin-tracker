@@ -137,7 +137,7 @@ async function mountStack(child?: ReactNode): Promise<void> {
           null,
           createElement(
             SyncProvider,
-            { config: { url: BASE_URL, anonKey: ANON }, autoSync: false, fetchImpl: fakeNetwork as typeof fetch },
+            { config: { url: BASE_URL, anonKey: ANON }, realtime: false, autoSyncOptions: TRIGGERS.options, now: () => Date.now() + skew, fetchImpl: fakeNetwork as typeof fetch },
             createElement(Probe),
             child,
           ),
@@ -229,9 +229,36 @@ async function signInAndSync(userId: string, guestRows = [LENTILS], { unclaimDia
   seedSession(userId);
   await mountStack();
   // Two runs: the first writes the day and the migration, the second the entries that wait behind them.
-  await act(async () => void (await latestSync!.syncNow()));
-  await flush(120);
-  await act(async () => void (await latestSync!.syncNow()));
+  await runSync();
+  await runSync();
+}
+
+/** The sync runs by itself (there is no "Sync now"); a connectivity event is the trigger a test can fire without waiting for a timer. */
+/** The sync starts itself (there is no "Sync now"); a test fires the same connectivity trigger through its own event target, so no
+ *  real focus, visibility or timer can start a run behind the test's back. */
+const TRIGGERS = (() => {
+  const handlers = new Map<string, Set<() => void>>();
+  const target = {
+    addEventListener: (name: string, handler: () => void) => void (handlers.get(name) ?? handlers.set(name, new Set()).get(name)!).add(handler),
+    removeEventListener: (name: string, handler: () => void) => void handlers.get(name)?.delete(handler),
+  };
+  return {
+    options: {
+      win: target as never,
+      doc: { ...target, visibilityState: "visible" } as never,
+      setIntervalFn: () => 0,
+      clearIntervalFn: () => undefined,
+    },
+    fire: (name: string) => [...(handlers.get(name) ?? [])].forEach((handler) => handler()),
+    reset: () => handlers.clear(),
+  };
+})();
+let skew = 0; // the sync clock runs ahead of the real one, so a change waiting out its retry delay is due again at once
+async function runSync(): Promise<void> {
+  skew += 60_000;
+  await act(async () => {
+    TRIGGERS.fire("online");
+  });
   await flush(120);
 }
 
@@ -239,8 +266,7 @@ async function signInAndSync(userId: string, guestRows = [LENTILS], { unclaimDia
 async function answerAdd(): Promise<void> {
   await act(async () => void (await latestSync!.adoptGuestData()));
   await flush(120);
-  await act(async () => void (await latestSync!.syncNow()));
-  await flush(120);
+  await runSync();
 }
 
 beforeEach(() => {
@@ -249,6 +275,8 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_URL", BASE_URL);
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", ANON);
   window.localStorage.clear();
+  TRIGGERS.reset();
+  window.sessionStorage.clear(); // the outbox's fallback copy: a change that was not yet sent must not reach the next test
   sent = [];
   tables = {};
   deleteCalls = 0;
@@ -264,6 +292,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 /* ------------------------------------------------------------------ 1 · unticked delete, then a second account */

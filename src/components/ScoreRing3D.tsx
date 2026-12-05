@@ -683,11 +683,23 @@ function createEngine(
     gazeId = event.pointerId;
     lookAt(event.clientX, event.clientY);
   };
+  /* A fine pointer (a mouse) stands in for the finger on the web: wherever it
+   * is over the page the ring looks at it, with the same angle limits and the
+   * same spring, and it comes back to rest when the pointer leaves the window.
+   * A finger still only looks while it is down. */
+  const isMouse = (event: PointerEvent) => event.pointerType === "mouse";
   const onGazeMove = (event: PointerEvent) => {
-    if (dragging || gazeId == null || event.pointerId !== gazeId) return;
+    if (dragging) return;
+    if (isMouse(event)) {
+      if (visible) lookAt(event.clientX, event.clientY);
+      return;
+    }
+    if (gazeId == null || event.pointerId !== gazeId) return;
     lookAt(event.clientX, event.clientY);
   };
   const onGazeUp = (event: PointerEvent) => {
+    // A mouse button release does not end the hover: the ring keeps looking.
+    if (isMouse(event)) { gazeId = null; return; }
     if (gazeId == null || event.pointerId !== gazeId) return;
     gazeId = null;
     if (!dragging) {
@@ -695,6 +707,12 @@ function createEngine(
       offsetY.target = 0;
       requestRender();
     }
+  };
+  const onMouseAway = (event: MouseEvent) => {
+    if (event.relatedTarget != null || dragging) return;
+    offsetX.target = 0;
+    offsetY.target = 0;
+    requestRender();
   };
   const scrollSeen = new WeakMap<object, { top: number; left: number }>();
   const onAnyScroll = (event: Event) => {
@@ -737,6 +755,7 @@ function createEngine(
   window.addEventListener("pointerup", onGazeUp, { passive: true });
   window.addEventListener("pointercancel", onGazeUp, { passive: true });
   window.addEventListener("scroll", onAnyScroll, { capture: true, passive: true });
+  document.documentElement.addEventListener("mouseleave", onMouseAway);
   window.addEventListener("pointermove", onPointerMove);
   window.addEventListener("pointerup", onPointerUp);
   window.addEventListener("pointercancel", onPointerUp);
@@ -804,6 +823,7 @@ function createEngine(
       window.removeEventListener("pointerup", onGazeUp);
       window.removeEventListener("pointercancel", onGazeUp);
       window.removeEventListener("scroll", onAnyScroll, { capture: true });
+      document.documentElement.removeEventListener("mouseleave", onMouseAway);
       seenObserver?.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);

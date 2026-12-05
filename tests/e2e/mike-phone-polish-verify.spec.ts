@@ -226,7 +226,9 @@ test("Quick Log: exactly one commit control (default state)", async ({ page }) =
 test("Quick Log: exactly one commit control after the meal chip changes", async ({ page }) => {
   await openDiary(page);
   await openQuickLog(page);
-  await page.getByRole("group", { name: "Meal", exact: true }).getByRole("button", { name: "Dinner", exact: true }).tap();
+  // The meal is a dropdown now (owner feedback), not a chip row.
+  await page.getByTestId("ql-meal-select").tap();
+  await page.getByRole("option", { name: "Dinner" }).tap();
   await page.waitForTimeout(400);
   await expect(page.locator(QUICK_LOG_COMMIT)).toHaveCount(1);
 });
@@ -236,7 +238,8 @@ test("Quick Log: exactly one commit control with a meal group selected", async (
   await openQuickLog(page);
   await page.getByRole("tab", { name: "Meals" }).tap();
   await page.waitForTimeout(400);
-  await page.locator(".ql-meal").first().tap();
+  // Meals add with their own + (owner feedback), not by tapping the card.
+  await page.getByRole("button", { name: /^Add Yesterday.s breakfast/ }).tap();
   await page.waitForTimeout(400);
   await expect(page.locator(QUICK_LOG_COMMIT)).toHaveCount(1);
 });
@@ -246,7 +249,8 @@ test("Quick Log: exactly one commit control in the past-day review state", async
   await openQuickLog(page);
   await page.getByRole("tab", { name: "Meals" }).tap();
   await page.waitForTimeout(400);
-  await page.locator(".ql-meal").first().tap();
+  // Meals add with their own + (owner feedback), not by tapping the card.
+  await page.getByRole("button", { name: /^Add Yesterday.s breakfast/ }).tap();
   await page.waitForTimeout(300);
   // A past-day meal committed to today switches to the review screen ("Log this meal again?").
   await page.locator(QUICK_LOG_COMMIT).tap();

@@ -17,6 +17,21 @@ const VER = runDir("mike-motion");
 const PHONE = { width: 390, height: 844 };
 const SMALL = { width: 320, height: 568 };
 
+const CHICKEN = "usda-171477";
+const RICE = "usda-169704";
+
+/** A returning person whose first-run walkthrough is already finished. */
+async function seedFinishedDiary(page: Page) {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1")) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary: [],
+      firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
+    }));
+  });
+}
+
 async function clearStorage(page: Page) {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
@@ -278,24 +293,21 @@ test("the dock has one selection pill, and a scrub across Add never opens search
   await expect(page.getByTestId("mike-add-sheet")).toBeVisible();
 });
 
-test("Mike holds the same pose through ordinary navigation", async ({ page }) => {
+test("the header holds only the profile avatar, still, through ordinary navigation", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await clearStorage(page);
-  await leaveWalkthrough(page);
+  await seedFinishedDiary(page);
+  await page.goto("/");
 
-  const figure = page.getByTestId("ms-header-mascot");
-  await expect(figure).toHaveCount(1);
-  expect(await figure.evaluate((element) => getComputedStyle(element, "::before").content)).toBe("none");
+  const header = page.locator("header.app-header");
+  await expect(page.getByTestId("ms-header-mascot")).toHaveCount(0);
+  const avatar = page.getByTestId("header-profile-avatar");
+  await expect(avatar).toBeVisible();
 
-  const resting = await figure.boundingBox();
+  const resting = await avatar.boundingBox();
   await page.getByRole("button", { name: "Trends", exact: true }).click();
   await expect(page.getByRole("button", { name: "Trends", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".tab-panel:visible").last()).toHaveCSS("transform", "none");
-  expect(await figure.boundingBox()).toEqual(resting);
-  expect(await figure.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
-  // No tap hop is left running after navigation (the hop is the is-hopping
-  // class on MikeFigure; the old data-ms-hop attribute is no longer in src).
-  await expect(page.locator(".mike-figure.is-hopping")).toHaveCount(0);
+  expect(await avatar.boundingBox()).toEqual(resting);
+  expect(await header.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
   await page.screenshot({ path: `${VER}/13-header-rest.png`, fullPage: true });
 });
 
@@ -411,7 +423,7 @@ test("a durable Quick Log save shows one confirmation near Undo, and Undo takes 
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
-  await page.locator(".ql-row-main").first().click();
+  await page.getByTestId("ql-pick").first().click();
   await page.getByTestId("quick-log-commit").last().click();
 
   // The compact confirmation appears near Undo.
@@ -438,54 +450,24 @@ test("the Quick Log sheet shows exactly one commit control", async ({ page }) =>
   await expect(page.getByTestId("quick-log-commit")).toHaveCount(1);
 });
 
-test("a first regular save cues the streaks once when the Diary returns", async ({ page }) => {
+test("no streak cue plays when Today returns: the header counters are gone", async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 10, 19, 9, 0));
-  await clearStorage(page);
-  await leaveWalkthrough(page);
-  await expect(page.getByTestId("streak-days")).toHaveText("0");
+  await seedFinishedDiary(page);
+  await page.goto("/");
   await page.evaluate(() => {
-    const observed: string[] = [];
     document.addEventListener("animationstart", (event) => {
-      if (event.animationName !== "mike-streak-pulse" || !(event.target instanceof HTMLElement)) return;
-      observed.push(event.target.dataset.testid ?? "");
-      document.documentElement.dataset.cuedStreaks = observed.sort().join(",");
+      if (event.animationName !== "mike-streak-pulse") return;
+      document.documentElement.dataset.cuedStreaks = "yes";
     });
   });
 
-  await page.getByRole("button", { name: "Add food", exact: true }).click();
-  await page.getByRole("button", { name: /^Search foods, brands, recipes/ }).click();
-  await page.getByLabel("Search foods").fill("Chicken breast, roasted");
-  await page.getByText("Chicken breast, roasted", { exact: true }).click();
-  await page.getByLabel("Amount (g)").fill("85");
-  await page.getByRole("button", { name: /^Add to breakfast/ }).click();
-
-  // The header shows the days streak. The meals-in-a-row figure (streak-meals)
-  // is no longer mounted anywhere on the phone, so only the days cue is checked.
-  await expect(page.getByTestId("streak-days")).toHaveText("1");
-  const cues = page.locator("html");
-  await expect(cues).toHaveAttribute("data-cued-streaks", "streak-days");
-
-  // The first streak-growing save opens the Streak commitment sheet once per
-  // local day (TrackingStreaks.tsx, the commitOpen effect). It is product
-  // behaviour, not a stray dialog, and while it is open the rest of the page
-  // is inert, so close it the way a person does before navigating.
-  const commitment = page.getByTestId("streak-commitment-modal");
-  await expect(commitment).toBeVisible();
-  await page.getByTestId("streak-commit-close").click();
-  await expect(commitment).toHaveCount(0);
-
+  await expect(page.getByTestId("streak-days")).toHaveCount(0);
   await page.getByRole("button", { name: "Trends", exact: true }).click();
-  // Trends auto-opens the Essential Nutrients first-visit sheet (the seen key is
-  // unset after clearStorage). It sits over the dock, so skip it the way a person does.
-  const tutorial = page.getByTestId("nutrients-tutorial");
-  await expect(tutorial).toBeVisible();
-  await tutorial.getByRole("button", { name: "Skip", exact: true }).click();
-  await expect(tutorial).toHaveCount(0);
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await settle(page);
-  await expect(cues).toHaveAttribute("data-cued-streaks", "streak-days");
-  // Once per day: returning to the Diary does not reopen the sheet.
-  await expect(commitment).toHaveCount(0);
+  await expect(page.getByTestId("streak-days")).toHaveCount(0);
+  await expect(page.getByTestId("streak-meals")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.dataset.cuedStreaks)).toBeUndefined();
 });
 
 test("reduced motion keeps Mike still and the copy instant", async ({ page }) => {
@@ -611,7 +593,7 @@ test("a second save is a second event: the confirmation replays and the reward i
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
-  await page.locator(".ql-row-main").first().click();
+  await page.getByTestId("ql-pick").first().click();
   await page.getByTestId("quick-log-commit").last().click();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
   const first = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
@@ -619,7 +601,7 @@ test("a second save is a second event: the confirmation replays and the reward i
 
   // Save again: the confirmation enters again for the new rows.
   await page.getByRole("button", { name: "Add food", exact: true }).click();
-  await page.locator(".ql-row-main").first().click();
+  await page.getByTestId("ql-pick").first().click();
   await page.getByTestId("quick-log-commit").last().click();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
   const entries = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);

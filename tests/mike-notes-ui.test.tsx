@@ -13,6 +13,7 @@ import { createSession, saveSessions } from "../src/lib/mikeChatHistory";
 import {
   appendMikeReply,
   appendUserLine,
+  clearMikeNotesConversation,
   emptyStore,
   formatNoteDateStamp,
   loadNotesStore,
@@ -522,5 +523,123 @@ describe("Mike notes: long lines wrap like a document", () => {
     expect(css).toMatch(/\.mike-note-grow::after\s*\{[^}]*content:\s*attr\(data-value\)/);
     expect(css).toMatch(/\.mike-note-grow::after\s*\{[^}]*white-space:\s*pre-wrap/);
     expect(css).toMatch(/\.mike-note-grow > \.mike-note-input\s*\{[^}]*grid-area:\s*1 \/ 1/);
+  });
+});
+
+describe("Mike notes page · leaving the Mike tab wipes the conversation", () => {
+  function wipe() {
+    act(() => clearMikeNotesConversation());
+  }
+
+  it("drops the typed line, the Logged card, the draft and the stored notes, but keeps the diary", async () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    await logBreakfast(host);
+    setValue(activeInput(host), "unfinished draft");
+    expect(host.querySelector('[data-testid="note-user-line"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="note-logged"]')).not.toBeNull();
+    const diaryBefore = loadState().state.diary.map((entry) => entry.id).sort();
+    expect(diaryBefore).toHaveLength(2);
+
+    wipe();
+
+    expect(host.querySelector('[data-testid="note-user-line"]')).toBeNull();
+    expect(host.querySelector('[data-testid="note-mike-reply"]')).toBeNull();
+    expect(host.querySelector('[data-testid="note-logged"]')).toBeNull();
+    expect(activeInput(host).value).toBe("");
+    expect(host.querySelector(`[data-testid="note-day-${todayKey()}"]`)?.getAttribute("data-has-note")).toBe("false");
+    expect(loadNotesStore()).toEqual({ version: 1, migratedChatHistory: true, days: {} });
+    expect(loadState().state.diary.map((entry) => entry.id).sort()).toEqual(diaryBefore);
+
+    // Coming back (a fresh mount) opens on a clean page, with the diary still logged.
+    const again = mount(withProviders(createElement(MikeNotesPage)));
+    expect(again.querySelector('[data-testid="note-user-line"]')).toBeNull();
+    expect(again.querySelector('[data-testid="note-logged"]')).toBeNull();
+    expect(loadState().state.diary).toHaveLength(2);
+  });
+
+  it("forgets the day that was picked, so the next visit opens on today", () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    const earlier = addDays(todayKey(), -2);
+    click(host.querySelector(`[data-testid="note-day-${earlier}"]`));
+    expect(host.querySelector(`[data-testid="note-day-${earlier}"]`)?.getAttribute("aria-pressed")).toBe("true");
+    wipe();
+    const again = mount(withProviders(createElement(MikeNotesPage)));
+    expect(again.querySelector(`[data-testid="note-day-${todayKey()}"]`)?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a Mike reply that arrives after the wipe is never written", async () => {
+    let release!: (value: { reply: string }) => void;
+    askMikeMock.mockReturnValue(new Promise((resolveAsk) => { release = resolveAsk; }));
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    setValue(activeInput(host), "is that enough protein?");
+    pressEnter(activeInput(host));
+    await flush(10);
+    expect(host.querySelector('[data-testid="note-pulse"]')).not.toBeNull();
+
+    wipe();
+    expect(host.querySelector('[data-testid="note-pulse"]')).toBeNull();
+    await act(async () => {
+      release({ reply: "Late answer." });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await flush(60);
+
+    expect(host.textContent).not.toContain("Late answer.");
+    expect(host.querySelector('[data-testid="note-user-line"]')).toBeNull();
+    expect(loadNotesStore().days).toEqual({});
+  });
+
+  it("food that resolves after the wipe is not logged and leaves no card", async () => {
+    // Offline lookups answer on a later tick; the wipe lands before they do.
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    setValue(activeInput(host), "I had 2 scrambled eggs and a banana for breakfast");
+    pressEnter(activeInput(host));
+    wipe();
+    await flush(120);
+
+    expect(loadState().state.diary).toHaveLength(0);
+    expect(host.querySelector('[data-testid="note-logged"]')).toBeNull();
+    expect(loadNotesStore().days).toEqual({});
+  });
+
+  it("a pending Undo still takes its food out of the diary, but the old note is not written back", async () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    await logBreakfast(host);
+    expect(loadState().state.diary).toHaveLength(2);
+
+    vi.useFakeTimers();
+    click(buttonByText(host.querySelector('[data-testid="note-logged"]')!, "Undo"));
+    expect(loadState().state.diary).toHaveLength(2);
+    wipe();
+    act(() => vi.advanceTimersByTime(500));
+
+    expect(loadState().state.diary).toHaveLength(0);
+    expect(loadNotesStore()).toEqual({ version: 1, migratedChatHistory: true, days: {} });
+  });
+
+  it("a page that unmounts after the wipe (a swipe still settling) cannot write the old notes back", async () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    await logBreakfast(host);
+    vi.useFakeTimers();
+    click(buttonByText(host.querySelector('[data-testid="note-logged"]')!, "Undo"));
+    wipe();
+    act(() => mounted?.root.unmount());
+    mounted = undefined;
+    act(() => vi.advanceTimersByTime(500));
+    expect(loadNotesStore().days).toEqual({});
+    expect(host.isConnected).toBe(true);
+  });
+
+  it("keeps the migration flag so the old recipe chat does not come back", () => {
+    const session = createSession();
+    session.messages.push({ id: "u1", role: "user", text: "lunch ideas" });
+    saveSessions([session]);
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    expect(host.querySelector<HTMLTextAreaElement>('[data-testid="note-user-line"] textarea')?.value).toBe("lunch ideas");
+    wipe();
+    saveSessions([session]);
+    const again = mount(withProviders(createElement(MikeNotesPage)));
+    expect(again.querySelector('[data-testid="note-user-line"]')).toBeNull();
   });
 });

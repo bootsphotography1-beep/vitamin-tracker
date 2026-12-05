@@ -337,23 +337,30 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
 });
 
 describe("Phase 1 WS 4 & 5: Streak opt-outs and photo removal", () => {
-  it("hides header streaks and child pop-up setting when Daily streaks is switched off", () => {
+  it("never shows streaks in the header, and still hides the child pop-up setting when Daily streaks is switched off", () => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(finishedState()));
     const host = mount(
       createElement(
         Providers,
         null,
-        createElement("div", null, createElement(AppHeader, { scrollTitle: "Today" }), createElement(PreferencesScreen)),
+        createElement("div", null, createElement(AppHeader, { minimal: true }), createElement(PreferencesScreen)),
       ),
     );
 
-    expect(host.querySelector('[data-testid="tracking-streaks"]')).not.toBeNull();
+    // The header streak counter was removed on owner feedback: absent whatever the setting says.
+    expect(host.querySelector('[data-testid="tracking-streaks"]')).toBeNull();
+    // The Settings toggles still drive the child pop-up setting.
     expect(host.querySelector('[data-testid="streak-popups-toggle"]')).not.toBeNull();
 
     click(host.querySelector('[data-testid="streaks-visible-toggle"]'));
     expect(isStreaksVisible()).toBe(false);
     expect(host.querySelector('[data-testid="tracking-streaks"]')).toBeNull();
     expect(host.querySelector('[data-testid="streak-popups-toggle"]')).toBeNull();
+
+    click(host.querySelector('[data-testid="streaks-visible-toggle"]'));
+    expect(isStreaksVisible()).toBe(true);
+    expect(host.querySelector('[data-testid="tracking-streaks"]')).toBeNull();
+    expect(host.querySelector('[data-testid="streak-popups-toggle"]')).not.toBeNull();
   });
 
   it("does not auto-open the commitment modal when streak pop-ups are disabled", () => {

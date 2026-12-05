@@ -1,4 +1,4 @@
-import { useRef, useState, type TouchEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { macroSlug, normalizedShares, type MacroSplitModel } from "./macroTotalsModel";
 import {
@@ -11,6 +11,7 @@ import {
   SECTOR_GAP,
   ringSectors,
 } from "./macroRingLayout";
+import "../styles/today-health-and-macro.css";
 
 /** The Macro split card (docs/design/mike-daily-flow/README.md ·
  *  "Nutrients uses a two-page horizontal chart region of equal height").
@@ -22,14 +23,21 @@ import {
  *  page keeps scrolling.
  *
  *  The two pages are the same numbers drawn two ways, so switching never
- *  changes the data. The two buttons below the chart are usable with a
- *  keyboard and a screen reader. Each one names the view it opens. */
+ *  changes the data. Two page dots below the chart (no Ring / Bars text
+ *  toggle) are usable with a keyboard and a screen reader: each dot is a
+ *  button that names the view it opens, and the current one says so. A
+ *  horizontal drag stays inside the chart: the tab swipe ignores it. */
 
 export type MacroChartView = "ring" | "bars";
 
 /** A horizontal drag of this many pixels moves to the next page. */
 const SWIPE_THRESHOLD = 40;
 const AXIS_SLOP = 8;
+
+const PAGES: ReadonlyArray<{ view: MacroChartView; label: string }> = [
+  { view: "ring", label: "Ring view" },
+  { view: "bars", label: "Bars view" },
+];
 
 interface ChartSwipe {
   id: number;
@@ -59,6 +67,14 @@ export function MacroChart({ model }: MacroChartProps) {
   const showView = (next: MacroChartView) => {
     cancelSwipe();
     setView(next);
+  };
+
+  const onDotsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next: MacroChartView = event.key === "ArrowRight" ? "bars" : "ring";
+    showView(next);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-view-dot="${next}"]`)?.focus();
   };
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
@@ -142,25 +158,24 @@ export function MacroChart({ model }: MacroChartProps) {
             </div>
           </div>
 
-          <div className="mike-chart-views mike-segmented" role="group" aria-label="Macro chart view">
-            <button
-              type="button"
-              className={`mike-segmented-btn mike-chart-choice${view === "ring" ? " is-selected" : ""}`}
-              aria-label="Ring view"
-              aria-current={view === "ring" ? "true" : undefined}
-              onClick={() => showView("ring")}
-            >
-              Ring
-            </button>
-            <button
-              type="button"
-              className={`mike-segmented-btn mike-chart-choice${view === "bars" ? " is-selected" : ""}`}
-              aria-label="Bars view"
-              aria-current={view === "bars" ? "true" : undefined}
-              onClick={() => showView("bars")}
-            >
-              Bars
-            </button>
+          <div
+            className="mike-chart-dots"
+            role="group"
+            aria-label="Macro chart pages"
+            data-testid="macro-chart-dots"
+            onKeyDown={onDotsKeyDown}
+          >
+            {PAGES.map((item) => (
+              <button
+                key={item.view}
+                type="button"
+                className="mike-chart-dot"
+                data-view-dot={item.view}
+                aria-label={item.label}
+                aria-current={view === item.view ? "true" : undefined}
+                onClick={() => showView(item.view)}
+              />
+            ))}
           </div>
           <p className="mike-note mike-macro-basis" id="macro-share-basis">
             Shares use estimates of 4 kcal/g for protein and carbs and 9 kcal/g for fat. Logged calories use the food sources' reported values.

@@ -54,27 +54,59 @@ export interface MealShortcut {
   addedAt: number;
 }
 
-/** A selection is stored by reference, not by snapshot, so a re-render or a
- *  reload can never resurrect a food that has since been removed. */
-export type QuickLogSelection =
-  | { kind: "none" }
+/** One thing the user added to the batch, stored by reference, not by
+ *  snapshot, so a re-render or a reload can never resurrect a food that has
+ *  since been removed. */
+export type QuickLogPick =
   | { kind: "recent"; foodId: string; grams: number }
   | { kind: "saved"; savedId: string }
   | { kind: "meal"; date: string; meal: MealSlot };
 
-export const NO_SELECTION: QuickLogSelection = { kind: "none" };
+/** The batch the footer counts and the commit logs. It is explicit: it starts
+ *  empty and only grows when the user taps a row's + button, in any tab. */
+export type QuickLogSelection = readonly QuickLogPick[];
 
-/** Same-day repeats stay visible and require a deliberate selection. */
-export function quickLogPreselection(
+export const NO_SELECTION: QuickLogSelection = Object.freeze([]) as QuickLogSelection;
+
+/** A stable identity for a pick, so a second tap removes instead of doubling. */
+export function pickKey(pick: QuickLogPick): string {
+  if (pick.kind === "recent") return `recent|${pick.foodId}|${pick.grams}`;
+  if (pick.kind === "saved") return `saved|${pick.savedId}`;
+  return `meal|${pick.date}|${pick.meal}`;
+}
+
+/** The food + amount identity shared by Recent, Saved and Meal rows. */
+export function portionKey(foodId: string, grams: number): string {
+  return `${foodId}|${grams}`;
+}
+
+export function hasPick(selection: QuickLogSelection, pick: QuickLogPick): boolean {
+  const key = pickKey(pick);
+  return selection.some((existing) => pickKey(existing) === key);
+}
+
+/** Add the pick, or take it back out when it is already there. Never adds the
+ *  same row twice. */
+export function togglePick(selection: QuickLogSelection, pick: QuickLogPick): QuickLogSelection {
+  const key = pickKey(pick);
+  return selection.some((existing) => pickKey(existing) === key)
+    ? selection.filter((existing) => pickKey(existing) !== key)
+    : [...selection, pick];
+}
+
+/** A repeated meal never lands on the day and meal it came from. */
+export function dropDestinationMealPicks(
   selection: QuickLogSelection,
-  diary: DiaryEntry[],
   date: string,
+  meal: MealSlot,
 ): QuickLogSelection {
-  if (selection.kind === "meal" && selection.date === date) return NO_SELECTION;
-  if (selection.kind !== "recent") return selection;
-  return diary.some((entry) =>
-    entry.date === date && entry.foodId === selection.foodId,
-  ) ? NO_SELECTION : selection;
+  const next = selection.filter((pick) => !(pick.kind === "meal" && pick.date === date && pick.meal === meal));
+  return next.length === selection.length ? selection : next;
+}
+
+/** Repeating a meal into a LATER day needs its destination confirmed. */
+export function selectionNeedsDayReview(selection: QuickLogSelection, date: string): boolean {
+  return selection.some((pick) => pick.kind === "meal" && date > pick.date);
 }
 
 /** Newest first, deduped by food+grams, always keeping a real source entry. */
@@ -164,91 +196,106 @@ export function savedShortcuts(
     .map((portion) => ({ portion, food: getFood(portion.foodId) }));
 }
 
+export interface ResolvedItem {
+  foodId: string;
+  grams: number;
+  name: string;
+  qualifier?: string;
+  food: Food | undefined;
+}
+
 export interface ResolvedSelection {
   selection: QuickLogSelection;
-  /** Rows that would be logged, resolved against the live catalogue. */
-  items: { foodId: string; grams: number; name: string; qualifier?: string; food: Food | undefined }[];
+  /** Rows that would be logged, resolved against the live catalogue. The same
+   *  food + amount reached through two different picks appears once. */
+  items: ResolvedItem[];
+  /** Picks that no longer point at a real row (removed saved portion, a meal
+   *  that left the diary). Any of these stops the whole batch. */
+  unresolved: number;
   /** True when at least one row is selected and every row resolves. */
   available: boolean;
-  /** Human summary for the line directly above the main action. */
+  /** The line directly above the main action: "2 selected". It counts the
+   *  rows that will actually be logged. */
   summary: string | null;
 }
 
-export function resolveSelection(
-  selection: QuickLogSelection,
-  ctx: {
-    diary: DiaryEntry[];
-    savedPortions: SavedPortion[];
-    getFood: (id: string) => Food | undefined;
-    meal: MealSlot;
-  },
-): ResolvedSelection {
-  const { diary, savedPortions, getFood, meal } = ctx;
-
-  if (selection.kind === "recent") {
-    const entry = [...diary]
-      .sort((a, b) => b.addedAt - a.addedAt)
-      .find((e) => e.foodId === selection.foodId && e.grams === selection.grams);
-    if (!entry) return { selection, items: [], available: false, summary: null };
-    const food = getFood(entry.foodId);
-    return {
-      selection,
-      items: [
-        { foodId: entry.foodId, grams: entry.grams, name: entry.name, qualifier: entry.qualifier, food },
-      ],
-      available: food != null,
-      summary: `${food?.name ?? entry.name} · ${formatGrams(entry.grams)} g · ${mealLabel(meal)}`,
-    };
-  }
-
-  if (selection.kind === "saved") {
-    const portion = savedPortions.find((p) => p.id === selection.savedId);
-    if (!portion) return { selection, items: [], available: false, summary: null };
-    const food = getFood(portion.foodId);
-    return {
-      selection,
-      items: [
-        { foodId: portion.foodId, grams: portion.grams, name: portion.name, qualifier: portion.qualifier, food },
-      ],
-      available: food != null,
-      summary: `${food?.name ?? portion.name} · ${formatGrams(portion.grams)} g · ${mealLabel(meal)}`,
-    };
-  }
-
-  if (selection.kind === "meal") {
-    const group = mealShortcuts(diary, getFood, { limit: Number.MAX_SAFE_INTEGER }).find(
-      (g) => g.date === selection.date && g.meal === selection.meal,
-    );
-    if (!group) return { selection, items: [], available: false, summary: null };
-    return {
-      selection,
-      items: group.items.map((item) => ({
-        foodId: item.foodId,
-        grams: item.grams,
-        name: item.name,
-        qualifier: item.qualifier,
-        food: getFood(item.foodId),
-      })),
-      available: group.available,
-      summary: `${group.items.length} food${group.items.length === 1 ? "" : "s"} · ${mealLabel(meal)}`,
-    };
-  }
-
-  return { selection: NO_SELECTION, items: [], available: false, summary: null };
+interface ResolveContext {
+  diary: DiaryEntry[];
+  savedPortions: SavedPortion[];
+  getFood: (id: string) => Food | undefined;
+  meal: MealSlot;
 }
 
-/** The default selection: the first VISIBLE recent shortcut, used visibly but
- *  never recorded. It follows the same meal ranking the list uses, so the
- *  preselected row is always a row the user can see. An empty account selects
- *  nothing rather than inventing a row. */
-export function defaultSelection(
-  diary: DiaryEntry[],
-  getFood: (id: string) => Food | undefined,
-  meal: MealSlot | null = null,
-): QuickLogSelection {
-  const [first] = rankRecentByMeal(recentShortcuts(diary, getFood), meal);
-  if (first && first.food) return { kind: "recent", foodId: first.foodId, grams: first.grams };
-  return NO_SELECTION;
+/** The rows ONE pick stands for, or null when it points at nothing real. */
+function resolvePick(pick: QuickLogPick, ctx: ResolveContext): ResolvedItem[] | null {
+  const { diary, savedPortions, getFood } = ctx;
+
+  if (pick.kind === "recent") {
+    const entry = [...diary]
+      .sort((a, b) => b.addedAt - a.addedAt)
+      .find((e) => e.foodId === pick.foodId && e.grams === pick.grams);
+    if (!entry) return null;
+    return [
+      { foodId: entry.foodId, grams: entry.grams, name: entry.name, qualifier: entry.qualifier, food: getFood(entry.foodId) },
+    ];
+  }
+
+  if (pick.kind === "saved") {
+    const portion = savedPortions.find((p) => p.id === pick.savedId);
+    if (!portion) return null;
+    return [
+      { foodId: portion.foodId, grams: portion.grams, name: portion.name, qualifier: portion.qualifier, food: getFood(portion.foodId) },
+    ];
+  }
+
+  const group = mealShortcuts(diary, getFood, { limit: Number.MAX_SAFE_INTEGER }).find(
+    (g) => g.date === pick.date && g.meal === pick.meal,
+  );
+  if (!group) return null;
+  return group.items.map((item) => ({
+    foodId: item.foodId,
+    grams: item.grams,
+    name: item.name,
+    qualifier: item.qualifier,
+    food: getFood(item.foodId),
+  }));
+}
+
+/** Resolve the whole batch. Picks are read in the order they were added, and a
+ *  food + amount already supplied by an earlier pick is not logged a second
+ *  time, so the count, the preview and the saved rows always agree. Two equal
+ *  foods INSIDE one repeated meal are kept: that meal really had both. */
+export function resolveSelection(selection: QuickLogSelection, ctx: ResolveContext): ResolvedSelection {
+  const items: ResolvedItem[] = [];
+  const claimed = new Set<string>();
+  let unresolved = 0;
+
+  for (const pick of selection) {
+    const resolved = resolvePick(pick, ctx);
+    if (!resolved) {
+      unresolved += 1;
+      continue;
+    }
+    const fresh = resolved.filter((item) => !claimed.has(portionKey(item.foodId, item.grams)));
+    for (const item of resolved) claimed.add(portionKey(item.foodId, item.grams));
+    items.push(...fresh);
+  }
+
+  const available =
+    selection.length > 0 && unresolved === 0 && items.length > 0 && items.every((item) => item.food != null);
+  return {
+    selection,
+    items,
+    unresolved,
+    available,
+    summary: items.length > 0 && unresolved === 0 ? `${items.length} selected` : null,
+  };
+}
+
+/** The food + amount keys the current batch already covers, so another row for
+ *  the same portion can show as included instead of adding a duplicate. */
+export function coveredPortionKeys(resolved: ResolvedSelection): Set<string> {
+  return new Set(resolved.items.map((item) => portionKey(item.foodId, item.grams)));
 }
 
 export interface BuildLogOptions {
@@ -278,7 +325,7 @@ export function buildLogEntries(opts: BuildLogOptions): BuildLogResult {
   if (!["breakfast", "lunch", "dinner", "snacks"].includes(meal)) {
     return { ok: false, error: "Choose a meal to log to." };
   }
-  if (selection.kind === "none") {
+  if (selection.length === 0) {
     return { ok: false, error: "Choose a food or a meal first." };
   }
 
@@ -289,7 +336,7 @@ export function buildLogEntries(opts: BuildLogOptions): BuildLogResult {
     meal,
   });
 
-  if (resolved.items.length === 0) {
+  if (resolved.unresolved > 0 || resolved.items.length === 0) {
     return { ok: false, error: "That shortcut is no longer in your diary." };
   }
 
@@ -411,38 +458,6 @@ export function rankMealsByMeal(items: MealShortcut[], meal: MealSlot | null): M
   return rankByMeal(items, meal, (item) => item.meal);
 }
 
-/** The selection a tab switch lands on.
- *
- *  The visible list and the commit must always agree: a tab never keeps a
- *  selection that belongs to another tab. The first REAL, available shortcut
- *  on the new tab is selected; when the tab has no usable shortcut the
- *  selection is cleared, and the commit becomes an explicit "choose one"
- *  step instead of logging a row the user cannot see. */
-export function selectionForTab(
-  tab: QuickLogTab,
-  ctx: {
-    diary: DiaryEntry[];
-    savedPortions: SavedPortion[];
-    getFood: (id: string) => Food | undefined;
-    excludeDate?: string;
-    excludeMeal?: MealSlot;
-  },
-): QuickLogSelection {
-  if (tab === "recent") {
-    const first = recentShortcuts(ctx.diary, ctx.getFood, 1)[0];
-    return first && first.food ? { kind: "recent", foodId: first.foodId, grams: first.grams } : NO_SELECTION;
-  }
-  if (tab === "saved") {
-    const first = savedShortcuts(ctx.savedPortions, ctx.getFood)[0];
-    return first && first.food ? { kind: "saved", savedId: first.portion.id } : NO_SELECTION;
-  }
-  const first = mealShortcuts(ctx.diary, ctx.getFood, {
-    excludeDate: ctx.excludeDate,
-    excludeMeal: ctx.excludeMeal,
-  })[0];
-  return first && first.available ? { kind: "meal", date: first.date, meal: first.meal } : NO_SELECTION;
-}
-
 export interface QuickLogActionLabel {
   label: string;
   /** The action opens search rather than committing a selection. */
@@ -456,7 +471,7 @@ export function quickLogActionLabel(
   resolved: ResolvedSelection,
   meal: MealSlot,
 ): QuickLogActionLabel {
-  if (selection.kind === "none") {
+  if (selection.length === 0) {
     return {
       label: "Choose a food or meal",
       opensSearch: false,
@@ -465,14 +480,15 @@ export function quickLogActionLabel(
     };
   }
   const mealWord = mealLabel(meal).toLowerCase();
-  const label = selection.kind === "meal" ? `Log meal to ${mealWord}` : `Log to ${mealWord}`;
+  const onlyMeals = selection.every((pick) => pick.kind === "meal");
+  const label = onlyMeals ? `Log meal to ${mealWord}` : `Log to ${mealWord}`;
   if (!resolved.available) {
     return {
       label,
       opensSearch: false,
       disabled: true,
       error:
-        resolved.items.length === 0
+        resolved.items.length === 0 || resolved.unresolved > 0
           ? "That shortcut is no longer in your diary."
           : "No longer available, so nothing can be logged.",
     };

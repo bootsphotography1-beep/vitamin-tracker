@@ -270,7 +270,7 @@ describe("D1-R2 · the account row only says what is true", () => {
     expect(d.detail).toContain("goals & recipes on this device only");
     expect(describeSyncData(caveat)).toContain("goals & recipes on this device only");
     expect(describeSyncCompact(view({ roundTripConfirmed: false, documents: { state: "unavailable", pending: 0 } }), now)).toBe("First sync pending");
-    expect(describeSyncCompact(view({ phase: "offline", documents: { state: "unavailable", pending: 0 } }), now)).toBe("Offline – will sync");
+    expect(describeSyncCompact(view({ phase: "offline", documents: { state: "unavailable", pending: 0 } }), now)).toBe("Offline · changes saved on this device");
   });
 });
 

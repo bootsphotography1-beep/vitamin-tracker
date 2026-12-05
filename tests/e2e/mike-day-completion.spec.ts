@@ -54,7 +54,7 @@ test("Dinner completion has real stats, traps focus, and persists without replay
   await page.keyboard.press("Escape");
   await expect(reward).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reopen day" })).toBeFocused();
-  await expect(page.locator(".app-header .mike-mascot")).toHaveAttribute("data-mike-mood", "thumbs-up");
+  // (The phone header no longer carries Mike's mascot, owner feedback, so there is no header mood to check.)
 
   await page.reload();
   await expect(page.getByRole("region", { name: "Day complete" })).toBeVisible();

@@ -52,7 +52,7 @@ const FINISHED_FIRST_RUN = {
 
 async function seed(
   page: Page,
-  payload: { diary?: SeedEntry[]; savedPortions?: SeedPortion[] } = {},
+  payload: { diary?: SeedEntry[]; savedPortions?: SeedPortion[]; returning?: boolean } = {},
 ) {
   await page.evaluate((p) => {
     window.localStorage.setItem(
@@ -112,7 +112,14 @@ const logOpen = (page: Page) => page.getByTestId("ms-add-button");
 /** The commit bar in the open sheet. (The page footer keeps a copy under the
  *  sheet, so the sheet's own footer is the one the user can reach.) */
 const sheetFooter = (page: Page) => page.getByTestId("mike-add-sheet-footer");
-const commitAction = (page: Page) => sheetFooter(page).getByTestId("quick-log-commit");
+const mainAction = (page: Page) => page.getByTestId("quick-log-open");
+// The Log sheet's own footer; the commit bar is mounted once per layout.
+const logFooter = (page: Page) => page.getByTestId("mike-add-sheet-footer");
+const commitAction = (page: Page) => logFooter(page).getByTestId("quick-log-commit");
+const openLogSheet = async (page: Page) => {
+  await page.getByTestId("ms-add-button").click();
+  await expect(commitAction(page)).toBeVisible();
+};
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
@@ -225,49 +232,60 @@ test("addendum: the same glass in dark mode", async ({ page }) => {
   await capture(page, "addendum-glass-dark");
 });
 
-test("P2: the Saved tab shows the selected portion and the commit matches it", async ({ page }) => {
+test("P2: the Saved tab adds a portion with its + and the commit matches it", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page, {
+    returning: true,
     diary: [{ id: "d1", date: TODAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 3 }],
     savedPortions: [
       { id: "s1", foodId: RICE, grams: 150, name: "Brown rice, cooked", savedAt: 5 },
     ],
   });
 
-  await logOpen(page).click();
+  await openLogSheet(page);
+  // Nothing is preselected, on any tab.
+  await expect(commitAction(page)).toBeDisabled();
   await page.getByRole("tab", { name: "Saved" }).click();
+  await expect(commitAction(page)).toBeDisabled();
 
-  // The visible row is selected, and its own controls are on screen.
+  // The row adds with its own +; managing the portion is a separate control.
   const savedRow = page.locator(".ql-row").filter({ hasText: "Brown rice" });
-  await expect(savedRow).toHaveClass(/ql-row-selected/);
+  await expect(savedRow.getByRole("button", { name: "Change portion" })).toHaveCount(0);
+  await savedRow.getByRole("button", { name: "Add Brown rice, cooked" }).click();
+  await expect(savedRow.getByRole("button", { name: "Remove Brown rice, cooked" })).toHaveAttribute("aria-pressed", "true");
+  await savedRow.getByRole("button", { name: /manage saved portion/ }).click();
   await expect(savedRow.getByRole("button", { name: "Change portion" })).toBeVisible();
   await expect(savedRow.getByRole("button", { name: "Remove saved" })).toBeVisible();
 
-  // The commit names the destination, and the summary names the SAME row.
+  // The commit names the destination, and the footer counts the same batch.
   await expect(commitAction(page)).toHaveText("Log to breakfast");
-  await expect(sheetFooter(page).getByTestId("quick-log-summary")).toContainText("Brown rice");
+  await expect(logFooter(page).getByTestId("quick-log-summary")).toHaveText("1 selected");
 
-  await capture(page, "addendum-saved-selected-light");
+  await capture(page, "addendum-saved-added-light");
 });
 
-test("P2: the Meals tab commits the visible meal group, not an old recent row", async ({ page }) => {
+test("P2: the Meals tab adds the visible meal group with its +", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "light" });
   await seed(page, {
+    returning: true,
     diary: [
       { id: "m1", date: YESTERDAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 1 },
       { id: "m2", date: YESTERDAY, foodId: BANANA, grams: 118, name: "Banana", meal: "breakfast", addedAt: 2 },
     ],
   });
 
-  await logOpen(page).click();
+  await openLogSheet(page);
   await page.getByRole("tab", { name: "Meals" }).click();
 
   const card = page.locator(".ql-meal").first();
-  await expect(card).toHaveClass(/ql-row-selected/);
+  await expect(card).not.toHaveClass(/ql-row-added/);
+  await expect(commitAction(page)).toBeDisabled();
+  await card.getByRole("button", { name: /^Add Yesterday.s breakfast/ }).click();
+  await expect(card).toHaveClass(/ql-row-added/);
   await expect(commitAction(page)).toHaveText("Log meal to breakfast");
-  await expect(sheetFooter(page).getByTestId("quick-log-summary")).toContainText("2 foods");
+  await expect(logFooter(page).getByTestId("quick-log-summary")).toHaveText("2 selected");
 
   // The meal preview shows every food and its grams.
   await expect(card).toContainText("Rolled oats");
@@ -275,23 +293,25 @@ test("P2: the Meals tab commits the visible meal group, not an old recent row", 
   await expect(card).toContainText("Banana");
   await expect(card).toContainText("118 g");
 
-  await capture(page, "addendum-meal-selected-light");
+  await capture(page, "addendum-meal-added-light");
 });
 
-test("P2: the selected meal group in dark mode", async ({ page }) => {
+test("P2: the added meal group in dark mode", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.emulateMedia({ colorScheme: "dark" });
   await seed(page, {
+    returning: true,
     diary: [
       { id: "m1", date: YESTERDAY, foodId: OATS, grams: 40, name: "Rolled oats, dry", meal: "breakfast", addedAt: 1 },
       { id: "m2", date: YESTERDAY, foodId: BANANA, grams: 118, name: "Banana", meal: "breakfast", addedAt: 2 },
     ],
   });
-  await logOpen(page).click();
+  await openLogSheet(page);
   await page.getByRole("tab", { name: "Meals" }).click();
-  await expect(page.locator(".ql-meal").first()).toHaveClass(/ql-row-selected/);
+  await page.locator(".ql-meal").first().getByRole("button", { name: /^Add Yesterday.s breakfast/ }).click();
+  await expect(page.locator(".ql-meal").first()).toHaveClass(/ql-row-added/);
   await expect(commitAction(page)).toHaveText("Log meal to breakfast");
-  await capture(page, "addendum-meal-selected-dark");
+  await capture(page, "addendum-meal-added-dark");
 });
 
 /* The Quick Log sheet's destination row ("Today · …", with the Previous and
@@ -364,8 +384,8 @@ test("P1: focusing a numeric field keeps the in-app top visible and the action r
   const scrollY = await page.evaluate(() => window.scrollY);
   expect(scrollY).toBe(0);
 
-  // The wordmark is still on screen, not under the status area.
-  const wordmark = await page.locator(".app-title").boundingBox();
+  // The profile avatar (the phone header's only control, no wordmark any more) is still on screen, not under the status area.
+  const wordmark = await page.getByTestId("header-profile-avatar").boundingBox();
   expect(wordmark!.y).toBeGreaterThanOrEqual(0);
   expect(wordmark!.y + wordmark!.height).toBeLessThanOrEqual(header!.height + 0.5);
 

@@ -246,6 +246,31 @@ export function saveNotesStore(store: MikeNotesStore): void {
   }
 }
 
+/** Fired on window as the notes conversation is wiped, so every mounted notes
+ *  page (the visible one or a swipe neighbour) drops its in-memory copy. */
+export const MIKE_NOTES_CLEARED_EVENT = "mike:notes-cleared";
+
+let notesGeneration = 0;
+
+/** Counts every wipe. Work started before a wipe compares its number and stays out. */
+export function mikeNotesGeneration(): number {
+  return notesGeneration;
+}
+
+/**
+ * Leaving the Mike tab wipes the whole notes conversation: every day's lines,
+ * Mike replies and logged-food cards. Only the notes document goes; the diary
+ * entries those cards pointed at are never touched. The one-time migration
+ * flag stays set, so the legacy recipe chat can never be pulled back in.
+ * Mounted pages hear the event first and flush their pending removals, then
+ * the empty store is written.
+ */
+export function clearMikeNotesConversation(): void {
+  notesGeneration += 1;
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(MIKE_NOTES_CLEARED_EVENT));
+  saveNotesStore({ version: 1, migratedChatHistory: true, days: {} });
+}
+
 export function getDayNote(store: MikeNotesStore, dateKey: string): NoteDayDocument {
   return store.days[dateKey] ?? { date: dateKey, entries: [], updatedAt: 0 };
 }

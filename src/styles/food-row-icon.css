@@ -1,0 +1,143 @@
+/* Food row icon and favourite star. Colours come from the DESIGN.md tokens
+   (--mike-*); nothing here introduces a new colour. */
+
+/* Leading icon: a quiet sunken tile with the food group's outline glyph. */
+.food-row-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--food-row-icon-size, 40px);
+  height: var(--food-row-icon-size, 40px);
+  border-radius: 12px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  overflow: hidden;
+}
+
+.food-row-icon svg {
+  display: block;
+  width: 58%;
+  height: 58%;
+}
+
+img.food-row-icon {
+  display: block;
+  object-fit: cover;
+}
+
+/* Favourite star: a 44px touch target around a 22px glyph. */
+.food-star {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mike-ink-3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.food-star svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.food-star.is-on {
+  color: var(--mike-accent);
+}
+
+.food-star:active svg {
+  transform: scale(0.88);
+}
+
+.food-star:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 0;
+}
+
+/* Quick Log: four equal tabs (Recent, Saved, Meals, Favourites) on one line,
+   down to a 320px phone. */
+.chip-row.ql-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+}
+
+.chip-row.ql-tabs .chip {
+  min-width: 0;
+  padding-inline: 2px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Quick Log rows: icon, text, kcal, star and + share one line, so the row body
+   gives back some of its padding to keep the macros readable. */
+.ql-row-pick > .ql-row-main {
+  gap: 10px;
+  padding-left: 12px;
+  padding-right: 0;
+}
+
+/* Quick Log meal foods: icon, text, kcal, star on one line. */
+.ql-meal-item .food-star {
+  margin-right: -12px;
+}
+
+/* Search results: the row stays one button (the tap-identity handlers key off
+   [data-result-row]); the star is its sibling, pinned to the right end of the
+   row, with the kcal column pulled in to leave it room. */
+.food-search-results .search-result-wrap {
+  position: relative;
+}
+
+.food-search-results .search-result-wrap + .search-result-wrap {
+  margin-top: 12px;
+}
+
+.food-search-results .search-result-wrap .food-star {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+}
+
+.food-search-results .search-result-wrap .food-kcal {
+  margin-right: 32px;
+}
+
+/* The focused-keyboard layout emphasises the :first-child result. Each wrapped
+   button is its own first child, so keep that emphasis on the first result. */
+html.mike-search-focused .food-search-results .search-result-wrap:not(:first-child) > .food-row.search-result:first-child {
+  min-height: 0;
+  padding: var(--mike-space-12) 16px;
+  border-radius: 16px;
+}
+
+/* Today meal rows: the logged-food button and the star share one line inside
+   the swipeable foreground, so a swipe still starts on either. */
+.mike-today .mike-food-row-wrap {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.mike-today .mike-food-row-wrap > .mike-food-row {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .food-star svg {
+    transition: none;
+  }
+  .food-star:active svg {
+    transform: none;
+  }
+}

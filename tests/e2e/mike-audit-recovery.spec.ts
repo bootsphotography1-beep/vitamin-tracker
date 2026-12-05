@@ -256,7 +256,9 @@ test("R7: Save portion pins the current amount without touching the diary", asyn
   // Quick Log › Saved retrieves the pinned portion.
   await page.getByTestId("ms-add-button").click();
   await page.getByRole("tab", { name: "Saved" }).click();
-  await expect(page.getByRole("button", { name: "Banana 60 g · saved portion" })).toBeVisible();
+  // The saved portion is a row with its own Add button (owner feedback: Quick Log adds with a +).
+  await expect(page.locator(".ql-row").filter({ hasText: "Banana" }).filter({ hasText: "saved portion" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add Banana" }).first()).toBeVisible();
 });
 
 /* 149:710 · removal confirmation, scoped toast, restore and dismiss */

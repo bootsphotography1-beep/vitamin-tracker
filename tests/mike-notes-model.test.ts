@@ -12,6 +12,9 @@ import {
   appendUserLine,
   attachLogToLine,
   classifyNoteLine,
+  clearMikeNotesConversation,
+  MIKE_NOTES_CLEARED_EVENT,
+  mikeNotesGeneration,
   formatNoteDateStamp,
   getDayNote,
   hasNoteContent,
@@ -837,5 +840,51 @@ describe("chat-session migration: edge cases", () => {
     const before = window.localStorage.getItem(MIKE_CHAT_HISTORY_KEY);
     loadNotesStore();
     expect(window.localStorage.getItem(MIKE_CHAT_HISTORY_KEY)).toBe(before);
+  });
+});
+
+describe("clearMikeNotesConversation (leaving the Mike tab)", () => {
+  const logRef: NoteLogRef = {
+    meal: "lunch",
+    totalKcal: 155,
+    entryIds: ["d1"],
+    items: [{ entryId: "d1", foodId: "egg", name: "Egg", portion: "2 large", kcal: 155 }],
+  };
+
+  it("empties every day: lines, Mike replies and Logged cards, keeping the migration flag", () => {
+    const store = loadNotesStore();
+    const line = appendUserLine(store, "2026-12-04", "2 eggs");
+    appendMikeReply(store, "2026-12-04", "Logged.", { replyToId: line.id });
+    attachLogToLine(store, "2026-12-04", line.id, logRef);
+    appendUserLine(store, "2026-12-03", "yesterday");
+    saveNotesStore(store);
+
+    clearMikeNotesConversation();
+
+    const after = loadNotesStore();
+    expect(after).toEqual({ version: 1, migratedChatHistory: true, days: {} });
+    expect(JSON.parse(window.localStorage.getItem(MIKE_NOTES_STORAGE_KEY)!)).toEqual(after);
+  });
+
+  it("never resurrects the legacy recipe chat, even if the flag was not yet set", () => {
+    const legacy = createSession();
+    legacy.id = "legacy";
+    legacy.createdAt = legacy.updatedAt = new Date(2026, 11, 3, 9, 0, 0).getTime();
+    legacy.messages.push({ id: "legacy-u", role: "user", text: "old recipe question" });
+    saveSessions([legacy]);
+    clearMikeNotesConversation();
+    expect(Object.keys(loadNotesStore().days)).toEqual([]);
+  });
+
+  it("leaves the diary and the legacy chat key alone, counts the wipe and tells listeners", () => {
+    window.localStorage.setItem("bloom:v1", '{"diary":[{"id":"d1"}]}');
+    const heard = vi.fn();
+    window.addEventListener(MIKE_NOTES_CLEARED_EVENT, heard);
+    const before = mikeNotesGeneration();
+    clearMikeNotesConversation();
+    window.removeEventListener(MIKE_NOTES_CLEARED_EVENT, heard);
+    expect(mikeNotesGeneration()).toBe(before + 1);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem("bloom:v1")).toBe('{"diary":[{"id":"d1"}]}');
   });
 });

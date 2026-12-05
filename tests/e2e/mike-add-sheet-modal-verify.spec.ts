@@ -245,7 +245,7 @@ test("Quick Log: logging a food closes the sheet, releases inert and returns foc
   await openDiary(page);
   await openQuickLogSheet(page);
   // Pick the banana from the Quick Log list, then log it.
-  await sheet(page).getByRole("button", { name: /^Banana/ }).first().tap();
+  await sheet(page).getByRole("button", { name: /^Add Banana/ }).first().tap();
   const commit = page.getByTestId("quick-log-commit");
   await expect(commit).toBeEnabled({ timeout: 10_000 });
   await commit.tap();

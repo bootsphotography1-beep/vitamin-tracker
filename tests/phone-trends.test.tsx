@@ -52,7 +52,7 @@ describe("phone trend chart integration", () => {
     expect(model.days.at(-1)?.carbsComplete).toBe(false);
   });
 
-  it("plots merged manual and Apple Health weight separately from the Log weight control", () => {
+  it("keeps the phone weight card free of a daily chart (owner feedback); the card itself opens the weight log", () => {
     const series = mergeWeightSeries(
       [{ date: "2026-12-01", kg: 75, recordedAtIso: "2026-12-01T07:00:00Z" }],
       [{ id: "manual-2", date: "2026-12-02", kg: 74.5, recordedAt: "2026-12-02T08:00:00Z" }],
@@ -61,7 +61,8 @@ describe("phone trend chart integration", () => {
     const host = mount(createElement(BodyTiles, {
       appleHealthConnected: true, onConnect: vi.fn(), weightSeries: series, latestWeightKg: 74.5, onOpenWeightLog: onLog,
     }));
-    expect(host.querySelector('[data-tile="weight"] .mike-trend__plot')).not.toBeNull();
+    // The Trends page still plots merged weight; the Today weight card carries no chart.
+    expect(host.querySelector('[data-tile="weight"] .mike-trend__plot')).toBeNull();
     const log = host.querySelector<HTMLButtonElement>('[data-testid="body-tile-weight"]')!;
     expect(log.closest(".mike-trend")).toBeNull();
     act(() => log.click());

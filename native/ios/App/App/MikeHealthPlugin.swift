@@ -44,6 +44,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "workoutSummary", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bodyWeightHistory", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sleepDuration", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sleepStages", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveFoodEntry", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteFoodEntry", returnType: CAPPluginReturnPromise)
     ]
@@ -441,6 +442,84 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         healthStore.execute(query)
     }
 
+    /// Sleep stages for the night that ends on `date`: the raw HealthKit
+    /// `sleepAnalysis` category samples (Awake, REM, Core, Deep and the
+    /// unstaged "asleep" value), clipped to the same window `sleepDuration`
+    /// uses (18:00 the evening before to 14:00 on `date`, local time).
+    ///
+    /// Samples are returned as they are: overlapping samples from two
+    /// sources (Apple Watch + iPhone) are NOT merged here. The web side
+    /// resolves overlaps so the stage totals and the legacy asleep total
+    /// come from one rule. "In bed" samples are not sleep and are dropped.
+    /// No samples -> `status: "no_data"` with an empty list; the plugin
+    /// never invents a stage.
+    @objc func sleepStages(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.resolve(["status": "unavailable", "segments": []])
+            return
+        }
+        guard let dateKey = call.getString("date"),
+              let day = MikeHealthPlugin.localDay(from: dateKey)
+        else {
+            call.reject("A real local day (YYYY-MM-DD) is required.", "INVALID_DATE")
+            return
+        }
+        guard let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else {
+            call.resolve(["status": "unavailable", "segments": []])
+            return
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        guard
+            let windowStart = calendar.date(byAdding: .hour, value: -6, to: day.start),
+            let windowEnd = calendar.date(byAdding: .hour, value: 14, to: day.start)
+        else {
+            call.resolve(["status": "no_data", "segments": []])
+            return
+        }
+
+        let predicate = HKQuery.predicateForSamples(withStart: windowStart, end: windowEnd, options: [])
+        let query = HKSampleQuery(
+            sampleType: sleepType,
+            predicate: predicate,
+            limit: HKObjectQueryNoLimit,
+            sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+        ) { _, samples, error in
+            if let error = error {
+                let failure = error as NSError
+                if failure.domain == HKErrorDomain && failure.code == HKError.Code.errorNoData.rawValue {
+                    call.resolve(["status": "no_data", "segments": []])
+                    return
+                }
+                call.reject("Apple Health could not read sleep stages.", "READ_FAILED", error)
+                return
+            }
+
+            var segments: [[String: Any]] = []
+            for sample in (samples as? [HKCategorySample]) ?? [] {
+                guard let stage = MikeHealthPlugin.sleepStageName(sample.value) else { continue }
+                let clippedStart = max(sample.startDate, windowStart)
+                let clippedEnd = min(sample.endDate, windowEnd)
+                if clippedEnd > clippedStart {
+                    segments.append([
+                        "stage": stage,
+                        "startIso": MikeHealthPlugin.isoString(clippedStart),
+                        "endIso": MikeHealthPlugin.isoString(clippedEnd)
+                    ])
+                }
+            }
+
+            call.resolve([
+                "status": segments.isEmpty ? "no_data" : "ready",
+                "windowStartIso": MikeHealthPlugin.isoString(windowStart),
+                "windowEndIso": MikeHealthPlugin.isoString(windowEnd),
+                "segments": segments
+            ])
+        }
+        healthStore.execute(query)
+    }
+
     @objc func saveFoodEntry(_ call: CAPPluginCall) {
         guard HKHealthStore.isHealthDataAvailable() else {
             call.reject("Apple Health is not available on this device.", "UNAVAILABLE")
@@ -820,6 +899,24 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         calendar.timeZone = .current
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 1970, c.month ?? 1, c.day ?? 1)
+    }
+
+    /// The stage name the web side understands for a `sleepAnalysis` value,
+    /// or nil for a value that is not sleep ("in bed").
+    private static func sleepStageName(_ value: Int) -> String? {
+        if #available(iOS 16.0, *) {
+            guard let cat = HKCategoryValueSleepAnalysis(rawValue: value) else { return nil }
+            switch cat {
+            case .awake: return "awake"
+            case .asleepREM: return "rem"
+            case .asleepCore: return "core"
+            case .asleepDeep: return "deep"
+            case .asleepUnspecified: return "unspecified"
+            default: return nil
+            }
+        }
+        // Before iOS 16 HealthKit has no stages: "asleep" is all there is.
+        return value == HKCategoryValueSleepAnalysis.asleep.rawValue ? "unspecified" : nil
     }
 
     private static func isAsleepCategoryValue(_ value: Int) -> Bool {

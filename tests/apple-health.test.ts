@@ -16,6 +16,9 @@ import {
   readAppleHealthActiveEnergy,
   readAppleHealthDailyEnergy,
   readAppleHealthRestingEnergy,
+  readAppleHealthSleep,
+  readAppleHealthSleepStages,
+  sanitizeAppleHealthSleepStages,
   readAppleHealthWorkoutSummary,
   readStoredAppleHealthWorkoutSummary,
   requestAppleHealthAccess,
@@ -43,6 +46,8 @@ interface FakePlugin {
   workoutSummary?: ReturnType<typeof vi.fn>;
   saveFoodEntry?: ReturnType<typeof vi.fn>;
   deleteFoodEntry?: ReturnType<typeof vi.fn>;
+  sleepDuration?: ReturnType<typeof vi.fn>;
+  sleepStages?: ReturnType<typeof vi.fn>;
 }
 
 function fakePlugin(overrides: Partial<Record<keyof FakePlugin, unknown>> = {}): FakePlugin {
@@ -706,5 +711,82 @@ describe("meal nutrition write bridge and payload honesty", () => {
     expect(diff.added).toEqual([c]);
     expect(diff.updated).toEqual([bEdited]);
     expect(diff.removedIds).toEqual(["a"]);
+  });
+});
+
+describe("sleep stages over the native bridge", () => {
+  const night = {
+    status: "ready",
+    windowStartIso: "2026-12-03T18:00:00.000Z",
+    windowEndIso: "2026-12-04T14:00:00.000Z",
+    segments: [
+      { stage: "core", startIso: "2026-12-04T06:00:00.000Z", endIso: "2026-12-04T07:30:00.000Z" },
+      { stage: "deep", startIso: "2026-12-04T07:30:00.000Z", endIso: "2026-12-04T08:30:00.000Z" },
+      { stage: "rem", startIso: "2026-12-04T08:30:00.000Z", endIso: "2026-12-04T09:00:00.000Z" },
+      { stage: "awake", startIso: "2026-12-04T09:00:00.000Z", endIso: "2026-12-04T09:10:00.000Z" },
+    ],
+  };
+
+  it("passes the selected local day and returns the stage segments as instants", async () => {
+    setAppleHealthEnabled(true);
+    const read = vi.fn(async () => night);
+    installCapacitor({ platform: "ios", plugin: fakePlugin({ sleepStages: read }) });
+    const result = await readAppleHealthSleepStages("2026-12-04");
+    expect(read).toHaveBeenCalledWith({ date: "2026-12-04" });
+    expect(result.status).toBe("ready");
+    expect(result.segments.map((s) => s.stage)).toEqual(["core", "deep", "rem", "awake"]);
+    expect(result.segments[0]).toEqual({
+      stage: "core",
+      startMs: Date.parse("2026-12-04T06:00:00.000Z"),
+      endMs: Date.parse("2026-12-04T07:30:00.000Z"),
+    });
+  });
+
+  it("is unavailable, never invented, outside native iOS, before opt-in and on bad dates", async () => {
+    const read = vi.fn(async () => night);
+    installCapacitor({ platform: "ios", plugin: fakePlugin({ sleepStages: read }) });
+    // Not opted in.
+    await expect(readAppleHealthSleepStages("2026-12-04")).resolves.toEqual({ status: "unavailable", segments: [] });
+    setAppleHealthEnabled(true);
+    await expect(readAppleHealthSleepStages("12/04/2026")).resolves.toEqual({ status: "unavailable", segments: [] });
+    expect(read).not.toHaveBeenCalled();
+    installCapacitor({ platform: "web", plugin: fakePlugin({ sleepStages: read }) });
+    await expect(readAppleHealthSleepStages("2026-12-04")).resolves.toEqual({ status: "unavailable", segments: [] });
+    removeCapacitor();
+    await expect(readAppleHealthSleepStages("2026-12-04")).resolves.toEqual({ status: "unavailable", segments: [] });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("reads as unavailable on an older native build without sleepStages, and when the bridge fails", async () => {
+    setAppleHealthEnabled(true);
+    installCapacitor({ platform: "ios", plugin: fakePlugin() });
+    await expect(readAppleHealthSleepStages("2026-12-04")).resolves.toEqual({ status: "unavailable", segments: [] });
+    installCapacitor({ platform: "ios", plugin: fakePlugin({ sleepStages: vi.fn(async () => { throw new Error("denied"); }) }) });
+    await expect(readAppleHealthSleepStages("2026-12-04")).resolves.toEqual({ status: "unavailable", segments: [] });
+  });
+
+  it("says no_data for an empty night and drops unreadable segments", () => {
+    expect(sanitizeAppleHealthSleepStages({ status: "no_data", segments: [] })).toEqual({ status: "no_data", segments: [] });
+    const dirty = sanitizeAppleHealthSleepStages({
+      status: "ready",
+      segments: [
+        { stage: "inBed", startIso: "2026-12-04T01:00:00Z", endIso: "2026-12-04T02:00:00Z" },
+        { stage: "deep", startIso: "nope", endIso: "2026-12-04T02:00:00Z" },
+        { stage: "deep", startIso: "2026-12-04T03:00:00Z", endIso: "2026-12-04T02:00:00Z" },
+        { stage: "rem", startIso: "2026-12-04T04:00:00Z", endIso: "2026-12-04T05:00:00Z" },
+      ],
+    });
+    expect(dirty.segments.map((s) => s.stage)).toEqual(["rem"]);
+    expect(sanitizeAppleHealthSleepStages(null)).toEqual({ status: "unavailable", segments: [] });
+  });
+
+  it("leaves the legacy asleep total untouched", async () => {
+    setAppleHealthEnabled(true);
+    const duration = vi.fn(async () => ({ minutes: 444.4 }));
+    installCapacitor({ platform: "ios", plugin: fakePlugin({ sleepDuration: duration, sleepStages: vi.fn(async () => night) }) });
+    await expect(readAppleHealthSleep("2026-12-04")).resolves.toBe(444);
+    expect(duration).toHaveBeenCalledWith({ date: "2026-12-04" });
+    installCapacitor({ platform: "ios", plugin: fakePlugin({ sleepDuration: vi.fn(async () => ({ minutes: null })) }) });
+    await expect(readAppleHealthSleep("2026-12-04")).resolves.toBeNull();
   });
 });

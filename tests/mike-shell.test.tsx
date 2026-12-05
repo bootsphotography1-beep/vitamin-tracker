@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppStateProvider, useAppState, type AppState } from "../src/state/AppStateContext";
+import { AppStateProvider, useAppState, type AppState, type View } from "../src/state/AppStateContext";
 import { AppHeader, BottomNav } from "../src/components/AppShell";
+import { useWipeMikeChatOnLeave } from "../src/App";
 import { NAV_ADD_LABEL, NAV_ITEMS } from "../src/components/navItems";
 import {
   DOCK_PILL_WIDTH_PX,
@@ -305,15 +306,28 @@ describe("the rendered dock", () => {
 /* ------------------------------------------------------------------ */
 
 describe("the header", () => {
-  it("spells Mike with the character integrated into the wordmark and preserves accessible text", () => {
+  it("carries no Mike wordmark, streak counter or section name: the profile avatar is the only control", () => {
     const { host, unmount } = renderInto(
-      createElement(AppStateProvider, null, createElement(AppHeader)),
+      createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true })),
     );
-    expect(host.querySelectorAll("[data-testid='ms-header-mascot']")).toHaveLength(1);
-    const title = host.querySelector(".app-title") as HTMLElement;
-    expect(title.textContent).toBe("Mike");
-    expect(title.querySelector("[data-testid='ms-header-mascot'] svg")).not.toBeNull();
+    expect(host.querySelector("[data-testid='ms-header-mascot']")).toBeNull();
+    expect(host.querySelector(".app-title")).toBeNull();
+    expect(host.querySelector(".mike-brand")).toBeNull();
+    expect(host.querySelector("[data-testid='tracking-streaks']")).toBeNull();
+    expect(host.querySelector(".mike-header-section")).toBeNull();
     expect(host.querySelector(".ms-header-rail")).toBeNull();
+    expect(host.querySelectorAll(".ms-header button")).toHaveLength(1);
+    unmount();
+  });
+
+  it("keeps the profile avatar at the trailing (top right) edge of the bar", () => {
+    const { host, unmount } = renderInto(
+      createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true })),
+    );
+    const avatar = host.querySelector("[data-testid='header-profile-avatar']") as HTMLElement;
+    expect(avatar.closest(".ms-header")).not.toBeNull();
+    expect((avatar.parentElement as HTMLElement).style.marginInlineStart).toBe("auto");
+    expect(host.querySelector(".ms-header")?.lastElementChild).toBe(avatar.parentElement);
     unmount();
   });
 
@@ -321,7 +335,7 @@ describe("the header", () => {
     let app: AppState | undefined;
     function Harness() {
       app = useAppState().state;
-      return createElement(AppHeader);
+      return createElement(AppHeader, { minimal: true });
     }
     const { host, unmount } = renderInto(createElement(AppStateProvider, null, createElement(Harness)));
     const avatar = host.querySelector("[data-testid='header-profile-avatar']") as HTMLElement;
@@ -334,23 +348,108 @@ describe("the header", () => {
     unmount();
   });
 
-  it("renders dynamic scroll context beside the Mike wordmark when provided", () => {
+  it("shows no section name in the bar while a page is scrolled", () => {
     const { host, unmount } = renderInto(
-      createElement(AppStateProvider, null, createElement(AppHeader, { scrollTitle: "Diary" })),
+      createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true })),
     );
-    expect(host.querySelector(".mike-header-section")?.textContent).toBe("Diary");
+    expect(host.querySelector(".mike-header-section")).toBeNull();
+    expect(host.querySelector(".mike-header-context")).toBeNull();
     expect(host.querySelector(".ms-header")?.getAttribute("data-scrolled")).toBe("false");
     unmount();
   });
 
-  it("propagates a live mascot pose onto the header", () => {
-    const { host, root, unmount } = renderInto(
-      createElement(AppStateProvider, null, createElement(AppHeader, { mascotPose: "smile" })),
+  it("has no mascot pose left to show, so the header never carries one", () => {
+    const { host, unmount } = renderInto(
+      createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true })),
     );
-    const header = host.querySelector(".ms-header") as HTMLElement;
-    expect(header.getAttribute("data-mascot-pose")).toBe("smile");
-    act(() => root.render(createElement(AppStateProvider, null, createElement(AppHeader, { mascotPose: "chill" }))));
-    expect(header.getAttribute("data-mascot-pose")).toBe("chill");
+    expect(host.querySelector(".ms-header")?.hasAttribute("data-mascot-pose")).toBe(false);
+    unmount();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* leaving the Mike tab                                                 */
+/* ------------------------------------------------------------------ */
+
+describe("leaving the Mike tab wipes its saved chat", () => {
+  const CHAT_KEY = "mike:chat-history:v1";
+  const ACTIVE_KEY = "mike:chat-active:v1";
+  const NOTES_KEY = "mike:notes:v1";
+
+  function seedChat() {
+    window.localStorage.setItem(CHAT_KEY, JSON.stringify([{
+      id: "chat-1", title: "Lunch", createdAt: 1, updatedAt: 1, lookingFor: "anything",
+      messages: [{ id: "u1", role: "user", text: "lunch ideas" }],
+    }]));
+    window.localStorage.setItem(ACTIVE_KEY, "chat-1");
+    window.localStorage.setItem(NOTES_KEY, JSON.stringify({ version: 1, migratedChatHistory: true, days: {} }));
+  }
+
+  /** Mounts the real hook under the real app state, with buttons that navigate. */
+  function mountLeaveHarness(start: View) {
+    let go: ((view: View) => void) | undefined;
+    function Harness() {
+      const { state, dispatch } = useAppState();
+      useWipeMikeChatOnLeave(state.view);
+      go = (view) => dispatch({ type: "navigate", view });
+      return createElement("span", { "data-view": state.view });
+    }
+    const mounted = renderInto(createElement(AppStateProvider, null, createElement(Harness)));
+    const navigate = (view: View) => act(() => go!(view));
+    navigate(start);
+    return { ...mounted, navigate };
+  }
+
+  beforeEach(() => window.localStorage.clear());
+
+  it("wipes the chat and its active pointer when the person leaves for Today", () => {
+    seedChat();
+    const { navigate, unmount } = mountLeaveHarness("recommendations");
+    expect(window.localStorage.getItem(CHAT_KEY)).not.toBeNull();
+    navigate("diary");
+    expect(window.localStorage.getItem(CHAT_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ACTIVE_KEY)).toBeNull();
+    unmount();
+  });
+
+  it("wipes the chat when the person leaves for Trends or for Settings", () => {
+    seedChat();
+    const first = mountLeaveHarness("recommendations");
+    first.navigate("nutrients");
+    expect(window.localStorage.getItem(CHAT_KEY)).toBeNull();
+    first.unmount();
+
+    seedChat();
+    const second = mountLeaveHarness("recommendations");
+    second.navigate("preferences");
+    expect(window.localStorage.getItem(CHAT_KEY)).toBeNull();
+    second.unmount();
+  });
+
+  it("keeps the chat while moving between pages inside the Mike tab", () => {
+    seedChat();
+    const { navigate, unmount } = mountLeaveHarness("recommendations");
+    navigate("mealIdea");
+    expect(window.localStorage.getItem(CHAT_KEY)).not.toBeNull();
+    navigate("dailyPlan");
+    navigate("recommendations");
+    expect(window.localStorage.getItem(CHAT_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(ACTIVE_KEY)).toBe("chat-1");
+    unmount();
+  });
+
+  it("does not wipe on first mount, even on another tab with a saved chat", () => {
+    seedChat();
+    const { unmount } = mountLeaveHarness("diary");
+    expect(window.localStorage.getItem(CHAT_KEY)).not.toBeNull();
+    unmount();
+  });
+
+  it("never touches the diary notes when the chat is wiped", () => {
+    seedChat();
+    const { navigate, unmount } = mountLeaveHarness("recommendations");
+    navigate("diary");
+    expect(window.localStorage.getItem(NOTES_KEY)).toBe(JSON.stringify({ version: 1, migratedChatHistory: true, days: {} }));
     unmount();
   });
 });

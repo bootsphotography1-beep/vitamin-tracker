@@ -14,13 +14,13 @@ import {
 } from "../lib/foodLogDraft";
 import {
   NO_SELECTION,
-  defaultSelection,
-  quickLogPreselection,
+  dropDestinationMealPicks,
+  togglePick,
+  type QuickLogPick,
   type QuickLogSelection,
   type QuickLogTab,
 } from "../lib/quickLog";
 import { getFoodResolver } from "../lib/foods";
-import { selectionForTab } from "../lib/quickLog";
 import { isAppleHealthMealWriteEnabled } from "../lib/appleHealth";
 import { diffDiaryForAppleHealth, syncDiaryDiffToAppleHealth } from "../lib/appleHealthSync";
 import { readRefreshableSession } from "../lib/supabaseAuth";
@@ -66,7 +66,8 @@ export interface QuickLogState {
   /** True once the user has chosen the meal by hand. An explicit choice
    *  wins over any later clock inference. */
   mealExplicit: boolean;
-  /** Stored by reference so a removed food can never be resurrected. */
+  /** The explicit batch: empty on open, grown one + tap at a time, in any tab.
+   *  Stored by reference so a removed food can never be resurrected. */
   selection: QuickLogSelection;
   reviewingMeal?: boolean;
 }
@@ -345,6 +346,7 @@ export type Action =
   | { type: "setQuickLogDate"; date: string }
   | { type: "setQuickLogMeal"; meal: MealSlot }
   | { type: "selectQuickLog"; selection: QuickLogSelection }
+  | { type: "toggleQuickLogPick"; pick: QuickLogPick }
   | { type: "reviewQuickLogMeal"; reviewing: boolean }
   | { type: "saveSavedPortion"; portion: SavedPortion }
   | { type: "removeSavedPortion"; id: string }
@@ -855,7 +857,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       // Restore the ORIGINAL destination, not today's clock: a past day and a
       // Quick Log source both survive the relaunch and are used for the save.
       const quickLog = d.quickLog
-        ? { ...state.quickLog, open: true, date: d.date, meal: d.meal, reviewingMeal: false }
+        ? { ...state.quickLog, open: true, date: d.date, meal: d.meal, selection: NO_SELECTION, reviewingMeal: false }
         : state.quickLog;
       if (d.step === "portion" && d.food) {
         return {
@@ -935,7 +937,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         selectedDate: startsMotion || state.quickLog.open ? action.entry.date : state.selectedDate,
         portion: null,
         search: { ...state.search, open: false },
-        quickLog: { ...state.quickLog, open: false },
+        quickLog: { ...state.quickLog, open: false, selection: NO_SELECTION },
         foodLogDrafts: drafts,
         activeFoodLogDraftId:
           action.draftId && state.activeFoodLogDraftId === action.draftId ? null : state.activeFoodLogDraftId,
@@ -973,7 +975,8 @@ function reduceCore(state: AppState, action: Action): AppState {
         portion: null,
         search: { ...state.search, open: false },
         customOpen: false,
-        quickLog: { ...state.quickLog, open: false },
+        // A saved batch leaves nothing selected behind.
+        quickLog: { ...state.quickLog, open: false, selection: NO_SELECTION },
         // A Quick Log batch is not an ordinary unfinished log: every draft,
         // including earlier deferred ones, is left exactly as it was.
         lastLog: created.length > 0
@@ -1265,14 +1268,12 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "closeMealIdea":
       return { ...state, view: "dailyPlan", mealIdeaKey: null };
     case "openQuickLog": {
-      const getFood = getFoodResolver(state.customFoods);
       // The destination is FROZEN at open time. A hand-picked meal wins over
       // the inferred one; otherwise the clock suggestion is used. A minute
       // tick, a foreground refresh or a schedule change never moves it.
       const meal = state.quickLog.mealExplicit
         ? state.quickLog.meal
         : (action.meal ?? state.quickLog.meal);
-      const candidate = defaultSelection(state.diary, getFood, meal);
       return {
         ...state,
         view: "diary",
@@ -1286,14 +1287,14 @@ function reduceCore(state: AppState, action: Action): AppState {
           date: state.selectedDate,
           meal,
           mealExplicit: state.quickLog.mealExplicit,
-          // Preselection is a convenience, never a record of food, and it is
-          // always a row that is visible in the list.
-          selection: quickLogPreselection(candidate, state.diary, state.selectedDate),
+          // Nothing is preselected: the batch starts empty and only holds
+          // what the user explicitly added.
+          selection: NO_SELECTION,
         },
       };
     }
     case "closeQuickLog":
-      return { ...state, quickLog: { ...state.quickLog, open: false } };
+      return { ...state, quickLog: { ...state.quickLog, open: false, selection: NO_SELECTION } };
     case "openMikeChat":
       return { ...state, mikeChatOpen: true, mikeChatPrompt: action.prompt ?? null };
     case "consumeMikeChatPrompt":
@@ -1302,49 +1303,44 @@ function reduceCore(state: AppState, action: Action): AppState {
       return { ...state, mikeChatOpen: false };
     case "setQuickLogDate": {
       if (state.quickLog.date === action.date) return state;
-      // Past-day date previews never preselect a row so tapping commit cannot
-      // accidentally log to another day. Stepping back to Today restores the
-      // normal Today preselection when safe.
-      if (action.date !== localToday()) {
-        return { ...state, quickLog: { ...state.quickLog, date: action.date, selection: NO_SELECTION, reviewingMeal: false } };
-      }
-      const candidate = selectionForTab(state.quickLog.tab, {
-        diary: state.diary,
-        savedPortions: state.savedPortions,
-        getFood: getFoodResolver(state.customFoods),
-        excludeDate: action.date,
-        excludeMeal: state.quickLog.meal,
-      });
-      const selection = quickLogPreselection(candidate, state.diary, action.date);
+      // The explicit batch survives a date change (it is never replaced with
+      // something the user cannot see). A repeated meal that now equals the
+      // destination day and meal is dropped: it is not repeated onto itself.
+      const selection = dropDestinationMealPicks(state.quickLog.selection, action.date, state.quickLog.meal);
       return { ...state, quickLog: { ...state.quickLog, date: action.date, selection, reviewingMeal: false } };
     }
     case "setQuickLogTab": {
-      // The visible list and the commit must always agree: a tab never keeps
-      // a selection that belongs to another tab, so the commit can never log
-      // a row the user cannot see.
+      // Switching lists never changes the batch: a selection made in one tab
+      // is still counted and still logged from another.
       if (action.tab === state.quickLog.tab) return state;
-      const candidate = selectionForTab(action.tab, {
-        diary: state.diary,
-        savedPortions: state.savedPortions,
-        getFood: getFoodResolver(state.customFoods),
-        excludeDate: state.quickLog.date,
-        excludeMeal: state.quickLog.meal,
-      });
-      const selection = quickLogPreselection(candidate, state.diary, state.quickLog.date);
-      return { ...state, quickLog: { ...state.quickLog, tab: action.tab, selection, reviewingMeal: false } };
+      return { ...state, quickLog: { ...state.quickLog, tab: action.tab, reviewingMeal: false } };
     }
     case "setQuickLogMeal": {
       // A hand-picked meal is an explicit choice: it wins over inference
       // until the user picks another one.
-      const current = state.quickLog.selection;
-      const selection = current.kind === "meal" && current.date === state.quickLog.date && current.meal === action.meal
-        ? NO_SELECTION : current;
+      const selection = dropDestinationMealPicks(state.quickLog.selection, state.quickLog.date, action.meal);
       return { ...state, quickLog: { ...state.quickLog, meal: action.meal, selection, mealExplicit: true, reviewingMeal: false } };
     }
     case "selectQuickLog":
       return { ...state, quickLog: { ...state.quickLog, selection: action.selection, reviewingMeal: false } };
+    case "toggleQuickLogPick": {
+      if (!state.quickLog.open) return state;
+      const { pick } = action;
+      // A meal is never repeated onto its own day and meal.
+      if (pick.kind === "meal" && pick.date === state.quickLog.date && pick.meal === state.quickLog.meal) return state;
+      return {
+        ...state,
+        quickLog: { ...state.quickLog, selection: togglePick(state.quickLog.selection, pick), reviewingMeal: false },
+      };
+    }
     case "reviewQuickLogMeal":
-      return { ...state, quickLog: { ...state.quickLog, reviewingMeal: action.reviewing && state.quickLog.selection.kind === "meal" } };
+      return {
+        ...state,
+        quickLog: {
+          ...state.quickLog,
+          reviewingMeal: action.reviewing && state.quickLog.selection.some((pick) => pick.kind === "meal"),
+        },
+      };
     case "saveSavedPortion": {
       const replacedIds = new Set(
         state.savedPortions
@@ -1355,10 +1351,17 @@ function reduceCore(state: AppState, action: Action): AppState {
         ...state.savedPortions.filter((p) => !replacedIds.has(p.id)),
         action.portion,
       ];
-      const quickLog =
-        state.quickLog.selection.kind === "saved" && replacedIds.has(state.quickLog.selection.savedId)
-          ? { ...state.quickLog, selection: { kind: "saved" as const, savedId: action.portion.id } }
-          : state.quickLog;
+      // A replaced saved portion keeps its place in the batch, now under its
+      // new id, and never appears twice.
+      const remapped = state.quickLog.selection.some((pick) => pick.kind === "saved" && replacedIds.has(pick.savedId))
+        ? state.quickLog.selection.reduce<QuickLogPick[]>((acc, pick) => {
+            const next: QuickLogPick =
+              pick.kind === "saved" && replacedIds.has(pick.savedId) ? { kind: "saved", savedId: action.portion.id } : pick;
+            if (!acc.some((existing) => existing.kind === "saved" && next.kind === "saved" && existing.savedId === next.savedId)) acc.push(next);
+            return acc;
+          }, [])
+        : null;
+      const quickLog = remapped ? { ...state.quickLog, selection: remapped } : state.quickLog;
       const next = withSave(state, {
         savedPortions,
         quickLog,
@@ -1369,6 +1372,13 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "removeSavedPortion":
       return withSave(state, {
         savedPortions: state.savedPortions.filter((p) => p.id !== action.id),
+        // A removed saved portion leaves the batch with it.
+        quickLog: state.quickLog.selection.some((pick) => pick.kind === "saved" && pick.savedId === action.id)
+          ? {
+              ...state.quickLog,
+              selection: state.quickLog.selection.filter((pick) => !(pick.kind === "saved" && pick.savedId === action.id)),
+            }
+          : state.quickLog,
         toast: { kind: "info", message: "Removed from saved portions" },
       });
     case "reloadDiary": {

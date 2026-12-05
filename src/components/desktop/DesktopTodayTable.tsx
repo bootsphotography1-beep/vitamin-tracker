@@ -235,20 +235,21 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
   }, []);
   const weightSeries = useMemo(() => mergeWeightSeries([], manualWeights), [manualWeights]);
 
-  /* The row a new log created keeps a soft highlight for ROW_HIGHLIGHT_MS. The
-   * table has no ring to animate, so the pending motion is released at once. */
+  /* The row a new log created keeps a soft highlight for ROW_HIGHLIGHT_MS. With a
+   * `lead` (the score card) the card plays the log-to-ring motion and releases it
+   * when it ends; a table on its own has no ring to animate and releases it at once. */
   const [justLogged, setJustLogged] = useState<string | null>(null);
   const highlightTimer = useRef<number | null>(null);
   const pending = state.pendingLogMotion;
   useEffect(() => {
     if (!pending) return;
-    dispatch({ type: "dismissLogMotion", id: pending.id });
+    if (!lead) dispatch({ type: "dismissLogMotion", id: pending.id });
     if (pending.entry.date !== date) return;
     const id = pending.entry.id;
     setJustLogged(id);
     if (highlightTimer.current != null) window.clearTimeout(highlightTimer.current);
     highlightTimer.current = window.setTimeout(() => setJustLogged((current) => (current === id ? null : current)), ROW_HIGHLIGHT_MS);
-  }, [pending, date, dispatch]);
+  }, [pending, date, dispatch, lead]);
   useEffect(() => () => {
     if (highlightTimer.current != null) window.clearTimeout(highlightTimer.current);
   }, []);

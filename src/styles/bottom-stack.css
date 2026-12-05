@@ -1,0 +1,23 @@
+/* One bottom stack for floating notices. The host is out of flow, centred, and stacks its children upward
+   from the bottom edge with a 12 px gap, so two notices can never overlap. Children take `order`:
+   the lowest order sits lowest. Stopped-sync notice = 0 (lowest); web save confirmation = 1 (above it). */
+.bottom-stack {
+  position: fixed;
+  left: 50%;
+  /* Phone: above the dock, so the stopped-sync notice never covers the header buttons. */
+  bottom: calc(104px + var(--safe-bottom, 0px));
+  z-index: 70;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.bottom-stack > * { pointer-events: auto; }
+
+/* Tablet and desktop have no dock: 24 px from the bottom, clear of the day's actions at the top. */
+@media (min-width: 768px) {
+  .bottom-stack { bottom: 24px; }
+}

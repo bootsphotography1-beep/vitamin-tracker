@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { NutrientMap } from "./NutrientMap";
-import { formatSleepDuration, type MergedWeightPoint } from "../lib/bodyMetrics";
+import { computeWeeklyWeightSummary, formatSleepDuration, type MergedWeightPoint } from "../lib/bodyMetrics";
+import { TodaySleepStages } from "./TodaySleepStages";
 import { MikeFigure, type MikeFigureExpression } from "./motion/MikeFigure";
-import { formatWeight, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
+import { formatWeight, kgToLb, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
 import {
   applySegmentCoverage,
   type CaloriesLeftModel,
@@ -14,10 +15,9 @@ import {
 import { ScoreRing3D, useScoreRing3D, type ScoreRing3DHandle } from "./ScoreRing3D";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
-import { TrendChart } from "./charts/TrendChart";
-import { Icon } from "./ui/Icon";
 import "../styles/score-ring-3d.css";
 import "../styles/phone-trends.css";
+import "../styles/today-health-and-macro.css";
 
 export { segmentTargetPoint } from "./ScoreRing3D";
 import { segmentTopColor } from "./ScoreRing3D";
@@ -100,7 +100,6 @@ export interface DiaryNutrientPreviewProps {
   macros: MacroColumnModel[];
   hasEntries: boolean;
   heroRef?: Ref<HTMLElement>;
-  onSeeAll: () => void;
   /** Ticket 5 integration hooks: the log animation can temporarily drive the
    *  displayed score, segment height/colour and landing glow without rebuilding
    *  the underlying diary model. */
@@ -118,13 +117,19 @@ export interface DiaryNutrientPreviewProps {
   onOpenNutrient?: (id: NutrientId, map: HTMLDivElement) => void;
   /** More pages swiped to sideways on the score card (Mike's tip, sleep & weight). */
   pages?: { id: string; label: string; node: ReactNode }[];
+  /** "web" is the score card on desktop and tablet Today: just the hero (no
+   *  calories block, no "Low today" row), and closing the map hands focus back
+   *  to the ring. Default "phone" is unchanged. */
+  variant?: "phone" | "web";
 }
 
 /** The hero score and the calories-left block. */
 export function DiaryNutrientPreview({
-  score, deltaText, calories, macros, hasEntries, heroRef, onSeeAll,
+  score, deltaText, calories, macros, hasEntries, heroRef,
   displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef, onOpenNutrient, pages = [],
+  variant = "phone",
 }: DiaryNutrientPreviewProps) {
+  const web = variant === "web";
   const ring = useScoreRing3D();
   const [mapOpen, setMapOpen] = useState(false);
   const [heroPage, setHeroPage] = useState(0);
@@ -132,6 +137,13 @@ export function DiaryNutrientPreview({
   const ringRef = useRef<ScoreRing3DHandle | null>(null);
   const stageElRef = useRef<HTMLDivElement | null>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
+  const returnFocus = useRef(false);
+  // Web: closing the map (Escape, ✕) hands focus back to the ring once it is focusable again.
+  useEffect(() => {
+    if (mapOpen || !returnFocus.current) return;
+    returnFocus.current = false;
+    stageElRef.current?.focus({ preventScroll: true });
+  }, [mapOpen]);
   /** The first `count` ring segments leave (3D mesh and flat arc alike) while the
    *  centre text fades out with them; 0 restores the whole ring and its text. */
   const setHiddenSegments = useCallback((count: number) => {
@@ -168,12 +180,9 @@ export function DiaryNutrientPreview({
     ? "Micronutrient score — of 100. Log food to see your score."
     : `Micronutrient score ${scoreText} of 100, ${covered} of ${score.total} nutrients covered`;
 
-  const lowText = score.lowLabels.length === 0
-    ? (hasEntries ? "none measured" : EM_DASH)
-    : score.lowLabels.slice(0, 3).join(", ");
   return (
     <>
-      <section className="mike-today-section mike-today-hero" data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
+      <section className={`mike-today-section mike-today-hero${web ? " is-web" : ""}`} data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
         <div
           className="mike-hero-carousel"
           data-page-swipe-ignore
@@ -241,7 +250,7 @@ export function DiaryNutrientPreview({
             stage={stageEl}
             setHiddenSegments={setHiddenSegments}
             coveredText={hasEntries ? `${covered} of ${score.total} covered · tap one for details` : "Log food to fill these in"}
-            onClose={() => setMapOpen(false)}
+            onClose={() => { returnFocus.current = web; setMapOpen(false); }}
             onOpenNutrient={(id, map) => {
               if (onOpenNutrient) onOpenNutrient(id, map);
               else setMapOpen(false);
@@ -257,10 +266,6 @@ export function DiaryNutrientPreview({
           <SubScore label="Vitamins" covered={score.vitamins.covered} total={score.vitamins.total} />
           <SubScore label="Minerals" covered={score.minerals.covered} total={score.minerals.total} />
         </div>
-        <button type="button" className="mike-score-low" onClick={onSeeAll} data-testid="score-low">
-          <span className="mike-score-low-text"><span className="mike-score-low-label">Low today</span> {lowText}</span>
-          <span className="mike-score-low-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
-        </button>
         </div>
         {pages.map((page) => (
           <div key={page.id} className="mike-hero-page mike-hero-page-extra" aria-label={page.label} data-testid={`score-page-${page.id}`}>
@@ -277,7 +282,7 @@ export function DiaryNutrientPreview({
         ) : null}
       </section>
 
-      <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros">
+      {web ? null : <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros">
         <div className="mike-today-row">
           <span className="mike-today-kicker">
             {calories.trackOnly ? "Calories today" : calories.isOver ? "Calories over" : "Calories left"}
@@ -321,7 +326,7 @@ export function DiaryNutrientPreview({
             </div>
           ))}
         </div>
-      </section>
+      </section>}
     </>
   );
 }
@@ -400,9 +405,21 @@ export interface BodyTilesProps {
   sleepMinutes?: number | null;
   latestWeightKg?: number | null;
   weightAvg7dKg?: number | null;
-  weightSeries?: readonly MergedWeightPoint[];
   unitSystem?: UnitSystem;
   onOpenWeightLog?: () => void;
+  /** The selected local day. With it, connected Health shows the night's sleep
+   *  stages as a graph and the week-end weight summary on the week's last day. */
+  date?: string;
+  /** Every weigh-in (Health and manual), one per day, for the week-end summary. */
+  weightSeries?: readonly MergedWeightPoint[];
+}
+
+/** "−0.4 lb" / "+0.4 lb" / "no change", in the person's unit. */
+function weekDeltaText(deltaKg: number, units: UnitSystem): string {
+  const amount = units === "imperial" ? kgToLb(Math.abs(deltaKg)) : Math.round(Math.abs(deltaKg) * 10) / 10;
+  if (amount === 0) return "no change vs last week";
+  const unit = units === "imperial" ? "lb" : "kg";
+  return `${deltaKg < 0 ? "−" : "+"}${amount} ${unit} vs last week`;
 }
 
 /** Sleep and weight tiles on Today. When HealthKit is disconnected and no manual
@@ -417,30 +434,32 @@ export function BodyTiles({
   weightSeries = [],
   unitSystem,
   onOpenWeightLog,
+  date,
 }: BodyTilesProps) {
   const units = unitSystem ?? loadUnitSystem();
 
   if (!appleHealthConnected && latestWeightKg == null) {
     return (
-      <section className="mike-today-section mike-today-health" aria-label="Sleep and weight">
+      <section className="mike-today-section mike-today-health" aria-label="Sleep and weight" data-testid="body-tiles-disconnected">
         <span className="mike-health-copy">
           <span className="mike-today-section-title">Sleep &amp; weight</span>
           <span className="mike-today-kicker">Tunes your targets</span>
         </span>
+        <p className="mike-health-lead">Connect Apple Health for last night’s sleep and your weight, or log your weight yourself.</p>
         <div className="mike-health-actions">
+          <button type="button" className="mike-tile-connect" data-testid="connect-health-disconnected" onClick={onConnect}>
+            Connect Health
+          </button>
           {onOpenWeightLog ? (
             <button
               type="button"
-              className="text-link mike-tile-log-weight"
+              className="mike-tile-log-weight"
               data-testid="open-weight-log-disconnected"
               onClick={onOpenWeightLog}
             >
               Log weight
             </button>
           ) : null}
-          <button type="button" className="mike-tile-connect" onClick={onConnect}>
-            Connect Health
-          </button>
         </div>
       </section>
     );
@@ -452,29 +471,51 @@ export function BodyTiles({
   const weightValue = latestWeightKg != null ? formatWeight(latestWeightKg, units) : EM_DASH;
   const weightCaption =
     weightAvg7dKg != null ? `7-day avg ${formatWeight(weightAvg7dKg, units)}` : "Tap to log";
+  // Week-end only (Sunday), and only from real readings.
+  const weekSummary = date && weightSeries ? computeWeeklyWeightSummary(weightSeries, date) : null;
+  const weekSummaryNode = weekSummary ? (
+    <div className="mike-weight-week" data-testid="weight-week-summary">
+      <span className="mike-weight-week-title">Week summary</span>
+      <span className="mike-weight-week-body">
+        {`Avg ${formatWeight(weekSummary.avgKg, units)} from ${weekSummary.readings} ${weekSummary.readings === 1 ? "weigh-in" : "weigh-ins"}`}
+        {weekSummary.deltaVsPriorWeekKg != null ? ` · ${weekDeltaText(weekSummary.deltaVsPriorWeekKg, units)}` : ""}
+      </span>
+    </div>
+  ) : null;
 
   return (
-    <section className="mike-today-tiles" aria-label="Sleep and weight">
+    <section className={`mike-today-tiles${date ? " mike-today-tiles--rich" : ""}`} aria-label="Sleep and weight">
       <div className="mike-today-tile" data-tile="sleep">
         <span className="mike-today-kicker">Sleep</span>
         <strong className={`mike-tile-value${sleepValue === EM_DASH ? "" : " has-value"}`}>{sleepValue}</strong>
         <span className="mike-tile-caption">{sleepCaption}</span>
+        {date ? <TodaySleepStages date={date} connected={appleHealthConnected} /> : null}
       </div>
-      {onOpenWeightLog ? (
-        <div className="mike-today-tile mike-weight-tile" data-tile="weight">
-          <span className="mike-today-kicker">Weight</span>
-          <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
-          <span className="mike-tile-caption">{weightCaption}</span>
-          <TrendChart label="Weight" unit={units === "imperial" ? "lb" : "kg"} points={[...weightSeries].sort((a, b) => a.date.localeCompare(b.date)).map((point) => ({ date: point.date, value: units === "imperial" ? point.kg * 2.2046226218 : point.kg }))} compact showRange={false} showInsights={false} showLegend={false} className="mike-weight-tile-chart" />
-          <button type="button" className="mike-weight-log-action" data-testid="body-tile-weight" onClick={onOpenWeightLog}><Icon name="edit" size={16} /> Log weight</button>
-        </div>
-      ) : (
-        <div className="mike-today-tile" data-tile="weight">
-          <span className="mike-today-kicker">Weight</span>
-          <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
-          <span className="mike-tile-caption">{weightCaption}</span>
-        </div>
-      )}
+      <div className="mike-weight-group">
+        {onOpenWeightLog ? (
+          <button
+            type="button"
+            className="mike-today-tile mike-today-tile--btn"
+            data-tile="weight"
+            data-testid="body-tile-weight"
+            onClick={onOpenWeightLog}
+          >
+            <span className="mike-today-kicker">Weight</span>
+            <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
+            <span className="mike-tile-caption">
+              {weightCaption}
+              <span className="mike-tile-chevron" aria-hidden="true">›</span>
+            </span>
+          </button>
+        ) : (
+          <div className="mike-today-tile" data-tile="weight">
+            <span className="mike-today-kicker">Weight</span>
+            <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
+            <span className="mike-tile-caption">{weightCaption}</span>
+          </div>
+        )}
+        {weekSummaryNode}
+      </div>
     </section>
   );
 }

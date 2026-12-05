@@ -70,6 +70,19 @@ async function open(page: Page, width: number, height: number, scheme: Scheme = 
 }
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+
+/** Chromium animates keyboard scrolling: the page can reach the bottom a frame before
+ *  End's scroll has finished, and Home pressed in that frame is overridden. Wait until
+ *  the position holds still. */
+const settled = (page: Page) => {
+  let last = Number.NaN;
+  return expect.poll(async () => {
+    const y = await page.evaluate(() => window.scrollY);
+    const still = y === last;
+    last = y;
+    return still;
+  }, { intervals: [120, 120, 120, 200, 200, 400] }).toBe(true);
+};
 const wheel = async (page: Page, x: number, y: number, dy: number, times = 1) => {
   await page.mouse.move(x, y);
   for (let i = 0; i < times; i += 1) await page.mouse.wheel(0, dy);
@@ -109,6 +122,7 @@ for (const [width, height] of ALL_SIZES) {
     await expect.poll(() => scrollY(page)).toBeGreaterThan(afterPage);
     await page.keyboard.press("End");
     await expect.poll(async () => (await maxScroll(page)) - (await scrollY(page))).toBeLessThanOrEqual(1);
+    await settled(page);
     await page.keyboard.press("Home");
     await expect.poll(() => scrollY(page)).toBe(0);
   });
