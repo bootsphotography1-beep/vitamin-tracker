@@ -1,5 +1,7 @@
 # Mike — TestFlight Beta Landing Page
 
+> **Frozen by the owner (2026-12-04):** the live TestFlight sign-up site at https://mike-beta.pages.dev must stay exactly as it is. The 2026-12-04 security edits (commit `880dbff3`, Cloudflare Pages deployment `4b222a5f`) are the final edits. Do not edit `landing/` or redeploy the `mike-beta` Pages project unless the owner explicitly asks.
+>
 > This README and `vercel.json` live in `docs/landing/`, not in `landing/`, so they are never published with the site. Everything inside `landing/` is public.
 
 Standalone static landing page matching the Mike launch film (`mike-launch-v11-final.mp4`) and the Stone & Tide palette in `DESIGN.md`.
