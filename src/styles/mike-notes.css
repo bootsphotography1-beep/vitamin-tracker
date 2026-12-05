@@ -444,3 +444,80 @@
   .mike-note-logged-body,
   .mike-note-logged-body-inner { transition: none; }
 }
+
+/* ---- Guests: talking to Mike needs an account (owner, 2026-12-04) ----
+   A soft fill, no outline (HANDOFF §1): Mike, one line, Sign up, and a quiet Sign in. */
+.mike-guest {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 18px 16px 12px;
+  border-radius: 18px;
+  background: var(--mike-accent-soft);
+  text-align: center;
+}
+
+.mike-guest-mascot {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.mike-guest-title {
+  margin: 0;
+  font-size: 19px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--mike-ink);
+}
+
+.mike-guest-text {
+  margin: 0 0 6px;
+  max-width: 32ch;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--mike-ink-2);
+}
+
+.mike-guest-signin {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 8px 4px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mike-accent-text);
+  cursor: pointer;
+}
+
+/* A guest's question: Mike's reply carries the same two choices. */
+.mike-note-account {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mike-note-account-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mike-note-account-actions button {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  cursor: pointer;
+}
+
+.mike-note-account-actions .mike-note-account-primary {
+  background: var(--mike-mint);
+  color: var(--mike-mint-ink);
+}

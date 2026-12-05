@@ -201,9 +201,25 @@ describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
 
     const onSkip = vi.fn();
     render(withProviders(createElement(SigninScreen, { onboarding: true, onContinueAsGuest: onSkip })));
-    click(mounted!.host, '[data-testid="signin-skip-account"]');
-    expect(onSkip).toHaveBeenCalledTimes(1);
     expect(mounted!.host.textContent).toContain("Signing up is optional.");
+    click(mounted!.host, '[data-testid="signin-skip-account"]');
+    // Skipping asks first and spells out what a guest gives up (owner, 2026-12-04).
+    expect(onSkip).not.toHaveBeenCalled();
+    const confirm = mounted!.host.querySelector('[data-testid="signin-skip-confirm"]');
+    expect(confirm).not.toBeNull();
+    expect(mounted!.host.textContent).toContain("Are you sure?");
+    expect(confirm!.textContent).toMatch(/saved only on this device/i);
+    expect(confirm!.textContent).toMatch(/won't sync across your devices/i);
+    expect(confirm!.textContent).toMatch(/can't talk to Mike/i);
+    // Create account goes back to the form without skipping.
+    click(mounted!.host, '[data-testid="signin-skip-create-account"]');
+    expect(mounted!.host.querySelector('[data-testid="signin-skip-confirm"]')).toBeNull();
+    expect(mounted!.host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
+    expect(onSkip).not.toHaveBeenCalled();
+    // Continue as guest skips.
+    click(mounted!.host, '[data-testid="signin-skip-account"]');
+    click(mounted!.host, '[data-testid="signin-skip-continue"]');
+    expect(onSkip).toHaveBeenCalledTimes(1);
   });
 });
 

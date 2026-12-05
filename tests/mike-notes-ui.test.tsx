@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
+import { AUTH_SESSION_KEY, writeStoredSession } from "../src/lib/supabaseAuth";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { MikeNotesPage } from "../src/components/MikeNotesPage";
 import { NutrientsScreen } from "../src/components/NutrientsScreen";
@@ -46,7 +47,7 @@ function Probe() {
   const { state, dispatch } = useAppState();
   return createElement(
     "div",
-    { "data-testid": "probe", "data-view": state.view, "data-portion": state.portion?.entryId ?? "" },
+    { "data-testid": "probe", "data-view": state.view, "data-signin-mode": state.signinMode, "data-portion": state.portion?.entryId ?? "" },
     createElement("button", {
       type: "button",
       "data-testid": "probe-ask",
@@ -113,6 +114,8 @@ beforeEach(() => {
   Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
   window.localStorage.clear();
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultState()));
+  // Talking to Mike needs an account; most tests here exercise the chat, so they run signed in (a local session).
+  writeStoredSession({ accessToken: "local-test-session", refreshToken: "local-test-refresh", expiresAt: Date.now() + 86_400_000, user: { id: "user-test", email: "tester@example.com" } });
   askMikeMock.mockReset();
 });
 
@@ -643,3 +646,69 @@ describe("Mike notes page · leaving the Mike tab wipes the conversation", () =>
     expect(again.querySelector('[data-testid="note-user-line"]')).toBeNull();
   });
 });
+
+describe("Mike notes page · guests (no account)", () => {
+  beforeEach(() => {
+    window.localStorage.removeItem(AUTH_SESSION_KEY);
+  });
+
+  const probe = (host: HTMLElement) => host.querySelector('[data-testid="probe"]')!;
+
+  async function waitForText(host: HTMLElement, selector: string, text: string) {
+    for (let i = 0; i < 60; i += 1) {
+      if ((host.querySelector(selector)?.textContent ?? "").includes(text)) return;
+      await flush(50);
+    }
+    throw new Error(`"${text}" never appeared in ${selector}`);
+  }
+
+  it("leads with Sign up to talk to Mike, and Sign up opens account creation", async () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    await flush();
+    const card = host.querySelector('[data-testid="mike-guest-signup"]');
+    expect(card).not.toBeNull();
+    expect(card!.textContent).toContain("Sign up to talk to Mike");
+    click(host.querySelector('[data-testid="mike-guest-signup-btn"]'));
+    expect(probe(host).getAttribute("data-view")).toBe("signin");
+    expect(probe(host).getAttribute("data-signin-mode")).toBe("signup");
+  });
+
+  it("offers Sign in to people who already have an account", async () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    await flush();
+    click(host.querySelector('[data-testid="mike-guest-signin-btn"]'));
+    expect(probe(host).getAttribute("data-view")).toBe("signin");
+    expect(probe(host).getAttribute("data-signin-mode")).toBe("signin");
+  });
+
+  it("answers a guest's question with the sign-up invite and never asks Mike", async () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    await flush();
+    setValue(activeInput(host), "what should I eat for dinner?");
+    pressEnter(activeInput(host));
+    await waitForText(host, '[data-testid="note-mike-reply"]', "I'll log it.");
+    expect(askMikeMock).not.toHaveBeenCalled();
+    expect(host.querySelectorAll('[data-testid="note-mike-reply"]')).toHaveLength(1);
+    expect(host.querySelector('[data-testid="note-mike-reply"]')!.textContent).toContain("Sign up for a free account to talk to me.");
+    click(host.querySelector('[data-testid="note-reply-signup"]'));
+    expect(probe(host).getAttribute("data-view")).toBe("signin");
+    expect(probe(host).getAttribute("data-signin-mode")).toBe("signup");
+  });
+
+  it("still logs food a guest types, without asking Mike", async () => {
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    await flush();
+    await logBreakfast(host);
+    expect(host.querySelector('[data-testid="note-logged-toggle"]')).not.toBeNull();
+    expect(askMikeMock).not.toHaveBeenCalled();
+    expect(loadState().state.diary.filter((entry) => entry.meal === "breakfast")).toHaveLength(2);
+  });
+
+  it("shows no guest card once signed in", async () => {
+    writeStoredSession({ accessToken: "local-test-session", refreshToken: "local-test-refresh", expiresAt: Date.now() + 86_400_000, user: { id: "user-test", email: "tester@example.com" } });
+    const host = mount(withProviders(createElement(MikeNotesPage)));
+    await flush();
+    expect(host.querySelector('[data-testid="mike-guest-signup"]')).toBeNull();
+  });
+});
+

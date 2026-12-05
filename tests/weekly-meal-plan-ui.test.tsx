@@ -6,6 +6,8 @@ import { addDays } from "../src/lib/dates";
 import { loadState, saveState } from "../src/lib/storage";
 import { getWeekStartKey, loadWeeklyMealPlanState } from "../src/lib/weeklyMealPlan";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
+import { AuthProvider } from "../src/state/AuthContext";
+import { writeStoredSession } from "../src/lib/supabaseAuth";
 import { MikeCustomizationProvider } from "../src/state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "../src/state/WeeklyMealPlanContext";
 import { setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
@@ -23,11 +25,13 @@ function mount(content: ReactNode) {
   document.body.append(host);
   const root = createRoot(host);
   act(() => root.render(
-    <AppStateProvider>
-      <MikeCustomizationProvider>
-        <WeeklyMealPlanProvider>{content}</WeeklyMealPlanProvider>
-      </MikeCustomizationProvider>
-    </AppStateProvider>,
+    <AuthProvider>
+      <AppStateProvider>
+        <MikeCustomizationProvider>
+          <WeeklyMealPlanProvider>{content}</WeeklyMealPlanProvider>
+        </MikeCustomizationProvider>
+      </AppStateProvider>
+    </AuthProvider>,
   ));
   dispose = () => {
     act(() => root.unmount());
@@ -60,6 +64,8 @@ function PreferencesToggle() {
 
 beforeEach(() => {
   localStorage.clear();
+  // The planner chat talks to Mike, which needs an account.
+  writeStoredSession({ accessToken: "local-test-session", refreshToken: "local-test-refresh", expiresAt: Date.now() + 86_400_000, user: { id: "user-test", email: "tester@example.com" } });
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("Plan chat must stay local"))));
 });
 afterEach(() => {

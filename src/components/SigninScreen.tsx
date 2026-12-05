@@ -73,6 +73,9 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const [verifyCode, setVerifyCode] = useState("");
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
   const verifyHeading = useRef<HTMLHeadingElement>(null);
+  /** "Skip for now" asks first: what a guest gives up (owner, 2026-12-04). */
+  const [confirmSkip, setConfirmSkip] = useState(false);
+  const skipHeading = useRef<HTMLHeadingElement>(null);
   const modes = useRef<Record<Mode, HTMLButtonElement | null>>({ signup: null, signin: null });
   const id = useId();
 
@@ -84,6 +87,10 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     if (verifyEmail) verifyHeading.current?.focus();
   }, [verifyEmail]);
 
+  useEffect(() => {
+    if (confirmSkip) skipHeading.current?.focus();
+  }, [confirmSkip]);
+
   const complete = () => {
     if (mode === "signup") haptic("medium");
     if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "succeeded" });
@@ -91,7 +98,14 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     else dispatch({ type: "navigate", view: "diary" });
   };
 
-  const back = () => (onBack ? onBack() : dispatch({ type: "navigate", view: "preferences" }));
+  const back = () => {
+    if (confirmSkip) {
+      setConfirmSkip(false);
+      return;
+    }
+    if (onBack) onBack();
+    else dispatch({ type: "navigate", view: "preferences" });
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -204,6 +218,47 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             </form>
           </section>
         </>
+      ) : confirmSkip && onContinueAsGuest ? (
+        <>
+          <div className="screen-head">
+            <h1 ref={skipHeading} className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>Are you sure?</h1>
+          </div>
+          <p className="screen-sub">If you continue as a guest:</p>
+          <section className="signin-account signin-skip-confirm" data-testid="signin-skip-confirm">
+            <ul className="signin-skip-list">
+              <li>
+                <FieldIcon name="close" size={18} />
+                <span><strong>Your diary is saved only on this device.</strong> It isn't backed up, so if you delete the app, it's gone.</span>
+              </li>
+              <li>
+                <FieldIcon name="close" size={18} />
+                <span><strong>It won't sync across your devices.</strong></span>
+              </li>
+              <li>
+                <FieldIcon name="close" size={18} />
+                <span><strong>You can't talk to Mike.</strong> Mike answers questions only with an account.</span>
+              </li>
+            </ul>
+            <Button
+              type="button"
+              data-testid="signin-skip-create-account"
+              onClick={() => {
+                setConfirmSkip(false);
+                chooseMode("signup");
+              }}
+            >
+              Create account
+            </Button>
+            <button
+              type="button"
+              className="mike-button mike-button-full mike-button-quiet signin-skip-btn"
+              data-testid="signin-skip-continue"
+              onClick={onContinueAsGuest}
+            >
+              Continue as guest
+            </button>
+          </section>
+        </>
       ) : (
         <>
           <div className="screen-head">
@@ -293,7 +348,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet signin-skip-btn"
                 data-testid="signin-skip-account"
-                onClick={onContinueAsGuest}
+                onClick={() => setConfirmSkip(true)}
               >
                 Skip for now
               </button>

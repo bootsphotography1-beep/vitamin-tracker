@@ -55,6 +55,8 @@ export interface NoteMikeEntry {
   createdAt: number;
   replyToId?: string;
   isClarification?: boolean;
+  /** A guest asked Mike something: the reply invites them to sign up (or sign in). */
+  needsAccount?: boolean;
 }
 
 export interface NoteLogEntry {
@@ -87,6 +89,7 @@ export interface AppendUserLineOptions {
 export interface AppendMikeReplyOptions extends AppendUserLineOptions {
   replyToId?: string;
   isClarification?: boolean;
+  needsAccount?: boolean;
 }
 
 export interface AttachLogOptions {
@@ -193,6 +196,7 @@ function readEntry(value: unknown): NoteEntry | null {
       text: value.text,
       ...(typeof value.replyToId === "string" ? { replyToId: value.replyToId } : {}),
       ...(typeof value.isClarification === "boolean" ? { isClarification: value.isClarification } : {}),
+      ...(typeof value.needsAccount === "boolean" ? { needsAccount: value.needsAccount } : {}),
     };
   }
   if (value.kind === "log" && typeof value.sourceLineId === "string") {
@@ -333,6 +337,7 @@ export function appendMikeReply(
     createdAt: options.createdAt ?? Date.now(),
     ...(options.replyToId ? { replyToId: options.replyToId } : {}),
     ...(options.isClarification ? { isClarification: true } : {}),
+    ...(options.needsAccount ? { needsAccount: true } : {}),
   };
   withDay(store, dateKey, [...getDayNote(store, dateKey).entries, entry]);
   return entry;
