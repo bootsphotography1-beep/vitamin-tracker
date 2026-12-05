@@ -16,7 +16,8 @@
  *            (SCORE_RING_PALETTE.accent): #1F9254 light, #3DD68C dark. No
  *            violet. The track is that tone at 12%.
  * Motion     transform, opacity and filter only. Nothing here changes layout.
- *    0 - 300 ms      the track fades in (28 segments at 12%)
+ *    0 - 300 ms      the track fades in (28 segments at 12%); after the
+ *                    cold-start splash it is already there (see data-from-splash)
  *    300 - 2300 ms   the head turns once, clockwise, ease-in-out; each segment
  *                    lights as it passes (opacity 0 -> 1, scale .7 -> 1, 180 ms)
  *                    and its symbol pops 7 px radially out (opacity 0 -> 1,
@@ -377,6 +378,15 @@ button.wnr:focus-visible {
   .lf-welcome[data-held="true"] *::before,
   .lf-welcome[data-held="true"] *::after {
     animation-play-state: paused !important;
+  }
+
+  /* -- a first native launch that came through the cold-start splash: the
+        splash's ring has landed on this ring, so its track is already on
+        screen at 12% and does not fade in a second time (the centre still
+        does, and the sweep begins at its usual 300 ms) -- */
+
+  .lf-welcome[data-from-splash="true"] .wnr[data-reveal="playing"] .wnr-track {
+    animation: none;
   }
 
   /* -- the page around the ring: the headline blurs in once, the buttons are

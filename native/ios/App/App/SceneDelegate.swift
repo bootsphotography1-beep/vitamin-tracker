@@ -86,7 +86,6 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     private let firstPaintHandler = MikeFirstPaint()
     private var launchVeilView: UIView?
     private var launchMarkView: UIImageView?
-    private var launchAuraView: UIView?
     private var launchVeilFallback: DispatchWorkItem?
     private var launchSequenceDone = false
     private var webFirstPaintReady = false
@@ -122,36 +121,17 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         veil.isUserInteractionEnabled = true
         veil.translatesAutoresizingMaskIntoConstraints = false
 
-        // Stone & Tide splash (HANDOFF §5): one soft accent-soft glow (260 x 260,
-        // #12292B dark / #E3F1F2 light) behind the 150 x 150 LaunchMark. The mark
-        // sits at centerY - 38, exactly where LaunchScreen.storyboard and the web
-        // cold-start splash put it, so nothing moves between the three layers.
-        let auraContainer = UIView()
-        auraContainer.translatesAutoresizingMaskIntoConstraints = false
-        auraContainer.isUserInteractionEnabled = false
-
-        let glowColor = UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.070588, green: 0.160784, blue: 0.168627, alpha: 1.0) // #12292B
-                : UIColor(red: 0.890196, green: 0.945098, blue: 0.949020, alpha: 1.0) // #E3F1F2
-        }
-        let glow = CAGradientLayer()
-        glow.type = .radial
-        glow.colors = [
-            glowColor.resolvedColor(with: traitCollection).cgColor,
-            glowColor.resolvedColor(with: traitCollection).withAlphaComponent(0).cgColor,
-        ]
-        glow.locations = [0.35, 1]
-        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
-        glow.endPoint = CGPoint(x: 1.0, y: 1.0)
-        glow.frame = CGRect(x: 0, y: 0, width: 260, height: 260)
-        auraContainer.layer.addSublayer(glow)
-
-        let markView = UIImageView(image: UIImage(named: "LaunchMark"))
+        // "Mike in the ring": the veil shows the static first frame of the web
+        // cold-start splash (theme canvas, the Welcome's unlit 28-segment track
+        // at 12% and the 104 pt mascot, one 176 x 176 image) and nothing else,
+        // so the system LaunchScreen.storyboard, this veil and the first
+        // WKWebView frame are the same picture. The ring's centre sits at
+        // centerY - 27: the ring + 20 pt + wordmark line group is centred, and
+        // the wordmark and the sweep head only appear once the veil lifts.
+        let markView = UIImageView(image: UIImage(named: "LaunchRingMark"))
         markView.contentMode = .scaleAspectFit
         markView.translatesAutoresizingMaskIntoConstraints = false
 
-        veil.addSubview(auraContainer)
         veil.addSubview(markView)
         view.addSubview(veil)
 
@@ -161,21 +141,14 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             veil.topAnchor.constraint(equalTo: view.topAnchor),
             veil.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            // Glow is centred on the mascot + wordmark group (centerY - 18).
-            auraContainer.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
-            auraContainer.centerYAnchor.constraint(equalTo: veil.centerYAnchor, constant: -18),
-            auraContainer.widthAnchor.constraint(equalToConstant: 260),
-            auraContainer.heightAnchor.constraint(equalToConstant: 260),
-
             markView.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
-            markView.centerYAnchor.constraint(equalTo: veil.centerYAnchor, constant: -38),
-            markView.widthAnchor.constraint(equalToConstant: 150),
-            markView.heightAnchor.constraint(equalToConstant: 150),
+            markView.centerYAnchor.constraint(equalTo: veil.centerYAnchor, constant: -27),
+            markView.widthAnchor.constraint(equalToConstant: 176),
+            markView.heightAnchor.constraint(equalToConstant: 176),
         ])
 
         launchVeilView = veil
         launchMarkView = markView
-        launchAuraView = auraContainer
 
         // No intro animation and no minimum hold of its own: the web cold-start
         // splash owns the 600 ms minimum, so the veil only waits for web first
@@ -198,14 +171,14 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         guard let veil = launchVeilView else { return }
         launchVeilView = nil
         launchMarkView = nil
-        launchAuraView = nil
         if UIAccessibility.isReduceMotionEnabled {
             veil.removeFromSuperview()
             return
         }
         // Release touch blocking as soon as the app becomes visible during fade-out.
-        // The web splash underneath is laid out identically, so this is a plain
-        // dissolve with no movement.
+        // The web splash underneath is laid out identically (same image, same
+        // place), so this is a plain dissolve with no movement; the first-launch
+        // hand-off waits for it to finish before the ring starts to glide.
         veil.isUserInteractionEnabled = false
         UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
             veil.alpha = 0

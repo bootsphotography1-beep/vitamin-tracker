@@ -1759,17 +1759,102 @@ test.describe("welcome nutrient ring: native launch veil", () => {
     await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 8_000 });
   });
 
-  test("outside the iOS shell, and when the veil already lifted, nothing is held", async ({ page }) => {
+  test("outside the iOS shell nothing is held and there is no splash; when the veil already lifted the splash hands off at once", async ({ page }) => {
     await openFreshOnboarding(page);
     expect((await ringState(page)).held).toBeNull();
+    await expect(page.getByTestId("cold-start-splash")).toHaveCount(0);
     const lifted = await page.context().newPage();
     await lifted.addInitScript(() => {
       (window as unknown as { __mikeLaunchReveal: boolean }).__mikeLaunchReveal = true;
       (window as unknown as { webkit: unknown }).webkit = { messageHandlers: { mikeFirstPaint: { postMessage: () => {} } } };
     });
     await openFreshOnboarding(lifted);
+    // No veil to wait for: the splash glides its ring onto the Welcome's and releases it.
+    await expect(lifted.getByTestId("cold-start-splash")).toHaveCount(0, { timeout: 5_000 });
     expect((await ringState(lifted)).held).toBeNull();
     await lifted.close();
+  });
+
+  test("first native launch: the splash's ring lands exactly on the Welcome's ring, which then sweeps from its empty track", async ({ page }) => {
+    await withNativeVeil(page);
+    await page.addInitScript(() => {
+      // The splash ring's box and the Welcome ring's box, the moment the glide ends.
+      document.addEventListener(
+        "transitionend",
+        (event) => {
+          const target = event.target as Element;
+          if (!target.classList?.contains("cold-start-splash__ring") || (event as TransitionEvent).propertyName !== "transform") return;
+          const box = (element: Element) => {
+            const rect = element.getBoundingClientRect();
+            return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
+          };
+          (window as unknown as { __landed: unknown }).__landed = {
+            splash: box(target),
+            welcome: box(document.querySelector("svg[data-wnr-ring]")!),
+          };
+        },
+        true,
+      );
+    });
+    await page.addInitScript(() => {
+      window.localStorage.setItem("mike:customization:v1", JSON.stringify({ journeySeen: true, version: 1 }));
+    });
+    await page.goto("/");
+    const splash = page.getByTestId("cold-start-splash");
+    await expect(splash).toHaveAttribute("data-phase", "veiled");
+    // The static first frame: the track and the mascot, no head, no wordmark yet.
+    await expect(page.locator(".cold-start-splash__head")).toHaveCSS("opacity", "0");
+    await expect(page.locator(".cold-start-splash__seg")).toHaveCount(28);
+    expect((await ringState(page)).held).toBe("true");
+    // The splash (not the Welcome under it) tells the veil there is something to lift to.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __posted: unknown[] }).__posted)).toContain("splash");
+    expect(await page.evaluate(() => (window as unknown as { __posted: unknown[] }).__posted.includes(null))).toBe(false);
+
+    await page.evaluate(() => {
+      (window as unknown as { __mikeLaunchReveal: boolean }).__mikeLaunchReveal = true;
+      window.dispatchEvent(new Event("mike:launch-reveal"));
+    });
+    // The veil's own dissolve first (240 ms), then the glide.
+    await expect(splash).toHaveAttribute("data-phase", "handoff", { timeout: 3_000 });
+    await expect(page.locator(".cold-start-splash__ring")).not.toHaveCSS("transform", "none");
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __landed?: unknown }).__landed ?? null), { timeout: 3_000 }).not.toBeNull();
+    const landed = await page.evaluate(
+      () => (window as unknown as { __landed: { splash: Record<string, number>; welcome: Record<string, number> } }).__landed,
+    );
+    for (const key of ["x", "y", "w", "h"]) {
+      expect(Math.abs(landed.splash[key] - landed.welcome[key])).toBeLessThan(0.75);
+    }
+    await expect(splash).toHaveCount(0);
+    // Now the Welcome announces its own first paint (queued deep links wait for it).
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __posted: unknown[] }).__posted.includes(null))).toBe(true);
+    // One ring only, and its track did not fade in a second time.
+    expect(await page.locator("svg[data-wnr-ring]").count()).toBe(1);
+    await expect(page.locator(".wnr-track").first()).toHaveCSS("animation-name", "none");
+    await expect.poll(async () => (await ringState(page)).running).toBeGreaterThan(0);
+    expect((await ringState(page)).held).toBeNull();
+    // The sweep starts from its first frames, not joined partway.
+    expect((await ringState(page)).maxTime).toBeLessThan(600);
+  });
+
+  test("Reduce Motion: a still splash crossfades into the finished Welcome ring, no glide, no sweep", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await withNativeVeil(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem("mike:customization:v1", JSON.stringify({ journeySeen: true, version: 1 }));
+    });
+    await page.goto("/");
+    const splash = page.getByTestId("cold-start-splash");
+    await expect(splash).toHaveAttribute("data-motion", "still");
+    await expect(page.getByTestId("cold-start-head")).toHaveCount(0);
+    await page.evaluate(() => {
+      (window as unknown as { __mikeLaunchReveal: boolean }).__mikeLaunchReveal = true;
+      window.dispatchEvent(new Event("mike:launch-reveal"));
+    });
+    await expect(splash).toHaveAttribute("data-phase", "fading", { timeout: 3_000 });
+    await expect(page.locator(".cold-start-splash__ring")).toHaveCSS("transform", "none");
+    await expect(splash).toHaveCount(0, { timeout: 3_000 });
+    await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static");
+    expect((await ringState(page)).running).toBe(0);
   });
 });
 

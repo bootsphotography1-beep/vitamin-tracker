@@ -1,21 +1,52 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { RING_SIZE } from "./micronutrientRingGeometry";
 import { MikeMascot } from "./motion/MikeMascot";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { WELCOME_HEAD_ARC_PATHS, WELCOME_RING_SEGMENT_PATHS } from "./firstmeal/welcomeRingGeometry";
 import "../styles/cold-start-splash.css";
 
-/** Cold-start splash (HANDOFF §5): shown from launch until the app has painted
- *  and loaded saved data. At least COLD_START_MIN_MS, then a COLD_START_FADE_MS
- *  cross-fade into the app. Warm launches (the app is still in memory) skip it. */
+/** Cold-start splash: Mike inside the Welcome's own nutrient ring (an unlit
+ *  28-segment track), with a white sweep head circling while the app loads and
+ *  the "Mike" wordmark under it.
+ *
+ *  Returning launch: shown from launch until the app has painted and loaded
+ *  saved data, at least COLD_START_MIN_MS, then it dissolves into Today
+ *  (COLD_START_FADE_MS: opacity, a little blur, a little shrink).
+ *
+ *  First native launch (`handoff`): the Welcome is already mounted underneath.
+ *  The mascot fades and shrinks to .9 (HANDOFF_MASCOT_MS) while the ring's
+ *  track glides to the live size and place of the Welcome's `svg[data-wnr-ring]`
+ *  (HANDOFF_RING_MS). When it lands the splash unmounts in the same commit that
+ *  releases the Welcome's sweep, so one empty track is on screen throughout.
+ *  No minimum hold. Warm launches never reach this component. */
 export const COLD_START_MIN_MS = 600;
-export const COLD_START_FADE_MS = 240;
+export const COLD_START_FADE_MS = 250;
+export const HANDOFF_MASCOT_MS = 200;
+export const HANDOFF_RING_MS = 350;
+/** The sweep head's turn, once per this long. */
+export const COLD_START_HEAD_TURN_MS = 1100;
+/** The native veil dissolves over 240 ms once the splash has painted. A first
+ *  launch's hand-off starts after it, so the veil's identical mark is never
+ *  seen sliding off a moving one. */
+export const NATIVE_VEIL_DISSOLVE_MS = 240;
+/** The hand-off waits at most this long for the Welcome's ring to be on screen
+ *  (the lightweight shell can be swapped for the full app); then it crossfades. */
+export const HANDOFF_TARGET_WAIT_MS = 600;
+/** If the ring's own transition never reports its end, land this much later. */
+const HANDOFF_LAND_SLACK_MS = 120;
+
+/** The splash's ring box and mascot, in CSS px (kept in step with
+ *  cold-start-splash.css and the native LaunchRingMark / veil). */
+export const COLD_START_RING_PX = 176;
+export const COLD_START_MARK_PX = 104;
 
 /** Inside the iOS app a native launch veil sits over the web view until the
  *  splash has painted, then dissolves over ~240 ms. The splash's own motion
- *  (the hop, the dots, the wordmark's letter-by-letter reveal) must not run
- *  under that veil, or it has already played by the time anyone can see it
- *  (the wordmark then seems to brighten as one piece). The splash tells the
- *  native side it has painted, holds its motion paused, and starts it when the
- *  native side answers with this event (sent as the veil begins to lift). */
+ *  (the sweep head, the wordmark's letter-by-letter reveal) must not run
+ *  under that veil, or it has already played by the time anyone can see it.
+ *  The splash tells the native side it has painted, holds its motion paused,
+ *  and starts it when the native side answers with this event (sent as the
+ *  veil begins to lift). */
 export const LAUNCH_REVEAL_EVENT = "mike:launch-reveal";
 
 /** The splash never waits longer than this, from mount, for the answer (an
@@ -33,6 +64,13 @@ function firstPaintBridge(): FirstPaintBridge | null {
   } catch {
     return null;
   }
+}
+
+/** True inside the iOS app (the first-paint bridge exists). A fresh first
+ *  launch hands off through the splash there; standalone web goes straight to
+ *  the Welcome. */
+export function isNativeShell(): boolean {
+  return firstPaintBridge() !== null;
 }
 
 function launchAlreadyRevealed(): boolean {
@@ -122,6 +160,13 @@ export function isColdStartSplashHeld(): boolean {
   }
 }
 
+/** The live Welcome ring: the measurable target of the hand-off. */
+function welcomeRingTarget(): DOMRect | null {
+  const ring = document.querySelector<SVGElement>("svg[data-wnr-ring]");
+  const rect = ring?.getBoundingClientRect();
+  return rect && rect.width > 0 && rect.height > 0 ? rect : null;
+}
+
 /** The wordmark is revealed one letter at a time (CSS staggers each letter by
  *  its index). The letters are plain inline text, so the wordmark still reads
  *  "Mike" to anything that reads the DOM; the splash itself is a labelled image. */
@@ -130,12 +175,19 @@ const WORDMARK_LETTERS = ["M", "i", "k", "e"];
 export interface ColdStartSplashProps {
   /** The app has painted and its saved data is loaded. */
   ready: boolean;
-  /** Fired once the splash has finished fading (or immediately on a warm launch). */
+  /** Fired once the splash has finished (or immediately on a warm launch). */
   onDone?: () => void;
   /** Keep the splash up indefinitely. Defaults to the `?splash=1` query param. */
   hold?: boolean;
+  /** Returning launch only: the minimum time the splash stays up once seen. */
   minMs?: number;
   fadeMs?: number;
+  /** First native launch: glide the ring onto the Welcome's ring instead of
+   *  dissolving into Today. Has no minimum hold. */
+  handoff?: boolean;
+  /** Fired in the commit that removes the splash after a hand-off (or a
+   *  crossfade standing in for it), so the Welcome can start its sweep at once. */
+  onLanded?: () => void;
 }
 
 export function ColdStartSplash({
@@ -144,22 +196,48 @@ export function ColdStartSplash({
   hold,
   minMs = COLD_START_MIN_MS,
   fadeMs = COLD_START_FADE_MS,
+  handoff = false,
+  onLanded,
 }: ColdStartSplashProps) {
   const reduced = useReducedMotion();
   const [active] = useState(shouldShowColdStartSplash);
   /** False while a native veil still covers the splash: its motion is paused
-   *  and the minimum hold has not started. Always true outside the iOS shell. */
-  const [revealed, setRevealed] = useState(() => !(shouldShowColdStartSplash() && waitsForNativeReveal()));
+   *  and the hold has not started. Always true outside the iOS shell. */
+  const [veiled] = useState(() => shouldShowColdStartSplash() && waitsForNativeReveal());
+  const [revealed, setRevealed] = useState(!veiled);
   const [minElapsed, setMinElapsed] = useState(false);
   const [fading, setFading] = useState(false);
+  /** The hand-off has been asked for; it looks for the Welcome's ring first. */
+  const [armed, setArmed] = useState(false);
+  /** The ring is gliding to the Welcome's ring. */
+  const [handing, setHanding] = useState(false);
   const [gone, setGone] = useState(!active);
   const held = hold ?? isColdStartSplashHeld();
+  const ringRef = useRef<SVGSVGElement>(null);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
+  const onLandedRef = useRef(onLanded);
+  onLandedRef.current = onLanded;
+  const finishedRef = useRef(false);
+  /** A first launch has no minimum hold; it only lets the native veil finish
+   *  dissolving (it is a separate layer, identical to this one). */
+  const holdMs = handoff ? (veiled ? NATIVE_VEIL_DISSOLVE_MS : 0) : minMs;
+
+  const finish = () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    markColdStartDone();
+    setGone(true);
+    onLandedRef.current?.();
+    onDoneRef.current?.();
+  };
 
   // Warm launch: nothing to show.
   useEffect(() => {
-    if (!active) onDoneRef.current?.();
+    if (!active) {
+      onLandedRef.current?.();
+      onDoneRef.current?.();
+    }
   }, [active]);
 
   useEffect(() => {
@@ -177,43 +255,125 @@ export function ColdStartSplash({
     };
   }, [active, revealed]);
 
-  // The minimum hold counts from the moment the splash can be seen.
+  // The hold counts from the moment the splash can be seen.
   useEffect(() => {
     if (!active || !revealed) return;
-    const id = window.setTimeout(() => setMinElapsed(true), minMs);
+    if (holdMs <= 0) {
+      setMinElapsed(true);
+      return;
+    }
+    const id = window.setTimeout(() => setMinElapsed(true), holdMs);
     return () => window.clearTimeout(id);
-  }, [active, revealed, minMs]);
+  }, [active, revealed, holdMs]);
 
   useEffect(() => {
-    if (active && minElapsed && ready && !held) setFading(true);
-  }, [active, minElapsed, ready, held]);
+    if (!active || !minElapsed || !ready || held) return;
+    if (handoff && !reduced) setArmed(true);
+    else setFading(true);
+  }, [active, minElapsed, ready, held, handoff, reduced]);
+
+  // Reduce Motion switched on while the ring was looking for its target or
+  // already gliding: it stays where it is and the splash crossfades.
+  useEffect(() => {
+    if (!reduced || (!armed && !handing)) return;
+    setArmed(false);
+    setHanding(false);
+    setFading(true);
+  }, [reduced, armed, handing]);
+
+  // Find the Welcome's ring (it may be mid-swap between the shell and the app),
+  // measure it live, and start the glide. If it never shows, crossfade instead.
+  useLayoutEffect(() => {
+    if (!armed || handing || fading) return;
+    let timer = 0;
+    let waited = 0;
+    const look = () => {
+      const target = welcomeRingTarget();
+      const ring = ringRef.current;
+      if (target && ring) {
+        const from = ring.getBoundingClientRect();
+        const style = ring.style;
+        style.setProperty("--cold-start-dx", `${target.left + target.width / 2 - (from.left + from.width / 2)}px`);
+        style.setProperty("--cold-start-dy", `${target.top + target.height / 2 - (from.top + from.height / 2)}px`);
+        style.setProperty("--cold-start-scale", String(target.width / from.width));
+        setHanding(true);
+        return;
+      }
+      if (waited >= HANDOFF_TARGET_WAIT_MS) {
+        setArmed(false);
+        setFading(true);
+        return;
+      }
+      waited += 16;
+      timer = window.setTimeout(look, 16);
+    };
+    look();
+    return () => window.clearTimeout(timer);
+  }, [armed, handing, fading]);
+
+  // Landing: the ring's transition normally ends it; the timer covers a
+  // transition that never reports (display off, throttled page).
+  useEffect(() => {
+    if (!handing) return;
+    const id = window.setTimeout(finish, HANDOFF_RING_MS + HANDOFF_LAND_SLACK_MS);
+    return () => window.clearTimeout(id);
+    // `finish` only touches refs and stable setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handing]);
 
   useEffect(() => {
     if (!fading) return;
-    const id = window.setTimeout(() => {
-      markColdStartDone();
-      setGone(true);
-      onDoneRef.current?.();
-    }, fadeMs);
+    const id = window.setTimeout(finish, fadeMs);
     return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fading, fadeMs]);
 
   if (gone) return null;
 
+  const phase = handing ? "handoff" : fading ? "fading" : revealed ? "hold" : "veiled";
+
   return (
     <div
-      className={`cold-start-splash${fading ? " is-fading" : ""}${reduced ? " is-still" : ""}${revealed ? "" : " is-awaiting-reveal"}`}
+      className={`cold-start-splash${fading ? " is-fading" : ""}${handing ? " is-handoff" : ""}${reduced ? " is-still" : ""}${revealed ? "" : " is-awaiting-reveal"}`}
       data-testid="cold-start-splash"
-      data-phase={fading ? "fading" : revealed ? "hold" : "veiled"}
+      data-phase={phase}
       data-motion={reduced ? "still" : "animated"}
       style={{ transitionDuration: `${fadeMs}ms` }}
       role="img"
       aria-label="Mike is opening"
     >
-      <div className="cold-start-splash__glow" aria-hidden="true" />
       <div className="cold-start-splash__stack" aria-hidden="true">
-        <div className="cold-start-splash__mascot" data-testid="cold-start-mascot">
-          <MikeMascot size={150} pose="smile" variant="stage" />
+        <div className="cold-start-splash__figure">
+          <svg
+            ref={ringRef}
+            className="cold-start-splash__ring"
+            data-testid="cold-start-ring"
+            viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+            focusable="false"
+            onTransitionEnd={(event) => {
+              if (handing && event.target === event.currentTarget && event.propertyName === "transform") finish();
+            }}
+          >
+            <g className="cold-start-splash__track">
+              {WELCOME_RING_SEGMENT_PATHS.map((d, index) => (
+                <path key={index} className="cold-start-splash__seg" d={d} />
+              ))}
+            </g>
+            {reduced ? null : (
+              <g className="cold-start-splash__head" data-testid="cold-start-head">
+                <g className="cold-start-splash__head-turn" style={{ animationDuration: `${COLD_START_HEAD_TURN_MS}ms` }}>
+                  {WELCOME_HEAD_ARC_PATHS.map((arc) => (
+                    <path key={arc.d} className="cold-start-splash__head-arc" d={arc.d} style={{ opacity: arc.opacity }} />
+                  ))}
+                </g>
+              </g>
+            )}
+          </svg>
+          <div className="cold-start-splash__mascot" data-testid="cold-start-mascot">
+            <div className="cold-start-splash__hop">
+              <MikeMascot size={COLD_START_MARK_PX} pose="smile" variant="stage" />
+            </div>
+          </div>
         </div>
         <p className="cold-start-splash__wordmark">
           {WORDMARK_LETTERS.map((letter, index) => (
@@ -226,11 +386,6 @@ export function ColdStartSplash({
             </span>
           ))}
         </p>
-        <div className="cold-start-splash__dots" data-testid="cold-start-dots">
-          <span className="cold-start-splash__dot" />
-          <span className="cold-start-splash__dot" />
-          <span className="cold-start-splash__dot" />
-        </div>
       </div>
     </div>
   );

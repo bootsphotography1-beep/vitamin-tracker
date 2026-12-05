@@ -2,6 +2,7 @@ import { useEffect, type CSSProperties, type Ref } from "react";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { FieldIcon } from "../ui/FieldIcon";
 import {
+  SPLASH_LANDED_EVENT,
   useWelcomeReveal,
   WELCOME_ENTRANCE_STYLE,
   WelcomeNutrientRing,
@@ -51,7 +52,11 @@ export function FirstMealWelcome({
   const reveal = useWelcomeReveal(reduced, settled, handoff);
 
   // Notify native iOS launch veil immediately once the Welcome DOM paints.
+  // On a first native launch the cold-start splash is up over this Welcome and
+  // it is the splash that tells the veil it has painted (the veil must not lift
+  // before there is something under it), so this waits for the splash to land.
   useEffect(() => {
+    let raf = 0;
     const notify = () => {
       try {
         const webkit = (window as unknown as {
@@ -62,12 +67,23 @@ export function FirstMealWelcome({
         // Non-iOS web runtime
       }
     };
-    if (typeof requestAnimationFrame === "function") {
-      const raf = requestAnimationFrame(notify);
-      return () => cancelAnimationFrame(raf);
+    const schedule = () => {
+      if (typeof requestAnimationFrame === "function") raf = requestAnimationFrame(notify);
+      else notify();
+    };
+    if (handoff?.holdForSplash) {
+      window.addEventListener(SPLASH_LANDED_EVENT, schedule);
+      return () => {
+        window.removeEventListener(SPLASH_LANDED_EVENT, schedule);
+        if (raf) cancelAnimationFrame(raf);
+      };
     }
-    notify();
-    return undefined;
+    schedule();
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+    };
+    // Once per mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -78,6 +94,7 @@ export function FirstMealWelcome({
       data-fm-settled={settled ? "true" : "false"}
       data-arrival={reveal.arriving ? "playing" : "done"}
       data-held={reveal.held ? "true" : undefined}
+      data-from-splash={handoff?.fromSplash ? "true" : undefined}
       style={{ ...WELCOME_ENTRANCE_STYLE, "--wnr-arrival-elapsed": `${Math.round(reveal.arrivalElapsed)}ms` } as CSSProperties}
     >
       {fromYou ? (

@@ -4,14 +4,22 @@ import ReactDOM from "react-dom/client";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
 import "@fontsource/newsreader/latin-400.css";
 import "@fontsource/newsreader/latin-400-italic.css";
 import "./styles/app.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
+import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
 import type { AppBootstrapProps } from "./AppBootstrap";
 import { initAnalytics, trackEvent } from "./lib/analytics";
-import { ColdStartSplash, isColdStartSplashHeld, markColdStartDone, shouldShowColdStartSplash } from "./components/ColdStartSplash";
+import {
+  ColdStartSplash,
+  isColdStartSplashHeld,
+  isNativeShell,
+  markColdStartDone,
+  shouldShowColdStartSplash,
+} from "./components/ColdStartSplash";
 import { transitionOnboarding } from "./components/firstmeal/transitionOnboarding";
 
 applyStoredMikeTheme();
@@ -32,8 +40,11 @@ function isFreshFirstLaunch(): boolean {
 /** Fast-path root for fresh first launches: paints the welcome (the nutrient
  *  ring reveal) immediately (~180 KB entry chunk instead of blocking on the 2.5 MB app +
  *  offline USDA catalog), while AppBootstrap hydrates in the background and
- *  takes over seamlessly with zero visual reset. */
-function FreshLaunchShell() {
+ *  takes over seamlessly with zero visual reset. Inside the iOS app
+ *  (`withSplash`) the cold-start splash sits over it first and hands its ring
+ *  to the welcome's (see ColdStartSplash); the welcome holds its sweep until
+ *  that has landed. */
+function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
   const [AppMod, setAppMod] = useState<React.ComponentType<AppBootstrapProps> | null>(null);
   const [pendingAction, setPendingAction] = useState<WelcomeAction | null>(null);
   /** Mirrors `pendingAction` for the import callback below, which outlives the
@@ -49,7 +60,20 @@ function FreshLaunchShell() {
   const handoffRef = useRef<WelcomeHandoffState>({
     revealStartedAt: null,
     revealDone: false,
+    // First native launch: the splash is up over the Welcome, which holds its
+    // sweep until the splash's ring has landed on its own.
+    holdForSplash: withSplash,
+    fromSplash: withSplash,
   });
+  const [splashUp, setSplashUp] = useState(withSplash);
+  /** The splash's ring has landed (or the splash ended some other way): the
+   *  Welcome starts its sweep, in the commit that removes the splash. */
+  const releaseSplash = useRef(() => {
+    const handoff = handoffRef.current;
+    if (!handoff.holdForSplash) return;
+    handoff.holdForSplash = false;
+    window.dispatchEvent(new Event(SPLASH_LANDED_EVENT));
+  }).current;
 
   useEffect(() => {
     let active = true;
@@ -82,61 +106,71 @@ function FreshLaunchShell() {
     };
   }, []);
 
+  const splash = splashUp ? (
+    <ColdStartSplash ready handoff onLanded={releaseSplash} onDone={() => setSplashUp(false)} />
+  ) : null;
+
   if (AppMod) {
     return (
-      <AppMod
-        initialWelcomeAction={pendingAction}
-        welcomeHandoff={handoffRef.current}
-      />
+      <>
+        <AppMod
+          initialWelcomeAction={pendingAction}
+          welcomeHandoff={handoffRef.current}
+        />
+        {splash}
+      </>
     );
   }
 
   return (
-    <div
-      className="fm-overlay fm-journey"
-      data-testid="fm-overlay"
-      data-step="welcome"
-      data-welcome-bleed="true"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Log your first meal — Welcome"
-      tabIndex={-1}
-    >
-      <div className="fm-journey-viewport">
-        <div className="fm-step-host" data-direction="forward">
-          <FirstMealWelcome
-            onExit={() => {}}
-            onGetStarted={() => {
-              trackEvent("onboarding_welcome_action", { action: "get_started", from_you: false, fast_shell: true });
-              queue("get-started");
-            }}
-            onSignIn={() => {
-              trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: false, fast_shell: true });
-              queue("sign-in");
-            }}
-            onStartMeal={() => {
-              trackEvent("onboarding_welcome_action", { action: "start_meal", from_you: false, fast_shell: true });
-              queue("get-started");
-            }}
-            onPersonalize={() => {
-              trackEvent("onboarding_welcome_action", { action: "personalize", from_you: false, fast_shell: true });
-              queue("get-started");
-            }}
-            personalizeRef={personalizeRef}
-            settled={false}
-            fromYou={false}
-            profileSaved={false}
-            handoff={handoffRef.current}
-          />
+    <>
+      <div
+        className="fm-overlay fm-journey"
+        data-testid="fm-overlay"
+        data-step="welcome"
+        data-welcome-bleed="true"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Log your first meal — Welcome"
+        tabIndex={-1}
+      >
+        <div className="fm-journey-viewport">
+          <div className="fm-step-host" data-direction="forward">
+            <FirstMealWelcome
+              onExit={() => {}}
+              onGetStarted={() => {
+                trackEvent("onboarding_welcome_action", { action: "get_started", from_you: false, fast_shell: true });
+                queue("get-started");
+              }}
+              onSignIn={() => {
+                trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: false, fast_shell: true });
+                queue("sign-in");
+              }}
+              onStartMeal={() => {
+                trackEvent("onboarding_welcome_action", { action: "start_meal", from_you: false, fast_shell: true });
+                queue("get-started");
+              }}
+              onPersonalize={() => {
+                trackEvent("onboarding_welcome_action", { action: "personalize", from_you: false, fast_shell: true });
+                queue("get-started");
+              }}
+              personalizeRef={personalizeRef}
+              settled={false}
+              fromYou={false}
+              profileSaved={false}
+              handoff={handoffRef.current}
+            />
+          </div>
         </div>
       </div>
-    </div>
+      {splash}
+    </>
   );
 }
 
 /** Returning-user cold start: the splash paints first, the app (and its saved
- *  data) loads behind it, and the splash cross-fades out once the app has
- *  painted (min 600 ms). Warm launches never reach this component. */
+ *  data) loads behind it, and the splash dissolves once the app has painted
+ *  (min 600 ms). Warm launches never reach this component. */
 function ColdStartRoot() {
   const [AppMod, setAppMod] = useState<React.ComponentType<AppBootstrapProps> | null>(null);
   const [appReady, setAppReady] = useState(false);
@@ -169,11 +203,15 @@ if (isColdStartSplashHeld() || (!isFreshFirstLaunch() && shouldShowColdStartSpla
     </React.StrictMode>,
   );
 } else if (isFreshFirstLaunch()) {
-  // The welcome is the first thing a new user sees; there is no splash to wait behind.
-  markColdStartDone();
+  // Inside the iOS app the first launch opens with the splash (Mike in the
+  // ring), which hands its ring to the welcome; it marks the cold start done
+  // itself. Anywhere else the welcome is the first thing a new user sees, with
+  // no splash to wait behind.
+  const withSplash = isNativeShell() && shouldShowColdStartSplash();
+  if (!withSplash) markColdStartDone();
   root.render(
     <React.StrictMode>
-      <FreshLaunchShell />
+      <FreshLaunchShell withSplash={withSplash} />
     </React.StrictMode>,
   );
 } else {

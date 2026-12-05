@@ -7,6 +7,7 @@ import {
   RING_SIZE,
   segmentPath,
 } from "../micronutrientRingGeometry";
+import { WELCOME_HEAD_TAIL } from "./welcomeRingGeometry";
 import "../../styles/welcome-nutrient-ring.css";
 
 /** The first-run Welcome hero: the Today score ring drawn flat (28 segments,
@@ -171,7 +172,19 @@ export interface WelcomeHandoffState {
   revealStartedAt: number | null;
   /** The reveal has finished or was skipped; it never plays again. */
   revealDone: boolean;
+  /** A cold-start splash owns the first native launch: the reveal stays at its
+   *  first frame until the splash's ring has landed on this ring (it then
+   *  clears this flag and dispatches SPLASH_LANDED_EVENT). The splash owns the
+   *  bound, so there is no second timer here. */
+  holdForSplash?: boolean;
+  /** The launch had a splash: the track is already on screen (the splash's
+   *  ring landed on it), so it does not fade in a second time. */
+  fromSplash?: boolean;
 }
+
+/** Sent by the first-launch shell when the cold-start splash's ring has landed
+ *  on the Welcome ring and the splash is gone. */
+export const SPLASH_LANDED_EVENT = "mike:splash-landed";
 
 /** The native launch veil (iOS shell) covers the screen until the web layer's
  *  first paint is answered with this window event (the same one the returning
@@ -247,13 +260,23 @@ export function useWelcomeReveal(
   // anywhere yet, and the veil still covers the screen. Every mount (the fast
   // shell, then the hydrated app) reads the same window state, so they agree.
   const [held, setHeld] = useState(
-    () => init.mode === "playing" && handoff !== undefined && handoff.revealStartedAt == null && nativeVeilUp(),
+    () =>
+      init.mode === "playing" &&
+      handoff !== undefined &&
+      handoff.revealStartedAt == null &&
+      (handoff.holdForSplash === true || nativeVeilUp()),
   );
 
-  // The veil lifting (or the bound running out) releases the hold.
+  // The splash landing, the veil lifting (or the bound running out) releases the hold.
   useEffect(() => {
     if (!held) return;
     const release = () => setHeld(false);
+    if (handoff?.holdForSplash) {
+      window.addEventListener(SPLASH_LANDED_EVENT, release);
+      // The landing may have happened between the first render and this effect.
+      if (!handoff.holdForSplash) release();
+      return () => window.removeEventListener(SPLASH_LANDED_EVENT, release);
+    }
     window.addEventListener(LAUNCH_REVEAL_EVENT, release);
     const id = window.setTimeout(release, WELCOME_LAUNCH_HOLD_MAX_MS);
     // The answer may have landed between the first render and this effect.
@@ -262,7 +285,7 @@ export function useWelcomeReveal(
       window.removeEventListener(LAUNCH_REVEAL_EVENT, release);
       window.clearTimeout(id);
     };
-  }, [held]);
+  }, [held, handoff]);
 
   // The first visible frame of the reveal starts the shared clock: the first
   // frame of the first mount, or the frame the veil releases it.
@@ -314,11 +337,7 @@ export function useWelcomeReveal(
 
 /* ---- The ring ---- */
 
-const HEAD_TAIL = [
-  { start: -34, end: 3, opacity: 0.16 },
-  { start: -17, end: 3, opacity: 0.32 },
-  { start: -7, end: 3, opacity: 0.95 },
-] as const;
+const HEAD_TAIL = WELCOME_HEAD_TAIL;
 
 const IDLE_TAIL = { start: -26, end: 0 } as const;
 
