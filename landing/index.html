@@ -4,217 +4,140 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Mike — The iPhone food diary for macros and micronutrients</title>
-    <meta name="description" content="Log what you eat and see how it adds up across your macros and 28 vitamins and minerals. Try Mike in your browser and join the iPhone beta." />
+    <meta name="description" content="Log what you eat and see how it adds up across your macros and 28 vitamins and minerals. Join the iPhone beta." />
     <meta name="theme-color" content="#f4f5f6" />
+    <link rel="preload" href="./assets/fonts/inter-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Mike — Try the iPhone food diary" />
-    <meta property="og:description" content="Track 28 vitamins and minerals alongside your macros. Try Mike and join the iPhone beta." />
+    <meta property="og:title" content="Mike — The iPhone food diary" />
+    <meta property="og:description" content="Track 28 vitamins and minerals alongside your macros. Join the iPhone beta." />
     <meta property="og:image" content="./assets/brand/mike-mark.png" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Mike — Try the iPhone food diary" />
-    <meta name="twitter:description" content="Track 28 vitamins and minerals alongside your macros. Try Mike and join the iPhone beta." />
+    <meta name="twitter:title" content="Mike — The iPhone food diary" />
+    <meta name="twitter:description" content="Track 28 vitamins and minerals alongside your macros. Join the iPhone beta." />
     <meta name="twitter:image" content="./assets/brand/mike-mark.png" />
     <link rel="icon" type="image/png" href="./assets/brand/mike-mark.png" />
     <link rel="apple-touch-icon" href="./assets/brand/mike-mark.png" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="modulepreload" href="./story3d.js" />
+    <link rel="modulepreload" href="./assets/vendor/three-r187/three-story.2.min.js" />
+    <link rel="preload" as="image" href="./assets/screens/story-food.jpg" />
+    <link rel="preload" as="image" href="./assets/screens/story-chat.2.jpg" />
+    <link rel="preload" as="image" href="./assets/screens/story-today.2.jpg" />
+    <script>(function () { try { if (!matchMedia("(prefers-reduced-motion: no-preference)").matches) return; var g = document.createElement("canvas").getContext("webgl2"); if (!g) return; var l = g.getExtension("WEBGL_lose_context"); if (l) l.loseContext(); document.documentElement.classList.add("story-on"); } catch (e) {} })();</script>
   </head>
   <body>
+    <div class="story-loader" aria-hidden="true">
+      <svg class="story-loader-mike" xmlns="http://www.w3.org/2000/svg" focusable="false" viewBox="86 49 388 412" overflow="visible"><g id="x-fig"><g id="x-legs"><g id="x-leg-l" style="transform-origin:268px 370px"><path d="M268 368 Q262 400 248 430" fill="none" stroke="#102B3F" stroke-width="17" stroke-linecap="round"/><path d="M265 425 Q253 417 240 421 Q218 425 216 442 Q216 455 233 456 H267 Q280 456 280 444 Q279 433 265 425 Z" fill="#102B3F"/><path d="M228 443 H266" fill="none" stroke="#8BBBAA" stroke-width="4.5" stroke-linecap="round"/></g><g id="x-leg-r" style="transform-origin:294px 370px"><path d="M294 368 Q300 400 314 430" fill="none" stroke="#102B3F" stroke-width="17" stroke-linecap="round"/><path d="M297 425 Q309 417 322 421 Q344 425 346 442 Q346 455 329 456 H295 Q282 456 282 444 Q283 433 297 425 Z" fill="#102B3F"/><path d="M296 443 H334" fill="none" stroke="#8BBBAA" stroke-width="4.5" stroke-linecap="round"/></g></g><g id="x-arm-l" style="transform-origin:152px 288px"><path d="M152 288 Q126 306 113 331" fill="none" stroke="#102B3F" stroke-width="13" stroke-linecap="round"/><path d="M101 332 a11 12 0 1 0 22 0 a11 12 0 1 0 -22 0 Z" fill="#102B3F"/></g><g id="x-arm-r" style="transform-origin:411px 302px"><path d="M411 302 Q437 313 448 336" fill="none" stroke="#102B3F" stroke-width="13" stroke-linecap="round"/><path d="M437 338 a11 12 0 1 0 22 0 a11 12 0 1 0 -22 0 Z" fill="#102B3F"/></g><g id="x-body"><defs><linearGradient id="x-grad" gradientUnits="userSpaceOnUse" x1="144" y1="0" x2="419" y2="0"><stop offset="0" stop-color="#31DEB6"/><stop offset=".5" stop-color="#6FE998"/><stop offset="1" stop-color="#AFF36A"/></linearGradient><linearGradient id="x-shade" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#0B3B33" stop-opacity="0"/><stop offset="1" stop-color="#0B3B33" stop-opacity=".12"/></linearGradient></defs><path id="x-m" d="M144 357 V215 C144 152 180 118 226 118 C252 118 270 127 281 142 C292 127 310 118 336 118 C382 118 419 152 419 215 V357 A31 31 0 0 1 357 357 V319 A23.5 23.5 0 0 0 310 319 V355 A29 29 0 0 1 252 355 V319 A23 23 0 0 0 206 319 V357 A31 31 0 0 1 144 357 Z" fill="url(#x-grad)"/><path d="M144 357 V215 C144 152 180 118 226 118 C252 118 270 127 281 142 C292 127 310 118 336 118 C382 118 419 152 419 215 V357 A31 31 0 0 1 357 357 V319 A23.5 23.5 0 0 0 310 319 V355 A29 29 0 0 1 252 355 V319 A23 23 0 0 0 206 319 V357 A31 31 0 0 1 144 357 Z" fill="url(#x-shade)"/></g><g id="x-sprout" style="transform-origin:339px 126px"><path d="M339 126 Q343 97 324 78" fill="none" stroke="#38A95B" stroke-width="8" stroke-linecap="round"/><path d="M332 104 C306 101 294 81 299 57 C323 58 343 77 332 104 Z" fill="#38A95B"/><path d="M340 112 C344 89 364 73 389 78 C389 100 367 114 340 112 Z" fill="#69C94B"/></g><g id="x-glasses"><path d="M193 218 L185 212 M367 218 L378 212 M263 220 Q280 208 296 220" fill="none" stroke="#102B3F" stroke-width="9" stroke-linecap="round"/><g fill="#FFFDF2" stroke="#102B3F" stroke-width="9"><ellipse cx="231" cy="220" rx="33" ry="31"/><ellipse cx="330" cy="220" rx="33" ry="31"/></g></g><g><path d="M200 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86"/><path d="M334 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86"/></g><g id="x-eyes" style="transform-origin:280px 224px"><path d="M220 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F"/><path d="M230.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2"/><path d="M318 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F"/><path d="M328.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2"/></g><g id="x-mouth"><path d="M254 259 Q281 269 307 258 Q304 289 281 292 Q258 289 254 259 Z" fill="#102B3F"/><path d="M269 284 Q281 277 293 284 Q281 293 269 284 Z" fill="#FF8C86"/></g></g></svg>
+      <span class="story-loader-bar"><span></span></span>
+    </div>
     <a class="skip-signup" href="#beta-signup-card">Skip to TestFlight signup</a>
     <main id="top">
-      <section class="hero" aria-labelledby="hero-heading" data-phone-tour>
-        <div class="hero-scene">
-          <div class="shell hero-inner">
-            <div class="hero-copy">
-              <h1 id="hero-heading">See what’s<br /> in your food.</h1>
-              <p>Mike is an iPhone food diary for macros and 28 vitamins and minerals.</p>
-              <div class="hero-actions">
-                <a class="tour-link" href="#demo-heading">Try the demo <span class="down-arrow" aria-hidden="true"></span></a>
-                <span class="tour-hint">Scroll to see Mike in action</span>
-              </div>
-            </div>
-            <div class="camera-stage" role="img" aria-label="Mike’s iPhone screens show a meal logged from a photo, the day’s micronutrient score, and an Ask Mike reply.">
-              <div class="camera-depth">
-                <div class="phone-camera" aria-hidden="true">
-                  <div class="phone-shell">
-                    <div class="phone-display">
-                      <div class="phone-screens">
-                        <img src="./assets/screens/tour-meal.jpg" alt="" width="540" height="1174" fetchpriority="high" />
-                        <img src="./assets/screens/tour-today.jpg" alt="" width="720" height="1564" decoding="async" />
-                        <img src="./assets/screens/tour-ask.jpg" alt="" width="720" height="1564" decoding="async" />
-                      </div>
-                      <span class="phone-island"></span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="interactive" class="demo" aria-labelledby="demo-heading">
-        <div class="shell demo-layout">
-          <div class="demo-copy">
-            <h2 id="demo-heading" tabindex="-1">Try Mike.</h2>
-            <p>Log a sample lunch, see what it adds, and ask Mike what to eat next.</p>
-          </div>
-          <div class="demo-app" id="mike-demo">
-            <div class="demo-toolbar">
-              <div class="demo-tabs" role="tablist" aria-label="Demo screens">
-                <button id="tab-log" type="button" role="tab" aria-controls="panel-log" aria-selected="true" data-view="log">Log food</button>
-                <button id="tab-today" type="button" role="tab" aria-controls="panel-today" aria-selected="false" tabindex="-1" data-view="today">Today</button>
-                <button id="tab-ask" type="button" role="tab" aria-controls="panel-ask" aria-selected="false" tabindex="-1" data-view="ask">Ask Mike</button>
-              </div>
-              <button class="demo-reset" id="demo-reset" type="button" hidden>Reset</button>
-            </div>
-
-            <section class="demo-panel" id="panel-log" role="tabpanel" aria-labelledby="tab-log">
-              <div class="panel-heading">
-                <h3>Log to lunch</h3>
-                <p>Sample diary</p>
-              </div>
-              <div class="log-modes" role="group" aria-label="How to log food">
-                <button data-log-mode="photo" type="button" aria-pressed="true">Photo</button>
-                <button data-log-mode="usda" type="button" aria-pressed="false">Food search</button>
-                <button data-log-mode="barcode" type="button" aria-pressed="false">Barcode</button>
-              </div>
-
-              <div class="log-inset" data-log-panel="photo">
-                <div class="meal-card">
-                  <img src="./assets/food/salmon-bowl.jpg" alt="" width="640" height="480" loading="lazy" />
-                  <div class="meal-description">
-                    <strong>Salmon bowl</strong>
-                    <span>Salmon, rice, spinach and sesame oil</span>
-                    <span>Estimated · 581 kcal</span>
-                  </div>
-                </div>
-                <button class="demo-primary" data-add-food="bowl" type="button">Log this lunch</button>
-              </div>
-
-              <div class="log-inset" data-log-panel="usda" hidden>
-                <label class="sr-only" for="demo-search">Search sample USDA foods</label>
-                <input class="demo-input" id="demo-search" type="search" placeholder="Search sample USDA foods" autocomplete="off" />
-                <div class="search-results">
-                  <button class="result-row" data-add-food="salmon" type="button">
-                    <span><strong>Atlantic salmon</strong><small>Cooked · 150 g</small></span>
-                    <span>309 kcal</span><span class="row-add" aria-hidden="true">+</span>
-                  </button>
-                  <button class="result-row" data-add-food="spinach" type="button">
-                    <span><strong>Spinach</strong><small>Raw · 40 g</small></span>
-                    <span>9 kcal</span><span class="row-add" aria-hidden="true">+</span>
-                  </button>
-                  <p id="demo-no-results" role="status" hidden>Try “salmon” or “spinach”.</p>
-                </div>
-              </div>
-
-              <div class="log-inset" data-log-panel="barcode" hidden>
-                <div class="barcode-card" id="demo-barcode">
-                  <div class="barcode-mark" aria-hidden="true"></div>
-                  <span>Sample barcode</span>
-                </div>
-                <button class="demo-primary" id="demo-scan" type="button">Scan sample barcode</button>
-                <button class="result-row" data-add-food="yogurt" type="button" hidden>
-                  <span><strong>Blueberry Greek yogurt</strong><small>Chobani · 150 g</small></span>
-                  <span>191 kcal</span><span class="row-add" aria-hidden="true">+</span>
-                </button>
-              </div>
-            </section>
-
-            <section class="demo-panel" id="panel-today" role="tabpanel" aria-labelledby="tab-today" hidden>
-              <div class="panel-heading">
-                <h3>Today</h3>
-                <p>Sample diary</p>
-              </div>
-              <p class="demo-notice sr-only" id="demo-notice" role="status"></p>
-              <div class="today-summary">
-                <div class="score" role="group" aria-label="Micronutrient score">
-                  <svg class="score-ring" viewBox="0 0 140 140" width="140" height="140" aria-hidden="true">
-                    <g id="sim-ring-segments"></g>
-                  </svg>
-                  <div class="score-number"><strong id="sim-score">9</strong><span>of 100</span></div>
-                </div>
-                <div class="score-detail">
-                  <strong>Micronutrient score</strong>
-                  <p id="demo-coverage">1 of 28 goals met</p>
-                  <div class="nutrient-list" id="demo-nutrients"></div>
-                </div>
-              </div>
-              <dl class="macro-strip" aria-label="Today’s totals">
-                <div><dt>Calories</dt><dd data-macro="0">517 kcal</dd></div>
-                <div><dt>Protein</dt><dd data-macro="1">19 g</dd></div>
-                <div><dt>Carbs</dt><dd data-macro="2">70 g</dd></div>
-                <div><dt>Fat</dt><dd data-macro="3">20 g</dd></div>
-              </dl>
-              <div class="diary-entry">
-                <span id="demo-last-meal">Breakfast logged</span>
-                <button class="demo-text-button" data-show-view="log" type="button">Log food</button>
-              </div>
-              <button class="demo-primary" data-show-view="ask" type="button">Ask Mike about today</button>
-            </section>
-
-            <section class="demo-panel" id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" hidden>
-              <div class="panel-heading">
-                <h3>Ask Mike</h3>
-                <p>Sample replies</p>
-              </div>
-              <div class="chat">
-                <p class="chat-question" id="demo-question" hidden></p>
-                <div class="chat-answer">
-                  <img class="chat-avatar" src="./assets/brand/mike-mark.png" alt="" width="26" height="26" />
-                  <p id="sim-chat-reply" aria-live="polite" aria-atomic="true">Pick a question about your sample diary.</p>
-                </div>
-              </div>
-              <div class="ask-prompts" role="group" aria-label="Sample questions">
-                <button type="button" data-ask="low" aria-pressed="false">What am I low on?</button>
-                <button type="button" data-ask="next" aria-pressed="false">What could I eat next?</button>
-                <button type="button" data-ask="change" aria-pressed="false">What changed at lunch?</button>
-              </div>
-            </section>
-            <noscript><p class="demo-noscript">Enable JavaScript to try the sample diary.</p></noscript>
-          </div>
-        </div>
-        <div class="shell">
-          <nav class="site-links" aria-label="Privacy and support">
-            <a href="/privacy">Privacy Policy</a>
-            <a href="/support">Support</a>
+      <section class="story" id="story" aria-labelledby="hero-heading" data-story>
+        <div class="story-stage">
+          <div class="story-gl" aria-hidden="true"></div>
+          <nav class="story-links" aria-label="Privacy and support">
+            <a class="label" href="/privacy">Privacy Policy</a>
+            <a class="label" href="/support">Support</a>
           </nav>
+
+          <div class="beat" data-beat="0">
+            <div class="beat-copy">
+              <h1 id="hero-heading">See what’s in <em>your food.</em></h1>
+              <p>Mike is an iPhone food diary for macros and 28 vitamins and minerals.</p>
+              <p class="beat-hint label" aria-hidden="true">Scroll <span class="down-arrow"></span></p>
+            </div>
+            <figure class="beat-phone"><img src="./assets/screens/story-food.jpg" alt="Mike’s food detail for cooked Atlantic salmon: 175 kcal in 85 g, split into protein, carbs and fat." width="1080" height="2145" /></figure>
+          </div>
+
+          <div class="beat" data-beat="1">
+            <div class="beat-copy"><h2>Or just tell <em>Mike</em> what you ate.</h2></div>
+            <figure class="beat-phone"><img src="./assets/screens/story-chat.2.jpg" alt="Mike’s chat: “I had 2 scrambled eggs, sourdough toast and a banana”, logged to lunch with each portion." width="1080" height="2145" loading="lazy" /></figure>
+          </div>
+
+          <div class="beat" data-beat="2">
+            <div class="beat-copy"><h2>Every food counts toward <em>28 nutrients.</em></h2></div>
+            <figure class="beat-phone"><img src="./assets/screens/story-today.2.jpg" alt="Mike’s Today screen with the micronutrient score ring, its 28 segments still red before anything is logged." width="1080" height="2145" loading="lazy" /></figure>
+          </div>
+
+          <div class="beat" data-beat="3">
+            <div class="beat-copy"><h2>28 vitamins <em>and minerals.</em></h2></div>
+          </div>
+
+          <div class="beat" data-beat="4">
+            <div class="beat-copy"><h2>Watch each one <em>fill</em> as you log.</h2><p class="label">A sample day</p></div>
+          </div>
+
+          <ol class="nutrient-tiles" aria-label="The 28 vitamins and minerals Mike tracks, on a sample day">
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Vitamin A</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Vitamin C</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Vitamin D</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Vitamin E</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Vitamin K</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Thiamin</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Riboflavin</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Niacin</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Vitamin B6</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Folate</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Vitamin B12</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Pantothenic acid</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Biotin</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Choline</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Calcium</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Phosphorus</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Magnesium</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Iron</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Zinc</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Potassium</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Copper</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Manganese</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Selenium</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Iodine</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Fluoride</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Chloride</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Molybdenum</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          <li class="nt" style="--nm-c:#1f9254;--nm-fill:100%"><span class="nt-label">Chromium</span><span class="nt-pct">100%</span><span class="nt-word">Covered</span><span class="nt-bar"><span class="nt-fill"></span></span></li>
+          </ol>
+
+          <div class="beat" data-beat="5">
+            <div class="beat-copy"><h2>Meet <em>Mike.</em></h2></div>
+            <figure class="beat-mike"><img src="./assets/brand/mike-3d.svg" alt="Mike: a green letter M with round glasses and a sprout." width="388" height="412" loading="lazy" /></figure>
+          </div>
+
+          <div class="beat" data-beat="6">
+            <div class="beat-copy"><h2>Join the iPhone <em>beta.</em></h2></div>
+            <div class="tile-slot">
+              <div class="signup-tile" id="beta-signup-card" tabindex="-1" data-tile>
+                <h2 class="tile-label" id="join-heading">iPhone beta</h2>
+              <form id="beta-form" aria-label="Join the TestFlight beta" method="post" novalidate>
+                <div class="signup-fields">
+                  <label class="sr-only" for="beta-email">Email address</label>
+                  <input id="beta-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="Email address" aria-describedby="beta-error" required />
+                  <button class="signup-button" id="beta-submit" type="submit">Join TestFlight</button>
+                </div>
+                <div class="sr-only" aria-hidden="true" inert>
+                  <label for="beta-company">Company</label>
+                  <input id="beta-company" name="company" type="text" tabindex="-1" autocomplete="off" />
+                </div>
+                <p class="signup-error" id="beta-error" role="alert" hidden></p>
+              </form>
+              <div class="signup-complete" id="beta-unlocked" hidden>
+                <div class="signup-confirmation" tabindex="-1" role="status">
+                  <strong id="unlock-title">You’re on the list.</strong>
+                  <p>We’ll let you know when the first public beta is available.</p>
+                </div>
+                <a class="signup-button" id="testflight-appstore-link" href="https://apps.apple.com/app/testflight/id899247664" target="_blank" rel="noopener noreferrer">Install TestFlight</a>
+              </div>
+                <span class="tile-bar" aria-hidden="true"><span class="tile-bar-fill"></span></span>
+                <noscript><p class="signup-error">Enable JavaScript to join the TestFlight beta.</p></noscript>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </main>
-    <footer class="signup-dock" id="signup-dock" aria-label="TestFlight">
-      <div class="signup" id="beta-signup-card" tabindex="-1">
-        <form id="beta-form" aria-label="Join the TestFlight beta" method="post" novalidate>
-          <div class="signup-fields">
-            <label class="sr-only" for="beta-email">Email address</label>
-            <input id="beta-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="Email address" aria-describedby="beta-error" required />
-            <button class="signup-button" id="beta-submit" type="submit">Join TestFlight</button>
-          </div>
-          <div class="sr-only" aria-hidden="true" inert>
-            <label for="beta-company">Company</label>
-            <input id="beta-company" name="company" type="text" tabindex="-1" autocomplete="off" />
-          </div>
-          <p class="signup-error" id="beta-error" role="alert" hidden></p>
-        </form>
-        <div class="signup-complete" id="beta-unlocked" hidden>
-          <div class="signup-confirmation" tabindex="-1" role="status">
-            <strong id="unlock-title"></strong>
-            <p id="unlock-sub"></p>
-          </div>
-          <div class="signup-actions">
-            <a class="signup-button" id="open-testflight-link" href="#" target="_blank" rel="noopener noreferrer">Open in TestFlight</a>
-            <button class="signup-text-button" id="copy-link-btn" type="button">Copy link</button>
-            <button class="signup-text-button" id="unlock-reset" type="button">Use a different email</button>
-          </div>
-          <div id="unlock-steps" class="signup-steps">
-            <a id="testflight-appstore-link" href="https://apps.apple.com/app/testflight/id899247664" target="_blank" rel="noopener noreferrer">Install Apple’s TestFlight app</a>
-          </div>
-        </div>
-      </div>
-      <noscript><p class="signup-error">Enable JavaScript to join the TestFlight beta.</p></noscript>
-    </footer>
     <script src="./config.js"></script>
+    <script src="./analytics.js" defer></script>
     <script src="./app.js" defer></script>
-    <script src="./tour.js" defer></script>
-    <script src="./demo.js" defer></script>
+    <script src="./story.js" defer></script>
   </body>
 </html>

@@ -1,0 +1,5 @@
+# Internal files must never be public. Earlier deployments published these two, and Cloudflare Pages can keep
+# serving a previous deployment's files from its cache, so their old URLs go home. No catch-all rules here:
+# /privacy and /support are served as files (see tests/landing-legal.test.ts).
+/README.md / 301
+/vercel.json / 301

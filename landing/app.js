@@ -8,12 +8,12 @@
   const config = Object.assign(
     {
       endpoint: "",
-      posthogKey: "",
-      posthogHost: "https://us.i.posthog.com",
       testflightAppStoreUrl: "https://apps.apple.com/app/testflight/id899247664",
     },
     window.MIKE_BETA_CONFIG || {},
   );
+  // Analytics (analytics.js) sees each signup step, never the email itself.
+  const analytics = window.mikeAnalytics || { capture() {}, register() {} };
 
   const form = document.getElementById("beta-form");
   const emailInput = document.getElementById("beta-email");
@@ -22,14 +22,9 @@
   const errorEl = document.getElementById("beta-error");
   const unlockedEl = document.getElementById("beta-unlocked");
   const unlockTitleEl = document.getElementById("unlock-title");
-  const unlockSubEl = document.getElementById("unlock-sub");
-  const openTestflightLink = document.getElementById("open-testflight-link");
-  const copyLinkBtn = document.getElementById("copy-link-btn");
-  const unlockStepsEl = document.getElementById("unlock-steps");
   const appStoreLink = document.getElementById("testflight-appstore-link");
-  const resetBtn = document.getElementById("unlock-reset");
   const confirmation = unlockedEl?.querySelector(".signup-confirmation");
-  const dock = document.getElementById("signup-dock");
+  const tile = form?.closest("[data-tile]");
 
   if (!form || !emailInput || !submitBtn || !errorEl || !unlockedEl) return;
 
@@ -48,36 +43,8 @@
     };
   }
 
-  function track(eventName, props = {}) {
-    if (!config.posthogKey) return;
-    try {
-      const host = (config.posthogHost || "https://us.i.posthog.com").replace(/\/+$/, "");
-      let distinctId = sessionStorage.getItem("mike_beta_anon_id");
-      if (!distinctId) {
-        distinctId =
-          typeof crypto !== "undefined" && crypto.randomUUID
-            ? crypto.randomUUID()
-            : `anon_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-        sessionStorage.setItem("mike_beta_anon_id", distinctId);
-      }
-      fetch(`${host}/capture/`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        keepalive: true,
-        body: JSON.stringify({
-          api_key: config.posthogKey,
-          event: eventName,
-          distinct_id: distinctId,
-          properties: {
-            ...readUtmParams(),
-            ...props,
-            $current_url: window.location.href,
-          },
-        }),
-      }).catch(() => {});
-    } catch {
-      // Analytics never blocks signup.
-    }
+  function failed(reason) {
+    analytics.capture("beta_signup_failed", { reason }, { instant: true });
   }
 
   function showError(message) {
@@ -98,36 +65,19 @@
     submitBtn.textContent = isBusy ? "Joining…" : "Join TestFlight";
   }
 
+  // The tile's bar fills like a nutrient tile's: half with a valid email, full once joined.
+  function setTileFill(percent) {
+    tile?.style.setProperty("--tile-fill", `${percent}%`);
+  }
+
+  // Signing up puts you on the list: we let people know when the first public beta is available,
+  // so the TestFlight join link is never shown here, even if the server sends one back.
   function showUnlockedState(state) {
     const wasInForm = form.contains(document.activeElement);
     form.hidden = true;
     unlockedEl.hidden = false;
-
-    const hasInstantLink =
-      state.mode === "instant" &&
-      typeof state.testflightUrl === "string" &&
-      state.testflightUrl.startsWith("https://testflight.apple.com/");
-
-    if (hasInstantLink) {
-      unlockTitleEl.textContent = state.alreadySignedUp
-        ? "Your TestFlight link is ready"
-        : "You’re in the Mike beta";
-      unlockSubEl.textContent = "Open TestFlight on your iPhone to install Mike.";
-      openTestflightLink.href = state.testflightUrl;
-      openTestflightLink.hidden = false;
-      copyLinkBtn.hidden = false;
-      copyLinkBtn.dataset.url = state.testflightUrl;
-      unlockStepsEl.hidden = false;
-    } else {
-      unlockTitleEl.textContent = state.alreadySignedUp
-        ? "You're already on the beta list"
-        : "You're on the beta list";
-      unlockSubEl.textContent = `We’ll send your TestFlight invite to ${state.email}.`;
-      openTestflightLink.hidden = true;
-      copyLinkBtn.hidden = true;
-      unlockStepsEl.hidden = true;
-    }
-
+    setTileFill(100);
+    if (unlockTitleEl) unlockTitleEl.textContent = state.alreadySignedUp ? "You’re already on the list." : "You’re on the list.";
     if (wasInForm) confirmation?.focus({ preventScroll: true });
   }
 
@@ -146,6 +96,7 @@
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.email === "string") {
         showUnlockedState(parsed);
+        analytics.register({ beta_signed_up: true });
       }
     } catch {
       // ignore
@@ -160,12 +111,14 @@
     const email = emailInput.value.trim().toLowerCase();
     if (!email || !EMAIL_REGEX.test(email)) {
       showError("Enter a valid email address you can open on your iPhone.");
+      failed(email ? "invalid_email" : "empty_email");
       emailInput.focus();
       return;
     }
 
     if (!config.endpoint) {
       showError("Signup is temporarily unavailable. Please try again later.");
+      failed("unavailable");
       return;
     }
 
@@ -191,6 +144,7 @@
             ? data.message
             : "Something went wrong saving your email. Please try again.";
         showError(msg);
+        failed(typeof data.error === "string" && /^[a-z_]{1,40}$/.test(data.error) ? data.error : `http_${response.status}`);
         return;
       }
 
@@ -198,91 +152,37 @@
         email: data.email || email,
         mode: data.mode || (data.testflightUrl ? "instant" : "waitlist"),
         alreadySignedUp: Boolean(data.alreadySignedUp),
-        testflightUrl: typeof data.testflightUrl === "string" ? data.testflightUrl : null,
       };
 
       persistUnlock(unlocked);
       showUnlockedState(unlocked);
-      track("beta_signup_unlocked", {
+      analytics.register({ beta_signed_up: true });
+      analytics.capture("beta_signup_unlocked", {
         mode: unlocked.mode,
         already_signed_up: unlocked.alreadySignedUp,
-      });
+      }, { instant: true });
     } catch {
       showError("Could not reach the signup server. Check your connection and try again.");
+      failed("network");
     } finally {
       setBusy(false);
     }
   });
 
+  let started = false;
   emailInput.addEventListener("input", () => {
+    setTileFill(EMAIL_REGEX.test(emailInput.value.trim()) ? 50 : 0);
     if (!errorEl.hidden) clearError();
+    if (!started) {
+      started = true;
+      analytics.capture("beta_signup_started", {}, { instant: true });
+    }
   });
 
-  if (openTestflightLink) {
-    openTestflightLink.addEventListener("click", () => track("beta_testflight_clicked"));
-  }
-
-  if (copyLinkBtn) {
-    copyLinkBtn.addEventListener("click", async () => {
-      const url = copyLinkBtn.dataset.url;
-      if (!url) return;
-      try {
-        await navigator.clipboard.writeText(url);
-        const prev = copyLinkBtn.textContent;
-        copyLinkBtn.textContent = "Copied!";
-        setTimeout(() => {
-          copyLinkBtn.textContent = prev;
-        }, 1800);
-        track("beta_testflight_link_copied");
-      } catch {
-        window.prompt("Copy your TestFlight link:", url);
-      }
-    });
-  }
-
-  if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
-      try {
-        sessionStorage.removeItem(STORAGE_KEY);
-      } catch {
-        // ignore
-      }
-      unlockedEl.hidden = true;
-      form.hidden = false;
-      emailInput.value = "";
-      clearError();
-      emailInput.focus();
-    });
+  if (appStoreLink) {
+    // It leaves for the App Store, so this goes as a beacon that outlives the page.
+    appStoreLink.addEventListener("click", () => analytics.capture("beta_testflight_install_clicked", {}, { beacon: true }));
   }
 
   restoreUnlock();
-
-  if (dock) {
-    const syncDockHeight = () => {
-      const height = dock.offsetHeight;
-      if (height) document.documentElement.style.setProperty("--dock-height", `${height}px`);
-    };
-    syncDockHeight();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncDockHeight).observe(dock);
-  }
-
-  const visualViewport = window.visualViewport;
-  if (dock && visualViewport) {
-    let keyboardInset = 0;
-    const keepDockAboveKeyboard = () => {
-      const editing = document.activeElement?.matches("input, textarea, [contenteditable='true']");
-      const inset = editing && visualViewport.scale === 1
-        ? Math.max(0, Math.round(window.innerHeight - visualViewport.height - visualViewport.offsetTop))
-        : 0;
-      if (inset === keyboardInset) return;
-      keyboardInset = inset;
-      dock.style.setProperty("--keyboard-inset", `${inset}px`);
-    };
-    visualViewport.addEventListener("resize", keepDockAboveKeyboard);
-    visualViewport.addEventListener("scroll", keepDockAboveKeyboard);
-    document.addEventListener("focusin", keepDockAboveKeyboard);
-    document.addEventListener("focusout", () => requestAnimationFrame(keepDockAboveKeyboard));
-  }
-
-  track("beta_page_view");
 })();

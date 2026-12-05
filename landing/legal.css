@@ -2,12 +2,15 @@
    and the colour, spacing and focus tokens. Only a plain document layout and a
    dark-mode token set live here. */
 
-:root { scroll-padding-bottom: 20px; }
+/* --paper is the page ground from styles.css (the top bar and footer sit on it); notes and code
+   chips use the same ground. The dark set must cover every token the pages draw with, or text
+   turns light while its background stays light. */
+:root { scroll-padding-bottom: 20px; --canvas: var(--paper); }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --canvas: #101315;
+    --paper: #101315;
     --surface: #171b1e;
     --ink: #eef1f3;
     --ink-hover: #fff;
