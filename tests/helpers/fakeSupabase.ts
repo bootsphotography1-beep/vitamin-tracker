@@ -14,23 +14,26 @@ const UNIQUE: Record<string, string[]> = {
   diary_entries: ["owner_id", "client_entry_id"],
   custom_foods: ["owner_id", "client_entry_id"],
   guest_migrations: ["user_id", "client_migration_id"],
+  account_documents: ["owner_id", "doc_key"],
 };
 
 function pgTime(value: string): string {
   return new Date(value).toISOString().replace("Z", "000+00:00");
 }
 
-interface Logged {
+export interface Logged {
   method: string;
   table: string;
   query: Record<string, string>;
   body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   authorization: string | null;
   apikey: string | null;
+  /** Wall-clock stamp of the request (Date.now() in the test process), for timing assertions. */
+  at?: number;
 }
 
 export function createFakeSupabase() {
-  const db: Record<string, Row[]> = { diary_days: [], diary_entries: [], custom_foods: [], guest_migrations: [] };
+  const db: Record<string, Row[]> = { diary_days: [], diary_entries: [], custom_foods: [], guest_migrations: [], account_documents: [] };
   const log: Logged[] = [];
   let counter = 0;
   const uuid = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
@@ -141,7 +144,7 @@ export function createFakeSupabase() {
     const query = Object.fromEntries(url.searchParams.entries());
     const headers = (init?.headers ?? {}) as Record<string, string>;
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    log.push({ method, table, query, body, authorization: headers.Authorization ?? null, apikey: headers.apikey ?? null });
+    log.push({ at: Date.now(), method, table, query, body, authorization: headers.Authorization ?? null, apikey: headers.apikey ?? null });
     if (control.gate) await control.gate;
 
     const token = (headers.Authorization ?? "").replace("Bearer ", "");
