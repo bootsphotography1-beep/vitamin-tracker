@@ -77,7 +77,9 @@ enabled = false
 [functions.mike-chat]
 # mike-chat verifies Supabase user JWTs internally via /auth/v1/user (compatible
 # with both legacy HS256 and modern asymmetric ES256 tokens) and supports
-# publishable-key + per-IP rate-limited guest access when MIKE_AI_ALLOW_GUEST=true.
+# publishable-key + per-IP rate-limited guest access when MIKE_AI_ALLOW_GUEST=true
+# (off since 2026-12-04). Signed-in accounts are rate limited too (MIKE_AI_USER_LIMIT per
+# 10 minutes, MIKE_AI_USER_DAILY_LIMIT per 24 hours).
 verify_jwt = false
 
 [functions.testflight-signup]

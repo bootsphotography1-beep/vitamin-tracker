@@ -17,7 +17,7 @@
  *     in the screened client candidates.
  */
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   authenticate,
   buildGrounding,
@@ -28,6 +28,7 @@ import {
   normalizeRequestBody,
   parseModelEnvelope,
   resetGuestRateLimiter,
+  resetUserRateLimiter,
   resolveProviderConfig,
   sanitizeSearchTerms,
   searchTermAllowed,
@@ -166,6 +167,11 @@ function postRequest(body: unknown, headers: Record<string, string> = {}): Reque
 }
 
 /* -------------------------------------------------------------------------- */
+
+// Every signed-in request counts toward the per-account limit, so each test starts with a fresh limiter.
+beforeEach(() => {
+  resetUserRateLimiter();
+});
 
 describe("mike cloud chat — request handling", () => {
   it("answers the CORS preflight without touching a provider", async () => {
@@ -329,6 +335,77 @@ describe("mike cloud chat — authentication (CIA confidentiality)", () => {
     const third = await handleRequest(makeGuestReq({ apikey: PUBLIC_KEY }), { env: guestEnv, fetch: fetchImpl });
     expect(third.status).toBe(429);
     expect((await third.json() as { error: string }).error).toBe("rate_limited");
+    resetGuestRateLimiter();
+  });
+});
+
+describe("mike cloud chat — per-account limits", () => {
+  const providerCalls = (calls: RecordedCall[]) => calls.filter((call) => !call.url.endsWith("/auth/v1/user"));
+  const asUser = (id: string): FetchLike => {
+    const { fetchImpl } = makeFetch();
+    return async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/auth/v1/user")) return jsonResponse({ id, is_anonymous: false });
+      return fetchImpl(input, init);
+    };
+  };
+
+  it("rate limits a signed-in account that sends too many requests in ten minutes", async () => {
+    const { fetchImpl, calls } = makeFetch();
+    const env = baseEnv({ MIKE_AI_USER_LIMIT: "2", MIKE_AI_USER_DAILY_LIMIT: "100" });
+    for (let i = 0; i < 2; i += 1) {
+      expect((await handleRequest(postRequest(requestBody()), { env, fetch: fetchImpl })).status).toBe(200);
+    }
+    const limited = await handleRequest(postRequest(requestBody()), { env, fetch: fetchImpl });
+    expect(limited.status).toBe(429);
+    const payload = await limited.json() as { error: string; message: string };
+    expect(payload.error).toBe("rate_limited");
+    expect(payload.message).toMatch(/give Mike a moment/);
+    expect(providerCalls(calls)).toHaveLength(2);
+  });
+
+  it("caps a signed-in account per day", async () => {
+    const { fetchImpl, calls } = makeFetch();
+    const env = baseEnv({ MIKE_AI_USER_LIMIT: "100", MIKE_AI_USER_DAILY_LIMIT: "2" });
+    for (let i = 0; i < 2; i += 1) {
+      expect((await handleRequest(postRequest(requestBody()), { env, fetch: fetchImpl })).status).toBe(200);
+    }
+    const capped = await handleRequest(postRequest(requestBody()), { env, fetch: fetchImpl });
+    expect(capped.status).toBe(429);
+    expect((await capped.json() as { message: string }).message).toMatch(/today's limit/);
+    expect(providerCalls(calls)).toHaveLength(2);
+  });
+
+  it("keeps each account's limit separate", async () => {
+    const env = baseEnv({ MIKE_AI_USER_LIMIT: "1" });
+    expect((await handleRequest(postRequest(requestBody()), { env, fetch: asUser("user-a") })).status).toBe(200);
+    expect((await handleRequest(postRequest(requestBody()), { env, fetch: asUser("user-a") })).status).toBe(429);
+    expect((await handleRequest(postRequest(requestBody()), { env, fetch: asUser("user-b") })).status).toBe(200);
+  });
+
+  it("allows 20 requests per ten minutes per account by default", async () => {
+    const { fetchImpl } = makeFetch();
+    const env = baseEnv();
+    for (let i = 0; i < 20; i += 1) {
+      expect((await handleRequest(postRequest(requestBody()), { env, fetch: fetchImpl })).status).toBe(200);
+    }
+    expect((await handleRequest(postRequest(requestBody()), { env, fetch: fetchImpl })).status).toBe(429);
+  });
+
+  it("limits guests to 8 requests per ten minutes by default if guest access is turned back on", async () => {
+    resetGuestRateLimiter();
+    const { fetchImpl } = makeFetch();
+    const env = baseEnv({ MIKE_AI_ALLOW_GUEST: "true" });
+    const guest = () =>
+      new Request("https://project.supabase.co/functions/v1/mike-chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.20", apikey: PUBLIC_KEY },
+        body: JSON.stringify(requestBody()),
+      });
+    for (let i = 0; i < 8; i += 1) {
+      expect((await handleRequest(guest(), { env, fetch: fetchImpl })).status).toBe(200);
+    }
+    expect((await handleRequest(guest(), { env, fetch: fetchImpl })).status).toBe(429);
     resetGuestRateLimiter();
   });
 });

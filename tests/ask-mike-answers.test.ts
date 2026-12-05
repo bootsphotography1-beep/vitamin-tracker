@@ -239,6 +239,9 @@ describe("Ask Mike answers: cloud mike-chat", () => {
     MIKE_AI_API_KEY: "test-key-abcdefghijklmnop",
     SUPABASE_URL: "https://project.supabase.co",
     SUPABASE_ANON_KEY: "sb_publishable_testkey",
+    // These tests check answer content over many prompts as one account, not the per-account limit.
+    MIKE_AI_USER_LIMIT: "500",
+    MIKE_AI_USER_DAILY_LIMIT: "5000",
   };
 
   async function ask(prompt: string, modelText: string): Promise<{ reply: string; body: string }> {

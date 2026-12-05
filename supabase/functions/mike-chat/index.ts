@@ -122,6 +122,8 @@ const ENV_KEYS = [
   "MIKE_AI_ALLOWED_ORIGINS",
   "MIKE_AI_ALLOW_GUEST",
   "MIKE_AI_GUEST_LIMIT",
+  "MIKE_AI_USER_LIMIT",
+  "MIKE_AI_USER_DAILY_LIMIT",
   "SUPABASE_URL",
   "SUPABASE_ANON_KEY",
   "SUPABASE_PUBLISHABLE_KEYS",
@@ -1026,8 +1028,21 @@ interface AuthOutcome {
   userId?: string;
 }
 
-const DEFAULT_GUEST_LIMIT = 20;
+const DEFAULT_GUEST_LIMIT = 8;
 const GUEST_WINDOW_MS = 10 * 60 * 1000;
+/* Signed-in accounts are limited too: nobody legitimate sends Mike dozens of requests in a few minutes, and any
+   free account could otherwise call the paid model without bound. Burst = per 10 minutes, daily = rolling 24 hours,
+   per account and per isolate (in memory, like the guest limit); override with MIKE_AI_USER_LIMIT / _DAILY_LIMIT. */
+const DEFAULT_USER_LIMIT = 20;
+const DEFAULT_USER_DAILY_LIMIT = 150;
+const USER_WINDOW_MS = 10 * 60 * 1000;
+const USER_DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_USER_BUCKETS = 5000;
+const userRateBuckets = new Map<string, number[]>();
+
+export function resetUserRateLimiter(): void {
+  userRateBuckets.clear();
+}
 const MAX_GUEST_BUCKETS = 2000;
 const guestRateBuckets = new Map<string, number[]>();
 
@@ -1053,6 +1068,35 @@ function clientIpKey(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   if (forwarded) return forwarded.slice(0, 64);
   return "anonymous-guest";
+}
+
+function checkUserRateLimit(userId: string, env: Env, now = Date.now()): "ok" | "burst" | "daily" {
+  const burst = clampNumber(
+    Number(envGet(env, "MIKE_AI_USER_LIMIT") ?? DEFAULT_USER_LIMIT) || DEFAULT_USER_LIMIT,
+    1,
+    500,
+  );
+  const daily = clampNumber(
+    Number(envGet(env, "MIKE_AI_USER_DAILY_LIMIT") ?? DEFAULT_USER_DAILY_LIMIT) || DEFAULT_USER_DAILY_LIMIT,
+    1,
+    5000,
+  );
+  const dayCutoff = now - USER_DAY_MS;
+  const recent = (userRateBuckets.get(userId) ?? []).filter((ts) => ts > dayCutoff);
+  const inWindow = recent.filter((ts) => ts > now - USER_WINDOW_MS).length;
+  if (recent.length >= daily || inWindow >= burst) {
+    userRateBuckets.set(userId, recent);
+    return recent.length >= daily ? "daily" : "burst";
+  }
+  recent.push(now);
+  userRateBuckets.set(userId, recent);
+  if (userRateBuckets.size > MAX_USER_BUCKETS) {
+    for (const [bucketKey, timestamps] of userRateBuckets) {
+      if (timestamps.every((ts) => ts <= dayCutoff)) userRateBuckets.delete(bucketKey);
+      if (userRateBuckets.size <= MAX_USER_BUCKETS) break;
+    }
+  }
+  return "ok";
 }
 
 function checkGuestRateLimit(request: Request, env: Env, now = Date.now()): boolean {
@@ -1191,6 +1235,18 @@ export async function authenticate(
         status: 401,
         error: "unauthorized",
         message: "Your session expired — sign in again to use Mike's cloud coach.",
+      };
+    }
+    const limited = checkUserRateLimit(userId, env);
+    if (limited !== "ok") {
+      return {
+        ok: false,
+        status: 429,
+        error: "rate_limited",
+        message:
+          limited === "daily"
+            ? "You've reached today's limit for Mike's cloud coach. Try again tomorrow."
+            : "You've sent several messages quickly — give Mike a moment and try again.",
       };
     }
     return { ok: true, status: 200, error: "", message: "", userId };
