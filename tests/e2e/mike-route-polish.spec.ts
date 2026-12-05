@@ -325,7 +325,9 @@ test.describe("touch phone", () => {
       // Hit test, not box arithmetic: the ⋯ disc is a 32 px visible control and its touch hit area
       // (the ::after, inset -6 px) is 44 px wide centred on the disc. Points 21 px either side of
       // the centre hit the ⋯ control; points 23 px out do not (measured on the current UI).
-      const moreHit = await card.locator(".mike-meal-more").evaluate((el) => {
+      // Polled: on a warm start Today is hit-tested while a transient SVG overlay still sits over the
+      // card; the 44 px target is correct once that has settled (same on the pre-merge source).
+      await expect.poll(() => card.locator(".mike-meal-more").evaluate((el) => {
         el.scrollIntoView({ block: "center" });  // clear of the dock and the floating Add button
         const r = el.getBoundingClientRect();
         const cx = r.x + r.width / 2;
@@ -335,8 +337,7 @@ test.describe("touch phone", () => {
           return !!target && el.contains(target);
         };
         return { left21: hits(-21), right21: hits(21), left23: hits(-23), right23: hits(23) };
-      });
-      expect(moreHit).toEqual({ left21: true, right21: true, left23: false, right23: false });
+      }), { timeout: 5000 }).toEqual({ left21: true, right21: true, left23: false, right23: false });
 
       // Filled cards only: the chevron sits in the name button, left of ⋯ and +. Its right edge to the
       // ⋯ button is the 8 px token gap (.mike-today .mike-meal-head), as the T1 audit expects (W3).

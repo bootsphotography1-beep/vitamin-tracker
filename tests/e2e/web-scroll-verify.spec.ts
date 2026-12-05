@@ -158,12 +158,19 @@ for (const [width, height] of DESKTOP_SIZES) {
     expect(box.height).toBeLessThanOrEqual(height + 0.5);
     // Wheel over the panel: either the panel scrolls itself or the page does; the panel's last content must
     // then be reachable. If the panel is taller than the window it must scroll, not get clipped.
-    await wheel(page, width - 120, height / 2, 500, 8);
-    const reach = await panel.evaluate((el) => {
-      const last = el.lastElementChild as HTMLElement | null;
-      const r = last?.getBoundingClientRect();
-      return { overflow: el.scrollHeight - el.clientHeight, scrollTop: el.scrollTop, lastBottom: r ? r.bottom : 0 };
-    });
+    // The panel's content can still be settling right after load (a wheel that lands before it overflows
+    // scrolls nothing), so wheel again for a moment before judging; a panel that never scrolls still fails.
+    let reach = { overflow: 0, scrollTop: 0, lastBottom: 0 };
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await wheel(page, width - 120, height / 2, 500, 8);
+      reach = await panel.evaluate((el) => {
+        const last = el.lastElementChild as HTMLElement | null;
+        const r = last?.getBoundingClientRect();
+        return { overflow: el.scrollHeight - el.clientHeight, scrollTop: el.scrollTop, lastBottom: r ? r.bottom : 0 };
+      });
+      if (reach.overflow <= 1 || reach.scrollTop > 0) break;
+      await page.waitForTimeout(300);
+    }
     if (reach.overflow > 1) expect(reach.scrollTop, "the panel's own content scrolls").toBeGreaterThan(0);
     expect(reach.lastBottom, "panel content reaches the bottom edge").toBeLessThanOrEqual(height + 300);
     expect(await sideways(page)).toBeLessThanOrEqual(0);

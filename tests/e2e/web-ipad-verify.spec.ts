@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 /* R5-IPAD-TEST · independent verification of commit 884dd09 (M2-R5-IPAD).
@@ -138,11 +138,16 @@ for (const [width, height] of SAFE_SIZES) {
   });
 }
 
+const TODAY_BASELINE = "test-results/web-m2/today-1440-light.png";
+
 test("R5IT-SAFE: the web (inset 0) layout at 1440 matches the earlier fresh Today shot", async ({ page }) => {
+  // The baseline is a gitignored screenshot written by `node scripts/web-m2-screens.mjs` (see its header);
+  // a clean checkout does not have it, so there is nothing to compare against until that script has run.
+  test.skip(!existsSync(TODAY_BASELINE), `needs ${TODAY_BASELINE} (generate with scripts/web-m2-screens.mjs)`);
   await open(page, 1440, 900, { inset: false });
   await page.waitForTimeout(400);
   await page.screenshot({ path: shot("R5IT-today-1440-light-inset0.png") });
-  const baseline = readFileSync("test-results/web-m2/today-1440-light.png").toString("base64");
+  const baseline = readFileSync(TODAY_BASELINE).toString("base64");
   const current = readFileSync(shot("R5IT-today-1440-light-inset0.png")).toString("base64");
   const result = await page.evaluate(async ([a, b]) => {
     const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => {
