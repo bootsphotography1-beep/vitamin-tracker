@@ -227,15 +227,15 @@ export function SigninScreen(props: SigninScreenProps = {}) {
           <section className="signin-account signin-skip-confirm" data-testid="signin-skip-confirm">
             <ul className="signin-skip-list">
               <li>
-                <FieldIcon name="close" size={18} />
+                <Icon name="close" size={20} />
                 <span><strong>Your diary is saved only on this device.</strong> It isn't backed up, so if you delete the app, it's gone.</span>
               </li>
               <li>
-                <FieldIcon name="close" size={18} />
+                <Icon name="close" size={20} />
                 <span><strong>It won't sync across your devices.</strong></span>
               </li>
               <li>
-                <FieldIcon name="close" size={18} />
+                <Icon name="close" size={20} />
                 <span><strong>You can't talk to Mike.</strong> Mike answers questions only with an account.</span>
               </li>
             </ul>
