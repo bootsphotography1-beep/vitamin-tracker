@@ -122,13 +122,23 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         veil.translatesAutoresizingMaskIntoConstraints = false
 
         // "Mike in the ring": the veil shows the static first frame of the web
-        // cold-start splash (theme canvas, the Welcome's unlit 28-segment track
-        // at 12% and the 104 pt mascot, one 176 x 176 image) and nothing else,
+        // cold-start splash (theme canvas, the unlit 28-segment track and the
+        // 104 pt mascot, one 176 x 176 image) and nothing else,
         // so the system LaunchScreen.storyboard, this veil and the first
         // WKWebView frame are the same picture. The ring's centre sits at
         // centerY - 27: the ring + 20 pt + wordmark line group is centred, and
         // the wordmark and the sweep head only appear once the veil lifts.
-        let markView = UIImageView(image: UIImage(named: "LaunchRingMark"))
+        //
+        // Two images, one picture: "LaunchRingMarkVeil" holds the sRGB pixels
+        // (tagged sRGB; UIKit and the web view colour-manage them identically).
+        // "LaunchRingMark", which the system LaunchScreen.storyboard draws,
+        // holds the same picture with its pixels converted sRGB -> Display P3:
+        // the launch-screen renderer draws image pixels as Display P3 without
+        // colour matching, so it needs P3 numbers to land on the same colours
+        // (measured on a signed Release build: mascot (65,224,172) in the web
+        // view; the sRGB pixels came out (0,227,168) in the launch screen, the
+        // P3 pixels come out (63,223,171)).
+        let markView = UIImageView(image: UIImage(named: "LaunchRingMarkVeil"))
         markView.contentMode = .scaleAspectFit
         markView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -167,7 +177,86 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         launchVeilDismissed = true
         launchVeilFallback?.cancel()
         launchVeilFallback = nil
-        announceLaunchReveal()
+        performLaunchReveal()
+    }
+
+    /// The web layer posts "splash" from its second animation frame, before
+    /// that frame is necessarily on screen in this process. Dissolving the veil
+    /// that instant could fade it into the empty canvas for several frames and
+    /// then pop the splash in (measured on cold simulator launches: the mark
+    /// faded, 2 to 12 blank frames, then the splash or the finished Welcome
+    /// ring appeared). So the veil only starts to lift once the web layer has
+    /// run the reveal script AND a snapshot of the web view shows the splash
+    /// (anything but the bare canvas) where the ring is; the reveal and the
+    /// dissolve then start together. A 1 s bound keeps a stuck web view from
+    /// holding the veil.
+    private func performLaunchReveal() {
+        var lifted = false
+        let lift: () -> Void = { [weak self] in
+            guard !lifted else { return }
+            lifted = true
+            self?.dissolveLaunchVeil()
+        }
+        announceLaunchReveal { [weak self] in
+            guard let self else { return lift() }
+            self.whenWebSplashIsPainted(attempt: 0, then: lift)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: lift)
+    }
+
+    /// Polls (every 50 ms, at most 16 times) a small snapshot of the web view's
+    /// ring box until it holds something other than the canvas colour.
+    private func whenWebSplashIsPainted(attempt: Int, then done: @escaping () -> Void) {
+        guard let webView, attempt < 16 else { return done() }
+        let configuration = WKSnapshotConfiguration()
+        let side: CGFloat = 176
+        configuration.rect = CGRect(
+            x: webView.bounds.midX - side / 2,
+            y: webView.bounds.midY - 27 - side / 2,
+            width: side,
+            height: side
+        )
+        configuration.snapshotWidth = 44
+        let canvas = Self.launchCanvasColor.resolvedColor(with: webView.traitCollection)
+        webView.takeSnapshot(with: configuration) { [weak self] image, _ in
+            DispatchQueue.main.async {
+                if let image, Self.snapshotHasInk(image, canvas: canvas) {
+                    done()
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    guard let self else { return done() }
+                    self.whenWebSplashIsPainted(attempt: attempt + 1, then: done)
+                }
+            }
+        }
+    }
+
+    /// True when enough pixels differ from the canvas colour to be the ring.
+    private static func snapshotHasInk(_ image: UIImage, canvas: UIColor) -> Bool {
+        guard let cgImage = image.cgImage else { return true }
+        let width = 44
+        let height = 44
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: &pixels, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return true }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        canvas.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let cr = Int(r * 255), cg = Int(g * 255), cb = Int(b * 255)
+        var differing = 0
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            let delta = abs(Int(pixels[index]) - cr) + abs(Int(pixels[index + 1]) - cg) + abs(Int(pixels[index + 2]) - cb)
+            if delta > 24 { differing += 1 }
+        }
+        return differing > 30
+    }
+
+    private func dissolveLaunchVeil() {
         guard let veil = launchVeilView else { return }
         launchVeilView = nil
         launchMarkView = nil
@@ -191,15 +280,20 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     /// its own motion (the hop, the wordmark's letter-by-letter reveal) where it
     /// can be seen instead of under the opaque veil. Sent once; the flag also
     /// covers a splash that mounts after the event.
-    private func announceLaunchReveal() {
-        guard !launchRevealAnnounced, let webView else { return }
+    private func announceLaunchReveal(completion: @escaping () -> Void) {
+        guard !launchRevealAnnounced, let webView else {
+            completion()
+            return
+        }
         launchRevealAnnounced = true
         webView.evaluateJavaScript("""
         (() => {
           window.__mikeLaunchReveal = true;
           window.dispatchEvent(new Event('mike:launch-reveal'));
         })();
-        """, completionHandler: nil)
+        """) { _, _ in
+            DispatchQueue.main.async(execute: completion)
+        }
     }
 
     /// Called by Capacitor once the bridge exists and before the web view

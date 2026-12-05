@@ -87,6 +87,9 @@ describe("cold-start splash", () => {
     expect(host.querySelectorAll(".cold-start-splash__seg")).toHaveLength(28);
     // The head is the Welcome's three white arcs; it turns once per 1.1 s.
     expect(host.querySelectorAll(".cold-start-splash__head-arc")).toHaveLength(3);
+    // plus the dark appearance's soft glow, one blurred arc in the head's own turn
+    expect(host.querySelectorAll(".cold-start-splash__head-glow")).toHaveLength(1);
+    expect(host.querySelector(".cold-start-splash__head-glow")?.getAttribute("filter")).toBe("url(#cold-start-head-glow-blur)");
     expect((host.querySelector(".cold-start-splash__head-turn") as HTMLElement).style.animationDuration).toBe("1100ms");
     expect(host.querySelector(".cold-start-splash__wordmark")?.textContent).toBe("Mike");
   });
@@ -174,7 +177,7 @@ describe("cold-start splash styles", () => {
     expect(css).not.toMatch(/border(?:-(?:top|bottom|left|right))?\s*:\s*(?!0|none)/);
   });
 
-  it("has no glow, and stills the hop, head and letters under prefers-reduced-motion", () => {
+  it("has no canvas glow (the head's own soft glow is dark-only), and stills the hop, head and letters under prefers-reduced-motion", () => {
     expect(css).not.toContain("blur(40px)");
     expect(css).not.toContain("__glow");
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*cold-start-splash__head-turn[\s\S]*animation: none/);
@@ -184,11 +187,43 @@ describe("cold-start splash styles", () => {
   it("uses the Welcome's track tone at 12% and the spec's sizes", () => {
     expect(css).toContain("--cold-start-lit: #1F9254");
     expect(css).toContain("--cold-start-lit: #3DD68C");
-    expect(css).toMatch(/\.cold-start-splash__seg \{[^}]*opacity: 0\.12/);
+    // Light: the tone at 12% and a white head.
+    expect(css).toMatch(/\.cold-start-splash__seg \{[^}]*stroke: var\(--cold-start-track\)[^}]*opacity: var\(--cold-start-track-opacity\)/);
+    expect(css).toContain("--cold-start-track-opacity: 0.12;");
+    expect(css).toMatch(/:root\[data-theme="light"\] \.cold-start-splash \{[^}]*--cold-start-head: #FFFFFF/);
+    // Dark: a solid white track (opacity 1, never lit) and a bright Mike green head with a glow.
+    expect(css).toMatch(/:root\[data-theme="dark"\] \.cold-start-splash \{[^}]*--cold-start-track: #FFFFFF;[^}]*--cold-start-track-opacity: 1;[^}]*--cold-start-head: #2BEE8F;[^}]*--cold-start-glow-display: inline/);
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*\.cold-start-splash \{[^}]*--cold-start-track: #FFFFFF;[^}]*--cold-start-track-opacity: 1/);
     expect(css).toContain("--cold-start-ring: 176px");
     expect(css).toContain("--cold-start-mark: 104px");
     expect(css).toContain("--cold-start-wordmark-gap: 20px");
     expect(css).toMatch(/font-size: 28px;[\s\S]*font-weight: 700/);
+  });
+});
+
+describe("Welcome ring, dark appearance", () => {
+  const css = readFileSync("src/styles/welcome-nutrient-ring.css", "utf8");
+  const dark = (name: string) => new RegExp(`:root\\[data-theme="dark"\\] \\.wnr \\{[^}]*${name}`);
+
+  it("keeps the light track (12%), head (white) and lighting (opacity, scale, 180 ms) as they were", () => {
+    expect(css).toMatch(/\.wnr \{[^}]*--wnr-track-opacity: 0\.12;[^}]*--wnr-seg-anim: wnr-seg-in;[^}]*--wnr-seg-ms: 180ms;/);
+    expect(css).toMatch(/\.wnr \{[^}]*--wnr-head: #FFFFFF;/);
+    expect(css).toMatch(/\.wnr \{[^}]*--wnr-head-glow-display: none/);
+  });
+
+  it("turns each segment from white to the Mike green over 400 ms, hides the old tint track and glows the green head", () => {
+    expect(css).toMatch(dark("--wnr-track-opacity: 0;"));
+    expect(css).toMatch(dark("--wnr-seg-anim: wnr-seg-tint;"));
+    expect(css).toMatch(dark("--wnr-seg-ms: 400ms;"));
+    expect(css).toMatch(dark("--wnr-head: rgb\\(43, 238, 143\\);"));
+    expect(css).toMatch(dark("--wnr-head-glow-display: inline;"));
+    expect(css).toMatch(/@keyframes wnr-seg-tint \{\s*from \{ stroke: #FFFFFF; \}/);
+  });
+
+  it("the last segment's 400 ms tint ends inside the reveal, so nothing is cut off", async () => {
+    const { RING_SEGMENTS, REVEAL_MS } = await import("../src/components/firstmeal/WelcomeNutrientRing");
+    const last = RING_SEGMENTS[RING_SEGMENTS.length - 1];
+    expect(last.litAt + 400).toBeLessThan(REVEAL_MS);
   });
 });
 
@@ -373,6 +408,32 @@ describe("cold-start splash first-launch hand-off", () => {
     document.body.appendChild(welcomeRing);
     advance(20);
     expect(splash()?.getAttribute("data-phase")).toBe("handoff");
+  });
+
+  it("keeps circling, never fading to an empty canvas, while a cold-launch Welcome takes over a second to paint its ring", () => {
+    welcomeRing.remove();
+    const onLanded = vi.fn();
+    render(true, undefined, { handoff: true, onLanded });
+    advance(1900);
+    // Past the old 600 ms bound: still up, still waiting, head still there.
+    expect(splash()?.getAttribute("data-phase")).toBe("hold");
+    expect(splash()?.querySelector('[data-testid="cold-start-head"]')).not.toBeNull();
+    expect(onLanded).not.toHaveBeenCalled();
+    document.body.appendChild(welcomeRing);
+    advance(20);
+    expect(splash()?.getAttribute("data-phase")).toBe("handoff");
+  });
+
+  it("under Reduce Motion waits for the Welcome's ring before the crossfade (no empty canvas in between)", () => {
+    mockReducedMotion(true);
+    welcomeRing.remove();
+    render(true, undefined, { handoff: true });
+    advance(1200);
+    expect(splash()?.getAttribute("data-phase")).toBe("hold");
+    document.body.appendChild(welcomeRing);
+    advance(20);
+    expect(splash()?.getAttribute("data-phase")).toBe("fading");
+    expect(ring().style.getPropertyValue("--cold-start-scale")).toBe("");
   });
 
   it("under Reduce Motion is a plain crossfade: no glide, no head", () => {

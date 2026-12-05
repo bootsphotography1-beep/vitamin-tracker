@@ -2,12 +2,20 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { RING_SIZE } from "./micronutrientRingGeometry";
 import { MikeMascot } from "./motion/MikeMascot";
 import { useReducedMotion } from "./motion/useReducedMotion";
-import { WELCOME_HEAD_ARC_PATHS, WELCOME_RING_SEGMENT_PATHS } from "./firstmeal/welcomeRingGeometry";
+import {
+  WELCOME_HEAD_ARC_PATHS,
+  WELCOME_HEAD_GLOW_BLUR,
+  WELCOME_HEAD_GLOW_OPACITY,
+  WELCOME_HEAD_GLOW_PATH,
+  WELCOME_RING_SEGMENT_PATHS,
+} from "./firstmeal/welcomeRingGeometry";
 import "../styles/cold-start-splash.css";
 
 /** Cold-start splash: Mike inside the Welcome's own nutrient ring (an unlit
- *  28-segment track), with a white sweep head circling while the app loads and
- *  the "Mike" wordmark under it.
+ *  28-segment track), with a sweep head circling while the app loads and the
+ *  "Mike" wordmark under it. Light: a 12% green track and a white head. Dark:
+ *  a solid white track (never lit) and a bright Mike green head with a soft
+ *  green glow.
  *
  *  Returning launch: shown from launch until the app has painted and loaded
  *  saved data, at least COLD_START_MIN_MS, then it dissolves into Today
@@ -29,9 +37,13 @@ export const COLD_START_HEAD_TURN_MS = 1100;
  *  launch's hand-off starts after it, so the veil's identical mark is never
  *  seen sliding off a moving one. */
 export const NATIVE_VEIL_DISSOLVE_MS = 240;
-/** The hand-off waits at most this long for the Welcome's ring to be on screen
- *  (the lightweight shell can be swapped for the full app); then it crossfades. */
-export const HANDOFF_TARGET_WAIT_MS = 600;
+/** The hand-off waits at most this long (wall clock) for the Welcome's ring to
+ *  be on screen, the splash staying up and circling meanwhile; then it
+ *  crossfades. The lightweight shell is swapped for the full app, whose Welcome
+ *  can take over a second to paint on a cold launch. A shorter bound let the
+ *  splash fade out into an empty canvas (the Welcome under it is held back and
+ *  shows nothing) and the ring jump in when it finally rendered. */
+export const HANDOFF_TARGET_WAIT_MS = 3000;
 /** If the ring's own transition never reports its end, land this much later. */
 const HANDOFF_LAND_SLACK_MS = 120;
 
@@ -268,28 +280,36 @@ export function ColdStartSplash({
 
   useEffect(() => {
     if (!active || !minElapsed || !ready || held) return;
-    if (handoff && !reduced) setArmed(true);
+    // A first native launch always waits for the Welcome's ring to exist (also
+    // under Reduce Motion, where the splash then crossfades instead of gliding):
+    // fading out first would show the empty canvas until the Welcome paints.
+    if (handoff) setArmed(true);
     else setFading(true);
-  }, [active, minElapsed, ready, held, handoff, reduced]);
+  }, [active, minElapsed, ready, held, handoff]);
 
-  // Reduce Motion switched on while the ring was looking for its target or
-  // already gliding: it stays where it is and the splash crossfades.
+  // Reduce Motion switched on while the ring was already gliding: it stays
+  // where it is and the splash crossfades.
   useEffect(() => {
-    if (!reduced || (!armed && !handing)) return;
-    setArmed(false);
+    if (!reduced || !handing) return;
     setHanding(false);
     setFading(true);
-  }, [reduced, armed, handing]);
+  }, [reduced, handing]);
 
   // Find the Welcome's ring (it may be mid-swap between the shell and the app),
   // measure it live, and start the glide. If it never shows, crossfade instead.
   useLayoutEffect(() => {
     if (!armed || handing || fading) return;
     let timer = 0;
-    let waited = 0;
+    const startedAt = Date.now();
     const look = () => {
       const target = welcomeRingTarget();
       const ring = ringRef.current;
+      if (target && ring && reduced) {
+        // Reduce Motion: the Welcome is there, so a plain crossfade onto it.
+        setArmed(false);
+        setFading(true);
+        return;
+      }
       if (target && ring) {
         const from = ring.getBoundingClientRect();
         const style = ring.style;
@@ -299,17 +319,16 @@ export function ColdStartSplash({
         setHanding(true);
         return;
       }
-      if (waited >= HANDOFF_TARGET_WAIT_MS) {
+      if (Date.now() - startedAt >= HANDOFF_TARGET_WAIT_MS) {
         setArmed(false);
         setFading(true);
         return;
       }
-      waited += 16;
       timer = window.setTimeout(look, 16);
     };
     look();
     return () => window.clearTimeout(timer);
-  }, [armed, handing, fading]);
+  }, [armed, handing, fading, reduced]);
 
   // Landing: the ring's transition normally ends it; the timer covers a
   // transition that never reports (display off, throttled page).
@@ -361,7 +380,18 @@ export function ColdStartSplash({
             </g>
             {reduced ? null : (
               <g className="cold-start-splash__head" data-testid="cold-start-head">
+                <defs>
+                  <filter id="cold-start-head-glow-blur" filterUnits="userSpaceOnUse" x="-40" y="-40" width="254" height="254">
+                    <feGaussianBlur stdDeviation={WELCOME_HEAD_GLOW_BLUR} />
+                  </filter>
+                </defs>
                 <g className="cold-start-splash__head-turn" style={{ animationDuration: `${COLD_START_HEAD_TURN_MS}ms` }}>
+                  <path
+                    className="cold-start-splash__head-glow"
+                    d={WELCOME_HEAD_GLOW_PATH}
+                    filter="url(#cold-start-head-glow-blur)"
+                    style={{ opacity: WELCOME_HEAD_GLOW_OPACITY }}
+                  />
                   {WELCOME_HEAD_ARC_PATHS.map((arc) => (
                     <path key={arc.d} className="cold-start-splash__head-arc" d={arc.d} style={{ opacity: arc.opacity }} />
                   ))}

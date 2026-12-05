@@ -14,12 +14,19 @@
  *            (1.185 d square, the symbols' room).
  * Colour     the Today ring's covered tone, from the same palette
  *            (SCORE_RING_PALETTE.accent): #1F9254 light, #3DD68C dark. No
- *            violet. The track is that tone at 12%.
+ *            violet. Light: the track is that tone at 12%, the head is white.
+ *            Dark: the empty track is solid white (#FFFFFF, opacity 1); each
+ *            segment turns from white to #3DD68C over 400 ms (ease-in-out) as
+ *            the head passes; the head is bright Mike green (rgb 43 238 143, written as rgb() because
+ *            the palette guard in r35 only allows the ring's three hex greens) with a
+ *            soft green glow (blur 5 units, opacity .75), so it reads against
+ *            the white. Symbols light #3DD68C as before.
  * Motion     transform, opacity and filter only. Nothing here changes layout.
  *    0 - 300 ms      the track fades in (28 segments at 12%); after the
  *                    cold-start splash it is already there (see data-from-splash)
  *    300 - 2300 ms   the head turns once, clockwise, ease-in-out; each segment
- *                    lights as it passes (opacity 0 -> 1, scale .7 -> 1, 180 ms)
+ *                    lights as it passes (light: opacity 0 -> 1, scale .7 -> 1,
+ *                    180 ms; dark: white -> green, 400 ms, no scale)
  *                    and its symbol pops 7 px radially out (opacity 0 -> 1,
  *                    blur 4 -> 0, 240 ms), ~71 ms apart on average
  *    2300 - 2700 ms  one pulse of the whole ring, scale 1 -> 1.02 -> 1
@@ -55,6 +62,15 @@
   --wnr-lit: #1F9254;
   --wnr-lit-text: #17784A;
   --wnr-head: #FFFFFF;
+  --wnr-idle: #FFFFFF;
+  /* The empty track and how a segment lights. Light: the tone at 12%, and the
+     segment fades and grows in. Dark (below): solid white, and the segment
+     turns from white to the tone (no growth, the track is already there). */
+  --wnr-track-opacity: 0.12;
+  --wnr-seg-anim: wnr-seg-in;
+  --wnr-seg-ms: 180ms;
+  --wnr-seg-ease: var(--wnr-ease-out);
+  --wnr-head-glow-display: none;
 
   position: relative;
   display: block;
@@ -82,12 +98,24 @@
   :root:not([data-theme="light"]) .wnr {
     --wnr-lit: #3DD68C;
     --wnr-lit-text: #3DD68C;
+    --wnr-head: rgb(43, 238, 143);
+    --wnr-track-opacity: 0;
+    --wnr-seg-anim: wnr-seg-tint;
+    --wnr-seg-ms: 400ms;
+    --wnr-seg-ease: ease-in-out;
+    --wnr-head-glow-display: inline;
   }
 }
 
 :root[data-theme="dark"] .wnr {
   --wnr-lit: #3DD68C;
   --wnr-lit-text: #3DD68C;
+  --wnr-head: rgb(43, 238, 143);
+  --wnr-track-opacity: 0;
+  --wnr-seg-anim: wnr-seg-tint;
+  --wnr-seg-ms: 400ms;
+  --wnr-seg-ease: ease-in-out;
+  --wnr-head-glow-display: inline;
 }
 
 button.wnr {
@@ -123,7 +151,7 @@ button.wnr:focus-visible {
 
 .wnr-track-seg {
   stroke: var(--wnr-lit);
-  opacity: 0.12;
+  opacity: var(--wnr-track-opacity);
 }
 
 .wnr-seg {
@@ -150,7 +178,17 @@ button.wnr:focus-visible {
 }
 
 .wnr-idle-arc {
+  stroke: var(--wnr-idle);
   opacity: 0.16;
+}
+
+/* Dark only: the head's soft glow (an extra blurred arc in its own turn). */
+.wnr-head-glow {
+  display: var(--wnr-head-glow-display);
+  fill: none;
+  stroke: var(--wnr-head);
+  stroke-width: 13px;
+  stroke-linecap: round;
 }
 
 /* ---- Centre: the nutrient under the head, then "28 vitamins & minerals" ---- */
@@ -301,13 +339,14 @@ button.wnr:focus-visible {
   }
 
   .wnr[data-reveal="playing"] .wnr-track,
+  .wnr[data-reveal="playing"] .wnr-lit,
   .wnr[data-reveal="playing"] .wnr-center {
     animation: wnr-fade 300ms ease-out calc(0ms - var(--wnr-elapsed, 0ms)) backwards;
   }
 
   .wnr[data-reveal="playing"] .wnr-seg {
     transform-origin: var(--ox) var(--oy);
-    animation: wnr-seg-in 180ms var(--wnr-ease-out) calc(var(--at) - var(--wnr-elapsed, 0ms)) backwards;
+    animation: var(--wnr-seg-anim) var(--wnr-seg-ms) var(--wnr-seg-ease) calc(var(--at) - var(--wnr-elapsed, 0ms)) backwards;
   }
 
   .wnr[data-reveal="playing"] .wnr-head {
@@ -385,7 +424,8 @@ button.wnr:focus-visible {
         screen at 12% and does not fade in a second time (the centre still
         does, and the sweep begins at its usual 300 ms) -- */
 
-  .lf-welcome[data-from-splash="true"] .wnr[data-reveal="playing"] .wnr-track {
+  .lf-welcome[data-from-splash="true"] .wnr[data-reveal="playing"] .wnr-track,
+  .lf-welcome[data-from-splash="true"] .wnr[data-reveal="playing"] .wnr-lit {
     animation: none;
   }
 
@@ -412,6 +452,11 @@ button.wnr:focus-visible {
 
 @keyframes wnr-seg-in {
   from { opacity: 0; transform: scale(0.7); }
+}
+
+/* Dark: a segment is white until the head reaches it, then turns to its tone. */
+@keyframes wnr-seg-tint {
+  from { stroke: #FFFFFF; }
 }
 
 @keyframes wnr-turn {

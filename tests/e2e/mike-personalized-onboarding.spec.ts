@@ -1243,6 +1243,20 @@ test.describe("Reduce Motion: first-run handoff", () => {
 
 const RING = '[data-testid="wnr-ring"]';
 
+/** The Welcome ring's size from the spec alone (welcome-nutrient-ring.css header),
+ *  worked out from the viewport, never read back from the page:
+ *  d = max(216, min(0.68 x width, 0.36 x height, 300)) pt; the hero box that
+ *  `[data-testid="wnr-ring"]` measures is 1.185 d; the symbols are
+ *  clamp(11, 11 + (d - 216) x 2 / 84, 13) pt. */
+function specRingDiameter(width: number, height: number): number {
+  return Math.max(216, Math.min(0.68 * width, 0.36 * height, 300));
+}
+const specHeroSize = (width: number, height: number) => 1.185 * specRingDiameter(width, height);
+function specSymbolSize(width: number, height: number): number {
+  const d = specRingDiameter(width, height);
+  return Math.min(13, Math.max(11, 11 + ((d - 216) * 2) / 84));
+}
+
 /** Which of the ring's animations are running right now, by name. */
 async function runningRingAnimations(page: Page): Promise<string[]> {
   return page.evaluate(() =>
@@ -1298,7 +1312,8 @@ test.describe("welcome nutrient ring: full motion", () => {
     const ring = page.locator(RING);
     await expect(ring).toHaveAttribute("data-reveal", "playing");
     await expect(page.locator(".lf-headline")).toHaveText("Every vitamin and mineral, measured.");
-    expect((await ring.boundingBox())!.width).toBeCloseTo(256, 0);
+    // One hero width, from the spec for this 390 x 844 viewport (not a fixed number).
+    expect((await ring.boundingBox())!.width).toBeCloseTo(specHeroSize(390, 844), 0);
 
     // Only transform, opacity and filter ever animate.
     const properties = await page.evaluate(() => {
@@ -1485,9 +1500,9 @@ test.describe("welcome nutrient ring: full motion", () => {
     expect(state.names).toEqual([]);
   });
 
-  for (const width of [375, 390, 430]) {
+  for (const [width, height] of [[375, 844], [390, 844], [430, 844], [440, 956]] as const) {
     test(`no symbol touches another or the ring at ${width} pt`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 844 });
+      await page.setViewportSize({ width, height });
       await openFreshOnboarding(page);
       await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
       await page.waitForTimeout(600);
@@ -1508,9 +1523,10 @@ test.describe("welcome nutrient ring: full motion", () => {
         return { diameter: ring.width, rects, minGapToRing: Math.min(...nearest), fontSize: getComputedStyle(document.querySelector(".wnr-sym-pop")!).fontSize, weight: getComputedStyle(document.querySelector(".wnr-sym-pop")!).fontWeight };
       });
       expect(layout.rects).toHaveLength(28);
-      expect(layout.fontSize).toBe("11.5px");
+      // Symbol size and ring diameter come from the spec for this viewport.
+      expect(parseFloat(layout.fontSize)).toBeCloseTo(specSymbolSize(width, height), 1);
       expect(Number(layout.weight)).toBeGreaterThanOrEqual(600);
-      if (width === 390) expect(layout.diameter).toBeCloseTo(216, 0);
+      expect(layout.diameter).toBeCloseTo(specRingDiameter(width, height), 0);
       expect(layout.minGapToRing).toBeGreaterThan(2);
       for (const r of layout.rects) {
         expect(r.x).toBeGreaterThanOrEqual(8);

@@ -2,8 +2,9 @@
  *
  * A plain theme canvas (no glow, no rules, no borders), the existing Mike
  * mascot (104 pt) inside the Welcome's own unlit 28-segment ring track
- * (176 pt box, track at 12%), a white sweep head circling once per 1.1 s while
- * the app loads, and the "Mike" wordmark (Inter 28 pt bold) 20 pt under the
+ * (176 pt box; light: track at 12% and a white sweep head; dark: a solid white
+ * track and a bright Mike green head with a soft glow), the head circling once
+ * per 1.1 s while the app loads, and the "Mike" wordmark (Inter 28 pt bold) 20 pt under the
  * ring, its letters blurring in over ~400 ms.
  *
  * Geometry is shared with the native LaunchScreen.storyboard, the UIKit launch
@@ -24,6 +25,12 @@
   --cold-start-limb: #102B3F;
   /* The Welcome ring's covered tone (welcome-nutrient-ring.css): the track is it at 12%. */
   --cold-start-lit: #1F9254;
+  /* Light: the track is the tone at 12% and the head is white. Dark (below):
+     the track is solid white and the head is bright Mike green with a glow. */
+  --cold-start-track: var(--cold-start-lit);
+  --cold-start-track-opacity: 0.12;
+  --cold-start-head: #FFFFFF;
+  --cold-start-glow-display: none;
   --cold-start-ring: 176px;
   --cold-start-mark: 104px;
   --cold-start-wordmark-gap: 20px;
@@ -48,17 +55,29 @@
   .cold-start-splash {
     --cold-start-limb: #D8FCE4;
     --cold-start-lit: #3DD68C;
+    --cold-start-track: #FFFFFF;
+    --cold-start-track-opacity: 1;
+    --cold-start-head: #2BEE8F;
+    --cold-start-glow-display: inline;
   }
 }
 
 :root[data-theme="dark"] .cold-start-splash {
   --cold-start-limb: #D8FCE4;
   --cold-start-lit: #3DD68C;
+  --cold-start-track: #FFFFFF;
+  --cold-start-track-opacity: 1;
+  --cold-start-head: #2BEE8F;
+  --cold-start-glow-display: inline;
 }
 
 :root[data-theme="light"] .cold-start-splash {
   --cold-start-limb: #102B3F;
   --cold-start-lit: #1F9254;
+  --cold-start-track: #1F9254;
+  --cold-start-track-opacity: 0.12;
+  --cold-start-head: #FFFFFF;
+  --cold-start-glow-display: none;
 }
 
 /* Returning launch (and the Reduce Motion crossfade): the canvas fades; what
@@ -107,13 +126,17 @@
   height: 100%;
   overflow: visible;
   transform-origin: 50% 50%;
+  /* Own compositing layers from the first frame, not created in the very
+     commit that starts the glide: a cold launch's hand-off began with a
+     60 to 70 ms stall (the first drawn frame was already 88% of the way). */
+  will-change: transform;
 }
 
 .cold-start-splash__seg {
   fill: none;
-  stroke: var(--cold-start-lit);
+  stroke: var(--cold-start-track);
   stroke-width: 13px;
-  opacity: 0.12;
+  opacity: var(--cold-start-track-opacity);
 }
 
 .cold-start-splash__head {
@@ -128,7 +151,16 @@
 
 .cold-start-splash__head-arc {
   fill: none;
-  stroke: #FFFFFF;
+  stroke: var(--cold-start-head);
+  stroke-width: 13px;
+  stroke-linecap: round;
+}
+
+/* Dark only: the head's soft glow (a blurred arc in the head's own turn). */
+.cold-start-splash__head-glow {
+  display: var(--cold-start-glow-display);
+  fill: none;
+  stroke: var(--cold-start-head);
   stroke-width: 13px;
   stroke-linecap: round;
 }
@@ -142,6 +174,7 @@
   height: var(--cold-start-mark);
   --mike-mascot-limb: var(--cold-start-limb);
   transform-origin: 50% 50%;
+  will-change: opacity, transform;
 }
 
 .cold-start-splash__hop {
@@ -165,6 +198,7 @@
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--mike-ink, #111417);
+  will-change: opacity;
 }
 
 /* Letter-by-letter reveal, ~400 ms in all: each letter sharpens out of a blur,

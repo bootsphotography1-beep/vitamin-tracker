@@ -7,7 +7,12 @@ import {
   RING_SIZE,
   segmentPath,
 } from "../micronutrientRingGeometry";
-import { WELCOME_HEAD_TAIL } from "./welcomeRingGeometry";
+import {
+  WELCOME_HEAD_GLOW_BLUR,
+  WELCOME_HEAD_GLOW_OPACITY,
+  WELCOME_HEAD_GLOW_PATH,
+  WELCOME_HEAD_TAIL,
+} from "./welcomeRingGeometry";
 import "../../styles/welcome-nutrient-ring.css";
 
 /** The first-run Welcome hero: the Today score ring drawn flat (28 segments,
@@ -23,7 +28,10 @@ import "../../styles/welcome-nutrient-ring.css";
 /* ---- The timeline (ms from the first frame of the reveal) ---- */
 
 /** 0-300: the empty track fades in (28 segments at 12%), in the stylesheet.
- *  300-2300: one clockwise revolution of the bright head. */
+ *  300-2300: one clockwise revolution of the bright head. In the dark
+ *  appearance the track is solid white and each segment turns from white to the
+ *  Mike green over 400 ms (--wnr-seg-ms in the stylesheet) as the head passes it (the last one ends
+ *  at about 2700, well inside REVEAL_MS). */
 export const SWEEP_START_MS = 300;
 export const SWEEP_MS = 2000;
 /** The head's easing, CSS `ease-in-out`. The segment times below invert it, so
@@ -395,8 +403,20 @@ export function WelcomeNutrientRing({ reveal, reduced }: WelcomeNutrientRingProp
         </g>
         {!reduced ? (
           <>
+            <defs>
+              {/* Dark appearance: the head's soft green glow. Stays in the head's own turn. */}
+              <filter id="wnr-head-glow-blur" filterUnits="userSpaceOnUse" x="-40" y="-40" width="254" height="254">
+                <feGaussianBlur stdDeviation={WELCOME_HEAD_GLOW_BLUR} />
+              </filter>
+            </defs>
             <g className="wnr-head" aria-hidden="true">
               <g className="wnr-head-turn">
+                <path
+                  className="wnr-head-glow"
+                  d={WELCOME_HEAD_GLOW_PATH}
+                  filter="url(#wnr-head-glow-blur)"
+                  style={{ opacity: WELCOME_HEAD_GLOW_OPACITY }}
+                />
                 {HEAD_TAIL.map((arc) => (
                   <path
                     key={arc.start}
