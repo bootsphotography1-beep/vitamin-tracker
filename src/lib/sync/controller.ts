@@ -841,6 +841,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     refresh();
     const result = await runOnce("retry");
     afterRun("retry", result);
+    // Same settle rule as `run`: a retry that got through counts as a settled run (the shadow-foods pull follows it, gated).
+    if (!stopped && !result.skipped && !result.error) options.onRunSettled?.("retry");
     return result;
   }
 

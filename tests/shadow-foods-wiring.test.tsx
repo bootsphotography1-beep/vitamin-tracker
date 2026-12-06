@@ -117,20 +117,23 @@ class FakeFoodServer {
 }
 
 /** The provider tree over the fake server. Re-rendering it with a new auth value is how sign-in and sign-out reach it. */
-function tree(server: FakeFoodServer) {
+function tree(server: FakeFoodServer, live?: { clock: { t: number } }) {
   const store = createMemoryStore();
   let holder = 0;
+  // `live`: a controllable clock and the 8 s poll switched on (focus / visibility triggers need the auto-sync). Default: the old quiet seam.
+  const now = live ? () => live.clock.t : NOW;
   return createElement(
     SyncProvider,
     {
       config: { url: BASE, anonKey: ANON },
       fetchImpl: server.fetch,
       getCredentials: async () => ({ userId: FOOD_OWNER, accessToken: "token-1" }),
-      lock: createLeaseLock(store, { now: NOW, sleep: async () => undefined, token: () => `holder-${(holder += 1)}` }),
+      lock: createLeaseLock(store, { now, sleep: async () => undefined, token: () => `holder-${(holder += 1)}` }),
       store,
       fallbackStore: null,
-      now: NOW,
-      autoSync: false,
+      now,
+      autoSync: !!live,
+      ...(live ? { intervalMs: 3_600_000 } : {}), // no poll: only the focus / visibility / retry runs under test
       realtime: false,
       documentsWatchMs: 0,
       children: createElement(Probe),
@@ -181,5 +184,77 @@ describe("the sync seam · SyncProvider drives the suggestions", () => {
     expect(latest).toMatchObject({ count: 0, all: [] });
     expect(shadowFoodStore.getSnapshot()).toMatchObject({ ownerId: null, rows: [] });
     expect(server.count("GET")).toBe(pulls); // nothing pulled after sign-out
+  });
+});
+
+/* S3 · the throttle, at the provider. Focus, visibility and retry runs pull at most once a minute (the gate in SyncContext);
+ * here a controllable clock drives the real controller, the real gate and the fake PostgREST. Fake timers: the 5 s retry and the
+ * 60 s window are fake time. Manual refresh has no entry point on SyncProvider (it is not in the status API), so the manual
+ * bypass is asserted at the gate in shadow-foods-pullgate.test.ts; the sign-in is the first pull of a controller, never blocked. */
+describe("the sync seam · the pull throttle (S3 D4, F1 retry)", () => {
+  const MIN = 60_000;
+  let clock: { t: number };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    clock = { t: NOW() };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Let fake time pass (the clock and the timers move together) and let the runs settle. */
+  const advance = (ms: number) =>
+    act(async () => {
+      clock.t += ms;
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const focus = () => act(() => void window.dispatchEvent(new Event("focus")));
+  const visibility = () => act(() => void document.dispatchEvent(new Event("visibilitychange")));
+
+  it("two focus / visibility events within a minute start one pull; the next one after a minute starts another", async () => {
+    const server = new FakeFoodServer();
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
+    shell.auth = { status: "authenticated", user: { id: FOOD_OWNER } };
+    act(() => root.render(tree(server, { clock })));
+    await advance(500); // the sign-in pull
+    const signedIn = server.count("GET");
+    expect(signedIn).toBeGreaterThanOrEqual(1);
+
+    await advance(MIN + 1_000); // the window after the sign-in pull is over
+    await focus();
+    await advance(500);
+    expect(server.count("GET")).toBe(signedIn + 1); // the focus pulls
+
+    await advance(9_000);
+    await visibility(); // inside the minute: throttled
+    await advance(500);
+    await advance(9_000);
+    await focus(); // still inside the minute
+    await advance(500);
+    expect(server.count("GET")).toBe(signedIn + 1);
+
+    await advance(MIN); // more than a minute after the last pull
+    await focus();
+    await advance(500);
+    expect(server.count("GET")).toBe(signedIn + 2);
+  });
+
+  it("F1: a retry that gets through pulls the suggestions too, under the same minute gate", async () => {
+    const server = new FakeFoodServer();
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
+    shell.auth = { status: "authenticated", user: { id: FOOD_OWNER } };
+    act(() => root.render(tree(server, { clock })));
+    await advance(500); // the sign-in pull
+    const signedIn = server.count("GET");
+
+    await advance(MIN + 1_000); // outside the window, so the failing focus run is the one that asks
+    server.failNext = 500; // the service errors the focus run's first request
+    await focus();
+    await advance(500);
+    expect(server.count("GET")).toBe(signedIn); // a failed run settles nothing: no pull
+
+    await advance(5_000); // the first retry step (5 s) fires; the service answers now
+    expect(server.count("GET")).toBe(signedIn + 1); // the successful retry pulls, past the minute
   });
 });

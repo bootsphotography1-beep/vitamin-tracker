@@ -165,8 +165,13 @@ afterEach(() => {
 
 /** A controller over the fake PostgREST (empty diary) with the live trigger on, plus the S3 refresh wired the way
  *  SyncProvider wires it: every settled run except the 8 s poll pulls the suggestions. */
-async function openController(server: FakeFoodServer, extra: { tables?: boolean; onRunSettled?: (reason: SyncReason) => void } = {}) {
+async function openController(
+  server: FakeFoodServer,
+  extra: { tables?: boolean; onRunSettled?: (reason: SyncReason) => void; heldLeases?: string[] } = {},
+) {
   const store = createMemoryStore();
+  // A lease another tab holds (the lock layer's own key format), so this tab's run is refused: `{ acquired: false }`.
+  for (const name of extra.heldLeases ?? []) store.setItem(`mike:sync:lease:v1:${name}`, JSON.stringify({ holder: "other-tab", expiresAt: T0 + 3_600_000 }));
   const clock = { t: T0 };
   const now = () => clock.t;
   let holder = 0;
@@ -307,5 +312,40 @@ describe("the live trigger · a nudge re-pulls the suggestions", () => {
     await vi.advanceTimersByTimeAsync(120_000);
     expect(reasons.length).toBe(after);
     expect(MockSocket.all).toHaveLength(1);
+  });
+});
+
+describe("the live trigger · a sign-in that did not finish does not pull (D5)", () => {
+  // Another tab is bootstrapping the account, so this tab's sign-in is a plain run (`run("signin")`), not the bootstrap.
+  // That run settles only when it was neither skipped nor errored; before D5 the settle was unconditional.
+  it("control: a sign-in run that completes settles and pulls the suggestions", async () => {
+    const server = new FakeFoodServer();
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
+    const { controller, reasons, shadowStore } = await openController(server, { heldLeases: [`bootstrap:${UID}`] });
+    expect(reasons).toContain("signin");
+    expect(server.count("GET")).toBeGreaterThanOrEqual(1);
+    expect(shadowStore.getSnapshot().rows.map((r) => r.foodName)).toEqual(["Oats"]);
+    controller.stop();
+  });
+
+  it("a sign-in run that is SKIPPED (the outbox is held by another tab) does not settle and pulls nothing", async () => {
+    const server = new FakeFoodServer();
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
+    const { controller, reasons, shadowStore } = await openController(server, { heldLeases: [`bootstrap:${UID}`, `outbox:${UID}`] });
+    expect(reasons).not.toContain("signin");
+    expect(server.count("GET")).toBe(0);
+    expect(shadowStore.getSnapshot().rows).toEqual([]);
+    controller.stop();
+  });
+
+  it("a sign-in run that ERRORS (the service answers 500 to its first request) does not settle and pulls nothing", async () => {
+    const server = new FakeFoodServer();
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
+    server.failNext = 500;
+    const { controller, reasons, shadowStore } = await openController(server, { heldLeases: [`bootstrap:${UID}`] });
+    expect(reasons).not.toContain("signin");
+    expect(server.count("GET")).toBe(0);
+    expect(shadowStore.getSnapshot().rows).toEqual([]);
+    controller.stop();
   });
 });
