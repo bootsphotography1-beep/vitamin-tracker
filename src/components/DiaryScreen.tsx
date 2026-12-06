@@ -27,6 +27,7 @@ import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
 import { Icon } from "./ui/Icon";
+import { ShadowFoodRows, ShadowFoodsUnassigned } from "./ShadowFoods";
 import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { useReducedMotion } from "./motion/useReducedMotion";
@@ -433,6 +434,8 @@ export function DiaryScreen() {
           {MEALS.map((m) => (
             <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealLists[m.id]} />
           ))}
+          {/* Blood Buddy suggestions that name no meal (shadow foods). */}
+          <ShadowFoodsUnassigned date={date} entries={summaryEntries} />
         </div>
       </section>
 
@@ -654,6 +657,8 @@ export function MealGroup({
               }}
             />
           ) : null}
+          {/* Blood Buddy shadow foods: the food name only, never a portion. */}
+          <ShadowFoodRows meal={meal} mealLabel={label} date={activeDate} entries={entries} />
         </div>
       </div>
 
