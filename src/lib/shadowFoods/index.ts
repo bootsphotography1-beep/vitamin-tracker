@@ -3,3 +3,4 @@ export * from "./types";
 export * from "./store";
 export * from "./service";
 export * from "./runtime";
+export * from "./pullGate";

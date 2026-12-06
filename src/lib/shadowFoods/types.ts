@@ -25,6 +25,7 @@ export interface ShadowFood {
   meal: ShadowFoodMeal | null;
   foodName: string;
   searchTerm: string;
+  /** USDA FoodData Central id as a decimal string (the wire column is an integer). null when absent or not a positive integer. */
   fdcId: string | null;
   replacesFoodName: string | null;
   /** Short human reason, e.g. "Instead of white rice". */
@@ -43,7 +44,8 @@ export interface ShadowFoodRow {
   meal: string | null;
   food_name: string;
   search_term: string;
-  fdc_id: string | null;
+  /** `food_suggestions.fdc_id` is an int column: PostgREST sends a JSON number. A string is accepted for legacy fixtures. */
+  fdc_id: number | string | null;
   replaces_food_name: string | null;
   reason: string | null;
   status: string;
@@ -64,6 +66,14 @@ export function isShadowFoodStatus(value: unknown): value is ShadowFoodStatus {
 
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null);
 
+/** The wire `fdc_id` (an integer column, so a JSON number) -> the domain's decimal string. Anything that is not a positive
+ *  safe integer, number or digit string, is dropped to null rather than shown as a bogus source id. */
+export function fdcIdFromWire(value: unknown): string | null {
+  if (typeof value === "number") return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+  if (typeof value === "string") return /^[1-9]\d*$/.test(value.trim()) ? value.trim() : null;
+  return null;
+}
+
 /** Wire row -> domain. Null for a row that is not a usable Blood Buddy suggestion (wrong source, bad id or day, no name).
  *  A meal this app does not know is kept as `null` (unassigned) rather than dropping the food. */
 export function shadowFoodFromRow(row: ShadowFoodRow | null | undefined): ShadowFood | null {
@@ -80,7 +90,7 @@ export function shadowFoodFromRow(row: ShadowFoodRow | null | undefined): Shadow
     meal: isShadowFoodMeal(row.meal) ? row.meal : null,
     foodName,
     searchTerm: text(row.search_term) ?? foodName,
-    fdcId: text(row.fdc_id),
+    fdcId: fdcIdFromWire(row.fdc_id),
     replacesFoodName: text(row.replaces_food_name),
     reason: text(row.reason),
     status: row.status,

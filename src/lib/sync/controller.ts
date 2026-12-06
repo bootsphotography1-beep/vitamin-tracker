@@ -1301,14 +1301,16 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       }).catch(() => ({ acquired: true as const, value: false }));
       booted = booting.then(() => undefined);
       const claimed = await booting;
+      let signinRun: SyncRunResult | null = null;
       if (!claimed.acquired) {
         // Another tab is bootstrapping this account: just catch up with what it leaves behind.
         flushLocal();
         ready = true;
-        await run("signin");
+        signinRun = await run("signin");
       }
       refresh();
-      if (!stopped) options.onRunSettled?.("signin");
+      // Same rule as the run path: a skipped or failed run does not settle. No run here means the bootstrap alone, which does.
+      if (!stopped && (signinRun === null || (!signinRun.skipped && !signinRun.error))) options.onRunSettled?.("signin");
     },
     observe,
     documentsChanged,

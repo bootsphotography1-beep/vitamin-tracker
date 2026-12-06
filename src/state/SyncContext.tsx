@@ -159,7 +159,7 @@ import { useAuth, type LocalTeardown } from "./AuthContext";
 import { AdoptDeviceDiarySheet } from "../components/AdoptDeviceDiarySheet";
 import { SyncStalledNotice } from "../components/SyncStalledNotice";
 import { BottomStackHost } from "../components/BottomStack";
-import { SHADOW_FOOD_REALTIME_TABLES, attachShadowFoods, detachShadowFoods } from "../lib/shadowFoods";
+import { SHADOW_FOOD_REALTIME_TABLES, attachShadowFoods, createSuggestionPullGate, detachShadowFoods } from "../lib/shadowFoods";
 
 export type { SyncUiPhase, SyncViewState } from "../lib/sync";
 
@@ -406,11 +406,13 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
       ...(p.fetchImpl ? { fetchImpl: p.fetchImpl } : {}),
       ...(p.now ? { now: () => new Date(p.now!()) } : {}),
     });
+    // Focus / visibility / online / retry runs pull at most once a minute; sign-in, manual refresh and realtime always pull (S3, D4).
+    const shadowPulls = createSuggestionPullGate({ pull: () => shadow?.refresh() ?? Promise.resolve(), ...(p.now ? { now: p.now } : {}) });
     const controller = createSyncController({
       userId: active,
       documents,
       onRunSettled: (reason) => {
-        if (reason !== "interval" && reason !== "enqueue") void shadow?.refresh().catch(() => undefined);
+        if (reason !== "interval" && reason !== "enqueue") shadowPulls.request(reason);
       },
       extraRealtimeTables: SHADOW_FOOD_REALTIME_TABLES,
       ...(p.documentsWatchMs !== undefined ? { documentsWatchMs: p.documentsWatchMs } : {}),

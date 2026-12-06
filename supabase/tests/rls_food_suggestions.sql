@@ -249,10 +249,12 @@ select throws_ok(
 -- ---------------------------------------------------------------------------
 set local role service_role;
 
+-- Matches public.food_suggestions_guard() in 202612060001_food_suggestions.sql: errcode 42501, message exactly
+-- 'food_suggestions owner_id cannot be modified'. An unrelated 42501 (a grant or RLS denial) must not pass this.
 select throws_ok(
   $$update public.food_suggestions set owner_id = 'f2000000-0000-4000-8000-000000000002' where food_name = 'Greek yogurt'$$,
   '42501',
-  null,
+  'food_suggestions owner_id cannot be modified',
   'owner_id cannot be changed after insert'
 );
 

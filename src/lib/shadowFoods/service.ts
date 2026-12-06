@@ -61,7 +61,8 @@ export async function pullPendingSuggestions(client: ShadowFoodClient, window: S
 export interface ShadowFoodService {
   /** Pull the window and replace the store's rows. Rejects (and keeps the rows shown) when the pull fails. */
   refresh(): Promise<void>;
-  /** Mark a suggestion added. The row leaves the store at once; a failed write puts it back and rejects. */
+  /** Mark a suggestion added. The row leaves the store at once; a failed write puts it back and rejects. A write that matches
+   *  no row (gone, or not this account's) resolves and the row stays off the list. */
   markAdded(id: string): Promise<void>;
   /** Dismiss a suggestion. Same optimistic update and rollback as `markAdded`. */
   dismiss(id: string): Promise<void>;
@@ -85,16 +86,23 @@ export function createShadowFoodService(options: ShadowFoodServiceOptions): Shad
   let generation = 0;
   /** The newest refresh wins; an older one that finishes later is dropped. */
   let refreshTicket = 0;
-  /** Local writes are numbered. A refresh that started before a write must not bring back the row's old state. */
+  /** Local writes are numbered when they START. `touched` holds the number of the latest write per row. */
   let mutationSeq = 0;
   const touched = new Map<string, number>();
-  const touchedAfter = (id: string, seq: number): boolean => (touched.get(id) ?? 0) > seq;
+  /** Writes still on the wire, per row. A pull that began while one was in flight may have read the row's old state. */
+  const inFlight = new Map<string, number>();
+  const release = (id: string): void => {
+    const left = (inFlight.get(id) ?? 0) - 1;
+    if (left > 0) inFlight.set(id, left);
+    else inFlight.delete(id);
+  };
 
   async function refresh(): Promise<void> {
     if (disposed) return;
     const ticket = (refreshTicket += 1);
     const gen = generation;
     const startSeq = mutationSeq;
+    const writingAtStart = new Set(inFlight.keys());
     store.setLoading(true);
     let fetched: ShadowFood[];
     try {
@@ -104,9 +112,13 @@ export function createShadowFoodService(options: ShadowFoodServiceOptions): Shad
       throw error;
     }
     if (disposed || gen !== generation || ticket !== refreshTicket) return;
-    // Rows written locally after this refresh began keep their local state; everything else takes the server's.
-    const keep = store.getSnapshot().rows.filter((row) => touchedAfter(row.id, startSeq));
-    const incoming = fetched.filter((row) => !touchedAfter(row.id, startSeq));
+    // A row this device wrote (or was writing) since this refresh began keeps its local state: the pull may have read the
+    // row before the PATCH landed. Covers a write still in flight, one that finished after the pull began, and one that was
+    // in flight when the pull began (it may have landed since). Everything else takes the server's state.
+    const guarded = (id: string): boolean =>
+      writingAtStart.has(id) || inFlight.has(id) || (touched.get(id) ?? 0) > startSeq;
+    const keep = store.getSnapshot().rows.filter((row) => guarded(row.id));
+    const incoming = fetched.filter((row) => !guarded(row.id));
     store.setRows([...incoming, ...keep]);
     store.setLoading(false);
   }
@@ -117,21 +129,27 @@ export function createShadowFoodService(options: ShadowFoodServiceOptions): Shad
     const gen = generation;
     mutationSeq += 1;
     touched.set(id, mutationSeq);
+    inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
     const removed = store.removeRow(id); // optimistic: the suggestion leaves the list at once
+    let rows: unknown[];
     try {
-      const rows = await client.rest(
+      rows = await client.rest(
         "PATCH",
         SHADOW_FOOD_TABLE,
         new URLSearchParams({ owner_id: `eq.${client.ownerId}`, id: `eq.${id}` }),
         { status },
         "return=representation",
       );
-      if (rows.length === 0) throw new SyncError("client", "That suggestion is no longer on your account.");
     } catch (error) {
+      // The write did not happen: put the row back, unless the store was cleared or a newer state came in.
       const stillGone = !store.getSnapshot().rows.some((row) => row.id === id);
       if (removed && stillGone && !disposed && gen === generation) store.putRow(removed);
       throw error;
+    } finally {
+      release(id);
     }
+    // Zero rows: the suggestion is gone or is not this account's. It stays off the list and nothing is rolled back.
+    if (rows.length === 0 && !disposed && gen === generation) store.removeRow(id);
   }
 
   return {

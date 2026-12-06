@@ -33,7 +33,7 @@ function foodRow(overrides: Partial<FoodRow> & { id: string }): FoodRow {
     meal: "lunch",
     food_name: "Lentil soup",
     search_term: "lentil soup",
-    fdc_id: null,
+    fdc_id: 173904, // an int column: PostgREST sends a JSON number
     replaces_food_name: null,
     reason: null,
     status: "pending",
@@ -66,6 +66,10 @@ class FakeFoodServer {
   requests: Array<{ method: string; table: string; query: URLSearchParams; body: any; headers: Headers }> = []; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** Answer the NEXT request with this HTTP status (no change to the rows). */
   failNext: number | null = null;
+  /** While set, a PATCH is on the wire: the server applies it only after this resolves. */
+  holdPatch: Promise<void> | null = null;
+  /** While set, a GET reads the rows now and delivers its answer only after this resolves (a slow response). */
+  holdGet: Promise<void> | null = null;
   readonly fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     const table = url.pathname.split("/").pop() ?? "";
@@ -80,12 +84,15 @@ class FakeFoodServer {
       return json({ code: "XX000" }, status);
     }
     if (table !== "food_suggestions") return json([]);
-    const matched = this.rows.filter((row) => matches(row, url.searchParams));
     if (method === "PATCH") {
+      if (this.holdPatch) await this.holdPatch;
+      const matched = this.rows.filter((row) => matches(row, url.searchParams));
       for (const row of matched) Object.assign(row, body);
       return json(matched.map((row) => ({ ...row })));
     }
-    return json(matched.map((row) => ({ ...row })));
+    const answer = this.rows.filter((row) => matches(row, url.searchParams)).map((row) => ({ ...row }));
+    if (this.holdGet) await this.holdGet;
+    return json(answer);
   }) as typeof fetch;
   /** Requests that touched the table, of one method. */
   count(method: string): number {
@@ -94,6 +101,12 @@ class FakeFoodServer {
 }
 
 const NOW_NOON = new Date(2026, 11, 5, 12, 0); // local noon, 5 Dec 2026
+
+/** Resolves once the fake has received `n` food_suggestions GETs. A refresh reaches the fake a few microtasks after it starts,
+ *  so a race test waits here before it changes the rows: the pull must have read the server first. */
+async function untilGets(server: FakeFoodServer, n: number): Promise<void> {
+  while (server.count("GET") < n) await new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 function wireClient(server: FakeFoodServer, ownerId = FOOD_OWNER) {
   const client = createSyncClient({
@@ -224,14 +237,33 @@ describe("markAdded / dismiss · status writes with an optimistic update and rol
     expect(server.rows[0].status).toBe("pending");
   });
 
-  it("rolls back when the write touches no row (not on this account any more)", async () => {
+  it("a write that touches no row (gone, or not this account's) resolves and the row stays removed, never rolled back", async () => {
     const server = new FakeFoodServer();
     server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
     const { store, service } = serviceWith(server);
     await service.refresh();
     server.rows = []; // the row vanished on the server between the pull and the write
-    await expect(service.dismiss(uid(1))).rejects.toMatchObject({ kind: "client" });
-    expect(store.getSnapshot().rows.map((r) => r.id)).toEqual([uid(1)]);
+    await expect(service.dismiss(uid(1))).resolves.toBeUndefined();
+    expect(store.getSnapshot().rows).toEqual([]);
+    // and a later pull does not bring it back: the server no longer has it
+    await service.refresh();
+    expect(store.getSnapshot().rows).toEqual([]);
+  });
+
+  it("a dead suggestion does not reappear after a zero-row write, even if a stale pull resolves late", async () => {
+    const server = new FakeFoodServer();
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
+    const { store, service } = serviceWith(server);
+    await service.refresh();
+    let releaseGet!: () => void;
+    server.holdGet = new Promise<void>((resolve) => (releaseGet = resolve));
+    const stale = service.refresh(); // answer read while the row still existed
+    await untilGets(server, 2);
+    server.rows = [];
+    await service.dismiss(uid(1));
+    releaseGet();
+    await stale;
+    expect(store.getSnapshot().rows).toEqual([]);
   });
 
   it("refuses a malformed id before any request is made", async () => {
@@ -263,6 +295,40 @@ describe("markAdded / dismiss · status writes with an optimistic update and rol
     expect(store.getSnapshot().rows).toEqual([]);
   });
 
+  it("a refresh that starts while the PATCH is in flight does not re-add the row as pending (the write lands later)", async () => {
+    const server = new FakeFoodServer();
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
+    const { store, service } = serviceWith(server);
+    await service.refresh();
+    let releasePatch!: () => void;
+    server.holdPatch = new Promise<void>((resolve) => (releasePatch = resolve));
+    const write = service.markAdded(uid(1)); // the server has not applied it yet
+    await service.refresh(); // reads "pending" and resolves before the write lands
+    expect(store.getSnapshot().rows).toEqual([]);
+    releasePatch();
+    await write;
+    expect(server.rows[0].status).toBe("added");
+    expect(store.getSnapshot().rows).toEqual([]);
+    await service.refresh(); // a refresh that starts after the write sees the server's state
+    expect(store.getSnapshot().rows).toEqual([]);
+  });
+
+  it("a pull that began before the write, and answered after it completed, does not bring the row back", async () => {
+    const server = new FakeFoodServer();
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
+    const { store, service } = serviceWith(server);
+    await service.refresh();
+    let releaseGet!: () => void;
+    server.holdGet = new Promise<void>((resolve) => (releaseGet = resolve));
+    const slow = service.refresh(); // answer read while the row was still "pending"
+    await untilGets(server, 2);
+    await service.markAdded(uid(1)); // the write completes first
+    releaseGet();
+    await slow;
+    expect(store.getSnapshot().rows).toEqual([]);
+    expect(server.rows[0].status).toBe("added");
+  });
+
   it("after dispose nothing is written: late results are dropped and calls do nothing", async () => {
     const server = new FakeFoodServer();
     server.rows = [foodRow({ id: uid(1), food_name: "Oats" })];
@@ -279,6 +345,33 @@ describe("markAdded / dismiss · status writes with an optimistic update and rol
   });
 });
 
+describe("fdc_id · the integer column maps to the domain's decimal string", () => {
+  async function mapOne(fdc: unknown) {
+    const server = new FakeFoodServer();
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats", fdc_id: fdc })];
+    const { rest, ownerId } = wireClient(server);
+    const [food] = await pullPendingSuggestions({ rest, ownerId }, { fromDay: "2026-12-04", toDay: "2026-12-06" });
+    return food.fdcId;
+  }
+
+  it("a JSON number (what PostgREST sends for an int column) becomes the string id", async () => {
+    expect(await mapOne(173904)).toBe("173904");
+  });
+
+  it("a legacy digit string is still accepted", async () => {
+    expect(await mapOne("173904")).toBe("173904");
+  });
+
+  it("null, zero, negatives, fractions and non-numeric text are dropped to null", async () => {
+    expect(await mapOne(null)).toBeNull();
+    expect(await mapOne(0)).toBeNull();
+    expect(await mapOne(-3)).toBeNull();
+    expect(await mapOne(1.5)).toBeNull();
+    expect(await mapOne("abc")).toBeNull();
+    expect(await mapOne("")).toBeNull();
+  });
+});
+
 describe("the domain shape carries no serving, gram, portion or quantity", () => {
   it("no key of ShadowFood (type level)", () => {
     type Forbidden = Extract<keyof ShadowFood, `${string}${"serving" | "gram" | "portion" | "quantity"}${string}`>;
@@ -287,7 +380,7 @@ describe("the domain shape carries no serving, gram, portion or quantity", () =>
 
   it("no key of a mapped suggestion at runtime", async () => {
     const server = new FakeFoodServer();
-    server.rows = [foodRow({ id: uid(1), food_name: "Oats", reason: "Instead of white rice", fdc_id: "173904" })];
+    server.rows = [foodRow({ id: uid(1), food_name: "Oats", reason: "Instead of white rice", fdc_id: 173904 })];
     const { rest, ownerId } = wireClient(server);
     const [food] = await pullPendingSuggestions({ rest, ownerId }, { fromDay: "2026-12-04", toDay: "2026-12-06" });
     expect(Object.keys(food).filter((key) => /serving|gram|portion|quantity/i.test(key))).toEqual([]);
