@@ -31,8 +31,8 @@ export interface OwnedTable {
  *
  *  `account_deletion_jobs` is deliberately absent: it references auth.users with
  *  `on delete cascade`, so it is removed with the user. It is used for status only
- *  (see `DeletionDb.beginJob` / `failJob`). Tables from migrations 005, 007 and 008 may
- *  not be applied remotely yet; a missing table is skipped, never an error.
+ *  (see `DeletionDb.beginJob` / `failJob`). Tables from migrations 005, 007, 008 and
+ *  202612060001 may not be applied remotely yet; a missing table is skipped, never an error.
  *
  *  A test (`tests/delete-account-plan.test.ts`) reads every migration and fails if
  *  a new `references auth.users` column appears that is not listed here. */
@@ -48,6 +48,8 @@ export const OWNED_TABLES: readonly OwnedTable[] = [
   { table: "reminder_preferences", column: "owner_id", action: "delete", why: "reminder consent and preferences" },
   // 008 · account documents (held migration from ticket D1; skipped while it is not applied)
   { table: "account_documents", column: "owner_id", action: "delete", why: "synced profile, diet preferences, custom recipes and saved portions" },
+  // 202612060001 · shadow-food suggestions pushed by Blood Buddy (names only; no children). Skipped while it is not applied.
+  { table: "food_suggestions", column: "owner_id", action: "delete", why: "shadow-food suggestions Blood Buddy pushed for the user (food names and search terms only)" },
   // 002 · diary
   { table: "diary_day_totals", column: "owner_id", action: "delete", why: "per-day nutrient totals" },
   { table: "recommendation_responses", column: "owner_id", action: "delete", why: "coaching responses tied to the user's days" },

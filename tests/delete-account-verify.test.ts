@@ -349,10 +349,13 @@ describe("delete-account · coverage of every user-owned table in the migrations
     expect(unknown).toEqual([]);
   });
 
-  it("the held migration 008 (account_documents) is covered, and is skipped rather than failing while absent", async () => {
+  it("the held migration 008 (account_documents) and food_suggestions are covered, and are skipped rather than failing while absent", async () => {
     expect(OWNED_TABLES.some((step) => step.table === "account_documents" && step.action === "delete")).toBe(true);
+    expect(OWNED_TABLES.some((step) => step.table === "food_suggestions" && step.column === "owner_id" && step.action === "delete")).toBe(true);
     state.missing.add("account_documents");
     state.tables.delete("account_documents");
+    state.missing.add("food_suggestions");
+    state.tables.delete("food_suggestions");
     const { status, body } = await run(request(TOKEN_A));
     expect(status).toBe(200);
     expect(body?.status).toBe("deleted");
