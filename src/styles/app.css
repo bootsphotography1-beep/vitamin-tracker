@@ -8490,10 +8490,12 @@ html[data-mike-large-text] .mike-diary-streak-row {
 
 /* ---------- glass Log sheet ---------- */
 
+/* No backdrop-filter on the Log sheet: the sheet's own opaque `background` (the later
+   .mike-add-sheet rule) covers it, so the blur never showed (screenshot of the open
+   sheet is byte-identical with and without it) but a 24px blur on a full-screen layer
+   that slides every frame is real compositing work on a phone. */
 .mike-add-sheet {
   background: color-mix(in srgb, var(--mike-surface) 80%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  backdrop-filter: blur(24px) saturate(160%);
 }
 
 .ql-meal-chips {

@@ -356,6 +356,95 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     }
   });
 
+  it("opens the Log sheet with its screen already in place (no Suspense fallback to swap out) and enters once", () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    seedDiary([]);
+    const mounted = mount(createElement(AuthProvider, null, createElement(App)));
+    try {
+      const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-tour="log-plus"]')!;
+      act(() => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      // Straight after the open commit: the sheet is up with its entering class and the
+      // real Log screen, with no `mike-route-status` fallback and no wait for a chunk.
+      const sheet = mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]')!;
+      expect(sheet.className).toContain("is-entering");
+      expect(sheet.querySelector(".mike-route-status")).toBeNull();
+      expect(sheet.querySelector("button.qla-search-door")).not.toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      mounted.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("re-opened while still sliding out, the sheet does not restart its entering animation", () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    seedDiary([]);
+    const mounted = mount(createElement(AuthProvider, null, createElement(App)));
+    try {
+      const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-tour="log-plus"]')!;
+      const sheet = () => mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]');
+      act(() => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(700);
+      });
+      expect(sheet()?.className).not.toContain("is-entering");
+
+      act(() => {
+        sheet()!.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]')!
+          .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(sheet()?.className).toContain("is-exiting");
+      act(() => {
+        vi.advanceTimersByTime(120);
+      });
+
+      act(() => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      // The same node stays: no remount, no is-entering restart from the bottom edge,
+      // and it is interactive again straight away.
+      expect(sheet()).not.toBeNull();
+      expect(sheet()!.className).not.toContain("is-entering");
+      expect(sheet()!.className).not.toContain("is-exiting");
+      expect(sheet()!.getAttribute("aria-hidden")).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(900);
+      });
+      expect(sheet()).not.toBeNull();
+      expect(sheet()!.className).not.toContain("is-entering");
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      mounted.unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the v3 three-tab dock, a floating Log (+), and the You / Settings avatar in the header", async () => {
     seedDiary([]);
     const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
