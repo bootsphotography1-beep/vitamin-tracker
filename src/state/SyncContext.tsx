@@ -159,6 +159,7 @@ import { useAuth, type LocalTeardown } from "./AuthContext";
 import { AdoptDeviceDiarySheet } from "../components/AdoptDeviceDiarySheet";
 import { SyncStalledNotice } from "../components/SyncStalledNotice";
 import { BottomStackHost } from "../components/BottomStack";
+import { SHADOW_FOOD_REALTIME_TABLES, attachShadowFoods, detachShadowFoods } from "../lib/shadowFoods";
 
 export type { SyncUiPhase, SyncViewState } from "../lib/sync";
 
@@ -395,9 +396,23 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
         });
       },
     };
+    // Shadow foods (S3): this account's suggestions are pulled by the sign-in, focus, visibility, online, realtime and manual
+    // runs. NOT by the 8 s poll or by a diary push ("enqueue"): a request each time for food most accounts never receive is waste.
+    const shadow = attachShadowFoods({
+      baseUrl: config.url,
+      anonKey: config.anonKey,
+      ownerId: active,
+      getCredentials: p.getCredentials ?? storedSessionCredentials,
+      ...(p.fetchImpl ? { fetchImpl: p.fetchImpl } : {}),
+      ...(p.now ? { now: () => new Date(p.now!()) } : {}),
+    });
     const controller = createSyncController({
       userId: active,
       documents,
+      onRunSettled: (reason) => {
+        if (reason !== "interval" && reason !== "enqueue") void shadow?.refresh().catch(() => undefined);
+      },
+      extraRealtimeTables: SHADOW_FOOD_REALTIME_TABLES,
       ...(p.documentsWatchMs !== undefined ? { documentsWatchMs: p.documentsWatchMs } : {}),
       baseUrl: config.url,
       anonKey: config.anonKey,
@@ -429,6 +444,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     return () => {
       cancelled = true;
       controller.stop();
+      detachShadowFoods(); // sign-out / account switch / demo: the attached account's suggestions leave memory
       if (controllerRef.current === controller) controllerRef.current = null;
       if (holder.current === controller) holder.current = null;
       for (const listener of holder.listeners) listener();
