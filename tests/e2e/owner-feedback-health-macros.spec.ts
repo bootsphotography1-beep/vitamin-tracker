@@ -89,64 +89,53 @@ async function seed(page: Page, now: Date, date: string, withBridge: boolean) {
 
 test("Sleep shows the Apple Health stages as a graph, and Weight shows the week summary on Sunday", async ({ page }) => {
   await seed(page, SUNDAY, "2026-12-06", true);
-  const carousel = page.getByTestId("score-carousel");
-  await expect(carousel).toBeVisible();
-  const bodyPage = page.getByTestId("score-page-body");
-  await bodyPage.scrollIntoViewIfNeeded();
-  await carousel.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
-  await expect(page.getByTestId("sleep-stages-graph")).toBeVisible();
+  // Today bento: Sleep and Weight sit beside the score card, no swiping to reach them.
+  await expect(page.getByTestId("score-page-body")).toBeVisible();
+  await expect(page.getByTestId("score-carousel")).toHaveCount(0);
+  // Sleep shows one thin stage bar; the full graph and its totals stay in the DOM for assistive tech.
+  await expect(page.getByTestId("sleep-stage-bar")).toBeVisible();
   await expect(page.getByTestId("sleep-stages-graph")).toHaveAttribute("aria-label", /Deep 1h 0m.*REM 1h 30m|REM 1h 30m.*Core 3h 0m/);
   for (const stage of ["Awake", "REM", "Core", "Deep"]) {
-    await expect(page.locator(".mike-sleep-legend-item", { hasText: stage })).toBeVisible();
+    await expect(page.locator(".mike-sleep-legend-item", { hasText: stage })).toHaveCount(1);
   }
   await expect(page.locator("[data-tile='sleep'] .mike-tile-value")).toHaveText("7h 30m");
 
-  const week = page.getByTestId("weight-week-summary");
-  await expect(week).toBeVisible();
-  await expect(week).toContainText("Avg 75.4 kg from 3 weigh-ins");
-  await expect(week).toContainText("−1.6 kg vs last week");
+  // Bento Weight card: the 7-day line only; the second week-summary line was removed (B5-R1).
+  await expect(page.getByTestId("weight-week-summary")).toHaveCount(0);
   await expect(page.locator("[data-tile='weight'] .mike-tile-caption")).toContainText("7-day avg");
   await expect(page.locator("[data-tile='weight'] svg")).toHaveCount(0);
 });
 
 test("a weekday shows no week summary", async ({ page }) => {
   await seed(page, FRIDAY, "2026-12-04", true);
-  const carousel = page.getByTestId("score-carousel");
-  await expect(carousel).toBeVisible();
-  await carousel.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
+  await expect(page.getByTestId("score-page-body")).toBeVisible();
   await expect(page.locator("[data-tile='weight']")).toBeVisible();
   await expect(page.getByTestId("weight-week-summary")).toHaveCount(0);
 });
 
-test("disconnected Sleep & weight is one stacked column: readable title, both actions reachable, no cramped row", async ({ page }) => {
+test("disconnected Sleep & weight are two glass cards: a Connect Apple Health link and Log weight +", async ({ page }) => {
   await seed(page, FRIDAY, "2026-12-04", false);
-  const carousel = page.getByTestId("score-carousel");
-  await expect(carousel).toBeVisible();
-  await carousel.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
   const section = page.getByTestId("body-tiles-disconnected");
   await expect(section).toBeVisible();
-  const title = section.getByText("Sleep & weight", { exact: true });
-  const connect = section.getByRole("button", { name: "Connect Health" });
-  const log = section.getByRole("button", { name: "Log weight" });
-  const [t, c, l, card] = await Promise.all([
-    title.boundingBox(), connect.boundingBox(), log.boundingBox(),
-    page.getByTestId("score-page-body").boundingBox(),
+  const connect = section.getByRole("button", { name: "Connect Apple Health" });
+  const log = section.getByRole("button", { name: "Log weight +" });
+  const [c, l, sleepCard, weightCard, scoreCard] = await Promise.all([
+    connect.boundingBox(), log.boundingBox(),
+    section.locator("[data-tile='sleep']").boundingBox(),
+    section.locator("[data-tile='weight']").boundingBox(),
+    page.getByTestId("score-page-ring").boundingBox(),
   ]);
-  // The title is one line (22/30), not wrapped beside the actions.
-  expect(t!.height).toBeLessThanOrEqual(31);
-  // Stacked top to bottom: title, then Connect Health, then Log weight; nothing side by side.
-  expect(c!.y).toBeGreaterThanOrEqual(t!.y + t!.height);
-  expect(l!.y).toBeGreaterThanOrEqual(c!.y + c!.height + 8);
-  // Both actions are real touch targets on the one button family (48 pt) and fit the card.
-  for (const b of [c!, l!]) {
-    expect(b.height).toBeGreaterThanOrEqual(48);
-    expect(b.width).toBeGreaterThanOrEqual(200);
-    expect(b.x).toBeGreaterThanOrEqual(card!.x);
-    expect(b.x + b.width).toBeLessThanOrEqual(card!.x + card!.width);
+  // Two equal-height cards stacked right of the score card, together matching its height.
+  expect(Math.abs(sleepCard!.height - weightCard!.height)).toBeLessThanOrEqual(1);
+  expect(weightCard!.y).toBeGreaterThanOrEqual(sleepCard!.y + sleepCard!.height + 11);
+  expect(sleepCard!.x).toBeGreaterThanOrEqual(scoreCard!.x + scoreCard!.width + 11);
+  expect(Math.abs((weightCard!.y + weightCard!.height) - (scoreCard!.y + scoreCard!.height))).toBeLessThanOrEqual(1.5);
+  // Each action is a 44 pt touch target inside its own card.
+  for (const [b, card] of [[c!, sleepCard!], [l!, weightCard!]] as const) {
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    expect(b.x).toBeGreaterThanOrEqual(card.x);
+    expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
   }
-  // Centred in the card, and the stack fills at least half the card's height (not mostly empty).
-  expect(Math.abs(c!.x + c!.width / 2 - (card!.x + card!.width / 2))).toBeLessThanOrEqual(2);
-  expect((l!.y + l!.height - t!.y) / card!.height).toBeGreaterThanOrEqual(0.5);
   // Log weight still opens the weight sheet.
   await log.click();
   await expect(page.getByRole("heading", { name: "Log weight" })).toBeVisible();

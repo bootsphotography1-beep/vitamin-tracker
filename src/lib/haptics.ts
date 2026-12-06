@@ -5,7 +5,9 @@
  * - selection: option cards, mood faces, pace chips, ruler steps
  * - success:   food logged, check-in saved, Mike "Add"
  * - warning:   recoverable problem the user should notice
- * Scrolling, tab switches, back, card taps and "low" nutrients never buzz.
+ * Every button, [role=button], link and [role=tab] tap also gets a light buzz
+ * from `installGlobalTapHaptics`, unless a component already fired a haptic in
+ * that same tap. Scrolling and "low" nutrients never buzz.
  */
 export type HapticKind = 'light' | 'medium' | 'selection' | 'success' | 'warning';
 
@@ -55,9 +57,16 @@ export interface HapticOptions {
 /** A short tick, in milliseconds, for the browser fallback. */
 const WEB_FALLBACK_MS = 10;
 
+/** When the last component or sound-cue haptic actually went out (ms since
+ *  epoch). The global tap haptic reads it to tell whether a haptic already
+ *  buzzed this tap. The global buzz itself never sets it, so it cannot claim
+ *  the next, quick, unrelated tap. */
+let lastFiredAt = -Infinity;
+
 function webVibrate(): void {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      lastFiredAt = Date.now();
       navigator.vibrate(WEB_FALLBACK_MS);
     }
   } catch {
@@ -78,6 +87,12 @@ export function haptic(kind: HapticKind, options: HapticOptions = {}): void {
     if (options.webFallback) webVibrate();
     return;
   }
+  lastFiredAt = Date.now();
+  playNative(plugin, kind);
+}
+
+/** Sends one haptic to the native plugin. Callers check reduced motion first. */
+function playNative(plugin: HapticsPlugin, kind: HapticKind): void {
   try {
     let pending: Promise<void> | undefined;
     switch (kind) {
@@ -101,4 +116,89 @@ export function haptic(kind: HapticKind, options: HapticOptions = {}): void {
   } catch {
     // Haptics are decorative; swallow native bridge errors.
   }
+}
+
+/**
+ * Record that a haptic is going out for the tap in progress, now, without
+ * firing one. Call it synchronously when a haptic is scheduled for later (a
+ * sound cue's transient), so the global tap buzz stays silent even though the
+ * scheduled haptic lands after the global check.
+ */
+export function markHapticFired(): void {
+  lastFiredAt = Date.now();
+}
+
+/** The global light buzz for a tap. Unlike `haptic()` it leaves `lastFiredAt`
+ *  alone, so it never makes the next tap look already buzzed. */
+function tapBuzz(): void {
+  if (prefersReducedMotion()) return;
+  const plugin = hapticsPlugin();
+  if (plugin) playNative(plugin, 'light');
+}
+
+/** Taps that get the global light buzz. */
+export const TAP_HAPTIC_SELECTOR = 'button, [role="button"], a, [role="tab"]';
+/** Put this attribute on a tap target, or on any ancestor, to keep its taps silent. */
+export const TAP_HAPTIC_OPT_OUT_SELECTOR = '[data-haptic="off"]';
+
+/** A keyboard click has no pointer-down, so a haptic this recent counts as the same tap. */
+const KEYBOARD_TAP_WINDOW_MS = 80;
+/** A pointer-down older than this had no click (it was a scroll), so it no longer frames a tap. */
+const POINTER_TAP_MAX_MS = 1500;
+/** A click waits this long before deciding, so a sound cue's haptic that lands
+ *  just after the click (its transient) still counts as this tap's. */
+const TAP_SETTLE_MS = 40;
+
+let tapStartedAt: number | null = null;
+let activeUninstall: (() => void) | null = null;
+
+function onTapPointerDown(): void {
+  tapStartedAt = Date.now();
+}
+
+function onTapClick(event: Event): void {
+  const clickAt = Date.now();
+  const pointerDownAt = tapStartedAt;
+  tapStartedAt = null;
+  const tapStart =
+    pointerDownAt !== null && clickAt - pointerDownAt <= POINTER_TAP_MAX_MS
+      ? pointerDownAt
+      : clickAt - KEYBOARD_TAP_WINDOW_MS;
+
+  const target = event.target as Element | null;
+  if (!target || typeof target.closest !== 'function') return;
+  const control = target.closest(TAP_HAPTIC_SELECTOR);
+  // The target's closest opt-out covers the control's own ancestors too, and
+  // also an opt-out between the tapped element and the control.
+  if (!control || target.closest(TAP_HAPTIC_OPT_OUT_SELECTOR)) return;
+
+  setTimeout(() => {
+    // A haptic already went out during this tap (a component's own, or one a
+    // sound cue placed just after the click): one haptic per tap.
+    if (lastFiredAt >= tapStart) return;
+    tapBuzz();
+  }, TAP_SETTLE_MS);
+}
+
+/**
+ * Give every button, [role=button], link and [role=tab] a light haptic on tap.
+ * Capture-phase listeners on the window, so they run before any component
+ * handler and see the pointer-down that opens each tap. Components that already
+ * fire a haptic in the same tap keep theirs and the global one stays silent.
+ * Reduced motion and `data-haptic="off"` are honoured. Idempotent; returns the
+ * uninstall function.
+ */
+export function installGlobalTapHaptics(): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  if (activeUninstall) return activeUninstall;
+  window.addEventListener('pointerdown', onTapPointerDown, true);
+  window.addEventListener('click', onTapClick, true);
+  const uninstall = () => {
+    window.removeEventListener('pointerdown', onTapPointerDown, true);
+    window.removeEventListener('click', onTapClick, true);
+    tapStartedAt = null;
+    activeUninstall = null;
+  };
+  activeUninstall = uninstall;
+  return uninstall;
 }

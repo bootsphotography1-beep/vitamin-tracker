@@ -92,12 +92,36 @@ export function SleepStagesGraph({ summary }: { summary: SleepStageSummary }) {
   );
 }
 
+/** Today bento: the night as one thin proportional bar (a stage per stretch of
+ *  time, left to right). Decorative; the full graph and its totals stay in the
+ *  DOM for assistive tech right beside it. */
+export function SleepStageBar({ summary }: { summary: SleepStageSummary }) {
+  const span = Math.max(1, summary.endMs - summary.startMs);
+  return (
+    <div className="mike-sleep-bar" aria-hidden="true" data-testid="sleep-stage-bar">
+      {summary.segments.map((seg) => (
+        <i
+          key={`${seg.stage}-${seg.startMs}`}
+          className={`mike-sleep-bar-seg is-${seg.stage}`}
+          data-stage={seg.stage}
+          style={{
+            left: `${((seg.startMs - summary.startMs) / span) * 100}%`,
+            width: `${Math.max(0.5, ((seg.endMs - seg.startMs) / span) * 100)}%`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 type Load = { date: string; result: AppleHealthSleepStages } | null;
 
 /** Reads the night's stages for `date` and shows them, or says why not.
  *  Renders nothing while loading, when Health is not connected, and when the
- *  night has no sleep at all (the tile already says "No sleep data"). */
-export function TodaySleepStages({ date, connected }: { date: string; connected: boolean }) {
+ *  night has no sleep at all (the tile already says "No sleep data").
+ *  `compact` (the Today bento) draws the thin stage bar and keeps the full
+ *  graph with its stage totals off-screen for assistive tech. */
+export function TodaySleepStages({ date, connected, compact = false }: { date: string; connected: boolean; compact?: boolean }) {
   const [load, setLoad] = useState<Load>(null);
 
   useEffect(() => {
@@ -124,6 +148,14 @@ export function TodaySleepStages({ date, connected }: { date: string; connected:
   if (!summary) return null;
   if (!summary.staged) {
     return <p className="mike-sleep-note" data-testid="sleep-stages-unstaged">Your sleep source didn’t report stages for this night.</p>;
+  }
+  if (compact) {
+    return (
+      <>
+        <SleepStageBar summary={summary} />
+        <div className="mike-sleep-sr"><SleepStagesGraph summary={summary} /></div>
+      </>
+    );
   }
   return <SleepStagesGraph summary={summary} />;
 }

@@ -227,12 +227,71 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
     expect(27 * 12 + 420).toBeLessThanOrEqual(850);
   });
 
-  it("flies the tiles with the owner's 420 ms flight, one animation per tile plus the dim", () => {
+  it("flies the tiles with the owner's 420 ms flight: per tile one flight plus one chip-colour cover, and the dim", () => {
     mount(createElement(DiaryNutrientPreview, props()));
     tap(stage());
     advance(400);
-    // 1 backdrop dim + 28 tile flights; the map is still not closing.
-    expect(started).toHaveLength(29);
+    // 1 backdrop dim + 28 tile flights + 28 covers; the map is still not closing.
+    expect(started).toHaveLength(57);
+    expect(started.filter((a) => a.options.duration === 420)).toHaveLength(56);
+  });
+
+  it("mid-expand no full-size tile is away from its slot: chips travel small, then bloom in place (G3)", () => {
+    // Happy DOM lays nothing out: give each tile a real 80 x 100 slot and the ring stage a 156 px box elsewhere.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const tile = this.classList.contains("nm-tile");
+      return { x: 200, y: 400, left: 200, top: 400, right: tile ? 280 : 356, bottom: tile ? 500 : 556, width: tile ? 80 : 156, height: tile ? 100 : 156, toJSON: () => ({}) } as DOMRect;
+    });
+    mount(createElement(DiaryNutrientPreview, props()));
+    tap(stage());
+    advance(400);
+    const flights = started.filter((a) => a.keyframes.length === 15);
+    expect(flights).toHaveLength(28);
+    const parse = (frame: Keyframe) => {
+      const m = String(frame.transform).match(/translate3d\((-?[\d.]+)px, (-?[\d.]+)px, 0\) scale\(([\d.]+)\) rotateY\((-?[\d.]+)deg\)/)!;
+      return { x: Number(m[1]), y: Number(m[2]), scale: Number(m[3]), turn: Number(m[4]) };
+    };
+    flights.forEach((animation) => {
+      const frames = animation.keyframes.map(parse);
+      const start = frames[0];
+      let sawChipMove = false;
+      animation.keyframes.forEach((frame, i) => {
+        const pose = frames[i];
+        const offset = Number(frame.offset);
+        const away = Math.hypot(pose.x, pose.y);
+        // A tile that is still more than 4 px from its slot stays chip-sized (<= 1/3 scale ... never a big card in transit).
+        if (away > 4) { sawChipMove = true; expect(pose.scale).toBeLessThan(0.4); }
+        // Growth never begins before the move is done, and a tile never leaves its slot after growing.
+        if (pose.scale > start.scale + 0.01) expect(away).toBeLessThan(4);
+        // Only ever a gentle turn, never edge-on.
+        expect(Math.abs(pose.turn)).toBeLessThanOrEqual(14.01);
+        // Flat while it travels.
+        if (away > 4) expect(pose.turn).toBe(0);
+        // Scale never exceeds a slot (no overshoot onto neighbours).
+        expect(pose.scale).toBeLessThanOrEqual(1);
+        expect(offset).toBeGreaterThanOrEqual(0);
+      });
+      if (Math.hypot(start.x, start.y) > 4) expect(sawChipMove).toBe(true);
+      const end = frames[frames.length - 1];
+      expect(end).toEqual({ x: 0, y: 0, scale: 1, turn: 0 });
+    });
+    // The chip-colour covers: solid through the travel, gone by the end of the bloom.
+    const covers = started.filter((a) => a.options.duration === 420 && a.keyframes.length === 4);
+    expect(covers).toHaveLength(28);
+    covers.forEach((cover) => {
+      expect(cover.keyframes[0].opacity).toBe(1);
+      expect(cover.keyframes[1].opacity).toBe(1);
+      expect(cover.keyframes[2].opacity).toBe(0);
+      expect(cover.keyframes[3].opacity).toBe(0);
+    });
+    // Earlier tiles paint above later ones, so a travelling chip passes under bloomed tiles.
+    const tiles = [...document.querySelectorAll<HTMLElement>(".nm-tile")];
+    tiles.forEach((tile, i) => expect(Number(tile.style.zIndex)).toBe(28 - i));
+    const covered = [...document.querySelectorAll<HTMLElement>(".nm-cover")];
+    expect(covered).toHaveLength(28);
+    // Finished covers leave painting.
+    finishAnimations();
+    covered.forEach((cover) => expect(cover.style.display).toBe("none"));
   });
 
   function expectRingWhole(): void {

@@ -30,7 +30,7 @@ import {
   resolveServingUnit,
   universalUnitsForFood,
 } from "../lib/portionUnits";
-import { ConfirmRemoveDialog, DirtyExitDialog } from "./FoodLogDraft";
+import { ConfirmRemoveDialog } from "./FoodLogDraft";
 import { MeasureGuideSheet } from "./MeasureGuideSheet";
 import { setPendingHelpAnchor } from "../data/measuringGuides";
 
@@ -247,7 +247,6 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const discardDialog = useRef<HTMLDialogElement>(null);
   const discardTitle = useId();
 
-  const [exitOpen, setExitOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [microsOpen, setMicrosOpen] = useState(true);
@@ -370,13 +369,15 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     return recovery.checkpoint(nextDraft);
   };
 
+  /* × closes at once. A changed or unconfirmed new portion is discarded with
+   * its unfinished log, so nothing is logged and nothing is left to resume.
+   * If that discard cannot be written, the portion stays open with the error. */
   const requestClose = () => {
     if (isDirty || hasUnconfirmedSessionDraft) {
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      setExitOpen(true);
-    } else {
-      closePortion();
+      const outcome = recovery.discard(state.activeFoodLogDraftId ?? null);
+      if (!outcome.ok) return;
     }
+    closePortion();
   };
 
   const recomputeGrams = (raw: string, m: "grams" | "servings", sv: { grams: number } | undefined) => {
@@ -920,31 +921,6 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       {draft ? (
         <p className="micro-note">This food joins the meal you are building. Nothing is logged until you save it.</p>
       ) : null}
-
-      <DirtyExitDialog
-        open={exitOpen}
-        title="Leave this portion?"
-        description={`${food.name} · ${Number.isFinite(grams) ? portionGrams : "amount needed"} · ${labelMeal(meal)} · ${formatShort(date)}`}
-        error={state.foodLogDraftError}
-        testId="foodlog-portion-exit"
-        onKeepEditing={() => {
-          setExitOpen(false);
-          requestAnimationFrame(() => document.querySelector<HTMLInputElement>("[data-mike-amount-editor] input")?.focus());
-        }}
-        onSaveForLater={() => {
-          const outcome = checkpointPortion({ amount, mode, servingLabel, grams, meal });
-          if (!outcome.ok) return;
-          recovery.endSession();
-          setExitOpen(false);
-          closePortion();
-        }}
-        onDiscard={() => {
-          const outcome = recovery.discard(state.activeFoodLogDraftId ?? null);
-          if (!outcome.ok) return;
-          setExitOpen(false);
-          closePortion();
-        }}
-      />
 
       {measureGuideOpen ? (
         <MeasureGuideSheet

@@ -391,7 +391,9 @@ for (const scheme of SCHEMES) for (const width of WIDTHS) {
       const meals = [...document.querySelectorAll(".mike-today .mike-meal")].map(read);
       return { surface, hero, calories, meals };
     });
-    const family = [cards.hero, cards.calories, ...cards.meals];
+    // Today bento (owner 2026-12-05): the hero row is glass, not a surface card, so only the
+    // calories and meal cards are held to the one surface family; the bento shares their edges.
+    const family = [cards.calories, ...cards.meals];
     expect(cards.meals.length).toBeGreaterThanOrEqual(4);
     for (const card of family) {
       expect(card.bg).toBe(cards.surface);
@@ -405,14 +407,29 @@ for (const scheme of SCHEMES) for (const width of WIDTHS) {
     // The same 12 pt between the score card and the calories card, and between meal cards.
     expect(cards.calories.top - cards.hero.bottom).toBeCloseTo(12, 0);
     cards.meals.slice(1).forEach((card, i) => expect(card.top - cards.meals[i].bottom).toBeCloseTo(12, 0));
-    // The swipeable score card still shows its pages edge to edge inside the card.
-    const pages = await page.evaluate(() => {
+    // The bento: the score card (24 px glass) fills the left 58 %, Sleep and Weight sit right, 12 px apart.
+    const bento = await page.evaluate(() => {
+      const score = document.querySelector(".mike-bento-score")!.getBoundingClientRect();
+      const side = [...document.querySelectorAll(".mike-bento-tiles > .mike-bento-card")].map((el) => el.getBoundingClientRect());
       const hero = document.querySelector(".mike-today-hero")!.getBoundingClientRect();
-      const first = document.querySelector(".mike-hero-page")!.getBoundingClientRect();
-      return { hero: { left: hero.left, width: hero.width }, first: { left: first.left, width: first.width } };
+      return {
+        radius: getComputedStyle(document.querySelector(".mike-bento-score")!).borderTopLeftRadius,
+        score: { left: score.left, right: score.right, width: score.width, height: score.height, bottom: score.bottom },
+        side: side.map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height })),
+        hero: { left: hero.left, right: hero.right, width: hero.width },
+        carousel: document.querySelector(".mike-hero-carousel, .mike-hero-dots") !== null,
+      };
     });
-    expect(Math.abs(pages.first.left - pages.hero.left)).toBeLessThanOrEqual(1.5);
-    expect(pages.first.width).toBeGreaterThan(pages.hero.width - 4);
+    expect(bento.carousel).toBe(false);
+    expect(bento.radius).toBe("24px");
+    expect(bento.score.left).toBeCloseTo(bento.hero.left, 0);
+    expect(bento.side).toHaveLength(2);
+    expect(bento.side[0].right).toBeCloseTo(bento.hero.right, 0);
+    expect(bento.side[0].left - bento.score.right).toBeCloseTo(12, 0);
+    expect(bento.score.width / (bento.hero.width - 12)).toBeCloseTo(0.58, 1);
+    expect(bento.side[1].top - bento.side[0].bottom).toBeCloseTo(12, 0);
+    expect(Math.abs(bento.side[0].height - bento.side[1].height)).toBeLessThanOrEqual(1);
+    expect(bento.side[1].bottom).toBeCloseTo(bento.score.bottom, 0);
     await page.screenshot({ path: `${VER}/ac4-today-${scheme}-${width}.png` });
     await page.evaluate(() => { document.querySelector(".scroll-viewport")!.scrollTop = 520; });
     await page.waitForTimeout(400);

@@ -9450,8 +9450,8 @@ html[data-mike-large-text] .mike-dropdown-option-text {
 
 .food-hero .portion-ring-wrap {
   position: relative;
-  width: 144px;
-  height: 144px;
+  width: 140px;
+  height: 140px;
 }
 
 .food-hero .portion-ring-svg {
@@ -9483,18 +9483,22 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
 }
 
 .food-hero .portion-ring-center strong {
-  font-size: 36px;
+  font-size: 30px;
   line-height: 1;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--mike-ink);
   font-variant-numeric: tabular-nums;
 }
 
+/* Both lines are one em tall, so the number and unit are centred on their own
+ * ink rather than on a loose line box. */
 .food-hero .portion-ring-center span {
   font-size: 13px;
+  line-height: 1;
   color: var(--mike-ink-2);
 }
 

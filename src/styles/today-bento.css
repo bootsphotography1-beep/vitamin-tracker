@@ -1,0 +1,372 @@
+/* Today bento (owner pick 2026-12-05, R3 modified: no Mike card, keep the current ring).
+ *
+ * Replaces the swipeable score carousel and its page dots. Under the week strip:
+ * a 58 / 42 row with a 12 px gap. Left, the "Micronutrient score" glass card holding
+ * the existing segmented ring (the same 3D mesh, flat fallback and expand-to-grid tap),
+ * scaled to 156 px, with a compact Vitamins / Minerals line. Right, Sleep and Weight as
+ * two stacked glass cards of equal height that together match the left card.
+ *
+ * Glass: dark is a 4.5 % white surface, 14 px blur at 120 % saturation, a 1 px 7 % white
+ * edge, a half-strength top-edge highlight and a 24 px radius; light is a 75 % white surface
+ * with a 6 % ink edge and a soft drop shadow. A teal and green glow sits behind the row so the
+ * blur has something to refract (dark 7 % / 4 %, light 6 % / 4 %). Reduce Transparency,
+ * and engines without backdrop-filter, get the solid --mike-surface instead.
+ *
+ * Outer gutters are 16 px. The Today stack inherits an 18 px inset from .page-content and
+ * adds none of its own, so the row pulls itself out 2 px a side (margin -2 px). The Calories
+ * card and the rest of the stack keep their 18 px geometry. Every colour is a literal from
+ * the approved spec: DESIGN.md has no glass tokens. */
+
+/* ---- Tokens: light first, dark under the same two selectors the rest of the app uses ---- */
+
+.mike-today-hero.is-bento {
+  --bento-glass: rgba(255, 255, 255, 0.75);
+  --bento-sheen: none;
+  --bento-edge: rgba(17, 20, 23, 0.06);
+  --bento-shadow: 0 6px 18px rgba(17, 20, 23, 0.05);
+  --bento-highlight: rgba(255, 255, 255, 0.9);
+  --bento-glow-teal: rgba(92, 198, 204, 0.06);
+  --bento-glow-green: rgba(123, 228, 149, 0.04);
+  --bento-track: rgba(17, 20, 23, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-today-hero.is-bento {
+    --bento-glass: rgba(255, 255, 255, 0.045);
+    --bento-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 30%);
+    --bento-edge: rgba(255, 255, 255, 0.07);
+    --bento-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    --bento-highlight: rgba(255, 255, 255, 0.19);
+    --bento-glow-teal: rgba(92, 198, 204, 0.07);
+    --bento-glow-green: rgba(123, 228, 149, 0.04);
+    --bento-track: rgba(255, 255, 255, 0.08);
+  }
+}
+
+:root[data-theme="dark"] .mike-today-hero.is-bento {
+  --bento-glass: rgba(255, 255, 255, 0.045);
+  --bento-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 30%);
+  --bento-edge: rgba(255, 255, 255, 0.07);
+  --bento-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  --bento-highlight: rgba(255, 255, 255, 0.19);
+  --bento-glow-teal: rgba(92, 198, 204, 0.07);
+  --bento-glow-green: rgba(123, 228, 149, 0.04);
+  --bento-track: rgba(255, 255, 255, 0.08);
+}
+
+/* ---- The row ---- */
+
+.mike-today .mike-today-hero.is-bento {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  gap: 12px;
+  /* 18 px page inset from .page-content minus 2 px a side = 16 px outer gutters. */
+  margin: 6px -2px;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+/* Ambient glow the glass blurs over: teal behind the score, green behind the side cards. */
+.mike-today .mike-today-hero.is-bento::before {
+  content: "";
+  position: absolute;
+  inset: -20px -18px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(48% 55% at 28% 48%, var(--bento-glow-teal), transparent 100%),
+    radial-gradient(46% 50% at 82% 62%, var(--bento-glow-green), transparent 100%);
+}
+
+/* ---- Glass card ---- */
+
+.mike-today .mike-today-hero.is-bento .mike-bento-card {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--bento-edge);
+  border-radius: 24px;
+  background-color: var(--bento-glass);
+  background-image: var(--bento-sheen);
+  box-shadow: var(--bento-shadow);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
+  color: var(--mike-ink);
+}
+
+/* Top-edge highlight. */
+.mike-today .mike-today-hero.is-bento .mike-bento-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--bento-highlight), transparent);
+  pointer-events: none;
+}
+
+/* Reduce Transparency, and engines that cannot paint a backdrop filter: solid surface. */
+@media (prefers-reduced-transparency: reduce) {
+  .mike-today .mike-today-hero.is-bento::before { display: none; }
+  .mike-today .mike-today-hero.is-bento .mike-bento-card {
+    background-color: var(--mike-surface);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mike-today .mike-today-hero.is-bento .mike-bento-card {
+    background-color: var(--mike-surface);
+    background-image: none;
+  }
+}
+
+/* ---- Left: the score card ---- */
+
+.mike-today .mike-today-hero.is-bento .mike-bento-score {
+  display: flex;
+  flex-direction: column;
+  min-height: 264px;
+  padding: 14px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mike-bento-score .mike-today-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 0;
+}
+
+.mike-bento-score .mike-today-section-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-ink-2);
+}
+
+.mike-bento-score .mike-today-delta { font-size: 11px; line-height: 14px; }
+
+/* The same ring at 156 px: 3D mesh, flat fallback and shadow all follow the stage. */
+.mike-today .mike-today-hero.is-bento .mike-bento-score .mike-score-stage,
+.mike-today .mike-today-hero.is-bento .mike-bento-score .mike-score-stage.is-3d {
+  width: 156px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  /* Room below for the contact shadow. */
+  margin: 6px auto 16px;
+}
+
+.mike-today .mike-today-hero.is-bento .mike-bento-score .mike-score-stage:not(.is-3d) .mike-score-ring {
+  width: 100%;
+  height: 100%;
+}
+
+.mike-today .mike-today-hero.is-bento .mike-bento-score .mike-score-stage .mike-score-number {
+  font-size: 34px;
+  line-height: 38px;
+}
+
+.mike-today .mike-today-hero.is-bento .mike-bento-score .mike-score-stage .mike-score-of {
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.mike-bento-score .mike-score-caption {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.mike-bento-groups {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 6px;
+  margin: auto 0 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mike-bento-groups strong { color: var(--mike-ink); font-weight: 600; }
+
+/* ---- Right: Sleep and Weight ---- */
+
+.mike-bento-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mike-bento-slot {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.mike-today .mike-bento-side .mike-bento-tiles {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+}
+
+.mike-today .mike-today-hero.is-bento .mike-bento-tiles > .mike-bento-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+}
+
+/* Weight, with data: the 7-day line is the full-card tap target. */
+.mike-today .mike-today-hero.is-bento .mike-bento-tiles > .mike-weight-group.mike-bento-card { padding: 0; }
+
+.mike-bento-tiles .mike-today-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mike-bento-weight > .mike-bento-tile {
+  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px;
+  border-radius: inherit;
+  text-align: left;
+}
+
+.mike-bento-tiles .mike-today-kicker {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+.mike-bento-tiles .mike-tile-value {
+  /* Fills the space so the bar and caption sit at the card's foot. */
+  margin: 2px 0 auto;
+  font-size: clamp(20px, 6vw, 24px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.mike-bento-tiles .mike-tile-caption {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--mike-ink-2);
+}
+
+.mike-bento-tiles .mike-tile-chevron { margin-left: 3px; }
+
+/* Empty states are text links, not pills. */
+.mike-bento-tiles .mike-bento-link {
+  flex: none;
+  align-self: flex-start;
+  min-height: 44px;
+  margin: auto 0 -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mike-accent-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.mike-bento-tiles .mike-bento-link:active { opacity: 0.7; }
+
+.mike-bento-tiles .mike-bento-link:focus-visible,
+.mike-bento-weight > .mike-bento-tile:focus-visible {
+  outline: 2px solid var(--mike-focus, var(--mike-accent));
+  outline-offset: 2px;
+}
+
+/* Sleep: one thin stage bar. The full graph and its totals stay for assistive tech. */
+.mike-sleep-bar {
+  position: relative;
+  flex: none;
+  height: 5px;
+  margin: 8px 0 6px;
+  border-radius: 5px;
+  background: var(--bento-track);
+  overflow: hidden;
+}
+
+.mike-sleep-bar-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: block;
+}
+.mike-sleep-bar-seg.is-awake { background: var(--mike-sleep-awake); }
+.mike-sleep-bar-seg.is-rem { background: var(--mike-sleep-rem); }
+.mike-sleep-bar-seg.is-core { background: var(--mike-sleep-core); }
+.mike-sleep-bar-seg.is-deep { background: var(--mike-sleep-deep); }
+.mike-sleep-bar-seg.is-unspecified { background: var(--mike-ink-3); opacity: 0.6; }
+
+.mike-sleep-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.mike-bento-sleep .mike-sleep-note {
+  margin: 6px 0 2px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+/* ---- Expanded nutrient grid, opened from the bento score card (B4-T2) ----
+ * The map is portalled to <body>, so Today reaches it through body:has(the bento hero). That hero
+ * is mounted for as long as the map can be open, and the detail-hop snapshot is a .nm-root too.
+ * Only the label's room changes: the tile face's side padding goes 9 -> 6 px, and the label steps
+ * down a size on narrow phones. Grid columns, gaps, flight and close timing are untouched.
+ * Why: at 390 the label box is 65.5 px, while the longest names at 12 px / 600 are wider:
+ * Molybdenum 76.3, Phosphorus 69.8, Pantothenic 69.5, Magnesium 67.8, Manganese 67.8 px.
+ * overflow-wrap is the last resort: a word that still does not fit breaks rather than clipping. */
+body:has(.mike-today-hero.is-bento) .nm-front {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+body:has(.mike-today-hero.is-bento) .nm-label {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+  body:has(.mike-today-hero.is-bento) .nm-label {
+    font-size: 11px;
+    line-height: 14px;
+  }
+}
+
+@media (max-width: 383px) {
+  body:has(.mike-today-hero.is-bento) .nm-label {
+    font-size: 10.5px;
+    line-height: 13px;
+  }
+}

@@ -206,19 +206,43 @@ export function DiaryScreen() {
   const caloriesRef = useRef<HTMLElement | null>(null);
   const [pinned, setPinned] = useState(false);
   useEffect(() => {
-    // Watch the Calories card, not the hero: the bar is sticky over the top of
-    // the scroller, so the card only counts as seen where it shows below the bar.
+    // Pin only once the Calories card has scrolled ABOVE the scroller top
+    // (boundingClientRect.top < rootBounds.top), never while it is merely below
+    // the fold. A bottom margin of -100% shrinks the observer root to the line at
+    // the scroller's top edge, so the callback fires exactly when the card's top
+    // edge crosses it, in both scroll directions. The state is read from the
+    // card's position, not from isIntersecting, which is also false below the
+    // fold. A jump that clears the card between two frames never intersects the
+    // line at all, so a passive scroll listener re-reads the same position.
     const node = caloriesRef.current ?? heroRef.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
     const scroller = node.closest<HTMLElement>(".scroll-viewport");
-    const barHeight = scroller?.querySelector<HTMLElement>(".mike-today-pin-bar")?.offsetHeight ?? 0;
-    const observer = new IntersectionObserver(([change]) => setPinned(!change.isIntersecting), {
+    const observer = new IntersectionObserver((changes) => {
+      const change = changes[changes.length - 1];
+      if (!change) return;
+      const rootTop = change.rootBounds?.top ?? scroller?.getBoundingClientRect().top ?? 0;
+      setPinned(change.boundingClientRect.top < rootTop);
+    }, {
       root: scroller,
       threshold: 0,
-      rootMargin: `-${barHeight}px 0px 0px 0px`,
+      rootMargin: "0px 0px -100% 0px",
     });
     observer.observe(node);
-    return () => observer.disconnect();
+    let frame = 0;
+    const reconcile = () => {
+      frame = 0;
+      const rootTop = scroller?.getBoundingClientRect().top ?? 0;
+      setPinned(node.getBoundingClientRect().top < rootTop);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(reconcile);
+    };
+    scroller?.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      scroller?.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
 
   // The large title scrolls under the top edge and is replaced by the compact

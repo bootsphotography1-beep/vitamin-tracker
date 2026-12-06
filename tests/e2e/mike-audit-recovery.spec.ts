@@ -196,8 +196,8 @@ test("R7: cold resume keeps the search query, past day and Quick Log source", as
   expect(saved.foodLogDraft).toBeUndefined();
 });
 
-/* 149:541 · dirty new-portion safe exit + cold resume of exact editor state */
-test("R7: a dirty new portion resumes with its exact amount and destination", async ({ page }) => {
+/* 149:541 · × on a dirty new portion closes at once and discards it: nothing is logged or left to resume */
+test("R7: × on a dirty new portion closes at once with no prompt, and nothing is logged or resumable", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -208,22 +208,14 @@ test("R7: a dirty new portion resumes with its exact amount and destination", as
   await page.getByLabel("Amount (g)").fill("60");
 
   await page.getByRole("button", { name: "Close" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Leave this portion?" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Banana");
-  await expect(dialog).toContainText("60 g");
-  await expect(dialog).toContainText("Breakfast");
-  await expect(dialog.getByTestId("foodlog-keep-editing")).toBeFocused();
-
-  await dialog.getByTestId("foodlog-save-later").click();
+  await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toHaveCount(0);
   await expect(page.getByTestId("portion")).toHaveCount(0);
-  await expect(page.getByTestId("foodlog-resume-status")).toContainText("60 g");
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
+  expect((await stored(page)).diary).toHaveLength(0);
+  expect((await stored(page)).foodLogDrafts).toBeUndefined();
 
   await page.reload();
-  await expect(page.getByTestId("foodlog-resume")).toBeVisible();
-  await page.getByTestId("foodlog-resume-continue").click();
-  await expect(page.getByTestId("portion")).toBeVisible();
-  await expect(page.getByLabel("Amount (g)")).toHaveValue("60");
+  await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);
 });
 
 /* 149:658 · Save portion shortcut */
@@ -253,11 +245,11 @@ test("R7: Save portion pins the current amount without touching the diary", asyn
   expect(saved.diary).toHaveLength(1);
   expect(saved.foodLogDraft).toBeUndefined();
 
-  // Quick Log › Saved retrieves the pinned portion.
+  // Quick Log has All / Favourites / Meals (no Saved tab). The pinned portion is folded into All, tagged "Saved portion".
   await page.getByTestId("ms-add-button").click();
-  await page.getByRole("tab", { name: "Saved" }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(page.locator(".ql-row").filter({ hasText: "Banana" }).getByText("Saved portion", { exact: true }).first()).toBeVisible();
   // The saved portion is a row with its own Add button (owner feedback: Quick Log adds with a +).
-  await expect(page.locator(".ql-row").filter({ hasText: "Banana" }).filter({ hasText: "saved portion" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Add Banana" }).first()).toBeVisible();
 });
 
@@ -487,19 +479,16 @@ test("R7: an earlier draft survives a later discard and a later successful add",
   await page.getByRole("alertdialog", { name: "Leave this search?" }).getByTestId("foodlog-save-later").click();
   await expect(page.getByTestId("foodlog-resume")).toHaveCount(1);
 
-  // B is independently started later: a portion of oats.
+  // B is independently started later: a portion of oats. × discards B at once; A is untouched.
   await page.getByRole("button", { name: "Add food to Lunch" }).click();
   await page.getByLabel("Search foods").fill("oats");
   await page.getByText("Rolled oats, dry", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("60");
   await page.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("alertdialog", { name: "Leave this portion?" }).getByTestId("foodlog-save-later").click();
-  await expect(page.getByTestId("foodlog-resume")).toHaveCount(2);
-  expect((await stored(page)).foodLogDrafts).toHaveLength(2);
+  await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toHaveCount(0);
+  expect((await stored(page)).foodLogDrafts).toHaveLength(1);
 
-  // Discard B only; A remains discoverable and resumable.
-  await page.getByTestId("foodlog-resume").filter({ hasText: "60 g" }).getByTestId("foodlog-resume-discard").click();
-  await page.getByRole("alertdialog", { name: "Discard this unfinished log?" }).getByTestId("foodlog-discard-confirm").click();
+  // A remains discoverable and resumable.
   await expect(page.getByTestId("foodlog-resume")).toHaveCount(1);
   await expect(page.getByTestId("foodlog-resume-status")).toContainText("banana");
   await page.getByTestId("foodlog-resume-continue").click();
@@ -559,7 +548,7 @@ test("R7: a failed search discard keeps the draft recoverable until the retry", 
   expect((await stored(page)).foodLogDrafts).toBeUndefined();
 });
 
-test("R7: a failed portion checkpoint keeps the editor and the retry closes it", async ({ page }) => {
+test("R7: a failed portion discard keeps the editor open with its error, and the retry closes it", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -567,19 +556,17 @@ test("R7: a failed portion checkpoint keeps the editor and the retry closes it",
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("60");
-  await page.getByRole("button", { name: "Close" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Leave this portion?" });
 
   await failNextWrite(page);
-  await dialog.getByTestId("foodlog-save-later").click();
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("couldn't be saved");
+  await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("portion")).toBeVisible();
+  await expect(page.getByTestId("mike-add-sheet").locator(".foodlog-error")).toContainText("couldn't be saved");
   await expect(page.getByLabel("Amount (g)")).toHaveValue("60");
 
-  await dialog.getByTestId("foodlog-save-later").click();
+  await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("portion")).toHaveCount(0);
-  await expect(page.getByTestId("foodlog-resume-status")).toContainText("60 g");
+  await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);
+  expect((await stored(page)).foodLogDrafts).toBeUndefined();
 });
 
 test("R7: a failed restore keeps the removal retryable and restores exact rows", async ({ page }) => {
@@ -640,7 +627,7 @@ test("R7: a failed restore keeps the removal retryable and restores exact rows",
   expect(saved.foodLogDrafts?.[0].query).toBe("banana");
 });
 
-test("R7: a resumed, changed input still offers the safe exit", async ({ page }) => {
+test("R7: a resumed, changed input closes at once and discards the resumed portion", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -648,16 +635,18 @@ test("R7: a resumed, changed input still offers the safe exit", async ({ page })
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("60");
-  await page.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("alertdialog", { name: "Leave this portion?" }).getByTestId("foodlog-save-later").click();
+  // The amount is checkpointed as it changes, so a reload leaves a resumable portion.
   await page.reload();
 
   await page.getByTestId("foodlog-resume-continue").click();
   await expect(page.getByLabel("Amount (g)")).toHaveValue("60");
-  // The restored values are the clean baseline: editing makes the exit dirty.
+  // The restored values are the clean baseline: editing makes the portion dirty.
   await page.getByLabel("Amount (g)").fill("75");
   await page.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toBeVisible();
+  await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toHaveCount(0);
+  await expect(page.getByTestId("portion")).toHaveCount(0);
+  await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);
+  expect((await stored(page)).foodLogDrafts).toBeUndefined();
 });
 
 /* Round 8 addendum · a clean preview creates no artifact; real work carries
@@ -685,7 +674,7 @@ test("R8 addendum: choosing from a blank search and closing unchanged is browsin
   await expect(page.locator(".mike-food-row")).toHaveCount(0);
 });
 
-test("R8 addendum: an edited blank preview checkpoints zero and blank verbatim and reopens each entry", async ({ page }) => {
+test("R8 addendum: × on an edited blank preview (zero or empty) closes at once and keeps no draft", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -695,35 +684,17 @@ test("R8 addendum: an edited blank preview checkpoints zero and blank verbatim a
     await expect(page.getByTestId("portion")).toBeVisible();
     await page.getByLabel("Amount (g)").fill(invalid);
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    const exit = page.getByRole("alertdialog", { name: "Leave this portion?" });
-    await expect(exit).toBeVisible();
-    await exit.getByTestId("foodlog-save-later").click();
-  }
-
-  const raw = await stored(page);
-  expect(raw.foodLogDrafts).toHaveLength(2);
-  const amounts = raw.foodLogDrafts.map((d: { amount: string }) => d.amount).sort();
-  expect(amounts).toEqual(["", "0"]);
-  expect(raw.foodLogDrafts.every((d: { query: string }) => d.query === "")).toBe(true);
-
-  await page.reload();
-  await expect(page.getByTestId("foodlog-resume")).toHaveCount(2);
-  const restored: string[] = [];
-  for (let i = 0; i < 2; i += 1) {
-    await page.getByTestId("foodlog-resume").nth(i).getByTestId("foodlog-resume-continue").click();
-    await expect(page.getByTestId("portion")).toBeVisible();
-    restored.push(await page.getByLabel("Amount (g)").inputValue());
-    await expect(page.getByRole("button", { name: "Add to breakfast" })).toBeDisabled();
-    // An unchanged resumed draft closes straight back to the Diary and stays
-    // independently resumable — no discard dialog for input we did not edit.
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   }
-  expect(restored.sort()).toEqual(["", "0"]);
-  expect((await stored(page)).foodLogDrafts).toHaveLength(2);
+
+  expect((await stored(page)).foodLogDrafts).toBeUndefined();
+  expect((await stored(page)).diary).toHaveLength(0);
+  await page.reload();
+  await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);
 });
 
-test("R8 addendum: a typed search carries its id, query, filter and destination through edits and resume", async ({ page }) => {
+test("R8 addendum: a typed search carries its id, query, filter and destination through edits, and × discards only that session", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   await seed(page, {
@@ -757,21 +728,16 @@ test("R8 addendum: a typed search carries its id, query, filter and destination 
   expect(session.quickLog).toBe(false);
   expect(session.amount).toBe("75");
 
+  // × discards this session's portion at once; the earlier independent draft is untouched.
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  const exit = page.getByRole("alertdialog", { name: "Leave this portion?" });
-  await exit.getByTestId("foodlog-save-later").click();
-  await page.reload();
-
-  await page.getByTestId("foodlog-resume").filter({ hasText: "Berry mix" }).getByTestId("foodlog-resume-continue").click();
-  await expect(page.getByTestId("portion")).toBeVisible();
-  await expect(page.getByLabel("Amount (g)")).toHaveValue("75");
-
-  // The earlier independent draft is untouched by this session's add.
-  await page.getByRole("button", { name: "Add to breakfast" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   saved = await stored(page);
   expect(saved.foodLogDrafts.map((d: { id: string }) => d.id)).toEqual(["earlier"]);
-  expect(saved.diary).toHaveLength(1);
-  expect(saved.diary[0].grams).toBe(75);
+  expect(saved.diary).toHaveLength(0);
+
+  await page.reload();
+  await expect(page.getByTestId("foodlog-resume").filter({ hasText: "Berry mix" })).toHaveCount(0);
   await expect(page.getByTestId("foodlog-resume-status")).toContainText("oats");
 });
 
@@ -1109,7 +1075,7 @@ test("R9: a failed single-row restore leaves the removal retryable and exact", a
   expect((await stored(page)).diary).toEqual([target]);
 });
 
-test("R13: closing a freshly searched portion unchanged asks Leave this portion instead of silently stranding a draft", async ({ page }) => {
+test("R13: closing a freshly searched portion unchanged closes at once and leaves no draft", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -1119,10 +1085,7 @@ test("R13: closing a freshly searched portion unchanged asks Leave this portion 
   await expect(page.getByTestId("portion")).toBeVisible();
 
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Leave this portion?" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByTestId("foodlog-discard").click();
-
+  await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);
   expect((await stored(page)).foodLogDrafts).toBeUndefined();

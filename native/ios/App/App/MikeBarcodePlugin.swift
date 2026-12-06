@@ -15,8 +15,9 @@ import VisionKit
 ///   - `startScan()` -> `{ status: "matched", digits, format? }`
 ///                   | `{ status: "cancelled" | "unavailable" }`
 ///   - `cancelScan()` -> void
-/// Design: Figma EZYeeAQZ3xFsG8owT7WDih (camera 122:3017); viewfinder is now a single
-/// dark scrim with one clear cutout (MikeBarcodeScrimView). All titles,
+/// Design: Figma EZYeeAQZ3xFsG8owT7WDih (camera 122:3017); viewfinder is a single
+/// black 55% scrim with one clear 280x150 cutout and a teal scan line
+/// (MikeBarcodeScrimView); the torch is automatic (MikeAutoTorch), no button. All titles,
 /// permission failures, manual fallback and confirmation stay in the web
 /// overlay; this file only owns the live platform preview and its Cancel.
 ///
@@ -185,29 +186,40 @@ private final class MikeBarcodeScannerContainerViewController: UIViewController 
 
 // MARK: - Viewfinder scrim
 
-/// The ONE visual target of the scanner: a semi-transparent dark scrim over the
-/// whole camera image with a single clear rounded square cut out of it. The
-/// cutout rect is the same rect handed to `DataScannerViewController
+/// The ONE visual target of the scanner: a black 55% scrim over the whole
+/// camera image with a single clear rounded cutout (280 x 150 pt, radius 16).
+/// The cutout rect is the same rect handed to `DataScannerViewController
 /// .regionOfInterest` (see `cutoutRect(in:)`), so what the user sees as the
-/// target is exactly where barcodes are read. Nothing is drawn inside the
-/// cutout: no border, brackets or inner square.
+/// target is exactly where barcodes are read. Inside the cutout the only mark
+/// is a teal scan line sweeping top <-> bottom (static, pulsing line when
+/// Reduce Motion is on).
 private final class MikeBarcodeScrimView: UIView {
-    static let cutoutCornerRadius: CGFloat = 20
-    /// Dark Stone & Tide scanner ground (#131F24) at 62% — dims, never hides.
-    static let scrimColor = UIColor(red: 19.0 / 255, green: 31.0 / 255, blue: 36.0 / 255, alpha: 0.62)
+    static let cutoutSize = CGSize(width: 280, height: 150)
+    static let cutoutCornerRadius: CGFloat = 16
+    static let scrimColor = UIColor.black.withAlphaComponent(0.55)
+    /// Mike teal #5CC6CC.
+    static let scanLineColor = UIColor(red: 92.0 / 255, green: 198.0 / 255, blue: 204.0 / 255, alpha: 1)
+    static let scanLineThickness: CGFloat = 2
+    static let scanLineGlowRadius: CGFloat = 8
+    static let sweepDuration: CFTimeInterval = 1.6
 
-    /// Centered square, ~62% of the width (capped by height on short screens).
+    /// Centered 280 x 150 (clamped to the bounds on very small screens).
     static func cutoutRect(in bounds: CGRect) -> CGRect {
-        let side = min(bounds.width * 0.62, bounds.height * 0.4)
+        let width = min(cutoutSize.width, bounds.width)
+        let height = min(cutoutSize.height, bounds.height)
         return CGRect(
-            x: bounds.midX - side / 2,
-            y: bounds.midY - side / 2,
-            width: side,
-            height: side
+            x: bounds.midX - width / 2,
+            y: bounds.midY - height / 2,
+            width: width,
+            height: height
         )
     }
 
     private let shape = CAShapeLayer()
+    /// Clips the scan line (and its glow) to the rounded cutout.
+    private let lineClip = CALayer()
+    private let line = CALayer()
+    private var laidOutCutout: CGRect = .zero
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -217,19 +229,162 @@ private final class MikeBarcodeScrimView: UIView {
         shape.fillRule = .evenOdd
         shape.fillColor = Self.scrimColor.cgColor
         layer.addSublayer(shape)
+
+        lineClip.masksToBounds = true
+        lineClip.cornerRadius = Self.cutoutCornerRadius
+        layer.addSublayer(lineClip)
+
+        line.backgroundColor = Self.scanLineColor.cgColor
+        line.shadowColor = Self.scanLineColor.cgColor
+        line.shadowOpacity = 0.9
+        line.shadowRadius = Self.scanLineGlowRadius
+        line.shadowOffset = .zero
+        lineClip.addSublayer(line)
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(restartScanLineAnimation),
+            name: UIAccessibility.reduceMotionStatusDidChangeNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(restartScanLineAnimation),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    deinit { NotificationCenter.default.removeObserver(self) }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         shape.frame = bounds
+        let cutout = Self.cutoutRect(in: bounds)
         let path = UIBezierPath(rect: bounds)
-        path.append(UIBezierPath(
-            roundedRect: Self.cutoutRect(in: bounds),
-            cornerRadius: Self.cutoutCornerRadius
-        ))
+        path.append(UIBezierPath(roundedRect: cutout, cornerRadius: Self.cutoutCornerRadius))
         shape.path = path.cgPath
+
+        guard cutout != laidOutCutout else { return }
+        laidOutCutout = cutout
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        lineClip.frame = cutout
+        line.bounds = CGRect(x: 0, y: 0, width: cutout.width, height: Self.scanLineThickness)
+        line.shadowPath = UIBezierPath(rect: line.bounds).cgPath
+        CATransaction.commit()
+        restartScanLineAnimation()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { restartScanLineAnimation() }
+    }
+
+    /// (Re)start the line's motion. Core Animation drops running animations
+    /// when the app backgrounds, so this is also called on becoming active.
+    @objc private func restartScanLineAnimation() {
+        line.removeAllAnimations()
+        let cutout = laidOutCutout
+        guard cutout.height > Self.scanLineThickness else { return }
+        let half = Self.scanLineThickness / 2
+
+        if UIAccessibility.isReduceMotionEnabled {
+            // Static line, centered, 50% opacity, gently pulsing.
+            line.position = CGPoint(x: cutout.width / 2, y: cutout.height / 2)
+            line.opacity = 0.5
+            let pulse = CABasicAnimation(keyPath: "opacity")
+            pulse.fromValue = 0.5
+            pulse.toValue = 0.2
+            pulse.duration = Self.sweepDuration
+            pulse.autoreverses = true
+            pulse.repeatCount = .infinity
+            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            line.add(pulse, forKey: "pulse")
+            return
+        }
+
+        line.opacity = 1
+        line.position = CGPoint(x: cutout.width / 2, y: half)
+        let sweep = CABasicAnimation(keyPath: "position.y")
+        sweep.fromValue = half
+        sweep.toValue = cutout.height - half
+        sweep.duration = Self.sweepDuration
+        sweep.autoreverses = true
+        sweep.repeatCount = .infinity
+        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        line.add(sweep, forKey: "sweep")
+    }
+}
+
+// MARK: - Automatic torch
+
+/// Low-light torch with no UI. Every AVCaptureDevice call (lockForConfiguration
+/// can block while the scanner's capture session reconfigures) runs on a private
+/// serial queue, never on the main thread.
+///   1. Prefer the hardware's own `torchMode = .auto` where supported.
+///   2. Otherwise sample the device's auto-exposure ISO twice a second; two
+///      consecutive dim samples switch the torch on, and it then stays on until
+///      `stop()` (a latch, so the torch's own light cannot make it flicker).
+/// `stop()` always forces the torch off.
+private final class MikeAutoTorch {
+    private let queue = DispatchQueue(label: "mike.barcode.torch", qos: .utility)
+    private var timer: DispatchSourceTimer?
+    private var latchedOn = false
+    private var dimSamples = 0
+    private var stopped = false
+
+    /// ISO above this fraction of the active format's maximum counts as dim.
+    private static let dimISOFraction: Float = 0.4
+
+    func start() {
+        queue.async { [self] in
+            guard !stopped,
+                  let device = AVCaptureDevice.default(for: .video),
+                  device.hasTorch else { return }
+            if device.isTorchModeSupported(.auto) {
+                setMode(.auto, on: device)
+                return
+            }
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now() + 1.0, repeating: 0.5)
+            timer.setEventHandler { [weak self] in self?.sample(device) }
+            self.timer = timer
+            timer.resume()
+        }
+    }
+
+    func stop() {
+        queue.async { [self] in
+            stopped = true
+            timer?.cancel()
+            timer = nil
+            if let device = AVCaptureDevice.default(for: .video), device.hasTorch {
+                setMode(.off, on: device)
+            }
+        }
+    }
+
+    private func sample(_ device: AVCaptureDevice) {
+        guard !stopped, !latchedOn else { return }
+        let dim = device.iso >= device.activeFormat.maxISO * Self.dimISOFraction
+        dimSamples = dim ? dimSamples + 1 : 0
+        guard dimSamples >= 2, device.isTorchAvailable, device.isTorchModeSupported(.on) else { return }
+        latchedOn = true
+        timer?.cancel()
+        timer = nil
+        setMode(.on, on: device)
+    }
+
+    private func setMode(_ mode: AVCaptureDevice.TorchMode, on device: AVCaptureDevice) {
+        guard device.isTorchModeSupported(mode) else { return }
+        do {
+            try device.lockForConfiguration()
+            device.torchMode = mode
+            device.unlockForConfiguration()
+        } catch { }
     }
 }
 
@@ -245,7 +400,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
     private var container: MikeBarcodeScannerContainerViewController?
     private var finished = false
     private var starting = false
-    private var torchEnabled = false
+    private let torch = MikeAutoTorch()
     private var pendingRead: (value: String, at: Date)?
     private var fallbackWork: DispatchWorkItem?
 
@@ -339,8 +494,6 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         ])
         scanner.didMove(toParent: container)
         addScrim(to: container)
-        addTorchButton(to: container)
-
         addCancelButton(to: container)
         self.container = container
 
@@ -360,7 +513,10 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
                     }
                 } catch {
                     self.finish(.unavailable())
+                    return
                 }
+                // Camera is running (permission already granted): torch is automatic.
+                self.torch.start()
             }
         }
     }
@@ -392,7 +548,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
     }
 
     /// Full-bleed scrim with the single clear cutout; sits above the camera and
-    /// below the torch and close buttons so both stay fully legible and tappable.
+    /// below the close button so it stays fully legible and tappable.
     private func addScrim(to container: UIViewController) {
         let scrim = MikeBarcodeScrimView()
         scrim.translatesAutoresizingMaskIntoConstraints = false
@@ -403,30 +559,6 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
             scrim.topAnchor.constraint(equalTo: container.view.topAnchor),
             scrim.bottomAnchor.constraint(equalTo: container.view.bottomAnchor)
         ])
-    }
-
-    private func addTorchButton(to container: UIViewController) {
-        guard AVCaptureDevice.default(for: .video)?.hasTorch == true else { return }
-        var config = UIButton.Configuration.filled()
-        config.image = UIImage(systemName: "flashlight.off.fill")
-        config.cornerStyle = .capsule
-        let button = UIButton(configuration: config)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.accessibilityLabel = "Toggle flashlight"
-        button.addTarget(self, action: #selector(toggleTorch(_:)), for: .touchUpInside)
-        container.view.addSubview(button)
-        NSLayoutConstraint.activate([
-            button.topAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            button.leadingAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            button.widthAnchor.constraint(equalToConstant: 44), button.heightAnchor.constraint(equalToConstant: 44)
-        ])
-    }
-
-    @objc private func toggleTorch(_ sender: UIButton) {
-        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
-        torchEnabled.toggle()
-        do { try device.lockForConfiguration(); device.torchMode = torchEnabled ? .on : .off; device.unlockForConfiguration() } catch { return }
-        sender.setImage(UIImage(systemName: torchEnabled ? "flashlight.on.fill" : "flashlight.off.fill"), for: .normal)
     }
 
     // MARK: DataScannerViewControllerDelegate
@@ -541,17 +673,11 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
 
     // MARK: Teardown — every path stops scanning and dismisses.
 
-    private func setTorch(_ enabled: Bool) {
-        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
-        do { try device.lockForConfiguration(); device.torchMode = enabled ? .on : .off; device.unlockForConfiguration() } catch { }
-        torchEnabled = enabled
-    }
-
     private func finish(_ result: MikeBarcodePlugin.ScanResult) {
         guard !finished else { return }
         finished = true
         fallbackWork?.cancel()
-        setTorch(false)
+        torch.stop()
 
         if let scanner {
             if scanner.isScanning { scanner.stopScanning() }

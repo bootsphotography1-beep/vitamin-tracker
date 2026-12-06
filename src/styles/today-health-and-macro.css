@@ -143,3 +143,27 @@
   .ms-header .mike-header-compact { transition: none; }
   .ms-header .mike-header-compact { transform: none; }
 }
+
+/* Round 4 A1 · The compact-title header is a solid band of the page canvas, above
+ * the scroller: no scrolled content, and no pinned summary, ever shows through or
+ * beneath the compact "Today" title. */
+.phone-shell .ms-header.app-header {
+  background-color: var(--mike-canvas);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* The pinned summary bleeds to both screen edges. The shared tab panel clips horizontal
+ * overflow at the 18 px card gutter, which cut the bar's band (and the ring and last macro
+ * pill with it) back to the cards. Only the Today stack lifts that clip. */
+.tab-panel:has(> .mike-diary-stack.mike-today) {
+  overflow-x: visible;
+}
+
+/* Approved pinned spec: the bar content sits on a 16 px gutter from each screen edge, so the
+ * ring is fully inside the band and the last macro pill ends 16 px from the edge. DESIGN.md has
+ * no 16 px spacing token, so the value is literal here. */
+.mike-today .mike-today-pin-bar {
+  padding-inline: 16px;
+  box-sizing: border-box;
+}

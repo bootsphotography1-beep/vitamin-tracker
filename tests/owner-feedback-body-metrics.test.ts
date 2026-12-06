@@ -230,40 +230,32 @@ describe("weight card on Today", () => {
     weightSeries: [point("2026-12-06", 75.0), point("2026-12-04", 75.4), point("2026-11-30", 75.8), point("2026-11-29", 77.0), point("2026-11-25", 76.6)],
   };
 
-  it("keeps the 7-day average, shows the week summary at week end in pounds, and no daily trend", async () => {
+  it("shows only the 7-day average line at week end, with no week summary, trend or chart", async () => {
     const host = mount(createElement(BodyTiles, { ...props, unitSystem: "imperial", date: "2026-12-06" }));
     await settle();
     expect(host.querySelector("[data-tile='weight'] .mike-tile-caption")?.textContent).toContain("7-day avg 166.2 lb");
-    const week = host.querySelector("[data-testid='weight-week-summary']")!;
-    expect(week.textContent).toContain("Week summary");
-    expect(week.textContent).toContain("Avg 166.2 lb from 3 weigh-ins");
-    expect(week.textContent).toContain("−3.1 lb vs last week");
+    expect(host.querySelector("[data-testid='weight-week-summary']")).toBeNull();
+    expect(host.textContent).not.toContain("weigh-ins");
+    expect(host.textContent).not.toContain("vs last week");
     // No daily trend line, delta or chart on the weight card.
     const tile = host.querySelector("[data-tile='weight']")!;
     expect(tile.querySelector("svg, canvas, polyline, path")).toBeNull();
     expect(host.querySelector("[data-testid='weight-trend'], .mike-weight-trend")).toBeNull();
   });
 
-  it("follows the metric preference", async () => {
-    const host = mount(createElement(BodyTiles, { ...props, unitSystem: "metric", date: "2026-12-06" }));
+  it("keeps the 7-day line as the tap target that opens the weight log", async () => {
+    let opened = 0;
+    const host = mount(createElement(BodyTiles, { ...props, onOpenWeightLog: () => { opened += 1; }, unitSystem: "metric", date: "2026-12-06" }));
     await settle();
-    const week = host.querySelector("[data-testid='weight-week-summary']")!;
-    expect(week.textContent).toContain("Avg 75.4 kg from 3 weigh-ins");
-    expect(week.textContent).toContain("−1.4 kg vs last week");
+    const tap = host.querySelector<HTMLButtonElement>("[data-testid='body-tile-weight']")!;
+    expect(tap.textContent).toContain("7-day avg 75.4 kg");
+    tap.click();
+    expect(opened).toBe(1);
   });
 
-  it("shows no summary mid-week or without a selected day", async () => {
-    const midWeek = mount(createElement(BodyTiles, { ...props, unitSystem: "metric", date: "2026-12-04" }));
+  it("shows the Log weight + empty state when nothing is logged yet", async () => {
+    const host = mount(createElement(BodyTiles, { ...props, latestWeightKg: null, weightAvg7dKg: null, appleHealthConnected: false, date: "2026-12-06" }));
     await settle();
-    expect(midWeek.querySelector("[data-testid='weight-week-summary']")).toBeNull();
-    const noDate = mount(createElement(BodyTiles, { ...props, unitSystem: "metric" }));
-    await settle();
-    expect(noDate.querySelector("[data-testid='weight-week-summary']")).toBeNull();
-  });
-
-  it("shows no summary when the week has no readings", async () => {
-    const host = mount(createElement(BodyTiles, { ...props, weightSeries: [point("2026-11-20", 80)], unitSystem: "metric", date: "2026-12-06" }));
-    await settle();
-    expect(host.querySelector("[data-testid='weight-week-summary']")).toBeNull();
+    expect(host.textContent).toContain("Log weight +");
   });
 });

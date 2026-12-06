@@ -1,4 +1,4 @@
-import { haptic } from "./haptics";
+import { haptic, markHapticFired } from "./haptics";
 import { SFX_KIT, type SfxCue } from "./sfxKit";
 
 /**
@@ -187,8 +187,14 @@ export function cue(name: SfxCue, options: CueOptions = {}): void {
   const stretch = 1 / ((entry.rate ?? 1) * (options.rate ?? 1));
   for (const { at, kind } of entry.haptics) {
     const wait = delay + at * stretch;
-    if (wait < 8) haptic(kind);
-    else window.setTimeout(() => haptic(kind), wait);
+    if (wait < 8) {
+      haptic(kind);
+    } else {
+      // Mark the tap now: the global tap buzz checks right after the click and
+      // must see this haptic as already sent, or the tap buzzes twice.
+      markHapticFired();
+      window.setTimeout(() => haptic(kind), wait);
+    }
   }
 }
 

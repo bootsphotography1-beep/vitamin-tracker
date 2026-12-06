@@ -4,23 +4,53 @@ import { describe, expect, it } from "vitest";
 
 const read = (p: string) => readFileSync(resolve(__dirname, "..", p), "utf8");
 
-describe("Today: Mike's tip and sleep & weight live on the score card", () => {
-  it("passes them as sideways pages of the score card, not as Today sections", () => {
+describe("Today bento: score card left, Sleep and Weight stacked right (owner 2026-12-05)", () => {
+  it("replaces the swipe carousel and its dots; Mike's tip no longer renders on Today", () => {
+    const preview = read("src/components/DiaryNutrientPreview.tsx");
+    // The phone hero is the bento, with no carousel, page dots or Mike card.
+    expect(preview).toMatch(/className="mike-today-section mike-today-hero is-bento"/);
+    expect(preview).not.toContain("mike-hero-dots");
+    expect(preview).not.toContain("score-carousel");
+    expect(preview).not.toContain("aria-roledescription=\"carousel\"");
+    // A "mike" page handed in by the screen is dropped; only Sleep & Weight reach the right column.
+    expect(preview).toMatch(/pages\.filter\(\(page\) => page\.id !== "mike"\)/);
+    // Sleep & Weight are still the one BodyTiles, handed in once.
     const diary = read("src/components/DiaryScreen.tsx");
-    const pagesBlock = diary.slice(diary.indexOf("pages={["), diary.indexOf("onSeeAll={() => {"));
-    expect(pagesBlock).toContain("<MikeTip");
-    expect(pagesBlock).toContain("<BodyTiles");
-    // Nowhere else on Today.
-    expect(diary.split("<MikeTip").length - 1).toBe(1);
     expect(diary.split("<BodyTiles").length - 1).toBe(1);
   });
 
-  it("the card is a native scroll-snap carousel that tab swipes ignore", () => {
+  it("keeps the ring's tap-to-expand and the swipe guard on the score card", () => {
     const preview = read("src/components/DiaryNutrientPreview.tsx");
-    expect(preview).toMatch(/className="mike-hero-carousel"\s+data-page-swipe-ignore/);
-    const css = read("src/styles/app.css");
-    expect(css).toMatch(/\.mike-hero-carousel\s*\{[^}]*scroll-snap-type:\s*x mandatory/);
-    expect(css).toMatch(/\.mike-hero-page\s*\{[^}]*flex:\s*0 0 100%/);
+    expect(preview).toMatch(/className="mike-bento-card mike-bento-score"\s+aria-label="Score"\s+data-page-swipe-ignore/);
+    expect(preview).toContain('data-testid="score-stage"');
+    expect(preview).toMatch(/setMapOpen\(true\)/);
+    // Portalled map clicks bubble through React; the card ignores anything outside its own DOM.
+    expect(preview).toMatch(/event\.currentTarget\.contains\(target\)/);
+  });
+
+  it("is a 58 / 42 grid with a 12 px gap, 24 px glass cards and a 156 px ring", () => {
+    const css = read("src/styles/today-bento.css");
+    expect(css).toMatch(/grid-template-columns:\s*minmax\(0, 58fr\) minmax\(0, 42fr\)/);
+    expect(css).toMatch(/\.mike-today-hero\.is-bento \{[^}]*gap:\s*12px/);
+    expect(css).toMatch(/\.mike-bento-card \{[^}]*border-radius:\s*24px/);
+    expect(css).toMatch(/min-height:\s*264px/);
+    expect(css).toMatch(/\.mike-score-stage\.is-3d \{[^}]*width:\s*156px/);
+    expect(css).toMatch(/backdrop-filter:\s*blur\(14px\) saturate\(120%\)/);
+  });
+
+  it("dark and light glass follow the spec, with a solid fallback for Reduce Transparency and no backdrop-filter", () => {
+    const css = read("src/styles/today-bento.css");
+    expect(css).toContain("--bento-glass: rgba(255, 255, 255, 0.045)");
+    expect(css).toContain("--bento-edge: rgba(255, 255, 255, 0.07)");
+    expect(css).toContain("--bento-highlight: rgba(255, 255, 255, 0.19)");
+    expect(css).toContain("--bento-glass: rgba(255, 255, 255, 0.75)");
+    expect(css).toContain("--bento-edge: rgba(17, 20, 23, 0.06)");
+    expect(css).toContain("--bento-shadow: 0 6px 18px rgba(17, 20, 23, 0.05)");
+    expect(css).toContain("rgba(92, 198, 204, 0.07)");
+    expect(css).toContain("rgba(92, 198, 204, 0.06)");
+    expect(css).toContain("rgba(123, 228, 149, 0.04)");
+    expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{[^@]*background-color:\s*var\(--mike-surface\)[^@]*backdrop-filter:\s*none/);
+    expect(css).toMatch(/@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{[^@]*background-color:\s*var\(--mike-surface\)/);
   });
 
   it("the pinned summary leaves fast so it never sits over the page", () => {
@@ -40,7 +70,8 @@ describe("Today scroll: pinned summary (G4) and compact title (G5)", () => {
     const diary = read("src/components/DiaryScreen.tsx");
     expect(diary).toMatch(/const node = caloriesRef\.current \?\? heroRef\.current;/);
     expect(diary).toMatch(/closest<HTMLElement>\(".scroll-viewport"\)/);
-    expect(diary).toMatch(/rootMargin: `-\$\{barHeight\}px 0px 0px 0px`/);
+    expect(diary).toMatch(/root: scroller,/);
+    expect(diary).toMatch(/setPinned\(change\.boundingClientRect\.top < rootTop\)/);
     expect(read("src/components/DiaryNutrientPreview.tsx")).toMatch(/aria-label="Calories and macros" ref=\{caloriesRef\}/);
   });
 

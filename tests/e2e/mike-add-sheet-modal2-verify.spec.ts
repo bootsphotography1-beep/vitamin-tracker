@@ -234,22 +234,16 @@ test.fail("R6M2T-2: swipe-down that starts inside the barcode scanner does not d
   await expect(dialog(page)).toHaveCount(1);
 });
 
-/* R6M2T-2 again, for the portion editor's discard prompt (PortionScreen.tsx, role="alertdialog"). Same guard gap. */
-test.fail("R6M2T-2: swipe-down that starts inside the portion editor's discard alert does not dismiss the sheet", async ({ page }) => {
+/* The portion's × closes at once: a changed new portion no longer raises a discard alert (PortionScreen.tsx). */
+test("the portion's × on a changed portion closes at once with no alert", async ({ page }) => {
   await openDiary(page);
   await openSearchSheet(page);
   await openPortionFromSearch(page);
-  // Make the portion dirty, then leave it: the portion editor asks before it discards.
   const amount = sheet(page).getByRole("spinbutton").first();
   if (await amount.count()) await amount.fill("250");
   await sheet(page).getByRole("button", { name: "Close", exact: true }).first().tap();
-  const discard = page.locator("dialog.mike-confirm-dialog[open]");
-  test.skip(!(await discard.count()), "the portion did not prompt to discard in this state");
-  await expect(discard).toBeVisible();
-  await pullDownFrom(page, discard);
-  await page.waitForTimeout(400);
-  await expect(discard).toBeVisible();
-  await expect(dialog(page)).toHaveCount(1);
+  await expect(page.locator("dialog.mike-confirm-dialog[open]")).toHaveCount(0);
+  await expect(sheet(page).getByTestId("portion")).toHaveCount(0);
 });
 
 /* Observation: the portion editor is a sub-route of the sheet, not a dialog, so a pull that starts on its body is not stopped

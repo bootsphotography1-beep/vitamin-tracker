@@ -9,6 +9,7 @@ import "@fontsource/newsreader/latin-400.css";
 import "@fontsource/newsreader/latin-400-italic.css";
 import "./styles/app.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
+import { installGlobalTapHaptics } from "./lib/haptics";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
 import type { AppBootstrapProps } from "./AppBootstrap";
@@ -24,6 +25,7 @@ import { transitionOnboarding } from "./components/firstmeal/transitionOnboardin
 
 applyStoredMikeTheme();
 initAnalytics();
+installGlobalTapHaptics();
 
 type WelcomeAction = "get-started" | "sign-in";
 

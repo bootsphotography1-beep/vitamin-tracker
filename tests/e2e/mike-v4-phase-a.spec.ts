@@ -168,6 +168,93 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, `today-scrolled-${scheme}`);
     });
 
+    // Round 4 A1: the pinned Calories summary appears only once the Calories card has scrolled
+    // above the scroller top (boundingClientRect.top < rootBounds.top) and never while it is below
+    // the fold; it sits on the content gutters with the ring fully visible, and the header stays opaque.
+    for (const size of [{ width: 390, height: 844 }, { width: 430, height: 932 }]) {
+      test(`Today pinned summary crosses at the scroller top, ${size.width}x${size.height}`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await seed(page, { dismissHelp: true });
+        // An empty day scrolls only ~500 px; extend the page so 800 and 900 are reachable.
+        await page.evaluate(() => {
+          const spacer = document.createElement("div");
+          spacer.style.cssText = "height:2000px;flex:none";
+          document.querySelector(".page-content")!.appendChild(spacer);
+        });
+        for (const top of [0, 100, 120, 400, 800, 900, 400, 0]) {
+          const state = await page.evaluate(async (top) => {
+            const scroller = document.querySelector<HTMLElement>(".scroll-viewport")!;
+            scroller.scrollTop = top;
+            await new Promise((resolve) => setTimeout(resolve, 350));
+            const card = document.querySelector<HTMLElement>("[data-testid=\"calories-macros\"]")!;
+            const bar = document.querySelector<HTMLElement>("[data-testid=\"pinned-summary\"]")!;
+            const ring = bar.querySelector<SVGElement>(".mike-pin-ring")!;
+            const header = document.querySelector<HTMLElement>(".ms-header")!;
+            const sr = scroller.getBoundingClientRect();
+            const cr = card.getBoundingClientRect();
+            const br = bar.getBoundingClientRect();
+            const rr = ring.getBoundingClientRect();
+            const pillRects = [...bar.querySelectorAll<HTMLElement>(".mike-pin-macro")].map((el) => el.getBoundingClientRect());
+            const lastPill = pillRects.reduce((last, rect) => (rect.right > last.right ? rect : last), pillRects[0] ?? br);
+            const inBar = (rect: DOMRect) =>
+              rect.left >= br.left - 0.5 && rect.right <= br.right + 0.5 && rect.top >= br.top - 0.5 && rect.bottom <= br.bottom + 0.5;
+            return {
+              scrollTop: scroller.scrollTop,
+              visible: bar.classList.contains("is-visible"),
+              cardAbove: cr.top < sr.top,
+              barLeft: Math.round(br.left * 10) / 10,
+              barRight: Math.round((window.innerWidth - br.right) * 10) / 10,
+              barTop: Math.round((br.top - sr.top) * 10) / 10,
+              ringLeft: Math.round(rr.left * 10) / 10,
+              ringInside: inBar(rr),
+              pillCount: pillRects.length,
+              pillsInside: pillRects.every(inBar),
+              lastPillRight: Math.round((window.innerWidth - lastPill.right) * 10) / 10,
+              cardLeft: Math.round(cr.left * 10) / 10,
+              headerBg: getComputedStyle(header).backgroundColor,
+              headerBottom: Math.round(header.getBoundingClientRect().bottom),
+              scrollerTop: Math.round(sr.top),
+            };
+          }, top);
+          console.log(`[pin ${size.width}x${size.height}] ${JSON.stringify(state)}`);
+          expect(state.visible, `pinned only after the Calories card passes the scroller top (scrollTop ${top})`).toBe(state.cardAbove);
+          expect(state.headerBg).not.toMatch(/rgba\(.*, 0\)|transparent/);
+          if (state.visible) {
+            // Edge to edge and opaque. The bar's content sits on the approved 16 px gutter from each
+            // screen edge (inset from the 18 px card gutter), the ring is fully visible, and no macro
+            // pill is clipped by the bar.
+            expect(state.barLeft).toBe(0);
+            expect(state.barRight).toBe(0);
+            expect(state.barTop).toBe(0);
+            expect(state.ringLeft, `ring on the 16 px gutter at scrollTop ${top}`).toBe(16);
+            expect(state.ringInside, `ring fully visible inside the bar at scrollTop ${top}`).toBe(true);
+            expect(state.pillCount, "macro pills rendered").toBeGreaterThan(0);
+            expect(state.pillsInside, `no macro pill clipped by the bar at scrollTop ${top}`).toBe(true);
+            expect(state.lastPillRight, `last macro pill 16 px from the edge at scrollTop ${top}`).toBe(16);
+          }
+        }
+        // Step across the crossing in 25 px increments, down and back up: the state flips exactly at the scroller top.
+        const flips: string[] = [];
+        for (const top of [...Array.from({ length: 29 }, (_, i) => 300 + i * 25), ...Array.from({ length: 29 }, (_, i) => 1000 - i * 25)]) {
+          const s = await page.evaluate(async (top) => {
+            const scroller = document.querySelector<HTMLElement>(".scroll-viewport")!;
+            scroller.scrollTop = top;
+            await new Promise((resolve) => setTimeout(resolve, 120));
+            const card = document.querySelector<HTMLElement>("[data-testid=\"calories-macros\"]")!;
+            return {
+              top,
+              visible: document.querySelector("[data-testid=\"pinned-summary\"]")!.classList.contains("is-visible"),
+              above: card.getBoundingClientRect().top < scroller.getBoundingClientRect().top,
+            };
+          }, top);
+          expect(s.visible, `scrollTop ${top}`).toBe(s.above);
+          if (flips[flips.length - 1] !== String(s.visible)) flips.push(String(s.visible));
+        }
+        console.log(`[pin ${size.width}x${size.height}] stepped flips: ${flips.join(" -> ")}`);
+        expect(flips.join(",")).toBe("false,true,false");
+      });
+    }
+
     test("Log sheet from the floating +, axe", async ({ page }) => {
       await seed(page, { dismissHelp: true });
       await page.getByTestId("ms-add-button").click();

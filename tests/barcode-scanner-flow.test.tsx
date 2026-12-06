@@ -104,14 +104,18 @@ describe("barcode scanner resolution flow", () => {
     expect(swift).toContain("didUpdate updatedItems");
     expect(swift).toContain("qualityLevel: .balanced");
     expect(swift).toContain("scanner.regionOfInterest");
-    expect(swift).toContain('"flashlight.off.fill"');
-    expect(swift).toContain('"flashlight.on.fill"');
+    // Close button: labelled for VoiceOver and wired to the same cancel path.
+    expect(swift).toContain('button.accessibilityLabel = "Close barcode scanner"');
+    // No torch button: the torch is automatic (see the torch contract below).
+    expect(swift).not.toMatch(/flashlight/i);
+    expect(swift).not.toContain("addTorchButton");
   });
 
   it("draws one dark scrim with a single cutout that is also the capture area, and no inner square", () => {
     expect(swift).toContain("final class MikeBarcodeScrimView");
     expect(swift).toContain("fillRule = .evenOdd");
-    expect(swift).toMatch(/alpha: 0\.\d+\)/); // semi-transparent, never opaque
+    // Approved: black at 55% opacity, never opaque.
+    expect(swift).toMatch(/scrimColor = UIColor\.black\.withAlphaComponent\(0\.55\)/);
     // One rect drives both the visible hole and the VisionKit capture area.
     expect(swift).toContain("scanner.regionOfInterest = MikeBarcodeScrimView.cutoutRect(in: container.view.bounds)");
     expect(swift.match(/cutoutRect\(in:/g)?.length).toBeGreaterThanOrEqual(3);
@@ -120,11 +124,48 @@ describe("barcode scanner resolution flow", () => {
     expect(swift).not.toContain("reticle");
     expect(swift).not.toMatch(/layer\.borderWidth/);
     expect(swift).toContain("isHighlightingEnabled: false");
-    // Scrim sits above the camera and below the torch / close buttons.
+    // Exactly one scrim view, added above the camera and below the close button.
+    expect(swift.match(/MikeBarcodeScrimView\(\)/g)?.length).toBe(1);
+    expect(swift.match(/addScrim\(to: container\)/g)?.length).toBe(1);
     const scrim = swift.indexOf("addScrim(to: container)");
     expect(swift.indexOf("container.view.addSubview(scanner.view)")).toBeLessThan(scrim);
-    expect(scrim).toBeLessThan(swift.indexOf("addTorchButton(to: container)"));
     expect(scrim).toBeLessThan(swift.indexOf("addCancelButton(to: container)"));
+  });
+
+  it("matches the approved cutout and scan line contract", () => {
+    expect(swift).toMatch(/cutoutSize = CGSize\(width: 280, height: 150\)/);
+    expect(swift).toMatch(/cutoutCornerRadius: CGFloat = 16\b/);
+    // Mike teal #5CC6CC, 2 pt line with an 8 pt glow.
+    expect(swift).toMatch(/scanLineColor = UIColor\(red: 92\.0 \/ 255, green: 198\.0 \/ 255, blue: 204\.0 \/ 255/);
+    expect(swift).toMatch(/scanLineThickness: CGFloat = 2\b/);
+    expect(swift).toMatch(/scanLineGlowRadius: CGFloat = 8\b/);
+    // Sweeps top <-> bottom inside the cutout, 1.6 s ease-in-out, repeating.
+    expect(swift).toMatch(/sweepDuration: CFTimeInterval = 1\.6\b/);
+    expect(swift).toContain('keyPath: "position.y"');
+    expect(swift).toMatch(/sweep\.autoreverses = true/);
+    expect(swift).toMatch(/repeatCount = \.infinity/);
+    expect(swift).toMatch(/sweep\.timingFunction = CAMediaTimingFunction\(name: \.easeInEaseOut\)/);
+    // Reduce Motion: static line at 50% opacity, pulsing.
+    expect(swift).toContain("UIAccessibility.isReduceMotionEnabled");
+    expect(swift).toMatch(/line\.opacity = 0\.5/);
+    expect(swift).toContain('keyPath: "opacity"');
+  });
+
+  it("torch is automatic: no button, auto mode where supported, off on close, never on the main thread", () => {
+    expect(swift).not.toMatch(/flashlight/i);
+    expect(swift).toContain("private final class MikeAutoTorch");
+    // Hardware auto torch first; a timer-driven fallback sampler otherwise.
+    // (The fallback's exact metric is not asserted here; see the report.)
+    expect(swift).toMatch(/isTorchModeSupported\(\.auto\)[\s\S]*?setMode\(\.auto, on: device\)/);
+    expect(swift).toContain("DispatchSource.makeTimerSource");
+    // Every AVCaptureDevice call runs on the torch's private queue, not the main thread.
+    expect(swift).toContain('DispatchQueue(label: "mike.barcode.torch", qos: .utility)');
+    expect(swift).toMatch(/func start\(\) \{\s+queue\.async/);
+    expect(swift).toMatch(/func stop\(\) \{\s+queue\.async/);
+    // Torch starts once the camera runs and is forced off on every teardown path.
+    expect(swift).toContain("torch.start()");
+    expect(swift).toMatch(/setMode\(\.off, on: device\)/);
+    expect(swift).toMatch(/private func finish\([\s\S]*?torch\.stop\(\)/);
   });
 });
 

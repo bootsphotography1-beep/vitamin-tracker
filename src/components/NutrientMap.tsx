@@ -30,14 +30,22 @@ const CLOSE_SETTLE_MS = 70;
 /** Gap between two tile launches; capped so the last tile lands by OPEN_TOTAL_MAX_MS. */
 const STAGGER_MS = 12;
 const OPEN_TOTAL_MAX_MS = 850;
-/** The tile is face-up (rotateY 0) by this fraction of its own flight. */
-const FACE_UP_AT = 0.4;
-/** The tile starts this far turned (never edge-on at 90°, so it is never a thin solid sliver)
- *  and stays face-forward: the labelled front is visible for the whole flight. cos(55°) ≈ 0.57. */
-const FLIP_FROM_DEG = 55;
-/** Opacity at launch; reaches 1 at FADE_IN_AT of the flight so the first small frames are soft. */
-const FADE_FROM = 0.4;
-const FADE_IN_AT = 0.25;
+/** Each tile's flight is two beats, so full-size tiles never cross one another mid-expand:
+ *  1. TRAVEL (first TRAVEL_END of the flight): the tile is a segment-sized chip, filled with its
+ *     segment's colour (the cover below), and glides flat from the ring to the centre of its slot;
+ *  2. BLOOM (from BLOOM_START): it grows in place, inside its own slot, from chip to full tile while
+ *     the cover fades out. It only starts growing once the chip is within ~2 px of the slot
+ *     centre, so a tile is never large away from its slot and two big tiles never overlap. */
+const TRAVEL_END = 0.6;
+const BLOOM_START = 0.52;
+/** The cover (chip colour) is gone by this fraction of the flight. */
+const COVER_GONE_AT = 0.9;
+/** A small rock (out and back to flat) during the bloom only: never edge-on, never a lean
+ *  that reaches a neighbouring slot, and flat while the chip travels. */
+const FLIP_FROM_DEG = 14;
+/** Opacity at launch (the ring segment has just left this frame, so it starts nearly solid). */
+const FADE_FROM = 0.7;
+const FADE_IN_AT = 0.2;
 /** Today dims to --mike-canvas this fast, everywhere except the ring's hole. */
 const DIM_MS = 200;
 /** The hole closes this fast once the last segment has left. */
@@ -45,6 +53,10 @@ const HOLE_CLOSE_MS = 160;
 const SEGMENT_PX = 22;
 const FLIGHT_SAMPLES = 14;
 const hexCss = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
+
+/** Travel easing: a plain ease-out, so the chip keeps gliding until it arrives and does not park
+ *  in its slot waiting for the bloom. */
+const glide = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
 
 /** y(x) of cubic-bezier(0.2, 0.8, 0.2, 1), solved so the flight can be sampled into
  *  linear keyframes: that lets the flip finish at 40% of the *time* while the move
@@ -65,14 +77,27 @@ function ease(t: number): number {
 function flightKeyframes(dx: number, dy: number, scale: number): Keyframe[] {
   return Array.from({ length: FLIGHT_SAMPLES + 1 }, (_, i) => {
     const time = i / FLIGHT_SAMPLES;
-    const move = ease(time);
-    const turn = FLIP_FROM_DEG * (1 - ease(Math.min(1, time / FACE_UP_AT)));
+    // The chip glides to the slot centre, then blooms in place (eased).
+    const move = glide(time / TRAVEL_END);
+    const grown = Math.min(1, Math.max(0, (time - BLOOM_START) / (1 - BLOOM_START)));
+    const bloom = ease(grown);
+    const turn = FLIP_FROM_DEG * Math.sin(Math.PI * grown);
     return {
       offset: time,
       opacity: FADE_FROM + (1 - FADE_FROM) * Math.min(1, time / FADE_IN_AT),
-      transform: `translate3d(${(dx * (1 - move)).toFixed(2)}px, ${(dy * (1 - move)).toFixed(2)}px, 0) scale(${(scale + (1 - scale) * move).toFixed(4)}) rotateY(${turn.toFixed(2)}deg)`,
+      transform: `translate3d(${(dx * (1 - move)).toFixed(2)}px, ${(dy * (1 - move)).toFixed(2)}px, 0) scale(${(scale + (1 - scale) * bloom).toFixed(4)}) rotateY(${turn.toFixed(2)}deg)`,
     };
   });
+}
+
+/** The chip's colour cover: solid for the whole travel, fading out through the bloom. */
+function coverKeyframes(): Keyframe[] {
+  return [
+    { opacity: 1, offset: 0 },
+    { opacity: 1, offset: BLOOM_START },
+    { opacity: 0, offset: COVER_GONE_AT },
+    { opacity: 0, offset: 1 },
+  ];
 }
 
 function prefersDark(): boolean {
@@ -148,6 +173,7 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
       return {
         tile,
         inner: tile.firstElementChild as HTMLElement | null,
+        cover: tile.querySelector<HTMLElement>(".nm-cover"),
         dx: point.x - (rect.left + rect.width / 2),
         dy: point.y - (rect.top + rect.height / 2),
         scale: SEGMENT_PX / Math.max(1, rect.width),
@@ -178,6 +204,13 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
         if (!metric?.tile || !metric.inner) continue;
         delete metric.tile.dataset.waiting;
         animations.current.push(metric.inner.animate(flightKeyframes(metric.dx, metric.dy, metric.scale), { duration: OPEN_MS, easing: "linear", fill: "both" }));
+        if (metric.cover?.animate) {
+          const cover = metric.cover;
+          const fade = cover.animate(coverKeyframes(), { duration: OPEN_MS, easing: "linear", fill: "both" });
+          // Once the chip colour has faded out it is dropped from painting for good.
+          fade.onfinish = () => { cover.style.display = "none"; };
+          animations.current.push(fade);
+        }
         if (index === count - 1) lastLaunchAt = time;
       }
       if (lastLaunchAt != null) {
@@ -284,12 +317,22 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
           {segments.map((segment, index) => {
             const color = hexCss(segmentTopColor(segment.coverage, dark));
             const status = nutrientMapStatus(segment);
-            return <div key={segment.id} className="nm-tile" ref={(el) => { tileRefs.current[index] = el; }}>
+            /* Earlier tiles sit above later ones: a chip still travelling to a later slot passes
+             * under the tiles that have already bloomed, never over them. */
+            return <div key={segment.id} className="nm-tile" style={{ zIndex: segments.length - index }} ref={(el) => { tileRefs.current[index] = el; }}>
               <button type="button" className="nm-tile-inner" style={{ "--nm-c": color, "--nm-fill": `${Math.round(Math.min(1, Math.max(0, segment.coverage)) * 100)}%` } as CSSProperties}
                 aria-label={`${segment.label}: ${status.percent === "—" ? "no data yet" : `${status.percent} of your target, ${status.word.toLowerCase()}`}`}
                 data-testid={`nutrient-map-tile-${segment.id}`} data-state={segment.state}
-                onClick={() => { const map = rootRef.current; if (!closing.current && map) { haptic("selection"); onOpenNutrient(segment.id, map); } }}>
-                <span className="nm-face nm-front"><span className="nm-label">{segment.label}</span><span className="nm-pct">{status.percent}</span><span className="nm-word">{status.word}</span><span className="nm-bar" aria-hidden="true"><span className="nm-bar-fill" /></span></span>
+                onClick={() => {
+                  const map = rootRef.current;
+                  if (closing.current || !map) return;
+                  // A tap during the opening flight: pin each chip colour's current strength inline, so the
+                  // frozen copy the detail hop makes (it clones the DOM, not the animations) matches the screen.
+                  map.querySelectorAll<HTMLElement>(".nm-cover").forEach((cover) => { if (cover.style.display !== "none") cover.style.opacity = getComputedStyle(cover).opacity; });
+                  haptic("selection");
+                  onOpenNutrient(segment.id, map);
+                }}>
+                <span className="nm-face nm-front"><span className="nm-label">{segment.label}</span><span className="nm-pct">{status.percent}</span><span className="nm-word">{status.word}</span><span className="nm-bar" aria-hidden="true"><span className="nm-bar-fill" /></span>{canAnimate ? <span className="nm-cover" aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: "inherit", background: color, pointerEvents: "none" }} /> : null}</span>
                 <span className="nm-face nm-back" aria-hidden="true" />
               </button>
             </div>;

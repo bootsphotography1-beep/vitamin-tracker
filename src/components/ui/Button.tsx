@@ -30,6 +30,8 @@ export function Button({
     <button
       type="button"
       className={cls}
+      // An explicit `hapticKind={false}` also silences the global tap buzz.
+      data-haptic={hapticKind === false ? "off" : undefined}
       onClick={(event) => {
         if (kind) haptic(kind);
         onClick?.(event);
