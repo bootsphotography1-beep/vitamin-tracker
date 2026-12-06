@@ -50,7 +50,8 @@ enable_confirmations = true
 
 [auth.external.apple]
 enabled = false
-client_id = ""
+# Prod needs the same client ids added in the Supabase dashboard (owner action).
+client_id = "com.bootsphotography.Mike,com.bootsphotography.BloodBuddy"
 secret = ""
 # To enable later: create a Services ID in Apple Developer console, configure
 # the redirect URI, then set enabled = true with the Services ID as client_id
