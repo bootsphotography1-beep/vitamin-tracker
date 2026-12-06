@@ -10,9 +10,10 @@ const shell = vi.hoisted(() => ({
   dismiss: vi.fn(async () => undefined),
   lunch: [] as unknown[],
   unassigned: [] as unknown[],
+  state: { search: { open: false } } as Record<string, unknown>,
 }));
 
-vi.mock("../src/state/AppStateContext", () => ({ useAppState: () => ({ state: {}, dispatch: shell.dispatch }) }));
+vi.mock("../src/state/AppStateContext", () => ({ useAppState: () => ({ state: shell.state, dispatch: shell.dispatch }) }));
 vi.mock("../src/lib/haptics", () => ({ haptic: () => undefined }));
 vi.mock("../src/state/useShadowFoods", () => ({
   useShadowFoods: () => ({
@@ -56,6 +57,8 @@ beforeEach(() => {
   shell.dismiss.mockClear();
   shell.lunch = [turkey];
   shell.unassigned = [];
+  shell.state = { search: { open: false } };
+  shell.dismiss.mockImplementation(async () => undefined);
 });
 
 afterEach(() => {
@@ -117,7 +120,43 @@ describe("ShadowFoodRows", () => {
   });
 });
 
+describe("ShadowFoodRows review fixes", () => {
+  const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  it("#9 a failed dismiss stays on the row with a message (not swallowed)", async () => {
+    shell.dismiss.mockImplementation(async () => {
+      throw new Error("offline");
+    });
+    render([]);
+    act(() => (host.querySelector('[aria-label="Dismiss suggestion: Ground turkey"]') as HTMLButtonElement).click());
+    await flush();
+    expect(host.textContent).toContain("Couldn’t update — try again");
+  });
+
+  it("#10 closing search without logging the food clears the pending add", async () => {
+    shell.state = { search: { open: true } };
+    render([entry("e1", "Chicken breast")]);
+    act(() => (host.querySelector('[aria-label="Add Ground turkey to Lunch"]') as HTMLButtonElement).click());
+    shell.state = { search: { open: false } };
+    render([entry("e1", "Chicken breast")]);
+    await flush();
+    render([entry("e1", "Chicken breast"), entry("e9", "Ground turkey, cooked")]);
+    expect(shell.markAdded).not.toHaveBeenCalled();
+  });
+
+  it("#13 a dismissal is announced politely", async () => {
+    render([]);
+    act(() => (host.querySelector('[aria-label="Dismiss suggestion: Ground turkey"]') as HTMLButtonElement).click());
+    await flush();
+    expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("Ground turkey dismissed");
+  });
+});
+
 describe("matchesSuggestion", () => {
+  it("#12 matches a logged name that adds words (\"Chicken breast, roasted\")", () => {
+    expect(matchesSuggestion("Chicken breast, roasted", { searchTerm: "chicken breast", foodName: "Chicken breast" })).toBe(true);
+  });
+
   it("needs every meaningful word of the search term", () => {
     expect(matchesSuggestion("Turkey, ground, raw", { searchTerm: "ground turkey", foodName: "Ground turkey" })).toBe(true);
     expect(matchesSuggestion("Turkey breast", { searchTerm: "ground turkey", foodName: "Ground turkey" })).toBe(false);

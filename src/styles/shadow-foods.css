@@ -27,11 +27,22 @@
   min-inline-size: 0;
 }
 
+/* Secondary ink, not opacity: keeps ≥ 4.5:1 while the dashed outline does the "shadow" work (review #11). */
 .mike-shadow-name {
   font-weight: 600;
   font-size: 16px;
+  color: var(--mike-ink-2);
+}
+
+.mike-shadow-error {
+  font-size: 13px;
+  font-weight: 600;
   color: var(--mike-ink);
-  opacity: 0.5;
+}
+
+.mike-shadow-row.is-failed {
+  border-style: solid;
+  border-color: var(--mike-ink-2);
 }
 
 .mike-shadow-reason {
