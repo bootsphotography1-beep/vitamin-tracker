@@ -433,6 +433,9 @@ test("Tab from the search field moves to the next control inside the sheet, not 
 test("the commit lane comes before the dock in DOM order while the sheet is open (Quick Log)", async ({ page }) => {
   await openDiary(page);
   await openQuickLogSheet(page);
+  // The commit bar renders only once a food is picked (StickyActions: an empty Quick Log has no bar).
+  await page.getByTestId("ql-pick").first().click();
+  await expect(page.getByTestId("quick-log-commit")).toHaveCount(1);
   const order = await page.evaluate(() => {
     const footer = document.querySelector("footer.phone-bottom");
     const commit = document.querySelector("[data-testid='mike-add-sheet-footer'] button");

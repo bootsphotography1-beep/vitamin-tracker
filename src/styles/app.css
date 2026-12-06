@@ -892,6 +892,28 @@ html.mike-search-focused .fm-search-view .food-search-results {
   box-sizing: border-box;
 }
 
+/* App-wide: no text selection and no iOS Copy / Look Up / Translate callout
+   on long-press. Re-enabled below only for editable fields and Mike chat
+   replies, so those can still be typed in and copied. */
+body,
+body * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+body :is(
+  input,
+  textarea,
+  [contenteditable]:not([contenteditable="false"]),
+  .mike-ask-bubble,
+  .mike-ask-bubble *
+) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 html,
 body,
 #root {
@@ -1775,6 +1797,22 @@ a:focus-visible {
   font-weight: 600;
   color: inherit;
   cursor: pointer;
+}
+
+/* The undo ("Entry removed") toast steps aside while a sheet or modal is
+   open, on the Weight log page, and while the keyboard is up, so it never
+   sits over another surface or rides up with the keyboard. It stays mounted
+   with its undo state and returns in place once the overlay closes. Only
+   removal toasts are affected; other toasts keep their behaviour. The Keep
+   your lunch recovery overlay (.fm-overlay) is the exception: its own inline
+   undo toast is part of that flow, so it stays visible there. */
+body:has(dialog[open]) .toast.toast-removal,
+body:has([aria-modal="true"]:not(.fm-overlay)) .toast.toast-removal,
+body:has(.weight-log-screen) .toast.toast-removal,
+.phone-shell[data-sheet-open="true"] .toast.toast-removal,
+html.kb-open .toast.toast-removal {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .storage-banner {

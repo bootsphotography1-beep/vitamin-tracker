@@ -158,7 +158,7 @@ test("PortionScreen How to measure opens the cups & spoons sheet for a cup servi
   await expect(page.getByTestId("measure-sheet-panel-measuring-tools")).toBeVisible();
 });
 
-test("PortionScreen (g unit) measuring sheet: Ask Mike reaches the food-scale guide in chat", async ({ page }) => {
+test("PortionScreen (g unit) measuring sheet: Ask Mike hands off to Mike, and a guest gets the sign-up card", async ({ page }) => {
   await seedNewUser(page);
   await openOatsPortion(page);
 
@@ -168,6 +168,10 @@ test("PortionScreen (g unit) measuring sheet: Ask Mike reaches the food-scale gu
   await expect(page.getByTestId("measure-sheet-panel-measuring-tools")).toBeVisible();
   await page.getByTestId("measure-sheet-ask-mike").click();
 
+  // The hand-off closes the guide and lands on the Mike tab. A guest cannot write to Mike, so the
+  // sign-up card answers instead of posting the food-scale question (MikeNotesPage: guests get no prompt).
+  // The signed-in path, where the question is posted, is covered in tests/mike-notes-ui.test.tsx.
   await expect(page.getByTestId("measure-guide-sheet")).toHaveCount(0);
-  await expect(page.getByText("How do I use a food scale?", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mike", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("mike-guest-signup")).toBeVisible();
 });

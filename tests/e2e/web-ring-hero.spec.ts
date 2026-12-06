@@ -199,14 +199,27 @@ test("the pointer over Today turns the ring, with the phone's angle limits", asy
   await expect(ring(page)).toHaveAttribute("data-ring", "3d", { timeout: 10_000 });
   const canvas = page.locator("canvas");
   const snap = async () => (await canvas.screenshot()).toString("base64");
+  // Bounded settle: two identical consecutive frames mean the spring has come to rest.
+  const restedFrame = async (): Promise<string> => {
+    let frame = await snap();
+    let stableFrames = 0;
+    await expect
+      .poll(async () => {
+        const next = await snap();
+        stableFrames = next === frame ? stableFrames + 1 : 0;
+        frame = next;
+        return stableFrames;
+      }, { timeout: 8_000, intervals: [150, 250] })
+      .toBeGreaterThanOrEqual(2);
+    return frame;
+  };
   await page.mouse.move(720, 450);
-  await page.waitForTimeout(600);
-  const centred = await snap();
+  const centred = await restedFrame();
+  // The turn: the ring leaves the centred frame (compared as a boolean so a failure
+  // does not dump base64 image data into the log).
   await page.mouse.move(1400, 880);
-  await page.waitForTimeout(800);
-  const turned = await snap();
-  expect(turned).not.toEqual(centred);
+  await expect.poll(async () => (await snap()) !== centred, { timeout: 8_000, intervals: [150, 250] }).toBe(true);
+  // Back to the pointer's centre: the ring returns to exactly the centred frame.
   await page.mouse.move(720, 450);
-  await page.waitForTimeout(800);
-  expect(await snap()).toEqual(centred);
+  await expect.poll(async () => (await snap()) === centred, { timeout: 8_000, intervals: [150, 250, 400] }).toBe(true);
 });

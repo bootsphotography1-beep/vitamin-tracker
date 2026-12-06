@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { NutrientMap } from "./NutrientMap";
 import { formatSleepDuration, type MergedWeightPoint } from "../lib/bodyMetrics";
 import { TodaySleepStages } from "./TodaySleepStages";
@@ -418,6 +418,8 @@ export interface BodyTilesProps {
   weightAvg7dKg?: number | null;
   unitSystem?: UnitSystem;
   onOpenWeightLog?: () => void;
+  /** Opens the Sleep page for `date` (the connected Sleep card becomes tappable). */
+  onOpenSleep?: () => void;
   /** The selected local day. With it, connected Health shows the night's sleep
    *  stages as a graph. */
   date?: string;
@@ -437,6 +439,7 @@ export function BodyTiles({
   weightAvg7dKg = null,
   unitSystem,
   onOpenWeightLog,
+  onOpenSleep,
   date,
 }: BodyTilesProps) {
   const units = unitSystem ?? loadUnitSystem();
@@ -477,7 +480,24 @@ export function BodyTiles({
     weightAvg7dKg != null ? `7-day avg ${formatWeight(weightAvg7dKg, units)}` : "Tap to log";
   return (
     <section className={`mike-today-tiles mike-bento-tiles${date ? " mike-today-tiles--rich" : ""}`} aria-label="Sleep and weight">
-      <div className="mike-today-tile mike-bento-card mike-bento-tile mike-bento-sleep" data-tile="sleep">
+      <div
+        className="mike-today-tile mike-bento-card mike-bento-tile mike-bento-sleep"
+        data-tile="sleep"
+        {...(onOpenSleep
+          ? {
+              role: "button",
+              tabIndex: 0,
+              "data-testid": "body-tile-sleep",
+              onClick: onOpenSleep,
+              onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  onOpenSleep();
+                }
+              },
+            }
+          : {})}
+      >
         <span className="mike-today-kicker">Sleep</span>
         <strong className={`mike-tile-value${sleepValue === EM_DASH ? "" : " has-value"}`}>{sleepValue}</strong>
         {date ? <TodaySleepStages date={date} connected={appleHealthConnected} compact /> : null}

@@ -20,7 +20,10 @@ const SMALL = { width: 320, height: 568 };
 const CHICKEN = "usda-171477";
 const RICE = "usda-169704";
 
-/** A returning person whose first-run walkthrough is already finished. */
+/** A returning person whose first-run walkthrough is already finished.
+ *  The Vitamin guide (NutrientsScreen, mike:nutrients-tutorial-seen:v1) auto-opens
+ *  on the first Trends mount until it is marked seen; a returning person has seen
+ *  it, so seed that flag too. Without it the dialog races the Today click. */
 async function seedFinishedDiary(page: Page) {
   await page.addInitScript(() => {
     if (localStorage.getItem("bloom:v1")) return;
@@ -29,6 +32,7 @@ async function seedFinishedDiary(page: Page) {
       diary: [],
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
     }));
+    localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
   });
 }
 
@@ -322,6 +326,9 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await clearStorage(page);
     await leaveWalkthrough(page);
+    // MikeMascot left the Today header. A guest's Mike tab shows it on the sign-up card (MikeNotesPage).
+    await page.getByRole("button", { name: "Mike", exact: true }).click();
+    await expect(page.getByTestId("mike-guest-signup")).toBeVisible();
 
     const foot = page.locator('[data-mike-part="left-leg"] path').nth(1);
     await expect(foot).toBeAttached();
@@ -424,8 +431,9 @@ test("a durable Quick Log save shows one confirmation near Undo, and Undo takes 
   await clearStorage(page);
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();
-  await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
+  // The commit bar renders only once a food is picked (StickyActions: an empty Quick Log has no bar).
   await page.getByTestId("ql-pick").first().click();
+  await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
   await page.getByTestId("quick-log-commit").last().click();
 
   // The compact confirmation appears near Undo.
@@ -442,12 +450,13 @@ test("a durable Quick Log save shows one confirmation near Undo, and Undo takes 
   expect(diary).toBe(1);
 });
 
-// PRODUCT BUG: the Quick Log sheet renders two commit buttons at once (sheet footer and bottom action layer).
+// Once a food is picked, the Quick Log sheet shows exactly one commit control (the sheet footer).
 test("the Quick Log sheet shows exactly one commit control", async ({ page }) => {
   await clearStorage(page);
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();
-  // The second commit control mounts after the sheet's entrance, so wait for it to settle.
+  await page.getByTestId("ql-pick").first().click();
+  // The commit control mounts after the sheet's entrance, so wait for it to settle.
   await page.waitForTimeout(1000);
   await expect(page.getByTestId("quick-log-commit")).toHaveCount(1);
 });
@@ -594,8 +603,8 @@ test("a second save is a second event: the confirmation replays and the reward i
   await clearStorage(page);
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();
-  await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
   await page.getByTestId("ql-pick").first().click();
+  await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
   await page.getByTestId("quick-log-commit").last().click();
   await expect(page.getByTestId("undo-confirmation")).toBeVisible();
   const first = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);

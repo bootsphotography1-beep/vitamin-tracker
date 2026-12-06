@@ -18,6 +18,8 @@ import Capacitor
 ///                     kilocalories?, proteinGrams?, carbsGrams?, fatGrams?})`
 ///                           -> `{ saved: boolean, syncIdentifier: string, syncVersion: number }`
 ///   - `deleteFoodEntry({syncIdentifier})` -> `{ deleted: boolean }`
+///   - `sleepHeartRate({date})` -> `{ status: ok|empty|denied|unavailable, windowStartIso?,
+///                                 windowEndIso?, samples: [{t, bpm}], restingBpm? }`
 ///
 /// Rules this file keeps, on purpose:
 ///   * READ + OPTIONAL MEAL WRITE. Read access covers active energy, resting
@@ -45,6 +47,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "bodyWeightHistory", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sleepDuration", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sleepStages", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sleepHeartRate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveFoodEntry", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteFoodEntry", returnType: CAPPluginReturnPromise)
     ]
@@ -125,6 +128,15 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         if let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
             readSet.insert(sleepType)
+        }
+        // Heart rate (+ resting heart rate) for the Sleep page's overlay.
+        // Apple shows one sheet row per type the app has not asked for yet,
+        // so a person who connected before this build sees only the new rows.
+        if let heartRateType = HKQuantityType.quantityType(forIdentifier: .heartRate) {
+            readSet.insert(heartRateType)
+        }
+        if let restingHeartRateType = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) {
+            readSet.insert(restingHeartRateType)
         }
         let typesToRead = readSet
 
@@ -516,6 +528,113 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
                 "windowEndIso": MikeHealthPlugin.isoString(windowEnd),
                 "segments": segments
             ])
+        }
+        healthStore.execute(query)
+    }
+
+    /// Heart rate across the same window `sleepStages` reads (18:00 the
+    /// evening before `date` to 14:00 on `date`, local time), so the web side
+    /// can lay the bpm line over the hypnogram.
+    ///
+    /// Returns every `heartRate` sample whose start falls in the window,
+    /// oldest first, as `{ t: ISO, bpm }`. Nothing is averaged, bucketed or
+    /// interpolated here: gaps stay gaps. The web side clips to the actual
+    /// asleep span. `restingBpm` is the latest `restingHeartRate` sample in
+    /// the window and is omitted when there is none.
+    ///
+    /// Status: `ok` (samples), `empty` (readable, none), `denied`
+    /// (HealthKit refused the query), `unavailable` (no HealthKit / type).
+    /// HealthKit hides read denials by returning an empty result, so an empty
+    /// night can also mean "not allowed"; the web copy must not claim either.
+    @objc func sleepHeartRate(_ call: CAPPluginCall) {
+        let unavailable: [String: Any] = ["status": "unavailable", "samples": []]
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.resolve(unavailable)
+            return
+        }
+        guard let dateKey = call.getString("date"),
+              let day = MikeHealthPlugin.localDay(from: dateKey)
+        else {
+            call.reject("A real local day (YYYY-MM-DD) is required.", "INVALID_DATE")
+            return
+        }
+        guard let heartRateType = HKQuantityType.quantityType(forIdentifier: .heartRate) else {
+            call.resolve(unavailable)
+            return
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        guard
+            let windowStart = calendar.date(byAdding: .hour, value: -6, to: day.start),
+            let windowEnd = calendar.date(byAdding: .hour, value: 14, to: day.start)
+        else {
+            call.resolve(["status": "empty", "samples": []])
+            return
+        }
+
+        let bpmUnit = HKUnit.count().unitDivided(by: HKUnit.minute())
+        let predicate = HKQuery.predicateForSamples(withStart: windowStart, end: windowEnd, options: .strictStartDate)
+        let query = HKSampleQuery(
+            sampleType: heartRateType,
+            predicate: predicate,
+            limit: HKObjectQueryNoLimit,
+            sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+        ) { [weak self] _, samples, error in
+            if let error = error {
+                let failure = error as NSError
+                if failure.domain == HKErrorDomain {
+                    if failure.code == HKError.Code.errorNoData.rawValue {
+                        call.resolve(["status": "empty", "samples": []])
+                        return
+                    }
+                    if failure.code == HKError.Code.errorAuthorizationDenied.rawValue {
+                        call.resolve(["status": "denied", "samples": []])
+                        return
+                    }
+                }
+                call.reject("Apple Health could not read heart rate.", "READ_FAILED", error)
+                return
+            }
+
+            var points: [[String: Any]] = []
+            for sample in (samples as? [HKQuantitySample]) ?? [] {
+                let bpm = sample.quantity.doubleValue(for: bpmUnit)
+                guard bpm.isFinite, bpm > 0 else { continue }
+                points.append([
+                    "t": MikeHealthPlugin.isoString(sample.startDate),
+                    "bpm": bpm
+                ])
+            }
+
+            var payload: [String: Any] = [
+                "status": points.isEmpty ? "empty" : "ok",
+                "windowStartIso": MikeHealthPlugin.isoString(windowStart),
+                "windowEndIso": MikeHealthPlugin.isoString(windowEnd),
+                "samples": points
+            ]
+
+            // Resting heart rate is optional: any failure just omits it.
+            guard
+                let self = self,
+                let restingType = HKQuantityType.quantityType(forIdentifier: .restingHeartRate)
+            else {
+                call.resolve(payload)
+                return
+            }
+            let restingQuery = HKSampleQuery(
+                sampleType: restingType,
+                predicate: HKQuery.predicateForSamples(withStart: windowStart, end: windowEnd, options: .strictStartDate),
+                limit: 1,
+                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]
+            ) { _, restingSamples, _ in
+                if let latest = (restingSamples as? [HKQuantitySample])?.first {
+                    let resting = latest.quantity.doubleValue(for: bpmUnit)
+                    if resting.isFinite, resting > 0 { payload["restingBpm"] = resting }
+                }
+                call.resolve(payload)
+            }
+            self.healthStore.execute(restingQuery)
         }
         healthStore.execute(query)
     }

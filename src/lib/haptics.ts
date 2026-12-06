@@ -7,7 +7,9 @@
  * - warning:   recoverable problem the user should notice
  * Every button, [role=button], link and [role=tab] tap also gets a light buzz
  * from `installGlobalTapHaptics`, unless a component already fired a haptic in
- * that same tap. Scrolling and "low" nutrients never buzz.
+ * that same tap. Picking a dropdown option, segmented choice, radio, switch or
+ * checkbox gets a selection tick instead (`CHOICE_HAPTIC_SELECTOR`), and a native
+ * <select> change does too. Scrolling and "low" nutrients never buzz.
  */
 export type HapticKind = 'light' | 'medium' | 'selection' | 'success' | 'warning';
 
@@ -128,16 +130,22 @@ export function markHapticFired(): void {
   lastFiredAt = Date.now();
 }
 
-/** The global light buzz for a tap. Unlike `haptic()` it leaves `lastFiredAt`
- *  alone, so it never makes the next tap look already buzzed. */
-function tapBuzz(): void {
+/** The global buzz for a tap (light, or selection for a choice). Unlike `haptic()`
+ *  it leaves `lastFiredAt` alone, so it never makes the next tap look already buzzed. */
+function tapBuzz(kind: HapticKind = 'light'): void {
   if (prefersReducedMotion()) return;
   const plugin = hapticsPlugin();
-  if (plugin) playNative(plugin, 'light');
+  if (plugin) playNative(plugin, kind);
 }
 
 /** Taps that get the global light buzz. */
 export const TAP_HAPTIC_SELECTOR = 'button, [role="button"], a, [role="tab"]';
+/** Choices that get the global selection tick instead of the light buzz: dropdown
+ *  options (MikeSelect and MikeMultiSelect, even when they are buttons), menu and
+ *  segmented radios, switches, and native checkbox and radio inputs. A label tap
+ *  reaches its input as a second click, which the same check covers. */
+export const CHOICE_HAPTIC_SELECTOR =
+  '[role="option"], [role="menuitemradio"], [role="radio"], [role="switch"], input[type="checkbox"], input[type="radio"]';
 /** Put this attribute on a tap target, or on any ancestor, to keep its taps silent. */
 export const TAP_HAPTIC_OPT_OUT_SELECTOR = '[data-haptic="off"]';
 
@@ -167,16 +175,37 @@ function onTapClick(event: Event): void {
 
   const target = event.target as Element | null;
   if (!target || typeof target.closest !== 'function') return;
-  const control = target.closest(TAP_HAPTIC_SELECTOR);
   // The target's closest opt-out covers the control's own ancestors too, and
   // also an opt-out between the tapped element and the control.
-  if (!control || target.closest(TAP_HAPTIC_OPT_OUT_SELECTOR)) return;
+  if (target.closest(TAP_HAPTIC_OPT_OUT_SELECTOR)) return;
+  // A choice wins over a plain control, so a choice that is also a button
+  // (a MikeSelect option) gets one selection tick, not a light buzz too.
+  const choice = target.closest(CHOICE_HAPTIC_SELECTOR) !== null;
+  if (!choice && !target.closest(TAP_HAPTIC_SELECTOR)) return;
 
   setTimeout(() => {
     // A haptic already went out during this tap (a component's own, or one a
     // sound cue placed just after the click): one haptic per tap.
     if (lastFiredAt >= tapStart) return;
-    tapBuzz();
+    tapBuzz(choice ? 'selection' : 'light');
+  }, TAP_SETTLE_MS);
+}
+
+/**
+ * A native <select> change is a choice. Its change fires after the picker closes
+ * (or on a keyboard arrow), not on the click, so it is checked on its own, with
+ * the same settle-and-skip rule: a component that already fired in its change
+ * handler keeps its haptic and this one stays silent.
+ */
+function onNativeSelectChange(event: Event): void {
+  const changeAt = Date.now();
+  const target = event.target as Element | null;
+  if (!target || target.tagName !== 'SELECT') return;
+  if (typeof target.closest === 'function' && target.closest(TAP_HAPTIC_OPT_OUT_SELECTOR)) return;
+
+  setTimeout(() => {
+    if (lastFiredAt >= changeAt) return;
+    tapBuzz('selection');
   }, TAP_SETTLE_MS);
 }
 
@@ -185,6 +214,8 @@ function onTapClick(event: Event): void {
  * Capture-phase listeners on the window, so they run before any component
  * handler and see the pointer-down that opens each tap. Components that already
  * fire a haptic in the same tap keep theirs and the global one stays silent.
+ * Choices (`CHOICE_HAPTIC_SELECTOR`) get a selection tick on the same rule, and a
+ * native <select> change does too.
  * Reduced motion and `data-haptic="off"` are honoured. Idempotent; returns the
  * uninstall function.
  */
@@ -193,9 +224,11 @@ export function installGlobalTapHaptics(): () => void {
   if (activeUninstall) return activeUninstall;
   window.addEventListener('pointerdown', onTapPointerDown, true);
   window.addEventListener('click', onTapClick, true);
+  window.addEventListener('change', onNativeSelectChange, true);
   const uninstall = () => {
     window.removeEventListener('pointerdown', onTapPointerDown, true);
     window.removeEventListener('click', onTapClick, true);
+    window.removeEventListener('change', onNativeSelectChange, true);
     tapStartedAt = null;
     activeUninstall = null;
   };

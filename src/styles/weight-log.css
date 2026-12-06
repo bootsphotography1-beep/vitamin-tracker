@@ -1,0 +1,394 @@
+/* Log weight: a full page pushed over Today (phone). Mounted on <body> by
+ * DiaryScreen, so it sizes itself like .phone-shell: the visible band above the
+ * keyboard (--vv-pan / --vv-visible), under the status area (--safe-top), with
+ * the sticky Save row above the home indicator (--safe-bottom). */
+.weight-log-screen {
+  position: fixed;
+  top: var(--vv-pan, 0px);
+  left: 0;
+  right: 0;
+  z-index: 80;
+  height: var(--vv-visible, 100dvh);
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--safe-top);
+  background: var(--mike-canvas);
+  color: var(--mike-ink);
+  overflow: hidden;
+  overscroll-behavior: none;
+  animation: weight-log-push 280ms var(--mike-ease-standard) both;
+}
+
+@keyframes weight-log-push {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+/* Header: back chevron + centred title, the 56px band every page header uses. */
+.weight-log-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  padding: 0 56px;
+}
+
+.weight-log-back {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  background: transparent;
+  color: var(--mike-ink);
+  cursor: pointer;
+}
+
+.weight-log-back:focus-visible,
+.weight-log-input:focus-visible,
+.weight-log-row:focus-visible,
+.weight-log-del:focus-visible {
+  outline: 2px solid var(--mike-focus, var(--mike-accent));
+  outline-offset: 2px;
+}
+
+.weight-log-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--mike-ink);
+}
+
+.weight-log-form {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.weight-log-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* The weight: large, centred, with the unit beside it. */
+.weight-log-field {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+
+.weight-log-input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 48px;
+  line-height: 56px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* app.css's global `input:not([type=...])` rule (iOS no-zoom, 16px) outranks a
+ * bare class, so the weight field pins its 48 px / 600 here at higher specificity. */
+.weight-log-screen .weight-log-field .weight-log-input[type="text"] {
+  font-size: 48px;
+  line-height: 56px;
+  font-weight: 600;
+}
+
+/* Long entries step down so they never clip; 48 px / 600 stays whenever it fits. */
+.weight-log-screen .weight-log-field .weight-log-input[type="text"][data-fit="medium"] {
+  font-size: 40px;
+}
+
+.weight-log-screen .weight-log-field .weight-log-input[type="text"][data-fit="small"] {
+  font-size: 32px;
+}
+
+.weight-log-input::placeholder {
+  color: var(--mike-ink-3);
+}
+
+.weight-log-input:focus-visible {
+  outline: none;
+}
+
+.weight-log-unit {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--mike-ink-2);
+}
+
+.weight-log-error {
+  margin: -8px 0 0;
+  text-align: center;
+}
+
+/* Date and Time rows: each whole row is one button that opens an inline scroll
+ * wheel right under it. No arrows, no chips. */
+.weight-log-rows {
+  --wl-item: 40px; /* one wheel row; WHEEL_ITEM_PX in WeightLogPicker.tsx */
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--mike-radius-18);
+  background: var(--mike-surface);
+  overflow: hidden;
+}
+
+.weight-log-pick + .weight-log-pick {
+  border-top: 1px solid var(--mike-sunken);
+}
+
+.weight-log-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.weight-log-row:active {
+  background: var(--mike-sunken);
+}
+
+.weight-log-row-label {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--mike-ink);
+}
+
+.weight-log-row-value {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.weight-log-row[aria-expanded="true"] .weight-log-row-value {
+  color: var(--mike-ink);
+}
+
+/* The wheel: five rows tall, the middle one is the selection. */
+.weight-log-wheel-panel {
+  padding: 0 12px 12px;
+}
+
+.weight-log-wheel {
+  position: relative;
+  display: flex;
+  gap: 4px;
+}
+
+.weight-log-wheel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--wl-item) * 2);
+  height: var(--wl-item);
+  border-radius: var(--mike-radius-12);
+  background: var(--mike-sunken);
+  pointer-events: none;
+}
+
+.weight-log-wheel-col {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: calc(var(--wl-item) * 5);
+  padding: calc(var(--wl-item) * 2) 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  border-radius: var(--mike-radius-12);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+}
+
+/* The column's own outline would be masked by its fade: ring the centre band. */
+.weight-log-wheel-col:focus-visible {
+  outline: none;
+}
+
+.weight-log-wheel:has(.weight-log-wheel-col:focus-visible)::before {
+  outline: 2px solid var(--mike-focus, var(--mike-accent));
+  outline-offset: -2px;
+}
+
+.weight-log-wheel-col::-webkit-scrollbar {
+  display: none;
+}
+
+.weight-log-wheel-opt {
+  height: var(--wl-item);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: center;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--mike-ink-3);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.weight-log-wheel-opt.is-selected {
+  color: var(--mike-ink);
+  font-weight: 600;
+}
+
+/* Recent weigh-ins. */
+.weight-log-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weight-log-history-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-ink-2);
+}
+
+.weight-log-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.weight-log-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+}
+
+.weight-log-history-row + .weight-log-history-row {
+  margin-top: 4px;
+}
+
+.weight-log-history-when {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.weight-log-history-date {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.weight-log-history-time {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mike-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.weight-log-history-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.weight-log-history-val {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.weight-log-source-tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+}
+
+.weight-log-del {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--mike-ink-3);
+  cursor: pointer;
+}
+
+.weight-log-empty {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--mike-ink-3);
+}
+
+/* Sticky full-width Save: the last thing in the column, above the home indicator
+ * (and, with the keyboard up, pinned to the keyboard's top edge). */
+.weight-log-footer {
+  flex: none;
+  padding: 12px 20px calc(var(--safe-bottom) + 12px);
+  background: var(--mike-canvas);
+}
+
+.weight-log-screen .weight-log-save.btn-primary {
+  min-height: 52px;
+  border-radius: var(--mike-radius-pill);
+  font-size: 16px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weight-log-screen {
+    animation: none;
+  }
+}

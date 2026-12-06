@@ -194,6 +194,19 @@ export function segmentTargetPoint(
 
 /* ---- Capability checks ---- */
 
+/** Does the ring turn with the pointer and scroll? On the web it does (gaze,
+ *  scroll spin, drag tilt). In the Capacitor native shell it rests at its static
+ *  pose, so the input listeners are never added there. */
+export function ringFollowsInput(): boolean {
+  if (typeof window === "undefined") return true;
+  const cap = (window as Window & {
+    Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+  }).Capacitor;
+  if (cap?.isNativePlatform?.() === true) return false;
+  const platform = cap?.getPlatform?.();
+  return platform !== "ios" && platform !== "android";
+}
+
 export interface WebGLProbe {
   ok: boolean;
   /** Why the probe said no, for the native log. */
@@ -629,6 +642,7 @@ function createEngine(
     requestRender();
   }
 
+  const followsInput = ringFollowsInput();
   const onPointerDown = (event: PointerEvent) => {
     dragging = true;
     pointerId = event.pointerId;
@@ -749,16 +763,20 @@ function createEngine(
     }
   };
 
-  canvas.addEventListener("pointerdown", onPointerDown);
-  window.addEventListener("pointerdown", onGazeDown, { passive: true });
-  window.addEventListener("pointermove", onGazeMove, { passive: true });
-  window.addEventListener("pointerup", onGazeUp, { passive: true });
-  window.addEventListener("pointercancel", onGazeUp, { passive: true });
-  window.addEventListener("scroll", onAnyScroll, { capture: true, passive: true });
-  document.documentElement.addEventListener("mouseleave", onMouseAway);
-  window.addEventListener("pointermove", onPointerMove);
-  window.addEventListener("pointerup", onPointerUp);
-  window.addEventListener("pointercancel", onPointerUp);
+  // The native app keeps the ring still: no gaze, scroll spin or drag tilt, so
+  // these input listeners are never added there. Taps are handled by the stage.
+  if (followsInput) {
+    canvas.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointerdown", onGazeDown, { passive: true });
+    window.addEventListener("pointermove", onGazeMove, { passive: true });
+    window.addEventListener("pointerup", onGazeUp, { passive: true });
+    window.addEventListener("pointercancel", onGazeUp, { passive: true });
+    window.addEventListener("scroll", onAnyScroll, { capture: true, passive: true });
+    document.documentElement.addEventListener("mouseleave", onMouseAway);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+  }
   canvas.addEventListener("webglcontextlost", onContextLost);
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("resize", resize);

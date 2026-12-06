@@ -328,6 +328,94 @@ describe("installGlobalTapHaptics()", () => {
     }
   });
 
+  it.each([
+    ["MikeSelect option (button role=option)", '<button id="t" type="button" role="option">Daily</button>'],
+    ["MikeMultiSelect option (button role=option)", '<button id="t" type="button" role="option" aria-selected="true">Fiber</button>'],
+    ["role=option div", '<div id="t" role="option">Daily</div>'],
+    ["role=menuitemradio", '<div id="t" role="menuitemradio">Grams</div>'],
+    ["role=radio segment", '<div id="t" role="radio">Week</div>'],
+    ["role=switch", '<button id="t" role="switch">Remind</button>'],
+    ["native checkbox", '<input id="t" type="checkbox">'],
+    ["native radio", '<input id="t" type="radio" name="g">'],
+  ])("gives one selection tick (and no light buzz) on a tap of a %s", (_name, html) => {
+    document.body.innerHTML = html;
+    tap(document.querySelector("#t")!);
+    vi.advanceTimersByTime(40);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("gives one selection tick when the tap lands on a child inside an option", () => {
+    document.body.innerHTML = '<button role="option"><span><b id="t">Daily</b></span></button>';
+    tap(document.querySelector("#t")!);
+    vi.advanceTimersByTime(40);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("gives one selection tick for a label tap that forwards a second click to its checkbox", () => {
+    document.body.innerHTML = '<label id="l">Remind me <input id="c" type="checkbox"></label>';
+    // One tap on the label: the label's click, and the click the browser forwards to the input it labels.
+    const input = document.querySelector("#c")!;
+    const forwarded = vi.fn();
+    input.addEventListener("click", forwarded);
+    tap(document.querySelector("#l")!);
+    vi.advanceTimersByTime(40);
+    expect(forwarded).toHaveBeenCalledTimes(1);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("does not double a selection a choice's own click handler already fired", () => {
+    document.body.innerHTML = '<button id="b" role="option">Daily</button>';
+    document.querySelector("#b")!.addEventListener("click", () => haptic("selection"));
+    tap(document.querySelector("#b")!);
+    vi.advanceTimersByTime(40);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("stays silent on a choice marked data-haptic=\"off\"", () => {
+    document.body.innerHTML = '<div data-haptic="off"><button id="t" role="option">Quiet</button></div>';
+    tap(document.querySelector("#t")!);
+    vi.advanceTimersByTime(40);
+    expect(plugin.selectionChanged).not.toHaveBeenCalled();
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("gives a native <select> change one selection tick", () => {
+    document.body.innerHTML = '<select id="s"><option>Daily</option><option>Weekly</option></select>';
+    const select = document.querySelector("#s")!;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(40);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("gives no haptic for opening a native <select> (the click), only for its change", () => {
+    document.body.innerHTML = '<select id="s"><option>Daily</option></select>';
+    tap(document.querySelector("#s")!);
+    vi.advanceTimersByTime(40);
+    expect(plugin.selectionChanged).not.toHaveBeenCalled();
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("a native <select> change with a component haptic in its change handler gives one tick", () => {
+    document.body.innerHTML = '<select id="s"><option>Daily</option><option>Weekly</option></select>';
+    document.querySelector("#s")!.addEventListener("change", () => haptic("selection"));
+    document.querySelector("#s")!.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(40);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("stays silent on a native <select> change inside data-haptic=\"off\"", () => {
+    document.body.innerHTML = '<div data-haptic="off"><select id="s"><option>Daily</option></select></div>';
+    document.querySelector("#s")!.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(40);
+    expect(plugin.selectionChanged).not.toHaveBeenCalled();
+  });
+
   it("is idempotent and stops after uninstall", () => {
     document.body.innerHTML = '<button id="b">Go</button>';
     const again = installGlobalTapHaptics();

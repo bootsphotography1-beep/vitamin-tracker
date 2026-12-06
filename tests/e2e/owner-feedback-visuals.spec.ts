@@ -62,7 +62,8 @@ for (const width of WIDTHS) {
     expect(intersects(b, heading)).toBe(false);
     // The bar right under the head.
     const next = await close.evaluate((el) => {
-      const sibling = el.closest(".screen-head")!.nextElementSibling!.getBoundingClientRect();
+      // The Search-first Log sheet heads with .qla-top (QuickLogScreen LogHead), not .screen-head.
+      const sibling = el.closest(".qla-top")!.nextElementSibling!.getBoundingClientRect();
       return { x: sibling.x, y: sibling.y, width: sibling.width, height: sibling.height };
     });
     const tile = tileOf(b);
@@ -258,28 +259,64 @@ for (const scheme of SCHEMES) {
     // The floor shadow is not left under the flying tiles.
     if (threeD) await expect.poll(shadow, { timeout: 1500 }).toBe(0);
 
-    await startSampling(page);
-    await page.getByTestId("nutrient-map-close").click();
-    await expect(page.getByTestId("nutrient-map")).toBeHidden();
-    await page.waitForTimeout(150);
-    const closing = (await stopSampling(page)).filter((s) => s.rootOpacity != null);
-    expect(closing.length).toBeGreaterThan(5);
-    // No tile is ever edge-on while it returns, and the last frames carry no tile at all.
-    for (const s of closing) for (const t of s.tiles) expect(Math.abs(t.a3)).toBeLessThan(0.02);
-    const tail = closing.slice(-2);
-    for (const s of tail) expect(Math.max(...s.tiles.map((t) => t.opacity))).toBeLessThanOrEqual(0.05);
-    // No tile ghosts over the ring, in any frame of the collapse (the first ones included):
-    // whenever Today's ring can be seen (the dimming backdrop is not fully opaque, or its
-    // hole over the ring is open) every tile is gone.
-    let tileFrames = 0;
-    for (const s of closing) {
-      const ringShows = s.backdropOpacity < 0.99 || s.holeR > 0.5;
-      const strongest = Math.max(...s.tiles.map((t) => (t.visible ? t.opacity : 0)));
-      if (strongest > 0.02) tileFrames++;
-      if (ringShows) expect(strongest, `a tile (${strongest.toFixed(2)}) is over the visible ring at ${s.t.toFixed(0)} ms (backdrop ${s.backdropOpacity}, hole ${s.holeR}px)`).toBeLessThanOrEqual(0.02);
+    // Round 6 (owner 2026-12-05): closing is one cross-fade, never a per-tile flight back. The tap is
+    // dispatched in-page so the animations it creates can be read in the same task.
+    const close = await page.evaluate(() => {
+      const w = window as unknown as { __tileAnimsBefore: Set<Animation> };
+      const tiles = [...document.querySelectorAll<HTMLElement>(".nm-tile, .nm-tile-inner, .nm-cover")];
+      w.__tileAnimsBefore = new Set(tiles.flatMap((el) => el.getAnimations()));
+      const tilesBefore = [...document.querySelectorAll<HTMLElement>(".nm-tile-inner")].map((el) => ({ opacity: getComputedStyle(el).opacity, transform: getComputedStyle(el).transform }));
+      (document.querySelector('[data-testid="nutrient-map-close"]') as HTMLElement).click();
+      const describe = (el: Element | null) => (el?.getAnimations() ?? []).map((a) => {
+        const t = a.effect!.getTiming();
+        const kf = a.effect!.getKeyframes();
+        return { duration: Number(t.duration), easing: t.easing, delay: Number(t.delay), opacity: kf.map((k) => k.opacity), transform: kf.map((k) => k.transform) };
+      });
+      const stageEl = document.querySelector('[data-testid="score-stage"]');
+      const fresh = tiles.flatMap((el) => el.getAnimations()).filter((a) => !w.__tileAnimsBefore.has(a)).length;
+      return { grid: describe(document.querySelector(".nm-content")), ring: describe(stageEl), freshTileAnimations: fresh, tilesBefore };
+    });
+    const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+    // Grid: fades 1 -> 0 and eases to 0.98 in 220 ms; the ring fades/scales back in 0.96 -> 1 in 220 ms.
+    const gridFade = close.grid.find((a) => a.opacity.join() === "1,0");
+    expect(gridFade, "the grid fades out (opacity 1 -> 0)").toBeTruthy();
+    expect(gridFade!.duration).toBe(220);
+    expect(gridFade!.easing).toBe(EASE);
+    expect(gridFade!.transform).toEqual(["scale(1)", "scale(0.98)"]);
+    const ringFade = close.ring.find((a) => a.opacity.join() === "0,1");
+    expect(ringFade, "the ring fades back in (opacity 0 -> 1)").toBeTruthy();
+    expect(ringFade!.duration).toBe(220);
+    expect(ringFade!.easing).toBe(EASE);
+    expect(ringFade!.transform).toEqual(["scale(0.96)", "scale(1)"]);
+    // No tile flies back: the close starts no animation on any tile, its inner or its colour chip.
+    expect(close.freshTileAnimations).toBe(0);
+
+    // Sampled over the whole close: the tiles are never moved, scaled or faded one by one; they only
+    // leave with the grid, which fades monotonically.
+    const closingSamples = await page.evaluate(async () => {
+      const out: { gridOpacity: number; tileOpacities: string[]; tileTransforms: string[] }[] = [];
+      const until = performance.now() + 330;
+      while (performance.now() < until) {
+        const grid = document.querySelector(".nm-content");
+        if (!grid) break;
+        const inners = [...document.querySelectorAll<HTMLElement>(".nm-tile-inner")];
+        out.push({
+          gridOpacity: Number(getComputedStyle(grid).opacity),
+          tileOpacities: inners.map((el) => getComputedStyle(el).opacity),
+          tileTransforms: inners.map((el) => getComputedStyle(el).transform),
+        });
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return out;
+    });
+    expect(closingSamples.length).toBeGreaterThan(3);
+    for (let i = 1; i < closingSamples.length; i++) {
+      expect(closingSamples[i].gridOpacity).toBeLessThanOrEqual(closingSamples[i - 1].gridOpacity + 0.001);
+      expect(closingSamples[i].tileOpacities, "no tile fades on its own").toEqual(closingSamples[0].tileOpacities);
+      expect(closingSamples[i].tileTransforms, "no tile moves on its own").toEqual(closingSamples[0].tileTransforms);
     }
-    // ...and the tiles do collapse in view first: the map is not simply cut away.
-    expect(tileFrames).toBeGreaterThanOrEqual(3);
+    expect(closingSamples[0].tileTransforms).toEqual(close.tilesBefore.map((t) => t.transform));
+    await expect(page.getByTestId("nutrient-map")).toBeHidden();
     // The ring is whole again and its shadow is back.
     await expect(stage).not.toHaveClass(/is-map-open/);
     if (threeD) await expect.poll(shadow, { timeout: 1500 }).toBeGreaterThan(0.9);
@@ -392,7 +429,8 @@ for (const scheme of SCHEMES) for (const width of WIDTHS) {
       return { surface, hero, calories, meals };
     });
     // Today bento (owner 2026-12-05): the hero row is glass, not a surface card, so only the
-    // calories and meal cards are held to the one surface family; the bento shares their edges.
+    // calories and meal cards are held to the one surface family. The bento shares their 18 px
+    // outer edges, so the bento, calories and meals all sit in one column.
     const family = [cards.calories, ...cards.meals];
     expect(cards.meals.length).toBeGreaterThanOrEqual(4);
     for (const card of family) {
@@ -400,10 +438,13 @@ for (const scheme of SCHEMES) for (const width of WIDTHS) {
       expect(card.radius).toBe("16px");
       // Divider-free app: groups are told apart by the fill and the space, not a hairline.
       expect(card.border).toBe("0px");
-      // One column, the same edges as the rest of the page.
-      expect(card.left).toBeCloseTo(cards.hero.left, 0);
-      expect(card.right).toBeCloseTo(cards.hero.right, 0);
+      // One column: every calories and meal card shares the same edges.
+      expect(card.left).toBeCloseTo(cards.calories.left, 0);
+      expect(card.right).toBeCloseTo(cards.calories.right, 0);
     }
+    // The bento row shares the calories and meal edges, within ±0.5 px.
+    expect(Math.abs(cards.hero.left - cards.calories.left)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(cards.hero.right - cards.calories.right)).toBeLessThanOrEqual(0.5);
     // The same 12 pt between the score card and the calories card, and between meal cards.
     expect(cards.calories.top - cards.hero.bottom).toBeCloseTo(12, 0);
     cards.meals.slice(1).forEach((card, i) => expect(card.top - cards.meals[i].bottom).toBeCloseTo(12, 0));

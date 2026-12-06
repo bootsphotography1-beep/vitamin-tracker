@@ -9,6 +9,23 @@ export const WEIGHT_LOG_STORAGE_KEY = "bloom:weight-log:v1";
 export const DAY_CONTEXT_STORAGE_KEY = "bloom:day-context:v1";
 export const BODY_METRICS_EVENT = "mike:body-metrics-changed";
 
+/** Weigh-in bounds, inclusive, everywhere a weight is typed or stored.
+ *  A typed reading is checked in the unit typed (35 to 990 lb, or 15 to 450 kg);
+ *  the stored value is kg, so the kg bounds also hold after conversion. */
+export const WEIGHT_BOUNDS_LB = { min: 35, max: 990 } as const;
+export const WEIGHT_BOUNDS_KG = { min: 15, max: 450 } as const;
+
+/** True when a typed reading sits inside the bounds for the unit it was typed in. */
+export function weighInReadingInRange(reading: number, units: "imperial" | "metric"): boolean {
+  const bounds = units === "imperial" ? WEIGHT_BOUNDS_LB : WEIGHT_BOUNDS_KG;
+  return Number.isFinite(reading) && reading >= bounds.min && reading <= bounds.max;
+}
+
+/** True when a kg value (after conversion, or from disk or Health) sits inside the kg bounds. */
+export function weightKgInRange(kg: number): boolean {
+  return Number.isFinite(kg) && kg >= WEIGHT_BOUNDS_KG.min && kg <= WEIGHT_BOUNDS_KG.max;
+}
+
 export interface ManualWeightEntry {
   id: string;
   date: string;
@@ -72,9 +89,7 @@ export function sanitizeManualWeightEntries(raw: unknown): ManualWeightEntry[] {
       typeof rec.date !== "string" ||
       !/^\d{4}-\d{2}-\d{2}$/.test(rec.date) ||
       typeof rec.kg !== "number" ||
-      !Number.isFinite(rec.kg) ||
-      rec.kg <= 15 ||
-      rec.kg > 450
+      !weightKgInRange(rec.kg)
     ) {
       continue;
     }
@@ -116,13 +131,60 @@ function writeManualWeightLog(entries: ManualWeightEntry[]): boolean {
   }
 }
 
-export function saveManualWeightEntry(date: string, kg: number, now = new Date()): ManualWeightEntry | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(kg) || kg <= 15 || kg > 450) return null;
+/** The moment a weigh-in is dated: the local calendar date + `HH:mm`.
+ *  Null when either part cannot be read. */
+export function weighInInstant(dateKey: string, hhmm: string): Date | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  const t = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+  if (!d || !t) return null;
+  const hours = Number(t[1]);
+  const minutes = Number(t[2]);
+  if (hours > 23 || minutes > 59) return null;
+  const at = new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), hours, minutes, 0, 0);
+  return Number.isNaN(at.getTime()) || localCalendarKey(at) !== dateKey.trim() ? null : at;
+}
+
+/** The plain calendar date of `at` (no day-start offset): the day a clock reads. */
+export function localCalendarKey(at: Date = new Date()): string {
+  const y = at.getFullYear();
+  const m = String(at.getMonth() + 1).padStart(2, "0");
+  const d = String(at.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/** Why a weigh-in date + time cannot be saved, or null when it can. No future
+ *  date and no future time is accepted. */
+export function weighInMomentError(dateKey: string, hhmm: string, now: Date = new Date()): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey.trim())) return "Choose a date.";
+  if (dateKey.trim() > localCalendarKey(now)) return "That date is in the future.";
+  if (!/^\d{2}:\d{2}$/.test(hhmm.trim())) return "Choose a time.";
+  const at = weighInInstant(dateKey, hhmm);
+  if (!at) return "Choose a valid date and time.";
+  if (at.getTime() > now.getTime()) return "That time is in the future.";
+  return null;
+}
+
+/** `HH:mm` (24 h, local) of a stored weigh-in, or null when none was recorded.
+ *  Legacy entries with no timestamp were given a placeholder noon-UTC stamp on
+ *  read; that is not a real time, so it reads as "no time". */
+export function weighInTimeInput(point: { date: string; recordedAt: string }): string | null {
+  if (point.recordedAt === `${point.date}T12:00:00.000Z`) return null;
+  const at = new Date(point.recordedAt);
+  if (Number.isNaN(at.getTime())) return null;
+  return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Saves one manual weigh-in (kg). `at` dates it to a chosen local moment;
+ *  without it the entry is stamped with `now`, exactly as before. A moment
+ *  after `now` is refused (null). */
+export function saveManualWeightEntry(date: string, kg: number, now = new Date(), at?: Date): ManualWeightEntry | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !weightKgInRange(kg)) return null;
+  if (at && (Number.isNaN(at.getTime()) || at.getTime() > now.getTime())) return null;
   const entry: ManualWeightEntry = {
     id: `wt-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     date,
     kg: Math.round(kg * 100) / 100,
-    recordedAt: now.toISOString(),
+    recordedAt: (at ?? now).toISOString(),
   };
   const next = [entry, ...loadManualWeightLog()].slice(0, 365);
   return writeManualWeightLog(next) ? entry : null;
@@ -160,7 +222,7 @@ export function mergeWeightSeries(
   };
 
   for (const h of healthSamples) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date) || !Number.isFinite(h.kg) || h.kg <= 15) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date) || !weightKgInRange(h.kg)) continue;
     consider({
       id: `hk-${h.date}`,
       date: h.date,

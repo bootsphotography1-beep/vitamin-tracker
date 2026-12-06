@@ -12,10 +12,9 @@
  * blur has something to refract (dark 7 % / 4 %, light 6 % / 4 %). Reduce Transparency,
  * and engines without backdrop-filter, get the solid --mike-surface instead.
  *
- * Outer gutters are 16 px. The Today stack inherits an 18 px inset from .page-content and
- * adds none of its own, so the row pulls itself out 2 px a side (margin -2 px). The Calories
- * card and the rest of the stack keep their 18 px geometry. Every colour is a literal from
- * the approved spec: DESIGN.md has no glass tokens. */
+ * Outer gutters are 18 px. The row takes the 18 px inset from .page-content and adds no
+ * horizontal margin, so its edges sit exactly on the Calories and Meals card edges. Every
+ * colour is a literal from the approved spec: DESIGN.md has no glass tokens. */
 
 /* ---- Tokens: light first, dark under the same two selectors the rest of the app uses ---- */
 
@@ -62,8 +61,8 @@
   display: grid;
   grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
   gap: 12px;
-  /* 18 px page inset from .page-content minus 2 px a side = 16 px outer gutters. */
-  margin: 6px -2px;
+  /* No horizontal margin: the 18 px .page-content inset is the outer gutter, as on Calories. */
+  margin: 6px 0;
   padding: 0;
   background: transparent;
   border-radius: 0;

@@ -11,7 +11,7 @@ import { Toast } from "../src/components/Toast";
 import { App } from "../src/App";
 import { STORAGE_KEY, type DiaryEntry } from "../src/lib/storage";
 import { playDockSpringRebound, playDockTapSpring } from "../src/components/motion/useInteractiveTabSwipe";
-import { cssSection } from "./cssSection";
+import { appCss, cssSection } from "./cssSection";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -403,5 +403,33 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       mounted.unmount();
       matchMedia.mockRestore();
     }
+  });
+});
+
+describe("R6 · No text selection app-wide; the undo toast steps aside", () => {
+  it("suppresses text selection and the iOS callout across the app", () => {
+    expect(appCss()).toMatch(
+      /body,\s*body \*\s*\{\s*-webkit-user-select: none;\s*user-select: none;\s*-webkit-touch-callout: none;\s*\}/,
+    );
+  });
+
+  it("re-enables selection only for fields and Mike chat replies", () => {
+    expect(appCss()).toMatch(
+      /body :is\(\s*input,\s*textarea,\s*\[contenteditable\]:not\(\[contenteditable="false"\]\),\s*\.mike-ask-bubble,\s*\.mike-ask-bubble \*\s*\)\s*\{\s*-webkit-user-select: text;\s*user-select: text;\s*-webkit-touch-callout: default;\s*\}/,
+    );
+  });
+
+  it("hides only the removal toast under sheets, modals, the Weight page and the keyboard", () => {
+    expect(appCss()).toMatch(
+      /body:has\(dialog\[open\]\) \.toast\.toast-removal,\s*body:has\(\[aria-modal="true"\]:not\(\.fm-overlay\)\) \.toast\.toast-removal,\s*body:has\(\.weight-log-screen\) \.toast\.toast-removal,\s*\.phone-shell\[data-sheet-open="true"\] \.toast\.toast-removal,\s*html\.kb-open \.toast\.toast-removal\s*\{\s*visibility: hidden;\s*pointer-events: none;\s*\}/,
+    );
+    // Keep your lunch (.fm-overlay) is the one modal that keeps its own removal toast visible.
+    // The broad aria-modal form would hide that toast too, so it must not come back.
+    expect(appCss()).not.toMatch(/body:has\(\[aria-modal="true"\]\) \.toast\.toast-removal/);
+    expect(appCss()).toMatch(/body:has\(\[aria-modal="true"\]:not\(\.fm-overlay\)\) \.toast\.toast-removal/);
+    // The regular Mike surface never hides the removal toast by its own marker.
+    expect(appCss()).not.toMatch(/data-mike-chat-open="true"\] \.toast\.toast-removal/);
+    // No generic toast rule may hide every toast.
+    expect(appCss()).not.toMatch(/(^|\n)(html\.kb-open|body:has\([^)]*\)) \.toast \{/);
   });
 });
