@@ -16,6 +16,7 @@ import {
   refreshStoredSession,
   resendVerificationEmail as authResendVerification,
   accessTokenHasAppleIdentity,
+  savePaywallVariant as authSavePaywallVariant,
   signInWithAppleIdToken,
   signInWithEmail as authSignIn,
   signOut as authSignOut,
@@ -24,9 +25,17 @@ import {
   writeStoredSession,
   type AuthOutcome,
   type AuthSession,
+  type AuthUser,
   type DeleteAccountOptions,
   type DeleteAccountOutcome,
 } from "../lib/supabaseAuth";
+import {
+  executeFoundingClaim,
+  hasPendingFoundingClaim,
+  hydrateLocalPaywallFromAccount,
+  retryPendingFoundingClaim,
+  type ClaimExecutionResult,
+} from "../lib/premiumClaim";
 import {
   codeChallengeS256,
   createCodeVerifier,
@@ -79,7 +88,7 @@ function nativeErrorCode(error: unknown): string | undefined {
 
 export interface AuthState {
   status: "guest" | "authenticated";
-  user: { id: string; email: string } | null;
+  user: AuthUser | null;
   /** False until a real hosted Supabase env is present. Local on-device
    *  accounts work in either case; OAuth only works when this is true. */
   configured: boolean;
@@ -109,6 +118,8 @@ interface AuthContextValue extends AuthState {
   clearError: () => void;
   oauthUrl: (provider: "apple" | "google") => string | null;
   signInWithOAuth: (provider: "apple" | "google") => Promise<OAuthOutcome>;
+  claimFoundingPremium: (options?: { variant?: "subscribe" | "claim" | null }) => Promise<ClaimExecutionResult>;
+  savePaywallVariant: (variant: "subscribe" | "claim") => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -224,6 +235,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
     }
   }, [session?.user?.id, session?.accessToken]);
+
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    hydrateLocalPaywallFromAccount(session.user);
+    if (!hasPendingFoundingClaim()) return;
+    let active = true;
+    const token = session.accessToken;
+    void retryPendingFoundingClaim({ accessToken: token }).then((result) => {
+      if (!active || !result || result.status !== "claimed") return;
+      setSession((current) => {
+        if (!current || current.accessToken !== token) return current;
+        const nextUser: AuthUser = {
+          ...current.user,
+          ...(result.user ?? {}),
+          foundingPremiumClaimedAt: result.user?.foundingPremiumClaimedAt ?? result.claimedAt,
+        };
+        return { ...current, user: nextUser };
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    session?.accessToken,
+    session?.user?.id,
+    session?.user?.foundingPremiumClaimedAt,
+    session?.user?.paywallVariant,
+  ]);
 
   const signUpWithEmail = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
     if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
@@ -441,6 +480,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [busy, configured]);
 
+  const claimFoundingPremium = useCallback(
+    async (options?: { variant?: "subscribe" | "claim" | null }): Promise<ClaimExecutionResult> => {
+      const currentSession = session;
+      const result = await executeFoundingClaim({
+        accessToken: currentSession?.accessToken,
+        variant: options?.variant,
+        existingAccountClaimedAt: currentSession?.user?.foundingPremiumClaimedAt ?? null,
+      });
+      if (result.user || result.status === "claimed" || result.status === "already_claimed") {
+        setSession((current) => {
+          if (!current) return current;
+          const nextUser: AuthUser = {
+            ...current.user,
+            ...(result.user ?? {}),
+            foundingPremiumClaimedAt: result.user?.foundingPremiumClaimedAt ?? result.claimedAt,
+            ...(options?.variant && !result.user?.paywallVariant ? { paywallVariant: options.variant } : {}),
+          };
+          return { ...current, user: nextUser };
+        });
+      }
+      return result;
+    },
+    [session],
+  );
+
+  const savePaywallVariant = useCallback(
+    async (variant: "subscribe" | "claim"): Promise<void> => {
+      if (!session?.accessToken) return;
+      const token = session.accessToken;
+      const result = await authSavePaywallVariant(variant, token);
+      if (result.ok) {
+        setSession((current) =>
+          current && current.accessToken === token
+            ? { ...current, user: { ...current.user, paywallVariant: variant } }
+            : current,
+        );
+      }
+    },
+    [session?.accessToken],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status: session ? "authenticated" : "guest",
@@ -461,8 +541,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearError,
       oauthUrl,
       signInWithOAuth,
+      claimFoundingPremium,
+      savePaywallVariant,
     }),
-    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, deleteAccount, hasAppleIdentity, canReauthWithApple, reauthenticateWithApple, consumeEraseLocal, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth],
+    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, deleteAccount, hasAppleIdentity, canReauthWithApple, reauthenticateWithApple, consumeEraseLocal, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth, claimFoundingPremium, savePaywallVariant],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

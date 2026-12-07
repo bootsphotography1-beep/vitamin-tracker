@@ -68,6 +68,7 @@ import { Icon } from "./components/ui/Icon";
 import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { useFirstMeal } from "./state/useFirstMeal";
+import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallController";
 import "./styles/removal-toast-motion.css";
 import "./styles/desktop.css";
 
@@ -279,7 +280,10 @@ function FirstMealHost({
   }, [showsFlow]);
 
   return (
-    <>
+    <PremiumPaywallProvider
+      onboardingFinished={Boolean(api.firstMeal?.onboarding.finished)}
+      showsOnboardingFlow={showsFlow}
+    >
       {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} removalInFooter={removalInFooter} />}
       {showsFlow ? (
         <FirstMealFlow
@@ -288,7 +292,7 @@ function FirstMealHost({
         />
       ) : null}
       {showsFlow || removalInFooter || state.mikeChatOpen ? null : <Toast />}
-    </>
+    </PremiumPaywallProvider>
   );
 }
 

@@ -53,7 +53,13 @@ export type AnalyticsEventName =
   | "auth_oauth_started"
   | "auth_oauth_succeeded"
   | "auth_oauth_failed"
-  | "auth_oauth_canceled";
+  | "auth_oauth_canceled"
+  | "premium_paywall_viewed"
+  | "premium_paywall_cta_tapped"
+  | "premium_paywall_dismissed"
+  | "premium_signin_started"
+  | "premium_claimed"
+  | "premium_banner_tapped";
 
 export interface AnalyticsRecord {
   event: AnalyticsEventName;
@@ -132,17 +138,20 @@ interface PostHogClientLike {
   init: (token: string, config?: Record<string, unknown>) => void;
   capture: (event: string, properties?: Record<string, unknown>) => void;
   identify: (distinctId: string, properties?: Record<string, unknown>) => void;
+  register?: (properties: Record<string, unknown>) => void;
   reset: () => void;
 }
 
 type PendingOp =
   | { kind: "capture"; event: AnalyticsEventName; properties: Record<string, unknown> }
   | { kind: "identify"; userId: string; traits?: Record<string, unknown> }
+  | { kind: "register"; properties: Record<string, unknown> }
   | { kind: "reset" };
 
 let client: PostHogClientLike | null = null;
 let loading: Promise<void> | null = null;
 let initialized = false;
+let superProperties: Record<string, unknown> = {};
 const queue: PendingOp[] = [];
 const listeners = new Set<(record: AnalyticsRecord) => void>();
 
@@ -155,6 +164,8 @@ function flushQueue() {
         client.capture(op.event, op.properties);
       } else if (op.kind === "identify") {
         client.identify(op.userId, op.traits);
+      } else if (op.kind === "register") {
+        client.register?.(op.properties);
       } else if (op.kind === "reset") {
         client.reset();
       }
@@ -208,6 +219,7 @@ export function trackEvent(
   const enriched: Record<string, unknown> = {
     app_name: "mike",
     app_platform: detectPlatform(),
+    ...superProperties,
     ...properties,
   };
   const record: AnalyticsRecord = {
@@ -266,6 +278,29 @@ export function identifyUser(userId: string, traits?: Record<string, unknown>): 
   initAnalytics();
 }
 
+export function registerSuperProperties(properties: Record<string, unknown>): void {
+  superProperties = { ...superProperties, ...properties };
+  const cfg = readPostHogConfig();
+  if (!cfg.configured) return;
+
+  if (client && initialized) {
+    try {
+      client.register?.(properties);
+    } catch {
+      // Ignore analytics errors.
+    }
+    return;
+  }
+
+  queue.push({ kind: "register", properties: { ...properties } });
+  if (queue.length > 100) queue.shift();
+  initAnalytics();
+}
+
+export function getSuperPropertiesForTests(): Record<string, unknown> {
+  return { ...superProperties };
+}
+
 export function resetAnalytics(): void {
   const cfg = readPostHogConfig();
   if (!cfg.configured) return;
@@ -292,6 +327,7 @@ export function resetAnalyticsForTests(): void {
   client = null;
   loading = null;
   initialized = false;
+  superProperties = {};
   queue.length = 0;
   listeners.clear();
 }

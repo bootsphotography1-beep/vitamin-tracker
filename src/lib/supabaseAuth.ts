@@ -29,6 +29,9 @@ export interface SupabaseConfig {
 export interface AuthUser {
   id: string;
   email: string;
+  firstName?: string | null;
+  foundingPremiumClaimedAt?: string | null;
+  paywallVariant?: "subscribe" | "claim" | null;
 }
 
 export interface AuthSession {
@@ -118,12 +121,51 @@ export function validateCredentials(email: string, password: string): string | n
   return null;
 }
 
+function trimmedNonEmpty(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** Only the round-12 CTA-test values are valid; round-11 values read as unset. */
+function parsePaywallVariant(value: unknown): "subscribe" | "claim" | undefined {
+  return value === "subscribe" || value === "claim" ? value : undefined;
+}
+
+function extractFirstName(obj: Record<string, unknown>, meta: Record<string, unknown> | null): string | undefined {
+  const direct = trimmedNonEmpty(obj.firstName);
+  if (direct) return direct;
+  if (!meta) return undefined;
+  const fromFirst = trimmedNonEmpty(meta.first_name) ?? trimmedNonEmpty(meta.given_name);
+  if (fromFirst) return fromFirst;
+  const full = trimmedNonEmpty(meta.full_name) ?? trimmedNonEmpty(meta.name);
+  if (!full) return undefined;
+  const firstWord = full.split(/\s+/)[0];
+  return firstWord || undefined;
+}
+
 function userFrom(value: unknown): AuthUser {
   if (typeof value !== "object" || value === null) return { id: "", email: "" };
   const obj = value as Record<string, unknown>;
+  const meta =
+    typeof obj.user_metadata === "object" && obj.user_metadata !== null
+      ? (obj.user_metadata as Record<string, unknown>)
+      : null;
+
+  const firstName = extractFirstName(obj, meta);
+  const foundingPremiumClaimedAt =
+    trimmedNonEmpty(obj.foundingPremiumClaimedAt) ??
+    (meta ? trimmedNonEmpty(meta.founding_premium_claimed_at) : undefined);
+  const paywallVariant =
+    parsePaywallVariant(obj.paywallVariant) ??
+    (meta ? parsePaywallVariant(meta.paywall_variant) : undefined);
+
   return {
     id: typeof obj.id === "string" ? obj.id : "",
     email: typeof obj.email === "string" ? obj.email : "",
+    ...(firstName !== undefined ? { firstName } : {}),
+    ...(foundingPremiumClaimedAt !== undefined ? { foundingPremiumClaimedAt } : {}),
+    ...(paywallVariant !== undefined ? { paywallVariant } : {}),
   };
 }
 
@@ -167,7 +209,7 @@ function requestHeaders(anonKey: string, accessToken?: string): Record<string, s
 }
 
 /** GoTrue REST call with a hard timeout and no credential logging. */
-async function call(endpoint: string, method: "GET" | "POST", body?: object, accessToken?: string): Promise<RequestResult> {
+async function call(endpoint: string, method: "GET" | "POST" | "PUT", body?: object, accessToken?: string): Promise<RequestResult> {
   const config = readSupabaseConfig();
   if (!config.configured) return { ok: false, data: null, error: NOT_CONFIGURED_MESSAGE };
   const controller = new AbortController();
@@ -401,7 +443,7 @@ export function consumeAuthCallbackFromUrl(): AuthSession | null {
   const expiresAt = typeof payload?.exp === "number" ? payload.exp * 1000 : 0;
   if (!sub || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
   // The provider verifies the token with GoTrue before accepting this identity.
-  return { accessToken, refreshToken, expiresAt, user: { id: sub, email } };
+  return { accessToken, refreshToken, expiresAt, user: userFrom({ id: sub, email, user_metadata: payload?.user_metadata }) };
 }
 
 async function exchangeToken(endpoint: string, body: object): Promise<AuthOutcome> {
@@ -500,6 +542,94 @@ export async function fetchAuthUser(accessToken: string): Promise<{ ok: boolean;
   const result = await call("/auth/v1/user", "GET", undefined, accessToken);
   if (result.ok) return { ok: true, user: userFrom(result.data), unauthorized: false };
   return { ok: false, user: null, unauthorized: typeof result.error === "string" && /401|invalid|expired/i.test(result.error) };
+}
+
+function updateStoredSessionUser(patch: Partial<AuthUser>, parsedUser?: AuthUser): AuthUser | undefined {
+  const stored = readRefreshableSession();
+  const baseUser = stored?.user ?? parsedUser;
+  if (!baseUser) return parsedUser;
+  const merged: AuthUser = {
+    ...baseUser,
+    ...(parsedUser?.id ? parsedUser : {}),
+    ...patch,
+  };
+  if (stored && (!parsedUser?.id || stored.user.id === parsedUser.id)) {
+    writeStoredSession({ ...stored, user: merged });
+  }
+  return merged;
+}
+
+/** Record the user's founding-member free-forever Premium claim in Supabase auth metadata. */
+export async function claimFoundingPremium(options?: {
+  accessToken?: string;
+  claimedAt?: string;
+  variant?: "subscribe" | "claim" | null;
+}): Promise<{ ok: boolean; claimedAt: string; user?: AuthUser; error?: string; offline?: boolean }> {
+  const claimedAt = options?.claimedAt ?? new Date().toISOString();
+  const variant =
+    options?.variant === "subscribe" || options?.variant === "claim" ? options.variant : undefined;
+  const token = options?.accessToken ?? readStoredSession()?.accessToken ?? readRefreshableSession()?.accessToken;
+  if (!token) {
+    return { ok: false, claimedAt, error: "Not signed in.", offline: false };
+  }
+
+  if (token.startsWith("local-")) {
+    const user = updateStoredSessionUser({
+      foundingPremiumClaimedAt: claimedAt,
+      ...(variant ? { paywallVariant: variant } : {}),
+    });
+    return { ok: true, claimedAt, ...(user ? { user } : {}) };
+  }
+
+  const dataPayload: Record<string, string> = {
+    founding_premium_claimed_at: claimedAt,
+    ...(variant ? { paywall_variant: variant } : {}),
+  };
+  const result = await call("/auth/v1/user", "PUT", { data: dataPayload }, token);
+  if (!result.ok) {
+    return {
+      ok: false,
+      claimedAt,
+      error: result.error ?? NETWORK_MESSAGE,
+      offline: result.error === NETWORK_MESSAGE,
+    };
+  }
+
+  const parsed = userFrom(result.data);
+  const resolvedClaimedAt = parsed.foundingPremiumClaimedAt ?? claimedAt;
+  const user = updateStoredSessionUser(
+    {
+      foundingPremiumClaimedAt: resolvedClaimedAt,
+      ...(variant && !parsed.paywallVariant ? { paywallVariant: variant } : {}),
+    },
+    parsed.id ? parsed : undefined,
+  );
+  return {
+    ok: true,
+    claimedAt: resolvedClaimedAt,
+    ...(user ? { user } : {}),
+  };
+}
+
+/** Persist the user's assigned paywall A/B variant in Supabase auth metadata. */
+export async function savePaywallVariant(
+  variant: "subscribe" | "claim",
+  accessToken?: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const token = accessToken ?? readStoredSession()?.accessToken ?? readRefreshableSession()?.accessToken;
+  if (!token) return { ok: false, error: "Not signed in." };
+
+  if (token.startsWith("local-")) {
+    updateStoredSessionUser({ paywallVariant: variant });
+    return { ok: true };
+  }
+
+  const result = await call("/auth/v1/user", "PUT", { data: { paywall_variant: variant } }, token);
+  if (!result.ok) return { ok: false, error: result.error ?? NETWORK_MESSAGE };
+
+  const parsed = userFrom(result.data);
+  updateStoredSessionUser({ paywallVariant: parsed.paywallVariant ?? variant }, parsed.id ? parsed : undefined);
+  return { ok: true };
 }
 
 /** A real authorize URL, or null when OAuth cannot work in this build. */

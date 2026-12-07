@@ -1,0 +1,582 @@
+/* Round 12 · Combined founding paywall: shared sheet, pass card, timeline & chips.
+ * Light-first tokens, dark under @media (prefers-color-scheme: dark) and
+ * :root[data-theme="dark"], preserving the round-11 light theme. */
+
+.pw-sheet {
+  --pw-canvas: var(--mike-canvas, #f6f7f8);
+  --pw-surface: var(--mike-surface, #ffffff);
+  --pw-ink: var(--mike-ink, #111417);
+  --pw-ink-2: var(--mike-ink-2, #5a626a);
+  --pw-ink-3: var(--mike-ink-3, #737b84);
+  --pw-accent: var(--mike-accent, #1b8a91);
+  --pw-green: #1e8e4e;
+  --pw-amber: #b86b11;
+  --pw-cta: #111417;
+  --pw-on-cta: #ffffff;
+  --pw-edge: rgba(17, 20, 23, 0.08);
+  --pw-hl: rgba(255, 255, 255, 0.9);
+  --pw-close-bg: rgba(17, 20, 23, 0.06);
+  --pw-icon-bg: rgba(27, 138, 145, 0.12);
+  --pw-pass-bg: linear-gradient(135deg, rgba(27, 138, 145, 0.14) 0%, rgba(255, 255, 255, 0.94) 48%, rgba(30, 142, 78, 0.1) 100%), #ffffff;
+  --pw-pass-border: rgba(27, 138, 145, 0.24);
+  --pw-pass-shadow: 0 14px 32px rgba(17, 20, 23, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --pw-pass-sheen: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.45) 50%, transparent 58%);
+  --pw-aura-a: radial-gradient(50% 50% at 30% 45%, rgba(27, 138, 145, 0.12), transparent 70%),
+    radial-gradient(45% 45% at 78% 40%, rgba(30, 142, 78, 0.08), transparent 70%);
+  --pw-aura-b: radial-gradient(45% 40% at 70% 40%, rgba(184, 107, 17, 0.1), transparent 70%),
+    radial-gradient(45% 45% at 25% 55%, rgba(27, 138, 145, 0.08), transparent 70%);
+  --pw-live-bg: rgba(184, 107, 17, 0.1);
+  --pw-live-border: rgba(184, 107, 17, 0.26);
+  --pw-chip-bg: rgba(17, 20, 23, 0.04);
+  --pw-ring-from: rgb(27, 138, 145);
+  --pw-ring-to: rgb(30, 142, 78);
+  --pw-serif: "Newsreader", "New York", Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pw-sheet {
+    --pw-canvas: #0e1012;
+    --pw-surface: #171a1d;
+    --pw-ink: #f1f3f4;
+    --pw-ink-2: #9aa2a8;
+    --pw-ink-3: #7c848b;
+    --pw-accent: #5cc6cc;
+    --pw-green: #7be495;
+    --pw-amber: #e9a75a;
+    --pw-cta: #f1f3f4;
+    --pw-on-cta: #0e1012;
+    --pw-edge: rgba(255, 255, 255, 0.07);
+    --pw-hl: rgba(255, 255, 255, 0.19);
+    --pw-close-bg: rgba(255, 255, 255, 0.07);
+    --pw-icon-bg: rgba(92, 198, 204, 0.13);
+    --pw-pass-bg: linear-gradient(135deg, rgba(92, 198, 204, 0.22) 0%, rgba(18, 21, 24, 0.85) 46%, rgba(123, 228, 149, 0.14) 100%), #121518;
+    --pw-pass-border: rgba(92, 198, 204, 0.28);
+    --pw-pass-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    --pw-pass-sheen: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.12) 50%, transparent 58%);
+    --pw-aura-a: radial-gradient(50% 50% at 30% 45%, rgba(92, 198, 204, 0.16), transparent 70%),
+      radial-gradient(45% 45% at 78% 40%, rgba(123, 228, 149, 0.1), transparent 70%);
+    --pw-aura-b: radial-gradient(45% 40% at 70% 40%, rgba(233, 167, 90, 0.13), transparent 70%),
+      radial-gradient(45% 45% at 25% 55%, rgba(92, 198, 204, 0.1), transparent 70%);
+    --pw-live-bg: rgba(233, 167, 90, 0.1);
+    --pw-live-border: rgba(233, 167, 90, 0.25);
+    --pw-chip-bg: rgba(255, 255, 255, 0.05);
+    --pw-ring-from: rgb(92, 198, 204);
+    --pw-ring-to: rgb(123, 228, 149);
+  }
+}
+
+:root[data-theme="dark"] .pw-sheet {
+  --pw-canvas: #0e1012;
+  --pw-surface: #171a1d;
+  --pw-ink: #f1f3f4;
+  --pw-ink-2: #9aa2a8;
+  --pw-ink-3: #7c848b;
+  --pw-accent: #5cc6cc;
+  --pw-green: #7be495;
+  --pw-amber: #e9a75a;
+  --pw-cta: #f1f3f4;
+  --pw-on-cta: #0e1012;
+  --pw-edge: rgba(255, 255, 255, 0.07);
+  --pw-hl: rgba(255, 255, 255, 0.19);
+  --pw-close-bg: rgba(255, 255, 255, 0.07);
+  --pw-icon-bg: rgba(92, 198, 204, 0.13);
+  --pw-pass-bg: linear-gradient(135deg, rgba(92, 198, 204, 0.22) 0%, rgba(18, 21, 24, 0.85) 46%, rgba(123, 228, 149, 0.14) 100%), #121518;
+  --pw-pass-border: rgba(92, 198, 204, 0.28);
+  --pw-pass-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --pw-pass-sheen: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.12) 50%, transparent 58%);
+  --pw-aura-a: radial-gradient(50% 50% at 30% 45%, rgba(92, 198, 204, 0.16), transparent 70%),
+    radial-gradient(45% 45% at 78% 40%, rgba(123, 228, 149, 0.1), transparent 70%);
+  --pw-aura-b: radial-gradient(45% 40% at 70% 40%, rgba(233, 167, 90, 0.13), transparent 70%),
+    radial-gradient(45% 45% at 25% 55%, rgba(92, 198, 204, 0.1), transparent 70%);
+  --pw-live-bg: rgba(233, 167, 90, 0.1);
+  --pw-live-border: rgba(233, 167, 90, 0.25);
+  --pw-chip-bg: rgba(255, 255, 255, 0.05);
+  --pw-ring-from: rgb(92, 198, 204);
+  --pw-ring-to: rgb(123, 228, 149);
+}
+
+/* ---- Modal shell ---- */
+
+.pw-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  margin: 0 auto;
+  height: var(--vv-visible, 100dvh);
+  background: var(--pw-canvas);
+  color: var(--pw-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  overscroll-behavior: none;
+  outline: none;
+  animation: mike-sheet-rise-spring 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pw-aura {
+  position: absolute;
+  inset: -80px -60px auto;
+  height: 460px;
+  background: var(--pw-aura-a);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pw-aura.pw-aura-b {
+  inset: -120px -80px auto;
+  height: 520px;
+  background: var(--pw-aura-b);
+}
+
+.pw-top {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 20px 0;
+}
+
+.pw-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--pw-close-bg);
+  border: 1px solid var(--pw-edge);
+  color: var(--pw-ink-2);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pw-close:focus-visible,
+.pw-cta:focus-visible {
+  outline: 2px solid var(--pw-accent);
+  outline-offset: 2px;
+}
+
+.pw-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pw-pad {
+  padding: 0 20px 16px;
+}
+
+.pw-foot {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 10px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, transparent 0%, var(--pw-canvas) 22%);
+}
+
+.pw-cta {
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--pw-cta);
+  color: var(--pw-on-cta);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 18px;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pw-cta:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.pw-cta:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pw-micro {
+  text-align: center;
+  font-size: 12px;
+  color: var(--pw-ink-2);
+  margin-top: 9px;
+}
+
+.pw-status {
+  text-align: center;
+  font-size: 12px;
+  color: var(--pw-amber);
+  margin-top: 8px;
+}
+
+.pw-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Entrance & ring motion ---- */
+
+.pw-stagger {
+  animation: pw-stagger-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--pw-stagger-i, 0) * 40ms);
+}
+
+@keyframes pw-stagger-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pw-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.pw-ring-seg {
+  stroke: color-mix(
+    in srgb,
+    var(--pw-ring-from) calc((1 - var(--pw-seg-t, 0)) * 100%),
+    var(--pw-ring-to) calc(var(--pw-seg-t, 0) * 100%)
+  );
+}
+
+.pw-ring-seg.is-animated {
+  opacity: 0;
+  animation: pw-seg-reveal 160ms ease forwards;
+  animation-delay: var(--pw-seg-delay, 0ms);
+}
+
+@keyframes pw-seg-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---- Founding pass card ---- */
+
+.pw-pass {
+  margin-top: 10px;
+  height: 150px;
+  border-radius: 22px;
+  padding: 16px 18px;
+  overflow: hidden;
+  position: relative;
+  background: var(--pw-pass-bg);
+  border: 1px solid var(--pw-pass-border);
+  box-shadow: var(--pw-pass-shadow);
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+}
+
+.pw-pass::after {
+  content: "";
+  position: absolute;
+  inset: -40% -60%;
+  background: var(--pw-pass-sheen);
+  transform: translateX(-60%);
+  pointer-events: none;
+  animation: pw-pass-sheen 1.4s 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) 1 both;
+}
+
+@keyframes pw-pass-sheen {
+  from { transform: translateX(-60%); }
+  to { transform: translateX(60%); }
+}
+
+.pw-pass-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  position: relative;
+  z-index: 1;
+}
+
+.pw-pass-brand {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.pw-pass-kind {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--pw-accent);
+  margin-top: 2px;
+}
+
+.pw-pass-meta {
+  position: absolute;
+  left: 18px;
+  bottom: 14px;
+  z-index: 1;
+}
+
+.pw-pass-meta2 {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  text-align: right;
+  z-index: 1;
+}
+
+.pw-pass-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--pw-ink-3);
+  font-weight: 600;
+}
+
+.pw-pass-value {
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.pw-pass-value.is-green {
+  color: var(--pw-green);
+}
+
+/* ---- Headline, sub-line, signature ---- */
+
+.pw-f-h {
+  font-size: 26px;
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin: 18px 0 6px;
+}
+
+.pw-f-sub {
+  font-size: 14px;
+  color: var(--pw-ink-2);
+  margin: 0;
+}
+
+.pw-f-sig {
+  font-family: var(--pw-serif);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--pw-ink-2);
+  margin-top: 6px;
+}
+
+/* ---- Timeline ---- */
+
+.pw-tl {
+  margin-top: 20px;
+  position: relative;
+  --pw-tl-last: 74px;
+}
+
+.pw-tl::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 14px;
+  height: calc(100% - 14px - var(--pw-tl-last, 74px));
+  width: 2px;
+  background: linear-gradient(180deg, var(--pw-accent), var(--pw-amber) 55%, var(--pw-green));
+  opacity: 0.6;
+  transform-origin: top;
+  animation: pw-tl-draw 600ms 350ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes pw-tl-draw {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+.pw-node {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 12px;
+  padding-bottom: 18px;
+  position: relative;
+}
+
+.pw-node:last-child {
+  padding-bottom: 0;
+}
+
+.pw-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--pw-canvas);
+  border: 2px solid var(--pw-accent);
+  color: var(--pw-accent);
+  font-size: 14px;
+  font-weight: 600;
+  z-index: 1;
+}
+
+.pw-node:nth-child(2) .pw-dot {
+  border-color: var(--pw-amber);
+  color: var(--pw-amber);
+}
+
+.pw-node:nth-child(3) .pw-dot {
+  border-color: var(--pw-green);
+  color: var(--pw-green);
+}
+
+.pw-node b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pw-node-desc {
+  display: block;
+  font-size: 13px;
+  color: var(--pw-ink-2);
+  margin-top: 2px;
+}
+
+.pw-node-desc em {
+  font-style: normal;
+  color: var(--pw-ink);
+}
+
+.pw-live {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pw-amber);
+  font-variant-numeric: tabular-nums;
+  background: var(--pw-live-bg);
+  border: 1px solid var(--pw-live-border);
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+
+.pw-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pw-amber);
+  flex: none;
+  animation: pw-live-blink 1s steps(2) infinite;
+}
+
+@keyframes pw-live-blink {
+  50% { opacity: 0.35; }
+}
+
+/* ---- Benefit chips ---- */
+
+.pw-chips {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.pw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  background: var(--pw-chip-bg);
+  border: 1px solid var(--pw-edge);
+  font-size: 13px;
+}
+
+/* Teal icon tile (round 12 review: the base .pw-ic rule went away with Variant A's CSS). */
+.pw-chip .pw-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--pw-icon-bg);
+  color: var(--pw-accent);
+}
+
+/* ---- Reduced motion & reduced transparency ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-sheet {
+    animation: pw-fade-in 180ms ease both;
+  }
+
+  .pw-stagger {
+    animation: pw-fade-in 180ms ease both;
+    animation-delay: 0ms;
+  }
+
+  .pw-pass::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  .pw-tl::before {
+    animation: none;
+    transform: none;
+  }
+
+  .pw-live-dot {
+    animation: none;
+  }
+
+  .pw-ring-seg.is-animated {
+    animation: none;
+    opacity: 1;
+  }
+
+  .pw-cta {
+    transition: none;
+  }
+
+  .pw-cta:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pw-pass,
+  .pw-close,
+  .pw-chip,
+  .pw-live {
+    background: var(--pw-surface);
+    background-image: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

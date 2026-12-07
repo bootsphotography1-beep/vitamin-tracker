@@ -1,0 +1,188 @@
+import { pickRandomPaywallVariant } from "./premiumOffer";
+import { claimFoundingPremium, type AuthUser } from "./supabaseAuth";
+
+export const PREMIUM_PAYWALL_STORAGE_KEY = "mike:premium-paywall:v1";
+
+export const OFFLINE_CLAIM_SAVED_MESSAGE =
+  "Saved — we'll finish locking it in when you're online.";
+
+export interface LocalPaywallRecord {
+  variant?: "subscribe" | "claim";
+  firstShownAt?: string | null;
+  dismissedAt?: string | null;
+  claimedAt?: string | null;
+  pendingClaimAt?: string | null;
+}
+
+export interface ClaimExecutionResult {
+  status: "claimed" | "pending" | "already_claimed";
+  claimedAt: string;
+  message?: string;
+  user?: AuthUser;
+}
+
+function readLocalPaywallRecord(): LocalPaywallRecord {
+  try {
+    if (typeof localStorage === "undefined") return {};
+    const raw = localStorage.getItem(PREMIUM_PAYWALL_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
+    const obj = parsed as Record<string, unknown>;
+    // One-time legacy migration, preserving every timestamp and any pending claim.
+    if (obj.variant === "pass" || obj.variant === "note") {
+      const migrated = { ...obj, variant: pickRandomPaywallVariant() } as LocalPaywallRecord;
+      localStorage.setItem(PREMIUM_PAYWALL_STORAGE_KEY, JSON.stringify(migrated));
+      return migrated;
+    }
+    return obj as LocalPaywallRecord;
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalPaywallRecord(patch: Partial<LocalPaywallRecord>): LocalPaywallRecord {
+  const existing = readLocalPaywallRecord();
+  const next: LocalPaywallRecord = { ...existing, ...patch };
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(PREMIUM_PAYWALL_STORAGE_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // Storage may be unavailable; caller still gets the in-memory result.
+  }
+  return next;
+}
+
+/** True when a prior claim could not reach the server and still needs retry. */
+export function hasPendingFoundingClaim(): boolean {
+  const record = readLocalPaywallRecord();
+  return typeof record.pendingClaimAt === "string" && record.pendingClaimAt.trim().length > 0;
+}
+
+/** Hydrate local paywall state from the signed-in user's account metadata. */
+export function hydrateLocalPaywallFromAccount(user: AuthUser | null | undefined): void {
+  if (!user) return;
+  const patch: Partial<LocalPaywallRecord> = {};
+  let hasChanges = false;
+
+  if (user.paywallVariant === "subscribe" || user.paywallVariant === "claim") {
+    patch.variant = user.paywallVariant;
+    hasChanges = true;
+  }
+
+  if (typeof user.foundingPremiumClaimedAt === "string" && user.foundingPremiumClaimedAt.trim().length > 0) {
+    const existing = readLocalPaywallRecord();
+    patch.claimedAt = existing.claimedAt ?? user.foundingPremiumClaimedAt;
+    patch.pendingClaimAt = null;
+    hasChanges = true;
+  }
+
+  if (hasChanges) {
+    writeLocalPaywallRecord(patch);
+  }
+}
+
+/** Execute a founding-member claim, persisting locally first so a claim is never lost. */
+export async function executeFoundingClaim(options?: {
+  accessToken?: string;
+  variant?: "subscribe" | "claim" | null;
+  existingAccountClaimedAt?: string | null;
+  now?: () => Date;
+}): Promise<ClaimExecutionResult> {
+  const existing = readLocalPaywallRecord();
+  const accountClaimedAt =
+    typeof options?.existingAccountClaimedAt === "string" && options.existingAccountClaimedAt.trim().length > 0
+      ? options.existingAccountClaimedAt
+      : null;
+
+  if (accountClaimedAt) {
+    const resolvedClaimedAt = existing.claimedAt ?? accountClaimedAt;
+    writeLocalPaywallRecord({
+      claimedAt: resolvedClaimedAt,
+      pendingClaimAt: null,
+    });
+    return {
+      status: "already_claimed",
+      claimedAt: resolvedClaimedAt,
+    };
+  }
+
+  const claimedAt =
+    (typeof existing.pendingClaimAt === "string" && existing.pendingClaimAt.trim()) ||
+    (options?.now ? options.now() : new Date()).toISOString();
+  const variant =
+    options?.variant === "subscribe" || options?.variant === "claim"
+      ? options.variant
+      : existing.variant;
+
+  // Persist locally before attempting the network call so offline/crashes never lose a claim.
+  writeLocalPaywallRecord({
+    claimedAt,
+    pendingClaimAt: claimedAt,
+    ...(variant ? { variant } : {}),
+  });
+
+  const response = await claimFoundingPremium({
+    accessToken: options?.accessToken,
+    claimedAt,
+    variant: variant ?? null,
+  });
+
+  if (response.ok) {
+    writeLocalPaywallRecord({
+      claimedAt: response.claimedAt,
+      pendingClaimAt: null,
+      ...(variant ? { variant } : {}),
+    });
+    return {
+      status: "claimed",
+      claimedAt: response.claimedAt,
+      ...(response.user ? { user: response.user } : {}),
+    };
+  }
+
+  return {
+    status: "pending",
+    claimedAt,
+    message: OFFLINE_CLAIM_SAVED_MESSAGE,
+  };
+}
+
+/** Retry a locally pending founding-member claim when signed in. */
+export async function retryPendingFoundingClaim(options?: {
+  accessToken?: string;
+}): Promise<ClaimExecutionResult | null> {
+  if (!hasPendingFoundingClaim()) return null;
+
+  const record = readLocalPaywallRecord();
+  const pendingAt = record.pendingClaimAt!.trim();
+  const variant =
+    record.variant === "subscribe" || record.variant === "claim" ? record.variant : null;
+
+  const response = await claimFoundingPremium({
+    accessToken: options?.accessToken,
+    claimedAt: pendingAt,
+    variant,
+  });
+
+  if (response.ok) {
+    writeLocalPaywallRecord({
+      claimedAt: response.claimedAt,
+      pendingClaimAt: null,
+    });
+    return {
+      status: "claimed",
+      claimedAt: response.claimedAt,
+      ...(response.user ? { user: response.user } : {}),
+    };
+  }
+
+  return {
+    status: "pending",
+    claimedAt: pendingAt,
+    message: OFFLINE_CLAIM_SAVED_MESSAGE,
+  };
+}

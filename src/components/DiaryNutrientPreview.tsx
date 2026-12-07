@@ -15,6 +15,8 @@ import {
 import { ScoreRing3D, useScoreRing3D, type ScoreRing3DHandle } from "./ScoreRing3D";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
+import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
+import { TodayPremiumBanner } from "./premium/TodayPremiumBanner";
 import "../styles/score-ring-3d.css";
 import "../styles/phone-trends.css";
 import "../styles/today-health-and-macro.css";
@@ -106,6 +108,8 @@ export interface DiaryNutrientPreviewProps {
    *  calories block, no "Low today" row), and closing the map hands focus back
    *  to the ring. Default "phone" is unchanged. */
   variant?: "phone" | "web";
+  /** Optional Today reminder banner rendered directly above the Today bento. */
+  premiumBanner?: ReactNode;
 }
 
 /** The hero score and the calories-left block. */
@@ -113,6 +117,7 @@ export function DiaryNutrientPreview({
   score, deltaText, calories, macros, hasEntries, heroRef, caloriesRef,
   displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef, onOpenNutrient, pages = [],
   variant = "phone",
+  premiumBanner,
 }: DiaryNutrientPreviewProps) {
   const web = variant === "web";
   const ring = useScoreRing3D();
@@ -240,9 +245,16 @@ export function DiaryNutrientPreview({
     </p>
   );
   const sidePages = pages.filter((page) => page.id !== "mike");
+  const paywall = usePremiumPaywallOptional();
+  const resolvedPremiumBanner =
+    premiumBanner ??
+    (paywall?.showTodayBanner ? (
+      <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} />
+    ) : null);
 
   return (
     <>
+      {resolvedPremiumBanner}
       {web ? (
         <section className="mike-today-section mike-today-hero is-web" data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
           <div className="mike-hero-carousel">

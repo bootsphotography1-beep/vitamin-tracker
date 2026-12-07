@@ -6,15 +6,33 @@ import { DataExportPanel } from "./DataExportPanel";
 import { Button } from "./ui/Button";
 import { SyncStatusPanel } from "./SyncStatus";
 import { DeleteAccountSheet } from "./DeleteAccountSheet";
+import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
+import { isOfferOpen, readPaywallRecord } from "../lib/premiumOffer";
+import "../styles/premium-paywall-shared.css";
+
+export interface AccountScreenProps {
+  onOpenPremium?: () => void;
+}
 
 /** Account & sync. An account is always available: hosted Supabase when
  *  configured, a real on-device account otherwise. */
-export function AccountScreen() {
+export function AccountScreen({ onOpenPremium }: AccountScreenProps = {}) {
   const { dispatch } = useAppState();
   const auth = useAuth();
+  const paywall = usePremiumPaywallOptional();
   const { profile, update } = useNutritionProfile();
   const [showExport, setShowExport] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  const record = readPaywallRecord();
+  const isClaimed = Boolean(
+    paywall?.isClaimed ||
+      auth.user?.foundingPremiumClaimedAt ||
+      record?.claimedAt ||
+      record?.pendingClaimAt,
+  );
+  const offerOpen = paywall ? paywall.isOfferOpen : isOfferOpen();
+  const handleOpenPremium = onOpenPremium ?? (paywall ? () => paywall.openPaywall("account") : undefined);
 
   if (showExport) {
     return (
@@ -76,6 +94,34 @@ export function AccountScreen() {
           Export &amp; backup data
         </Button>
       </section>
+
+      {isClaimed ? (
+        <section className="card info-card pw-account-card" data-testid="account-premium-row">
+          <div className="pw-account-row">
+            <span className="pw-account-ic" aria-hidden="true">∞</span>
+            <div className="pw-account-copy">
+              <p className="strong">Founding member</p>
+              <p className="card-body">Premium, free forever</p>
+            </div>
+            <Button variant="secondary" full={false} onClick={handleOpenPremium}>
+              View pass
+            </Button>
+          </div>
+        </section>
+      ) : offerOpen ? (
+        <section className="card info-card pw-account-card" data-testid="account-premium-row">
+          <div className="pw-account-row">
+            <span className="pw-account-ic" aria-hidden="true">∞</span>
+            <div className="pw-account-copy">
+              <p className="strong">Claim free Premium</p>
+              <p className="card-body">Free forever if you claim by Dec 20</p>
+            </div>
+            <Button full={false} onClick={handleOpenPremium}>
+              Claim
+            </Button>
+          </div>
+        </section>
+      ) : null}
 
       {auth.error ? (
         <p className="field-error" role="alert">{auth.error}</p>

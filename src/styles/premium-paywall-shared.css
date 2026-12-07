@@ -1,0 +1,474 @@
+/* Round 11 · Claimed Screen, Today Reminder Banner & Account Row
+ * Light-first tokens, dark under @media (prefers-color-scheme: dark) and
+ * :root[data-theme="dark"], with solid surfaces for reduced transparency. */
+
+/* ---- Shared tokens for Today banner & Account row (outside .pw-sheet) ---- */
+
+.pw-today-banner,
+.pw-account-card {
+  --pw-ink: var(--mike-ink, #111417);
+  --pw-ink-2: var(--mike-ink-2, #5a626a);
+  --pw-surface: var(--mike-surface, #ffffff);
+  --pw-accent: var(--mike-accent, #1b8a91);
+  --pw-cta: #111417;
+  --pw-on-cta: #ffffff;
+  --pw-banner-bg: linear-gradient(100deg, rgba(27, 138, 145, 0.12), rgba(255, 255, 255, 0.84) 60%);
+  --pw-banner-border: rgba(27, 138, 145, 0.24);
+  --pw-banner-shadow: 0 6px 18px rgba(17, 20, 23, 0.05);
+  --pw-icon-bg: rgba(27, 138, 145, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pw-today-banner,
+  :root:not([data-theme="light"]) .pw-account-card {
+    --pw-ink: #f1f3f4;
+    --pw-ink-2: #9aa2a8;
+    --pw-surface: #171a1d;
+    --pw-accent: #5cc6cc;
+    --pw-cta: #f1f3f4;
+    --pw-on-cta: #0e1012;
+    --pw-banner-bg: linear-gradient(100deg, rgba(92, 198, 204, 0.16), rgba(255, 255, 255, 0.04) 60%);
+    --pw-banner-border: rgba(92, 198, 204, 0.25);
+    --pw-banner-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+    --pw-icon-bg: rgba(92, 198, 204, 0.14);
+  }
+}
+
+:root[data-theme="dark"] .pw-today-banner,
+:root[data-theme="dark"] .pw-account-card {
+  --pw-ink: #f1f3f4;
+  --pw-ink-2: #9aa2a8;
+  --pw-surface: #171a1d;
+  --pw-accent: #5cc6cc;
+  --pw-cta: #f1f3f4;
+  --pw-on-cta: #0e1012;
+  --pw-banner-bg: linear-gradient(100deg, rgba(92, 198, 204, 0.16), rgba(255, 255, 255, 0.04) 60%);
+  --pw-banner-border: rgba(92, 198, 204, 0.25);
+  --pw-banner-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+  --pw-icon-bg: rgba(92, 198, 204, 0.14);
+}
+
+/* ---- Claimed Screen (inside .pw-sheet) ---- */
+
+/* The ring's own glow replaces the generic sheet aura, so the burst can fade
+ * the sheet to fully transparent with no gradient left behind. */
+.pw-sheet[data-variant="claimed"] .pw-aura {
+  display: none;
+}
+
+.pw-sheet[data-variant="claimed"] {
+  --pw-canvas-rgb: 246, 247, 248;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pw-sheet[data-variant="claimed"] {
+    --pw-canvas-rgb: 14, 16, 18;
+  }
+}
+
+:root[data-theme="dark"] .pw-sheet[data-variant="claimed"] {
+  --pw-canvas-rgb: 14, 16, 18;
+}
+
+.pw-sheet[data-variant="claimed"] .pw-pad {
+  display: flex;
+  min-height: 100%;
+  padding: 0;
+}
+
+/* Prototype frame 2 at 393x852: ring centre at 30.5vh, copy at ~452px. */
+.pw-sheet[data-variant="claimed"] .pw-claimed-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  box-sizing: border-box;
+  padding: max(330px, 53vh) 28px 24px;
+  padding: max(330px, 53dvh) 28px 24px;
+}
+
+/* Radial teal -> green bloom behind the tiles (prototype's .claimed .glow). */
+.pw-claimed-glow {
+  position: absolute;
+  left: 50%;
+  top: 30.5%;
+  width: min(420px, 110vw);
+  height: min(420px, 110vw);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(27, 138, 145, 0.16),
+    rgba(30, 142, 78, 0.05) 60%,
+    transparent
+  );
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 600ms ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pw-claimed-glow {
+    background: radial-gradient(
+      closest-side,
+      rgba(92, 198, 204, 0.2),
+      rgba(123, 228, 149, 0.06) 60%,
+      transparent
+    );
+  }
+}
+
+:root[data-theme="dark"] .pw-claimed-glow {
+  background: radial-gradient(
+    closest-side,
+    rgba(92, 198, 204, 0.2),
+    rgba(123, 228, 149, 0.06) 60%,
+    transparent
+  );
+}
+
+/* Copy and CTA start hidden, then fade in and rise 8px once the ring lands. */
+.pw-sheet[data-variant="claimed"] .pw-claimed-h,
+.pw-sheet[data-variant="claimed"] .pw-claimed-sub,
+.pw-sheet[data-variant="claimed"] .pw-mini-pass,
+.pw-sheet[data-variant="claimed"] .pw-claimed-status {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+  transition: opacity 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.pw-sheet[data-variant="claimed"].is-landed .pw-claimed-h,
+.pw-sheet[data-variant="claimed"].is-landed .pw-claimed-sub,
+.pw-sheet[data-variant="claimed"].is-landed .pw-mini-pass,
+.pw-sheet[data-variant="claimed"].is-landed .pw-claimed-status {
+  opacity: 1;
+  transform: none;
+}
+
+.pw-sheet[data-variant="claimed"].is-landed .pw-claimed-sub {
+  transition-delay: 60ms;
+}
+
+.pw-sheet[data-variant="claimed"].is-landed .pw-mini-pass {
+  transition-delay: 120ms;
+}
+
+.pw-sheet[data-variant="claimed"].is-landed .pw-claimed-status {
+  transition-delay: 180ms;
+}
+
+.pw-sheet[data-variant="claimed"].is-landed .pw-claimed-glow {
+  opacity: 1;
+}
+
+.pw-claimed-h {
+  margin: 0 0 8px;
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--pw-ink);
+}
+
+.pw-claimed-sub {
+  margin: 0 0 20px;
+  max-width: 310px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--pw-ink-2);
+}
+
+.pw-mini-pass {
+  width: 100%;
+  min-height: 92px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  padding: 14px 16px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--pw-pass-bg);
+  border: 1px solid var(--pw-pass-border);
+  box-shadow: var(--pw-pass-shadow);
+}
+
+.pw-mini-pass-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pw-mini-pass-brand {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--pw-ink);
+}
+
+.pw-mini-pass-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pw-accent);
+}
+
+.pw-mini-pass-date {
+  font-size: 13px;
+  color: var(--pw-ink-2);
+}
+
+.pw-mini-pass-free {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pw-green);
+}
+
+.pw-claimed-status {
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pw-ink-2);
+}
+
+/* The CTA follows the copy 180ms later; the pinned footer has no gradient of
+ * its own so the burst can crossfade cleanly into Today. */
+.pw-sheet[data-variant="claimed"] .pw-foot {
+  background: transparent;
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+  transition: opacity 320ms ease 180ms,
+    transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 180ms;
+}
+
+.pw-sheet[data-variant="claimed"].is-landed .pw-foot {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- Burst: copy/CTA shrink away; the sheet clears after a 200ms delay ---- */
+
+.pw-sheet[data-variant="claimed"].is-bursting,
+.pw-sheet[data-variant="claimed"].is-frozen {
+  animation: none;
+}
+
+.pw-sheet[data-variant="claimed"].is-bursting .pw-claimed-h,
+.pw-sheet[data-variant="claimed"].is-bursting .pw-claimed-sub,
+.pw-sheet[data-variant="claimed"].is-bursting .pw-mini-pass,
+.pw-sheet[data-variant="claimed"].is-bursting .pw-claimed-status,
+.pw-sheet[data-variant="claimed"].is-bursting .pw-foot {
+  opacity: 0 !important;
+  transform: scale(0.96) !important;
+  transition: opacity 200ms ease, transform 200ms ease !important;
+  transition-delay: 0ms !important;
+}
+
+.pw-sheet[data-variant="claimed"].is-bursting .pw-claimed-glow {
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.pw-sheet[data-variant="claimed"].is-bursting:not(.is-fallback):not(.is-frozen) {
+  background-color: transparent;
+  transition: background-color 400ms 200ms ease;
+}
+
+/* 2D fallback: a 300ms crossfade into the app (FoundingRing3D calls onDone). */
+.pw-sheet[data-variant="claimed"].is-fallback.is-bursting {
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+/* ---- Frozen frame: exact alpha, no transition lag ---- */
+
+.pw-sheet[data-variant="claimed"].is-frozen.is-bursting {
+  background: color-mix(
+    in srgb,
+    var(--pw-canvas) calc(var(--pw-claimed-bg-alpha, 0) * 100%),
+    transparent
+  );
+}
+
+@supports not (background: color-mix(in srgb, red 50%, transparent)) {
+  .pw-sheet[data-variant="claimed"].is-frozen.is-bursting {
+    background-color: rgba(var(--pw-canvas-rgb, 14, 16, 18), var(--pw-claimed-bg-alpha, 0));
+  }
+}
+
+.pw-sheet[data-variant="claimed"].is-frozen .pw-claimed-h,
+.pw-sheet[data-variant="claimed"].is-frozen .pw-claimed-sub,
+.pw-sheet[data-variant="claimed"].is-frozen .pw-mini-pass,
+.pw-sheet[data-variant="claimed"].is-frozen .pw-claimed-status,
+.pw-sheet[data-variant="claimed"].is-frozen .pw-foot,
+.pw-sheet[data-variant="claimed"].is-frozen .pw-claimed-glow {
+  transition: none !important;
+}
+
+.pw-sheet[data-variant="claimed"].is-frozen.is-bursting .pw-claimed-h,
+.pw-sheet[data-variant="claimed"].is-frozen.is-bursting .pw-claimed-sub,
+.pw-sheet[data-variant="claimed"].is-frozen.is-bursting .pw-mini-pass,
+.pw-sheet[data-variant="claimed"].is-frozen.is-bursting .pw-claimed-status,
+.pw-sheet[data-variant="claimed"].is-frozen.is-bursting .pw-foot {
+  opacity: var(--pw-claimed-copy-alpha, 0);
+  transform: scale(0.96);
+}
+
+.pw-sheet[data-variant="claimed"].is-frozen.is-bursting .pw-claimed-glow {
+  opacity: 0;
+}
+
+/* ---- Today Reminder Banner ---- */
+
+.pw-today-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: 20px;
+  background: var(--pw-banner-bg);
+  border: 1px solid var(--pw-banner-border);
+  box-shadow: var(--pw-banner-shadow);
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  color: var(--pw-ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pw-today-banner:active {
+  transform: scale(0.985);
+}
+
+.pw-today-banner:focus-visible {
+  outline: 2px solid var(--pw-accent);
+  outline-offset: 2px;
+}
+
+.pw-today-banner-ic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--pw-icon-bg);
+  color: var(--pw-accent);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.pw-today-banner-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pw-today-banner-text b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--pw-ink);
+}
+
+.pw-today-banner-text span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--pw-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pw-today-banner-go {
+  margin-left: auto;
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--pw-cta);
+  color: var(--pw-on-cta);
+  font-size: 13px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+
+/* ---- Account Row ---- */
+
+.pw-account-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pw-account-ic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--pw-icon-bg);
+  color: var(--pw-accent);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.pw-account-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.pw-account-copy .strong {
+  margin: 0;
+}
+
+.pw-account-copy .card-body {
+  margin: 2px 0 0;
+}
+
+/* ---- Reduced motion & reduced transparency ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-today-banner {
+    transition: none;
+  }
+
+  .pw-today-banner:active {
+    transform: none;
+  }
+
+  .pw-sheet[data-variant="claimed"] .pw-claimed-h,
+  .pw-sheet[data-variant="claimed"] .pw-claimed-sub,
+  .pw-sheet[data-variant="claimed"] .pw-mini-pass,
+  .pw-sheet[data-variant="claimed"] .pw-claimed-status,
+  .pw-sheet[data-variant="claimed"] .pw-foot,
+  .pw-sheet[data-variant="claimed"] .pw-claimed-glow {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pw-mini-pass,
+  .pw-today-banner {
+    background: var(--pw-surface);
+    background-image: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
