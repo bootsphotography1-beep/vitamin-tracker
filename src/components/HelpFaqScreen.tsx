@@ -6,9 +6,7 @@ import { Icon } from "./ui/Icon";
 import {
   FOOD_SCALE_PICKS,
   amazonScaleUrl,
-  dismissPostOnboardingHelp,
   hasAffiliateScaleLinks,
-  resetPostOnboardingHelp,
 } from "../lib/foodScalePicks";
 import {
   MEASURING_GUIDES,
@@ -139,7 +137,6 @@ export function HelpFaqScreen() {
   }, []);
 
   useEffect(() => {
-    dismissPostOnboardingHelp();
     trackEvent("help_faq_opened", { surface: "you" });
 
     const anchor = resolvedAnchorRef.current;
@@ -162,12 +159,6 @@ export function HelpFaqScreen() {
   }, []);
 
   const close = () => dispatch({ type: "navigate", view: "preferences" });
-
-  const replayTutorial = () => {
-    resetPostOnboardingHelp();
-    dispatch({ type: "navigate", view: "diary" });
-    window.dispatchEvent(new Event("mike:open-tutorial"));
-  };
 
   return (
     <div className="mike-help-screen" data-testid="help-faq-screen">
@@ -195,14 +186,23 @@ export function HelpFaqScreen() {
         </div>
       </section>
 
-      <button
-        type="button"
-        className="mike-help-replay"
-        data-testid="replay-app-tutorial"
-        onClick={replayTutorial}
-      >
-        Replay app tutorial
-      </button>
+      <section className="mike-more-list-card" aria-label="Ask Mike">
+        <button
+          type="button"
+          className="settings-row"
+          data-testid="help-ask-mike"
+          onClick={() => dispatch({ type: "navigate", view: "recommendations" })}
+        >
+          <span className="settings-row-icon" data-icon="mikeChat">
+            <Icon name="mikeChat" size={20} />
+          </span>
+          <span className="settings-row-copy">
+            <strong>Ask Mike</strong>
+            <span>Questions about your numbers? Mike can explain.</span>
+          </span>
+          <Icon name="arrow" />
+        </button>
+      </section>
 
       <section className="mike-help-section" aria-labelledby="help-food-scale-ask-heading" data-testid="food-scale-ask-mike">
         <h2 id="help-food-scale-ask-heading" className="mike-help-section-title">Using a food scale?</h2>

@@ -301,23 +301,6 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, `food-detail-scrolled-${scheme}`);
     });
 
-    test("Spotlight tutorial: 3 steps, Next, final button label", async ({ page }) => {
-      await seed(page, { tutorial: true });
-      const card = page.getByTestId("spotlight-card");
-      await expect(page.getByTestId("spotlight-tutorial")).toBeVisible();
-      const titles = [
-        "Meet your micronutrient score",
-        "Calories and macros, still here",
-        "Log in two taps",
-      ];
-      for (let i = 0; i < titles.length; i++) {
-        await expect(card).toContainText(titles[i]);
-        await shot(page, `tutorial-step${i + 1}-${scheme}`);
-        if (i < titles.length - 1) await page.getByTestId("spotlight-next").click();
-      }
-      await expect(page.getByTestId("spotlight-next")).toContainText("Start logging");
-    });
-
     test("Onboarding integrated breakfast: Get started -> Breakfast pre-selected -> log -> sign-up keeps breakfast, axe", async ({ page }) => {
       await page.clock.setFixedTime(MIDDAY);
       await page.goto("/");

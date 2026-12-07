@@ -31,9 +31,7 @@ import { cloneForMotion, RouteBlend, RoutePreviewContext, type SwipeRelease } fr
 import { registerNutrientHopHost, takeNutrientHop } from "./components/motion/nutrientMapHop";
 import { PortionScreen } from "./components/PortionScreen";
 import { AddFoodSheet } from "./components/AddFoodSheet";
-import { PostOnboardingHelpCoach } from "./components/PostOnboardingHelpCoach";
 import { DeferredScreen, deferredScreen } from "./components/DeferredScreen";
-import { dismissPostOnboardingHelp, shouldShowPostOnboardingHelp } from "./lib/foodScalePicks";
 import { refreshAppleHealthActivityIfDue } from "./lib/appleHealth";
 import { installSfxUnlock } from "./lib/sfx";
 import { isLandscapeLocked, subscribeLandscapeLock } from "./lib/nativeOrientation";
@@ -348,29 +346,6 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     }
   });
   const [peekDir, setPeekDir] = useState<SwipeDirection | null>(null);
-  const [showHelpCoach, setShowHelpCoach] = useState(false);
-  /** Set by "mike:open-tutorial": the coach re-opens even after it was dismissed. */
-  const [tutorialRequested, setTutorialRequested] = useState(false);
-
-  useEffect(() => {
-    if (suspended) return;
-    if (shouldShowPostOnboardingHelp() || tutorialRequested) {
-      setShowHelpCoach(true);
-    } else if (showHelpCoach) {
-      setShowHelpCoach(false);
-    }
-  }, [suspended, state.view, showHelpCoach, tutorialRequested]);
-
-  useEffect(() => {
-    const openTutorial = () => {
-      setTutorialRequested(true);
-      setShowHelpCoach(true);
-      // The coach lives on Today, so bring the person there.
-      if (state.view !== "diary") dispatch({ type: "navigate", view: "diary" });
-    };
-    window.addEventListener("mike:open-tutorial", openTutorial);
-    return () => window.removeEventListener("mike:open-tutorial", openTutorial);
-  }, [dispatch, state.view]);
 
   /* A new log goes straight back to Today, scrolled to the top. This layout
    * effect sits above RoutePresentation, so it runs after the tab's saved scroll
@@ -1005,21 +980,6 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         ) : null}
         <BottomActionLayer />
         {footerRemovalToast ? <Toast /> : null}
-        {showHelpCoach && baseRoute === "diary" && !isAddFoodSheetOpen && !isEditingPortion && !removalInFooter ? (
-          <PostOnboardingHelpCoach
-            onOpenHelp={() => {
-              dismissPostOnboardingHelp();
-              setShowHelpCoach(false);
-              setTutorialRequested(false);
-              dispatch({ type: "navigate", view: "help" });
-            }}
-            onDismiss={() => {
-              dismissPostOnboardingHelp();
-              setShowHelpCoach(false);
-              setTutorialRequested(false);
-            }}
-          />
-        ) : null}
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>

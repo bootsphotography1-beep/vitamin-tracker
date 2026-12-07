@@ -14,14 +14,11 @@ import { PreferencesScreen } from "../src/components/PreferencesScreen";
 import { HelpFaqScreen } from "../src/components/HelpFaqScreen";
 import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup";
 import { FirstMealChooseMeal } from "../src/components/firstmeal/FirstMealChooseMeal";
-import { App } from "../src/App";
 import { STORAGE_KEY } from "../src/lib/storage";
 import { saveUnitSystem, formatHeight, formatWeight } from "../src/components/nutrition-setup/units";
 import {
   FOOD_SCALE_PICKS,
   amazonScaleUrl,
-  markPostOnboardingHelpPending,
-  POST_ONBOARDING_HELP_KEY,
 } from "../src/lib/foodScalePicks";
 import { saveProfile } from "../src/lib/nutrientReference";
 import { CATALOG_FOODS } from "../src/data/catalog";
@@ -287,67 +284,6 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
       expect(mounted.host.textContent).toContain("Frequently asked questions");
       expect(mounted.host.querySelectorAll('a[href*="amazon.com/dp/"]').length).toBe(FOOD_SCALE_PICKS.length);
     } finally {
-      mounted.unmount();
-    }
-  });
-
-  it("shows Mike's post-onboarding Help & FAQ coach card on Diary and opens Help & FAQ on tap", async () => {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        version: 1,
-        diary: [],
-        firstMeal: {
-          onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 },
-          draft: null,
-          receipt: null,
-        },
-      }),
-    );
-    markPostOnboardingHelpPending();
-
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
-
-    const mounted = mount(createElement(AuthProvider, null, createElement(App)));
-    try {
-      // SpotlightTutorial portals to document.body, so query there, not the host.
-      const tour = () => document.body.querySelector<HTMLElement>('[data-testid="spotlight-tutorial"]');
-      const card = () => document.body.querySelector<HTMLElement>('[data-testid="spotlight-card"]');
-      expect(tour()).not.toBeNull();
-      expect(card()?.getAttribute("data-step")).toBe("1");
-      expect(card()?.textContent).toContain("1 of 3");
-      expect(document.body.querySelector('[data-testid="spotlight-skip"]')?.textContent).toContain("Skip tour");
-
-      // Next walks steps 1 → 3, then the last button reads "Start logging".
-      const next = () => document.body.querySelector<HTMLButtonElement>('[data-testid="spotlight-next"]')!;
-      for (const step of ["2", "3"]) {
-        await act(async () => {
-          next().dispatchEvent(new MouseEvent("click", { bubbles: true }));
-          await Promise.resolve();
-        });
-        expect(card()?.getAttribute("data-step")).toBe(step);
-      }
-      expect(next().textContent).toBe("Start logging");
-      expect(window.localStorage.getItem(POST_ONBOARDING_HELP_KEY)).toBe("pending");
-
-      await act(async () => {
-        next().dispatchEvent(new MouseEvent("click", { bubbles: true }));
-        await Promise.resolve();
-      });
-      expect(tour()).toBeNull();
-      expect(window.localStorage.getItem(POST_ONBOARDING_HELP_KEY)).toBe("seen");
-    } finally {
-      window.matchMedia = originalMatchMedia;
       mounted.unmount();
     }
   });

@@ -256,7 +256,7 @@ export function DiaryNutrientPreview({
     <>
       {resolvedPremiumBanner}
       {web ? (
-        <section className="mike-today-section mike-today-hero is-web" data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
+        <section className="mike-today-section mike-today-hero is-web" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
           <div className="mike-hero-carousel">
             <div className="mike-hero-page" aria-label="Score" data-testid="score-page-ring">
               {titleRow}
@@ -272,7 +272,7 @@ export function DiaryNutrientPreview({
       ) : (
         /* Today bento (owner 2026-12-05): the micronutrient score card on the left,
          * Sleep and Weight stacked on the right. No swipe pages, no dots, no Mike card. */
-        <section className="mike-today-section mike-today-hero is-bento" data-tour="score-ring" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
+        <section className="mike-today-section mike-today-hero is-bento" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
           <div
             className="mike-bento-card mike-bento-score"
             aria-label="Score"
@@ -305,7 +305,7 @@ export function DiaryNutrientPreview({
         </section>
       )}
 
-      {web ? null : <section className="mike-today-section mike-today-calories" data-tour="calories-macros" data-testid="calories-macros" aria-label="Calories and macros" ref={caloriesRef}>
+      {web ? null : <section className="mike-today-section mike-today-calories" data-testid="calories-macros" aria-label="Calories and macros" ref={caloriesRef}>
         <div className="mike-today-row">
           <span className="mike-today-kicker">
             {calories.trackOnly ? "Calories today" : calories.isOver ? "Calories over" : "Calories left"}

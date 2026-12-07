@@ -51,12 +51,10 @@ for (const colorScheme of ["light", "dark"] as const) {
     const beef = page.getByRole("button", { name: /^Beef, ground, 95% lean meat/ });
     await expect(beef).toHaveAccessibleDescription(/kcal USDA · SR Legacy/);
 
-    // Trends (formerly Nutrients) opens on Stats, behind the adaptive guide.
+    // Trends (formerly Nutrients) opens on Stats with no tutorial (Round 13).
     await navigate("Trends");
-    const tutorial = page.getByTestId("nutrients-tutorial");
-    await expect(tutorial).toBeVisible();
-    await tutorial.getByRole("button", { name: "Skip", exact: true }).click();
     await confirmScreen(page, "Stats");
+    await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
     await page.getByTestId("stats-tab-vitamins").click();
     await page.locator('[data-nutrient="fiber"]').click();
     await confirmScreen(page, /Fiber/);
@@ -114,10 +112,8 @@ test("a slow secondary route keeps the previous page visible until the new scree
   await page.setViewportSize({ width: 402, height: 874 });
   await seedReturningDiary(page, false);
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Trends" }).click();
-  const tutorial = page.getByTestId("nutrients-tutorial");
-  await expect(tutorial).toBeVisible();
-  await tutorial.getByRole("button", { name: "Skip", exact: true }).click();
   await confirmScreen(page, "Stats");
+  await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
 
   let release: () => void = () => {};
   const blocked = new Promise<void>((resolve) => { release = resolve; });
@@ -237,18 +233,10 @@ test("R47: Breakfast expands/collapses, no header streak, Profile bubble stays c
   const bubbleBox = (await page.getByTestId("header-profile-avatar").boundingBox())!;
   expect(headerBox.y + headerBox.height - (bubbleBox.y + bubbleBox.height)).toBeGreaterThanOrEqual(5);
 
-  // 4. Adaptive Nutrients tutorial tailors cards from Macro -> Micro familiarity answers.
-  //    Choosing an answer saves it and moves on, so "Next" only appears on the basics card.
+  // 4. Trends opens cleanly with no tutorial (Round 13).
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Trends" }).click();
-  const tutorial = page.getByTestId("nutrients-tutorial");
-  await expect(tutorial).toBeVisible();
-  await expect(tutorial).toContainText("How familiar are you with macros?");
-  await tutorial.getByRole("radio", { name: "Know the basics" }).click();
-  await expect(tutorial).toContainText("How Mike tracks macros");
-  await tutorial.getByRole("button", { name: "Next" }).click();
-  await expect(tutorial).toContainText("How familiar are you with micronutrients?");
-  await tutorial.getByRole("radio", { name: "Track them closely" }).click();
-  await expect(tutorial).toHaveCount(0);
+  await confirmScreen(page, "Stats");
+  await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
 });
 
 test("R47: Trends shows the 7-day vitamin check progress before Day 7 and unlocks supplement ideas at Day 7", async ({ page }) => {
@@ -297,7 +285,6 @@ test.describe("touch phone", () => {
         preferences: { diet: "none", exclusions: [] },
         firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
       }));
-      localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
     });
     await page.goto("/");
 

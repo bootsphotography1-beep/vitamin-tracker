@@ -415,22 +415,19 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   expect(saved.diary[0].name).toBe("Banana");
   expect(saved.preferences.exclusions).toContain("dairy");
 
-  // Finishing onboarding opens the post-onboarding spotlight tour on the Diary. Skip it.
-  // The first visit to Trends opens the Essential Nutrients guide by itself (until it has
-  // been seen once: `hasSeenNutrientsTutorial` in EssentialNutrientsTutorial.tsx, read by NutrientsScreen.tsx), so the sheet
-  // covers the Guide button and must be dismissed rather than re-opened.
-  await page.getByRole("button", { name: "Skip tour" }).click();
+  // Finishing onboarding lands on Diary with no spotlight tour (Round 13). Trends opens cleanly.
+  await expect(page.getByTestId("spotlight-tutorial")).toHaveCount(0);
+  const paywall = page.locator(".pw-sheet");
+  await paywall.waitFor({ state: "visible", timeout: 2_000 }).catch(() => undefined);
+  if (await paywall.isVisible().catch(() => false)) {
+    await paywall.locator(".pw-close").click();
+    await expect(paywall).toHaveCount(0);
+  }
   await page.getByRole("button", { name: "Trends", exact: true }).click();
-  await expect(page.getByTestId("nutrients-tutorial")).toBeVisible();
-  await expect(page.getByTestId("nutrients-tutorial")).toContainText("How familiar are you with macros?");
-  await page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }).click();
+  await expect(page.getByRole("heading", { name: "Stats", exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
-  // The Guide button re-opens the sheet on demand once it has been dismissed. It lives in
-  // the Vitamins panel of Stats (NutrientsScreen.tsx), so switch to that tab first.
   await page.getByRole("tab", { name: "Vitamins", exact: true }).click();
-  await page.getByTestId("open-nutrients-tutorial").click();
-  await expect(page.getByTestId("nutrients-tutorial")).toBeVisible();
-  await page.getByTestId("nutrients-tutorial").getByRole("button", { name: "Skip" }).click();
+  await expect(page.getByTestId("open-nutrients-tutorial")).toHaveCount(0);
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
 
   // You tab has zero Load sample diary, shows signed-in email, and hides redundant Sign in row

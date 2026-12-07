@@ -11,11 +11,6 @@ import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup
 import { NutritionProfileForm } from "../src/components/nutrition-setup/NutritionProfileForm";
 import { WeightGoalWheel } from "../src/components/nutrition-setup/WeightGoalWheel";
 import { SigninScreen } from "../src/components/SigninScreen";
-import { NutrientsScreen } from "../src/components/NutrientsScreen";
-import {
-  NUTRIENTS_FAMILIARITY_KEY,
-  readNutrientsFamiliarity,
-} from "../src/components/EssentialNutrientsTutorial";
 import { MealIdeasSection } from "../src/components/MealIdeasSection";
 import { useMikeChatContext } from "../src/components/MikeNotesPage";
 import { useNutritionProfile } from "../src/components/reference/useNutritionProfile";
@@ -40,9 +35,7 @@ import {
 import { askMikeForRecipes } from "../src/lib/mikeRecipeAssistant";
 import { FOOD_MAP } from "../src/data/foods";
 import { STORAGE_KEY } from "../src/lib/storage";
-import { todayKey } from "../src/lib/dates";
 import { saveUnitSystem } from "../src/components/nutrition-setup/units";
-import { cssSection } from "./cssSection";
 import { installLegacyRecipeBridge, removeLegacyRecipeBridge } from "./legacyRecipeBridge";
 
 /** The Mike tab is now the notes page; the recipe chat that used to sit on it
@@ -383,88 +376,6 @@ describe("R67 · Req 7: Clean Account Creation & Supabase Email Verification Flo
   });
 });
 
-describe("R67 · Req 8: Adaptive Nutrients Onboarding & Deslopified NutrientsScreen", () => {
-  it("persists Macro/Micro familiarity, tailors cards across all 3 levels, removes slop, and adapts NutrientsScreen", () => {
-    const oats = FOOD_MAP["usda-173904"]!;
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        version: 1,
-        diary: [{ id: "o1", date: todayKey(), foodId: oats.id, grams: 80, name: oats.name, meal: "breakfast", addedAt: 1 }],
-      }),
-    );
-
-    mounted = mount(withProviders(createElement(NutrientsScreen)));
-    const dialog = () => document.body.querySelector('[data-testid="nutrients-tutorial"]')!;
-    expect(dialog()).not.toBeNull();
-    expect(dialog().textContent).not.toContain("Your dashboard");
-    expect(dialog().querySelector(".mike-nt-hero-band, .mike-nt-emblem, .mike-nt-role-pill")).toBeNull();
-
-    const pickOption = (label: string) => {
-      const opt = Array.from(dialog().querySelectorAll<HTMLButtonElement>('[role="radio"]'))
-        .find((b) => b.textContent?.trim() === label)!;
-      act(() => opt.click());
-    };
-    const clickFooter = (label: string) => {
-      const btn = Array.from(dialog().querySelectorAll<HTMLButtonElement>("footer button"))
-        .find((b) => b.textContent?.trim() === label)!;
-      act(() => btn.click());
-    };
-
-    // Skip without answering writes nothing to familiarity key
-    act(() => dialog().querySelector<HTMLButtonElement>("button.mike-nt-skip")!.click());
-    expect(window.localStorage.getItem(NUTRIENTS_FAMILIARITY_KEY)).toBeNull();
-    expect(readNutrientsFamiliarity()).toEqual({ macros: null, micros: null });
-
-    // Switch to Vitamins tab to open the guide button
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="stats-tab-vitamins"]')!.click());
-
-    // Basics path: 1 macro card + 1 micro card
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="open-nutrients-tutorial"]')!.click());
-    pickOption("Know the basics");
-    expect(dialog().textContent).toContain("How Mike tracks macros");
-    expect(dialog().textContent).toContain("Today:");
-    clickFooter("Next");
-    pickOption("Know the basics");
-    expect(dialog().textContent).toContain("Micronutrients in Mike");
-    clickFooter("Done");
-    expect(readNutrientsFamiliarity()).toEqual({ macros: "basics", micros: "basics" });
-
-    // Reopening after completing a path commits ask-macros immediately without flashing micros-tracking
-    const stagesSeen: string[] = [];
-    const collectStage = (records: MutationRecord[]) => {
-      for (const rec of records) {
-        const nodes = [rec.target, ...Array.from(rec.addedNodes)];
-        for (const n of nodes) {
-          if (n instanceof Element) {
-            const panel = n.matches("[data-stage]") ? n : n.querySelector("[data-stage]");
-            const st = panel?.getAttribute("data-stage");
-            if (st) stagesSeen.push(st);
-          }
-        }
-      }
-    };
-    const stageObserver = new MutationObserver(collectStage);
-    stageObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-stage"] });
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="open-nutrients-tutorial"]')!.click());
-    collectStage(stageObserver.takeRecords());
-    stageObserver.disconnect();
-    expect(stagesSeen[0]).toBe("ask-macros");
-    expect(stagesSeen).not.toContain("micros-tracking");
-
-    // Advanced path: 0 extra cards, immediate transition + cleanest screen
-    pickOption("Track them closely");
-    expect(dialog().textContent).toContain("How familiar are you with micronutrients?");
-    pickOption("Track them closely");
-    expect(document.body.querySelector('[data-testid="nutrients-tutorial"]')).toBeNull();
-    expect(readNutrientsFamiliarity()).toEqual({ macros: "advanced", micros: "advanced" });
-
-    // Confirm zero purple/violet gradients in nutrients tutorial CSS
-    const css = cssSection("mike-nutrients-tutorial");
-    expect(css).not.toMatch(/purple|violet|indigo|#7c3aed|#8b5cf6|linear-gradient/i);
-    expect(css).not.toContain("--mike-accent");
-  });
-});
 
 describe("R67 · Req 9–10: Eat Better Chat-First, Dropdown Filter, Live Thinking, Skeletons & Matched-Only Results", () => {
   it("shows zero pre-chat cards/chips/tabs, shows 3 skeletons + live Thinking while busy, collapsible thoughts + matched-only results on reply", async () => {

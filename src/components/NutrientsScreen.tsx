@@ -18,13 +18,6 @@ import { AppleHealthEnergy } from "./nutrition-setup/AppleHealthEnergy";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { activeTableLabel } from "./reference/referenceState";
-import {
-  EssentialNutrientsTutorial,
-  hasSeenNutrientsTutorial,
-  nutrientsScreenLevel,
-  readNutrientsFamiliarity,
-  type NutrientsFamiliarity,
-} from "./EssentialNutrientsTutorial";
 import { WeeklySupplementSection } from "./WeeklySupplementSection";
 import { SlideStackView } from "./motion/SlideStackView";
 import { RoutePreviewContext } from "./motion/RouteBlend";
@@ -46,8 +39,6 @@ export function NutrientsScreen() {
   const { profile, targets, update } = useNutritionProfile();
   const [tab, setTab] = useState<StatsTab>("summary");
   const [showReference, setShowReference] = useState(false);
-  const [tutorialOpen, setTutorialOpen] = useState(false);
-  const [familiarity, setFamiliarity] = useState<NutrientsFamiliarity>(() => readNutrientsFamiliarity());
   const headingRef = useRef<HTMLHeadingElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const tabId = useId();
@@ -67,19 +58,8 @@ export function NutrientsScreen() {
     recordTrendsOpened();
   }, [preview]);
 
-  useEffect(() => {
-    if (preview || hasSeenNutrientsTutorial()) return;
-    setTutorialOpen(true);
-  }, [preview]);
-
   const shares = useMemo(() => macroEnergyShares(totals.totals), [totals]);
   const split = useMemo(() => buildMacroSplit(totals.totals, shares, targets), [totals, shares, targets]);
-  const level = nutrientsScreenLevel(familiarity);
-
-  const closeTutorial = () => {
-    setTutorialOpen(false);
-    setFamiliarity(readNutrientsFamiliarity());
-  };
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -207,20 +187,13 @@ export function NutrientsScreen() {
                 {activeTableLabel(profile)}
               </span>
               <div className="mike-stats-ref-actions">
-                <button
-                  type="button"
-                  data-testid="open-nutrients-tutorial"
-                  onClick={() => setTutorialOpen(true)}
-                >
-                  Guide
-                </button>
                 <button type="button" onClick={() => setShowReference(true)}>
                   Edit
                 </button>
               </div>
             </div>
 
-            {level === "beginner" && !hasEntries ? (
+            {!hasEntries ? (
               <p className="mike-note">Add food to see your vitamins and minerals.</p>
             ) : null}
 
@@ -229,14 +202,6 @@ export function NutrientsScreen() {
 
           {/* Moved here from the Mike tab, unchanged. */}
           <WeeklySupplementSection />
-
-          <EssentialNutrientsTutorial
-            open={tutorialOpen}
-            onClose={closeTutorial}
-            totals={totals.totals}
-            profile={profile}
-            returnFocusRef={headingRef}
-          />
         </div>
       )}
     </SlideStackView>

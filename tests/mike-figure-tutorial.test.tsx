@@ -6,22 +6,13 @@ import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot, type Root } from "react-dom/client";
 import { foodPhotoFor, firstFoodPhoto } from "../src/lib/foodPhotos";
-import {
-  POST_ONBOARDING_HELP_KEY,
-  dismissPostOnboardingHelp,
-  resetPostOnboardingHelp,
-  shouldShowPostOnboardingHelp,
-} from "../src/lib/foodScalePicks";
 import { MIKE_FIGURE_EXPRESSIONS, MikeFigure } from "../src/components/motion/MikeFigure";
-import { SpotlightTutorial, TUTORIAL_STEPS } from "../src/components/SpotlightTutorial";
-import { PostOnboardingHelpCoach } from "../src/components/PostOnboardingHelpCoach";
 import * as haptics from "../src/lib/haptics";
 import { cssSection } from "./cssSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const FIGURE_CSS = cssSection("mike-figure");
-const HELP_CSS = cssSection("mike-help");
 
 describe("food photos", () => {
   it("maps the bundled photos to their foods", () => {
@@ -102,100 +93,3 @@ describe("MikeFigure", () => {
   });
 });
 
-describe("post-onboarding tutorial flag", () => {
-  beforeEach(() => window.localStorage.clear());
-  afterEach(() => window.localStorage.clear());
-
-  it("replay resets the flag to pending after the tutorial was seen", () => {
-    dismissPostOnboardingHelp();
-    expect(window.localStorage.getItem(POST_ONBOARDING_HELP_KEY)).toBe("seen");
-    expect(shouldShowPostOnboardingHelp()).toBe(false);
-    resetPostOnboardingHelp();
-    expect(shouldShowPostOnboardingHelp()).toBe(true);
-  });
-});
-
-describe("SpotlightTutorial", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    window.localStorage.clear();
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
-  });
-
-  const card = () => document.querySelector<HTMLElement>('[data-testid="spotlight-card"]');
-  const next = () => document.querySelector<HTMLButtonElement>('[data-testid="spotlight-next"]')!;
-  const skip = () => document.querySelector<HTMLButtonElement>('[data-testid="spotlight-skip"]')!;
-
-  it("has exactly three steps covering score, calories and macros, and + logging", () => {
-    expect(TUTORIAL_STEPS).toHaveLength(3);
-    expect(TUTORIAL_STEPS.map((step) => step.target)).toEqual([
-      '[data-tour="score-ring"]',
-      '[data-tour="calories-macros"]',
-      '[data-tour="log-plus"]',
-    ]);
-    expect(TUTORIAL_STEPS.map((step) => step.pose)).toEqual(["wave", "happy", "celebrate"]);
-  });
-
-  it("walks through three steps with Next, then finishes on Start logging", () => {
-    const onFinish = vi.fn();
-    const spy = vi.spyOn(haptics, "haptic");
-    act(() => root.render(<SpotlightTutorial onFinish={onFinish} />));
-
-    expect(card()?.dataset.step).toBe("1");
-    expect(document.body.textContent).toContain("1 of 3");
-    act(() => next().click());
-    expect(card()?.dataset.step).toBe("2");
-    act(() => next().click());
-    expect(card()?.dataset.step).toBe("3");
-    expect(next().textContent).toBe("Start logging");
-    expect(onFinish).not.toHaveBeenCalled();
-    act(() => next().click());
-    expect(onFinish).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith("light");
-    spy.mockRestore();
-  });
-
-  it("Skip finishes immediately from any step", () => {
-    const onFinish = vi.fn();
-    act(() => root.render(<SpotlightTutorial onFinish={onFinish} />));
-    act(() => next().click());
-    act(() => skip().click());
-    expect(onFinish).toHaveBeenCalledTimes(1);
-  });
-
-  it("the post-onboarding coach shows once and restarts from step 1 when replayed", () => {
-    const onDismiss = vi.fn();
-    act(() => root.render(<PostOnboardingHelpCoach onDismiss={onDismiss} />));
-    act(() => next().click());
-    act(() => next().click());
-    expect(card()?.dataset.step).toBe("3");
-    act(() => {
-      window.dispatchEvent(new Event("mike:open-tutorial"));
-    });
-    expect(card()?.dataset.step).toBe("1");
-    act(() => skip().click());
-    expect(onDismiss).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the dialog usable without a Today anchor, with no spotlight hole", () => {
-    act(() => root.render(<SpotlightTutorial onFinish={() => {}} />));
-    expect(document.querySelector('[data-testid="spotlight-hole"]')).toBeNull();
-    expect(card()?.getAttribute("role")).toBe("dialog");
-  });
-
-  it("keeps the tutorial CSS on tokens, with no gradients or hard-coded colours in the new rules", () => {
-    const tourRules = HELP_CSS.slice(HELP_CSS.indexOf("Spotlight tutorial"));
-    expect(tourRules).not.toMatch(/gradient\(/);
-    expect(tourRules).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
-    expect(tourRules).not.toMatch(/backdrop-filter/);
-  });
-});

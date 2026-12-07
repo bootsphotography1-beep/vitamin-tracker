@@ -99,39 +99,13 @@ export function amazonScaleUrl(pick: FoodScalePick): string {
 export const POST_ONBOARDING_HELP_KEY = "mike:post-onboarding-help-guide:v1";
 
 /** Mark that the user just completed onboarding so Mike can point out where
- *  Help & FAQ (and the food scale guide) live in the You tab. */
+ *  Help & FAQ (and the food scale guide) live in the You tab.
+ *  Kept as a no-op-ish write because FirstMealFlow (AC4: untouched) still calls it;
+ *  the old spotlight-tour consumer was removed. */
 export function markPostOnboardingHelpPending(): void {
   try {
     if (typeof window === "undefined") return;
     if (window.localStorage.getItem(POST_ONBOARDING_HELP_KEY) === "seen") return;
-    window.localStorage.setItem(POST_ONBOARDING_HELP_KEY, "pending");
-  } catch {
-    // Storage unavailable
-  }
-}
-
-export function shouldShowPostOnboardingHelp(): boolean {
-  try {
-    if (typeof window === "undefined") return false;
-    return window.localStorage.getItem(POST_ONBOARDING_HELP_KEY) === "pending";
-  } catch {
-    return false;
-  }
-}
-
-export function dismissPostOnboardingHelp(): void {
-  try {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem(POST_ONBOARDING_HELP_KEY, "seen");
-  } catch {
-    // Storage unavailable
-  }
-}
-
-/** Make the spotlight tutorial show again (You → Help → "Replay app tutorial"). */
-export function resetPostOnboardingHelp(): void {
-  try {
-    if (typeof window === "undefined") return;
     window.localStorage.setItem(POST_ONBOARDING_HELP_KEY, "pending");
   } catch {
     // Storage unavailable
