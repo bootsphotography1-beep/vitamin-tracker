@@ -1,0 +1,66 @@
+/* PushedPage: the one push/pop layer (round 10 motion spec).
+ *
+ * The page layer (.pushed-page-screen) sits above its scrim; the screen
+ * underneath (.phone-shell) is shifted inline by PushedPage only while a page
+ * is open, and restored to its own inline transform on unmount, so an idle
+ * shell never keeps a transform (fixed descendants stay fixed).
+ *
+ * The page child (.weight-log-screen, .sa-page, ChartDetailPage's own layer)
+ * keeps its full-screen styles and test hooks; it just no longer owns the
+ * push keyframes. */
+
+.pushed-page {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+}
+
+/* The shell's parallax is written inline (its exact progress follows the
+ * finger during a swipe); these two rules keep the layer honest. While a page
+ * is mounted the shell is a compositing layer. Once the last page is gone the
+ * body class is removed and the shell must carry no transform at all, so
+ * `position: fixed` descendants inside it stay fixed. */
+body.mike-pushed-page .phone-shell {
+  will-change: transform;
+}
+
+body:not(.mike-pushed-page) .phone-shell {
+  transform: none;
+}
+
+.pushed-page-screen {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  /* Vertical scroll stays the page's; a horizontal edge pan reaches the
+     pointer handlers instead of the browser's own horizontal gesture. */
+  touch-action: pan-y;
+  will-change: transform, opacity;
+}
+
+/* The dim behind a pushed page. Its opacity is animated from 0 to 1 (the
+ * colour already carries the 0.28 alpha) and back. */
+.pushed-page-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pushed-page-screen {
+    will-change: opacity;
+  }
+}
+
+/* Reduced transparency keeps the same layer order; the scrim is slightly
+ * stronger so the page still reads as a separate surface. */
+@media (prefers-reduced-transparency: reduce) {
+  .pushed-page-scrim {
+    background: rgba(0, 0, 0, 0.4);
+  }
+}

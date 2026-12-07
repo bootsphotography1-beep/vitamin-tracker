@@ -36,6 +36,7 @@ import { DeferredScreen, deferredScreen } from "./components/DeferredScreen";
 import { dismissPostOnboardingHelp, shouldShowPostOnboardingHelp } from "./lib/foodScalePicks";
 import { refreshAppleHealthActivityIfDue } from "./lib/appleHealth";
 import { installSfxUnlock } from "./lib/sfx";
+import { isLandscapeLocked, subscribeLandscapeLock } from "./lib/nativeOrientation";
 import type { SigninScreenProps } from "./components/SigninScreen";
 import { SavedMealUndo, UndoRow } from "./components/StickyActions";
 import { NUTRIENTS } from "./data/nutrients";
@@ -91,7 +92,12 @@ export interface AppProps {
 export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
   // DesktopApp owns both the tablet and wide desktop shell, so crossing 1024px
   // never swaps the screen tree and loses an in-progress draft.
-  const desktop = useMediaQuery("(min-width: 768px)");
+  // Keep phone-landscape viewports (height < 550px, or an active native
+  // landscape lock such as SleepLandscape) in the phone shell.
+  const wideViewport = useMediaQuery("(min-width: 768px)");
+  const landscapeLocked = useLandscapeLocked();
+  const shortViewport = useShortViewport(550);
+  const desktop = wideViewport && !landscapeLocked && !shortViewport;
 
   useEffect(() => {
     const sync = () => { document.documentElement.dataset.appHidden = String(document.hidden); };
@@ -1437,4 +1443,42 @@ function useMediaQuery(query: string): boolean {
     return () => mql.removeEventListener("change", onChange);
   }, [query]);
   return matches;
+}
+
+// Touch screens only: a short desktop browser window keeps the desktop shell.
+function isShortViewport(maxHeight: number): boolean {
+  return typeof window !== "undefined" && window.innerHeight > 0 && window.innerHeight < maxHeight && isCoarsePointer();
+}
+
+function isCoarsePointer(): boolean {
+  try {
+    return typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  } catch {
+    return false;
+  }
+}
+
+function useShortViewport(maxHeight: number): boolean {
+  const [short, setShort] = useState(() => isShortViewport(maxHeight));
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const update = () => setShort(isShortViewport(maxHeight));
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+    };
+  }, [maxHeight]);
+  return short;
+}
+
+function useLandscapeLocked(): boolean {
+  const [locked, setLocked] = useState(() => isLandscapeLocked());
+  useEffect(() => {
+    setLocked(isLandscapeLocked());
+    return subscribeLandscapeLock(() => setLocked(isLandscapeLocked()));
+  }, []);
+  return locked;
 }

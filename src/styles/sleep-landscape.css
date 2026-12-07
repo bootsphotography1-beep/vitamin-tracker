@@ -1,0 +1,374 @@
+/* Full night, landscape (round 10, frame 4).
+ *
+ * Numbers are the mockup's: cycle band 18px, four 30px lanes, the heart-rate
+ * panel below them on the same time axis, 52px of label room on the left and
+ * 34px of bpm ticks on the right. Tokens follow the app's light-first pattern:
+ * a light value on .sl-overlay, the same names redefined for dark. Stage ink is
+ * the Today sleep ink (--mike-sleep-*), heart rate is the fat pink (--mike-fat).
+ * Colour never carries a stage alone: lane labels and the totals name it too. */
+
+.sl-overlay {
+  --sl-canvas: var(--mike-canvas);
+  --sl-ink: var(--mike-ink);
+  --sl-ink-2: var(--mike-ink-2);
+  --sl-ink-3: var(--mike-ink-3);
+  --sl-lane: rgba(17, 20, 23, 0.035);
+  --sl-grid: rgba(17, 20, 23, 0.06);
+  --sl-step: rgba(17, 20, 23, 0.24);
+  --sl-cycle-odd: rgba(17, 20, 23, 0.045);
+  --sl-cycle-even: rgba(17, 20, 23, 0.085);
+  --sl-pill: rgba(17, 20, 23, 0.05);
+  --sl-edge: rgba(17, 20, 23, 0.08);
+  --sl-close: rgba(17, 20, 23, 0.07);
+  --sl-hr-bg: rgba(17, 20, 23, 0.025);
+  --sl-hr-grid: rgba(17, 20, 23, 0.06);
+  --sl-hr: var(--mike-fat, #cf5f5f);
+  --sl-swatch-awake: var(--mike-sleep-awake, var(--mike-carbs));
+  --sl-swatch-rem: var(--mike-sleep-rem, var(--mike-protein));
+  --sl-swatch-core: var(--mike-sleep-core, var(--mike-accent));
+  --sl-swatch-deep: var(--mike-sleep-deep, var(--mike-ink-2));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sl-overlay {
+    --sl-lane: rgba(255, 255, 255, 0.035);
+    --sl-grid: rgba(255, 255, 255, 0.05);
+    --sl-step: rgba(255, 255, 255, 0.24);
+    --sl-cycle-odd: rgba(255, 255, 255, 0.05);
+    --sl-cycle-even: rgba(255, 255, 255, 0.085);
+    --sl-pill: rgba(255, 255, 255, 0.06);
+    --sl-edge: rgba(255, 255, 255, 0.07);
+    --sl-close: rgba(255, 255, 255, 0.08);
+    --sl-hr-bg: rgba(255, 255, 255, 0.025);
+    --sl-hr-grid: rgba(255, 255, 255, 0.06);
+  }
+}
+
+:root[data-theme="dark"] .sl-overlay {
+  --sl-lane: rgba(255, 255, 255, 0.035);
+  --sl-grid: rgba(255, 255, 255, 0.05);
+  --sl-step: rgba(255, 255, 255, 0.24);
+  --sl-cycle-odd: rgba(255, 255, 255, 0.05);
+  --sl-cycle-even: rgba(255, 255, 255, 0.085);
+  --sl-pill: rgba(255, 255, 255, 0.06);
+  --sl-edge: rgba(255, 255, 255, 0.07);
+  --sl-close: rgba(255, 255, 255, 0.08);
+  --sl-hr-bg: rgba(255, 255, 255, 0.025);
+  --sl-hr-grid: rgba(255, 255, 255, 0.06);
+}
+
+.sl-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--sl-canvas);
+  color: var(--sl-ink);
+  font-family: inherit;
+  overscroll-behavior: none;
+  touch-action: none;
+  animation: sl-fade-in var(--sl-expand-ms, 220ms) var(--sl-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+}
+
+.sl-overlay.is-closing {
+  animation: sl-fade-out var(--sl-close-ms, 160ms) ease both;
+  pointer-events: none;
+}
+
+.sl-box {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: max(env(safe-area-inset-top, 0px), 8px)
+    calc(18px + env(safe-area-inset-right, 0px))
+    max(env(safe-area-inset-bottom, 0px), 10px)
+    calc(18px + env(safe-area-inset-left, 0px));
+}
+
+/* No native plugin on the web: the portrait viewport holds a 90° box whose
+ * layout width is the screen height, so the chart measures the long axis. The
+ * 100vh / 100vw pair is the fallback for browsers without dvh; both leave the
+ * rotated box exactly as large as the viewport, so there are no dead bands. */
+.sl-overlay.is-rotated { overflow: hidden; }
+
+.sl-overlay.is-rotated .sl-box {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center;
+}
+
+/* ---- Header ---- */
+
+.sl-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  min-height: 56px;
+}
+
+.sl-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.sl-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sl-subtitle {
+  font-size: 12px;
+  color: var(--sl-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sl-readout {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--mike-radius-pill, 999px);
+  border: 1px solid var(--sl-edge);
+  background: var(--sl-pill);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sl-readout-hr { color: var(--sl-hr); }
+.sl-readout-hr.is-empty { color: var(--sl-ink-2); }
+
+.sl-swatch {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.sl-swatch.is-awake { background: var(--sl-swatch-awake); }
+.sl-swatch.is-rem { background: var(--sl-swatch-rem); }
+.sl-swatch.is-core { background: var(--sl-swatch-core); }
+.sl-swatch.is-deep { background: var(--sl-swatch-deep); }
+.sl-swatch.is-unspecified { background: var(--sl-ink-3); opacity: 0.6; }
+
+.sl-close {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--sl-edge);
+  border-radius: 50%;
+  background: var(--sl-close);
+  color: var(--sl-ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- Chart ----
+ *
+ * The chart takes every pixel the header and the totals leave, and the SVG's
+ * viewBox is its untransformed client box, so one SVG unit is one CSS pixel in
+ * both the native-landscape and the CSS-rotated frame. */
+
+.sl-chart {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.sl-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+
+.sl-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.sl-cycle.is-odd { fill: var(--sl-cycle-odd); }
+.sl-cycle.is-even { fill: var(--sl-cycle-even); }
+.sl-lane { fill: var(--sl-lane); }
+.sl-grid { stroke: var(--sl-grid); stroke-width: 1; }
+.sl-hr-grid { stroke: var(--sl-hr-grid); stroke-width: 1; }
+.sl-step { stroke: var(--sl-step); stroke-width: 1; }
+.sl-hr-bg { fill: var(--sl-hr-bg); }
+
+.sl-bar.is-awake { fill: var(--sl-swatch-awake); }
+.sl-bar.is-rem { fill: var(--sl-swatch-rem); }
+.sl-bar.is-core { fill: var(--sl-swatch-core); }
+.sl-bar.is-deep { fill: var(--sl-swatch-deep); }
+.sl-bar.is-unspecified { fill: var(--sl-ink-3); opacity: 0.6; }
+
+.sl-band-label {
+  fill: var(--sl-ink-3);
+  font-size: 10px;
+}
+
+.sl-cycle-label {
+  fill: var(--sl-ink-2);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.sl-lane-label,
+.sl-axis-label {
+  fill: var(--sl-ink-2);
+  font-size: 10.5px;
+}
+
+.sl-bpm-label {
+  fill: var(--sl-hr);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-hr-axis-title { fill: var(--sl-ink-2); font-size: 11px; }
+
+.sl-hr {
+  fill: none;
+  stroke: var(--sl-hr);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: sl-draw var(--sl-hr-ms, 600ms) var(--sl-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+}
+
+.sl-hr-fill { stroke: none; }
+.sl-hr-fill-top { stop-color: var(--sl-hr); stop-opacity: 0.3; }
+.sl-hr-fill-bottom { stop-color: var(--sl-hr); stop-opacity: 0; }
+.sl-hr-dot { fill: var(--sl-hr); }
+
+.sl-avg-line { stroke: var(--sl-ink-2); stroke-width: 1; stroke-dasharray: 3 4; }
+/* Right-aligned with a canvas halo so it never sits on the heart-rate line (orchestrator review, R10). */
+.sl-avg-label { fill: var(--sl-ink-2); font-size: 10px; paint-order: stroke; stroke: var(--sl-canvas); stroke-width: 3px; stroke-linejoin: round; }
+.sl-lowest { fill: var(--sl-canvas); stroke: var(--sl-hr); stroke-width: 2; }
+
+.sl-hairline { stroke: var(--sl-ink); stroke-width: 1.2; opacity: 0.85; }
+.sl-marker { fill: var(--sl-ink); stroke: var(--sl-canvas); stroke-width: 2; }
+
+.sl-hr-empty { fill: var(--sl-ink-2); font-size: 12px; }
+
+/* ---- Totals ----
+ *
+ * One line at 816px and 734px of box width; on a shorter box (a 667px-tall
+ * phone rotated, say) the row wraps instead of clipping the heart-rate end. */
+
+.sl-totals {
+  flex: none;
+  display: flex;
+  align-items: center;
+  align-content: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-height: 30px;
+  font-size: 12px;
+  color: var(--sl-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sl-total { display: inline-flex; align-items: center; }
+.sl-total .sl-swatch { margin-right: 6px; }
+.sl-total b { color: var(--sl-ink); font-weight: 600; margin: 0 4px; font-variant-numeric: tabular-nums; }
+.sl-total-hr { margin-left: auto; }
+.sl-total-hr b { color: var(--sl-hr); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---- Motion ---- */
+
+.sl-rows { animation: sl-fade var(--sl-rows-ms, 160ms) var(--sl-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) both; }
+
+.sl-bar {
+  animation: sl-wipe var(--sl-bars-ms, 400ms) var(--sl-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+}
+
+@keyframes sl-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sl-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes sl-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sl-wipe {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes sl-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* ---- Accessibility ---- */
+
+.sl-close:focus-visible,
+.sl-surface:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+.sl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-overlay,
+  .sl-overlay.is-closing,
+  .sl-rows {
+    animation-duration: 1ms;
+  }
+  .sl-bar,
+  .sl-hr {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .sl-readout,
+  .sl-close {
+    background: var(--mike-surface);
+  }
+}

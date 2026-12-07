@@ -1,10 +1,25 @@
-/* Phone-only chart presentation; desktop keeps its existing dashboard layout. */
+/* Phone-only chart presentation; desktop keeps its existing dashboard layout.
+ *
+ * Also home of the phone Charts bento (round 10 E, docs/design/round10
+ * mockups.html frame 1): one shared range row, then a 2-column glass grid.
+ * Calories spans both columns; Protein, Carbs, Fat and Macro balance take a
+ * column each. Every card is one button that pushes its detail page
+ * (ChartDetailPage, inside PushedPage).
+ *
+ * Glass is the Today bento recipe (today-bento.css): 24px radius, a 1px edge,
+ * 14px blur at 120% saturation, a top-edge highlight and a teal/green glow
+ * behind the grid. The colour tokens (--cb-*) live in chart-detail.css so the
+ * bento and the detail page, which is portalled to <body>, share one set.
+ * Desktop never sees any of this: .phone-trend-charts is display:none there,
+ * and every rule below is scoped to .phone-shell. */
 .phone-trend-charts { display: none; }
 
 .phone-shell .phone-trend-charts {
   display: grid;
   gap: 16px;
-  margin-block: 16px;
+  /* No top margin: the tab panel's own 36px (tabs 18px + stack gap 18px) is the
+   * gap above the range row, the same rhythm as Summary and Vitamins (R10 review). */
+  margin-block: 0 16px;
 }
 
 .phone-shell .phone-trend-charts > .mike-trend {
@@ -49,6 +64,294 @@
   font: inherit;
 }
 
+/* ---- Charts bento: shared range row ---- */
+
+.phone-shell .chart-bento {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.phone-shell .chart-bento-range {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.phone-shell .chart-bento-range-btn {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--mike-duration-micro, 120ms) var(--mike-ease-standard, ease),
+    color var(--mike-duration-micro, 120ms) var(--mike-ease-standard, ease);
+}
+
+.phone-shell .chart-bento-range-btn[aria-pressed="true"] {
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+}
+
+.phone-shell .chart-bento-range-btn[aria-disabled="true"] {
+  color: var(--mike-ink-3);
+  cursor: not-allowed;
+}
+
+.phone-shell .chart-bento-range-btn:focus-visible {
+  outline: 2px solid var(--mike-focus, var(--mike-accent));
+  outline-offset: 2px;
+}
+
+.phone-shell .chart-bento-notice {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+/* ---- Charts bento: the grid and its glow ---- */
+
+.phone-shell .chart-bento-grid {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Ambient glow the glass blurs over. No horizontal margin: the 18 px
+ * .page-content inset is the outer gutter, as on Today. */
+.phone-shell .chart-bento-glow {
+  position: absolute;
+  inset: -20px -18px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(48% 55% at 28% 22%, var(--cb-glow-teal), transparent 100%),
+    radial-gradient(46% 50% at 82% 78%, var(--cb-glow-green), transparent 100%);
+}
+
+/* ---- Charts bento: a card ---- */
+
+.phone-shell .chart-bento-card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 148px;
+  padding: 14px;
+  border: 1px solid var(--cb-edge);
+  border-radius: 24px;
+  background-color: var(--cb-glass);
+  background-image: var(--cb-sheen);
+  box-shadow: var(--cb-shadow);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
+  color: var(--mike-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--mike-duration-micro, 120ms) var(--mike-ease-standard, ease);
+}
+
+.phone-shell .chart-bento-card--wide {
+  grid-column: span 2;
+  min-height: 168px;
+}
+
+.phone-shell .chart-bento-card:active { transform: scale(0.985); }
+
+.phone-shell .chart-bento-card:focus-visible {
+  outline: 2px solid var(--mike-focus, var(--mike-accent));
+  outline-offset: 2px;
+}
+
+/* Top-edge highlight. */
+.phone-shell .chart-bento-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cb-highlight), transparent);
+  pointer-events: none;
+}
+
+/* Reduce Transparency, and engines that cannot paint a backdrop filter. */
+@media (prefers-reduced-transparency: reduce) {
+  .phone-shell .chart-bento-glow { display: none; }
+  .phone-shell .chart-bento-card {
+    background-color: var(--mike-surface);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .phone-shell .chart-bento-card::before { display: none; }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .phone-shell .chart-bento-card {
+    background-color: var(--mike-surface);
+    background-image: none;
+  }
+}
+
+.phone-shell .chart-bento-kick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+.phone-shell .chart-bento-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.phone-shell .chart-bento-chevron {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--mike-ink-3);
+}
+
+.phone-shell .chart-bento-val {
+  display: flex;
+  align-items: baseline;
+  margin-top: 4px;
+  font-size: 24px;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-ink);
+}
+
+.phone-shell .chart-bento-card--balance .chart-bento-val { font-size: 20px; }
+
+.phone-shell .chart-bento-val small {
+  margin-left: 3px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--mike-ink-2);
+}
+
+/* The sparkline fills the room left above the footer. */
+.phone-shell .chart-bento-spark-slot {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: auto;
+}
+
+.phone-shell .chart-bento-spark-slot--wide { height: 64px; }
+
+.phone-shell .chart-bento-spark {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.phone-shell .chart-bento-spark-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.phone-shell .chart-bento-spark-dot {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The dashed goal line, drawn as a 1px border so its dash never stretches. */
+.phone-shell .chart-bento-goal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--mike-ink-3);
+  pointer-events: none;
+}
+
+/* Macro balance: one stacked bar per complete day, fat over carbs over protein. */
+.phone-shell .chart-bento-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  height: 40px;
+  margin-top: 4px;
+}
+
+.phone-shell .chart-bento-bar {
+  display: flex;
+  flex: 0 0 7px;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.phone-shell .chart-bento-bar i {
+  display: block;
+  width: 100%;
+}
+
+.phone-shell .chart-bento-bar-fat { background: var(--mike-fat); border-radius: 2px 2px 0 0; }
+.phone-shell .chart-bento-bar-carbs { background: var(--mike-carbs); }
+.phone-shell .chart-bento-bar-protein { background: var(--mike-protein); border-radius: 0 0 2px 2px; }
+
+.phone-shell .chart-bento-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-ink-2);
+}
+
+.phone-shell .chart-bento-change {
+  flex: none;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.phone-shell .chart-bento-change.is-up { color: var(--cb-up); }
+.phone-shell .chart-bento-change.is-down { color: var(--cb-down); }
+.phone-shell .chart-bento-change.is-steady { color: var(--mike-ink-2); }
+
 @media (max-width: 360px) {
   .phone-shell .phone-trend-charts > .mike-trend { padding: 12px; }
+  .phone-shell .chart-bento-card { padding: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-shell .chart-bento-card { transition: none; }
+  .phone-shell .chart-bento-card:active { transform: none; }
+  .phone-shell .chart-bento-range-btn { transition: none; }
 }

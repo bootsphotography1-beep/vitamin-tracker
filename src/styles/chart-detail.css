@@ -1,0 +1,314 @@
+/* ChartDetailPage (src/components/ChartDetailPage.tsx), round 10 E, mockup
+ * frame 2. The page is rendered inside PushedPage, which portals it to
+ * <body>, so nothing here can lean on .phone-shell: the page carries its own
+ * tokens, the same light-first / dark-override pattern as today-bento.css and
+ * sleep-analysis.css.
+ *
+ * The glass recipe is the Today bento's: dark rgba(255,255,255,0.045) with a
+ * 7% edge, 14px blur at 120% saturation and a half-strength top highlight;
+ * light 75% white with a 6% ink edge and a soft shadow. Reduce Transparency,
+ * and engines without backdrop-filter, get the solid --mike-surface.
+ *
+ * --cb-up / --cb-down colour the change arrows. Up is the app's accent ink
+ * (4.5:1 or better on the canvas in both schemes). Down is --mike-fat in dark
+ * (7:1 on #171A1D); the light fat token is only 3.9:1 on white, so light uses
+ * a darker rose of the same hue that reaches 5.4:1. */
+
+/* ---- Tokens: light first, dark under the same two selectors the app uses ---- */
+
+.chart-bento,
+.chart-detail-page {
+  --cb-glass: rgba(255, 255, 255, 0.75);
+  --cb-sheen: none;
+  --cb-edge: rgba(17, 20, 23, 0.06);
+  --cb-shadow: 0 6px 18px rgba(17, 20, 23, 0.05);
+  --cb-highlight: rgba(255, 255, 255, 0.9);
+  --cb-glow-teal: rgba(92, 198, 204, 0.06);
+  --cb-glow-green: rgba(123, 228, 149, 0.04);
+  --cb-up: var(--mike-accent-text);
+  --cb-down: #b5424c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .chart-bento,
+  :root:not([data-theme="light"]) .chart-detail-page {
+    --cb-glass: rgba(255, 255, 255, 0.045);
+    --cb-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 30%);
+    --cb-edge: rgba(255, 255, 255, 0.07);
+    --cb-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    --cb-highlight: rgba(255, 255, 255, 0.19);
+    --cb-glow-teal: rgba(92, 198, 204, 0.07);
+    --cb-glow-green: rgba(123, 228, 149, 0.04);
+    --cb-up: var(--mike-accent-text);
+    --cb-down: var(--mike-fat);
+  }
+}
+
+:root[data-theme="dark"] .chart-bento,
+:root[data-theme="dark"] .chart-detail-page {
+  --cb-glass: rgba(255, 255, 255, 0.045);
+  --cb-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 30%);
+  --cb-edge: rgba(255, 255, 255, 0.07);
+  --cb-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  --cb-highlight: rgba(255, 255, 255, 0.19);
+  --cb-glow-teal: rgba(92, 198, 204, 0.07);
+  --cb-glow-green: rgba(123, 228, 149, 0.04);
+  --cb-up: var(--mike-accent-text);
+  --cb-down: var(--mike-fat);
+}
+
+/* ---- Page layer ---- */
+
+.chart-detail-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  margin: 0 auto;
+  padding-top: var(--safe-top, 0px);
+  overflow: hidden;
+  background: var(--mike-canvas);
+  color: var(--mike-ink);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Header: back chevron + centred title, the 56px band every pushed page uses. */
+.chart-detail-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  padding: 0 56px;
+}
+
+.chart-detail-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.chart-detail-back {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--mike-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chart-detail-back:focus-visible {
+  outline: 2px solid var(--mike-focus, var(--mike-accent));
+  outline-offset: 2px;
+}
+
+.chart-detail-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 18px calc(32px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---- Hero: caption, 40px average, unit, change ---- */
+
+.chart-detail-caption {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+.chart-detail-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.chart-detail-big {
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-ink);
+}
+
+.chart-detail-unit {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+.chart-detail-change {
+  margin-left: auto;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.chart-detail-change.is-up { color: var(--cb-up); }
+.chart-detail-change.is-down { color: var(--cb-down); }
+.chart-detail-change.is-steady { color: var(--mike-ink-2); }
+
+/* ---- Glass card ---- */
+
+.chart-detail-card {
+  position: relative;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--cb-edge);
+  border-radius: 24px;
+  background-color: var(--cb-glass);
+  background-image: var(--cb-sheen);
+  box-shadow: var(--cb-shadow);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
+.chart-detail-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cb-highlight), transparent);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .chart-detail-card {
+    background-color: var(--mike-surface);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .chart-detail-card::before { display: none; }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .chart-detail-card {
+    background-color: var(--mike-surface);
+    background-image: none;
+  }
+}
+
+/* ---- The chart: the existing TrendChart, unchanged ---- */
+
+.chart-detail-chart { padding: 12px; }
+
+/* The hero above already carries the average and the change, so the chart's
+ * own Average / Difference header is not repeated. The plot, its range row,
+ * its key and its hidden data table all stay. */
+.chart-detail-chart .mike-trend__stats { display: none; }
+
+.chart-detail-chart-row + .chart-detail-chart-row { margin-top: 12px; }
+
+.chart-detail-chart-name {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-ink-2);
+}
+
+/* ---- What this means / Why it matters ---- */
+
+.chart-detail-h {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+/* Rows are separated by space, not a hairline: the divider-free rule
+ * (tests/no-separator-rules.test.ts) stands over the mockup's 1px row rule. */
+.chart-detail-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chart-detail-row {
+  display: flex;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.chart-detail-row-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-top: 1px;
+  border-radius: 9px;
+  background: var(--mike-protein-soft);
+  color: var(--mike-protein);
+}
+
+.chart-detail-row-text {
+  display: block;
+  min-width: 0;
+}
+
+.chart-detail-row-text strong {
+  display: block;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.chart-detail-row-text span {
+  display: block;
+  margin-top: 1px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+}
+
+.chart-detail-why {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--mike-ink-2);
+}
+
+/* ---- The 3/7/14/30-day change table, below the two cards ---- */
+
+.chart-detail-insights {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chart-detail-insights .mike-trend-insights__title {
+  font-size: 15px;
+  line-height: 20px;
+}

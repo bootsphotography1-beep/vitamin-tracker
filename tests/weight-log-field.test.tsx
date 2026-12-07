@@ -43,6 +43,15 @@ const setValue = (el: HTMLInputElement, value: string) => {
 
 const field = () => document.body.querySelector<HTMLInputElement>("[data-testid='weight-log-input']")!;
 const tile = (host: HTMLElement) => host.querySelector('[data-tile="weight"] .mike-tile-value')?.textContent;
+/** Let the PushedPage pop land: its listener unmounts the page on transitionend. */
+const finishPop = () => {
+  const screen = document.body.querySelector<HTMLElement>(".pushed-page-screen");
+  if (screen) {
+    act(() => {
+      screen.dispatchEvent(new Event("transitionend", { bubbles: true }));
+    });
+  }
+};
 
 const point = (kg: number): MergedWeightPoint => {
   const today = localCalendarKey();
@@ -132,6 +141,9 @@ describe("Log weight saves in kg and Today updates at once", () => {
     click(document.body.querySelector('[data-testid="weight-log-save"]'));
     const [entry] = loadManualWeightLog();
     expect(entry.kg).toBeCloseTo(76.4, 1);
+    // The page stays for its pop, then unmounts on the transition end.
+    expect(document.body.querySelector('[data-testid="weight-log-screen"]')).not.toBeNull();
+    finishPop();
     expect(document.body.querySelector('[data-testid="weight-log-screen"]')).toBeNull();
     expect(tile(host)).toBe("168.4 lb");
   });

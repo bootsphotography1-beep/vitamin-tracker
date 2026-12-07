@@ -1,7 +1,8 @@
-/* Log weight: a full page pushed over Today (phone). Mounted on <body> by
- * DiaryScreen, so it sizes itself like .phone-shell: the visible band above the
- * keyboard (--vv-pan / --vv-visible), under the status area (--safe-top), with
- * the sticky Save row above the home indicator (--safe-bottom). */
+/* Log weight: a full page pushed over Today (phone). Rendered inside the shared
+ * PushedPage (which owns the push/pop slide and scrim) and on <body>, so it
+ * sizes itself like .phone-shell: the visible band above the keyboard
+ * (--vv-pan / --vv-visible), under the status area (--safe-top), with the sticky
+ * Save row above the home indicator (--safe-bottom). */
 .weight-log-screen {
   position: fixed;
   top: var(--vv-pan, 0px);
@@ -18,12 +19,6 @@
   color: var(--mike-ink);
   overflow: hidden;
   overscroll-behavior: none;
-  animation: weight-log-push 280ms var(--mike-ease-standard) both;
-}
-
-@keyframes weight-log-push {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
 }
 
 /* Header: back chevron + centred title, the 56px band every page header uses. */
@@ -385,10 +380,4 @@
   font-size: 16px;
   background: var(--mike-cta);
   color: var(--mike-on-cta);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .weight-log-screen {
-    animation: none;
-  }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   SLEEP_LANE_ORDER,
   SLEEP_LIST_ORDER,
@@ -12,30 +12,29 @@ import {
   formatBpm,
   formatDurationMs,
   formatPercent,
-  formatReading,
   hourLabel,
   hourTicks,
   nightLabel,
-  readingAt,
   shortWeekday,
   stageShare,
   summarizeWeekNight,
   todayKey,
   weekDates,
   weekWindowEnd,
-  type HeartPoint,
   type ReadySleepAnalysis,
   type SleepNightData,
   type SleepStageKey,
   type WeekNight,
 } from "../lib/sleepAnalysis";
+import { SleepLandscape } from "./SleepLandscape";
 import { Icon } from "./ui/Icon";
 import "../styles/sleep-analysis.css";
 
-/** The Sleep page: a night's stages with the heart-rate line over them
- *  (owner request 2026-12-05). Standalone and presentational: it never makes a
- *  native call itself. The caller supplies the night(s) either as data
- *  (`nights`, keyed by day) or through `loadNight(date)`.
+/** The Sleep page: a night's stage card (which opens the full landscape night)
+ *  plus heart rate by stage, the breakdown and the last seven nights (owner
+ *  request 2026-12-05). Standalone and presentational: it never makes a native
+ *  call itself. The caller supplies the night(s) either as data (`nights`,
+ *  keyed by day) or through `loadNight(date)`.
  *
  *  `date` is the local day key "YYYY-MM-DD" of the day the night ENDS on (the
  *  key `readAppleHealthSleepStages(date)` takes); `onChangeNight` receives the
@@ -65,19 +64,17 @@ const UNAVAILABLE: SleepNightData = {
   heartRate: { status: "unavailable" },
 };
 
-/* ── Chart geometry ───────────────────────────────────────────────────────── */
+/* ── Stages card ──────────────────────────────────────────────────────────── */
 
-const CHART_HEIGHT = 220;
+const CHART_HEIGHT = 150;
 const FALLBACK_WIDTH = 320;
 const PAD_LEFT = 44;
-const PAD_TOP = 10;
-const PAD_BOTTOM = 24;
+const PAD_TOP = 6;
+const PAD_BOTTOM = 22;
 const UNSTAGED_STRIP = 6;
-const KEY_STEP_MS = 5 * 60_000;
-const KEY_BIG_STEP_MS = 30 * 60_000;
 
-function useElementWidth(): [RefObject<HTMLDivElement>, number] {
-  const ref = useRef<HTMLDivElement>(null);
+function useElementWidth(): [RefObject<HTMLSpanElement>, number] {
+  const ref = useRef<HTMLSpanElement>(null);
   const [width, setWidth] = useState(FALLBACK_WIDTH);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -95,20 +92,23 @@ function useElementWidth(): [RefObject<HTMLDivElement>, number] {
   return [ref, width];
 }
 
-function runPath(run: HeartPoint[], x: (ms: number) => number, y: (bpm: number) => number): string {
-  return run.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.ms).toFixed(1)} ${y(p.bpm).toFixed(1)}`).join(" ");
+function LandscapeGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
+      <rect x="2.5" y="4.5" width="11" height="7" rx="1.6" />
+      <path d="M5 2.5h6M8 13.5v0" />
+    </svg>
+  );
 }
 
-function HeroChart({ analysis }: { analysis: ReadySleepAnalysis }) {
+/** The portrait hero: stages only, one button, no heart-rate line or scrub. The
+ *  whole card opens the landscape "Full night" view. */
+function StagesCard({ analysis, onOpen }: { analysis: ReadySleepAnalysis; onOpen: () => void }) {
   const [surfaceRef, width] = useElementWidth();
-  const [scrubMs, setScrubMs] = useState<number | null>(null);
-  const pointerActive = useRef(false);
   const describedBy = useId();
-  const hr = analysis.heartRate;
 
-  const padRight = hr ? 38 : 10;
   const plotLeft = PAD_LEFT;
-  const plotRight = Math.max(plotLeft + 40, width - padRight);
+  const plotRight = Math.max(plotLeft + 40, width - 10);
   const plotTop = PAD_TOP;
   const plotBottom = CHART_HEIGHT - PAD_BOTTOM;
   const lanesBottom = plotBottom - UNSTAGED_STRIP;
@@ -119,105 +119,28 @@ function HeroChart({ analysis }: { analysis: ReadySleepAnalysis }) {
     () => createTimeScale(analysis.startMs, analysis.endMs, plotLeft, plotRight),
     [analysis.startMs, analysis.endMs, plotLeft, plotRight],
   );
-  const ticks = useMemo(() => hourTicks(analysis.startMs, analysis.endMs, plotRight - plotLeft > 260 ? 6 : 4), [analysis.startMs, analysis.endMs, plotLeft, plotRight]);
-  const axis = useMemo(() => (hr ? bpmAxis(hr.minBpm, hr.maxBpm) : null), [hr]);
-
-  const yBpm = (bpm: number): number => {
-    if (!axis) return plotTop;
-    const top = plotTop + 8;
-    const bottom = lanesBottom - 8;
-    return top + (1 - (bpm - axis.lo) / (axis.hi - axis.lo)) * (bottom - top);
-  };
+  const ticks = useMemo(
+    () => hourTicks(analysis.startMs, analysis.endMs, plotRight - plotLeft > 260 ? 6 : 4),
+    [analysis.startMs, analysis.endMs, plotLeft, plotRight],
+  );
   const laneCenter = (stage: SleepStageKey): number => plotTop + SLEEP_LANE_ORDER.indexOf(stage) * laneH + laneH / 2;
 
-  const reading = scrubMs === null ? null : readingAt(analysis, scrubMs);
-  const readoutText = reading ? formatReading(reading) : null;
-
-  const msFromClientX = (clientX: number): number => {
-    const rect = surfaceRef.current?.getBoundingClientRect();
-    return scale.msAt(clientX - (rect?.left ?? 0));
-  };
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    pointerActive.current = true;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* not every environment supports capture */
-    }
-    setScrubMs(msFromClientX(e.clientX));
-  };
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (pointerActive.current || e.pointerType === "mouse") setScrubMs(msFromClientX(e.clientX));
-  };
-  const endPointer = (e: PointerEvent<HTMLDivElement>) => {
-    pointerActive.current = false;
-    // A finger lifting ends the scrub; a mouse keeps hovering until it leaves.
-    if (e.pointerType !== "mouse") setScrubMs(null);
-  };
-  const onPointerLeave = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "mouse" && !pointerActive.current) setScrubMs(null);
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const base = scrubMs ?? analysis.startMs;
-    const big = e.shiftKey || e.key === "PageUp" || e.key === "PageDown";
-    const step = big ? KEY_BIG_STEP_MS : KEY_STEP_MS;
-    let next: number | null | undefined;
-    switch (e.key) {
-      case "ArrowRight":
-      case "ArrowUp":
-      case "PageUp":
-        next = Math.min(analysis.endMs, base + step);
-        break;
-      case "ArrowLeft":
-      case "ArrowDown":
-      case "PageDown":
-        next = Math.max(analysis.startMs, base - step);
-        break;
-      case "Home":
-        next = analysis.startMs;
-        break;
-      case "End":
-        next = analysis.endMs;
-        break;
-      case "Escape":
-        next = null;
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-    setScrubMs(next);
-  };
-
-  const sampleX = reading?.sampleMs != null ? scale.x(reading.sampleMs) : null;
-  const sampleY = reading?.bpm != null ? yBpm(reading.bpm) : null;
-
   return (
-    <div className="sa-chart" data-testid="sa-chart">
-      <div className="sa-readout" data-testid="sa-readout" data-active={reading ? "true" : "false"}>
-        {readoutText ?? (hr ? "Drag across the night to read each moment" : "Drag across the night to read the stage")}
-      </div>
-      <div
-        ref={surfaceRef}
-        className="sa-surface"
-        role="slider"
-        tabIndex={0}
-        aria-label="Night timeline"
-        aria-orientation="horizontal"
-        aria-valuemin={analysis.startMs}
-        aria-valuemax={analysis.endMs}
-        aria-valuenow={Math.round(reading?.ms ?? analysis.startMs)}
-        aria-valuetext={readoutText ?? `${clockLabel(analysis.startMs)}. Use the arrow keys to move through the night.`}
-        aria-describedby={describedBy}
-        data-testid="sa-surface"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endPointer}
-        onPointerCancel={endPointer}
-        onPointerLeave={onPointerLeave}
-        onKeyDown={onKeyDown}
-        onBlur={() => setScrubMs(null)}
-      >
+    <button
+      type="button"
+      className="sa-card sa-stages"
+      data-testid="sa-stages-button"
+      aria-label="Sleep stages. Open the full night view."
+      aria-describedby={describedBy}
+      onClick={onOpen}
+    >
+      <span className="sa-stages-top">
+        <b className="sa-stages-title">Stages</b>
+        <span className="sa-expand">
+          Full night <LandscapeGlyph />
+        </span>
+      </span>
+      <span className="sa-hyp" ref={surfaceRef}>
         <svg className="sa-svg" width={width} height={CHART_HEIGHT} viewBox={`0 0 ${width} ${CHART_HEIGHT}`} aria-hidden="true" focusable="false">
           {SLEEP_LANE_ORDER.map((stage, i) => (
             <g key={stage}>
@@ -230,12 +153,11 @@ function HeroChart({ analysis }: { analysis: ReadySleepAnalysis }) {
           {ticks.map((ms) => (
             <g key={ms}>
               <line className="sa-grid" x1={scale.x(ms)} x2={scale.x(ms)} y1={plotTop} y2={plotBottom} />
-              <text className="sa-axis-label" x={scale.x(ms)} y={CHART_HEIGHT - 7} textAnchor="middle">
+              <text className="sa-axis-label" x={scale.x(ms)} y={CHART_HEIGHT - 6} textAnchor="middle">
                 {hourLabel(ms)}
               </text>
             </g>
           ))}
-          {/* Step connectors under the bars. */}
           {analysis.segments.map((seg, i) => {
             const prev = analysis.segments[i - 1];
             if (!prev || prev.stage === "unspecified" || seg.stage === "unspecified" || prev.stage === seg.stage) return null;
@@ -261,58 +183,23 @@ function HeroChart({ analysis }: { analysis: ReadySleepAnalysis }) {
               />
             );
           })}
-          {hr && axis ? (
-            <g data-testid="sa-hr-line">
-              {axis.ticks.map((tick) => (
-                <text key={tick} className="sa-axis-label is-bpm" x={plotRight + 6} y={yBpm(tick) + 3.5}>
-                  {tick}
-                </text>
-              ))}
-              <text className="sa-axis-label is-bpm" x={plotRight + 6} y={CHART_HEIGHT - 7}>
-                bpm
-              </text>
-              {hr.runs.map((run) =>
-                run.length > 1 ? (
-                  <g key={`run-${run[0].ms}`} data-run={run.length}>
-                    <path className="sa-hr-halo" d={runPath(run, scale.x, yBpm)} />
-                    <path className="sa-hr" d={runPath(run, scale.x, yBpm)} />
-                  </g>
-                ) : (
-                  <g key={`run-${run[0].ms}`} data-run="1">
-                    <circle className="sa-hr-halo-dot" cx={scale.x(run[0].ms)} cy={yBpm(run[0].bpm)} r={4} />
-                    <circle className="sa-hr-dot" cx={scale.x(run[0].ms)} cy={yBpm(run[0].bpm)} r={2.5} />
-                  </g>
-                ),
-              )}
-            </g>
-          ) : null}
-          {reading ? (
-            <g data-testid="sa-hairline">
-              <line className="sa-hairline" x1={scale.x(reading.ms)} x2={scale.x(reading.ms)} y1={plotTop} y2={plotBottom} />
-              {sampleX !== null && sampleY !== null ? <circle className="sa-marker" cx={sampleX} cy={sampleY} r={4.5} /> : null}
-            </g>
-          ) : null}
         </svg>
-      </div>
-      <p id={describedBy} className="sa-sr">
+      </span>
+      <span className="sa-stage-legend" aria-hidden="true">
+        {SLEEP_LIST_ORDER.map((key) => (
+          <span key={key} className="sa-stage-legend-item" data-stage={key}>
+            <span className="sa-stage-legend-name">
+              <i className={`sa-stage-dot is-${key}`} />
+              {SLEEP_STAGE_NAMES[key]}
+            </span>
+            <b>{formatDurationMs(analysis.stageMs[key])}</b>
+          </span>
+        ))}
+      </span>
+      <span id={describedBy} className="sa-sr">
         {describeSleepNight(analysis)}
-      </p>
-      {analysis.heartRateState === "none" ? (
-        <p className="sa-note" data-testid="sa-no-hr-note">
-          Heart rate during sleep needs an Apple Watch worn to bed.
-        </p>
-      ) : null}
-      {analysis.heartRateState === "denied" ? (
-        <p className="sa-note" data-testid="sa-hr-denied-note">
-          Heart rate isn’t shared with Mike. You can allow it in Apple Health settings.
-        </p>
-      ) : null}
-      {hr ? (
-        <p className="sa-legend" aria-hidden="true">
-          <span className="sa-legend-line" /> Heart rate · gaps mean no reading
-        </p>
-      ) : null}
-    </div>
+      </span>
+    </button>
   );
 }
 
@@ -499,6 +386,7 @@ function Chevron({ dir }: { dir: "left" | "right" }) {
 export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHealth, loadNight, nights, today, reloadKey }: SleepAnalysisScreenProps) {
   const titleId = useId();
   const latest = today ?? todayKey();
+  const [fullNight, setFullNight] = useState(false);
   const [loaded, setLoaded] = useState<Record<string, SleepNightData>>({});
   const requested = useRef<Set<string>>(new Set());
   const alive = useRef(true);
@@ -590,15 +478,27 @@ export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHeal
       ) : (
         <>
           <SummaryRow a={analysis} />
-          <section className="sa-card sa-hero" aria-label="Sleep stages and heart rate">
-            <HeroChart key={date} analysis={analysis} />
-          </section>
+          <StagesCard key={date} analysis={analysis} onOpen={() => setFullNight(true)} />
+          {analysis.heartRateState === "none" ? (
+            <p className="sa-note" data-testid="sa-no-hr-note">
+              Heart rate during sleep needs an Apple Watch worn to bed.
+            </p>
+          ) : null}
+          {analysis.heartRateState === "denied" ? (
+            <p className="sa-note" data-testid="sa-hr-denied-note">
+              Heart rate isn’t shared with Mike. You can allow it in Apple Health settings.
+            </p>
+          ) : null}
           <HeartByStageCard a={analysis} />
           <StageBreakdownCard a={analysis} />
         </>
       )}
 
       {analysis && analysis.kind !== "not_connected" ? <WeekCard nights={weekNights} selected={date} onPick={onChangeNight} /> : null}
+
+      {fullNight && analysis && analysis.kind === "ready" ? (
+        <SleepLandscape analysis={analysis} date={date} onClose={() => setFullNight(false)} />
+      ) : null}
     </section>
   );
 }
@@ -611,7 +511,12 @@ export function SleepAnalysisPage(props: SleepAnalysisScreenProps) {
   const { onBack } = props;
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") onBack();
+      if (event.key !== "Escape") return;
+      // The PushedPage parent would also hear Escape; this page owns it and
+      // asks its parent (onBack) to pop so state stays in sync.
+      event.preventDefault();
+      event.stopPropagation();
+      onBack();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

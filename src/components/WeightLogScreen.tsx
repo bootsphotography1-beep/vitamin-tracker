@@ -99,6 +99,10 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // This page owns Escape for its open wheel, and otherwise asks its
+      // PushedPage parent to pop (the parent keeps the DOM through the motion).
+      event.preventDefault();
+      event.stopPropagation();
       if (openPicker) {
         setOpenPicker(null);
         (openPicker === "date" ? dateRowRef : timeRowRef).current?.focus();

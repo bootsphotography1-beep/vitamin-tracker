@@ -65,13 +65,19 @@ describe("SleepAnalysisScreen: full night", () => {
     expect(markup).toContain(`${clockLabel(X.startMs)} – ${clockLabel(X.endMs)}`);
   });
 
-  it("draws the hypnogram lanes and the heart-rate line in one SVG", () => {
-    expect(markup).toContain('data-testid="sa-hr-line"');
+  it("draws the stages-only card and no heart-rate line, axis or scrub", () => {
+    expect(markup).toContain('data-testid="sa-stages-button"');
+    expect(markup).toContain("Stages");
+    expect(markup).toContain("Full night");
     expect(markup).toContain("Awake");
     expect(markup).toContain("REM");
     expect((markup.match(/data-stage="(awake|rem|core|deep)"/g) ?? []).length).toBeGreaterThan(10);
-    // Two runs = two separate polylines (the gap is not bridged).
-    expect((markup.match(/class="sa-hr"/g) ?? []).length).toBe(2);
+    expect(markup).toContain("1h 50m"); // Deep
+    expect(markup).toContain("2h 20m"); // REM
+    expect(markup).not.toContain('data-testid="sa-hr-line"');
+    expect(markup).not.toContain('data-testid="sa-surface"');
+    expect(markup).not.toContain('role="slider"');
+    expect(markup).not.toContain('data-testid="sa-readout"');
   });
 
   it("lists heart rate by stage, the lowest reading and the asleep average", () => {
@@ -138,7 +144,7 @@ describe("SleepAnalysisScreen: empty states", () => {
     });
     expect(q(host, "sa-summary")).not.toBeNull();
     expect(q(host, "sa-no-hr-note")).toBeNull();
-    expect(q(host, "sa-hr-line")).not.toBeNull();
+    expect(q(host, "sa-hr-card")).not.toBeNull();
     expect(q(host, "sa-lowest")!.textContent).toContain("52 bpm");
     expect(q(host, "sa-lowest")!.textContent).toContain("Deep");
   });
@@ -176,38 +182,23 @@ describe("SleepAnalysisScreen: interaction", () => {
     expect(onChangeNight.mock.calls).toEqual([["2026-12-04"], ["2026-12-03"]]);
   });
 
-  it("the keyboard scrubber reads a moment of the night with its ARIA value text", () => {
+  it("the whole stages card opens the landscape view, which closes back to the page", async () => {
     const host = mount(props({}));
-    const surface = q(host, "sa-surface")!;
-    expect(surface.getAttribute("role")).toBe("slider");
-    expect(q(host, "sa-readout")!.dataset.active).toBe("false");
-    act(() => {
-      surface.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
-    });
-    expect(q(host, "sa-readout")!.dataset.active).toBe("true");
-    expect(q(host, "sa-readout")!.textContent).toContain(clockLabel(X.endMs));
-    expect(surface.getAttribute("aria-valuetext")).toContain("Awake");
-    act(() => {
-      surface.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    });
-    expect(q(host, "sa-readout")!.dataset.active).toBe("false");
-  });
+    const card = q(host, "sa-stages-button")!;
+    expect(card.tagName).toBe("BUTTON");
+    act(() => card.click());
 
-  it("a touch drag shows the hairline and reading, and lifting the finger clears it", () => {
-    const host = mount(props({}));
-    const surface = q(host, "sa-surface")!;
-    surface.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 220, width: 320, height: 220, x: 0, y: 0, toJSON: () => ({}) });
-    const fire = (type: string, clientX: number) =>
-      act(() => {
-        const e = new Event(type, { bubbles: true }) as Event & { clientX: number; pointerId: number; pointerType: string };
-        Object.assign(e, { clientX, pointerId: 1, pointerType: "touch" });
-        surface.dispatchEvent(e);
-      });
-    fire("pointerdown", 150);
-    expect(q(host, "sa-hairline")).not.toBeNull();
-    expect(q(host, "sa-readout")!.textContent).toMatch(/·/);
-    fire("pointermove", 200);
-    fire("pointerup", 200);
-    expect(q(host, "sa-hairline")).toBeNull();
+    const overlay = document.body.querySelector<HTMLElement>('[data-testid="sl-landscape"]');
+    expect(overlay).not.toBeNull();
+    expect(overlay!.textContent).toContain("Cycle 1");
+    expect(overlay!.querySelector('[data-testid="sl-hr-line"]')).not.toBeNull();
+
+    act(() => {
+      document.body.querySelector<HTMLElement>('[data-testid="sl-close"]')!.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(document.body.querySelector('[data-testid="sl-landscape"]')).toBeNull();
   });
 });

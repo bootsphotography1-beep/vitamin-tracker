@@ -127,16 +127,26 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     // iPhone stays portrait-only; iPad rotates freely (matches Info.plist).
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
+    // AC12: the Sleep page's two landscape islands ask `MikeOrientation` for a real
+    // landscape screen and hand the app back to portrait when they close. The lock
+    // is one shared flag (`MikeOrientationLock`), read here and by the app delegate,
+    // so the two masks UIKit intersects can never disagree. Every other screen keeps
+    // `.portrait` on iPhone, so turning the phone sideways there changes nothing.
+    // iPad is never narrowed — it keeps `UISupportedInterfaceOrientations~ipad`.
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        isPad ? .all : .portrait
+        MikeOrientationLock.currentMask
     }
 
     override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
-        .portrait
+        !isPad && MikeOrientationLock.isLandscape ? .landscapeRight : .portrait
     }
 
+    /// Autorotation stays ON and the mask does the locking: while the iPhone mask is
+    /// `.portrait` the phone still cannot rotate, and while it is `.landscape` the
+    /// plugin's programmatic geometry request (and the rotate back to portrait when
+    /// the island closes) is honoured instead of being dropped.
     override var shouldAutorotate: Bool {
-        isPad
+        true
     }
 
     override func viewDidLoad() {
@@ -353,6 +363,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MikeAuthPlugin())
         bridge?.registerPluginInstance(MikeSpeechPlugin())
         bridge?.registerPluginInstance(MikeSharePlugin())
+        bridge?.registerPluginInstance(MikeOrientationPlugin())
     }
 
     func currentSafeAreaInsets() -> UIEdgeInsets {

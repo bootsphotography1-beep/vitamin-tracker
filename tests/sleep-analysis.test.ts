@@ -11,14 +11,17 @@ import {
   formatReading,
   hourTicks,
   nightLabel,
+  nightDateRange,
   normalizeSleepSegments,
   readingAt,
+  sleepCycles,
   stageAt,
   summarizeWeekNight,
   weekDates,
   weekWindowEnd,
   type ReadySleepAnalysis,
   type SleepNightData,
+  type SleepSegmentInput,
 } from "../src/lib/sleepAnalysis";
 import type { AppleHealthSleepHeartRate, AppleHealthSleepStages } from "../src/lib/appleHealth";
 import {
@@ -209,6 +212,102 @@ describe("sleep analysis model: other nights", () => {
       heartRate: { status: "ok", samples: [{ t: new Date(10 * MIN).toISOString(), bpm: 61 }, { t: new Date(100 * MIN).toISOString(), bpm: 63 }] },
     });
     expect(a.heartRate!.runs.map((r) => r.length)).toEqual([1, 1]);
+  });
+});
+
+describe("sleep cycles", () => {
+  function nightWith(segments: SleepSegmentInput[]): ReadySleepAnalysis {
+    return ready({ connected: true, stages: { status: "ready", segments }, heartRate: { status: "empty" } });
+  }
+
+  const seg = (stage: SleepSegmentInput["stage"], fromMin: number, toMin: number): SleepSegmentInput => ({
+    stage,
+    startMs: fromMin * MIN,
+    endMs: toMin * MIN,
+  });
+
+  it("closes a cycle at each REM run and lets the last one run to wake", () => {
+    const cycles = sleepCycles(ready(FIXTURE_FULL));
+    expect(cycles).toHaveLength(4);
+    expect(cycles.map((c) => c.index)).toEqual([1, 2, 3, 4]);
+    expect(cycles[0].startMs).toBe(X.startMs);
+    expect(cycles[0].endMs).toBe(new Date(2026, 11, 5, 2, 10).getTime());
+    expect(cycles[1].endMs).toBe(new Date(2026, 11, 5, 5, 40).getTime());
+    expect(cycles[2].endMs).toBe(new Date(2026, 11, 5, 7, 10).getTime());
+    // The final REM (8:20) does not start a fifth cycle; the night ends at 8:37.
+    expect(cycles[3].endMs).toBe(X.endMs);
+    expect(cycles[3].startMs).toBe(cycles[2].endMs);
+    for (const cycle of cycles) expect(cycle.endMs).toBeGreaterThan(cycle.startMs);
+    expect(cycles.reduce((sum, c) => sum + c.remMs, 0)).toBe(X.stageMs.rem);
+  });
+
+  it("merges a REM under 10 minutes that ends under 20 minutes after its cycle started", () => {
+    const a = nightWith([
+      seg("core", 0, 10),
+      seg("rem", 10, 15), // 5 min, ends 15 min in: merges forward
+      seg("core", 15, 60),
+      seg("rem", 60, 75), // 15 min: closes cycle 1
+      seg("core", 75, 100),
+      seg("rem", 100, 130), // closes cycle 2
+      seg("core", 130, 150),
+    ]);
+    const cycles = sleepCycles(a);
+    expect(cycles).toHaveLength(2);
+    expect(cycles[0].endMs).toBe(75 * MIN);
+    expect(cycles[0].remMs).toBe(20 * MIN); // the merged 5 min belongs to cycle 1
+    expect(cycles[1].startMs).toBe(75 * MIN);
+    expect(cycles[1].endMs).toBe(150 * MIN);
+  });
+
+  it("a REM of 10 minutes or more ends a cycle even inside the first 20 minutes", () => {
+    const a = nightWith([
+      seg("core", 0, 2),
+      seg("rem", 2, 12), // 10 min, ends 12 min in: still a boundary
+      seg("core", 12, 50),
+      seg("rem", 50, 70),
+      seg("core", 70, 90),
+    ]);
+    const cycles = sleepCycles(a);
+    expect(cycles).toHaveLength(2);
+    expect(cycles[0].endMs).toBe(12 * MIN);
+  });
+
+  it("a short REM ending 20 minutes or more after its cycle started ends a cycle", () => {
+    const a = nightWith([
+      seg("core", 0, 25),
+      seg("rem", 25, 30), // 5 min, but 30 min into the night
+      seg("core", 30, 70),
+      seg("rem", 70, 90),
+      seg("core", 90, 100),
+    ]);
+    const cycles = sleepCycles(a);
+    expect(cycles).toHaveLength(2);
+    expect(cycles[0].endMs).toBe(30 * MIN);
+  });
+
+  it("a night with no REM has no cycles", () => {
+    expect(sleepCycles(nightWith([seg("core", 0, 60), seg("deep", 60, 120)]))).toEqual([]);
+  });
+
+  it("folds trailing sleep after the last REM into the last cycle", () => {
+    const cycles = sleepCycles(nightWith([seg("core", 0, 10), seg("rem", 10, 30), seg("core", 30, 120)]));
+    expect(cycles).toHaveLength(1);
+    expect(cycles[0]).toMatchObject({ index: 1, startMs: 0, endMs: 120 * MIN, remMs: 20 * MIN });
+  });
+
+  it("keeps one whole-night cycle when every REM is short and early", () => {
+    const cycles = sleepCycles(
+      nightWith([seg("core", 0, 5), seg("rem", 5, 10), seg("core", 10, 12), seg("rem", 12, 17), seg("core", 17, 30)]),
+    );
+    expect(cycles).toHaveLength(1);
+    expect(cycles[0]).toMatchObject({ startMs: 0, endMs: 30 * MIN });
+  });
+});
+
+describe("night date range", () => {
+  it("names the bed night and the wake day", () => {
+    expect(nightDateRange("2026-12-05")).toMatch(/^Dec 4–5$/);
+    expect(nightDateRange("2026-12-01")).toContain("30"); // Nov 30 – Dec 1
   });
 });
 

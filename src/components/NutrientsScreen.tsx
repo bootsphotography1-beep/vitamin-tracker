@@ -194,6 +194,7 @@ export function NutrientsScreen() {
               model={insights}
               history={history}
               targetKcal={diaryTargets.energy}
+              macroTargets={targets}
               weightText={weightText}
               onNavigateNutrients={() => setTab("vitamins")}
               onNavigatePreferences={() => dispatch({ type: "navigate", view: "preferences" })}

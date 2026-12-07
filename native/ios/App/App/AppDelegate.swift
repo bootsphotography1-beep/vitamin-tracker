@@ -34,8 +34,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        // iPhone stays portrait-only; iPad rotates freely (matches Info.plist).
-        return UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
+        // AC12: UIKit intersects this mask with the view controller's, so both read
+        // the one shared lock. iPhone is portrait unless the Sleep landscape island
+        // locked it; iPad stays un-narrowed (`.all`).
+        return MikeOrientationLock.currentMask
     }
 
     func application(_ application: UIApplication,

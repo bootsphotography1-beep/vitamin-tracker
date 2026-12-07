@@ -252,7 +252,19 @@ export function isNativeShell(): boolean {
   return false;
 }
 
+function coarsePointer(): boolean {
+  try {
+    return typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  } catch {
+    return false;
+  }
+}
+
 function viewportIsWide(): boolean {
+  // A phone turned sideways (short, touch) is not a wide desktop viewport.
+  if (typeof window.innerHeight === "number" && window.innerHeight > 0 && window.innerHeight < 550 && coarsePointer()) {
+    return false;
+  }
   if (typeof window.matchMedia === "function") {
     try {
       return window.matchMedia(`(min-width: ${WEB_ROUTING_MIN_WIDTH}px)`).matches;

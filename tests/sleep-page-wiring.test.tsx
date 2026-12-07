@@ -37,6 +37,16 @@ function click(el: Element | null) {
   });
 }
 
+/** Let the PushedPage pop land: its listener unmounts the page on transitionend. */
+function finishPop() {
+  const screen = document.body.querySelector<HTMLElement>(".pushed-page-screen");
+  if (screen) {
+    act(() => {
+      screen.dispatchEvent(new Event("transitionend", { bubbles: true }));
+    });
+  }
+}
+
 const flush = () =>
   act(async () => {
     await new Promise((r) => setTimeout(r, 20));
@@ -165,6 +175,9 @@ describe("Today Sleep card opens the Sleep page", () => {
     expect(sleepStages.mock.calls.map((c) => (c[0] as { date: string }).date)).toContain(addDays(today, -1));
 
     click(document.body.querySelector('[data-testid="sa-back"]'));
+    // The page survives for the pop, then goes on transitionend.
+    expect(document.body.querySelector('[data-testid="sleep-analysis-page"]')).not.toBeNull();
+    finishPop();
     expect(document.body.querySelector('[data-testid="sleep-analysis-page"]')).toBeNull();
     expect(document.getElementById("root")!.hasAttribute("inert")).toBe(false);
 
@@ -187,6 +200,8 @@ describe("Today Sleep card opens the Sleep page", () => {
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
+    expect(document.body.querySelector('[data-testid="sleep-analysis-page"]')).not.toBeNull();
+    finishPop();
     expect(document.body.querySelector('[data-testid="sleep-analysis-page"]')).toBeNull();
   });
 });

@@ -342,6 +342,57 @@ export function formatReading(reading: SleepReading): string {
   return parts.join(" · ");
 }
 
+/* ── Sleep cycles ─────────────────────────────────────────────────────────── */
+
+/** A cycle closes at the end of a REM run, so the band across the top of the
+ *  landscape view reads like the cycle bars in Garmin's sleep screen. */
+export interface SleepCycle {
+  /** 1-based, the order the band draws them. */
+  index: number;
+  startMs: number;
+  endMs: number;
+  /** REM inside this cycle. */
+  remMs: number;
+}
+
+/** A REM run shorter than this that starts its cycle less than REM_CYCLE_HEAD_MS
+ *  ago is folded into the next cycle instead of closing one on its own. */
+export const REM_CYCLE_MERGE_MIN_MS = 10 * MIN_MS;
+export const REM_CYCLE_HEAD_MS = 20 * MIN_MS;
+
+/** Split the night into cycles that each end with a REM run. The last cycle
+ *  carries any sleep after the final REM and ends at wake. A night with no REM
+ *  has no REM cycles (`[]`); every other night has at least one, covering the
+ *  whole night. */
+export function sleepCycles(a: ReadySleepAnalysis): SleepCycle[] {
+  const remRuns = a.segments.filter((s) => s.stage === "rem");
+  if (remRuns.length === 0) return [];
+
+  const ends: number[] = [];
+  let cycleStart = a.startMs;
+  for (const run of remRuns) {
+    const runMs = run.endMs - run.startMs;
+    const sinceStart = run.endMs - cycleStart;
+    // Too short, too early: not a cycle of its own; it belongs to the next one.
+    if (runMs < REM_CYCLE_MERGE_MIN_MS && sinceStart < REM_CYCLE_HEAD_MS) continue;
+    ends.push(run.endMs);
+    cycleStart = run.endMs;
+  }
+  if (ends.length === 0) ends.push(a.endMs);
+  // The final REM does not close a cycle on its own: anything after it belongs
+  // to the same cycle, which ends at wake instead of a phantom one after it.
+  else ends[ends.length - 1] = a.endMs;
+
+  return ends.map((endMs, i) => {
+    const startMs = i === 0 ? a.startMs : ends[i - 1];
+    const remMs = remRuns.reduce(
+      (sum, run) => sum + Math.max(0, Math.min(endMs, run.endMs) - Math.max(startMs, run.startMs)),
+      0,
+    );
+    return { index: i + 1, startMs, endMs, remMs };
+  });
+}
+
 /* ── Formatting ───────────────────────────────────────────────────────────── */
 
 export function clockLabel(ms: number): string {
@@ -410,19 +461,25 @@ export function todayKey(now: Date = new Date()): string {
   return toDayKey(now);
 }
 
+/** "Dec 4–5" for the night that ends on `date` (bed night → wake day). Month
+ *  names follow the user's locale. */
+export function nightDateRange(date: string): string {
+  const wake = parseDayKey(date);
+  if (Number.isNaN(wake.getTime())) return date;
+  const bed = parseDayKey(addDays(date, -1));
+  const month = (d: Date) => d.toLocaleDateString(undefined, { month: "short" });
+  return bed.getMonth() === wake.getMonth()
+    ? `${month(bed)} ${bed.getDate()}–${wake.getDate()}`
+    : `${month(bed)} ${bed.getDate()} – ${month(wake)} ${wake.getDate()}`;
+}
+
 /** "Last night · Dec 4–5" for the night that ends today, "Wed · Dec 3–4"
  *  for older ones. Month names follow the user's locale. */
 export function nightLabel(date: string, today: string): string {
   const wake = parseDayKey(date);
   if (Number.isNaN(wake.getTime())) return date;
-  const bed = parseDayKey(addDays(date, -1));
-  const month = (d: Date) => d.toLocaleDateString(undefined, { month: "short" });
-  const range =
-    bed.getMonth() === wake.getMonth()
-      ? `${month(bed)} ${bed.getDate()}–${wake.getDate()}`
-      : `${month(bed)} ${bed.getDate()} – ${month(wake)} ${wake.getDate()}`;
   const prefix = date === today ? "Last night" : wake.toLocaleDateString(undefined, { weekday: "short" });
-  return `${prefix} · ${range}`;
+  return `${prefix} · ${nightDateRange(date)}`;
 }
 
 export function shortWeekday(date: string): string {

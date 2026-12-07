@@ -352,7 +352,7 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     }
   });
 
-  it("locks iPhone to portrait and allows all orientations on iPad with UIRequiresFullScreen", () => {
+  it("round 10: iPhone orientation lock defaults to portrait and can rotate to landscape; iPad keeps all orientations", () => {
     const plist = readFileSync(resolve(process.cwd(), "native/ios/App/App/Info.plist"), "utf8");
     expect(plist).toContain("<key>UIRequiresFullScreen</key>");
     // Extract each orientation array by its exact key so the iPhone and ~ipad lists are checked separately.
@@ -361,7 +361,12 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
       expect(match, `${key} array present`).not.toBeNull();
       return [...(match?.[1] ?? "").matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]);
     };
-    expect(orientationsFor("UISupportedInterfaceOrientations")).toEqual(["UIInterfaceOrientationPortrait"]);
+    // The lock can only rotate if Info.plist allows both landscape sides on iPhone.
+    expect(orientationsFor("UISupportedInterfaceOrientations")).toEqual([
+      "UIInterfaceOrientationPortrait",
+      "UIInterfaceOrientationLandscapeLeft",
+      "UIInterfaceOrientationLandscapeRight",
+    ]);
     expect(orientationsFor("UISupportedInterfaceOrientations~ipad")).toEqual([
       "UIInterfaceOrientationPortrait",
       "UIInterfaceOrientationPortraitUpsideDown",
@@ -369,16 +374,24 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
       "UIInterfaceOrientationLandscapeRight",
     ]);
 
+    // One shared lock: portrait by default on iPhone, landscape only while locked; iPad is never narrowed.
+    const orientationPlugin = readFileSync(resolve(process.cwd(), "native/ios/App/App/MikeOrientationPlugin.swift"), "utf8");
+    expect(orientationPlugin).toContain("static var isLandscape: Bool = false");
+    expect(orientationPlugin).toContain("isLandscape ? .landscape : .portrait");
+    expect(orientationPlugin).toContain("static var currentMask: UIInterfaceOrientationMask");
+    expect(orientationPlugin).toContain("UIDevice.current.userInterfaceIdiom == .pad ? .all : phoneMask");
+
+    // UIKit intersects the app delegate and view controller masks: both read the one lock.
     const appDelegate = readFileSync(resolve(process.cwd(), "native/ios/App/App/AppDelegate.swift"), "utf8");
     expect(appDelegate).toContain("supportedInterfaceOrientationsFor");
-    expect(appDelegate).toContain("userInterfaceIdiom == .pad ? .all : .portrait");
+    expect(appDelegate).toContain("return MikeOrientationLock.currentMask");
 
     const barcodePlugin = readFileSync(resolve(process.cwd(), "native/ios/App/App/MikeBarcodePlugin.swift"), "utf8");
     expect(barcodePlugin).toContain('systemName: "xmark"');
     expect(barcodePlugin).not.toContain('config.title = "Cancel"');
 
     const sceneDelegate = readFileSync(resolve(process.cwd(), "native/ios/App/App/SceneDelegate.swift"), "utf8");
-    expect(sceneDelegate).toContain("override var supportedInterfaceOrientations: UIInterfaceOrientationMask {\n        isPad ? .all : .portrait");
+    expect(sceneDelegate).toContain("override var supportedInterfaceOrientations: UIInterfaceOrientationMask {\n        MikeOrientationLock.currentMask");
     expect(sceneDelegate).toContain("private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }");
     expect(sceneDelegate).toContain("veil.isUserInteractionEnabled = true");
     expect(sceneDelegate).toContain("veil.isUserInteractionEnabled = false");

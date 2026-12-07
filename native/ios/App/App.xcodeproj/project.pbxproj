@@ -24,6 +24,7 @@
 		C4D8E2F1A3B507192837465A /* MikeAuthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D8E2F1A3B507192837465B /* MikeAuthPlugin.swift */; };
 		D5E9F3A2B4C618203948576A /* MikeSpeechPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E9F3A2B4C618203948576B /* MikeSpeechPlugin.swift */; };
 		E6F0A4B3C5D729314059687A /* MikeSharePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6F0A4B3C5D729314059687B /* MikeSharePlugin.swift */; };
+		F7A1B2C3D4E5F60718293A4B /* MikeOrientationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A1B2C3D4E5F60718293A4C /* MikeOrientationPlugin.swift */; };
 		AA00000F000000000000000F /* MikeWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA0000060000000000000006 /* MikeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA0000010000000000000001 /* MikeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000030000000000000003 /* MikeWidgets.swift */; };
 		AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000040000000000000004 /* MikeWidgetsBundle.swift */; };
@@ -72,6 +73,7 @@
 		C4D8E2F1A3B507192837465B /* MikeAuthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeAuthPlugin.swift; sourceTree = "<group>"; };
 		D5E9F3A2B4C618203948576B /* MikeSpeechPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeSpeechPlugin.swift; sourceTree = "<group>"; };
 		E6F0A4B3C5D729314059687B /* MikeSharePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeSharePlugin.swift; sourceTree = "<group>"; };
+		F7A1B2C3D4E5F60718293A4C /* MikeOrientationPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeOrientationPlugin.swift; sourceTree = "<group>"; };
 		AA0000030000000000000003 /* MikeWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWidgets.swift; sourceTree = "<group>"; };
 		AA0000040000000000000004 /* MikeWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWidgetsBundle.swift; sourceTree = "<group>"; };
 		AA0000050000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -130,6 +132,7 @@
 				C4D8E2F1A3B507192837465B /* MikeAuthPlugin.swift */,
 				D5E9F3A2B4C618203948576B /* MikeSpeechPlugin.swift */,
 				E6F0A4B3C5D729314059687B /* MikeSharePlugin.swift */,
+				F7A1B2C3D4E5F60718293A4C /* MikeOrientationPlugin.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -287,6 +290,7 @@
 				C4D8E2F1A3B507192837465A /* MikeAuthPlugin.swift in Sources */,
 				D5E9F3A2B4C618203948576A /* MikeSpeechPlugin.swift in Sources */,
 				E6F0A4B3C5D729314059687A /* MikeSharePlugin.swift in Sources */,
+				F7A1B2C3D4E5F60718293A4B /* MikeOrientationPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -9,6 +9,7 @@ import { CopyMealSheet } from "./CopyMealSheet";
 import { CustomMealSheet } from "./CustomMealSheet";
 import { WeightLogScreen } from "./WeightLogScreen";
 import { SleepAnalysisPage } from "./SleepAnalysisScreen";
+import { PushedPage } from "./ui/PushedPage";
 import { createSleepNightLoader } from "../lib/sleepAnalysis";
 import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
@@ -422,33 +423,33 @@ export function DiaryScreen() {
         ]}
       />
 
-      {/* The Log weight page renders on <body>: the Today pager uses CSS containment,
-          which would otherwise pin this fixed full-screen layer to the page. */}
-      {weightSheetOpen
-        ? createPortal(
-            <WeightLogScreen
-              date={date}
-              series={mergedWeights}
-              onClose={() => setWeightSheetOpen(false)}
-              onSaved={refreshLocalBodyMetrics}
-            />,
-            document.body,
-          )
-        : null}
+      {/* Log weight and Sleep are shared PushedPages: they keep the page mounted
+          for the pop, render on <body> (the Today pager uses CSS containment,
+          which would otherwise pin a fixed layer to the page), and animate the
+          shell's parallax and scrim underneath. */}
+      <PushedPage open={weightSheetOpen} onClose={() => setWeightSheetOpen(false)}>
+        {weightSheetOpen ? (
+          <WeightLogScreen
+            date={date}
+            series={mergedWeights}
+            onClose={() => setWeightSheetOpen(false)}
+            onSaved={refreshLocalBodyMetrics}
+          />
+        ) : null}
+      </PushedPage>
 
-      {sleepNight
-        ? createPortal(
-            <SleepAnalysisPage
-              date={sleepNight}
-              onBack={closeSleep}
-              onChangeNight={setSleepNight}
-              onConnectHealth={connectHealth}
-              loadNight={loadSleepNight}
-              reloadKey={healthOn ? "connected" : "disconnected"}
-            />,
-            document.body,
-          )
-        : null}
+      <PushedPage open={sleepNight !== null} onClose={closeSleep}>
+        {sleepNight ? (
+          <SleepAnalysisPage
+            date={sleepNight}
+            onBack={closeSleep}
+            onChangeNight={setSleepNight}
+            onConnectHealth={connectHealth}
+            loadNight={loadSleepNight}
+            reloadKey={healthOn ? "connected" : "disconnected"}
+          />
+        ) : null}
+      </PushedPage>
 
       {savedMeal ? (
         <div className="diary-saved-actions">

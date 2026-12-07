@@ -7,6 +7,7 @@ import { cue, resetSfxForTests } from "../src/lib/sfx";
 
 type Plugin = {
   impact: ReturnType<typeof vi.fn>;
+  selectionStart: ReturnType<typeof vi.fn>;
   selectionChanged: ReturnType<typeof vi.fn>;
   notification: ReturnType<typeof vi.fn>;
 };
@@ -27,6 +28,7 @@ function stubWindow(opts: { plugin?: Plugin | null; reducedMotion?: boolean; mat
 function makePlugin(): Plugin {
   return {
     impact: vi.fn(() => Promise.resolve()),
+    selectionStart: vi.fn(() => Promise.resolve()),
     selectionChanged: vi.fn(() => Promise.resolve()),
     notification: vi.fn(() => Promise.resolve()),
   };
@@ -57,8 +59,19 @@ describe("haptic()", () => {
     expect(plugin.impact).toHaveBeenCalledWith({ style: "MEDIUM" });
   });
 
-  it("maps selection to selectionChanged", () => {
+  it("maps selection to selectionStart then selectionChanged", () => {
+    const order: string[] = [];
+    plugin.selectionStart.mockImplementation(() => {
+      order.push("selectionStart");
+      return Promise.resolve();
+    });
+    plugin.selectionChanged.mockImplementation(() => {
+      order.push("selectionChanged");
+      return Promise.resolve();
+    });
     haptic("selection");
+    expect(order).toEqual(["selectionStart", "selectionChanged"]);
+    expect(plugin.selectionStart).toHaveBeenCalledTimes(1);
     expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
     expect(plugin.impact).not.toHaveBeenCalled();
     expect(plugin.notification).not.toHaveBeenCalled();

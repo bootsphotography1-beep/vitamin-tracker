@@ -2356,6 +2356,18 @@ html.kb-open .toast.toast-removal {
   line-height: 24px;
 }
 
+/* Round 10 · only the phone add sheet and the phone portion route use the
+ * shorter dominant action (52px, 16/20px label). Desktop and all other
+ * surfaces keep the global 64px / 18px rule above. Large text still wins. */
+.mike-add-sheet-footer .btn.btn-dominant,
+.phone-shell[data-route="portion"] .btn.btn-dominant {
+  height: 52px;
+  min-height: 52px;
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
 /* ---------- v6: Quick Log ---------- */
 
 .ql-destination {
@@ -3467,7 +3479,7 @@ html[data-mike-large-text] .portion-reuse-note { overflow-wrap: anywhere; }
   flex: none;
 }
 .phone-shell[data-route="portion"] .phone-route-footer {
-  padding: 12px var(--space-5) 0;
+  padding: 8px var(--space-5) calc(8px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: var(--mike-canvas);
 }
 .phone-shell[data-route="portion"] .portion-commit-lane {
@@ -3662,7 +3674,7 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .phone-route-foote
   padding: 6px var(--space-5) 0;
 }
 html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant {
-  min-height: 50px;
+  min-height: 64px;
   padding-block: 6px;
 }
 
@@ -9486,12 +9498,20 @@ html[data-mike-large-text] .mike-dropdown-option-text {
 .food-hero-donut {
   display: flex;
   justify-content: center;
+  /* Round 10 · the hero's 12px flex gap plus these margins puts 14px above the
+   * ring (from "Per 40 g") and 18px below it (to the macro columns). */
+  margin: 2px 0 6px;
+}
+
+/* The desktop renderer keeps its own 10px grid and 76px ring. */
+.desktop-portion .food-hero-donut {
+  margin: 0;
 }
 
 .food-hero .portion-ring-wrap {
   position: relative;
-  width: 140px;
-  height: 140px;
+  width: 156px;
+  height: 156px;
 }
 
 .food-hero .portion-ring-svg {
@@ -9523,11 +9543,18 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* inset:0 + justify-content:center puts the two-line stack on the ring's
+   * exact geometric centre; no offset padding or margin is applied. */
+  gap: 3px;
+}
+
+/* Desktop keeps its original 2px stack gap. */
+.desktop-portion .food-hero .portion-ring-center {
   gap: 2px;
 }
 
 .food-hero .portion-ring-center strong {
-  font-size: 30px;
+  font-size: 24px;
   line-height: 1;
   font-weight: 600;
   color: var(--mike-ink);
@@ -9537,7 +9564,7 @@ html[data-mike-large-text] .mike-dropdown-option-text {
 /* Both lines are one em tall, so the number and unit are centred on their own
  * ink rather than on a loose line box. */
 .food-hero .portion-ring-center span {
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1;
   color: var(--mike-ink-2);
 }
@@ -10489,7 +10516,7 @@ html[data-mike-large-text] .mike-dropdown-option-text {
 
 .mike-add-sheet-footer {
   flex: none;
-  padding: 10px var(--space-5) calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  padding: 8px var(--space-5) calc(8px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: var(--mike-canvas);
   border-top: 0;
 }

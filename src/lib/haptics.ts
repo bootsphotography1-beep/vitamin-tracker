@@ -20,6 +20,9 @@ export type HapticKind = 'light' | 'medium' | 'selection' | 'success' | 'warning
  */
 interface HapticsPlugin {
   impact(options: { style: 'LIGHT' | 'MEDIUM' | 'HEAVY' }): Promise<void>;
+  /** Creates and prepares the iOS UISelectionFeedbackGenerator. iOS ignores
+   *  selectionChanged() until this has run, because its generator is nil. */
+  selectionStart(): Promise<void>;
   selectionChanged(): Promise<void>;
   notification(options: { type: 'SUCCESS' | 'WARNING' | 'ERROR' }): Promise<void>;
 }
@@ -105,6 +108,14 @@ function playNative(plugin: HapticsPlugin, kind: HapticKind): void {
         pending = plugin.impact({ style: 'MEDIUM' });
         break;
       case 'selection':
+        // iOS: selectionChanged() is a no-op until selectionStart() has created
+        // and prepared the generator. Start it first, then tick. Each call is
+        // independent so a bridge failure on one cannot swallow the other.
+        try {
+          plugin.selectionStart()?.catch?.(() => undefined);
+        } catch {
+          // Decorative; still attempt the tick below.
+        }
         pending = plugin.selectionChanged();
         break;
       case 'success':

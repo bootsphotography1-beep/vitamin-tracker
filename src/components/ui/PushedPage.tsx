@@ -1,0 +1,601 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { haptic } from "../../lib/haptics";
+import "../../styles/pushed-page.css";
+
+/** The one push/pop storyboard (round 10 "Motion spec"). Values are exported so
+ *  callers and tests can point at the same numbers the motion uses. */
+export const PUSHED_PAGE_MOTION = {
+  /** Open: page from translateX(100%) to 0, shell to -24%, scrim to 0.28. */
+  pushMs: 300,
+  /** Close: page from 0 (or wherever the swipe left it) back out. */
+  popMs: 260,
+  /** Unmount backstop when `transitionend` never arrives. */
+  backstopMs: 320,
+  /** A released swipe that did not commit springs back over this. */
+  springMs: 220,
+  /** Reduced motion: a crossfade, no translation. */
+  reducedMs: 160,
+  /** A pan must start this close to the left edge. */
+  edgePx: 24,
+  /** Commit at this share of the width... */
+  commitRatio: 0.35,
+  /** ...or at this speed (px/ms). */
+  commitVelocity: 0.5,
+  /** The shell's resting offset behind a pushed page. */
+  shellShiftPercent: -24,
+  /** The scrim's colour. */
+  scrimRgb: "rgba(0, 0, 0, 0.28)",
+  easePush: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  easePop: "cubic-bezier(0.4, 0, 0.2, 1)",
+} as const;
+
+const {
+  pushMs,
+  popMs,
+  backstopMs,
+  springMs,
+  reducedMs,
+  edgePx,
+  commitRatio,
+  commitVelocity,
+  shellShiftPercent,
+  easePush,
+  easePop,
+} = PUSHED_PAGE_MOTION;
+
+type Phase = "closed" | "entering" | "open" | "exiting";
+
+/** Calls a pushed page's close. `null` when the page is rendered on its own
+ *  (a unit test, or a desktop route), so the page falls back to its own onClose. */
+const PushedPageCloseContext = createContext<(() => void) | null>(null);
+
+/** Ask the enclosing `PushedPage` to play its pop and tell the parent to close. */
+export function usePushedPageClose(): (() => void) | null {
+  return useContext(PushedPageCloseContext);
+}
+
+/** Top-most page only answers Escape; a stack of chart details can nest. */
+const pageStack: number[] = [];
+let pageSeq = 0;
+
+function isTopPage(id: number): boolean {
+  return pageStack[pageStack.length - 1] === id;
+}
+
+function prefersReducedMotion(): boolean {
+  try {
+    return (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  } catch {
+    return false;
+  }
+}
+
+function now(): number {
+  if (typeof performance !== "undefined" && typeof performance.now === "function") return performance.now();
+  return Date.now();
+}
+
+function viewportWidth(): number {
+  if (typeof window === "undefined") return 390;
+  const width =
+    document.documentElement?.clientWidth ||
+    window.innerWidth ||
+    window.innerHeight ||
+    390;
+  return width > 0 ? width : 390;
+}
+
+function requestFrame(callback: FrameRequestCallback): number {
+  if (typeof window === "undefined") return 0;
+  if (typeof window.requestAnimationFrame === "function") return window.requestAnimationFrame(callback);
+  return window.setTimeout(() => callback(now()), 16);
+}
+
+function cancelFrame(id: number): void {
+  if (typeof window === "undefined" || id === 0) return;
+  if (typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(id);
+  else window.clearTimeout(id);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export interface PushedPageProps {
+  /** Controlled visibility. `true` pushes the page; `false` pops it and keeps the
+   *  children mounted for the pop before unmounting on `transitionend` (or the
+   *  320 ms backstop). */
+  open: boolean;
+  /** Called when the page asks to close (Escape, a committed swipe) so the
+   *  parent can set `open` to false; callers may also pass their own back button
+   *  straight to `onClose`. */
+  onClose: () => void;
+  /** Fired once the pop has finished and the page has unmounted. Clear any
+   *  detail state the page was rendered from here. */
+  onExited?: () => void;
+  children?: ReactNode;
+}
+
+/** The shared push/pop layer for every page opened over another screen.
+ *  Renders on `<body>` (the Today pager's CSS containment would otherwise pin a
+ *  fixed layer to the page), owns the page's slide, the underlying shell's
+ *  −24% parallax with its scrim, the left-edge back swipe, Escape and reduced
+ *  motion. The page child keeps its own full-screen styles and test hooks. */
+export function PushedPage({ open, onClose, onExited, children }: PushedPageProps) {
+  const idRef = useRef(0);
+  if (idRef.current === 0) idRef.current = ++pageSeq;
+
+  const [present, setPresent] = useState(open);
+  const [phase, setPhaseState] = useState<Phase>(open ? "entering" : "closed");
+  const phaseRef = useRef<Phase>(open ? "entering" : "closed");
+  const presentRef = useRef(open);
+  const contentRef = useRef<ReactNode>(children);
+  if (children != null) contentRef.current = children;
+
+  const screenRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLElement | null>(null);
+  const shellSavedRef = useRef<{ transform: string; transition: string } | null>(null);
+
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
+
+  const tokenRef = useRef(0);
+  const timersRef = useRef<number[]>([]);
+  const framesRef = useRef<number[]>([]);
+  /** The last drag's start, used to compute the release velocity. */
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    startedAt: number;
+    width: number;
+    active: boolean;
+    ticked: boolean;
+  } | null>(null);
+
+  const setPhase = useCallback((next: Phase) => {
+    phaseRef.current = next;
+    setPhaseState(next);
+  }, []);
+
+  const clearScheduled = useCallback(() => {
+    for (const timer of timersRef.current) window.clearTimeout(timer);
+    timersRef.current = [];
+    for (const frame of framesRef.current) cancelFrame(frame);
+    framesRef.current = [];
+  }, []);
+
+  const schedule = useCallback((callback: () => void, ms: number): number => {
+    const timer = window.setTimeout(callback, ms);
+    timersRef.current.push(timer);
+    return timer;
+  }, []);
+
+  const frame = useCallback((callback: () => void): number => {
+    const frameId = requestFrame(() => {
+      framesRef.current = framesRef.current.filter((entry) => entry !== frameId);
+      callback();
+    });
+    framesRef.current.push(frameId);
+    return frameId;
+  }, []);
+
+  /** A page element must exist even while the parent already cleared the state
+   *  its children were built from (ChartDetailPage's metric turning null). */
+  const content = children ?? contentRef.current;
+
+  /* ---------------------------------------------------------------- shell ---- */
+
+  useLayoutEffect(() => {
+    if (!present) return undefined;
+    const shell = document.querySelector<HTMLElement>(".phone-shell");
+    shellRef.current = shell;
+    if (shell && !shellSavedRef.current) {
+      shellSavedRef.current = { transform: shell.style.transform, transition: shell.style.transition };
+    }
+    return () => {
+      const saved = shellSavedRef.current;
+      if (shell && saved) {
+        shell.style.transform = saved.transform;
+        shell.style.transition = saved.transition;
+      }
+      shellRef.current = null;
+      shellSavedRef.current = null;
+    };
+  }, [present]);
+
+  /* The stylesheet's idle invariant: no transform on the shell once the last
+   * pushed page is gone. */
+  useEffect(() => {
+    if (!present || typeof document === "undefined") return undefined;
+    document.body.classList.add("mike-pushed-page");
+    return () => document.body.classList.remove("mike-pushed-page");
+  }, [present]);
+
+  /* ------------------------------------------------------------------ open ---- */
+
+  const runEnter = useCallback(() => {
+    const screen = screenRef.current;
+    const scrim = scrimRef.current;
+    const shell = shellRef.current;
+    if (!screen) return;
+    const token = ++tokenRef.current;
+    clearScheduled();
+    const reduced = prefersReducedMotion();
+    setPhase("entering");
+
+    if (reduced) {
+      screen.style.transition = "none";
+      screen.style.transform = "none";
+      screen.style.opacity = "0";
+      if (scrim) {
+        scrim.style.transition = "none";
+        scrim.style.opacity = "0";
+      }
+      if (shell) {
+        shell.style.transition = "none";
+        shell.style.transform = "translateX(0%)";
+      }
+      // Two frames so the initial styles paint before the crossfade starts.
+      frame(() =>
+        frame(() => {
+          if (token !== tokenRef.current) return;
+          screen.style.transition = `opacity ${reducedMs}ms ease`;
+          screen.style.opacity = "1";
+          if (scrim) {
+            scrim.style.transition = `opacity ${reducedMs}ms ease`;
+            scrim.style.opacity = "1";
+          }
+          schedule(() => {
+            if (token === tokenRef.current && phaseRef.current === "entering") setPhase("open");
+          }, reducedMs + 20);
+        }),
+      );
+      return;
+    }
+
+    screen.style.transition = "none";
+    screen.style.transform = "translateX(100%)";
+    screen.style.opacity = "1";
+    if (scrim) {
+      scrim.style.transition = "none";
+      scrim.style.opacity = "0";
+    }
+    if (shell) {
+      shell.style.transition = "none";
+      shell.style.transform = "translateX(0%)";
+    }
+    frame(() =>
+      frame(() => {
+        if (token !== tokenRef.current) return;
+        screen.style.transition = `transform ${pushMs}ms ${easePush}`;
+        screen.style.transform = "translateX(0%)";
+        if (scrim) {
+          scrim.style.transition = `opacity ${pushMs}ms ${easePush}`;
+          scrim.style.opacity = "1";
+        }
+        if (shell) {
+          shell.style.transition = `transform ${pushMs}ms ${easePush}`;
+          shell.style.transform = `translateX(${shellShiftPercent}%)`;
+        }
+        schedule(() => {
+          if (token === tokenRef.current && phaseRef.current === "entering") setPhase("open");
+        }, pushMs + 20);
+      }),
+    );
+  }, [clearScheduled, frame, schedule, setPhase]);
+
+  useLayoutEffect(() => {
+    if (present && phase === "entering") runEnter();
+  }, [present, phase, runEnter]);
+
+  useLayoutEffect(() => {
+    if (present) pageStack.push(idRef.current);
+    return () => {
+      const at = pageStack.lastIndexOf(idRef.current);
+      if (at >= 0) pageStack.splice(at, 1);
+    };
+  }, [present]);
+
+  const finish = useCallback(() => {
+    ++tokenRef.current;
+    clearScheduled();
+    dragRef.current = null;
+    phaseRef.current = "closed";
+    presentRef.current = false;
+    setPhaseState("closed");
+    setPresent(false);
+    onExitedRef.current?.();
+  }, [clearScheduled]);
+
+  const beginExit = useCallback(
+    (from?: { dx: number }) => {
+      if (phaseRef.current === "exiting" || !presentRef.current) return;
+      const screen = screenRef.current;
+      const scrim = scrimRef.current;
+      const shell = shellRef.current;
+      if (!screen) {
+        finish();
+        return;
+      }
+      ++tokenRef.current;
+      clearScheduled();
+      setPhase("exiting");
+      const reduced = prefersReducedMotion();
+
+      let duration: number = popMs;
+      if (from) {
+        const start = clamp(from.dx / viewportWidth(), 0, 1);
+        duration = Math.max(140, Math.round((1 - start) * popMs));
+      }
+
+      if (reduced) {
+        screen.style.transition = `opacity ${reducedMs}ms ease`;
+        screen.style.transform = "none";
+        screen.style.opacity = "0";
+        if (scrim) {
+          scrim.style.transition = `opacity ${reducedMs}ms ease`;
+          scrim.style.opacity = "0";
+        }
+        if (shell) {
+          shell.style.transition = `transform ${reducedMs}ms ease`;
+          shell.style.transform = "translateX(0%)";
+        }
+        return;
+      }
+
+      screen.style.transition = `transform ${duration}ms ${easePop}`;
+      screen.style.transform = "translateX(100%)";
+      if (scrim) {
+        scrim.style.transition = `opacity ${duration}ms ${easePop}`;
+        scrim.style.opacity = "0";
+      }
+      if (shell) {
+        shell.style.transition = `transform ${duration}ms ${easePop}`;
+        shell.style.transform = "translateX(0%)";
+      }
+    },
+    [clearScheduled, finish, setPhase],
+  );
+
+  const requestClose = useCallback(
+    (from?: { dx: number }) => {
+      if (phaseRef.current === "exiting" || !presentRef.current) return;
+      beginExit(from);
+      onCloseRef.current();
+    },
+    [beginExit],
+  );
+
+  const closeWithSwipe = useCallback(
+    (dx: number) => {
+      requestClose({ dx });
+    },
+    [requestClose],
+  );
+
+  /* The parent setting `open` to false is the other way in. */
+  useEffect(() => {
+    if (open) {
+      if (!presentRef.current) {
+        presentRef.current = true;
+        setPresent(true);
+        setPhase("entering");
+      } else if (phaseRef.current === "exiting" || phaseRef.current === "closed") {
+        setPhase("entering");
+      }
+      return;
+    }
+    if (presentRef.current && phaseRef.current !== "exiting") beginExit();
+  }, [open, beginExit, setPhase]);
+
+  /* The page unmounts only when its transform actually lands (or the backstop). */
+  useEffect(() => {
+    if (phase !== "exiting") return undefined;
+    const screen = screenRef.current;
+    if (!screen) {
+      finish();
+      return undefined;
+    }
+    let done = false;
+    const complete = () => {
+      if (done) return;
+      done = true;
+      finish();
+    };
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target !== screen) return;
+      if (event.propertyName && event.propertyName !== "transform" && event.propertyName !== "opacity") return;
+      complete();
+    };
+    screen.addEventListener("transitionend", onTransitionEnd);
+    const backstop = window.setTimeout(complete, backstopMs);
+    return () => {
+      screen.removeEventListener("transitionend", onTransitionEnd);
+      window.clearTimeout(backstop);
+    };
+  }, [phase, finish]);
+
+  /* Escape: the top page only. Inner controls (an open date wheel) claim it
+   * first with preventDefault + stopPropagation. */
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+  useEffect(() => {
+    if (!present) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (!isTopPage(idRef.current)) return;
+      event.preventDefault();
+      requestCloseRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [present]);
+
+  /* Cancel every pending frame/timer if the whole page unmounts mid-flight. */
+  useEffect(
+    () => () => {
+      ++tokenRef.current;
+      clearScheduled();
+    },
+    [clearScheduled],
+  );
+
+  /* ---------------------------------------------------------------- swipe ---- */
+
+  const applyDrag = (progress: number, dx: number) => {
+    const screen = screenRef.current;
+    const scrim = scrimRef.current;
+    const shell = shellRef.current;
+    const reduced = prefersReducedMotion();
+    if (screen) {
+      if (reduced) {
+        screen.style.transform = "none";
+        screen.style.opacity = String(1 - progress);
+      } else {
+        screen.style.transform = `translateX(${dx}px)`;
+        screen.style.opacity = "1";
+      }
+    }
+    if (scrim) scrim.style.opacity = String(progress);
+    if (shell) {
+      if (reduced) shell.style.transform = "translateX(0%)";
+      else shell.style.transform = `translateX(${(shellShiftPercent * progress).toFixed(4)}%)`;
+    }
+  };
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (phaseRef.current === "exiting" || phaseRef.current === "closed") return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (event.clientX > edgePx) return;
+    dragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      startedAt: now(),
+      width: viewportWidth(),
+      active: false,
+      ticked: false,
+    };
+  };
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+
+    if (!drag.active) {
+      // A vertical scroll that starts in the edge strip belongs to the page.
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+        dragRef.current = null;
+        return;
+      }
+      if (Math.abs(dx) < 6) return;
+      if (dx <= 0 || Math.abs(dx) <= Math.abs(dy)) return;
+      if (phaseRef.current === "exiting") {
+        dragRef.current = null;
+        return;
+      }
+      drag.active = true;
+      const screen = screenRef.current;
+      const scrim = scrimRef.current;
+      const shell = shellRef.current;
+      if (screen) screen.style.transition = "none";
+      if (scrim) scrim.style.transition = "none";
+      if (shell) shell.style.transition = "none";
+      try {
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      } catch {
+        /* capture is best effort */
+      }
+    }
+
+    const progress = clamp(dx / drag.width, 0, 1);
+    applyDrag(progress, dx);
+    if (!drag.ticked && progress >= commitRatio) {
+      drag.ticked = true;
+      haptic("selection");
+    }
+  };
+
+  const springBack = useCallback(() => {
+    const screen = screenRef.current;
+    const scrim = scrimRef.current;
+    const shell = shellRef.current;
+    const reduced = prefersReducedMotion();
+    const duration = reduced ? reducedMs : springMs;
+    if (screen) {
+      screen.style.transition = reduced ? `opacity ${duration}ms ease` : `transform ${duration}ms ${easePush}`;
+      if (reduced) screen.style.opacity = "1";
+      else screen.style.transform = "translateX(0%)";
+    }
+    if (scrim) {
+      scrim.style.transition = `opacity ${duration}ms ease`;
+      scrim.style.opacity = "1";
+    }
+    if (shell) {
+      shell.style.transition = `transform ${duration}ms ${easePush}`;
+      shell.style.transform = reduced ? "translateX(0%)" : `translateX(${shellShiftPercent}%)`;
+    }
+  }, []);
+
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag || !drag.active) return;
+    const dx = Math.max(0, event.clientX - drag.startX);
+    const elapsed = Math.max(1, now() - drag.startedAt);
+    const progress = clamp(dx / drag.width, 0, 1);
+    const velocity = dx / elapsed;
+    if (progress >= commitRatio || velocity > commitVelocity) {
+      closeWithSwipe(dx);
+    } else {
+      springBack();
+    }
+  };
+
+  const onPointerCancel = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (drag?.active) springBack();
+  };
+
+  if (!present || typeof document === "undefined") return null;
+
+  return createPortal(
+    <PushedPageCloseContext.Provider value={requestClose}>
+      <div ref={scrimRef} className="pushed-page-scrim" data-testid="pushed-page-scrim" aria-hidden="true" />
+      <div className="pushed-page" data-phase={phase} data-testid="pushed-page">
+        <div
+          ref={screenRef}
+          className="pushed-page-screen"
+          data-testid="pushed-page-screen"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+        >
+          {content}
+        </div>
+      </div>
+    </PushedPageCloseContext.Provider>,
+    document.body,
+  );
+}
