@@ -25,6 +25,11 @@ export const APPLE_HEALTH_PLUGIN_NAME = "MikeHealth";
 export const APPLE_HEALTH_ENABLED_KEY = "bloom:apple-health-enabled:v1";
 export const APPLE_HEALTH_ENABLED_EVENT = "mike:apple-health-enabled";
 
+/** Set once the native permission sheet has been asked for the current set of
+ *  read types (heart rate included). Connections made before heart rate was
+ *  requested lack it, so the Sleep page asks once more. */
+export const APPLE_HEALTH_SLEEP_HR_ASKED_KEY = "bloom:apple-health-sleep-hr-asked:v1";
+
 /** Opt-in for mirroring logged meals to Apple Health dietary samples. */
 export const APPLE_HEALTH_MEAL_WRITE_KEY = "bloom:apple-health-meal-write:v1";
 export const APPLE_HEALTH_MEAL_WRITE_EVENT = "mike:apple-health-meal-write";
@@ -70,6 +75,8 @@ interface MikeHealthPlugin {
   sleepDuration?(options: { date: string }): Promise<{ minutes?: unknown }>;
   /** Present only in a native build that reports HealthKit sleep stages. */
   sleepStages?(options: { date: string }): Promise<unknown>;
+  /** Present only in a native build that reads HealthKit heart rate for the sleep window. */
+  sleepHeartRate?(options: { date: string }): Promise<unknown>;
   saveFoodEntry?(options: MikeHealthFoodEntryPayload): Promise<{
     saved: boolean;
     syncIdentifier: string;
@@ -146,7 +153,7 @@ export async function isAppleHealthAvailable(): Promise<boolean> {
   }
 }
 
-/** Ask for read/write access to Apple Health (active energy, resting energy, workouts, and optional meal nutrition).
+/** Ask for read/write access to Apple Health (active energy, resting energy, workouts, body weight, sleep, heart rate, and optional meal nutrition).
  *
  *  A no-op outside native iOS. Inside the app, a permission error is
  *  deliberately NOT caught: the screen needs it to show the request-error
@@ -155,6 +162,46 @@ export async function requestAppleHealthAccess(): Promise<void> {
   const plugin = nativePlugin();
   if (!plugin) return;
   await plugin.requestAccess();
+  markSleepHeartRateAccessAsked();
+}
+
+/** Whether the permission sheet has been shown with heart rate on its list. */
+export function hasAskedSleepHeartRateAccess(): boolean {
+  try {
+    return window.localStorage.getItem(APPLE_HEALTH_SLEEP_HR_ASKED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function markSleepHeartRateAccessAsked(): void {
+  try {
+    window.localStorage.setItem(APPLE_HEALTH_SLEEP_HR_ASKED_KEY, "true");
+  } catch {
+    /* storage unavailable: the ask repeats next launch at worst */
+  }
+}
+
+let sleepHeartRateAsk: Promise<void> | null = null;
+
+/** Once per install, for a person who connected Apple Health before heart rate
+ *  was requested: show the permission sheet again so the Sleep page can read it.
+ *
+ *  The flag is written BEFORE the request, so a failure, a dismissed sheet or a
+ *  quick close and reopen never loops, and concurrent callers share one pending
+ *  ask. Resolves immediately when not connected, outside native iOS, or already
+ *  asked. Never rejects. */
+export function ensureSleepHeartRateAccess(): Promise<void> {
+  if (sleepHeartRateAsk) return sleepHeartRateAsk;
+  if (!isAppleHealthEnabled() || hasAskedSleepHeartRateAccess() || !nativePlugin()) return Promise.resolve();
+  markSleepHeartRateAccessAsked();
+  const pending = requestAppleHealthAccess()
+    .catch(() => undefined)
+    .finally(() => {
+      sleepHeartRateAsk = null;
+    });
+  sleepHeartRateAsk = pending;
+  return pending;
 }
 
 async function readEnergySample(
@@ -1062,5 +1109,82 @@ export async function readAppleHealthSleepStages(date: string): Promise<AppleHea
     return sanitizeAppleHealthSleepStages(await plugin.sleepStages({ date }));
   } catch {
     return { status: "unavailable", segments: [] };
+  }
+}
+
+/* ── Heart rate during sleep ────────────────────────────────────────────────
+ *
+ *  `sleepHeartRate` returns the raw HealthKit `heartRate` samples for the SAME
+ *  window `sleepStages` uses (18:00 the evening before `date` to 14:00 on
+ *  `date`, local time), so the bpm line can sit over the hypnogram. Samples
+ *  are not averaged or interpolated: gaps stay gaps. The caller clips to the
+ *  asleep span. Status words:
+ *    ok          at least one usable sample
+ *    empty       readable, no samples (HealthKit also reports "not allowed to
+ *                read" this way, so the UI must not claim a cause)
+ *    denied      HealthKit refused the query outright
+ *    unavailable outside native iOS, before opt-in, on a native build without
+ *                `sleepHeartRate`, for a non-day key, or when the bridge fails */
+
+export type AppleHealthSleepHeartRateStatus = "ok" | "unavailable" | "denied" | "empty";
+
+export interface AppleHealthSleepHeartRateSample {
+  /** Sample instant, epoch milliseconds. */
+  tMs: number;
+  bpm: number;
+}
+
+export interface AppleHealthSleepHeartRate {
+  status: AppleHealthSleepHeartRateStatus;
+  /** Ascending by time, finite positive bpm only. */
+  samples: AppleHealthSleepHeartRateSample[];
+  /** The night's resting heart rate when HealthKit has one. */
+  restingBpm?: number;
+}
+
+/** A plausible human heart rate; anything outside is a bad sample, not data. */
+const SLEEP_HEART_RATE_MAX_BPM = 300;
+
+/** Narrow a bridge payload to usable samples; anything unreadable is dropped. */
+export function sanitizeAppleHealthSleepHeartRate(raw: unknown): AppleHealthSleepHeartRate {
+  if (!raw || typeof raw !== "object") return { status: "unavailable", samples: [] };
+  const r = raw as Record<string, unknown>;
+  if (r.status === "unavailable") return { status: "unavailable", samples: [] };
+  if (r.status === "denied") return { status: "denied", samples: [] };
+  const list = Array.isArray(r.samples) ? r.samples : [];
+  const samples: AppleHealthSleepHeartRateSample[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const s = item as Record<string, unknown>;
+    if (typeof s.t !== "string" || typeof s.bpm !== "number") continue;
+    const tMs = Date.parse(s.t);
+    if (!Number.isFinite(tMs)) continue;
+    if (!Number.isFinite(s.bpm) || s.bpm <= 0 || s.bpm > SLEEP_HEART_RATE_MAX_BPM) continue;
+    samples.push({ tMs, bpm: s.bpm });
+  }
+  samples.sort((a, b) => a.tMs - b.tMs);
+  const result: AppleHealthSleepHeartRate = { status: samples.length > 0 ? "ok" : "empty", samples };
+  if (
+    typeof r.restingBpm === "number" &&
+    Number.isFinite(r.restingBpm) &&
+    r.restingBpm > 0 &&
+    r.restingBpm <= SLEEP_HEART_RATE_MAX_BPM
+  ) {
+    result.restingBpm = r.restingBpm;
+  }
+  return result;
+}
+
+/** The heart-rate samples for the night that ends on `date`.
+ *
+ *  Never throws. See the status words above. */
+export async function readAppleHealthSleepHeartRate(date: string): Promise<AppleHealthSleepHeartRate> {
+  if (!isAppleHealthEnabled() || !isLocalDayKey(date)) return { status: "unavailable", samples: [] };
+  const plugin = nativePlugin();
+  if (!plugin || typeof plugin.sleepHeartRate !== "function") return { status: "unavailable", samples: [] };
+  try {
+    return sanitizeAppleHealthSleepHeartRate(await plugin.sleepHeartRate({ date }));
+  } catch {
+    return { status: "unavailable", samples: [] };
   }
 }

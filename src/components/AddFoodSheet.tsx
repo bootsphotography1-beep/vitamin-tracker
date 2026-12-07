@@ -3,12 +3,34 @@ import { useAppState } from "../state/AppStateContext";
 import { RouteFooterContext } from "./AppShell";
 import { SearchScreen } from "./SearchScreen";
 import { PortionScreen } from "./PortionScreen";
-import { DeferredScreen, deferredScreen } from "./DeferredScreen";
+import { DeferredScreen } from "./DeferredScreen";
 import { QuickLogActions } from "./StickyActions";
 import { useReducedMotion } from "./motion/useReducedMotion";
+/* Static on purpose. Both screens are already in the boot graph (App.tsx →
+ * DesktopAddFood imports them), so a dynamic import here only added a
+ * React.lazy wrapper: the Log sheet's first cold open rose with an empty Suspense
+ * fallback and swapped the real screen in 12–14 ms later (round 9 trace). */
+import { QuickLogScreen } from "./QuickLogScreen";
+import { CustomFoodScreen } from "./CustomFoodScreen";
 
-const CustomFoodScreen = deferredScreen(async () => (await import("./CustomFoodScreen")).CustomFoodScreen);
-const QuickLogScreen = deferredScreen(async () => (await import("./QuickLogScreen")).QuickLogScreen);
+/** Rise animations that mean "the sheet is still entering" (the later rule wins; both are listed so neither is cut). */
+const RISE_ANIMATIONS = new Set(["mike-pull-up", "mike-sheet-rise-spring"]);
+/** Same curve as the CSS rise (`--mike-ease-sheet`) for a rise resumed from a half-finished exit. */
+const RESUME_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+const RESUME_MAX_MS = 520;
+
+/** Current vertical offset and opacity of a sheet that is mid-animation (read from computed style). */
+function currentSheetPose(el: HTMLElement): { y: number; opacity: number } {
+  try {
+    const cs = window.getComputedStyle(el);
+    const t = cs.transform;
+    const y = t && t !== "none" && typeof DOMMatrixReadOnly === "function" ? new DOMMatrixReadOnly(t).m42 : 0;
+    const opacity = Number.parseFloat(cs.opacity);
+    return { y: Number.isFinite(y) ? Math.max(0, y) : 0, opacity: Number.isFinite(opacity) ? opacity : 1 };
+  } catch {
+    return { y: 0, opacity: 1 };
+  }
+}
 
 type SheetSubRoute = "search" | "quick-log" | "repeat-meal" | "portion" | "custom";
 
@@ -60,7 +82,11 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
   const { state, dispatch } = useAppState();
   const reduced = useReducedMotion();
   const [rendered, setRendered] = useState(open);
-  const [phase, setPhase] = useState<"entering" | "open" | "exiting">(open ? "entering" : "exiting");
+  /* "resuming" is the one commit in which a sheet that is still sliding out is
+   * re-opened: it keeps its exit animation so the layout effect can read where
+   * it is and rise from there instead of from the bottom edge. */
+  const [phase, setPhase] = useState<"entering" | "open" | "exiting" | "resuming">(open ? "entering" : "exiting");
+  const [prevOpen, setPrevOpen] = useState(open);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
 
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -85,6 +111,17 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
           ? "repeat-meal"
           : "quick-log";
 
+  /* Open → mount the shell and its entering class in the very commit that carries
+   * `open` (adjusting state while rendering is committed together, before paint).
+   * The old effect mounted the sheet one commit later and started the rise there. */
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setRendered(true);
+      setPhase(rendered ? "resuming" : "entering");
+    }
+  }
+
   const prevSubRoute = useRef<SheetSubRoute>(subRoute);
   const lastContentRef = useRef<ReactNode>(null);
 
@@ -100,16 +137,14 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     active: boolean;
   } | null>(null);
 
-  // Lifecycle: enter with spring overshoot on open, smooth drop on close.
+  // Lifecycle: the open side only records the opener (the sheet itself mounts during
+  // render, see above); the close side hands focus back and slides the sheet out.
   useEffect(() => {
     if (open && !wasOpen.current) {
       wasOpen.current = true;
       const active = document.activeElement;
       openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-      setRendered(true);
-      setPhase("entering");
-      const timer = window.setTimeout(() => setPhase("open"), reduced ? 16 : 590);
-      return () => window.clearTimeout(timer);
+      return undefined;
     }
     if (!open && wasOpen.current) {
       wasOpen.current = false;
@@ -136,6 +171,57 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     }
     return undefined;
   }, [open, reduced]);
+
+  /* Entering → open only once the rise has really finished. The old wall-clock
+   * timer (590 ms from the effect) raced the 520 ms CSS animation: a rise that
+   * started late was cut when the class dropped. The class is only there so a
+   * finished sheet can take the swipe-to-dismiss inline transform (a running
+   * animation overrides it); removing it at the end changes nothing visible. */
+  useLayoutEffect(() => {
+    if (phase !== "entering") return;
+    const el = sheetRef.current;
+    let done = false;
+    const timers: number[] = [];
+    const finish = () => {
+      if (done) return;
+      done = true;
+      setPhase((current) => (current === "entering" ? "open" : current));
+    };
+    const rises = el && typeof el.getAnimations === "function"
+      ? el.getAnimations().filter((a) => "animationName" in a && RISE_ANIMATIONS.has((a as CSSAnimation).animationName))
+      : [];
+    if (rises.length > 0) {
+      void Promise.allSettled(rises.map((a) => a.finished)).then(finish);
+      timers.push(window.setTimeout(finish, 1600));
+    } else {
+      // No Web Animations (or no rise running: reduced motion, old engine).
+      timers.push(window.setTimeout(finish, reduced ? 16 : 590));
+    }
+    return () => {
+      done = true;
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [phase, reduced]);
+
+  /* Re-opened while still sliding out: rise from where the sheet is now, once. */
+  useLayoutEffect(() => {
+    if (phase !== "resuming") return;
+    const el = sheetRef.current;
+    if (el && !reduced && typeof el.animate === "function") {
+      const { y, opacity } = currentSheetPose(el);
+      if (y > 0.5) {
+        const height = el.offsetHeight || window.innerHeight || 1;
+        el.animate(
+          [
+            { transform: `translate3d(0, ${y.toFixed(1)}px, 0)`, opacity },
+            { transform: "translate3d(0, 0, 0)", opacity: 1 },
+          ],
+          { duration: Math.max(200, Math.round(RESUME_MAX_MS * Math.min(1, y / height))), easing: RESUME_EASING },
+        );
+      }
+    }
+    setPhase("open");
+  }, [phase, reduced]);
 
   // Focus moves into the dialog when it opens and when its content changes, unless
   // something inside it already has focus (a dialog opened from inside keeps its own).
@@ -334,7 +420,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     lastContentRef.current = activeContent;
   }
 
-  const isExiting = !open || phase === "exiting";
+  const isExiting = !open || phase === "exiting" || phase === "resuming";
   const showQuickLogSticky = open && state.quickLog.open && !state.quickLog.reviewingMeal && !state.search.open && !state.portion && !state.customOpen;
 
   return (

@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import {
   deleteManualWeightEntry,
   saveManualWeightEntry,
+  weighInReadingInRange,
   type MergedWeightPoint,
 } from "../lib/bodyMetrics";
 import { haptic } from "../lib/haptics";
@@ -64,8 +65,9 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
       setError("Enter a weight reading.");
       return;
     }
-    const kg = units === "imperial" ? lbToKg(valueText) : Number(valueText.trim());
-    if (kg == null || !Number.isFinite(kg) || kg <= 15 || kg > 450) {
+    // Bounds are checked in the unit typed (35 to 990 lb, or 15 to 450 kg), inclusive.
+    const kg = units === "imperial" ? lbToKg(valueText) : num;
+    if (!weighInReadingInRange(num, units) || kg == null || !Number.isFinite(kg)) {
       setError(units === "imperial" ? "Enter a weight between 35 and 990 lb." : "Enter a weight between 15 and 450 kg.");
       return;
     }

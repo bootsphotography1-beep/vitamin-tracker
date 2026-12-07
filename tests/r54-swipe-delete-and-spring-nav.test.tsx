@@ -11,7 +11,7 @@ import { Toast } from "../src/components/Toast";
 import { App } from "../src/App";
 import { STORAGE_KEY, type DiaryEntry } from "../src/lib/storage";
 import { playDockSpringRebound, playDockTapSpring } from "../src/components/motion/useInteractiveTabSwipe";
-import { cssSection } from "./cssSection";
+import { appCss, cssSection } from "./cssSection";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -356,6 +356,95 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     }
   });
 
+  it("opens the Log sheet with its screen already in place (no Suspense fallback to swap out) and enters once", () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    seedDiary([]);
+    const mounted = mount(createElement(AuthProvider, null, createElement(App)));
+    try {
+      const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-tour="log-plus"]')!;
+      act(() => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      // Straight after the open commit: the sheet is up with its entering class and the
+      // real Log screen, with no `mike-route-status` fallback and no wait for a chunk.
+      const sheet = mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]')!;
+      expect(sheet.className).toContain("is-entering");
+      expect(sheet.querySelector(".mike-route-status")).toBeNull();
+      expect(sheet.querySelector("button.qla-search-door")).not.toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      mounted.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("re-opened while still sliding out, the sheet does not restart its entering animation", () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    seedDiary([]);
+    const mounted = mount(createElement(AuthProvider, null, createElement(App)));
+    try {
+      const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-tour="log-plus"]')!;
+      const sheet = () => mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]');
+      act(() => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(700);
+      });
+      expect(sheet()?.className).not.toContain("is-entering");
+
+      act(() => {
+        sheet()!.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]')!
+          .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(sheet()?.className).toContain("is-exiting");
+      act(() => {
+        vi.advanceTimersByTime(120);
+      });
+
+      act(() => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      // The same node stays: no remount, no is-entering restart from the bottom edge,
+      // and it is interactive again straight away.
+      expect(sheet()).not.toBeNull();
+      expect(sheet()!.className).not.toContain("is-entering");
+      expect(sheet()!.className).not.toContain("is-exiting");
+      expect(sheet()!.getAttribute("aria-hidden")).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(900);
+      });
+      expect(sheet()).not.toBeNull();
+      expect(sheet()!.className).not.toContain("is-entering");
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      mounted.unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the v3 three-tab dock, a floating Log (+), and the You / Settings avatar in the header", async () => {
     seedDiary([]);
     const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
@@ -403,5 +492,33 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       mounted.unmount();
       matchMedia.mockRestore();
     }
+  });
+});
+
+describe("R6 · No text selection app-wide; the undo toast steps aside", () => {
+  it("suppresses text selection and the iOS callout across the app", () => {
+    expect(appCss()).toMatch(
+      /body,\s*body \*\s*\{\s*-webkit-user-select: none;\s*user-select: none;\s*-webkit-touch-callout: none;\s*\}/,
+    );
+  });
+
+  it("re-enables selection only for fields and Mike chat replies", () => {
+    expect(appCss()).toMatch(
+      /body :is\(\s*input,\s*textarea,\s*\[contenteditable\]:not\(\[contenteditable="false"\]\),\s*\.mike-ask-bubble,\s*\.mike-ask-bubble \*\s*\)\s*\{\s*-webkit-user-select: text;\s*user-select: text;\s*-webkit-touch-callout: default;\s*\}/,
+    );
+  });
+
+  it("hides only the removal toast under sheets, modals, the Weight page and the keyboard", () => {
+    expect(appCss()).toMatch(
+      /body:has\(dialog\[open\]\) \.toast\.toast-removal,\s*body:has\(\[aria-modal="true"\]:not\(\.fm-overlay\)\) \.toast\.toast-removal,\s*body:has\(\.weight-log-screen\) \.toast\.toast-removal,\s*\.phone-shell\[data-sheet-open="true"\] \.toast\.toast-removal,\s*html\.kb-open \.toast\.toast-removal\s*\{\s*visibility: hidden;\s*pointer-events: none;\s*\}/,
+    );
+    // Keep your lunch (.fm-overlay) is the one modal that keeps its own removal toast visible.
+    // The broad aria-modal form would hide that toast too, so it must not come back.
+    expect(appCss()).not.toMatch(/body:has\(\[aria-modal="true"\]\) \.toast\.toast-removal/);
+    expect(appCss()).toMatch(/body:has\(\[aria-modal="true"\]:not\(\.fm-overlay\)\) \.toast\.toast-removal/);
+    // The regular Mike surface never hides the removal toast by its own marker.
+    expect(appCss()).not.toMatch(/data-mike-chat-open="true"\] \.toast\.toast-removal/);
+    // No generic toast rule may hide every toast.
+    expect(appCss()).not.toMatch(/(^|\n)(html\.kb-open|body:has\([^)]*\)) \.toast \{/);
   });
 });

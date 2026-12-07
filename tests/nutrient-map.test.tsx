@@ -119,7 +119,7 @@ describe("nutrient map (tap the ring)", () => {
     expect(last.getAttribute("aria-label")).toBe("n27: 100% of your target, covered");
   });
 
-  it("closes on ✕ only after the close sequence has run (collapse, then the dim lifts)", () => {
+  it("closes on ✕ only after the 220 ms cross-fade has run", () => {
     const segments = Array.from({ length: 4 }, (_, i) => seg(`n${i}`, i / 3));
     const onClose = vi.fn();
     mount(createElement(NutrientMap, { segments, stage: null, coveredText: "", onClose, onOpenNutrient: vi.fn(), setHiddenSegments: vi.fn() }));
@@ -127,7 +127,7 @@ describe("nutrient map (tap the ring)", () => {
     expect(onClose).not.toHaveBeenCalled();
     advance(200);
     expect(onClose).not.toHaveBeenCalled();
-    advance(60); // 236 ms in total
+    advance(24); // 224 ms in total
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -305,52 +305,47 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
   it.each([
     ["✕", () => tap(document.querySelector('[data-testid="nutrient-map-close"]')!)],
     ["Escape", () => pressEscape()],
-  ])("closing with %s flies the tiles back and ends with a COMPLETE ring", (_name, close) => {
+  ])("closing with %s cross-fades the grid out and the ring in (220 ms) and ends with a COMPLETE ring", (_name, close) => {
     mount(createElement(DiaryNutrientPreview, props()));
     tap(stage());
     advance(500);
     expect(hiddenArcs()).toBe(28);
     close();
-    // Still on screen while the close runs. The ring stays covered (all 28 segments hidden under
-    // the opaque dim) for the whole collapse, so no tile is ever drawn over a visible segment...
+    // Still on screen while the cross-fade runs; the ring is restored at once under the fading dim.
     expect(map()).not.toBeNull();
-    advance(100);
-    expect(hiddenArcs()).toBe(28);
-    // ...then the dim lifts and the segments come back progressively.
-    advance(100);
-    expect(hiddenArcs()).toBeLessThan(28);
-    expect(hiddenArcs()).toBeGreaterThan(0);
-    advance(100);
+    expect(hiddenArcs()).toBe(0);
+    advance(200);
+    expect(map()).not.toBeNull();
+    advance(24);
     expect(map()).toBeNull();
     expectRingWhole();
     expect(arcs().every((arc) => arc.style.visibility === "")).toBe(true);
   });
 
-  it("each tile lands flat and is fully gone before the dim lifts off the ring", () => {
+  it("close is one cross-fade: grid + dim fade out, ring fades/scales in, with no per-tile animation", () => {
     mount(createElement(DiaryNutrientPreview, props()));
     tap(stage());
     advance(900);
     const before = started.length;
+    const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     tap(document.querySelector('[data-testid="nutrient-map-close"]')!);
     const added = started.slice(before);
-    // The dim: held opaque (opacity 1) through the collapse, then lifted.
-    const dim = added.filter((a) => a.keyframes.length === 4 && a.keyframes[2].opacity === 1);
-    expect(dim).toHaveLength(1);
-    const liftsAt = Number(dim[0].keyframes[2].offset) * Number(dim[0].options.duration);
-    // Each tile: one eased move onto its segment (no turn, so never edge-on) and one linear fade.
-    const moves = added.filter((a) => a.keyframes.length === 2 && "transform" in a.keyframes[1]);
-    const fades = added.filter((a) => a.keyframes.length === 4 && a.keyframes[2].opacity === 0);
-    expect(moves).toHaveLength(28);
-    expect(fades).toHaveLength(28);
-    moves.forEach((animation) => expect(String(animation.keyframes[1].transform)).not.toMatch(/rotateY/));
-    fades.forEach((animation) => {
-      // Held, then falling, then zero: opacity only (the move is its own animation).
-      expect(animation.keyframes[3].opacity).toBe(0);
-      expect(animation.keyframes[1]).not.toHaveProperty("transform");
-      // Gone at least one frame (16 ms) before the dim starts lifting, so the ring is never seen under a tile.
-      const goneAt = Number(animation.keyframes[2].offset) * Number(animation.options.duration);
-      expect(goneAt).toBeLessThanOrEqual(liftsAt - 16);
+    // Exactly three animations: the grid (content), the dim and the ring stage; none per tile.
+    expect(added).toHaveLength(3);
+    added.forEach((a) => {
+      expect(a.options.duration).toBe(220);
+      expect(a.options.easing).toBe("cubic-bezier(0.2, 0.8, 0.2, 1)");
     });
+    const grid = added.find((a) => String(a.keyframes[1].transform) === "scale(0.98)")!;
+    expect(grid.keyframes[0]).toEqual({ opacity: 1, transform: "scale(1)" });
+    expect(grid.keyframes[1]).toEqual({ opacity: 0, transform: "scale(0.98)" });
+    const ring = added.find((a) => String(a.keyframes[0].transform) === "scale(0.96)")!;
+    expect(ring.keyframes[1]).toEqual({ opacity: 1, transform: "scale(1)" });
+    expect(ring.options.fill).toBe("backwards");
+    const dim = added.find((a) => a !== grid && a !== ring)!;
+    expect(dim.keyframes[1]).toEqual({ opacity: 0 });
+    // No tile geometry is read on close (no layout work to thrash).
+    expect(rects).not.toHaveBeenCalled();
   });
 
   it("the ring's floor shadow fades out while the map is open", async () => {
@@ -387,7 +382,7 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
     expect(stage().classList.contains("is-map-open")).toBe(true);
   });
 
-  it("with reduced motion the map is instant: no flight, no dim animation, ring untouched", () => {
+  it("with reduced motion the map opens instantly (no flight, ring untouched) and closes with a 120 ms cross-fade", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("reduce"), media: query, onchange: null,
       addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
@@ -402,6 +397,16 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
     expect(waiting()).toBe(0);
     expect(document.querySelector(".nm-backdrop")!.classList.contains("is-opaque")).toBe(true);
     tap(document.querySelector('[data-testid="nutrient-map-close"]')!);
+    // Reduce Motion closes with a plain 120 ms cross-fade: opacity only, no scale, no tile animation.
+    expect(started).toHaveLength(2);
+    started.forEach((a) => {
+      expect(a.options.duration).toBe(120);
+      expect(JSON.stringify(a.keyframes)).not.toMatch(/transform/);
+    });
+    expect(map()).not.toBeNull();
+    advance(100);
+    expect(map()).not.toBeNull();
+    advance(24);
     expect(map()).toBeNull();
     expectRingWhole();
   });

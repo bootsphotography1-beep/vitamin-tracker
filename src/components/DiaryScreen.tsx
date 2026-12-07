@@ -7,7 +7,9 @@ import { sourceLineFor } from "../data/catalogAccess";
 import { CompactMacros } from "./CompactMacroLine";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { CustomMealSheet } from "./CustomMealSheet";
-import { WeightLogSheet } from "./WeightLogSheet";
+import { WeightLogScreen } from "./WeightLogScreen";
+import { SleepAnalysisPage } from "./SleepAnalysisScreen";
+import { createSleepNightLoader } from "../lib/sleepAnalysis";
 import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { WeekStrip } from "./DateNav";
@@ -49,8 +51,11 @@ import {
   type ManualWeightEntry,
 } from "../lib/bodyMetrics";
 import {
+  ensureSleepHeartRateAccess,
   isAppleHealthEnabled,
   readAppleHealthSleep,
+  readAppleHealthSleepHeartRate,
+  readAppleHealthSleepStages,
   readAppleHealthWeightHistory,
   requestAppleHealthAccess,
   setAppleHealthEnabled,
@@ -275,6 +280,24 @@ export function DiaryScreen() {
   const [healthWeights, setHealthWeights] = useState<HealthWeightSample[]>([]);
   const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
   const [weightSheetOpen, setWeightSheetOpen] = useState(false);
+  /** The night (wake-up day, local "YYYY-MM-DD") the Sleep page shows; null = closed. */
+  const [sleepNight, setSleepNight] = useState<string | null>(null);
+  const openSleep = useCallback(() => setSleepNight(date), [date]);
+  const closeSleep = useCallback(() => setSleepNight(null), []);
+  // Existing connections predate the heart-rate permission: the first read of a
+  // night waits for the one-time re-ask (a shared, flag-guarded promise), so the
+  // sheet cannot race the reads or reopen on a quick close and reopen.
+  const loadSleepNight = useMemo(() => {
+    const load = createSleepNightLoader({
+      connected: isAppleHealthEnabled,
+      readStages: readAppleHealthSleepStages,
+      readHeartRate: readAppleHealthSleepHeartRate,
+    });
+    return async (night: string) => {
+      await ensureSleepHeartRateAccess();
+      return load(night);
+    };
+  }, []);
 
   const refreshLocalBodyMetrics = useCallback(() => {
     setManualWeights(loadManualWeightLog());
@@ -391,6 +414,7 @@ export function DiaryScreen() {
                 latestWeightKg={weightTrend?.latestKg ?? null}
                 weightAvg7dKg={weightTrend?.avg7dKg ?? null}
                 onOpenWeightLog={() => setWeightSheetOpen(true)}
+                onOpenSleep={openSleep}
                 date={date}
                 weightSeries={mergedWeights}
               />
@@ -399,18 +423,33 @@ export function DiaryScreen() {
         ]}
       />
 
-      {/* Sheets render on <body>: the Today pager uses CSS containment, which
-          would otherwise pin these fixed layers to the page instead of the screen. */}
-      {createPortal(
-        <WeightLogSheet
-          open={weightSheetOpen}
-          date={date}
-          series={mergedWeights}
-          onClose={() => setWeightSheetOpen(false)}
-          onSaved={refreshLocalBodyMetrics}
-        />,
-        document.body,
-      )}
+      {/* The Log weight page renders on <body>: the Today pager uses CSS containment,
+          which would otherwise pin this fixed full-screen layer to the page. */}
+      {weightSheetOpen
+        ? createPortal(
+            <WeightLogScreen
+              date={date}
+              series={mergedWeights}
+              onClose={() => setWeightSheetOpen(false)}
+              onSaved={refreshLocalBodyMetrics}
+            />,
+            document.body,
+          )
+        : null}
+
+      {sleepNight
+        ? createPortal(
+            <SleepAnalysisPage
+              date={sleepNight}
+              onBack={closeSleep}
+              onChangeNight={setSleepNight}
+              onConnectHealth={connectHealth}
+              loadNight={loadSleepNight}
+              reloadKey={healthOn ? "connected" : "disconnected"}
+            />,
+            document.body,
+          )
+        : null}
 
       {savedMeal ? (
         <div className="diary-saved-actions">

@@ -1,0 +1,547 @@
+/* Sleep analysis model (D2, 2026-12-05).
+ *
+ * Pure functions behind the Sleep page: stage durations, REM cycles,
+ * awakenings, heart rate by stage, the lowest reading, HR runs (gaps stay
+ * gaps), the shared time geometry the hypnogram and the heart-rate line both
+ * draw with, and the scrubber reading. No React, no native calls, no imports:
+ * the input types below are structural, so they match
+ * `readAppleHealthSleepStages(date)` and `readAppleHealthSleepHeartRate(date)`
+ * without depending on them.
+ *
+ * Dates are local day keys "YYYY-MM-DD" naming the day the night ENDS on (the
+ * wake-up day), the same key `readAppleHealthSleepStages(date)` takes. */
+
+/* ── Input types (structural) ─────────────────────────────────────────────── */
+
+export type SleepStageKey = "awake" | "rem" | "core" | "deep";
+export type SleepSegmentStage = SleepStageKey | "unspecified";
+
+export interface SleepSegmentInput {
+  stage: SleepSegmentStage;
+  startMs: number;
+  endMs: number;
+}
+
+/** Same shape as `AppleHealthSleepStages` from the bridge. */
+export interface SleepStagesInput {
+  status: "ready" | "no_data" | "unavailable";
+  segments: SleepSegmentInput[];
+}
+
+/** One heart-rate sample. The bridge (`readAppleHealthSleepHeartRate`) emits
+ *  `{ tMs, bpm }` (epoch ms); the original ISO form `{ t, bpm }` is still
+ *  accepted (fixtures, older callers). Both normalize to epoch ms inside
+ *  `analyzeHeartRate`; `HeartPoint.ms` is the single canonical form. */
+export type SleepHeartRateSample = { bpm: number } & ({ tMs: number; t?: undefined } | { t: string; tMs?: undefined });
+
+/** Shape of `readAppleHealthSleepHeartRate(date)`. */
+export type SleepHeartRateInput =
+  | { status: "ok"; samples: SleepHeartRateSample[]; restingBpm?: number }
+  | { status: "unavailable" | "denied" | "empty"; samples?: SleepHeartRateSample[]; restingBpm?: number };
+
+/** Everything the page needs for one night. `connected: false` means Apple
+ *  Health is not connected (the page then offers "Connect Apple Health"). */
+export interface SleepNightData {
+  connected: boolean;
+  stages: SleepStagesInput;
+  heartRate: SleepHeartRateInput;
+}
+
+/* ── Constants ────────────────────────────────────────────────────────────── */
+
+/** Lanes top → bottom, as Apple Health draws the hypnogram. */
+export const SLEEP_LANE_ORDER: readonly SleepStageKey[] = ["awake", "rem", "core", "deep"];
+/** Order of the "Heart rate × stage" and "Stage breakdown" lists. */
+export const SLEEP_LIST_ORDER: readonly SleepStageKey[] = ["deep", "core", "rem", "awake"];
+export const SLEEP_STAGE_NAMES: Record<SleepStageKey, string> = { awake: "Awake", rem: "REM", core: "Core", deep: "Deep" };
+
+const MIN_MS = 60_000;
+/** Two samples further apart than this are not joined by a line. */
+export const HR_GAP_MS = 30 * MIN_MS;
+/** The scrubber shows a bpm only when a sample is this close (half a gap). */
+export const HR_NEAR_MS = HR_GAP_MS / 2;
+/** An awake block shorter than this is not an awakening. */
+export const AWAKENING_MIN_MS = MIN_MS;
+/** Same-stage segments closer than this are one block. */
+const MERGE_TOLERANCE_MS = 1000;
+const MAX_PLAUSIBLE_BPM = 250;
+
+/* ── Result types ─────────────────────────────────────────────────────────── */
+
+export interface HeartPoint {
+  ms: number;
+  bpm: number;
+  /** The stage the sample falls in; null when it falls in a hole between segments. */
+  stage: SleepSegmentStage | null;
+}
+
+export interface StageHeartRate {
+  avg: number | null;
+  count: number;
+}
+
+export interface HeartRateAnalysis {
+  points: HeartPoint[];
+  /** Consecutive points; a gap longer than HR_GAP_MS starts a new run. */
+  runs: HeartPoint[][];
+  byStage: Record<SleepStageKey, StageHeartRate>;
+  /** Mean of the samples that fall in a sleeping stage. */
+  asleepAvg: number | null;
+  lowest: HeartPoint | null;
+  minBpm: number;
+  maxBpm: number;
+  restingBpm: number | null;
+}
+
+export type HeartRateState = "ok" | "none" | "denied";
+
+export interface ReadySleepAnalysis {
+  kind: "ready";
+  startMs: number;
+  endMs: number;
+  /** Non-overlapping, sorted, same-stage neighbours merged. */
+  segments: SleepSegmentInput[];
+  inBedMs: number;
+  asleepMs: number;
+  /** asleep / in bed, 0–1. */
+  efficiency: number;
+  stageMs: Record<SleepStageKey, number>;
+  unspecifiedMs: number;
+  /** Contiguous REM blocks. */
+  remCycles: number;
+  /** Awake blocks of at least one minute. */
+  awakenings: number;
+  heartRateState: HeartRateState;
+  heartRate: HeartRateAnalysis | null;
+}
+
+export type SleepNightAnalysis =
+  | { kind: "not_connected" }
+  | { kind: "unavailable" }
+  | { kind: "no_sleep" }
+  | ReadySleepAnalysis;
+
+/* ── Analysis ─────────────────────────────────────────────────────────────── */
+
+const STAGES: ReadonlySet<string> = new Set(["awake", "rem", "core", "deep", "unspecified"]);
+
+/** Sort, drop unreadable segments, resolve overlaps (the segment that starts
+ *  first keeps the time) and merge touching neighbours of the same stage. */
+export function normalizeSleepSegments(raw: readonly SleepSegmentInput[]): SleepSegmentInput[] {
+  const clean = raw
+    .filter((s) => s && STAGES.has(s.stage) && Number.isFinite(s.startMs) && Number.isFinite(s.endMs) && s.endMs > s.startMs)
+    .map((s) => ({ stage: s.stage, startMs: s.startMs, endMs: s.endMs }))
+    .sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  const out: SleepSegmentInput[] = [];
+  let cursor = -Infinity;
+  for (const seg of clean) {
+    const startMs = Math.max(seg.startMs, cursor);
+    if (seg.endMs <= startMs) continue;
+    cursor = seg.endMs;
+    const last = out[out.length - 1];
+    if (last && last.stage === seg.stage && startMs - last.endMs <= MERGE_TOLERANCE_MS) {
+      last.endMs = seg.endMs;
+    } else {
+      out.push({ stage: seg.stage, startMs, endMs: seg.endMs });
+    }
+  }
+  return out;
+}
+
+/** The stage at `ms`, or null in a hole / outside the night. */
+export function stageAt(segments: readonly SleepSegmentInput[], ms: number): SleepSegmentStage | null {
+  for (let i = 0; i < segments.length; i += 1) {
+    const s = segments[i];
+    const last = i === segments.length - 1;
+    if (ms >= s.startMs && (ms < s.endMs || (last && ms === s.endMs))) return s.stage;
+  }
+  return null;
+}
+
+const emptyStageHeartRate = (): StageHeartRate => ({ avg: null, count: 0 });
+
+function analyzeHeartRate(
+  input: SleepHeartRateInput,
+  segments: readonly SleepSegmentInput[],
+  startMs: number,
+  endMs: number,
+): HeartRateAnalysis | null {
+  if (input.status !== "ok" || !Array.isArray(input.samples)) return null;
+  const byMs = new Map<number, number>();
+  for (const sample of input.samples) {
+    if (!sample) continue;
+    const ms = typeof sample.tMs === "number" ? sample.tMs : typeof sample.t === "string" ? Date.parse(sample.t) : NaN;
+    const bpm = sample.bpm;
+    if (!Number.isFinite(ms) || typeof bpm !== "number" || !Number.isFinite(bpm) || bpm <= 0 || bpm > MAX_PLAUSIBLE_BPM) continue;
+    if (ms < startMs || ms > endMs) continue;
+    byMs.set(ms, bpm);
+  }
+  const points: HeartPoint[] = [...byMs.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([ms, bpm]) => ({ ms, bpm, stage: stageAt(segments, ms) }));
+  if (points.length === 0) return null;
+
+  const runs: HeartPoint[][] = [];
+  for (const point of points) {
+    const run = runs[runs.length - 1];
+    if (run && point.ms - run[run.length - 1].ms <= HR_GAP_MS) run.push(point);
+    else runs.push([point]);
+  }
+
+  const sums: Record<SleepStageKey, { sum: number; count: number }> = {
+    awake: { sum: 0, count: 0 },
+    rem: { sum: 0, count: 0 },
+    core: { sum: 0, count: 0 },
+    deep: { sum: 0, count: 0 },
+  };
+  let asleepSum = 0;
+  let asleepCount = 0;
+  for (const p of points) {
+    if (p.stage === null) continue;
+    if (p.stage !== "unspecified") {
+      sums[p.stage].sum += p.bpm;
+      sums[p.stage].count += 1;
+    }
+    if (p.stage !== "awake") {
+      asleepSum += p.bpm;
+      asleepCount += 1;
+    }
+  }
+  const byStage: Record<SleepStageKey, StageHeartRate> = {
+    awake: emptyStageHeartRate(),
+    rem: emptyStageHeartRate(),
+    core: emptyStageHeartRate(),
+    deep: emptyStageHeartRate(),
+  };
+  for (const key of SLEEP_LANE_ORDER) {
+    const { sum, count } = sums[key];
+    byStage[key] = { avg: count > 0 ? sum / count : null, count };
+  }
+
+  let lowest = points[0];
+  let minBpm = points[0].bpm;
+  let maxBpm = points[0].bpm;
+  for (const p of points) {
+    if (p.bpm < lowest.bpm) lowest = p;
+    if (p.bpm < minBpm) minBpm = p.bpm;
+    if (p.bpm > maxBpm) maxBpm = p.bpm;
+  }
+  const resting = input.restingBpm;
+  return {
+    points,
+    runs,
+    byStage,
+    asleepAvg: asleepCount > 0 ? asleepSum / asleepCount : null,
+    lowest,
+    minBpm,
+    maxBpm,
+    restingBpm: typeof resting === "number" && Number.isFinite(resting) && resting > 0 ? resting : null,
+  };
+}
+
+export function analyzeSleepNight(data: SleepNightData): SleepNightAnalysis {
+  if (!data.connected) return { kind: "not_connected" };
+  if (data.stages.status === "unavailable") return { kind: "unavailable" };
+  const segments = normalizeSleepSegments(data.stages.segments ?? []);
+  if (segments.length === 0) return { kind: "no_sleep" };
+
+  const startMs = segments[0].startMs;
+  const endMs = segments[segments.length - 1].endMs;
+  const stageMs: Record<SleepStageKey, number> = { awake: 0, rem: 0, core: 0, deep: 0 };
+  let unspecifiedMs = 0;
+  let remCycles = 0;
+  let awakenings = 0;
+  for (const seg of segments) {
+    const len = seg.endMs - seg.startMs;
+    if (seg.stage === "unspecified") unspecifiedMs += len;
+    else stageMs[seg.stage] += len;
+    if (seg.stage === "rem") remCycles += 1;
+    if (seg.stage === "awake" && len >= AWAKENING_MIN_MS) awakenings += 1;
+  }
+  const asleepMs = stageMs.rem + stageMs.core + stageMs.deep + unspecifiedMs;
+  // A night that is only "awake" is not sleep.
+  if (asleepMs <= 0) return { kind: "no_sleep" };
+  const inBedMs = endMs - startMs;
+
+  const heartRate = analyzeHeartRate(data.heartRate, segments, startMs, endMs);
+  const heartRateState: HeartRateState = heartRate ? "ok" : data.heartRate.status === "denied" ? "denied" : "none";
+  return {
+    kind: "ready",
+    startMs,
+    endMs,
+    segments,
+    inBedMs,
+    asleepMs,
+    efficiency: inBedMs > 0 ? asleepMs / inBedMs : 0,
+    stageMs,
+    unspecifiedMs,
+    remCycles,
+    awakenings,
+    heartRateState,
+    heartRate,
+  };
+}
+
+/** Share of sleep for a sleeping stage (0–1); awake is a share of time in bed. */
+export function stageShare(a: ReadySleepAnalysis, stage: SleepStageKey): number {
+  if (stage === "awake") return a.inBedMs > 0 ? a.stageMs.awake / a.inBedMs : 0;
+  return a.asleepMs > 0 ? a.stageMs[stage] / a.asleepMs : 0;
+}
+
+/* ── Scrubber reading ─────────────────────────────────────────────────────── */
+
+export interface SleepReading {
+  ms: number;
+  stage: SleepSegmentStage | null;
+  /** Nearest sample within HR_NEAR_MS; never interpolated. */
+  bpm: number | null;
+  sampleMs: number | null;
+}
+
+/** The readout shows whole minutes, and the clock formatter truncates seconds, so a
+ *  raw sub-minute pointer position (3:09:59.8) would print 3:09 while sitting on
+ *  3:10. The scrubber therefore snaps to the nearest whole minute before it
+ *  reads the stage and heart rate, which keeps hairline, clock, stage and bpm
+ *  describing the same instant. Clamped to the night afterwards. */
+export const SCRUB_QUANTUM_MS = 60_000;
+
+export function readingAt(a: ReadySleepAnalysis, rawMs: number): SleepReading {
+  const snapped = Math.round(rawMs / SCRUB_QUANTUM_MS) * SCRUB_QUANTUM_MS;
+  const ms = Math.min(a.endMs, Math.max(a.startMs, snapped));
+  let bpm: number | null = null;
+  let sampleMs: number | null = null;
+  if (a.heartRate) {
+    let best = Infinity;
+    for (const p of a.heartRate.points) {
+      const d = Math.abs(p.ms - ms);
+      if (d < best) {
+        best = d;
+        bpm = p.bpm;
+        sampleMs = p.ms;
+      }
+    }
+    if (best > HR_NEAR_MS) {
+      bpm = null;
+      sampleMs = null;
+    }
+  }
+  return { ms, stage: stageAt(a.segments, ms), bpm, sampleMs };
+}
+
+export function stageDisplayName(stage: SleepSegmentStage | null): string | null {
+  if (stage === null) return null;
+  return stage === "unspecified" ? "Asleep" : SLEEP_STAGE_NAMES[stage];
+}
+
+/** "3:10 AM · Deep · 52 bpm". The clock follows the user's locale. */
+export function formatReading(reading: SleepReading): string {
+  const parts = [clockLabel(reading.ms)];
+  const stage = stageDisplayName(reading.stage);
+  if (stage) parts.push(stage);
+  if (reading.bpm !== null) parts.push(`${Math.round(reading.bpm)} bpm`);
+  return parts.join(" · ");
+}
+
+/* ── Formatting ───────────────────────────────────────────────────────────── */
+
+export function clockLabel(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/** "8h 43m", "43m", "0m". */
+export function formatDurationMs(ms: number): string {
+  const total = Math.max(0, Math.round(ms / MIN_MS));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m}m`;
+  return `${h}h ${String(m).padStart(2, "0")}m`;
+}
+
+export function formatBpm(bpm: number): string {
+  return `${Math.round(bpm)} bpm`;
+}
+
+export function formatPercent(fraction: number): string {
+  return `${Math.round(fraction * 100)}%`;
+}
+
+/** The chart's accessible description. */
+export function describeSleepNight(a: ReadySleepAnalysis): string {
+  const parts = [
+    `Asleep ${formatDurationMs(a.asleepMs)}, in bed ${formatDurationMs(a.inBedMs)}, ${clockLabel(a.startMs)} to ${clockLabel(a.endMs)}.`,
+    SLEEP_LIST_ORDER.map((k) => `${SLEEP_STAGE_NAMES[k]} ${formatDurationMs(a.stageMs[k])}`).join(", ") + ".",
+  ];
+  if (a.heartRate?.lowest) {
+    const low = a.heartRate.lowest;
+    parts.push(`Lowest heart rate ${formatBpm(low.bpm)} at ${clockLabel(low.ms)}.`);
+  } else {
+    parts.push("No heart rate recorded.");
+  }
+  return parts.join(" ");
+}
+
+/* ── Local-day keys ───────────────────────────────────────────────────────── */
+
+const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function isDayKey(value: string): boolean {
+  return DAY_KEY.test(value);
+}
+
+export function parseDayKey(key: string): Date {
+  const m = DAY_KEY.exec(key);
+  if (!m) return new Date(NaN);
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0);
+}
+
+export function toDayKey(d: Date): string {
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+export function addDays(key: string, days: number): string {
+  const d = parseDayKey(key);
+  d.setDate(d.getDate() + days);
+  return toDayKey(d);
+}
+
+export function todayKey(now: Date = new Date()): string {
+  return toDayKey(now);
+}
+
+/** "Last night · Dec 4–5" for the night that ends today, "Wed · Dec 3–4"
+ *  for older ones. Month names follow the user's locale. */
+export function nightLabel(date: string, today: string): string {
+  const wake = parseDayKey(date);
+  if (Number.isNaN(wake.getTime())) return date;
+  const bed = parseDayKey(addDays(date, -1));
+  const month = (d: Date) => d.toLocaleDateString(undefined, { month: "short" });
+  const range =
+    bed.getMonth() === wake.getMonth()
+      ? `${month(bed)} ${bed.getDate()}–${wake.getDate()}`
+      : `${month(bed)} ${bed.getDate()} – ${month(wake)} ${wake.getDate()}`;
+  const prefix = date === today ? "Last night" : wake.toLocaleDateString(undefined, { weekday: "short" });
+  return `${prefix} · ${range}`;
+}
+
+export function shortWeekday(date: string): string {
+  const d = parseDayKey(date);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { weekday: "short" });
+}
+
+/* ── Shared time geometry ─────────────────────────────────────────────────── */
+
+export interface TimeScale {
+  startMs: number;
+  endMs: number;
+  x0: number;
+  x1: number;
+  x(ms: number): number;
+  msAt(x: number): number;
+}
+
+/** Linear map between the night and a pixel range. The hypnogram, the HR line,
+ *  the hour ticks and the scrubber all use the same scale. */
+export function createTimeScale(startMs: number, endMs: number, x0: number, x1: number): TimeScale {
+  const span = Math.max(1, endMs - startMs);
+  const width = Math.max(1, x1 - x0);
+  return {
+    startMs,
+    endMs,
+    x0,
+    x1,
+    x: (ms) => x0 + ((ms - startMs) / span) * width,
+    msAt: (x) => startMs + (Math.min(x1, Math.max(x0, x)) - x0) / width * span,
+  };
+}
+
+/** Whole-hour ticks inside the night, thinned to at most `maxTicks`. */
+export function hourTicks(startMs: number, endMs: number, maxTicks = 6): number[] {
+  const first = new Date(startMs);
+  first.setMinutes(0, 0, 0);
+  if (first.getTime() < startMs) first.setHours(first.getHours() + 1);
+  const hours: number[] = [];
+  for (const d = new Date(first); d.getTime() <= endMs; d.setHours(d.getHours() + 1)) hours.push(d.getTime());
+  if (hours.length <= maxTicks) return hours;
+  const step = Math.ceil(hours.length / maxTicks);
+  return hours.filter((_, i) => i % step === 0);
+}
+
+export function hourLabel(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, { hour: "numeric" });
+}
+
+export interface BpmAxis {
+  lo: number;
+  hi: number;
+  ticks: number[];
+}
+
+/** Auto range on 5-bpm steps with four ticks. */
+export function bpmAxis(minBpm: number, maxBpm: number): BpmAxis {
+  const lo = Math.floor((minBpm - 3) / 5) * 5;
+  const rawHi = Math.ceil((maxBpm + 3) / 5) * 5;
+  const step = Math.max(5, Math.ceil((rawHi - lo) / 3 / 5) * 5);
+  const hi = lo + step * 3;
+  return { lo, hi, ticks: [0, 1, 2, 3].map((i) => lo + i * step) };
+}
+
+/* ── Last seven nights ────────────────────────────────────────────────────── */
+
+export interface WeekNight {
+  date: string;
+  /** "loading" until its data arrives. */
+  state: "loading" | "ready" | "no_sleep" | "not_connected" | "unavailable";
+  asleepMs: number;
+  avgBpm: number | null;
+}
+
+export function summarizeWeekNight(date: string, data: SleepNightData | undefined): WeekNight {
+  if (!data) return { date, state: "loading", asleepMs: 0, avgBpm: null };
+  const a = analyzeSleepNight(data);
+  if (a.kind !== "ready") return { date, state: a.kind, asleepMs: 0, avgBpm: null };
+  return { date, state: "ready", asleepMs: a.asleepMs, avgBpm: a.heartRate?.asleepAvg ?? null };
+}
+
+/** Seven consecutive nights ending at `end` (oldest first). */
+export function weekDates(end: string): string[] {
+  return [6, 5, 4, 3, 2, 1, 0].map((n) => addDays(end, -n));
+}
+
+/** The seven-night window shown for `selected`: it ends today, unless the
+ *  selected night is older than the window, which then ends 6 nights later. */
+export function weekWindowEnd(selected: string, today: string): string {
+  const start = addDays(today, -6);
+  if (selected >= start) return today;
+  const end = addDays(selected, 6);
+  return end > today ? today : end;
+}
+
+/* ── Loader ───────────────────────────────────────────────────────────────── */
+
+export interface SleepNightLoaderOptions {
+  /** Whether Apple Health is connected (e.g. `isAppleHealthEnabled()`). */
+  connected: () => boolean;
+  /** `readAppleHealthSleepStages` */
+  readStages: (date: string) => Promise<SleepStagesInput>;
+  /** `readAppleHealthSleepHeartRate`; omit before the native read exists. */
+  readHeartRate?: (date: string) => Promise<SleepHeartRateInput>;
+}
+
+/** Combines the two bridge reads into the page's per-night data. Never throws
+ *  and makes no native call when Apple Health is not connected. */
+export function createSleepNightLoader(options: SleepNightLoaderOptions): (date: string) => Promise<SleepNightData> {
+  return async (date) => {
+    if (!options.connected()) {
+      return { connected: false, stages: { status: "unavailable", segments: [] }, heartRate: { status: "unavailable" } };
+    }
+    const [stages, heartRate] = await Promise.all([
+      options.readStages(date).catch((): SleepStagesInput => ({ status: "unavailable", segments: [] })),
+      options.readHeartRate
+        ? options.readHeartRate(date).catch((): SleepHeartRateInput => ({ status: "unavailable" }))
+        : Promise.resolve<SleepHeartRateInput>({ status: "unavailable" }),
+    ]);
+    return { connected: true, stages, heartRate };
+  };
+}

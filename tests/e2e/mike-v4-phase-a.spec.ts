@@ -259,7 +259,7 @@ for (const scheme of ["light", "dark"] as const) {
       await seed(page, { dismissHelp: true });
       await page.getByTestId("ms-add-button").click();
       await expect(page.locator(".mike-add-sheet")).toBeVisible();
-      await expect(page.locator(".mike-add-sheet .ql-log-field")).toBeVisible();
+      await expect(page.locator(".mike-add-sheet .qla-search-door")).toBeVisible();
       await page.waitForTimeout(200);
       await shot(page, `log-sheet-${scheme}`);
       await axeCheck(page, `Log sheet ${scheme}`);
@@ -269,7 +269,7 @@ for (const scheme of ["light", "dark"] as const) {
       const now = MIDDAY.getTime();
       await seed(page, { dismissHelp: true, usualPicks: guacPicks(now, 3) });
       await page.getByTestId("ms-add-button").click();
-      await page.locator(".mike-add-sheet .ql-log-field").click();
+      await page.locator(".mike-add-sheet .qla-search-door").click();
       const search = page.getByPlaceholder("Search foods");
       await expect(search).toBeVisible();
       await search.fill("guac");
@@ -284,7 +284,7 @@ for (const scheme of ["light", "dark"] as const) {
       const now = MIDDAY.getTime();
       await seed(page, { dismissHelp: true, usualPicks: guacPicks(now, 2) });
       await page.getByTestId("ms-add-button").click();
-      await page.locator(".mike-add-sheet .ql-log-field").click();
+      await page.locator(".mike-add-sheet .qla-search-door").click();
       await page.getByPlaceholder("Search foods").fill("guac");
       await page.getByText("Your usual", { exact: true }).first().click();
       const addBtn = page.getByRole("button", { name: /^Add to .+ · \d+ kcal$/ });

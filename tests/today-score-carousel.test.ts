@@ -32,6 +32,9 @@ describe("Today bento: score card left, Sleep and Weight stacked right (owner 20
     const css = read("src/styles/today-bento.css");
     expect(css).toMatch(/grid-template-columns:\s*minmax\(0, 58fr\) minmax\(0, 42fr\)/);
     expect(css).toMatch(/\.mike-today-hero\.is-bento \{[^}]*gap:\s*12px/);
+    // Outer gutters: no horizontal margin, so the row sits on the 18 px .page-content inset like Calories.
+    expect(css).toMatch(/\.mike-today \.mike-today-hero\.is-bento \{[^}]*margin:\s*6px 0;/);
+    expect(css).not.toMatch(/margin:\s*6px -2px/);
     expect(css).toMatch(/\.mike-bento-card \{[^}]*border-radius:\s*24px/);
     expect(css).toMatch(/min-height:\s*264px/);
     expect(css).toMatch(/\.mike-score-stage\.is-3d \{[^}]*width:\s*156px/);
