@@ -1,10 +1,9 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { NutrientId } from "../data/nutrients";
 import { formatShort } from "../lib/dates";
 import type { DashboardInsightDay, DashboardInsights as DashboardInsightsModel } from "../lib/dashboardInsights";
 import type { buildDiaryHistory } from "../lib/nutrition";
 import {
-  balanceBars,
   buildChartInsights,
   buildSplitDays,
   sparkValues,
@@ -38,6 +37,11 @@ interface DashboardInsightsProps {
   macroTargets?: MacroTargets | null;
   onNavigateNutrients: () => void;
   onNavigatePreferences: () => void;
+  /** Rendered as their own bento grid above the range row (the Charts page's
+   *  Macros and Micros ring cards). Phone only; desktop never sees them. */
+  topCards?: ReactNode;
+  /** Rendered in the trend grid after the metric cards (Weight, Sleep). */
+  bottomCards?: ReactNode;
 }
 
 const CHART_BASE = 96;
@@ -119,20 +123,17 @@ interface ChartSeries {
   splitDays: ReturnType<typeof buildSplitDays>;
 }
 
-type SingleMetric = Exclude<ChartMetricId, "balance">;
-
-/** The bento cards, in reading order. `wide` spans both columns. */
+/** The bento cards, in reading order. `wide` spans both columns. The unified
+ *  Charts page keeps only Calories here — today's macros and micros sit in the
+ *  ring cards above, so the per-macro cards are not repeated. */
 const BENTO_CARDS: readonly { metric: ChartMetricId; color: string | null; wide?: boolean; sparkHeight: number }[] = [
   { metric: "calories", color: "var(--mike-accent)", wide: true, sparkHeight: 64 },
-  { metric: "protein", color: "var(--mike-protein)", sparkHeight: 44 },
-  { metric: "carbs", color: "var(--mike-carbs)", sparkHeight: 44 },
-  { metric: "fat", color: "var(--mike-fat)", sparkHeight: 44 },
-  { metric: "balance", color: null, sparkHeight: 44 },
 ];
 
 /** A 64 or 44 px line of the range's values. Gaps break the line; a lone day
- *  is a dot. The stroke does not scale with the width, so it stays 2 px. */
-function Sparkline({ values, height, color, target, gradientId }: {
+ *  is a dot. The stroke does not scale with the width, so it stays 2 px.
+ *  Also drawn by the Charts page's Weight and Sleep cards. */
+export function Sparkline({ values, height, color, target, gradientId }: {
   values: readonly (number | null)[];
   height: number;
   color: string;
@@ -201,21 +202,6 @@ function Sparkline({ values, height, color, target, gradientId }: {
   );
 }
 
-/** One stacked bar per complete day: fat on top, carbs, protein at the foot. */
-function BalanceBars({ bars }: { bars: readonly { protein: number; carbs: number; fat: number }[] }) {
-  return (
-    <span className="chart-bento-bars" aria-hidden="true">
-      {bars.map((bar, index) => (
-        <span key={index} className="chart-bento-bar">
-          <i className="chart-bento-bar-fat" style={{ height: `${bar.fat}%` }} />
-          <i className="chart-bento-bar-carbs" style={{ height: `${bar.carbs}%` }} />
-          <i className="chart-bento-bar-protein" style={{ height: `${bar.protein}%` }} />
-        </span>
-      ))}
-    </span>
-  );
-}
-
 /** One line a screen reader gets for a card, since its picture is hidden. */
 function cardSummary(insight: ChartInsight): string {
   const parts = [`${insight.title}. ${insight.range === "All" ? "All time" : insight.range}.`];
@@ -228,7 +214,7 @@ function cardSummary(insight: ChartInsight): string {
   return parts.join(" ");
 }
 
-export function DashboardInsights({ model, history, targetKcal, weightText, macroTargets, onNavigateNutrients, onNavigatePreferences }: DashboardInsightsProps) {
+export function DashboardInsights({ model, history, targetKcal, weightText, macroTargets, onNavigateNutrients, onNavigatePreferences, topCards, bottomCards }: DashboardInsightsProps) {
   const nutritionDescription = useId();
   const energyDescription = useId();
   const sparkIds = useId();
@@ -299,11 +285,7 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
 
   const sparks = useMemo(() => ({
     calories: sparkValues(series.calories, sharedRange, "ema"),
-    protein: sparkValues(series.protein, sharedRange, "none"),
-    carbs: sparkValues(series.carbs, sharedRange, "none"),
-    fat: sparkValues(series.fat, sharedRange, "none"),
   }), [series, sharedRange]);
-  const bars = useMemo(() => balanceBars(series.splitDays, sharedRange, 14), [series, sharedRange]);
 
   const openDetail = (metric: ChartMetricId, card: HTMLButtonElement) => {
     lastCard.current = card;
@@ -370,6 +352,13 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
       {/* Phone only (desktop.css hides .phone-trend-charts): the Charts bento. */}
       <section className="phone-trend-charts" aria-label="Energy and macro trends">
         <div className="chart-bento" data-testid="chart-bento">
+          {topCards ? (
+            <div className="chart-bento-grid chart-bento-grid--today">
+              <div className="chart-bento-glow" aria-hidden="true" />
+              {topCards}
+            </div>
+          ) : null}
+
           <div className="chart-bento-range" role="group" aria-label="Charts range">
             {availability.map((range) => (
               <button
@@ -393,15 +382,12 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
             <div className="chart-bento-glow" aria-hidden="true" />
             {BENTO_CARDS.map(({ metric, color, wide, sparkHeight }) => {
               const insight = insights[metric];
-              const isBalance = metric === "balance";
-              // The balance has no single number to move, so its card carries no
-              // arrow (mockup frame 1); its change is told on the detail page.
-              const change = isBalance ? null : insight.change;
+              const change = insight.change;
               return (
                 <button
                   key={metric}
                   type="button"
-                  className={`chart-bento-card${wide ? " chart-bento-card--wide" : ""}${isBalance ? " chart-bento-card--balance" : ""}`}
+                  className={`chart-bento-card${wide ? " chart-bento-card--wide" : ""}`}
                   data-metric={metric}
                   data-range={insight.range}
                   aria-haspopup="dialog"
@@ -417,17 +403,13 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
                     {insight.loggedDays > 0 ? <small>{insight.averageUnit}</small> : null}
                   </span>
                   <span className={`chart-bento-spark-slot${wide ? " chart-bento-spark-slot--wide" : ""}`}>
-                    {isBalance
-                      ? <BalanceBars bars={bars} />
-                      : (
-                        <Sparkline
-                          values={sparks[metric as SingleMetric]}
-                          height={sparkHeight}
-                          color={color ?? "var(--mike-accent)"}
-                          target={metric === "calories" && targetKcal > 0 ? targetKcal : null}
-                          gradientId={`${sparkIds}-${metric}`}
-                        />
-                      )}
+                    <Sparkline
+                      values={metric === "calories" ? sparks.calories : []}
+                      height={sparkHeight}
+                      color={color ?? "var(--mike-accent)"}
+                      target={metric === "calories" && targetKcal > 0 ? targetKcal : null}
+                      gradientId={`${sparkIds}-${metric}`}
+                    />
                   </span>
                   <span className="chart-bento-foot">
                     <span className="chart-bento-foot-target">{insight.targetText}</span>
@@ -439,6 +421,7 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
                 </button>
               );
             })}
+            {bottomCards}
           </div>
         </div>
 

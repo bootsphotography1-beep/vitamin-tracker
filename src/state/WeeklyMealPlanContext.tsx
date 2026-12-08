@@ -73,7 +73,7 @@ export function WeeklyMealPlanProvider({ children }: { children: ReactNode }) {
     const current = filter(latest.current);
     const enabledDays = selectedDays ?? current.schedule.preferredDays;
     if (enabledDays.length === 0) return "Choose at least one day to plan.";
-    const { days, filteredNotice } = generateWeeklyMealPlan({ weekStartKey, selectedDays: enabledDays, profile, diet, exclusions });
+    const { days, filteredNotice } = generateWeeklyMealPlan({ weekStartKey, selectedDays: enabledDays, profile, diet, exclusions, targets });
     if (!days.length) return filteredNotice;
     const hasMeals = days.some((day) => day.meals.length > 0);
     if (hasMeals || automatic) {
@@ -84,7 +84,7 @@ export function WeeklyMealPlanProvider({ children }: { children: ReactNode }) {
       });
     }
     return filteredNotice;
-  }, [diet, exclusions, filter, profile, write]);
+  }, [diet, exclusions, filter, profile, targets, write]);
 
   useEffect(() => {
     const run = () => {

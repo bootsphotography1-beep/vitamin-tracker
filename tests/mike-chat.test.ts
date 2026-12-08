@@ -620,6 +620,8 @@ describe("Mike conversation", () => {
       diet: "none",
       exclusions: [],
       lookingFor: "anything",
+      // Mode variety across every slot; the time-of-day slot is covered elsewhere.
+      timeAware: false,
     });
     expect(first.suggestions.length).toBeGreaterThan(0);
     const firstIds = first.suggestions.map((s) => (s.kind === "curated" ? s.evaluated.recipe.id : s.id));
@@ -630,6 +632,8 @@ describe("Mike conversation", () => {
       diet: "none",
       exclusions: [],
       lookingFor: "high protein",
+      // Mode variety across every slot; the time-of-day slot is covered elsewhere.
+      timeAware: false,
       previousLookingFor: "anything",
       modeSwitched: true,
       previousRecipeIds: firstIds,
@@ -649,6 +653,8 @@ describe("Mike conversation", () => {
       diet: "none",
       exclusions: [],
       lookingFor: "quick & easy",
+      // Mode variety across every slot; the time-of-day slot is covered elsewhere.
+      timeAware: false,
       previousLookingFor: "high protein",
       modeSwitched: true,
       previousRecipeIds: [...firstIds, ...hpIds],
@@ -668,6 +674,8 @@ describe("Mike conversation", () => {
       diet: "none",
       exclusions: [],
       lookingFor: "vitamin boost",
+      // Mode variety across every slot; the time-of-day slot is covered elsewhere.
+      timeAware: false,
       previousLookingFor: "quick & easy",
       modeSwitched: true,
       previousRecipeIds: [...firstIds, ...hpIds, ...quickIds],

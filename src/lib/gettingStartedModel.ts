@@ -159,7 +159,8 @@ export function hasNutritionProfileTargets(
       profile.activity ||
       profile.goal ||
       profile.goalDeltaKg != null ||
-      profile.goalPaceKgPerWeek != null,
+      profile.goalPaceKgPerWeek != null ||
+      profile.calorieMode === "manual",
   );
 }
 

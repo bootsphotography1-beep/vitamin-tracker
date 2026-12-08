@@ -9,7 +9,7 @@ import { ReminderProvider } from "../src/state/ReminderContext";
 import { SearchScreen } from "../src/components/SearchScreen";
 import { SigninScreen } from "../src/components/SigninScreen";
 import { MealIdeasSection } from "../src/components/MealIdeasSection";
-import { useMikeChatContext } from "../src/components/MikeNotesPage";
+import { useMikeChatContext } from "../src/components/MikeChatPage";
 import { useNutritionProfile } from "../src/components/reference/useNutritionProfile";
 import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup";
 import { FOOD_MAP } from "../src/data/foods";
@@ -489,7 +489,8 @@ describe("R56 · Ask Mike recipe assistant intent and fail-closed online filter"
       expect(composer.value).toBe("How much protein did I eat today?");
       expect(chat.querySelector('button[type="submit"]')?.getAttribute("aria-label")).toBe("Send");
       await act(async () => composer.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-      expect(chat.querySelector('[role="log"]')?.textContent).toMatch(/Protein: \d+(?:\.\d+)? g today\./);
+      // Mike now knows the target even without a profile (Today's 2,000 kcal reference set).
+      expect(chat.querySelector('[role="log"]')?.textContent).toMatch(/Protein: \d+(?:\.\d+)? g(?: of \d+(?:\.\d+)? g)? today\./);
       expect(chat.querySelector(".mike-ask-suggestions")).toBeNull();
       expect(chat.querySelector(".mike-ask-chips")).toBeNull();
       expect(chat.textContent).not.toMatch(/Apple Intelligence|on-device/i);

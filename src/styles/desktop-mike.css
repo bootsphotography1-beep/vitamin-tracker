@@ -229,6 +229,11 @@
   margin: 0;
   white-space: pre-wrap;
 }
+/* Rich replies render as blocks; the code blocks scroll instead of widening the bubble. */
+.dmk-bubble-text.mike-rich {
+  white-space: normal;
+  min-inline-size: 0;
+}
 
 .dmk-composer {
   display: grid;

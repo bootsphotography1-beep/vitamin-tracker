@@ -24,7 +24,7 @@ import "../../styles/desktop-score-card.css";
  *  header and week strip, above the meal table, at every width from 768 up. */
 export function DesktopTodayScoreCard() {
   const { state, dispatch } = useAppState();
-  const { profile } = useNutritionProfile();
+  const { profile, targets: profileTargets } = useNutritionProfile();
   const getFood = useFoodResolver(state.customFoods);
   const date = state.selectedDate;
   const { ring, motion, stageRef, node: logMotionNode } = useLogRingMotion(date, false);
@@ -38,7 +38,7 @@ export function DesktopTodayScoreCard() {
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood).totals, [entries, getFood]);
   const hasEntries = entries.length > 0;
-  const targets = selectDiaryTargets(profile);
+  const targets = selectDiaryTargets(profile, profileTargets);
   const trackOnly = profile.goal === "track-only";
   const score = useMemo(() => buildMicronutrientScore(totals, profile, hasEntries), [totals, profile, hasEntries]);
   const calories = buildCaloriesLeft(totals, targets.energy, hasEntries, trackOnly);

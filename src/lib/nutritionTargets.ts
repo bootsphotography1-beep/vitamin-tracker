@@ -200,6 +200,51 @@ export const AGE_MESSAGE = `Age must be a whole number of years between ${AGE_MI
 export const HEIGHT_MESSAGE = `Height must be between ${HEIGHT_MIN_CM} and ${HEIGHT_MAX_CM} cm.`;
 export const WEIGHT_MESSAGE = `Weight must be between ${WEIGHT_MIN_KG} and ${WEIGHT_MAX_KG} kg.`;
 
+/* ── The calorie goal: automatic or manual ───────────────────────────────────
+ * ONE canonical preference decides where the daily calories come from:
+ *   - "auto"   (the default, and what every older profile means) uses the
+ *              activity-adjusted estimate above, so it keeps following the
+ *              goal, the weight and later activity updates;
+ *   - "manual" is a whole number of kcal the person typed themselves. It is
+ *              THEIR number, not a calculated recommendation: it does not
+ *              need any body measurement and it never moves on its own.
+ * Track-only has no calorie target in either mode. */
+export type CalorieMode = "auto" | "manual";
+
+export const CALORIE_MODES: ReadonlyArray<{ id: CalorieMode; label: string; hint: string }> = [
+  { id: "auto", label: "Automatic", hint: "Mike estimates it from your details and activity" },
+  { id: "manual", label: "Manual", hint: "Set your own daily calories" },
+];
+
+export const MANUAL_CALORIES_MIN = 800;
+export const MANUAL_CALORIES_MAX = 6000;
+export const MANUAL_CALORIES_MESSAGE = `Daily calories must be a whole number between ${MANUAL_CALORIES_MIN} and ${MANUAL_CALORIES_MAX}.`;
+
+/** Validate a typed manual calorie goal. Returns the whole number, or null
+ *  when it is blank, fractional, not a number or out of range. */
+export function parseManualCalories(value: unknown): number | null {
+  let parsed: number;
+  if (typeof value === "number") parsed = value;
+  else if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    parsed = Number(trimmed);
+  } else return null;
+  if (!Number.isInteger(parsed) || parsed < MANUAL_CALORIES_MIN || parsed > MANUAL_CALORIES_MAX) return null;
+  return parsed;
+}
+
+/** The manual daily calories a profile asks for, or null when the person is
+ *  on automatic (or the stored value is unusable, or they are track-only). */
+export function manualCalorieGoal(profile: {
+  goal?: WeightGoal;
+  calorieMode?: CalorieMode;
+  manualCalories?: number;
+} | null | undefined): number | null {
+  if (!profile || profile.goal === "track-only" || profile.calorieMode !== "manual") return null;
+  return parseManualCalories(profile.manualCalories);
+}
+
 /** The published DRI band an exact age falls in, or null when the age is
  *  outside the supported 18–120 range (or is not a whole year). Age 18 maps
  *  to the published 14–18 DRI band (e.g. 1,300 mg calcium, 1,250 mg phosphorus). */
@@ -229,6 +274,9 @@ export interface NutritionTargets {
   carbohydrates: number;
   /** Suggested grams of total fat (30% of energy at 9 kcal/g). */
   totalFat: number;
+  /** True when `energy` is the person's own manual calorie goal rather than
+   *  a calculated estimate. Surfaces use it to avoid calling it a suggestion. */
+  manual?: true;
 }
 
 /** The Mifflin–St Jeor resting estimate, before the activity multiplier. */
@@ -250,6 +298,21 @@ export function basalEnergy(profile: {
  *  is positive and finite — otherwise the honest answer is "no suggestion". */
 export function estimateNutritionTargets(profile: NutritionProfile): NutritionTargets | null {
   if (profile.goal === "track-only") return null;
+
+  // A manual calorie goal is the person's own number: it needs none of the
+  // body measurements, is stored exactly (never rounded to 50) and ignores
+  // activity. Only the macro split policy of the chosen goal still applies.
+  const manual = manualCalorieGoal(profile);
+  if (manual != null) {
+    const manualSplit = MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain;
+    return {
+      energy: manual,
+      protein: (manual * manualSplit.protein) / 4,
+      carbohydrates: (manual * manualSplit.carbohydrates) / 4,
+      totalFat: (manual * manualSplit.totalFat) / 9,
+      manual: true,
+    };
+  }
   const { age, heightCm, weightKg, activity, sex } = profile;
 
   if (typeof age !== "number" || !Number.isInteger(age) || age < AGE_MIN || age > AGE_MAX) return null;
@@ -314,6 +377,42 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
   }
 
   return { energy, protein, carbohydrates, totalFat };
+}
+
+/** The FDA nutrition-label reference energy: a POPULATION reference, not a
+ *  personal goal. Shown only when no personalized estimate can be made. */
+export const GENERAL_REFERENCE_KCAL = 2000;
+
+/** Where an energy figure came from: a personalized estimate, the person's
+ *  own manual goal, the general population reference, or nowhere (track-only). */
+export type EnergyBasis = "personalized" | "manual" | "reference" | "none";
+
+/** The one authoritative answer to "what energy applies to this person?" */
+export interface EnergyTargetResolution {
+  basis: EnergyBasis;
+  energy: number | null;
+  targets: NutritionTargets | null;
+}
+
+/** Resolve the energy target for a profile, optionally using an effective
+ *  activity (e.g. derived from Apple Health) in place of the stored one.
+ *
+ *  No input is ever invented: a track-only profile has no target, and a
+ *  profile missing any of the five inputs falls back to the published
+ *  2,000 kcal population reference rather than a guessed estimate. */
+export function resolveEnergyTarget(
+  profile: NutritionProfile,
+  effectiveActivity?: ActivityLevel | null,
+): EnergyTargetResolution {
+  if (profile.goal === "track-only") return { basis: "none", energy: null, targets: null };
+  if (manualCalorieGoal(profile) != null) {
+    const manualTargets = estimateNutritionTargets(profile);
+    if (manualTargets) return { basis: "manual", energy: manualTargets.energy, targets: manualTargets };
+  }
+  const activity = effectiveActivity ?? profile.activity;
+  const targets = estimateNutritionTargets({ ...profile, activity });
+  if (targets) return { basis: "personalized", energy: targets.energy, targets };
+  return { basis: "reference", energy: GENERAL_REFERENCE_KCAL, targets: null };
 }
 
 /** The three macros of the share, in percent of the logged macro energy. */

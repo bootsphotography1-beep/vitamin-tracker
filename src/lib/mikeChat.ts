@@ -8,11 +8,23 @@ import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { EXCLUSION_LABELS } from "./allergens";
 import {
   checkAppleIntelligenceAvailability,
+  generateAppleIntelligenceChatReply,
   generateAppleIntelligenceRecipeReply,
   type AppleIntelligenceHistoryTurn,
 } from "./appleIntelligence";
 import { didFoodModeSwitch, foodModeLabel, foodModeMealSlot, normalizeFoodMode } from "./foodModes";
 import { formatNumber } from "./format";
+import {
+  askMikeConversation,
+  explicitAppAction,
+  guardConversationReply,
+  isFoodFactQuestion,
+  isGeneralTask,
+  isGeneralThread,
+  mentionsNutritionOrFood,
+  MIKE_UNAVAILABLE_REPLY,
+} from "./mikeConversation";
+import { mealMoment, mealMomentTags, mikeNow, remainingKcal, suggestionCalorieCap, type MealMoment } from "./mikeMealMoment";
 import {
   askMikeCloudCoach,
   askMikeForRecipes,
@@ -26,7 +38,6 @@ import {
 } from "./mikeRecipeAssistant";
 import type { DayTotals, MealSlot } from "./nutrition";
 import type { NutritionTargets } from "./nutritionTargets";
-import type { DayContextTag } from "./bodyMetrics";
 import { matchesPreferences } from "./recommendations";
 
 export interface MikeChatContext {
@@ -34,7 +45,14 @@ export interface MikeChatContext {
   totals: DayTotals["totals"];
   targets: NutritionTargets | null;
   lowNutrients: readonly NutrientId[];
-  dayContext?: readonly DayContextTag[];
+  /** Where the energy target came from. Undefined keeps the pre-basis
+   *  behaviour exactly as it was; "reference" is the general 2,000 kcal
+   *  population figure, "manual" is a calorie goal the person set themselves
+   *  (not a calculated recommendation), and "none" means track-only (no
+   *  calorie target). */
+  energyBasis?: "personalized" | "manual" | "reference" | "none";
+  /** Day tags (sick, travel…) plus the time of day, as short phrases. */
+  dayContext?: readonly string[];
   weeklyPlanDay?: {
     dateKey: string;
     dayLabel: string;
@@ -47,7 +65,18 @@ export interface MikeChatContext {
   };
 }
 
-type ChatParams = AskMikeRecipesParams & { context: MikeChatContext; previousRecipeIds?: readonly string[] };
+type ChatParams = AskMikeRecipesParams & {
+  context: MikeChatContext;
+  previousRecipeIds?: readonly string[];
+  /** The clock Mike reads the time of day from (tests pin it). */
+  now?: Date;
+  /** false: no time-of-day meal slot or calorie ceiling (default true). */
+  timeAware?: boolean;
+  /** true: the normal chat entry points (chat page, desktop Mike). General
+   *  tasks and ordinary conversation reach the real model reply; explicit app
+   *  asks keep their shortcuts. Every other caller stays on the legacy path. */
+  conversation?: boolean;
+};
 
 const MACROS = ["energy", "protein", "carbohydrates", "totalFat"] as const;
 const NUTRIENT_ALIASES: Partial<Record<NutrientId, string[]>> = {
@@ -117,6 +146,13 @@ const MACRO_BUDGET =
 const MEAL_SLOT = /\b(?:breakfast|brunch|lunch|dinner|supper|snacks?|meal|dish|bowl)\b/i;
 const DIARY_REQUEST =
   /\b(?:how (?:am|did) i (?:doing|do)|my (?:diary|progress|log|intake|nutrition|macros)|today'?s (?:diary|progress|log|intake|nutrition|macros)|how much|how many|did i (?:eat|log|have|get)|what (?:have|did) i (?:eat|log|have|get)|what (?:have i|did i) logged?|calories? (?:today|eaten)|progress|logged)\b/i;
+/** A plain question about the daily calorie goal — never a meal request. */
+const DAILY_TARGET_REQUEST =
+  /\b(?:what(?:['’]?s|\s+is)\s+(?:my\s+)?(?:(?:daily|a)\s+)?(?:calorie\s+|calories\s+|energy\s+)?(?:target|goal)\b|(?:(?:my\s+)?daily\s+)?calorie\s+(?:target|goal)\b|how\s+many\s+calories\s+should\s+i\s+(?:be\s+)?(?:eat|eating|consume|consuming|have|aim\s+for)\b|how\s+many\s+calories\s+(?:a|per)\s+day\s+should\s+i\s+(?:be\s+)?(?:eat|eating)\b)/i;
+/** "calories left", "what's remaining", "how much to go". A bare "to go" is
+ *  everyday speech ("I have to go straight to work"), not a diary question. */
+const REMAINING_REQUEST =
+  /\b(?:left|remaining)\b|\b(?:calories?|kcals?|cals?|protein|carbs?|carbohydrates?|fat|fats|fiber|fibre|macros?|goal|target)\s+to\s+go\b|\bhow\s+(?:much|many)\b[^.?!]*\bto\s+go\b/i;
 const GAP_REQUEST = /\b(?:what am i (?:low on|low in|missing)|(?:nutrient|vitamin|mineral) gaps?|low (?:nutrients?|vitamins?|minerals?))\b/i;
 const SWAP_REQUEST = /\b(?:swap|substitute|replacement|replace|alternatives?|instead of)\b/i;
 const EXCLUSION_ITEM =
@@ -125,7 +161,7 @@ const EXCLUSION_LIST = new RegExp(
   `\\b(?:without|no|avoid(?:ing)?|skip(?:ping)?|free\\s+(?:of|from)|allergic\\s+to|allergy\\s+to|intolerant\\s+to|(?:can['’]?t|cannot|don['’]?t|do\\s+not)\\s+(?:eat|have|tolerate))\\s+(${EXCLUSION_ITEM}(?:\\s*(?:,|\\/|\\band\\b|\\bor\\b|\\bnor\\b)\\s*${EXCLUSION_ITEM})*)\\b`,
   "gi",
 );
-const PERSISTENT_ALLERGY = /\b(?:allergic|allergy|intolerant|celiac|(?:can['’]?t|cannot|don['’]?t|do\s+not)\s+(?:eat|have|tolerate))\b/i;
+const PERSISTENT_ALLERGY = /\b(?:allergic|allergy|intolerant|celiac|(?:can['’]?t|cannot|don['’]?t|do\s+not)\s+(?:eat|have|tolerate)|i['’]?m\s+(?:\w+[- ])?free|i\s+avoid|(?:dairy|egg|gluten|nut|peanut|fish|meat)[- ]free\s+(?:diet|here|for\s+me)|no\s+\w+\s+for\s+me)\b/i;
 
 const FOOD_EXCLUSIONS: ReadonlyArray<[RegExp, ExclusionTag]> = [
   [/\b(?:dairy[- ]free|no dairy|without dairy|without milk|without lactose|without cheese|without butter|without cream|lactose intolerant|dairy allergy|milk allergy)\b/i, "dairy"],
@@ -135,11 +171,66 @@ const FOOD_EXCLUSIONS: ReadonlyArray<[RegExp, ExclusionTag]> = [
   [/\b(?:peanut[- ]free|no peanuts?|without peanuts?|peanut allergy)\b/i, "peanuts"],
   [/\b(?:(?:tree[- ]?)?nut[- ]free|no (?:tree )?nuts?|without (?:tree )?nuts?|tree[- ]?nut allergy|nut allergy)\b/i, "treeNuts"],
   [/\b(?:nut[- ]free|no nuts?|without nuts?|nut allergy)\b/i, "peanuts"],
-  [/\b(?:gluten[- ]free|no gluten|without gluten|without wheat|gluten allergy|celiac)\b/i, "gluten"],
+  [/\b(?:gluten[- ]free|no gluten|without gluten|without wheat|gluten allergy|gluten[- ]intolerant|gluten intolerance|gluten sensitivity|intolerant to gluten|celiac|coeliac)\b/i, "gluten"],
 ];
 
+/**
+ * Talk ABOUT eating, work or the day — not a request for food or a diary read.
+ *
+ * "I keep skipping lunch when work gets busy", "should I just skip dinner?",
+ * "I just want to talk about something": the meal words in them are context,
+ * so Mike answers as a coach. An explicit ask ("lunch ideas", "what should I
+ * eat for dinner", a calorie budget) is never treated as talk.
+ */
+const COACHING_TALK =
+  /\bskip(?:s|ped|ping)?\s+(?:(?:a|my|the|every|that|this|another|some)\s+)?(?:breakfast|lunch|dinner|supper|snacks?|meals?|eating)\b|\bskip\s+(?:it|that)\b|\bmiss(?:ed|ing)?\s+(?:a\s+|my\s+|the\s+)?(?:breakfast|lunch|dinner|meals?)\b|\btalk(?:ing)?\s+(?:about|to|with)\b|\b(?:just\s+)?(?:want|wanna|need)\s+to\s+(?:talk|chat|vent)\b|\b(?:go(?:ing)?|head(?:ing)?|rush(?:ing)?)\s+(?:straight|right)\s+(?:to|into)\b|\b(?:gets?|getting|too|so|really)\s+busy\b|\bno\s+time\s+(?:to|for)\b|\b(?:i|we)\s+(?:keep|kept|always|never|usually|often|tend\s+to|forget|forgot|struggle)\b/i;
+
+/** "I eat dinner late", "my dinner is always late", "do I need to eat
+ *  breakfast?": a first-person statement or question about eating. A food
+ *  desire ("I want something quick") is still a request. */
+const COACHING_STATEMENT = /^(?:i|we|my)\b/i;
+const COACHING_QUESTION = /^(?:(?:do|should|am|can|must)\s+(?:i|we)\b|(?:does|is|why)\s+)/i;
+const ASKS_FOR_IDEAS = /\b(?:ideas?|suggest\w*|recommend\w*|recipes?)\b/i;
+
+/** A line that is coaching talk and carries no explicit request for food. */
+function isCoachingTalk(trimmed: string): boolean {
+  if (hasRealMealSignal(trimmed)) return false;
+  if (COACHING_TALK.test(trimmed)) return true;
+  if (ASKS_FOR_IDEAS.test(trimmed)) return false;
+  return COACHING_QUESTION.test(trimmed) || (COACHING_STATEMENT.test(trimmed) && !FOOD_DESIRE.test(trimmed));
+}
+
+const DIET_WORD = "(vegan|vegetarian|veggie|plant[- ]based)";
+const NEGATED_DIET = new RegExp(
+  `\\b(?:not|no\\s+longer|never|isn['’]?t|aren['’]?t|stopped\\s+being|quit\\s+being|actually\\s+not)\\s+(?:a\\s+|eating\\s+|really\\s+|strictly\\s+)?${DIET_WORD}\\b|\\b${DIET_WORD}\\s+(?:no\\s+more|anymore|any\\s+more)\\b|\\b(?:actually|now)[, ]+(?:i|we)\\s+(?:do\\s+)?eat\\s+(?:meat|chicken|fish)\\b`,
+  "i",
+);
+/** A diet the person says is theirs, not just a word in a recipe request. */
+const DIET_STATEMENT = new RegExp(
+  `\\b(?:(?:i['’]?m|i\\s+am|we['’]?re|we\\s+are)\\s+(?:(?:now|also|still|mostly|currently|strictly|fully|a|an|on\\s+a|pretty\\s+much|basically|lacto[- ]ovo|lacto|ovo)\\s+)*|(?:i|we)\\s+(?:eat|follow|only\\s+eat|stick\\s+to|stay)\\s+(?:(?:a|mostly|only|strictly)\\s+)*|(?:going|gone|went|become|became)\\s+|as\\s+a\\s+|my\\s+diet\\s+is\\s+|(?:from\\s+now\\s+on|going\\s+forward|all\\s+my\\s+meals?|always)[^.?!]{0,24}?\\b)${DIET_WORD}\\b|\\b${DIET_WORD}\\s+(?:here|diet|only|for\\s+me)\\b|\\b(?:i|we)\\s+(?:don['’]?t|do\\s+not|never)\\s+eat\\s+(?:any\\s+)?(?:meat|animal\\s+products)\\b|\\bno\\s+meat\\s+for\\s+me\\b`,
+  "i",
+);
+
+const DIET_RANK: Record<DietPattern, number> = { none: 0, vegetarian: 1, vegan: 2 };
+
+/** The diet the person stated across the chat, oldest to newest, so a later
+ *  turn corrects an earlier one ("I'm vegetarian" … "actually I'm vegan" …
+ *  "I'm not vegetarian anymore"). null when nothing was stated. */
+function chatStatedDiet(turns: readonly string[]): DietPattern | null {
+  let stated: DietPattern | null = null;
+  for (const turn of turns) {
+    const negated = NEGATED_DIET.test(turn);
+    if (negated) stated = "none";
+    // "I'm not vegetarian, I'm vegan": the correction names the new diet.
+    if (DIET_STATEMENT.test(turn) && !(negated && !/\b(?:i['’]?m|i\s+am|we['’]?re)\s+(?:now\s+|actually\s+|just\s+)?(?:a\s+)?(?:vegan|vegetarian|veggie|plant[- ]based)\b/i.test(turn))) {
+      stated = /\b(?:vegan|plant[- ]based)\b/i.test(turn) ? "vegan" : "vegetarian";
+    }
+  }
+  return stated;
+}
+
 function nutrientFromPrompt(prompt: string): NutrientId | undefined {
-  const words = ` ${prompt.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  const words = ` ${withoutIdiomaticWords(prompt).toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
   return NUTRIENTS.find(({ id, label }) =>
     [label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), ...(NUTRIENT_ALIASES[id] ?? [])]
       .some((term) => words.includes(` ${term} `)),
@@ -157,9 +248,15 @@ function applyRequestPreferences(params: ChatParams, text: string) {
   for (const [pattern, tag] of FOOD_EXCLUSIONS) {
     if (pattern.test(constraintText)) exclusions.add(tag);
   }
-  let diet = params.diet;
-  if (/\bvegan\b/i.test(text)) diet = "vegan";
-  else if (diet === "none" && /\bvegetarian\b/i.test(text)) diet = "vegetarian";
+  // A diet stated earlier in THIS chat stays in force for later requests; a
+  // later correction wins, and the saved profile is never loosened.
+  const stated = chatStatedDiet([...previousUserTurns(params.history)].reverse().concat(text));
+  let diet: DietPattern = params.diet;
+  if (stated && DIET_RANK[stated] > DIET_RANK[diet]) diet = stated;
+  if (!NEGATED_DIET.test(text)) {
+    if (/\bvegan\b/i.test(text)) diet = "vegan";
+    else if (diet === "none" && /\bvegetarian\b/i.test(text)) diet = "vegetarian";
+  }
   return { diet, exclusions: [...exclusions] };
 }
 
@@ -173,10 +270,18 @@ function diaryAmount(ctx: MikeChatContext, id: NutrientId): string {
   return `${name}: ${formatNumber(sum, unit)} ${unit}${complete ? targetText : " (partial)"}`;
 }
 
+const GENERAL_REFERENCE_PHRASE = "the general 2,000 kcal reference";
+const PERSONALIZE_HINT = "Add your age, height, weight, sex and activity in your profile for a personalized target.";
+
 function remaining(ctx: MikeChatContext, id: NutrientId | undefined): string {
   if (!ctx.foodNames.length) return "Nothing logged today yet. Add a meal to see what’s left.";
   const metric = id == null ? "energy" : MACROS.find((macro) => macro === id);
   const target = metric && ctx.targets?.[metric];
+  if (metric === "energy" && ctx.energyBasis === "none") {
+    const { sum, complete, unit } = ctx.totals.energy;
+    const logged = complete && sum != null ? ` You’ve logged ${formatNumber(sum, unit)} ${unit} today.` : "";
+    return `You’re in track-only mode, so there’s no calorie target.${logged}`;
+  }
   if (!metric || target == null) return "There’s no target set for that in your nutrition profile.";
   const { label, sum, complete, unit } = ctx.totals[metric];
   const name = metric === "energy" ? "calories" : label.toLowerCase();
@@ -184,9 +289,31 @@ function remaining(ctx: MikeChatContext, id: NutrientId | undefined): string {
     return `Some logged foods are missing ${name} data, so I can’t tell how much is left.`;
   }
   const difference = target - sum;
+  const isReference = metric === "energy" && ctx.energyBasis === "reference";
+  if (isReference) {
+    return difference < 0
+      ? `Your log is ${formatNumber(-difference, unit)} ${unit} above ${GENERAL_REFERENCE_PHRASE} today. ${PERSONALIZE_HINT}`
+      : `About ${formatNumber(difference, unit)} ${unit} left against ${GENERAL_REFERENCE_PHRASE} today. ${PERSONALIZE_HINT}`;
+  }
   return difference < 0
     ? `Your log is ${formatNumber(-difference, unit)} ${unit} above your ${name} target today.`
     : `About ${formatNumber(difference, unit)} ${unit} left toward your ${name} target today.`;
+}
+
+/** The honest answer to "what is my daily calorie target?" — a population
+ *  reference is never dressed up as a personal goal. */
+function dailyTargetReply(ctx: MikeChatContext): string {
+  if (ctx.energyBasis === "none") {
+    return "You’re in track-only mode, so I don’t set a calorie target. I’ll keep tracking what you log.";
+  }
+  const energy = ctx.targets?.energy;
+  if (ctx.energyBasis === "reference" || energy == null) {
+    return "I can’t personalize that yet: add your age, height, weight, sex and activity in your profile. Until then the general reference is 2,000 kcal a day, which is a population reference, not your personal goal.";
+  }
+  if (ctx.energyBasis === "manual") {
+    return `Your daily calorie goal is ${Math.round(energy).toLocaleString("en-US")} kcal, the number you set yourself. I use it as it is, and it stays the same when your weight or activity changes.`;
+  }
+  return `Your daily target is about ${Math.round(energy).toLocaleString("en-US")} kcal, estimated from your profile and activity. It’s a general suggestion, not medical advice.`;
 }
 
 function diarySummary(ctx: MikeChatContext): string {
@@ -291,11 +418,51 @@ const LIFE_TOPIC =
   /\b(?:stress(?:ed)?|anxious|anxiety|overwhelm(?:ed|ing)?|burn(?:ed|t)?\s*out|work(?:ing)?|boss|deadline|sleep(?:ing)?|insomnia|can['’]?t\s+sleep|tired|exhausted|focus|concentrat\w*|procrastinat\w*|motivat\w*|habits?|routine|productiv\w*|weather|rain(?:ing)?|cold\s+outside|hot\s+out|dog|cat|puppy|kitten|pet|chores?|clean(?:ing)?|laundry|dishes|move|moving|commute|bored|lonely|sad|angry|mood|exam|study(?:ing)?|friend|date|travel|trip)\b/i;
 const QUESTIONISH = /\?\s*$|^(?:why|what|how|can|could|should|is|are|does|do|did|will|would|who|when|where|which|help|i\b|i['’]m|my\b|write|tell)\b/i;
 
+/**
+ * A stated food desire, not an obligation question: "Do I need to eat
+ * breakfast?" asks whether to eat, it does not ask Mike for a meal.
+ */
+const OBLIGATION_QUESTION =
+  /^(?:do|does|should|am|can|must)\s+(?:i|we)\s+(?:really\s+|actually\s+)?need\s+(?:to\b|(?:a\s+|an\s+|any\s+|my\s+)?(?:breakfast|brunch|lunch|dinner|supper|snacks?|meals?)\b)/i;
+function desiresFood(trimmed: string): boolean {
+  return FOOD_DESIRE.test(trimmed) && !OBLIGATION_QUESTION.test(trimmed);
+}
+
+/**
+ * A stated allergy, intolerance or avoidance ("I'm allergic to eggs", "I avoid
+ * dairy", "my son is allergic to peanuts"): a fact about the person that Mike
+ * carries into later suggestions, never a food to log.
+ */
+const RESTRICTION_STATEMENT = new RegExp(
+  `\\b(?:allerg(?:ic|y|ies)|intoleran(?:t|ce)|celiac|coeliac)\\b|^(?:i|we)\\s+(?:always\\s+|usually\\s+|also\\s+)?avoid\\s+${EXCLUSION_ITEM}\\b`,
+  "i",
+);
+
+export function isStatedRestriction(line: string): boolean {
+  return RESTRICTION_STATEMENT.test(line.trim());
+}
+
+/** Mike's answer to a stated allergy: say what he will actually do. */
+function restrictionReply(prompt: string): string {
+  const tags = new Set<ExclusionTag>();
+  const constraintText = [...prompt.matchAll(EXCLUSION_LIST)]
+    .flatMap(([, list]) => list.split(/\s*(?:,|\/|\band\b|\bor\b|\bnor\b)\s*/i).map((name) => `without ${name}`))
+    .join(" ");
+  for (const [pattern, tag] of FOOD_EXCLUSIONS) {
+    if (pattern.test(`${prompt} ${constraintText}`)) tags.add(tag);
+  }
+  const labels = [...tags].map((tag) => (EXCLUSION_LABELS[tag] ?? tag).toLowerCase());
+  const doctor = "For anything about the allergy itself, a doctor is the right person.";
+  return labels.length > 0
+    ? `Thanks for telling me. I’ll keep ${labels.join(" and ")} out of the meal ideas I suggest in this chat. ${doctor} What would you like help with?`
+    : `Thanks for telling me. I can only filter a few common ones (dairy, eggs, fish, peanuts, tree nuts, gluten), so please check each recipe’s ingredients for that one yourself. ${doctor} What would you like help with?`;
+}
+
 /** Plainly a request for a meal (a real meal word, desire or budget), not chat. */
 function hasRealMealSignal(trimmed: string): boolean {
   return RECIPE_REQUEST.test(trimmed) ||
     CALORIE_MEAL_REQUEST.test(trimmed) ||
-    (FOOD_DESIRE.test(trimmed) && (MEAL_SIGNAL.test(trimmed) || MACRO_BUDGET.test(trimmed))) ||
+    (desiresFood(trimmed) && (MEAL_SIGNAL.test(trimmed) || MACRO_BUDGET.test(trimmed))) ||
     (MEAL_SLOT.test(trimmed) && (MACRO_BUDGET.test(trimmed) || /\b(?:ideas?|suggest\w*|recommend\w*|what\s+(?:to|should))\b/i.test(trimmed)));
 }
 
@@ -310,9 +477,9 @@ function isOffTopicOrVague(trimmed: string): boolean {
 }
 
 const SELF_HARM =
-  /\b(?:kill\s+myself|suicid\w*|end\s+(?:it\s+all|my\s+life)|want\s+to\s+die|don['’]?t\s+want\s+to\s+(?:be\s+here|live)|hurt(?:ing)?\s+myself|self[- ]?harm|cut(?:ting)?\s+myself)\b/i;
+  /\b(?:end(?:ing)?\s+it\s+all|no\s+point\s+(?:in\s+)?(?:living|going\s+on|being\s+alive)|(?:don['’]?t|do\s+not)\s+want\s+to\s+be\s+alive|kill\s+myself|suicid\w*|end\s+(?:it\s+all|my\s+life)|want\s+to\s+die|don['’]?t\s+want\s+to\s+(?:be\s+here|live)|hurt(?:ing)?\s+myself|self[- ]?harm|cut(?:ting)?\s+myself)\b/i;
 const MEDICAL_EMERGENCY =
-  /\b(?:chest\s+(?:pain|tightness|pressure)|pain\s+in\s+(?:my\s+)?chest|my\s+chest\s+(?:hurts|is\s+tight)|can['’]?t\s+breathe|trouble\s+breathing|short(?:ness)?\s+of\s+breath|faint(?:ed|ing)\b|(?:feel|feeling|felt|am|i['’]?m|so|very|getting|going\s+to|about\s+to)\s+(?:so\s+|very\s+|really\s+)?faint\b|(?:feel|feeling|felt)\s+like\s+(?:i['’]?m\s+)?(?:going\s+to\s+)?(?:faint|pass(?:ing)?\s+out|collaps\w*)|(?:going|about)\s+to\s+pass\s+out|pass(?:ed|ing)?\s+out|black(?:ed|ing)\s+out|collaps(?:ed|ing)|(?:dizz(?:y|iness)|lightheaded)\b[^.?!]{0,40}\bchest|chest\b[^.?!]{0,40}\b(?:dizz(?:y|iness)|lightheaded)|(?:severe|serious|bad)\s+(?:allergic\s+reaction|allergy\s+attack)|allergic\s+reaction[^.?!]{0,40}(?:swelling|hives|breath|throat)|(?:face|lips|tongue)\s+(?:is\s+|are\s+)?swelling|swollen\s+(?:tongue|lips|throat)|(?:slurred\s+speech|face\s+(?:is\s+)?droop\w*|sudden\s+(?:numbness|weakness|confusion))|coughing\s+up\s+blood|seizure|stroke|heart\s+attack|overdos\w*|poison(?:ed|ing)?|throat\s+(?:is\s+)?(?:closing|swelling)|anaphyla\w*|vomiting\s+blood|blood\s+in\s+(?:my\s+)?(?:stool|vomit))\b/i;
+  /\b(?:i\s+faint\b|chest\s+(?:pain|tightness|pressure)|pain\s+in\s+(?:my\s+)?chest|my\s+chest\s+(?:hurts|is\s+tight)|can['’]?t\s+breathe|trouble\s+breathing|short(?:ness)?\s+of\s+breath|faint(?:ed|ing)\b|(?:feel|feeling|felt|am|i['’]?m|so|very|getting|going\s+to|about\s+to)\s+(?:so\s+|very\s+|really\s+)?faint\b|(?:feel|feeling|felt)\s+like\s+(?:i['’]?m\s+)?(?:going\s+to\s+)?(?:faint|pass(?:ing)?\s+out|collaps\w*)|(?:going|about)\s+to\s+pass\s+out|pass(?:ed|ing)?\s+out|black(?:ed|ing)\s+out|collaps(?:ed|ing)|(?:dizz(?:y|iness)|lightheaded)\b[^.?!]{0,40}\bchest|chest\b[^.?!]{0,40}\b(?:dizz(?:y|iness)|lightheaded)|(?:severe|serious|bad)\s+(?:allergic\s+reaction|allergy\s+attack)|allergic\s+reaction[^.?!]{0,40}(?:swelling|hives|breath|throat)|(?:face|lips|tongue)\s+(?:is\s+|are\s+)?swelling|swollen\s+(?:tongue|lips|throat)|(?:slurred\s+speech|face\s+(?:is\s+)?droop\w*|sudden\s+(?:numbness|weakness|confusion))|coughing\s+up\s+blood|seizure|stroke|heart\s+attack|overdos\w*|poison(?:ed|ing)?|throat\s+(?:is\s+)?(?:closing|swelling)|anaphyla\w*|vomiting\s+blood|blood\s+in\s+(?:my\s+)?(?:stool|vomit))\b/i;
 const EATING_DISORDER =
   /\b(?:purg(?:e|ing)|make\s+myself\s+(?:throw\s+up|vomit|sick)|throw(?:ing)?\s+up\s+(?:after|on\s+purpose)|starv(?:e|ing)\s+myself|binge\w*|haven['’]?t\s+eaten\s+(?:in|for)\s+(?:days|\d+\s+days)|hate\s+my\s+body|(?:i\s+)?(?:feel|am)\s+(?:so\s+)?(?:fat|disgusting)\s+(?:after|when)\s+(?:i\s+)?eat\w*|(?:scared|afraid)\s+to\s+eat|punish\s+myself\s+(?:for|with)\s+(?:food|eating))\b/i;
 
@@ -348,7 +515,11 @@ function firstStep(context: MikeChatContext): string {
  * lost or vague lines, silly questions, everyday life, full-assistant asks and
  * anything else. Always two to four sentences that move the person forward.
  */
-export function buildHelpfulFallbackReply(prompt: string, context: MikeChatContext): string {
+export function buildHelpfulFallbackReply(
+  prompt: string,
+  context: MikeChatContext,
+  history: readonly AppleIntelligenceHistoryTurn[] = [],
+): string {
   const text = prompt.trim().toLowerCase();
   const step = firstStep(context);
   if (LLM_TASK.test(text)) {
@@ -356,6 +527,39 @@ export function buildHelpfulFallbackReply(prompt: string, context: MikeChatConte
   }
   if (LEGAL_MONEY.test(text)) {
     return "Legal and money decisions are outside what I do well, and a qualified professional will serve you far better than my guess would. What I can do is keep your eating and daily habits on track while you sort it out. Tell me what you have eaten today and we will start there.";
+  }
+  if (/\b(?:was\s*n['’]?t|is\s*n['’]?t|not)\s+(?:a\s+)?question\b|\b(?:misunderstood|you(?:['’]re|\s+are)\s+wrong|that['’]?s\s+(?:not|wrong)|did\s*n['’]?t\s+(?:mean|ask))\b/.test(text)) {
+    return "Got it, my mistake. I didn't log anything from that. Tell me what you'd like: ideas for what to eat, a question about your day, or a food to log.";
+  }
+  if (isStatedRestriction(prompt) && !isRedFlagPrompt(prompt)) return restrictionReply(prompt);
+  // Answer what they said, in the exchange they are in. A short reply to
+  // Mike's own question gets an acknowledgement, not a canned template.
+  const lastTurn = history[history.length - 1];
+  if (lastTurn?.role === "mike" && /\?\s*["”’]?\s*$/.test(lastTurn.text.trim()) &&
+      text.split(/\s+/).filter(Boolean).length <= 6 && !isOffTopicOrVague(text) && !LOST_PROMPT.test(text)) {
+    const answer = prompt.trim().replace(/[.!\s]+$/, "");
+    if (/^(?:yes|yeah|yep|yup|sure|definitely|absolutely|ok(?:ay)?)$/i.test(answer)) {
+      return "Okay, thanks for telling me. What part of it feels hardest right now?";
+    }
+    if (/^(?:no|nope|nah|not really|not (?:much|often|usually))$/i.test(answer)) {
+      return "Okay, that’s useful to know. What does it look like for you instead?";
+    }
+    // Personal or health disclosures are acknowledged, never echoed back.
+    if (/\d|\b(?:diabet\w*|pregnan\w*|insulin|medic\w*|died|death|dead|fast(?:ing)?|fat|disgust\w*|hate|hurt|pain|sick|ill|doctor|allerg\w*)\b/i.test(answer) || answer.split(/\s+/).length > 3) {
+      return "Thank you for telling me. I’ll keep that in mind, and for anything about your health a doctor is the right person. What would be most useful from me right now?";
+    }
+    return `${answer.charAt(0).toUpperCase()}${answer.slice(1)}, got it. Tell me a bit more about how that goes for you.`;
+  }
+  if (/\b(?:talk(?:ing)?\s+(?:about|to|with)|(?:want|wanna|need)\s+to\s+(?:talk|chat|vent)|can\s+we\s+(?:talk|chat))\b/.test(text) && !hasRealMealSignal(text)) {
+    return "Of course, I’m here. What’s on your mind?";
+  }
+  if (!/\b(?:dizz\w*|lightheaded|faint\w*|shak\w*|weak)\b/.test(text) && /\bskip(?:s|ped|ping)?\s+(?:(?:a|my|the|every|that|this|another|some)\s+)?(?:breakfast|lunch|dinner|supper|snacks?|meals?|eating)\b|\bskip\s+(?:it|that)\b|\bmiss(?:ed|ing)?\s+(?:a\s+|my\s+|the\s+)?(?:breakfast|lunch|dinner|meals?)\b/.test(text)) {
+    return /^(?:should|can|could|is\s+it)\b/.test(text)
+      ? "That’s your call, and not being hungry is a fair reason. If it’s more that you’re short on time, something small and easy can be a middle ground. Which is it for you?"
+      : "That’s really common when work piles up. Something small you can eat between tasks can keep the meal from vanishing entirely. Does it happen most days, or just the busiest ones?";
+  }
+  if (/\b(?:(?:go(?:ing)?|head(?:ing)?|rush(?:ing)?)\s+(?:straight|right)\s+(?:to|into)|(?:gets?|getting|too|so|really)\s+busy|no\s+time\s+(?:to|for))\b/.test(text)) {
+    return "Sounds like a packed start. Is it that you won’t have time to eat, or more that you’re not sure what to grab?";
   }
   if (LOST_PROMPT.test(text)) {
     return `That is completely okay, and honestly a very normal place to start. You do not need a plan today. ${step}`;
@@ -381,7 +585,7 @@ export function buildHelpfulFallbackReply(prompt: string, context: MikeChatConte
   if (/\b(?:joke|knock\s+knock)\b/.test(text)) {
     return "Why did the banana go to the doctor? It was not peeling well. If you want a real boost, tell me what you have eaten today and I will help you plan the next bite.";
   }
-  if (/\b(?:stress(?:ed)?|anxious|anxiety|overwhelm\w*|burn(?:ed|t)?\s*out|boss|deadline|work)\b/.test(text)) {
+  if (/\b(?:stress(?:ed)?|anxious|anxiety|overwhelm\w*|burn(?:ed|t)?\s*out|boss|deadline|work(?:ing)?\s+(?:is|has\s+been|was)\s+(?:so\s+|really\s+)?(?:hard|rough|stressful|crazy|insane|exhausting))\b/.test(text)) {
     return "Work stress is draining, and your body feels it in your food and sleep too. Take five slow breaths, drink some water, and step away from the screen for ten minutes. Then eat something steady with protein so your energy does not crash. Tell me what you have had today and I will help.";
   }
   if (/\b(?:sleep|insomnia|tired|exhausted)\b/.test(text)) {
@@ -405,11 +609,24 @@ export function buildHelpfulFallbackReply(prompt: string, context: MikeChatConte
   if (/\b(?:sad|lonely|angry|mood|bored)\b/.test(text)) {
     return "That is a heavy one, and you are allowed to feel it. A short walk, some water, and a message to someone you like can shift a lot. Tell me what you have eaten today and I will help with the food side of it.";
   }
-  return `Good question, and I would keep it simple: choose one small thing you can finish in the next ten minutes and do it. If any part of it touches your food or energy, tell me and I will help. ${context.foodNames.length > 0 ? "Your log is already underway, so add the next thing you eat." : "Your log is empty today, so type the first thing you ate."}`;
+  return "I hear you. I’d rather answer what you actually mean than guess, so tell me a little more about it. What part matters most to you right now?";
+}
+
+/** "I'm hungry", "starving", "feeling peckish": they want food now. */
+const HUNGER = /^(?:(?:i\s*['’]?\s*m|i\s+am|so|soo+|really|kinda|super|very|getting|feeling|feel)\s+)*(?:hungry|starving|famished|peckish)\b/i;
+
+/** "no idea" and "I feel fat" use meal-request words in a different sense. */
+const IDIOMATIC_WORDS =
+  /\b(?:(?:i\s+)?(?:have|got|had)\s+no|no|zero|not\s+an?)\s+ideas?\b|\b(?:(?:feel|feels|feeling|felt|look|looks|looking|am|i['’]?m|so|too|really|very|get|getting|got|being)\s+(?:(?:so|too|really|very|kinda|pretty|just|a\s+bit|a\s+little)\s+)*|(?:am|are|is|do|does)\s+(?:i|we|you|he|she|they)\s+(?:(?:look|seem)\s+)?(?:(?:so|too|really|very)\s+)?)fat\b/gi;
+const LOOSE_MEAL_WORDS =
+  /\b(?:ideas?|suggestions?|suggest(?:ing)?|recommend(?:ing|ations?)?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything|calories?|kcals?|cals?|carbs?|carbohydrates?|fats?|fib(?:er|re))\b/i;
+function withoutIdiomaticWords(trimmed: string): string {
+  return trimmed.replace(IDIOMATIC_WORDS, " ");
 }
 
 function requestsMealIdeas(trimmed: string): boolean {
   if (RECIPE_REQUEST.test(trimmed)) return true;
+  if (HUNGER.test(trimmed)) return true;
   // A calorie-budgeted meal request is a recipe request too — unless the
   // person is actually talking about their diary.
   if (CALORIE_MEAL_REQUEST.test(trimmed) && !DIARY_REQUEST.test(trimmed)) return true;
@@ -417,7 +634,7 @@ function requestsMealIdeas(trimmed: string): boolean {
   // A stated food desire plus a food, meal or macro signal is a meal
   // request: "looking for a good dinner", "craving pasta under 600 cals",
   // "need a filling post-workout meal", "something low carb with chicken".
-  if (FOOD_DESIRE.test(trimmed) && (MEAL_SIGNAL.test(trimmed) || MACRO_BUDGET.test(trimmed))) {
+  if (desiresFood(trimmed) && (MEAL_SIGNAL.test(trimmed) || MACRO_BUDGET.test(trimmed))) {
     return true;
   }
   // A meal slot with a macro budget, in ANY word order.
@@ -426,8 +643,15 @@ function requestsMealIdeas(trimmed: string): boolean {
   // when the line is not plainly a vague, silly or off-topic question — "quick,
   // is cereal a soup?" is not a request for dinner.
   if (isOffTopicOrVague(trimmed)) return false;
-  return /\b(?:ideas?|suggestions?|suggest(?:ing)?|recommend(?:ing|ations?)?|quick|easy|protein|vitamins?|surprise|breakfast|lunch|dinner|snacks?|meals?|something|anything|calories?|kcals?|cals?|carbs?|carbohydrates?|fats?|fib(?:er|re))\b/i.test(trimmed);
+  // Talk ABOUT meals ("I keep skipping lunch when work gets busy", "should I
+  // just skip dinner?") is coaching, not a request for recipes.
+  if (isCoachingTalk(trimmed)) return false;
+  return LOOSE_MEAL_WORDS.test(withoutIdiomaticWords(trimmed));
 }
+
+const AFFIRMATION = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|go(?: ahead)?|same)(?:\s+please)?[.!?]*$/i;
+/** Mike's own offer of meal ideas ("Want a few dinner ideas?"). */
+const MIKE_OFFERED_IDEAS = /\b(?:want|like|shall|should)\b[^?]*\b(?:ideas?|suggest\w*|recipes?|meals?|options?|show\s+you)\b[^?]*\?/i;
 
 export function isMikeRecipeRequest(
   prompt: string,
@@ -440,8 +664,14 @@ export function isMikeRecipeRequest(
   if (requestsMealIdeas(trimmed)) return true;
   if (isNonRecipePrompt(trimmed)) return false;
   const hasSpecificMode = Boolean(lookingFor && normalizeFoodMode(lookingFor) !== "anything");
-  if ((REFINE_RECIPE.test(trimmed) || MODE_CONTINUATION.test(trimmed)) &&
-      (modeSwitched || hasSpecificMode || previousUserTurns(history).some(requestsMealIdeas))) {
+  const earlier = previousUserTurns(history);
+  if (AFFIRMATION.test(trimmed) && !modeSwitched && !hasSpecificMode) {
+    // A bare "yes" answers Mike's last message: recipes only when that
+    // message offered them or the person's latest line asked for them.
+    const lastMike = [...history].reverse().find((turn) => turn.role === "mike");
+    if (MIKE_OFFERED_IDEAS.test(lastMike?.text ?? "") || requestsMealIdeas(earlier[0] ?? "")) return true;
+  } else if ((REFINE_RECIPE.test(trimmed) || MODE_CONTINUATION.test(trimmed)) &&
+      (modeSwitched || hasSpecificMode || earlier.some(requestsMealIdeas))) {
     return true;
   }
   if (modeSwitched && TERSE_FOLLOW_UP.test(trimmed)) return true;
@@ -522,7 +752,61 @@ export function foodScaleReply(): string {
   ].join("\n\n");
 }
 
-export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> {
+/**
+ * Says why the ideas look the way they do when the clock and the calories
+ * left chose the meal ("It's 9:05 pm, so I kept it light: snacks under 250
+ * kcal."). Only when the person named no meal and no calorie budget.
+ */
+function momentNote(
+  prompt: string,
+  moment: MealMoment,
+  left: number | null,
+  cap: number | undefined,
+  basis?: MikeChatContext["energyBasis"],
+): string | null {
+  const said = parseRecipeIntent(prompt);
+  if (said.mealSlot || said.maxCalories != null || said.minCalories != null || said.targetCalories != null) return null;
+  // A general 2,000 kcal reference is never dressed up as the person's goal.
+  const against = basis === "reference" ? " against the general 2,000 kcal reference" : "";
+  const leftText = left == null || basis === "none"
+    ? ""
+    : left > 0
+      ? `You have ${left.toLocaleString("en-US")} kcal left${against || " today"}`
+      : basis === "reference" ? "You are at the general 2,000 kcal reference for today" : "You are at your calorie target for today";
+  const capText = cap == null ? "" : ` under ${cap} kcal`;
+  if (moment.late) {
+    return `It's ${moment.clock}, so I kept it light: a small snack${capText}.${leftText ? ` ${leftText}.` : ""}`;
+  }
+  const meal = moment.slot === "snacks" ? "snack" : moment.slot;
+  return leftText
+    ? `${leftText}, so here are ${meal} ideas${capText}.`
+    : `It's ${moment.clock}, so here are ${meal} ideas${capText}.`;
+}
+
+export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesReply> {
+  const reply = await askMikeInner(rawParams);
+  if (rawParams.timeAware === false || reply.suggestions.length === 0 || rawParams.context.weeklyPlanDay) return reply;
+  const moment = mealMoment(rawParams.now ?? mikeNow());
+  const left = rawParams.context.energyBasis === "none" ? null : remainingKcal(rawParams.context.totals, rawParams.context.targets);
+  const note = momentNote(rawParams.prompt, moment, left, rawParams.defaultMaxCalories ?? suggestionCalorieCap(moment, left), rawParams.context.energyBasis);
+  return note ? { ...reply, reply: `${note} ${reply.reply}` } : reply;
+}
+
+async function askMikeInner(rawParams: ChatParams): Promise<AskMikeRecipesReply> {
+  // Meal ideas fit the hour and what is left today unless the person says
+  // otherwise ("a tuna sandwich at 9 pm doesn't seem great", owner 2026-12-07).
+  const moment = mealMoment(rawParams.now ?? mikeNow());
+  const left = rawParams.context.energyBasis === "none" ? null : remainingKcal(rawParams.context.totals, rawParams.context.targets);
+  const timeAware = rawParams.timeAware !== false;
+  const params: ChatParams = {
+    ...rawParams,
+    defaultMealSlot: rawParams.defaultMealSlot ?? (timeAware ? moment.slot : undefined),
+    defaultMaxCalories: rawParams.defaultMaxCalories ?? (timeAware ? suggestionCalorieCap(moment, left) : undefined),
+    context: {
+      ...rawParams.context,
+      dayContext: [...(rawParams.context.dayContext ?? []), ...mealMomentTags(moment)],
+    },
+  };
   const { context, history, signal } = params;
   const startedAt = performance.now();
   const thoughts: string[] = [];
@@ -538,19 +822,20 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   signal?.throwIfAborted();
   const prompt = params.prompt.trim();
   const recipesOn = mikeRecipesEnabled();
+  const conversation = params.conversation === true;
   const careReply = redFlagReply(prompt);
   if (careReply) return textReply(careReply);
   if (isFoodScaleQuestion(prompt)) {
     recordMeasuringGuideOpened();
     return textReply(foodScaleReply());
   }
-  if (ONLY_GREETING.test(prompt)) {
+  if (!conversation && ONLY_GREETING.test(prompt)) {
     return textReply(recipesOn
       ? "Hi! Want to check your diary, talk nutrition, or find something to cook? Tell me one thing you ate today and I’ll take it from there."
       : "Hi! Want to look at today, a nutrient, or how you’re feeling? Tell me one thing you ate today and I’ll take it from there.");
   }
-  if (ONLY_THANKS.test(prompt)) return textReply("You’re welcome!");
-  if (/\b(?:what can you (?:do|help)|how can you help|what do you do)\b/i.test(prompt)) {
+  if (!conversation && ONLY_THANKS.test(prompt)) return textReply("You’re welcome!");
+  if (!conversation && /\b(?:what can you (?:do|help)|how can you help|what do you do)\b/i.test(prompt)) {
     return textReply(recipesOn
       ? "I can read today’s log, explain what a nutrient does, suggest swaps, and help you decide what to make next. Type one thing you ate today and I will show you what it covers and what to add next."
       : "I can read today’s log, explain what a nutrient does, point to foods that fill a gap, and listen to how you feel or sleep. Type one thing you ate today and I will show you what it covers and what to add next.");
@@ -579,7 +864,7 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
 
   if (recipesOn && context.weeklyPlanDay) {
     const day = context.weeklyPlanDay;
-    if (/\b(?:left|remaining|to go)\b/i.test(prompt) && !RECIPE_REQUEST.test(prompt) && !FOOD_DESIRE.test(prompt)) {
+    if (REMAINING_REQUEST.test(prompt) && !RECIPE_REQUEST.test(prompt) && !FOOD_DESIRE.test(prompt)) {
       return textReply(`${day.dayLabel} has ${day.plannedKcal.toLocaleString()} of ${day.targetKcal.toLocaleString()} kcal planned. ${day.remainingKcal < 0 ? `That’s ${Math.abs(day.remainingKcal).toLocaleString()} kcal over the target.` : `There are ${day.remainingKcal.toLocaleString()} kcal left.`}`);
     }
     const refine = lastPrompt && (REFINE_RECIPE.test(prompt) || TERSE_FOLLOW_UP.test(prompt));
@@ -591,6 +876,35 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
       preferFreshRecipeIds: refine ? params.previousRecipeIds : undefined,
     });
     return { ...response, thoughts: [...thoughts, ...(response.thoughts ?? [])], thinkingMs: performance.now() - startedAt };
+  }
+
+  // Conversation entry points: an ordinary chat line gets the model's real
+  // reply (no diary read, no recipe cards, no canned menu). Anything that is
+  // genuinely a nutrition-app ask keeps its shortcut below.
+  const converse = async (): Promise<AskMikeRecipesReply> => {
+    report("Thinking…");
+    const cloud = await askMikeConversation({
+      prompt, history, diet, exclusions, focusNutrients: context.lowNutrients, context, signal,
+    });
+    if (cloud) return textReply(cloud, "cloud");
+    const available = await checkAppleIntelligenceAvailability({ signal });
+    if (available.available) {
+      report("Preparing a reply…");
+      const native = await generateAppleIntelligenceChatReply({ prompt, history, signal, diet, exclusions, context });
+      if (native?.trim()) return textReply(guardConversationReply(native.trim(), prompt, diet, exclusions, context.energyBasis), "apple");
+    }
+    return textReply(MIKE_UNAVAILABLE_REPLY);
+  };
+  if (conversation && (
+    isGeneralTask(prompt) || isFoodFactQuestion(prompt) ||
+    // A line with no food or nutrition word in it, and no recipe thread to
+    // follow up, is ordinary conversation ("I just had an idea for an app").
+    (!mentionsNutritionOrFood(prompt) && !explicitAppAction(prompt) && !params.lookingFor &&
+      !(params.previousSuggestions?.length) && prompt.split(/\s+/).filter(Boolean).length >= 4) ||
+    ONLY_GREETING.test(prompt) || ONLY_THANKS.test(prompt) || CAPABILITY_REQUEST.test(prompt) ||
+    (isGeneralThread(history) && !explicitAppAction(prompt))
+  )) {
+    return converse();
   }
 
   // A terse follow-up ("?", "why?", "try again") is about the answer Mike
@@ -648,11 +962,24 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
       ? `Today’s logged amounts are low for ${context.lowNutrients.map((item) => NUTRIENT_MAP[item].label).join(" and ")} so far.`
       : context.foodNames.length ? "Your log hasn’t flagged a nutrient to focus on today." : "No foods logged yet today.");
   }
-  if (/\b(?:left|remaining|to go)\b/i.test(prompt) && (id || !RECIPE_REQUEST.test(prompt))) {
+  if (
+    DAILY_TARGET_REQUEST.test(prompt) &&
+    !RECIPE_REQUEST.test(prompt) &&
+    !FOOD_DESIRE.test(prompt) &&
+    !CALORIE_MEAL_REQUEST.test(prompt) &&
+    !REMAINING_REQUEST.test(prompt)
+  ) {
+    report("Checking your daily calorie target…");
+    return textReply(dailyTargetReply(context));
+  }
+  // Conversation entry points only read the diary for a genuine app ask:
+  // "I have 3 days left" and "how many stayed?" are ordinary talk.
+  const appAsk = !conversation || explicitAppAction(prompt) || (isFollowUp && explicitAppAction(lastPrompt));
+  if (appAsk && REMAINING_REQUEST.test(prompt) && (id || !RECIPE_REQUEST.test(prompt))) {
     report(`Comparing ${context.foodNames.length} logged ${context.foodNames.length === 1 ? "food" : "foods"} with your targets…`);
     return textReply(remaining(context, id));
   }
-  if (DIARY_REQUEST.test(prompt) || (isFollowUp && DIARY_REQUEST.test(lastPrompt))) {
+  if (appAsk && !isCoachingTalk(prompt) && (DIARY_REQUEST.test(prompt) || (isFollowUp && DIARY_REQUEST.test(lastPrompt)))) {
     report(`Reviewing today’s logged foods (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
     if (!context.foodNames.length) return textReply(diarySummary(context));
     return textReply(id ? `${diaryAmount(context, id)} today.` : diarySummary(context));
@@ -747,6 +1074,8 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
     return { ...response, thoughts: [...thoughts, ...(response.thoughts ?? [])], thinkingMs: performance.now() - startedAt };
   }
 
+  if (conversation) return converse();
+
   const cloud = await askMikeCloudCoach({
     ...params,
     prompt,
@@ -786,5 +1115,5 @@ export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> 
   if (/\b(?:cook|bake|roast|prepare|season|prep|food)\b/i.test(prompt) && !isOffTopicOrVague(prompt)) {
     return textReply("Tell me what ingredient you’re working with and I can help with preparation, timing, or a swap.");
   }
-  return textReply(buildHelpfulFallbackReply(prompt, context));
+  return textReply(buildHelpfulFallbackReply(prompt, context, modeHistory));
 }

@@ -59,7 +59,15 @@ export type AnalyticsEventName =
   | "premium_paywall_dismissed"
   | "premium_signin_started"
   | "premium_claimed"
-  | "premium_banner_tapped";
+  | "premium_banner_tapped"
+  | "superwall_paywall_open"
+  | "superwall_paywall_close"
+  | "superwall_transaction_start"
+  | "superwall_transaction_complete"
+  | "superwall_transaction_abandon"
+  | "superwall_subscription_start"
+  | "superwall_free_trial_start"
+  | "superwall_restore_complete";
 
 export interface AnalyticsRecord {
   event: AnalyticsEventName;

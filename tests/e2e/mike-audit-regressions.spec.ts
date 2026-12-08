@@ -213,7 +213,7 @@ test("large text keeps Add food reachable and the entry above the dock", async (
   await expect(page.getByTestId("ql-context-pill")).toBeVisible();
 });
 
-test("large text wraps the Stats heading between words, not mid-word", async ({ page }) => {
+test("large text wraps the Charts heading between words, not mid-word", async ({ page }) => {
   await page.addInitScript(() => {
     document.documentElement.setAttribute("data-mike-large-text", "");
     document.documentElement.style.setProperty("--mike-text-adjust", "180%");
@@ -223,7 +223,7 @@ test("large text wraps the Stats heading between words, not mid-word", async ({ 
   await openDiaryWithLunch(page);
   await page.getByRole("button", { name: "Trends", exact: true }).tap();
   const heading = page.locator(".mike-nutrients-title");
-  await expect(heading).toHaveText("Stats");
+  await expect(heading).toHaveText("Charts");
   await expect(heading).toHaveCSS("overflow-wrap", "normal");
 });
 

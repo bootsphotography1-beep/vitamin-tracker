@@ -168,10 +168,9 @@ test("PortionScreen (g unit) measuring sheet: Ask Mike hands off to Mike, and a 
   await expect(page.getByTestId("measure-sheet-panel-measuring-tools")).toBeVisible();
   await page.getByTestId("measure-sheet-ask-mike").click();
 
-  // The hand-off closes the guide and lands on the Mike tab. A guest cannot write to Mike, so the
-  // sign-up card answers instead of posting the food-scale question (MikeNotesPage: guests get no prompt).
-  // The signed-in path, where the question is posted, is covered in tests/mike-notes-ui.test.tsx.
+  // The hand-off closes the guide and lands on the Mike tab, where the food-scale question is
+  // posted to the chat. Signed-out people get AI Mike too (owner, 2026-12-07).
   await expect(page.getByTestId("measure-guide-sheet")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Mike", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("mike-guest-signup")).toBeVisible();
+  await expect(page.getByTestId("mc-user-message").first()).toContainText(/food scale/i);
 });

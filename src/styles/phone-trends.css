@@ -1,15 +1,12 @@
 /* Phone-only chart presentation; desktop keeps its existing dashboard layout.
  *
- * Also home of the phone Charts bento (round 10 E, docs/design/round10
- * mockups.html frame 1): one shared range row, then a 2-column glass grid.
- * Calories spans both columns; Protein, Carbs, Fat and Macro balance take a
- * column each. Every card is one button that pushes its detail page
- * (ChartDetailPage, inside PushedPage).
- *
- * Glass is the Today bento recipe (today-bento.css): 24px radius, a 1px edge,
- * 14px blur at 120% saturation, a top-edge highlight and a teal/green glow
- * behind the grid. The colour tokens (--cb-*) live in chart-detail.css so the
- * bento and the detail page, which is portalled to <body>, share one set.
+ * Also home of the unified Charts page (owner request 2026-12-07: one page, no
+ * tabs): the visible Charts heading, the Macros and Micros ring cards (their
+ * own bento grid above the range row), and the Calories/Weight/Sleep trend
+ * grid. The glass recipe is the Today bento's: 24px radius, a 1px edge, 14px
+ * blur at 120% saturation, a top-edge highlight and a teal/green glow behind
+ * each grid. The colour tokens (--cb-*) live in chart-detail.css so the bento
+ * and the detail page, which is portalled to <body>, share one set.
  * Desktop never sees any of this: .phone-trend-charts is display:none there,
  * and every rule below is scoped to .phone-shell. */
 .phone-trend-charts { display: none; }
@@ -17,9 +14,17 @@
 .phone-shell .phone-trend-charts {
   display: grid;
   gap: 16px;
-  /* No top margin: the tab panel's own 36px (tabs 18px + stack gap 18px) is the
-   * gap above the range row, the same rhythm as Summary and Vitamins (R10 review). */
+  /* The page stack's own 18px gap is the space above the bento; 16px below
+   * keeps the same rhythm under the last trend card. */
   margin-block: 0 16px;
+}
+
+/* ---- The visible Charts heading ---- */
+
+/* The nutrients title tokens (32px, app.css) size it; here it only sits tight
+ * above the DateNav, in the page stack's own rhythm. */
+.phone-shell .mike-charts-title {
+  margin: 0;
 }
 
 .phone-shell .phone-trend-charts > .mike-trend {
@@ -130,16 +135,19 @@
   min-width: 0;
 }
 
-/* Ambient glow the glass blurs over. No horizontal margin: the 18 px
- * .page-content inset is the outer gutter, as on Today. */
+/* Ambient glow the glass blurs over. It stays inside the grid's width (the
+ * page clips anything wider) and an elliptical mask fades it to nothing well
+ * before its own edges, so it never shows as a tinted box on a dark page. */
 .phone-shell .chart-bento-glow {
   position: absolute;
-  inset: -20px -18px;
+  inset: -20px 0;
   z-index: -1;
   pointer-events: none;
   background:
     radial-gradient(48% 55% at 28% 22%, var(--cb-glow-teal), transparent 100%),
     radial-gradient(46% 50% at 82% 78%, var(--cb-glow-green), transparent 100%);
+  -webkit-mask-image: radial-gradient(closest-side, #000 40%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 40%, transparent 100%);
 }
 
 /* ---- Charts bento: a card ---- */
@@ -354,4 +362,52 @@
   .phone-shell .chart-bento-card { transition: none; }
   .phone-shell .chart-bento-card:active { transform: none; }
   .phone-shell .chart-bento-range-btn { transition: none; }
+}
+
+/* ---- The unified Charts page: the Macros and Micros ring cards ---- */
+
+/* A ring card is a touch taller than a trend card: the ring sits between the
+ * kicker and the one-line caption. */
+.phone-shell .charts-ring-card {
+  min-height: 196px;
+}
+
+.phone-shell .charts-ring-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  margin: auto 0;
+  padding: 10px 0;
+}
+
+/* The macro ring: the Macro split card's own geometry (macroRingLayout),
+ * drawn at the card's size. */
+.phone-shell .charts-ring {
+  display: block;
+  width: 128px;
+  height: 128px;
+}
+
+.phone-shell .charts-ring-track {
+  fill: none;
+  stroke: var(--mike-unavailable);
+}
+
+.phone-shell .charts-ring-arc {
+  fill: none;
+  stroke-linecap: butt;
+}
+
+.phone-shell .charts-ring-arc.is-protein { stroke: var(--mike-protein); }
+.phone-shell .charts-ring-arc.is-carbohydrates { stroke: var(--mike-carbs); }
+.phone-shell .charts-ring-arc.is-total-fat { stroke: var(--mike-fat); }
+
+/* The reused Today score ring (DiaryNutrientPreview's MicronutrientRing over
+ * micronutrientRingGeometry), scaled from its 204px stage to the card. Its
+ * segment states and colours come from app.css unchanged. */
+.phone-shell .charts-ring-art .mike-score-ring {
+  width: 128px;
+  height: 128px;
+  margin: 0;
 }

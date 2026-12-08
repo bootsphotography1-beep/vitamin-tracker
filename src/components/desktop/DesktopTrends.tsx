@@ -69,14 +69,14 @@ function Row({ row, onOpen }: { row: TrendRow; onOpen: (id: NutrientId) => void 
 }
 
 export function DesktopTrends() {
-  const { state, dispatch } = useAppState(); const { profile } = useNutritionProfile();
+  const { state, dispatch } = useAppState(); const { profile, targets } = useNutritionProfile();
   const filters = useSyncExternalStore(subscribe, getStore, getStore);
   const getFood = useFoodResolver(state.customFoods); const today = todayKey();
   const units = loadUnitSystem();
   const [mode, setMode] = useState<"Daily" | "Range">("Range");
   const [weightTick, setWeightTick] = useState(0);
   const history = useMemo(() => buildDiaryHistory(state.diary, getFood, today), [state.diary, getFood, today]);
-  const rows = useMemo(() => buildDesktopTrendRows({ diary: state.diary, getFood, profile, today, history, range: filters.range }), [state.diary, getFood, profile, today, history, filters.range]);
+  const rows = useMemo(() => buildDesktopTrendRows({ diary: state.diary, getFood, profile, today, history, range: filters.range, personalizedTargets: targets }), [state.diary, getFood, profile, today, history, filters.range, targets]);
   const dailyTotals = useMemo(() => computeTotals(state.diary.filter((entry) => entry.date === state.selectedDate), getFood).totals, [state.diary, state.selectedDate, getFood]);
   const displayRows = mode === "Daily" ? rows.map((row) => {
     const total = dailyTotals[row.id]; const value = total.complete ? total.sum : null;

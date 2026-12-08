@@ -204,7 +204,7 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
   const { state, dispatch } = useAppState();
   const recovery = useDiaryRecovery();
   const getFood = useFoodResolver(state.customFoods);
-  const { profile } = useNutritionProfile();
+  const { profile, targets: profileTargets } = useNutritionProfile();
   const date = state.selectedDate;
   const titleId = useId();
   const noteId = useId();
@@ -213,7 +213,7 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
 
   const dayEntries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
   const mealEntries = useMealLists(dayEntries);
-  const targets = selectDiaryTargets(profile);
+  const targets = selectDiaryTargets(profile, profileTargets);
   const trackOnly = profile.goal === "track-only";
   const dayTotals = useMemo(() => computeTotals(dayEntries, getFood), [dayEntries, getFood]);
 

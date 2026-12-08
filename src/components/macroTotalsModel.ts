@@ -181,6 +181,8 @@ export interface MacroTargets {
   protein: number;
   carbohydrates: number;
   totalFat: number;
+  /** The energy is the person's own manual goal, not an estimate. */
+  manual?: true;
 }
 
 /** One row of the chart legend: Logged, Share, Suggested. */

@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
 import { askMike } from "../src/lib/mikeChat";
 import { computeTotals } from "../src/lib/nutrition";
 
 const context = { foodNames: ["oatmeal"], totals: computeTotals([], () => undefined).totals, targets: null, lowNutrients: ["magnesium" as const] };
 
 describe("Mike coaches (recipe suggestions are off)", () => {
+  // Recipes are on in the app again (Round 14); this suite pins the coach-only mode.
+  beforeEach(() => setMikeRecipesEnabled(false));
+  afterEach(() => setMikeRecipesEnabled(true));
+
   it("answers a recipe request with coaching, never recipe cards", async () => {
     const reply = await askMike({ prompt: "give me a high protein dinner recipe", diet: "none", exclusions: [], context });
     expect(reply.suggestions).toEqual([]);

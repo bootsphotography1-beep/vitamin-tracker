@@ -2,12 +2,12 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { MealIdeasSection, useLogRecipe } from "./MealIdeasSection";
-import { MikeNotesPage, useMikeChatContext } from "./MikeNotesPage";
+import { MikeChatPage, useMikeChatContext } from "./MikeChatPage";
 import { WeeklyMealPlanView } from "./WeeklyMealPlanView";
 import { useWeeklyMealPlanOptional } from "../state/WeeklyMealPlanContext";
 import { dayCalorieFit, type WeeklyPlanChatSelection } from "../lib/weeklyMealPlan";
 import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
-import { mikeRecipesEnabled } from "../lib/mikeFeatures";
+import { mikeMealPlanEnabled } from "../lib/mikeFeatures";
 
 const EAT_MODES = [
   { id: "chat", label: "Ask Mike" },
@@ -110,7 +110,7 @@ export function RecommendationsScreen() {
     <>
       <h1 className="sr-only" tabIndex={-1}>Meals</h1>
       {/* The meal-plan tab is recipe suggestions; it returns with recipes. */}
-      {mikeRecipesEnabled() ? (
+      {mikeMealPlanEnabled() ? (
       <div ref={tabs} className="mike-eat-modes" role="tablist" aria-label="Meals view" data-testid="eat-better-mode-tabs" onKeyDown={moveTab}>
         {EAT_MODES.map(({ id, label }) => (
           <button key={id} type="button" role="tab" id={`${modeId}-${id}`}
@@ -127,7 +127,7 @@ export function RecommendationsScreen() {
             plan={{ day: weeklyPlanDay, onAdd: addToPlan, onDone: closePlanChat }}
           />
         ) : (
-          <MikeNotesPage />
+          <MikeChatPage />
         )}
       </div>
       <div role="tabpanel" id={`${modeId}-plan-panel`} aria-labelledby={`${modeId}-plan`} hidden={mode !== "plan"}>

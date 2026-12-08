@@ -51,17 +51,20 @@ for (const colorScheme of ["light", "dark"] as const) {
     const beef = page.getByRole("button", { name: /^Beef, ground, 95% lean meat/ });
     await expect(beef).toHaveAccessibleDescription(/kcal USDA · SR Legacy/);
 
-    // Trends (formerly Nutrients) opens on Stats with no tutorial (Round 13).
+    // Trends (formerly Nutrients) opens on Charts with no tutorial (Round 13).
     await navigate("Trends");
-    await confirmScreen(page, "Stats");
+    await confirmScreen(page, "Charts");
     await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
-    await page.getByTestId("stats-tab-vitamins").click();
+    await page.getByTestId("charts-card-micros").click();
     await page.locator('[data-nutrient="fiber"]').click();
     await confirmScreen(page, /Fiber/);
     await page.locator(".nutrient-detail-back").click();
-    await confirmScreen(page, "Stats");
+    await confirmScreen(page, "Micros");
+    await page.locator('[data-testid="micros-detail-page"] .chart-detail-back').click();
+    await confirmScreen(page, "Charts");
 
-    // The vitamin guide opens from the Trends summary.
+    // The vitamin guide opens from the Micros page.
+    await page.getByTestId("charts-card-micros").click();
     await page.getByRole("button", { name: "Vitamin guide" }).click();
     await confirmScreen(page, "Vitamin guide");
 
@@ -112,8 +115,11 @@ test("a slow secondary route keeps the previous page visible until the new scree
   await page.setViewportSize({ width: 402, height: 874 });
   await seedReturningDiary(page, false);
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Trends" }).click();
-  await confirmScreen(page, "Stats");
+  await confirmScreen(page, "Charts");
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
+  // The vitamin guide lives in the Micros detail page now.
+  await page.getByTestId("charts-card-micros").click();
+  await confirmScreen(page, "Micros");
 
   let release: () => void = () => {};
   const blocked = new Promise<void>((resolve) => { release = resolve; });
@@ -128,7 +134,7 @@ test("a slow secondary route keeps the previous page visible until the new scree
       page.waitForRequest(chunk),
       page.getByRole("button", { name: "Vitamin guide" }).click(),
     ]);
-    await confirmScreen(page, "Stats");
+    await confirmScreen(page, "Micros");
   } finally {
     release();
   }
@@ -235,7 +241,7 @@ test("R47: Breakfast expands/collapses, no header streak, Profile bubble stays c
 
   // 4. Trends opens cleanly with no tutorial (Round 13).
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Trends" }).click();
-  await confirmScreen(page, "Stats");
+  await confirmScreen(page, "Charts");
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
 });
 
@@ -260,6 +266,8 @@ test("R47: Trends shows the 7-day vitamin check progress before Day 7 and unlock
   });
   await page.goto("/");
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Trends" }).click();
+  // The 7-day vitamin check lives in the Micros detail page now.
+  await page.getByTestId("charts-card-micros").click();
   const section = page.getByTestId("weekly-supplement-suggestions");
   await expect(section).toBeVisible();
   await expect(section).toContainText("7-day vitamin check");

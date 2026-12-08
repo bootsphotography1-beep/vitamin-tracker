@@ -9,7 +9,8 @@
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { addDays, formatLong, getDayCutoffHour, isValidKey, localDateKey, todayKey } from "./dates";
-import { isFoodScaleQuestion, isMikeRecipeRequest, isRedFlagPrompt } from "./mikeChat";
+import { isFoodScaleQuestion, isMikeRecipeRequest, isRedFlagPrompt, isStatedRestriction } from "./mikeChat";
+import { isGeneralTask, leadsWithTaskVerb } from "./mikeConversation";
 import { loadSessions } from "./mikeChatHistory";
 import type { MealSlot } from "./nutrition";
 import type { CustomFood } from "./storage";
@@ -105,11 +106,44 @@ export type NoteLineClassification =
 export interface ClassifyNoteLineOptions {
   catalogFoods?: readonly Food[];
   customFoods?: CustomFood[];
+  /** Mike's immediately preceding message, when it was a coaching question. A
+   *  short, food-free answer ("Mornings.", "Yes") then stays conversation. */
+  previousMike?: PrecedingMikeTurn | null;
+  /** The open thread is a general conversation (write, math, code…): a vague
+   *  follow-up stays chat instead of asking "did you eat that?". */
+  generalThread?: boolean;
+  /** Open chat can ask a natural follow-up for a message with no clear food intent. */
+  conversation?: boolean;
+}
+
+/** Mike's message right before the person's line. */
+export interface PrecedingMikeTurn {
+  text: string;
+  /** A "How many eggs?" / "What did you have for lunch?" portion or meal
+   *  clarification: its answer is food, never coaching talk. */
+  isClarification?: boolean;
+}
+
+/** The message Mike sent immediately before `lineId`, or null when the
+ *  person's line is the first of the thread or follows another person line. */
+export function precedingMikeTurn(day: NoteDayDocument | undefined, lineId: string): PrecedingMikeTurn | null {
+  const entries = day?.entries ?? [];
+  const index = entries.findIndex((entry) => entry.id === lineId);
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const entry = entries[i];
+    if (entry.kind === "log") continue;
+    if (entry.kind !== "mike") return null;
+    return { text: entry.text, ...(entry.isClarification ? { isClarification: true } : {}) };
+  }
+  return null;
 }
 
 export type NoteFoodResolution =
   | { kind: "logged"; mealSlot: MealSlot; items: VoiceLogResolvedItem[]; unmatched?: VoiceLogResolvedItem[] }
-  | { kind: "unclear"; followUp: string };
+  | { kind: "unclear"; followUp: string }
+  /** The search only found foods that share no word with the line ("that
+   *  wasn't a question tho" → Thompson grapes): it was chat, not food. */
+  | { kind: "not_food" };
 
 function storage(): Storage | null {
   try {
@@ -275,8 +309,33 @@ export function clearMikeNotesConversation(): void {
   saveNotesStore({ version: 1, migratedChatHistory: true, days: {} });
 }
 
+/** "New chat": drops one day's conversation. Food it logged stays in the diary. */
+export function clearDayNote(store: MikeNotesStore, dateKey: string): boolean {
+  if (!store.days[dateKey]) return false;
+  delete store.days[dateKey];
+  return true;
+}
+
 export function getDayNote(store: MikeNotesStore, dateKey: string): NoteDayDocument {
   return store.days[dateKey] ?? { date: dateKey, entries: [], updatedAt: 0 };
+}
+
+/** Newest `createdAt` of a day's entries (or of all days when no key is given),
+ *  or null when there are no entries. Read-only: day notes use `createdAt`,
+ *  so a caller can feed it to the idle-reset helpers without deleting notes. */
+export function lastNoteEntryAt(store: MikeNotesStore, dateKey?: string): number | null {
+  const days = dateKey === undefined
+    ? Object.values(store?.days ?? {})
+    : [store?.days?.[dateKey]];
+  let latest: number | null = null;
+  for (const day of days) {
+    if (!day || !Array.isArray(day.entries)) continue;
+    for (const entry of day.entries) {
+      if (!entry || typeof entry.createdAt !== "number" || !Number.isFinite(entry.createdAt)) continue;
+      if (latest === null || entry.createdAt > latest) latest = entry.createdAt;
+    }
+  }
+  return latest;
 }
 
 function withDay(store: MikeNotesStore, dateKey: string, entries: NoteEntry[]): NoteDayDocument {
@@ -514,6 +573,9 @@ const LOG_LEAD =
   /^(?:(?:please\s+)?(?:can\s+you\s+)?(?:log|record|add|track)\b|(?:i|we)\s+(?:just\s+)?(?:had|ate|drank)\b|just\s+(?:had|ate|drank)\b|had\b|ate\b|drank\b)/i;
 const QUANTITY =
   /\b(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|couple|some)\b/i;
+/** A real amount: a number or a unit. "a" and "some" are too common in chat. */
+const STRICT_QUANTITY =
+  /\b(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|couple|cups?|grams?|g|oz|ounces?|slices?|pieces?|bowls?|servings?|tbsp|tsp|handful)\b/i;
 const COMPOUND = /\b(?:and|with|plus|,)\b/i;
 const CORE_FOOD_WORDS =
   /\b(?:eggs?|banana|apple|orange|oatmeal|oats?|coffee|tea|latte|toast|bread|sourdough|bagel|muffin|yogurt|milk|cheese|butter|chicken|turkey|beef|pork|bacon|salmon|tuna|fish|shrimp|prawn|tofu|rice|quinoa|pasta|noodles?|salad|caesar|broccoli|spinach|kale|greens|carrots?|potatoes?|avocado|almonds?|peanuts?|strawberr\w*|blueberr\w*|berries|beans?|lentils?|chickpeas?|soup|curry|stew|sandwich|wrap|burrito|pizza|granola|honey|oil)\b/gi;
@@ -545,6 +607,36 @@ function foodTokenCount(text: string, known: Set<string>): number {
   }
   return found.size;
 }
+
+/** Everyday words that also appear inside long USDA food names. */
+const NOT_FOOD_WORDS = new Set([
+  "that", "this", "with", "such", "type", "than", "then", "they", "them", "what", "when", "were", "wasn",
+  "question", "answer", "about", "just", "like", "really", "thanks", "okay", "sure", "know", "think",
+  "though", "your", "yours", "have", "from", "into", "only", "also", "more", "most", "some", "much",
+]);
+
+function contentWords(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z]+/).filter((word) => word.length >= 3 && !NOT_FOOD_WORDS.has(word));
+}
+
+function stem(word: string): string {
+  return word.replace(/(?:ies)$/, "y").replace(/(?:es|s)$/, "");
+}
+
+/** Whether a typed line and a food name share a real word: a whole word, a
+ *  plural, or a typed stem of four letters or more ("strawb" → strawberries). */
+export function sharesFoodWord(typed: string, foodName: string): boolean {
+  const nameWords = contentWords(foodName).map(stem);
+  return contentWords(typed).some((raw) => {
+    const word = stem(raw);
+    return nameWords.some((name) => name === word || (word.length >= 4 && name.startsWith(word)));
+  });
+}
+
+/** Talk about the conversation itself ("that wasn't a question tho", "you
+ *  misunderstood", "lol no") — chat for Mike, never a food log. */
+const CONVERSATIONAL =
+  /\b(?:was\s*n['’]?t|is\s*n['’]?t|did\s*n['’]?t|does\s*n['’]?t|do\s*n['’]?t|are\s*n['’]?t|were\s*n['’]?t|tho|though|lol|lmao|haha|you|your|you['’]?re|that['’]?s|it['’]?s|question|answer|meant|mean|misunderstood|joking|kidding|wrong|nope|yeah)\b/i;
 
 function mealLabel(word: string): string {
   const lower = word.toLowerCase();
@@ -611,17 +703,127 @@ export function howManyQuestion(query: string): string {
   return `How many ${[...words.slice(0, -1), pluralizeFoodNoun(last)].join(" ")}?`;
 }
 
+/** A line that starts with an explicit log command is always a log. */
+const EXPLICIT_LOG_COMMAND =
+  /^(?:(?:please|pls)\s+)?(?:(?:can|could)\s+you\s+)?(?:log|record|add|track)\b|^(?:(?:ok(?:ay)?|hey|so|now)[, ]+)?(?:let['’]?s|i['’]?ll|i\s+(?:want|need|would\s+like|['’]d\s+like)\s+to|i['’]?m\s+going\s+to|going\s+to|i\s+(?:am\s+)?gonna|i\s+wanna)\s+(?:log|record|add|track)\b/i;
+/** Eating TALK, not an eating report: a negation ("I didn't eat two eggs",
+ *  "haven't had lunch", "I skipped breakfast"), a hypothetical or future
+ *  ("I could pack two eggs", "I'll have eggs later"), an intention or habit
+ *  ("trying to eat more eggs and toast", "I usually have toast"), or a wish
+ *  ("I love eggs", "I want two eggs"). */
+const NEGATED_EATING =
+  /\b(?:didn['’]?t|did\s+not|haven['’]?t|have\s+not|hadn['’]?t|had\s+not|never|won['’]?t|will\s+not|wasn['’]?t|weren['’]?t|can['’]?t|couldn['’]?t|don['’]?t|do\s+not|not|no)\b(?:\s+\w+){0,3}?\s+(?:eat|ate|eaten|eating|have|had|having|drink|drank|drunk|finish|finished|touch|touched)\b|\b(?:skipp?(?:ed|ing)|skip|missed|forgot(?:\s+to\s+eat)?)\b/i;
+const HYPOTHETICAL_EATING =
+  /\b(?:could|can|should|would|might|may|will|shall|gonna|going\s+to|about\s+to|plan(?:ning)?\s+to|want(?:ed|s|ing)?\s+to|wanna|need(?:ed|s)?\s+to|have\s+to|has\s+to|must|ought\s+to|supposed\s+to|trying\s+to|try(?:ing)?\s+to|tried\s+to|hop(?:e|ing)\s+to|thinking\s+(?:of|about)|let['’]?s|what\s+if|if\s+i|i['’]?ll|i['’]?d|we['’]?ll|we['’]?d|tomorrow|usual|usually|always|often|sometimes|every\s+(?:day|morning|night|evening)|tend\s+to|used\s+to|keep|kept|pack(?:ing)?|prep(?:ping)?|cook(?:ing)?\s+(?:up\s+)?(?:some\s+)?for|buy(?:ing)?|bought|shopping|craving|crave|love|like|enjoy|prefer|miss|hate|avoid|want|wish|need)\b/i;
+
+/** "I had two eggs", "just ate toast": a plain report of a meal. */
+const PAST_REPORT_LEAD = /^(?:(?:i|we)\s+(?:just\s+)?|just\s+)?(?:had(?!\s+to\b)|ate|drank|eaten)\b/i;
+
+/** A meal report inside a longer line ("I avoid dairy but I had two eggs"). */
+const MEAL_REPORT_ANYWHERE = /\b(?:i|we)\s+(?:just\s+|also\s+)?(?:had(?!\s+to\b)|ate|drank|eaten)\b/i;
+
+/** Whether the line talks ABOUT eating instead of reporting a meal. */
+export function isEatingTalk(line: string): boolean {
+  const clean = line.trim();
+  if (!clean || EXPLICIT_LOG_COMMAND.test(clean)) return false;
+  if (PAST_REPORT_LEAD.test(clean)) return false;
+  // Judge the clause that names the food: a real report with a trailing
+  // remark ("2 eggs, trying to eat more protein", "for lunch I had a salad, I
+  // love it") is still a report.
+  const first = clean.split(/[,.;(]|\s+(?:and|but|so)\s+(?=(?:i|we)\b)/i)[0]?.trim() ?? clean;
+  if (/^(?:i|we)\s+(?:only\s+)?eat\b/i.test(first)) return true;
+  return NEGATED_EATING.test(first) || HYPOTHETICAL_EATING.test(first);
+}
+
+/** Mike asked what the person ate or drank. */
+const ASKED_ABOUT_FOOD =
+  /\b(?:what|which|anything)\b[^?]*\b(?:eat|ate|eaten|eating|have|had|drink|drank|breakfast|lunch|dinner|snack|meal)\b/i;
+
+/** A reply with no food in it: "Mornings.", "Yes", "after lunch mostly". */
+function isShortAnswerToCoaching(rest: string, known: Set<string>, previous: PrecedingMikeTurn | null | undefined): boolean {
+  if (!previous || previous.isClarification || !/\?\s*["”’]?\s*$/.test(previous.text.trim())) return false;
+  if (rest.split(/\s+/).filter(Boolean).length > 8 || LOG_LEAD.test(rest)) return false;
+  const tokens = foodTokenCount(rest, known);
+  if (tokens >= 2 || (tokens >= 1 && (STRICT_QUANTITY.test(rest) || QUANTITY.test(rest)))) return false;
+  // "What did you have for lunch?" asks for food: "coffee" is the answer.
+  if (tokens >= 1 && ASKED_ABOUT_FOOD.test(previous.text)) return false;
+  return true;
+}
+
 /** Decide whether a typed note line is a food log, a question, or unclear. */
 export function classifyNoteLine(
+  line: string,
+  options: ClassifyNoteLineOptions = {},
+): NoteLineClassification {
+  // Pasted essays and code are never a food log (and the heuristics are quadratic on huge text).
+  if (line.length > 4000) return { kind: "question" };
+  const result = classifyNoteLineCore(line, options);
+  // In a general conversation a terse follow-up ("ok and 5 more", "hmm nice")
+  // is a chat line, not a "did you eat that?" dead end.
+  if ((options.conversation || options.generalThread) && result.kind === "unclear" &&
+      (result.followUp === GENERIC_UNCLEAR_FOLLOW_UP || result.followUp === EAT_OR_ASK_FOLLOW_UP)) {
+    return { kind: "question" };
+  }
+  // Inside a general conversation only an explicit log command or a plain meal
+  // report writes to the diary: "ok and 5 more", "no I meant the other one" and
+  // "that's wrong, it should be 392" are chat, never "which food did you mean?".
+  if (options.generalThread && result.kind !== "question" && !EXPLICIT_DIARY_LOG.test(line.trim()) &&
+      !PAST_REPORT_LEAD.test(line.trim()) && !MEAL_REPORT_ANYWHERE.test(line)) {
+    return { kind: "question" };
+  }
+  return result;
+}
+
+/** In a general thread only a clear diary command counts: "add a PS about eggs" is writing. */
+const EXPLICIT_DIARY_LOG =
+  /^(?:(?:please|pls)\s+)?(?:(?:can|could)\s+you\s+)?(?:log|record|track)\b|^(?:please\s+)?add\b[^.?!]*\b(?:to\s+(?:my\s+)?(?:diary|log|food\s+log|breakfast|lunch|dinner|snacks?)|for\s+(?:breakfast|lunch|dinner|a\s+snack))\b/i;
+/** "add 5 and 7" is arithmetic. */
+const ARITHMETIC_ADD_LINE = /^add\s+[\d.,]+\s*(?:and|to|plus|\+)\s*[\d.,]+/i;
+/** A meal mention with a social or advice question after it: "ate lunch with my boss, what do I say". */
+const MEAL_THEN_ADVICE = /,\s*(?:what|how)\s+(?:do|should|can|would)\s+i\s+(?:say|tell|respond|reply|ask|handle|deal|answer|bring\s+up)\b/i;
+/** "log in", "track my package", "add comments to this function", "add milk to my shopping list": not the food diary. */
+const NON_FOOD_LOG_VERB =
+  /^(?:(?:please|pls)\s+)?(?:log\s+(?:in|into|on|out|off)\b|log\s+(?:my\s+)?(?:workouts?|weight|sleep|mood|runs?|steps|symptoms?|expenses?)\b|track\s+(?:my\s+)?(?:package|parcel|order|delivery|shipment|flight|expenses?|budget|spending|time|habits?|workouts?|steps|run|sleep)\b|record\s+(?:a\s+|an\s+|my\s+)?(?:voice|video|audio|call|meeting|podcast|song|memo|screen|lecture)\b|add\s+(?:a\s+|an\s+|some\s+)?(?:ps|p\.s\.|comments?|notes?|tasks?|events?|reminders?|contacts?|items?|lines?|paragraphs?|sections?|functions?|buttons?|tests?)\b|add\s+[^.?!]{1,40}\s+to\s+(?:my\s+|the\s+)?(?:shopping|grocery|to-?do|todo|packing|wish|gift|reading)\s*list\b)/i;
+/** Money amounts are not a meal: "I have 5 dollars left, what can I buy". */
+const NON_FOOD_MONEY = /\b\d[\d,.]*\s*(?:dollars?|bucks|euros?|usd)\b|[$€£]\s*\d/i;
+/** "cook me something with eggs": a request, not a meal report. */
+const COOK_ME = /^(?:(?:can|could)\s+you\s+)?(?:(?:cook|make|bake|fix|whip\s+up)\s+(?:me|us)\b|(?:cook|make|bake)\s+something\b)/i;
+const NON_LOG_TALK = /\bi\s+ate\s+(?:way\s+)?too\s+(?:much|many)\b|\bi\s+(?:feel|felt)\s+(?:so\s+)?(?:guilty|bad|ashamed|sick|stuffed|full)\b/i;
+/** "I had a dream about eggs", "I had 2 meetings and a headache": had/have + something that is not food. */
+const NON_FOOD_HAD =
+  /^(?:(?:i|we)\s+)?(?:just\s+)?(?:had|have|got)\s+(?:a|an|the|my|some|\d+|two|three|four|five|six)?\s*(?:(?:terrible|horrible|awful|rough|long|bad|great|good|nice|busy|stressful|weird|crazy)\s+)?(?:dreams?|ideas?|meetings?|calls?|headaches?(?!\s+(?:pill|tablet|medicine|medication|tea|remedy|powder))|cold(?!\s+(?:brew|coffee|pizza|cuts?|pasta|soup|cereal|drink|beer|one|tea))|migraines?|fever|cough|day|week|night|morning|problems?|questions?|feelings?|thoughts?|talks?|chats?|naps?|showers?|arguments?|fights?|accidents?|appointments?|interviews?|exams?|tests?|class(?:es)?|lessons?|shifts?|flights?|surgery|workouts?|runs?|rides?|walks?|swims?|sessions?|moments?|time|trouble|issues?|conversations?|breakdowns?|panic|flu|babys?|baby|puppy|kitten|haircut|flat\s+tire|tire|puncture|visitors?|guests?|vacation|holiday|weekend|birthday|wedding|break|rest|lie-?in|operation|injury|stitches|surgery|sunburn|rash)\b(?=\s*$|\s*[,.;:!?)]|\s+(?:at|with|in|on|today|yesterday|tonight|last|this|and|but|so|then|again|before|after|since|for|from|about|because|too|now|earlier|recently|when|while|during|that|which|where|of|all|every|throughout|until|till|to|by|as|if|was|is|it)\b)|^(?:(?:i|we)\s+)?(?:had|got)\s+my\s+(?:car|bike|phone|laptop|hair|teeth|eyes|nails|bag|house|dog|cat)\b/i;
+/** "I have 3 eggs worth of complaints". */
+const WORTH_OF = /\b\w+\s+worth\s+of\b/i;
+/** "swap butter for oil in cookies": a question about food, never a log. */
+const SWAP_LINE = /^(?:can\s+i\s+|how\s+do\s+i\s+)?(?:swap|substitute|replace)\b/i;
+/** "I have 5 apples and 3 oranges, how many fruits": arithmetic about food, not a log. */
+const COUNT_TOTAL_QUESTION = /\d[^?]*\bhow\s+(?:many|long)\b[^?]*\b(?:fruits?|items?|things?|pieces?|in\s+total|altogether|in\s+all|total|weeks?|days?|months?|hours?|years?|times|people)\b/i;
+/** "1. eggs\n2. toast\nwhich is healthier": a list followed by a question. */
+function LIST_THEN_QUESTION(text: string): boolean {
+  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (lines.length < 3) return false;
+  const last = lines[lines.length - 1] ?? "";
+  const listed = lines.slice(0, -1).filter((line) => /^(?:\d+[.)]|[-*•])\s/.test(line)).length;
+  return listed >= 2 && /^(?:which|what|how|why|is|are|should|can|compare)\b/i.test(last);
+}
+/** A leading log command always wins over the talk patterns above. */
+const NON_LOG_HAD_EXEMPT = /^(?:(?:please|pls)\s+)?(?:log|record|add|track)\b/i;
+const TIME_OR_WORK_LEFT =
+  /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a\s+few|several)\s+(?:days?|weeks?|hours?|minutes?|months?|years?|meetings?|deadlines?|tasks?|exams?)\s+(?:left|to\s+go|remaining|to\s+(?:finish|submit|prepare|study))\b/i;
+const GENERIC_UNCLEAR_FOLLOW_UP = "What would you like to log or ask?";
+const EAT_OR_ASK_FOLLOW_UP = "Did you eat that, or are you asking a question?";
+
+function classifyNoteLineCore(
   line: string,
   options: ClassifyNoteLineOptions = {},
 ): NoteLineClassification {
   const clean = line.trim();
   const generic: NoteLineClassification = {
     kind: "unclear",
-    followUp: "What would you like to log or ask?",
+    followUp: GENERIC_UNCLEAR_FOLLOW_UP,
   };
   if (!clean) return generic;
+  if (isRedFlagPrompt(clean)) return { kind: "question" };
 
   // A bare meal word ("breakfast", "log my lunch") must be checked before the
   // recipe router, which reads it as a request for meal ideas.
@@ -630,6 +832,44 @@ export function classifyNoteLine(
     return { kind: "unclear", followUp: `What did you have for ${mealLabel(bareMeal[1])}?` };
   }
   if (VAGUE_LINE.test(clean)) return generic;
+  if (/^(?:not\s+a\s+clue|no\s+clue)[.!?]*$/i.test(clean)) return { kind: "question" };
+
+  const foodPath = EXPLICIT_LOG_COMMAND.test(clean) || PAST_REPORT_LEAD.test(clean) || MEAL_REPORT_ANYWHERE.test(clean);
+  if (PAST_REPORT_LEAD.test(clean) || EXPLICIT_DIARY_LOG.test(clean)) {
+    const task = /[,;]\s*(.+)$/s.exec(clean);
+    if (task && leadsWithTaskVerb(task[1]) && isGeneralTask(task[1])) {
+      const report = clean.slice(0, task.index).trim();
+      const first = classifyNoteLine(report, options);
+      if (first.kind === "food") return { ...first, foodText: first.foodText ?? report, question: task[1] };
+    }
+  }
+  // Feelings about eating are coaching talk even when phrased as a past meal:
+  // "I ate too much, I feel guilty".
+  if (NON_LOG_TALK.test(clean) || COOK_ME.test(clean) || MEAL_THEN_ADVICE.test(clean) || ARITHMETIC_ADD_LINE.test(clean)) return { kind: "question" };
+  if (!NON_LOG_HAD_EXEMPT.test(clean)) {
+    if (NON_FOOD_HAD.test(clean) || WORTH_OF.test(clean) || SWAP_LINE.test(clean) || LIST_THEN_QUESTION(clean) ||
+        (!foodPath && COUNT_TOTAL_QUESTION.test(clean))) {
+      return { kind: "question" };
+    }
+  }
+  // Digits and symbols alone ("5", "3.5") are not a food, unless Mike just asked "how many?".
+  if (!/[a-z]/i.test(clean) && /\d/.test(clean) && !options.previousMike?.isClarification) return { kind: "question" };
+  // A clear general task ("write a short email", "If 12 people left a room of
+  // 40, how many stayed?", "17*23") is a conversation line. This runs BEFORE the
+  // trailing-question split, which would read the word problem as food. A line
+  // with an explicit log command or a meal report is never handled here.
+  if (NON_FOOD_LOG_VERB.test(clean) || (!PAST_REPORT_LEAD.test(clean) && NON_FOOD_MONEY.test(clean))) {
+    return { kind: "question" };
+  }
+  if (isGeneralTask(clean) && (leadsWithTaskVerb(clean) || (!EXPLICIT_LOG_COMMAND.test(clean) && !PAST_REPORT_LEAD.test(clean) &&
+      !MEAL_REPORT_ANYWHERE.test(clean)))) {
+    return { kind: "question" };
+  }
+  // "I have 3 days left to finish this": a count of time or work, not a food.
+  if (TIME_OR_WORK_LEFT.test(clean) && !EXPLICIT_LOG_COMMAND.test(clean) && !PAST_REPORT_LEAD.test(clean) &&
+      !MEAL_REPORT_ANYWHERE.test(clean)) {
+    return { kind: "question" };
+  }
 
   // "2 protein bars, then a question: how much protein is that?" — log the
   // foods and answer the question on the next line.
@@ -641,7 +881,27 @@ export function classifyNoteLine(
       : foodPart;
   }
 
+  // When a restriction accompanies a meal report, resolve only the food
+  // actually eaten. The complete user message stays in conversation history.
+  if (isStatedRestriction(clean)) {
+    const clauses = clean.split(/\s*[,;]\s*|\s+(?:but|and)\s+(?=(?:i|we)\b)/i);
+    if (clauses.length === 2) {
+      const report = clauses.find((clause) => PAST_REPORT_LEAD.test(clause));
+      if (report && clauses.some((clause) => clause !== report && isStatedRestriction(clause))) {
+        return { kind: "food", foodText: report };
+      }
+    }
+  }
   if (/^(?:please\s+log|can\s+you\s+log)\b/i.test(clean)) return { kind: "food" };
+  // "I didn't eat two eggs", "I could pack two eggs", "trying to eat more
+  // eggs": talk about food is a conversation, never a diary write.
+  if (isEatingTalk(clean)) return { kind: "question" };
+  // "I'm allergic to eggs", "I avoid dairy": a statement about the person,
+  // not a food to log. Mike carries it into later suggestions.
+  if (!EXPLICIT_LOG_COMMAND.test(clean) && !PAST_REPORT_LEAD.test(clean) && !MEAL_REPORT_ANYWHERE.test(clean) &&
+      isStatedRestriction(clean)) {
+    return { kind: "question" };
+  }
 
   if (clean.endsWith("?") || isFoodScaleQuestion(clean) || QUESTION_START.test(clean)) {
     return { kind: "question" };
@@ -651,6 +911,8 @@ export function classifyNoteLine(
   const greeting = GREETING_LEAD.exec(clean);
   const rest = greeting ? clean.slice(greeting[0].length).trim() : clean;
   const known = knownFoodTokens(options);
+  // A short answer to Mike's own coaching question ("Mornings.", "Yes").
+  if (isShortAnswerToCoaching(rest, known, options.previousMike)) return { kind: "question" };
   if (greeting && !QUANTITY.test(rest) && foodTokenCount(rest, known) === 0) {
     return { kind: "question" };
   }
@@ -659,8 +921,12 @@ export function classifyNoteLine(
   // doing", "help me", "write a python script", "my dog ate my shoe") are for
   // Mike to answer — never a "did you eat that?" dead end. A line that names
   // a food or opens with a log verb still goes the food route below.
-  if (isRedFlagPrompt(rest)) return { kind: "question" };
   if (NON_FOOD_CHAT.test(rest) && !LOG_LEAD.test(rest) && foodTokenCount(rest, known) === 0) {
+    return { kind: "question" };
+  }
+
+  const coreFoodWords = rest.toLowerCase().match(CORE_FOOD_WORDS)?.length ?? 0;
+  if (CONVERSATIONAL.test(rest) && !STRICT_QUANTITY.test(rest) && !LOG_LEAD.test(rest) && coreFoodWords === 0) {
     return { kind: "question" };
   }
 
@@ -695,14 +961,29 @@ export function classifyNoteLine(
   if (tokens === 0 && !lead && rest.split(/\s+/).filter(Boolean).length >= 2) {
     return { kind: "question" };
   }
-  return { kind: "unclear", followUp: "Did you eat that, or are you asking a question?" };
+  return { kind: "unclear", followUp: EAT_OR_ASK_FOLLOW_UP };
 }
 
 /** Resolve a classified food line, keeping unmatched items as a follow-up. */
+/** Everyday framing around a meal report that is not food: "to my breakfast"
+ *  becomes the meal it names, and where, after what or for how much is dropped,
+ *  so "add a banana to my breakfast" resolves like "add a banana for breakfast". */
+export function tidyFoodReport(line: string): string {
+  return line
+    .replace(/\b(?:to|into|in|on)\s+(?:my|the|today'?s)\s+(breakfast|brunch|lunch|dinner|supper|snacks?)\b/gi, "for $1")
+    .replace(/\s+(?:to|into|in|on)\s+(?:my|the)\s+(?:food\s+)?(?:diary|log|journal|tracker)\b/gi, "")
+    .replace(/\s+(?:at|on)\s+(?:my\s+desk|work|the\s+office|the\s+gym|school|home)\b/gi, "")
+    .replace(/\s+(?:after|before)\s+(?:my|the|a)\s+(?:workout|run|gym\s+session|training|practice|game|class|shift|swim|ride)\b/gi, "")
+    .replace(/\s+for\s+(?:\$\s?\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:dollars?|bucks|pounds|quid|euros?))\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export async function resolveNoteFoodLine(
-  line: string,
+  rawLine: string,
   options: ParseAndResolveOptions = {},
 ): Promise<NoteFoodResolution> {
+  const line = tidyFoodReport(rawLine) || rawLine;
   const plan = await parseAndResolveVoiceLog(line, options);
   if (plan.intent !== "log_food") {
     return { kind: "unclear", followUp: plan.reply?.trim() || "Which food did you mean?" };
@@ -724,6 +1005,11 @@ export async function resolveNoteFoodLine(
       followUp: isFoodWord && query ? howManyQuestion(query) : "Which food did you mean?",
     };
   }
-  const unmatched = plan.items.filter((item) => !item.checked || !item.food);
-  return { kind: "logged", mealSlot: plan.mealSlot, items, ...(unmatched.length ? { unmatched } : {}) };
+  // A match must share a real word with what was typed. A loose search can
+  // turn "tho" into "Thompson seedless grapes"; that is never logged.
+  const lineHasFoodSignal = STRICT_QUANTITY.test(line) || (line.toLowerCase().match(CORE_FOOD_WORDS)?.length ?? 0) > 0;
+  const grounded = lineHasFoodSignal ? items : items.filter((item) => sharesFoodWord(item.query || line, item.food!.name));
+  if (grounded.length === 0) return { kind: "not_food" };
+  const unmatched = plan.items.filter((item) => !item.checked || !item.food || !grounded.includes(item as VoiceLogResolvedItem));
+  return { kind: "logged", mealSlot: plan.mealSlot, items: grounded, ...(unmatched.length ? { unmatched } : {}) };
 }

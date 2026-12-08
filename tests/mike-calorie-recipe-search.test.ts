@@ -12,7 +12,7 @@ import { setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
 
 // The recipe pipeline ships switched off; these tests exercise it.
 beforeEach(() => setMikeRecipesEnabled(true));
-afterEach(() => setMikeRecipesEnabled(false));
+afterEach(() => setMikeRecipesEnabled(true));
 
 const breakfastPrompt = "quick and easy breakfast while around 500 cals and high protein";
 const context = { foodNames: [], totals: computeTotals([], () => undefined).totals, targets: null, lowNutrients: [] };

@@ -24,6 +24,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>SuperwallAPIKey</key>
+	<string>pk_6o-_j3P_N7OPUVVZKMAcC</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Mike uses the camera when you scan a barcode or photograph a nutrition label.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

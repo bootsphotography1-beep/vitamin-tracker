@@ -4,7 +4,7 @@ import { addDays } from "../../lib/dates";
 import { buildDiaryHistory, scaleFood } from "../../lib/nutrition";
 import type { DiaryEntry } from "../../lib/storage";
 import type { NutritionProfile } from "../../lib/nutrientReference";
-import { estimateNutritionTargets } from "../../lib/nutritionTargets";
+import { estimateNutritionTargets, type NutritionTargets } from "../../lib/nutritionTargets";
 import { resolveReference, activeTableLabel } from "../reference/referenceState";
 import { selectDiaryTargets } from "../diaryNutrientPreviewModel";
 
@@ -21,13 +21,14 @@ export function buildDesktopTrendRows(args: {
   diary: readonly DiaryEntry[]; getFood: (id: string) => Food | undefined;
   profile: NutritionProfile; today: string; range: TrendsRange;
   history?: ReturnType<typeof buildDiaryHistory>;
+  personalizedTargets?: NutritionTargets | null;
 }): TrendRow[] {
   const { diary, getFood, profile, today, range } = args;
   const history = args.history ?? buildDiaryHistory(diary, getFood, today);
   const ids = NUTRIENTS.map(({ id }) => id);
   const start = addDays(today, 1 - range);
   const dates = Array.from({ length: range }, (_, i) => addDays(start, i));
-  const personalizedTargets = estimateNutritionTargets(profile);
+  const personalizedTargets = args.personalizedTargets !== undefined ? args.personalizedTargets : estimateNutritionTargets(profile);
   const targets = selectDiaryTargets(profile, personalizedTargets);
   const rows = ids.map((id): TrendRow => {
     const reference = resolveReference(id, profile);

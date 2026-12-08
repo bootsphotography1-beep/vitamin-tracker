@@ -1,0 +1,187 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  BODY_METRICS_EVENT,
+  formatSleepDuration,
+  loadManualWeightLog,
+  mergeWeightSeries,
+  type HealthWeightSample,
+  type ManualWeightEntry,
+  type MergedWeightPoint,
+} from "../lib/bodyMetrics";
+import { isAppleHealthEnabled, readAppleHealthSleep, readAppleHealthWeightHistory } from "../lib/appleHealth";
+import { formatShort, todayKey } from "../lib/dates";
+import { weekDates } from "../lib/sleepAnalysis";
+import { kgToLb, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
+import { Icon } from "./ui/Icon";
+import { Sparkline } from "./DashboardInsights";
+import type { TrendPoint } from "./charts/TrendChart";
+import "../styles/phone-trends.css";
+
+/** The Weight and Sleep cards of the unified Charts page, and the shared weight
+ *  series behind them. Both cards are the same glass bento card as the other
+ *  Charts cards; the weight detail page reuses the series this hook builds.
+ *
+ *  Everything is honest about what it has: no weigh-ins, no Health connection or
+ *  no recorded sleep each say so in one short line — no number is ever invented. */
+
+/** The weight in the unit the person reads (kg, or lb when imperial). */
+export function weightValueInUnit(kg: number, units: UnitSystem): number {
+  const value = units === "imperial" ? kgToLb(kg) : kg;
+  return Math.round(value * 10) / 10;
+}
+
+/** Manual log + Apple Health weights, merged by day (mergeWeightSeries), kept
+ *  live through the body-metrics event. Health is read once when the page opens
+ *  and only when the connection is already enabled. */
+export function useMergedWeightSeries(): readonly MergedWeightPoint[] {
+  const [manual, setManual] = useState<readonly ManualWeightEntry[]>(() => loadManualWeightLog());
+  const [health, setHealth] = useState<readonly HealthWeightSample[]>([]);
+
+  useEffect(() => {
+    const onChange = () => setManual(loadManualWeightLog());
+    onChange();
+    window.addEventListener(BODY_METRICS_EVENT, onChange);
+    return () => window.removeEventListener(BODY_METRICS_EVENT, onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isAppleHealthEnabled()) return undefined;
+    let active = true;
+    readAppleHealthWeightHistory(30)
+      .then((samples) => {
+        if (active) setHealth(samples);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return useMemo(() => mergeWeightSeries(health, manual), [health, manual]);
+}
+
+/** The merged series as TrendChart points, oldest first, in the shown unit. */
+export function weightTrendPoints(series: readonly MergedWeightPoint[], units: UnitSystem): TrendPoint[] {
+  return [...series]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((point) => ({ date: point.date, value: weightValueInUnit(point.kg, units) }));
+}
+
+interface BodyCardProps {
+  onOpen: (card: HTMLButtonElement) => void;
+}
+
+export function WeightCard({ series, onOpen }: BodyCardProps & { series: readonly MergedWeightPoint[] }) {
+  const units = loadUnitSystem();
+  const unitLabel = units === "imperial" ? "lb" : "kg";
+  const latest = series[0];
+  const points = weightTrendPoints(series, units);
+  const value = latest ? weightValueInUnit(latest.kg, units) : null;
+
+  return (
+    <button
+      type="button"
+      className="chart-bento-card"
+      data-testid="charts-card-weight"
+      aria-haspopup="dialog"
+      onClick={(event) => onOpen(event.currentTarget)}
+    >
+      <span className="chart-bento-kick">
+        <i className="chart-bento-dot" style={{ background: "var(--mike-accent)" }} aria-hidden="true" />
+        <span className="chart-bento-title">Weight</span>
+        <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
+      </span>
+      <span className="chart-bento-val">
+        <strong>{value == null ? "—" : String(value)}</strong>
+        {value != null ? <small>{unitLabel}</small> : null}
+      </span>
+      <span className="chart-bento-spark-slot">
+        <Sparkline
+          values={points.map((point) => point.value)}
+          height={44}
+          color="var(--mike-accent)"
+          target={null}
+          gradientId="charts-weight-spark"
+        />
+      </span>
+      <span className="chart-bento-foot">
+        <span className="chart-bento-foot-target">
+          {latest ? `Updated ${formatShort(latest.date)}` : "No weigh-ins yet"}
+        </span>
+      </span>
+      <span className="sr-only">
+        {latest
+          ? `Weight: ${weightValueInUnit(latest.kg, units)} ${unitLabel}. Opens your weight trend.`
+          : "No weigh-ins yet. Opens your weight trend."}
+      </span>
+    </button>
+  );
+}
+
+/** The last seven nights' sleep minutes, oldest first; null is a night with no
+ *  recording. Empty (not null) while the reads are in flight. */
+export function useSleepWeekNights(connected: boolean): readonly (number | null)[] | null {
+  const [nights, setNights] = useState<readonly (number | null)[] | null>(null);
+  useEffect(() => {
+    if (!connected) {
+      setNights(null);
+      return undefined;
+    }
+    let active = true;
+    Promise.all(
+      weekDates(todayKey()).map((night) => readAppleHealthSleep(night).catch(() => null)),
+    ).then((minutes) => {
+      if (active) setNights(minutes);
+    }).catch(() => {
+      if (active) setNights([]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [connected]);
+  return nights;
+}
+
+export function SleepCard({ connected, onOpen }: BodyCardProps & { connected: boolean }) {
+  const nights = useSleepWeekNights(connected);
+  const lastNight = nights && nights.length > 0 ? nights[nights.length - 1] : null;
+  const anyNight = nights?.some((minutes) => minutes != null) ?? false;
+
+  return (
+    <button
+      type="button"
+      className="chart-bento-card"
+      data-testid="charts-card-sleep"
+      aria-haspopup="dialog"
+      onClick={(event) => onOpen(event.currentTarget)}
+    >
+      <span className="chart-bento-kick">
+        <i className="chart-bento-dot" style={{ background: "var(--mike-accent)" }} aria-hidden="true" />
+        <span className="chart-bento-title">Sleep</span>
+        <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
+      </span>
+      <span className="chart-bento-val">
+        <strong>{formatSleepDuration(connected ? lastNight : null)}</strong>
+      </span>
+      <span className="chart-bento-spark-slot">
+        <Sparkline
+          values={nights ?? []}
+          height={44}
+          color="var(--mike-accent)"
+          target={null}
+          gradientId="charts-sleep-spark"
+        />
+      </span>
+      <span className="chart-bento-foot">
+        <span className="chart-bento-foot-target">
+          {!connected ? "Connect Apple Health to see sleep" : anyNight ? "Last 7 nights" : "No sleep recorded yet"}
+        </span>
+      </span>
+      <span className="sr-only">
+        {!connected
+          ? "Apple Health is not connected. Opens the sleep page."
+          : `Last night: ${formatSleepDuration(lastNight)}. Opens the sleep page.`}
+      </span>
+    </button>
+  );
+}

@@ -1,7 +1,7 @@
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
 import type { NutritionProfile } from "../lib/nutrientReference";
-import { estimateNutritionTargets, type NutritionTargets } from "../lib/nutritionTargets";
+import { estimateNutritionTargets, GENERAL_REFERENCE_KCAL, type NutritionTargets } from "../lib/nutritionTargets";
 import { EM_DASH, formatAmountWithUnit, formatGroupedInteger, MACRO_ORDER } from "./macroTotalsModel";
 import {
   buildProgressRow,
@@ -23,10 +23,6 @@ export const DIARY_PREVIEW_NUTRIENTS: NutrientId[] = ["fiber", "iron", "vitaminC
 
 /** Extended Cronometer-depth micronutrients displayed alongside core readings. */
 export const DIARY_EXTENDED_MICRONUTRIENTS: NutrientId[] = ["calcium", "magnesium", "vitaminD"];
-
-/** General FDA 2,000 kcal nutrition-label reference energy used when no
- *  personalized maintenance estimate has been configured. */
-const GENERAL_REFERENCE_KCAL = 2000;
 
 const MACRO_NAMES: Record<string, string> = {
   protein: "Protein",
@@ -173,6 +169,7 @@ export function selectDiaryTargets(
 export function buildDiaryNutrientPreview(
   totals: Record<NutrientId, NutrientTotal>,
   profile: NutritionProfile,
+  personalized?: NutritionTargets | null,
 ): DiaryNutrientPreviewModel {
   const energy = totals.energy?.sum;
   const energyText =
@@ -199,8 +196,10 @@ export function buildDiaryNutrientPreview(
     };
   });
 
-  const personalized = estimateNutritionTargets(profile);
-  const targets = selectDiaryTargets(profile, personalized);
+  // An omitted argument keeps today's behaviour; an explicit value (even
+  // null) is trusted so callers with an authoritative resolution can pass it.
+  const effectivePersonalized = personalized === undefined ? estimateNutritionTargets(profile) : personalized;
+  const targets = selectDiaryTargets(profile, effectivePersonalized);
   const targetBars: DiaryTargetBar[] = [
     buildTargetBar("energy", "energy", "Energy", "kcal", totals.energy?.sum, targets.energy),
     buildTargetBar("protein", "protein", "Protein", "g", totals.protein?.sum, targets.protein),
@@ -221,7 +220,7 @@ export function buildDiaryNutrientPreview(
     macroLine,
     macroSegments,
     targetBars,
-    usesPersonalizedTargets: personalized != null,
+    usesPersonalizedTargets: effectivePersonalized != null,
     readings,
     extendedReadings,
     hasMissingAmounts,

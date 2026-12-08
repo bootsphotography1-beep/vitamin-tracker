@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
+import { usePremiumOptional } from "../state/PremiumContext";
+import { restoreSuperwallPurchases } from "../lib/superwall";
 import { useSyncStatus } from "../state/SyncContext";
 import { describeSyncCompact } from "./SyncStatus";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
@@ -70,6 +72,29 @@ export function PreferencesScreen() {
   const [showExport, setShowExport] = useState(false);
   const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());
   const consumedSubpageRef = useRef(false);
+  // Null outside a PremiumProvider (standalone tests): the Superwall bridge
+  // fallback below keeps Restore purchases working without one.
+  const premium = usePremiumOptional();
+  const [restoringPurchases, setRestoringPurchases] = useState(false);
+
+  const handleRestorePurchases = async () => {
+    if (restoringPurchases) return;
+    setRestoringPurchases(true);
+    try {
+      const result = premium ? await premium.restorePurchases() : await restoreSuperwallPurchases();
+      if (result.status === "unavailable") {
+        dispatch({ type: "toast", toast: { kind: "info", message: "Restore purchases is available in the iOS app" } });
+      } else if (result.status === "restored" && result.active) {
+        dispatch({ type: "toast", toast: { kind: "success", message: "Purchases restored" } });
+      } else if (result.status === "restored") {
+        dispatch({ type: "toast", toast: { kind: "info", message: "No active purchases found" } });
+      } else {
+        dispatch({ type: "toast", toast: { kind: "info", message: "Couldn’t restore purchases. Try again." } });
+      }
+    } finally {
+      setRestoringPurchases(false);
+    }
+  };
 
   useEffect(() => {
     const syncCutoff = () => setCutoffHour(getDayCutoffHour());
@@ -196,6 +221,14 @@ export function PreferencesScreen() {
             {auth.status !== "authenticated" ? (
               <SettingsRow title="Sign in" detail="Sign in to back up your diary" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
             ) : null}
+            <SettingsRow
+              title="Restore purchases"
+              detail={restoringPurchases ? "Checking App Store purchases…" : "Restore your Mike Premium subscription"}
+              icon="syncing"
+              testId="restore-purchases-row"
+              actionLabel="Restore purchases"
+              onClick={() => void handleRestorePurchases()}
+            />
             <SettingsRow
               title="Help"
               detail="Food scale guide and answers"

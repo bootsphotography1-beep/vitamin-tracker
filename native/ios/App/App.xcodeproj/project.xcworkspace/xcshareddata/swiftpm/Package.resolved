@@ -1,5 +1,5 @@
 {
-  "originHash" : "e64d14be9fd0372103f956a9b4c42045f48c3e18104336aa56e17f2ca32e40f9",
+  "originHash" : "91bb64ae84470ff8b2a91af9314c7d556815b70d04ec700923aa0c27ed276812",
   "pins" : [
     {
       "identity" : "capacitor-swift-pm",
@@ -8,6 +8,24 @@
       "state" : {
         "revision" : "b945758eaf3f034cea377e3138a60611cb40a88b",
         "version" : "8.6.2"
+      }
+    },
+    {
+      "identity" : "superscript-ios-next",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/superwall/superscript-ios-next",
+      "state" : {
+        "revision" : "6388170521587bdad417485ba82bffe05d4d2a30",
+        "version" : "1.0.18"
+      }
+    },
+    {
+      "identity" : "superwall-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/superwall/Superwall-iOS",
+      "state" : {
+        "revision" : "1f46094da4c47234056094333eb5968144352c23",
+        "version" : "4.19.2"
       }
     }
   ],

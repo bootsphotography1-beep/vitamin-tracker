@@ -19,6 +19,7 @@ import { matchesRecipePreferences, suggestMealRecipes, type EvaluatedMealRecipe 
 import type { MikeChatContext } from "./mikeChat";
 import type { NutritionProfile } from "./nutrientReference";
 import type { MealSlot } from "./nutrition";
+import { mealMoment, remainingKcal } from "./mikeMealMoment";
 import { readStoredSession, readSupabaseConfig } from "./supabaseAuth";
 import { hasCompletePlanNutrition } from "./weeklyMealPlan";
 import { searchWebRecipes, webRecipeSourceOverride } from "./webRecipes";
@@ -169,6 +170,11 @@ export interface AskMikeRecipesParams {
   /** Explicitly signals that the user switched food modes before this turn. */
   modeSwitched?: boolean;
   onThought?: (thought: string) => void;
+  /** The meal that fits the time of day, used when the person names none. */
+  defaultMealSlot?: MealSlot;
+  /** A calorie ceiling from what is left today and the hour, used when the
+   *  person states no calorie budget of their own. Dropped once if nothing fits. */
+  defaultMaxCalories?: number;
 }
 
 interface CapacitorHttpResponse {
@@ -371,6 +377,12 @@ function guestCloudAllowed(): boolean {
 }
 
 interface ParsedIntent extends NumericClauses {
+  /** The time-of-day calorie ceiling (not something the person said): a
+   *  recipe over it is left out, a recipe with no reported calories stays. */
+  softMaxCalories?: number;
+  /** The meal slot came from the clock, not the person: it may be dropped
+   *  when nothing fits ("something low carb with chicken" at 9 pm). */
+  slotFromClock?: boolean;
   mealSlot?: MealSlot;
   /** True when the slot was carried over from a previous turn (never an
    *  explicit slot in THIS prompt). Apple Intelligence may override it. */
@@ -505,6 +517,10 @@ const FILLER_TOKENS = new Set([
  * so a real ingredient is never lost.
  */
 const CONVERSATIONAL_FILLER_TOKENS = new Set([
+  // How people ask for food ("I'm hungry, what should I eat?", "can you give
+  // me new food suggestions"): never an ingredient (Round 14, 2026-12-07).
+  "should", "hungry", "starving", "suggestion", "suggestions", "eating", "whats", "wanna", "gonna",
+  "tell", "kinda", "sorta", "lately", "usually", "options",
   // Nouns that stand in for a dish.
   "thing", "things", "stuff",
   // Cooking verbs (the request, not an ingredient).
@@ -1725,6 +1741,7 @@ function recipeMatchesIntent(
   // closed instead of being shown unchecked.
   const calories = suggestionCalories(suggestion);
   if (intent.maxCalories != null && (calories == null || calories > intent.maxCalories || (intent.maxCaloriesExclusive && calories === intent.maxCalories))) return false;
+  if (intent.softMaxCalories != null && calories != null && calories > intent.softMaxCalories) return false;
   if (intent.minCalories != null && (calories == null || calories < intent.minCalories || (intent.minCaloriesExclusive && calories === intent.minCalories))) return false;
   const proteinGrams = suggestionProteinGrams(suggestion);
   if (
@@ -2113,6 +2130,13 @@ async function requestRecipeProxy(
           targets: context?.targets ?? null,
           lowNutrients: context?.lowNutrients ?? [],
           ...(context?.dayContext?.length ? { dayContext: [...context.dayContext] } : {}),
+          // So the coach fits food to the hour and what is left (Round 14).
+          // The basis says whether that target is personal, the general 2,000
+          // kcal reference, or absent (track-only); older clients omit it.
+          ...(context?.energyBasis ? { energyBasis: context.energyBasis } : {}),
+          remainingKcal: context?.energyBasis === "none" ? null : remainingKcal(context?.totals, context?.targets),
+          localTime: mealMoment().clock,
+          mealNow: mealMoment().label,
         },
         candidateRecipes,
       },
@@ -2239,9 +2263,20 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
     explicit.mealSlot || selectedMeal || modeChanged
       ? explicit
       : applyFollowUpContext(explicit, trimmed, modeHistory);
-  const intent: ParsedIntent = {
+  const statesCalories =
+    requested.maxCalories != null || requested.minCalories != null || requested.targetCalories != null;
+  const timeDefaults = !context?.weeklyPlanDay;
+  let intent: ParsedIntent = {
     ...requested,
-    mealSlot: context?.weeklyPlanDay?.mealSlot ?? explicit.mealSlot ?? selectedMeal ?? requested.mealSlot,
+    ...(timeDefaults && !statesCalories && params.defaultMaxCalories != null
+      ? { softMaxCalories: params.defaultMaxCalories }
+      : {}),
+    mealSlot: context?.weeklyPlanDay?.mealSlot ?? explicit.mealSlot ?? selectedMeal ?? requested.mealSlot ??
+      (timeDefaults ? params.defaultMealSlot : undefined),
+    slotFromClock: Boolean(
+      timeDefaults && params.defaultMealSlot &&
+      !(context?.weeklyPlanDay?.mealSlot ?? explicit.mealSlot ?? selectedMeal ?? requested.mealSlot),
+    ),
     mealSlotInherited: explicit.mealSlot || selectedMeal ? false : requested.mealSlotInherited,
     highProtein: requested.highProtein || activeMode === "high protein",
     quickOnly: requested.quickOnly || activeMode === "quick & easy",
@@ -2275,7 +2310,7 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
   // Combine user's today focus nutrients with any nutrient explicitly requested in chat
   const combinedFocus = Array.from(new Set<NutrientId>([...intent.requestedNutrients, ...focusNutrients]));
 
-  const curatedPool = suggestMealRecipes({
+  let curatedPool = suggestMealRecipes({
     diet,
     exclusions,
     mealFilter: intent.mealSlot ?? "all",
@@ -2299,6 +2334,21 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
   let rankedCurated = pickCurated(true);
   if (rankedCurated.length === 0 && softAvoid.size > 0) {
     rankedCurated = pickCurated(false);
+  }
+  // The time-of-day ceiling is only a default: when no USDA meal fits under
+  // it, drop it (the meal slot still holds) rather than show nothing.
+  if (rankedCurated.length === 0 && intent.softMaxCalories != null) {
+    intent = { ...intent, softMaxCalories: undefined };
+    rankedCurated = pickCurated(true);
+    if (rankedCurated.length === 0 && softAvoid.size > 0) rankedCurated = pickCurated(false);
+  }
+  // Still nothing, and the meal slot was only the clock's guess: look across
+  // every meal (the person named food, not a time).
+  if (rankedCurated.length === 0 && intent.slotFromClock) {
+    intent = { ...intent, mealSlot: undefined, slotFromClock: false };
+    curatedPool = suggestMealRecipes({ diet, exclusions, mealFilter: "all", profile, focusNutrients: combinedFocus });
+    rankedCurated = pickCurated(true);
+    if (rankedCurated.length === 0 && softAvoid.size > 0) rankedCurated = pickCurated(false);
   }
   report(
     rankedCurated.length > 0
@@ -2575,7 +2625,7 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
   } else if (onlineError) {
     reply = `Online search is offline right now, but I found ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} that match.${standoutLine}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
   } else {
-    reply = `Here ${curatedCount === 1 ? "is a USDA-verified meal" : `are ${curatedCount} USDA-verified meals`} that match your request.${standoutLine}${calorieNote}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
+    reply = `Here ${curatedCount === 1 ? "is a USDA-verified meal that matches" : `are ${curatedCount} USDA-verified meals that match`} your request.${standoutLine}${calorieNote}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
   }
 
   report(describeKeptStage(intent, matchesForReply.length));

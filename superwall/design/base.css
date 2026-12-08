@@ -1,0 +1,227 @@
+/*
+ * Element defaults and the shared component classes, built only from
+ * tokens.css. Every paywall imports this after the tokens; a class used by
+ * more than one paywall belongs here, not in a paywall's theme.css.
+ *
+ * Hard rules (Superwall principles): no env calls, no fixed positioning, no
+ * viewport units. Motion transitions transform and opacity only — colour changes are
+ * instant. Hover lives only inside (hover: hover) and (pointer: fine).
+ */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-normal);
+  letter-spacing: var(--tracking-normal);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+}
+
+h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  letter-spacing: var(--tracking-snug);
+}
+
+h3 {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  letter-spacing: var(--tracking-snug);
+}
+
+p {
+  margin: 0;
+  color: var(--color-fg-secondary);
+}
+
+strong {
+  font-weight: var(--weight-semibold);
+}
+
+/* Every control: no tap flash, no callout, press feedback on the finger. */
+button,
+[role="button"],
+[role="radio"] {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+/* Webviews misfire tap focus outlines; the pressed state is the feedback. */
+:focus-visible {
+  outline: none;
+}
+
+/* components/Button.tsx */
+.button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-cta);
+  background: var(--color-surface);
+  padding: 12px var(--space-4);
+  color: var(--color-fg);
+  font: inherit;
+  font-size: var(--text-cta);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: transform var(--duration-settle) var(--ease-out);
+}
+
+.button:active {
+  transform: scale(0.97);
+  transition-duration: var(--duration-press);
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Primary: Mike's Stone & Tide CTA fill, used once per page. */
+.button--primary {
+  border: 0;
+  background: var(--color-cta);
+  color: var(--color-on-cta);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(:disabled) {
+    background: var(--color-sunken);
+  }
+
+  .button--primary:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+}
+
+.link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--color-fg-tertiary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: transform var(--duration-settle) var(--ease-out);
+}
+
+.link:active {
+  transform: scale(0.97);
+  transition-duration: var(--duration-press);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    color: var(--color-fg);
+  }
+}
+
+/* iOS close: a 32px disc at the top-right, 44px to the finger. */
+.close {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--color-fg-secondary);
+  cursor: pointer;
+  transition: transform var(--duration-settle) var(--ease-out);
+}
+
+.close:active {
+  transform: scale(0.97);
+  transition-duration: var(--duration-press);
+}
+
+.close-disc {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  background: var(--color-close-bg);
+  border: 1px solid var(--color-border);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .close:hover {
+    color: var(--color-fg);
+  }
+}
+
+/* A failed purchase or restore: one quiet line above the button, colour only — the button stays enabled. */
+.notice {
+  margin: 0;
+  color: var(--color-fg-secondary);
+  font-size: var(--text-xs);
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.notice--error {
+  color: var(--color-validation);
+}
+
+/* Tabular numerals for every price, percentage and count. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reduced motion is gentler, not none: an opacity cross-fade still explains what happened; nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-property: opacity !important;
+    transition-duration: 150ms !important;
+    animation-duration: 1ms !important;
+  }
+}

@@ -17,6 +17,7 @@ import { deferLabel, deferMessage } from "./firstMealFormat";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
 import { markPostOnboardingHelpPending } from "../../lib/foodScalePicks";
 import { loadProfile } from "../../lib/nutrientReference";
+import { manualCalorieGoal } from "../../lib/nutritionTargets";
 import {
   deriveActivityFromWorkouts,
   isAppleHealthActivityOverrideEnabled,
@@ -401,7 +402,14 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     const lines: string[] = [];
     const result = api.result();
     if (result) lines.push(`Your ${mealTitleLower(result.meal)} is already in your diary.`);
-    if (hasTargetsProfile) lines.push("Your daily targets are tuned to you.");
+    if (hasTargetsProfile) {
+      // A calorie number the person typed is theirs, not "tuned" by Mike.
+      lines.push(
+        manualCalorieGoal(loadProfile().profile) != null
+          ? "Your daily calorie goal is set."
+          : "Your daily targets are tuned to you.",
+      );
+    }
     if (
       isAppleHealthActivityOverrideEnabled() &&
       deriveActivityFromWorkouts(readStoredAppleHealthWorkoutSummary()) != null

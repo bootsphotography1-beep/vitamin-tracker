@@ -424,11 +424,14 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
     await expect(paywall).toHaveCount(0);
   }
   await page.getByRole("button", { name: "Trends", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Stats", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Charts", exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Vitamins", exact: true }).click();
+  // Round 14: the Vitamins tab became the Micros card's detail page.
+  await page.getByTestId("charts-card-micros").click();
+  await expect(page.getByTestId("micros-detail-page")).toBeVisible();
   await expect(page.getByTestId("open-nutrients-tutorial")).toHaveCount(0);
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
+  await page.locator('[data-testid="micros-detail-page"] .chart-detail-back').click();
 
   // You tab has zero Load sample diary, shows signed-in email, and hides redundant Sign in row
   await page.getByRole("button", { name: "Profile and settings" }).click();

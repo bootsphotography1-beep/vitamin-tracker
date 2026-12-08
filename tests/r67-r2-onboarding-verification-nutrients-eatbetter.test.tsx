@@ -12,7 +12,7 @@ import { NutritionProfileForm } from "../src/components/nutrition-setup/Nutritio
 import { WeightGoalWheel } from "../src/components/nutrition-setup/WeightGoalWheel";
 import { SigninScreen } from "../src/components/SigninScreen";
 import { MealIdeasSection } from "../src/components/MealIdeasSection";
-import { useMikeChatContext } from "../src/components/MikeNotesPage";
+import { useMikeChatContext } from "../src/components/MikeChatPage";
 import { useNutritionProfile } from "../src/components/reference/useNutritionProfile";
 import {
   estimateNutritionTargets,

@@ -103,6 +103,14 @@
 
     html[data-onb-vt] {
       --onb-x: 14px;
+      /* Only the step is captured. `:root` carries the browser's default
+         `view-transition-name: root`; left alone, every transition would also
+         snapshot the WHOLE page (header, progress bar, overlay) into
+         `::view-transition-new(root)` and tear that layer down at ~530ms —
+         mid-flight of the 560ms progress fill, which on iOS WKWebView shows
+         as a 1–2 frame glitch at the compositing handoff. With the root name
+         off, everything outside the step stays live for the whole motion. */
+      view-transition-name: none;
     }
 
     html[data-onb-vt][data-onb-dir="back"] {
@@ -128,18 +136,9 @@
     }
 
     /* Everything outside the step (header, progress, overlay) changes at once
-       and stays live; only the step overlaps. */
-    html[data-onb-vt]::view-transition-group(root) {
-      animation: none;
-    }
-
-    html[data-onb-vt]::view-transition-old(root) {
-      display: none;
-    }
-
-    html[data-onb-vt]::view-transition-new(root) {
-      animation: none;
-    }
+       and stays live; only the step overlaps. The root's default capture is
+       turned off above, so no ::view-transition-*(root) pseudo tree exists to
+       animate or tear down; the old root-pacifying rules are gone with it. */
 
     /* No box animation. By default the browser glides the named group's
        width, height and position from the old step's box to the new one and

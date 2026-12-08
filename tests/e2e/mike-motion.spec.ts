@@ -326,9 +326,10 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await clearStorage(page);
     await leaveWalkthrough(page);
-    // MikeMascot left the Today header. A guest's Mike tab shows it on the sign-up card (MikeNotesPage).
-    await page.getByRole("button", { name: "Mike", exact: true }).click();
-    await expect(page.getByTestId("mike-guest-signup")).toBeVisible();
+    // MikeMascot left the Today header and (Round 14) the Mike chat; Help & FAQ still shows it.
+    await page.getByRole("button", { name: "Profile and settings" }).click();
+    await page.getByTestId("open-help-faq").click();
+    await expect(page.getByRole("heading", { name: /Help/ }).first()).toBeVisible();
 
     const foot = page.locator('[data-mike-part="left-leg"] path').nth(1);
     await expect(foot).toBeAttached();

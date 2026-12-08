@@ -203,7 +203,7 @@ function MacroColumns({
 export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraftProps; desktop?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const recovery = useFoodLogRecovery();
-  const { profile } = useNutritionProfile();
+  const { profile, targets: profileTargets } = useNutritionProfile();
   const liveTarget = draft ? { foodId: draft.food.id, meal: draft.meal } : state.portion;
   const getFood = useFoodResolver(state.customFoods);
   const liveFood = draft ? draft.food : liveTarget ? getFood(liveTarget.foodId) : undefined;
@@ -311,8 +311,8 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         ? [...dayEntries, { foodId: food.id, grams, meal }]
         : dayEntries;
     const totals = computeTotals(projected, getFood);
-    return buildDiaryNutrientPreview(totals.totals, profile);
-  }, [food, dayEntries, existing, grams, meal, getFood, profile]);
+    return buildDiaryNutrientPreview(totals.totals, profile, profileTargets);
+  }, [food, dayEntries, existing, grams, meal, getFood, profile, profileTargets]);
 
   if (!target && !food) return null;
   if (!target || !food) {

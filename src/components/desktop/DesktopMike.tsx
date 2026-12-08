@@ -4,6 +4,15 @@ import type { AppleIntelligenceHistoryTurn } from "../../lib/appleIntelligence";
 import { getDayCutoffHour, todayKey } from "../../lib/dates";
 import { customToFood, useFoodResolver } from "../../lib/foods";
 import { askMike } from "../../lib/mikeChat";
+import {
+  contextMessages,
+  currentChatEpoch,
+  isChatEpochStale,
+  isChatExpired,
+  lastMessageAt,
+  msUntilChatExpiry,
+  nextChatEpoch,
+} from "../../lib/mikeChatSession";
 import { cloudRoute } from "../../lib/mikeRecipeAssistant";
 import { computeTotals, percentOfDailyValue, type MealSlot, type NutrientTotal } from "../../lib/nutrition";
 import { ideaHeading, servingText } from "../../lib/planCopy";
@@ -11,8 +20,11 @@ import { computeRecommendations, type FoodAddition, type FoodSwap } from "../../
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { useAppState, type PortionTarget } from "../../state/AppStateContext";
 import { useAuthOptional } from "../../state/AuthContext";
+import { usePremiumOptional } from "../../state/PremiumContext";
 import { useRemindersOptional } from "../../state/ReminderContext";
-import { useMikeChatContext } from "../MikeNotesPage";
+import { gatePremiumFeature, recordSuccessfulFeatureUse } from "../../lib/premiumGate";
+import { useMikeChatContext } from "../MikeChatPage";
+import { MikeMessageText } from "../MikeMessageText";
 import { Icon } from "../ui/Icon";
 import { thisPlace } from "../SyncStatus";
 import "../../styles/desktop-mike.css";
@@ -44,7 +56,7 @@ function cloudUnavailableNote(): string {
   return `Cloud Ask Mike isn’t available ${where}: it isn’t set up here, or you need to sign in. Replies come from this device.`;
 }
 const REACH_ERROR = "Couldn’t reach Mike. Check your connection and try again.";
-const HISTORY_TURNS = 8;
+const HISTORY_TURNS = 16;
 
 export interface DesktopMikePageProps {
   /** Opens a meal idea from the reminder plan. Default: the existing meal-idea route. */
@@ -68,6 +80,7 @@ interface ThreadMessage {
   id: number;
   role: "user" | "mike";
   text: string;
+  at: number;
   source?: "cloud" | "device";
 }
 
@@ -283,6 +296,9 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
   const { state, dispatch } = useAppState();
   // Guests can't write to Mike (owner, 2026-12-05). Outside an AuthProvider (some tests) nothing is gated.
   const isGuest = useAuthOptional()?.status === "guest";
+  // Null outside a PremiumProvider (standalone tests): the free fallback below
+  // keeps the gate working without one.
+  const premium = usePremiumOptional();
   const { profile } = useNutritionProfile();
   const getChatContext = useMikeChatContext();
   const isOnline = useOnline(online);
@@ -298,6 +314,7 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
       context: getChatContext(),
       history,
       signal,
+      conversation: true,
     });
     return { reply: reply.reply, usedCloudAi: reply.usedCloudAi, usedAppleIntelligence: reply.usedAppleIntelligence };
   }, [getChatContext, profile, state.preferences.diet, state.preferences.exclusions]);
@@ -309,42 +326,114 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
   const [error, setError] = useState<string | null>(null);
   const nextId = useRef(1);
   const controller = useRef<AbortController | null>(null);
+  const messagesRef = useRef(messages);
+  const lastAtRef = useRef<number | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
+
+  /** End this thread. Nothing is deleted from the diary or saved history;
+   *  only the in-memory thread is dropped and its in-flight reply is stopped. */
+  const beginFreshThread = useCallback(() => {
+    controller.current?.abort();
+    controller.current = null;
+    nextChatEpoch();
+    messagesRef.current = [];
+    lastAtRef.current = null;
+    setMessages([]);
+    setPending(false);
+  }, []);
+
+  const lastAt = useMemo(() => lastMessageAt(messages, (message) => message.at), [messages]);
+
+  // Re-arm on every message: at the 30-minute boundary (inclusive) the thread ends.
+  useEffect(() => {
+    messagesRef.current = messages;
+    lastAtRef.current = lastAt;
+    const delay = msUntilChatExpiry(lastAt, Date.now());
+    if (delay === null) return undefined;
+    if (delay === 0) {
+      beginFreshThread();
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      // Re-read the clock: a timer that fired a tick early ends nothing.
+      if (isChatExpired(lastAtRef.current, Date.now())) beginFreshThread();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [lastAt, messages, beginFreshThread]);
+
+  // A hidden tab cannot keep an expired thread when it is shown or focused again.
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      if (isChatExpired(lastAtRef.current, Date.now())) beginFreshThread();
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [beginFreshThread]);
 
   const send = async () => {
     const prompt = draft.trim();
     if (!prompt || pending || !isOnline) return;
-    const history: AppleIntelligenceHistoryTurn[] = messages.slice(-HISTORY_TURNS).map(({ role, text }) => ({ role, text }));
-    const userTurn: ThreadMessage = { id: nextId.current++, role: "user", text: prompt };
+    // Last line of defence: a thread that expired without its timer firing
+    // passes no old message (and no recipe card) to the new question.
+    if (isChatExpired(lastMessageAt(messagesRef.current, (message) => message.at), Date.now())) beginFreshThread();
+    const history: AppleIntelligenceHistoryTurn[] = contextMessages(
+      messagesRef.current.slice(-HISTORY_TURNS),
+      { at: (message) => message.at },
+    ).map(({ role, text }) => ({ role, text }));
+    const userTurn: ThreadMessage = { id: nextId.current++, role: "user", text: prompt, at: Date.now() };
     const abort = new AbortController();
+    const epoch = currentChatEpoch();
     controller.current = abort;
     setMessages((current) => [...current, userTurn]);
     setDraft("");
     setError(null);
     setPending(true);
     try {
+      // Gate the AI answer path only; the rest of the page stays free.
+      const gate = premium
+        ? await premium.checkFeatureAccess("ask_mike")
+        : await gatePremiumFeature("ask_mike", { isPremium: false });
+      if (abort.signal.aborted || isChatEpochStale(epoch)) return;
+      if (!gate.allowed) {
+        // Keep the composer's question and drop the optimistic bubble.
+        if (isChatEpochStale(epoch)) return;
+        setDraft(prompt);
+        setMessages((current) => current.filter((m) => m.id !== userTurn.id));
+        if (gate.webMessage) setError(gate.webMessage);
+        return;
+      }
       const answer = await askFn({ prompt, history, signal: abort.signal });
-      if (abort.signal.aborted) return;
+      if (abort.signal.aborted || isChatEpochStale(epoch)) return;
+      // Count only after askFn succeeded (no exception, not aborted).
+      if (premium) premium.recordFeatureUse("ask_mike");
+      else recordSuccessfulFeatureUse("ask_mike");
       const text = answer.reply.trim();
-      setMessages((current) => [
+      setMessages((current) => isChatEpochStale(epoch) ? current : [
         ...current,
         {
           id: nextId.current++,
           role: "mike",
           text: text || "Mike didn’t have an answer for that. Try asking another way.",
+          at: Date.now(),
           source: answer.usedCloudAi ? "cloud" : "device",
         },
       ]);
     } catch {
-      if (abort.signal.aborted) return;
+      if (abort.signal.aborted || isChatEpochStale(epoch)) return;
       // Keep the question in the composer so it can be sent again.
       setDraft(prompt);
       setMessages((current) => current.filter((m) => m.id !== userTurn.id));
       setError(REACH_ERROR);
     } finally {
       if (controller.current === abort) controller.current = null;
-      if (!abort.signal.aborted) setPending(false);
+      if (!abort.signal.aborted && !isChatEpochStale(epoch)) setPending(false);
     }
   };
 
@@ -387,11 +476,13 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
 
       <div className="dmk-thread" role="log" aria-live="polite" aria-label="Ask Mike conversation" data-testid="dmk-thread">
         {messages.length === 0 ? (
-          <p className="dmk-body dmk-muted">Ask about today’s log, a nutrient, or what to eat next.</p>
+          <p className="dmk-body dmk-muted">Ask about today’s log, a nutrient, what to eat next, or anything else on your mind.</p>
         ) : null}
         {messages.map((message) => (
           <div key={message.id} className={`dmk-bubble dmk-bubble--${message.role}`} data-role={message.role}>
-            <p className="dmk-bubble-text">{message.text}</p>
+            {message.role === "mike"
+              ? <MikeMessageText text={message.text} className="dmk-bubble-text" />
+              : <p className="dmk-bubble-text">{message.text}</p>}
             {message.role === "mike" ? (
               <span className="dmk-meta">{message.source === "cloud" ? "From cloud Mike" : "From this device"}</span>
             ) : null}
@@ -408,7 +499,7 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
           id="dmk-ask-input"
           className="dmk-input"
           rows={2}
-          placeholder="Ask about today…"
+          placeholder="Ask Mike anything…"
           value={draft}
           disabled={composerDisabled}
           aria-describedby={!isOnline ? "dmk-ask-note" : undefined}
