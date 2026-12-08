@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
+import { PremiumProvider } from "./state/PremiumContext";
 import { SyncProvider } from "./state/SyncContext";
 import { ReminderProvider } from "./state/ReminderContext";
 import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
@@ -18,7 +19,6 @@ import {
   restoreTabScroll,
 } from "./components/AppShell";
 import { clearMikeChatHistory } from "./lib/mikeChatHistory";
-import { clearMikeNotesConversation } from "./lib/mikeNotes";
 import {
   playDockSpringRebound,
   useInteractiveTabSwipe,
@@ -199,20 +199,37 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
 
   return (
     <AppStateProvider>
-      <SyncProvider>
-        <MikeCustomizationProvider>
-          <WeeklyMealPlanProvider>
-            <ReminderProvider>
-              <FirstMealHost
-                desktop={desktop}
-                initialWelcomeAction={initialWelcomeAction}
-                welcomeHandoff={welcomeHandoff}
-              />
-            </ReminderProvider>
-          </WeeklyMealPlanProvider>
-        </MikeCustomizationProvider>
-      </SyncProvider>
+      <AppPremiumProvider>
+        <SyncProvider>
+          <MikeCustomizationProvider>
+            <WeeklyMealPlanProvider>
+              <ReminderProvider>
+                <FirstMealHost
+                  desktop={desktop}
+                  initialWelcomeAction={initialWelcomeAction}
+                  welcomeHandoff={welcomeHandoff}
+                />
+              </ReminderProvider>
+            </WeeklyMealPlanProvider>
+          </MikeCustomizationProvider>
+        </SyncProvider>
+      </AppPremiumProvider>
     </AppStateProvider>
+  );
+}
+
+/** Bridges AppState (diet, onboarding) into the premium context so every
+ *  screen and component below can read usePremium() / usePremiumOptional().
+ *  The founding-member paywall provider inside FirstMealHost is untouched. */
+function AppPremiumProvider({ children }: { children: ReactNode }) {
+  const { state } = useAppState();
+  return (
+    <PremiumProvider
+      diet={state.preferences.diet}
+      onboardingFinished={Boolean(state.firstMeal?.onboarding.finished)}
+    >
+      {children}
+    </PremiumProvider>
   );
 }
 
@@ -321,8 +338,10 @@ export function useWipeMikeChatOnLeave(view: View): void {
     last.current = view;
     if (from === view) return;
     if (activeNavId(from) === "recommendations" && activeNavId(view) !== "recommendations") {
+      // Round 14 (owner pick A, 2026-12-07): the Mike chat is a real chat
+      // with history now, so it outlives the visit. Only the legacy recipe
+      // chat (weekly-plan swaps) still lasts one visit.
       clearMikeChatHistory();
-      clearMikeNotesConversation();
     }
   }, [view]);
 }
@@ -1052,7 +1071,7 @@ function headerScrollTitle(route: string, view: View): string {
     case "nutrients":
       return "Stats";
     case "recommendations":
-      return "";
+      return "Mike";
     case "preferences":
       return "";
     case "signin":

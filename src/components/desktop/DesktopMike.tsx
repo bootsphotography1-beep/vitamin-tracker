@@ -11,8 +11,10 @@ import { computeRecommendations, type FoodAddition, type FoodSwap } from "../../
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { useAppState, type PortionTarget } from "../../state/AppStateContext";
 import { useAuthOptional } from "../../state/AuthContext";
+import { usePremiumOptional } from "../../state/PremiumContext";
 import { useRemindersOptional } from "../../state/ReminderContext";
-import { useMikeChatContext } from "../MikeNotesPage";
+import { gatePremiumFeature, recordSuccessfulFeatureUse } from "../../lib/premiumGate";
+import { useMikeChatContext } from "../MikeChatPage";
 import { Icon } from "../ui/Icon";
 import { thisPlace } from "../SyncStatus";
 import "../../styles/desktop-mike.css";
@@ -283,6 +285,9 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
   const { state, dispatch } = useAppState();
   // Guests can't write to Mike (owner, 2026-12-05). Outside an AuthProvider (some tests) nothing is gated.
   const isGuest = useAuthOptional()?.status === "guest";
+  // Null outside a PremiumProvider (standalone tests): the free fallback below
+  // keeps the gate working without one.
+  const premium = usePremiumOptional();
   const { profile } = useNutritionProfile();
   const getChatContext = useMikeChatContext();
   const isOnline = useOnline(online);
@@ -324,8 +329,23 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
     setError(null);
     setPending(true);
     try {
+      // Gate the AI answer path only; the rest of the page stays free.
+      const gate = premium
+        ? await premium.checkFeatureAccess("ask_mike")
+        : await gatePremiumFeature("ask_mike", { isPremium: false });
+      if (abort.signal.aborted) return;
+      if (!gate.allowed) {
+        // Keep the composer's question and drop the optimistic bubble.
+        setDraft(prompt);
+        setMessages((current) => current.filter((m) => m.id !== userTurn.id));
+        if (gate.webMessage) setError(gate.webMessage);
+        return;
+      }
       const answer = await askFn({ prompt, history, signal: abort.signal });
       if (abort.signal.aborted) return;
+      // Count only after askFn succeeded (no exception, not aborted).
+      if (premium) premium.recordFeatureUse("ask_mike");
+      else recordSuccessfulFeatureUse("ask_mike");
       const text = answer.reply.trim();
       setMessages((current) => [
         ...current,

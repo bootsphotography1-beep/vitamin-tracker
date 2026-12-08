@@ -1,0 +1,55 @@
+export default {
+  paywall: {
+    close: "Close",
+    title: "Keep Mike in your pocket, unlimited",
+    subtitle: "Ask anything about food and snap any meal, as often as you like.",
+  },
+  context: {
+    askMike: "You've used today's {count} free Mike answers",
+    askMikeOne: "You've used today's free Mike answer",
+    aiFoodScan: "You've used today's {count} free AI scans",
+    aiFoodScanOne: "You've used today's free AI scan",
+  },
+  benefits: {
+    listLabel: "Premium benefits",
+    askMike: "Unlimited Ask Mike",
+    aiFoodScan: "Unlimited AI food scanning",
+    futureFeatures: "Every future Premium feature",
+  },
+  plans: {
+    groupLabel: "Subscription plans",
+    yearlyTitle: "Yearly",
+    bestValue: "Best value",
+    yearlyTrial: "{days} days free, then {price}/yr",
+    yearlyTrialOne: "{days} day free, then {price}/yr",
+    yearlyTrialUnpriced: "{days} days free",
+    yearlyTrialOneUnpriced: "{days} day free",
+    yearlyTrialBare: "Free trial, billed yearly",
+    yearlyPrice: "{price}/yr",
+    yearlyUnpriced: "Billed yearly",
+    perMonth: "{monthlyPrice}/mo",
+    monthlyTitle: "Monthly",
+    monthlyPrice: "{price}/mo",
+    monthlyUnpriced: "Billed monthly",
+  },
+  cta: {
+    startTrial: "Start {days}-day free trial",
+    startTrialOne: "Start {days}-day free trial",
+    startTrialBare: "Start free trial",
+    subscribe: "Subscribe · {price}",
+    subscribeBare: "Subscribe",
+  },
+  purchase: {
+    failed: "Purchase didn't go through. Try again.",
+  },
+  restore: {
+    restored: "Purchases restored.",
+    failed: "Nothing to restore, or the store didn't answer. Try again.",
+  },
+  footer: {
+    restore: "Restore purchases",
+    terms: "Terms",
+    privacy: "Privacy",
+    cancelAnytime: "Cancel anytime in Settings.",
+  },
+} as const;

@@ -36,6 +36,8 @@ import { filterFoods } from "../lib/search";
 import { getCatalogFood } from "../data/catalogAccess";
 import { rememberBarcodeFood } from "../lib/barcodeLookup";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
+import { gatePremiumFeature, recordSuccessfulFeatureUse } from "../lib/premiumGate";
+import { usePremiumOptional } from "../state/PremiumContext";
 
 export interface FoodPhotoEstimatorProps {
   open: boolean;
@@ -107,6 +109,20 @@ export function FoodPhotoEstimator({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [refineOpen, setRefineOpen] = useState(false);
   const [onlineFoods, setOnlineFoods] = useState<Food[]>([]);
+
+  // Null outside a PremiumProvider (standalone tests): the free fallback below
+  // keeps the gate working without one. Only the AI photo scan is gated —
+  // manual picking and barcode scanning stay free and unlimited.
+  const premium = usePremiumOptional();
+  const checkScanAccess = () =>
+    premium ? premium.checkFeatureAccess("ai_food_scan") : gatePremiumFeature("ai_food_scan", { isPremium: false });
+  const recordScanSuccess = () => {
+    if (premium) premium.recordFeatureUse("ai_food_scan");
+    else recordSuccessfulFeatureUse("ai_food_scan");
+  };
+  /** A single scan unlocked through the paywall at button-click time; consumed
+   *  by the next chooseWebPhoto so one purchase never charges twice. */
+  const scanUnlockedForNextFileRef = useRef(false);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -316,13 +332,24 @@ export function FoodPhotoEstimator({
     }
   };
 
+  /** Web / desktop entry: gate the AI scan before any file picker opens. */
+  const openWebPhotoPicker = async (source: "camera" | "library") => {
+    const gate = await checkScanAccess();
+    if (!gate.allowed) {
+      if (gate.webMessage) setStatusNotice(gate.webMessage);
+      return;
+    }
+    if (gate.reason === "unlocked") scanUnlockedForNextFileRef.current = true;
+    if (source === "camera") {
+      fileInput.current?.click();
+    } else {
+      libraryFileInput.current?.click();
+    }
+  };
+
   const captureWithNativeVision = async (source: "camera" | "library") => {
     if (!nativePlugin) {
-      if (source === "camera") {
-        fileInput.current?.click();
-      } else {
-        libraryFileInput.current?.click();
-      }
+      await openWebPhotoPicker(source);
       return;
     }
 
@@ -330,13 +357,21 @@ export function FoodPhotoEstimator({
     setPermissionDenied(false);
     setStatusNotice(null);
     try {
+      const gate = await checkScanAccess();
+      if (!gate.allowed) {
+        if (gate.webMessage) setStatusNotice(gate.webMessage);
+        return;
+      }
+      if (gate.reason === "unlocked") scanUnlockedForNextFileRef.current = true;
       const outcome = await nativePlugin.captureAndEstimate({ source });
       if (outcome.status === "analyzed") {
         if (outcome.previewDataUrl && await tryGeminiScan(outcome.previewDataUrl)) {
           setPhotoUrl(outcome.previewDataUrl);
+          recordScanSuccess();
           return;
         }
         applyVisionOutcome(outcome);
+        recordScanSuccess();
       } else if (outcome.status === "permission_denied") {
         setPermissionDenied(true);
         setStatusNotice(
@@ -358,9 +393,22 @@ export function FoodPhotoEstimator({
     }
   };
 
-  const chooseWebPhoto = (event: ChangeEvent<HTMLInputElement>) => {
+  const chooseWebPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    // A test (or a bypassed button) can fire `change` directly on the file
+    // input: gate here too. A scan just unlocked at button-click time is
+    // consumed once so the user is never asked to pay twice for one scan.
+    if (!scanUnlockedForNextFileRef.current) {
+      const gate = await checkScanAccess();
+      if (!gate.allowed) {
+        setStatusNotice(gate.webMessage ?? null);
+        event.target.value = "";
+        return;
+      }
+    } else {
+      scanUnlockedForNextFileRef.current = false;
+    }
     setStatusNotice(null);
     setPermissionDenied(false);
     const preview = typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
@@ -370,7 +418,8 @@ export function FoodPhotoEstimator({
       setAnalyzing(true);
       void tryGeminiScan(file).then((scanned) => {
         setAnalyzing(false);
-        if (!scanned) runOnDeviceScan(file);
+        if (scanned) recordScanSuccess();
+        else runOnDeviceScan(file);
       });
       return;
     }
@@ -386,7 +435,10 @@ export function FoodPhotoEstimator({
           const dataUrl = typeof reader.result === "string" ? reader.result : "";
           if (dataUrl) {
             const outcome = await nativePlugin.analyzeImage({ base64: dataUrl });
-            if (outcome.status === "analyzed") applyVisionOutcome(outcome);
+            if (outcome.status === "analyzed") {
+              applyVisionOutcome(outcome);
+              recordScanSuccess();
+            }
           }
         } finally {
           setAnalyzing(false);
@@ -513,7 +565,7 @@ export function FoodPhotoEstimator({
                 style={{ minHeight: 48 }}
                 data-testid="estimator-photo-trigger"
                 disabled={analyzing}
-                onClick={() => desktop ? fileInput.current?.click() : void captureWithNativeVision("camera")}
+                onClick={() => desktop ? void openWebPhotoPicker("camera") : void captureWithNativeVision("camera")}
               >
                 <Icon name="camera" size={20} />
                 {analyzing ? "Analyzing…" : desktop ? "Choose food photo" : "Take photo"}

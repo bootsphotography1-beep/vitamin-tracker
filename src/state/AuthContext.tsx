@@ -46,6 +46,7 @@ import {
   sha256Hex,
 } from "../lib/nativeAuth";
 import { identifyUser, resetAnalytics, trackEvent } from "../lib/analytics";
+import { identifySuperwallUser, resetSuperwall } from "../lib/superwall";
 
 export interface OAuthOutcome extends AuthOutcome {
   canceled: boolean;
@@ -145,6 +146,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const oauthInFlight = useRef(false);
   /** Set just before the session is cleared by a sign-out that erases the device; read once by SyncProvider. */
   const eraseLocalRef = useRef<LocalTeardown>(null);
+  /** Last user id identified to Superwall; cleared on sign-out so a future
+   *  sign-in re-identifies after `resetSuperwall()` reset the profile. */
+  const lastSuperwallUserId = useRef<string | null>(null);
 
   // Consume a real signup email callback (access/refresh tokens in the URL
   // hash) exactly once on boot in a configured build.
@@ -222,6 +226,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       onSignedOut(message) {
         resetAnalytics();
+        lastSuperwallUserId.current = null;
+        void resetSuperwall();
         setSession(null);
         setError(message || null);
       },
@@ -233,6 +239,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       identifyUser(session.user.id, {
         auth_provider: session.accessToken.startsWith("local-") ? "local_device" : "supabase",
       });
+      // Superwall identity sync: `identifySuperwallUser` itself enforces the
+      // UUID-only rule (emails / local `acct-…` ids never reach Superwall) and
+      // no-ops on web. Identified once per user so token refreshes don't re-alias.
+      if (lastSuperwallUserId.current !== session.user.id) {
+        lastSuperwallUserId.current = session.user.id;
+        void identifySuperwallUser(session.user.id);
+      }
     }
   }, [session?.user?.id, session?.accessToken]);
 
@@ -301,6 +314,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       eraseLocalRef.current = options.eraseLocal === true ? "erase" : null;
       setSession(null);
       resetAnalytics();
+      lastSuperwallUserId.current = null;
+      void resetSuperwall();
       if (!outcome.ok) setError(outcome.message);
       return outcome;
     } finally {
@@ -323,6 +338,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         eraseLocalRef.current = options.eraseLocal === true ? "erase" : "retire";
         setSession(null);
         resetAnalytics();
+        lastSuperwallUserId.current = null;
+        void resetSuperwall();
       }
       return outcome;
     } finally {

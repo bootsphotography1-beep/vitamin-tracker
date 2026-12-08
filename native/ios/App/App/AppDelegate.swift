@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import SuperwallKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,7 +8,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        if let rawKey = Bundle.main.object(forInfoDictionaryKey: "SuperwallAPIKey") as? String {
+            let apiKey = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !apiKey.isEmpty {
+                Superwall.configure(apiKey: apiKey)
+            }
+        }
         return true
     }
 

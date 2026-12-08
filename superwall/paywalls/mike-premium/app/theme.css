@@ -1,0 +1,423 @@
+/*
+ * Mike Premium theme — Stone & Tide. Imports the shared tokens and element
+ * defaults, then this paywall's own layout. The framework's hard rules hold
+ * here too: no env(), no fixed positioning, no viewport units; motion is
+ * transform and opacity only; colour changes are instant; hover is gated
+ * behind real pointers.
+ */
+@import "@/design/tokens.css";
+@import "@/design/base.css";
+
+:root {
+  --sw-background: var(--color-bg);
+}
+
+.shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  width: 100%;
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 20px 20px 0;
+}
+
+.page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 8px;
+  padding-bottom: 16px;
+}
+
+/* Entrance — gated on paywall_open via [data-opened], never on mount. */
+.reveal {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity var(--duration-enter) var(--ease-out), transform var(--duration-enter) var(--ease-out);
+}
+
+.reveal[data-opened] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.reveal-benefits {
+  transition-delay: 40ms;
+}
+
+.reveal-plans {
+  transition-delay: 70ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transform: none;
+    transition-delay: 0ms;
+  }
+}
+
+/* Hero — centered, clear of the top-right close at every width. */
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.mascot {
+  display: block;
+  width: 72px;
+  height: 76px;
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  margin-bottom: 4px;
+}
+
+.context-line {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-fg-secondary);
+  line-height: 1.35;
+  max-width: 34ch;
+}
+
+.headline {
+  color: var(--color-fg);
+  max-width: 18ch;
+}
+
+.subtitle {
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-fg-secondary);
+  text-wrap: pretty;
+  max-width: 34ch;
+}
+
+/* Benefits */
+.benefits {
+  list-style: none;
+  margin: 0;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.benefit-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.benefit-icon {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.benefit-text {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-fg);
+  line-height: 1.35;
+  min-width: 0;
+}
+
+/* Plans */
+.plans {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plan-card {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: transform var(--duration-settle) var(--ease-out);
+}
+
+.plan-card:active {
+  transform: scale(0.97);
+  transition-duration: var(--duration-press);
+}
+
+.plan-card[data-selected] {
+  background: var(--color-accent-soft);
+}
+
+.plan-ring {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 2px solid var(--color-accent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-ring) ease;
+}
+
+.plan-card[data-selected] .plan-ring {
+  opacity: 1;
+}
+
+.plan-radio {
+  position: relative;
+  display: flex;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--color-border-strong);
+  background: transparent;
+}
+
+.plan-card[data-selected] .plan-radio {
+  border-color: var(--color-accent);
+}
+
+.plan-radio-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity var(--duration-ring) ease, transform var(--duration-ring) var(--ease-out);
+}
+
+.plan-card[data-selected] .plan-radio-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.plan-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.plan-title {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--color-fg);
+  line-height: 1.25;
+}
+
+.plan-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.6875rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.plan-card[data-selected] .plan-badge {
+  background: var(--color-accent);
+  color: var(--color-on-cta);
+}
+
+.plan-detail {
+  font-size: var(--text-xs);
+  color: var(--color-fg-secondary);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.plan-trailing {
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-fg);
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* Hover: real pointers only, and never on the selected card. */
+@media (hover: hover) and (pointer: fine) {
+  .plan-card:not([data-selected]):hover {
+    background: var(--color-sunken);
+  }
+}
+
+/* Sticky footer — the CTA the content scrolls under. */
+.actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 20px 0 8px;
+  background: linear-gradient(to bottom, transparent, var(--color-bg) 24px);
+}
+
+/* Mask the route's bottom safe-area scroll padding below the sticky footer
+   so scrolled cards never peek out underneath the footer links. */
+.actions::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 100%;
+  height: var(--sw-page-inset-bottom, 0px);
+  background: var(--color-bg);
+  pointer-events: none;
+}
+
+.cancel-note {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: var(--text-2xs);
+  color: var(--color-fg-tertiary);
+  line-height: 1.35;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.footer-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--color-fg-tertiary);
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+/* Responsive refinements */
+@media (max-width: 340px) {
+  .page {
+    padding-inline: 16px;
+  }
+
+  .plan-card {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .benefits {
+    padding: 12px 14px;
+  }
+}
+
+@media (max-height: 700px) {
+  .page {
+    padding-top: 12px;
+  }
+
+  .page-body {
+    gap: 14px;
+    padding-top: 4px;
+    padding-bottom: 10px;
+  }
+
+  .hero {
+    gap: 6px;
+    padding-top: 6px;
+  }
+
+  .mascot {
+    width: 56px;
+    height: 60px;
+    margin-bottom: 2px;
+  }
+
+  .benefits {
+    padding: 12px 14px;
+    gap: 9px;
+  }
+
+  .plan-card {
+    min-height: 60px;
+    padding: 11px 14px;
+  }
+
+  .actions {
+    padding-top: 14px;
+    padding-bottom: 4px;
+    gap: 4px;
+  }
+}
+
+@media (min-width: 700px) {
+  :root[data-sw-idiom="tablet"] .page,
+  .page {
+    padding-top: 32px;
+  }
+}
+
+/* Center the column vertically on tall tablet screens so no void opens
+   between the plans and the CTA, while keeping .actions sticky when short. */
+@media (min-width: 700px) and (min-height: 820px) {
+  :root[data-sw-idiom="tablet"] .page {
+    padding-bottom: 32px;
+  }
+
+  :root[data-sw-idiom="tablet"] .page-body {
+    margin-top: auto;
+    padding-bottom: 12px;
+  }
+
+  :root[data-sw-idiom="tablet"] .actions {
+    margin-top: 0;
+    margin-bottom: auto;
+    padding-top: 16px;
+  }
+}
