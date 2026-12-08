@@ -109,7 +109,10 @@ export interface ClassifyNoteLineOptions {
 
 export type NoteFoodResolution =
   | { kind: "logged"; mealSlot: MealSlot; items: VoiceLogResolvedItem[]; unmatched?: VoiceLogResolvedItem[] }
-  | { kind: "unclear"; followUp: string };
+  | { kind: "unclear"; followUp: string }
+  /** The search only found foods that share no word with the line ("that
+   *  wasn't a question tho" → Thompson grapes): it was chat, not food. */
+  | { kind: "not_food" };
 
 function storage(): Storage | null {
   try {
@@ -273,6 +276,13 @@ export function clearMikeNotesConversation(): void {
   notesGeneration += 1;
   if (typeof window !== "undefined") window.dispatchEvent(new Event(MIKE_NOTES_CLEARED_EVENT));
   saveNotesStore({ version: 1, migratedChatHistory: true, days: {} });
+}
+
+/** "New chat": drops one day's conversation. Food it logged stays in the diary. */
+export function clearDayNote(store: MikeNotesStore, dateKey: string): boolean {
+  if (!store.days[dateKey]) return false;
+  delete store.days[dateKey];
+  return true;
 }
 
 export function getDayNote(store: MikeNotesStore, dateKey: string): NoteDayDocument {
@@ -514,6 +524,9 @@ const LOG_LEAD =
   /^(?:(?:please\s+)?(?:can\s+you\s+)?(?:log|record|add|track)\b|(?:i|we)\s+(?:just\s+)?(?:had|ate|drank)\b|just\s+(?:had|ate|drank)\b|had\b|ate\b|drank\b)/i;
 const QUANTITY =
   /\b(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|couple|some)\b/i;
+/** A real amount: a number or a unit. "a" and "some" are too common in chat. */
+const STRICT_QUANTITY =
+  /\b(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|couple|cups?|grams?|g|oz|ounces?|slices?|pieces?|bowls?|servings?|tbsp|tsp|handful)\b/i;
 const COMPOUND = /\b(?:and|with|plus|,)\b/i;
 const CORE_FOOD_WORDS =
   /\b(?:eggs?|banana|apple|orange|oatmeal|oats?|coffee|tea|latte|toast|bread|sourdough|bagel|muffin|yogurt|milk|cheese|butter|chicken|turkey|beef|pork|bacon|salmon|tuna|fish|shrimp|prawn|tofu|rice|quinoa|pasta|noodles?|salad|caesar|broccoli|spinach|kale|greens|carrots?|potatoes?|avocado|almonds?|peanuts?|strawberr\w*|blueberr\w*|berries|beans?|lentils?|chickpeas?|soup|curry|stew|sandwich|wrap|burrito|pizza|granola|honey|oil)\b/gi;
@@ -545,6 +558,36 @@ function foodTokenCount(text: string, known: Set<string>): number {
   }
   return found.size;
 }
+
+/** Everyday words that also appear inside long USDA food names. */
+const NOT_FOOD_WORDS = new Set([
+  "that", "this", "with", "such", "type", "than", "then", "they", "them", "what", "when", "were", "wasn",
+  "question", "answer", "about", "just", "like", "really", "thanks", "okay", "sure", "know", "think",
+  "though", "your", "yours", "have", "from", "into", "only", "also", "more", "most", "some", "much",
+]);
+
+function contentWords(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z]+/).filter((word) => word.length >= 3 && !NOT_FOOD_WORDS.has(word));
+}
+
+function stem(word: string): string {
+  return word.replace(/(?:ies)$/, "y").replace(/(?:es|s)$/, "");
+}
+
+/** Whether a typed line and a food name share a real word: a whole word, a
+ *  plural, or a typed stem of four letters or more ("strawb" → strawberries). */
+export function sharesFoodWord(typed: string, foodName: string): boolean {
+  const nameWords = contentWords(foodName).map(stem);
+  return contentWords(typed).some((raw) => {
+    const word = stem(raw);
+    return nameWords.some((name) => name === word || (word.length >= 4 && name.startsWith(word)));
+  });
+}
+
+/** Talk about the conversation itself ("that wasn't a question tho", "you
+ *  misunderstood", "lol no") — chat for Mike, never a food log. */
+const CONVERSATIONAL =
+  /\b(?:was\s*n['’]?t|is\s*n['’]?t|did\s*n['’]?t|does\s*n['’]?t|do\s*n['’]?t|are\s*n['’]?t|were\s*n['’]?t|tho|though|lol|lmao|haha|you|your|you['’]?re|that['’]?s|it['’]?s|question|answer|meant|mean|misunderstood|joking|kidding|wrong|nope|yeah)\b/i;
 
 function mealLabel(word: string): string {
   const lower = word.toLowerCase();
@@ -664,6 +707,11 @@ export function classifyNoteLine(
     return { kind: "question" };
   }
 
+  const coreFoodWords = rest.toLowerCase().match(CORE_FOOD_WORDS)?.length ?? 0;
+  if (CONVERSATIONAL.test(rest) && !STRICT_QUANTITY.test(rest) && !LOG_LEAD.test(rest) && coreFoodWords === 0) {
+    return { kind: "question" };
+  }
+
   // `voiceFoodLog` owns "does this read as a food log". Only when it does not
   // may the (deliberately loose) recipe router claim the line.
   if (!isLikelyFoodLogUtterance(rest) && isMikeRecipeRequest(rest)) return { kind: "question" };
@@ -724,6 +772,11 @@ export async function resolveNoteFoodLine(
       followUp: isFoodWord && query ? howManyQuestion(query) : "Which food did you mean?",
     };
   }
-  const unmatched = plan.items.filter((item) => !item.checked || !item.food);
-  return { kind: "logged", mealSlot: plan.mealSlot, items, ...(unmatched.length ? { unmatched } : {}) };
+  // A match must share a real word with what was typed. A loose search can
+  // turn "tho" into "Thompson seedless grapes"; that is never logged.
+  const lineHasFoodSignal = STRICT_QUANTITY.test(line) || (line.toLowerCase().match(CORE_FOOD_WORDS)?.length ?? 0) > 0;
+  const grounded = lineHasFoodSignal ? items : items.filter((item) => sharesFoodWord(item.query || line, item.food!.name));
+  if (grounded.length === 0) return { kind: "not_food" };
+  const unmatched = plan.items.filter((item) => !item.checked || !item.food || !grounded.includes(item as VoiceLogResolvedItem));
+  return { kind: "logged", mealSlot: plan.mealSlot, items: grounded, ...(unmatched.length ? { unmatched } : {}) };
 }

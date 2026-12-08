@@ -62,6 +62,11 @@ export interface NormalizedBody {
     targets: Record<string, number>;
     lowNutrients: string[];
     dayContext: string[];
+    /** Calories left today (target minus eaten); null without a target. */
+    remainingKcal: number | null;
+    /** The person's local clock, "9:05 pm", and the meal it suggests. */
+    localTime: string;
+    mealNow: string;
   } | null;
   candidates: CandidateRecipe[];
 }
@@ -390,6 +395,12 @@ export function normalizeRequestBody(raw: unknown): NormalizedBody {
             targets: asNumberRecord(ctx.targets, 20),
             lowNutrients: asStringList(ctx.lowNutrients, MAX_LIST_ITEMS, MAX_LABEL_CHARS),
             dayContext: asStringList(ctx.dayContext, 8, 24),
+            remainingKcal:
+              typeof ctx.remainingKcal === "number" && Number.isFinite(ctx.remainingKcal)
+                ? Math.round(Math.max(-5000, Math.min(10000, ctx.remainingKcal)))
+                : null,
+            localTime: asTrimmedString(ctx.localTime, 12),
+            mealNow: asTrimmedString(ctx.mealNow, 24),
           };
         })()
       : null;
@@ -473,7 +484,9 @@ export function buildDataBlock(body: NormalizedBody): string {
   lines.push(`Focus nutrients: ${body.focusNutrients.length > 0 ? body.focusNutrients.join(", ") : "none"}`);
 
   if (body.context) {
-    const { foodNames, totals, targets, lowNutrients, dayContext } = body.context;
+    const { foodNames, totals, targets, lowNutrients, dayContext, remainingKcal, localTime, mealNow } = body.context;
+    if (localTime) lines.push(`Local time: ${localTime}${mealNow ? ` (${mealNow})` : ""}`);
+    if (remainingKcal != null) lines.push(`Calories left today: ${remainingKcal}`);
     if (foodNames.length > 0) lines.push(`Foods logged today: ${foodNames.join(", ")}`);
     if (Object.keys(totals).length > 0) lines.push(`Totals today: ${formatNumberRecord(totals)}`);
     if (Object.keys(targets).length > 0) lines.push(`Targets: ${formatNumberRecord(targets)}`);
@@ -511,6 +524,7 @@ export const SYSTEM_PROMPT = [
   "9. No medical advice, no diagnoses, no promises about health outcomes, no guilt, no scolding.",
   "",
   "HOW TO ANSWER",
+  "Fit food to the moment: use Local time and Calories left in DATA. Late evening or late night means a small, light snack, never a full meal or a heavy sandwich. Never suggest more than the Calories left; when little is left, say so kindly and point to something light.",
   "9. With no candidate recipes, you are Mike the coach: answer what they actually asked first, then (when it fits) connect it to their logged day, which nutrients are low, which everyday foods are rich in them, sleep, energy and how they feel. Be warm and brief (two to four sentences). Never write a recipe or a nutrition number that is not in the DATA block.",
   'Reply with one JSON object and nothing else: {"reply": "your answer", "selectedIds": [], "searchTerms": [], "wantsRecipes": false}',
   "- reply: plain text, two to four sentences.",
@@ -632,6 +646,7 @@ export function buildGrounding(body: NormalizedBody): Grounding {
   if (body.context) {
     for (const value of Object.values(body.context.totals)) allowedNumbers.add(round2(value));
     for (const value of Object.values(body.context.targets)) allowedNumbers.add(round2(value));
+    if (body.context.remainingKcal != null) allowedNumbers.add(round2(body.context.remainingKcal));
     for (const food of body.context.foodNames) {
       for (const word of words(food)) {
         allowedTermWords.add(word);

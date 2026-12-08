@@ -1,4 +1,9 @@
 import { beforeEach } from "vitest";
+import { setMikeClockForTests } from "../src/lib/mikeMealMoment";
+
+// Mike reads the time of day for meal ideas; pin it so no test depends on the
+// hour the suite runs at (tests that care pass `now` explicitly).
+setMikeClockForTests(() => new Date(2026, 11, 7, 17, 30));
 
 /** happy-dom in this vitest setup does not ship a working localStorage.
  *  Install a spec-compatible in-memory polyfill so storage.ts behaves as in

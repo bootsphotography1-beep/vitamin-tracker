@@ -13,6 +13,7 @@ import {
 } from "./appleIntelligence";
 import { didFoodModeSwitch, foodModeLabel, foodModeMealSlot, normalizeFoodMode } from "./foodModes";
 import { formatNumber } from "./format";
+import { mealMoment, mealMomentTags, mikeNow, remainingKcal, suggestionCalorieCap, type MealMoment } from "./mikeMealMoment";
 import {
   askMikeCloudCoach,
   askMikeForRecipes,
@@ -26,7 +27,6 @@ import {
 } from "./mikeRecipeAssistant";
 import type { DayTotals, MealSlot } from "./nutrition";
 import type { NutritionTargets } from "./nutritionTargets";
-import type { DayContextTag } from "./bodyMetrics";
 import { matchesPreferences } from "./recommendations";
 
 export interface MikeChatContext {
@@ -34,7 +34,8 @@ export interface MikeChatContext {
   totals: DayTotals["totals"];
   targets: NutritionTargets | null;
   lowNutrients: readonly NutrientId[];
-  dayContext?: readonly DayContextTag[];
+  /** Day tags (sick, travel…) plus the time of day, as short phrases. */
+  dayContext?: readonly string[];
   weeklyPlanDay?: {
     dateKey: string;
     dayLabel: string;
@@ -47,7 +48,14 @@ export interface MikeChatContext {
   };
 }
 
-type ChatParams = AskMikeRecipesParams & { context: MikeChatContext; previousRecipeIds?: readonly string[] };
+type ChatParams = AskMikeRecipesParams & {
+  context: MikeChatContext;
+  previousRecipeIds?: readonly string[];
+  /** The clock Mike reads the time of day from (tests pin it). */
+  now?: Date;
+  /** false: no time-of-day meal slot or calorie ceiling (default true). */
+  timeAware?: boolean;
+};
 
 const MACROS = ["energy", "protein", "carbohydrates", "totalFat"] as const;
 const NUTRIENT_ALIASES: Partial<Record<NutrientId, string[]>> = {
@@ -357,6 +365,9 @@ export function buildHelpfulFallbackReply(prompt: string, context: MikeChatConte
   if (LEGAL_MONEY.test(text)) {
     return "Legal and money decisions are outside what I do well, and a qualified professional will serve you far better than my guess would. What I can do is keep your eating and daily habits on track while you sort it out. Tell me what you have eaten today and we will start there.";
   }
+  if (/\b(?:was\s*n['’]?t|is\s*n['’]?t|not)\s+(?:a\s+)?question\b|\b(?:misunderstood|you(?:['’]re|\s+are)\s+wrong|that['’]?s\s+(?:not|wrong)|did\s*n['’]?t\s+(?:mean|ask))\b/.test(text)) {
+    return "Got it, my mistake. I didn't log anything from that. Tell me what you'd like: ideas for what to eat, a question about your day, or a food to log.";
+  }
   if (LOST_PROMPT.test(text)) {
     return `That is completely okay, and honestly a very normal place to start. You do not need a plan today. ${step}`;
   }
@@ -408,8 +419,12 @@ export function buildHelpfulFallbackReply(prompt: string, context: MikeChatConte
   return `Good question, and I would keep it simple: choose one small thing you can finish in the next ten minutes and do it. If any part of it touches your food or energy, tell me and I will help. ${context.foodNames.length > 0 ? "Your log is already underway, so add the next thing you eat." : "Your log is empty today, so type the first thing you ate."}`;
 }
 
+/** "I'm hungry", "starving", "feeling peckish": they want food now. */
+const HUNGER = /^(?:(?:i\s*['’]?\s*m|i\s+am|so|soo+|really|kinda|super|very|getting|feeling|feel)\s+)*(?:hungry|starving|famished|peckish)\b/i;
+
 function requestsMealIdeas(trimmed: string): boolean {
   if (RECIPE_REQUEST.test(trimmed)) return true;
+  if (HUNGER.test(trimmed)) return true;
   // A calorie-budgeted meal request is a recipe request too — unless the
   // person is actually talking about their diary.
   if (CALORIE_MEAL_REQUEST.test(trimmed) && !DIARY_REQUEST.test(trimmed)) return true;
@@ -522,7 +537,49 @@ export function foodScaleReply(): string {
   ].join("\n\n");
 }
 
-export async function askMike(params: ChatParams): Promise<AskMikeRecipesReply> {
+/**
+ * Says why the ideas look the way they do when the clock and the calories
+ * left chose the meal ("It's 9:05 pm, so I kept it light: snacks under 250
+ * kcal."). Only when the person named no meal and no calorie budget.
+ */
+function momentNote(prompt: string, moment: MealMoment, left: number | null, cap: number | undefined): string | null {
+  const said = parseRecipeIntent(prompt);
+  if (said.mealSlot || said.maxCalories != null || said.minCalories != null || said.targetCalories != null) return null;
+  const leftText = left == null ? "" : left > 0 ? `You have ${left.toLocaleString("en-US")} kcal left today` : "You are at your calorie target for today";
+  const capText = cap == null ? "" : ` under ${cap} kcal`;
+  if (moment.late) {
+    return `It's ${moment.clock}, so I kept it light: a small snack${capText}.${leftText ? ` ${leftText}.` : ""}`;
+  }
+  const meal = moment.slot === "snacks" ? "snack" : moment.slot;
+  return leftText
+    ? `${leftText}, so here are ${meal} ideas${capText}.`
+    : `It's ${moment.clock}, so here are ${meal} ideas${capText}.`;
+}
+
+export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesReply> {
+  const reply = await askMikeInner(rawParams);
+  if (rawParams.timeAware === false || reply.suggestions.length === 0 || rawParams.context.weeklyPlanDay) return reply;
+  const moment = mealMoment(rawParams.now ?? mikeNow());
+  const left = remainingKcal(rawParams.context.totals, rawParams.context.targets);
+  const note = momentNote(rawParams.prompt, moment, left, rawParams.defaultMaxCalories ?? suggestionCalorieCap(moment, left));
+  return note ? { ...reply, reply: `${note} ${reply.reply}` } : reply;
+}
+
+async function askMikeInner(rawParams: ChatParams): Promise<AskMikeRecipesReply> {
+  // Meal ideas fit the hour and what is left today unless the person says
+  // otherwise ("a tuna sandwich at 9 pm doesn't seem great", owner 2026-12-07).
+  const moment = mealMoment(rawParams.now ?? mikeNow());
+  const left = remainingKcal(rawParams.context.totals, rawParams.context.targets);
+  const timeAware = rawParams.timeAware !== false;
+  const params: ChatParams = {
+    ...rawParams,
+    defaultMealSlot: rawParams.defaultMealSlot ?? (timeAware ? moment.slot : undefined),
+    defaultMaxCalories: rawParams.defaultMaxCalories ?? (timeAware ? suggestionCalorieCap(moment, left) : undefined),
+    context: {
+      ...rawParams.context,
+      dayContext: [...(rawParams.context.dayContext ?? []), ...mealMomentTags(moment)],
+    },
+  };
   const { context, history, signal } = params;
   const startedAt = performance.now();
   const thoughts: string[] = [];

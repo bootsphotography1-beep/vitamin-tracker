@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { MealIdeasSection } from "../src/components/MealIdeasSection";
-import { useMikeChatContext } from "../src/components/MikeNotesPage";
+import { useMikeChatContext } from "../src/components/MikeChatPage";
 import { useNutritionProfile } from "../src/components/reference/useNutritionProfile";
 import { FOODS } from "../src/data/foods";
 import { FOOD_SCALE_PROMPT } from "../src/lib/mikeChat";

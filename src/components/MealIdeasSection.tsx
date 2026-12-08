@@ -154,7 +154,7 @@ function recipeAmount(amount: number | undefined, unit: Unit): string {
 }
 
 /** A chat recipe card with nutrient values only when the source reports them. */
-function RecipeSuggestionCard({
+export function RecipeSuggestionCard({
   suggestion,
   profile,
   expanded,

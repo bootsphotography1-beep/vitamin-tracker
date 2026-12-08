@@ -32,6 +32,7 @@ import {
   resolveProviderConfig,
   sanitizeSearchTerms,
   searchTermAllowed,
+  SYSTEM_PROMPT,
   type Env,
   type FetchLike,
 } from "../supabase/functions/mike-chat/index.ts";
@@ -836,5 +837,39 @@ describe("mike cloud chat — availability and sanitized errors", () => {
     expect(sent.messages[0]!.content).toContain("Active food mode");
     expect(sent.messages.at(-1)!.content).toContain("Active food mode: Dinner (switched from Breakfast)");
     expect(sent.messages.at(-1)!.content).toContain("Disregard earlier turns' meal type or mode");
+  });
+});
+
+describe("Round 14 · the coach knows the hour and the calories left", () => {
+  const raw = {
+    prompt: "what should I eat?",
+    context: {
+      foodNames: ["Oatmeal"],
+      totals: { energy: 140 },
+      targets: { energy: 2000 },
+      lowNutrients: [],
+      remainingKcal: 1860,
+      localTime: "9:05 pm",
+      mealNow: "late evening",
+    },
+  };
+
+  it("puts the local time and calories left in the DATA block and the rules", () => {
+    const message = buildUserMessage(normalizeRequestBody(raw));
+    expect(message).toContain("Local time: 9:05 pm (late evening)");
+    expect(message).toContain("Calories left today: 1860");
+    expect(SYSTEM_PROMPT).toMatch(/Late evening or late night means a small, light snack/);
+  });
+
+  it("lets the reply state the calories left without being stripped", () => {
+    const grounding = buildGrounding(normalizeRequestBody(raw));
+    const result = enforceGrounding("You have 1860 calories left, so keep it light tonight.", grounding);
+    expect(result.reply).toContain("1860 calories left");
+  });
+
+  it("ignores junk values", () => {
+    const body = normalizeRequestBody({ ...raw, context: { ...raw.context, remainingKcal: "lots", localTime: 42 } });
+    expect(body.context?.remainingKcal).toBeNull();
+    expect(body.context?.localTime).toBe("");
   });
 });

@@ -121,5 +121,5 @@ export function installLegacyRecipeBridge(): void {
 
 export function removeLegacyRecipeBridge(): void {
   setWebRecipeSource(null);
-  setMikeRecipesEnabled(false);
+  setMikeRecipesEnabled(true);
 }

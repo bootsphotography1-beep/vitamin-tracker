@@ -10,11 +10,11 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { writeStoredSession } from "../src/lib/supabaseAuth";
 import { MikeCustomizationProvider } from "../src/state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "../src/state/WeeklyMealPlanContext";
-import { setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
+import { setMikeMealPlanEnabled, setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
 
 // The recipe pipeline ships switched off; these tests exercise it.
-beforeEach(() => setMikeRecipesEnabled(true));
-afterEach(() => setMikeRecipesEnabled(false));
+beforeEach(() => { setMikeRecipesEnabled(true); setMikeMealPlanEnabled(true); });
+afterEach(() => { setMikeRecipesEnabled(true); setMikeMealPlanEnabled(false); });
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
