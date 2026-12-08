@@ -27,9 +27,9 @@
 	<key>SuperwallAPIKey</key>
 	<string>pk_6o-_j3P_N7OPUVVZKMAcC</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Mike uses the camera when you scan a barcode or photograph a nutrition label.</string>
+	<string>Mike uses the camera to scan a barcode, photograph a nutrition label, or snap your meal. A meal photo is read on your iPhone and is not saved or uploaded; a nutrition label photo is sent to Mike’s server to read the label.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Mike lets you choose a nutrition label photo from your library when adding a packaged food.</string>
+	<string>Mike lets you choose a meal photo or a nutrition label photo from your library. A meal photo is read on your iPhone and is not saved or uploaded; a nutrition label photo is sent to Mike’s server to read the label.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Mike reads your active energy, resting energy, workouts, body weight, sleep analysis, and heart rate from Apple Health to show daily calories out, weight trends, sleep duration and heart rate during sleep, and activity summaries.</string>
 	<key>NSHealthUpdateUsageDescription</key>
