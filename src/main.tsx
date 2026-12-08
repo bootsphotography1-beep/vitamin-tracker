@@ -14,6 +14,7 @@ import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstme
 import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
 import type { AppBootstrapProps } from "./AppBootstrap";
 import { initAnalytics, trackEvent } from "./lib/analytics";
+import { startScreenTracking } from "./lib/screenTracking";
 import {
   ColdStartSplash,
   isColdStartSplashHeld,
@@ -25,6 +26,7 @@ import { transitionOnboarding } from "./components/firstmeal/transitionOnboardin
 
 applyStoredMikeTheme();
 initAnalytics();
+startScreenTracking();
 installGlobalTapHaptics();
 
 type WelcomeAction = "get-started" | "sign-in";
