@@ -290,6 +290,18 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* Best-fit curve over the sparkline: the same soft solid ink as TrendChart's. */
+.chart-bento-spark-fit {
+  fill: none;
+  stroke: var(--mike-ink-2);
+  stroke-opacity: 0.6;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
 .phone-shell .chart-bento-spark-dot {
   fill: none;
   stroke-width: 6;

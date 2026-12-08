@@ -15,7 +15,19 @@ import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { WeekStrip } from "./DateNav";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
-import { DiaryNutrientPreview, PinnedSummary, MikeTip, BodyTiles, mikeTipText } from "./DiaryNutrientPreview";
+import { DiaryNutrientPreview, PinnedSummary, BodyTiles, TodayCaloriesCard } from "./DiaryNutrientPreview";
+import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
+import { TodayPremiumBanner } from "./premium/TodayPremiumBanner";
+import {
+  TODAY_EDIT_REQUEST_EVENT,
+  consumeTodayEditRequest,
+  useTodayLayout,
+  visibleTodaySections,
+  type TodaySectionId,
+} from "../lib/todayLayout";
+import { TodayEditBar, TodayEditSections } from "./TodayLayoutEditor";
+import { GlucoseDetailPage, TodayGlucoseCard, useGlucoseOverview } from "./GlucoseCharts";
+import "../styles/today-layout.css";
 import {
   averageScore,
   buildCaloriesLeft,
@@ -211,6 +223,30 @@ export function DiaryScreen() {
   const heroRef = useRef<HTMLElement | null>(null);
   const caloriesRef = useRef<HTMLElement | null>(null);
   const [pinned, setPinned] = useState(false);
+  /* The configurable Today (src/lib/todayLayout.ts): which sections show, in what order. */
+  const todayLayout = useTodayLayout();
+  const sections = visibleTodaySections(todayLayout);
+  const sectionsKey = sections.join(",");
+  /** Edit mode: Today's sections wiggle in place, iPhone home-screen style. */
+  const [editing, setEditing] = useState(() => consumeTodayEditRequest());
+  useEffect(() => {
+    const onRequest = () => {
+      if (consumeTodayEditRequest()) setEditing(true);
+    };
+    window.addEventListener(TODAY_EDIT_REQUEST_EVENT, onRequest);
+    return () => window.removeEventListener(TODAY_EDIT_REQUEST_EVENT, onRequest);
+  }, []);
+  const startEditing = () => {
+    haptic("medium");
+    setEditing(true);
+    requestAnimationFrame(() => document.querySelector(".scroll-viewport")?.scrollTo({ top: 0 }));
+  };
+  const stopEditing = useCallback(() => {
+    haptic("light");
+    setEditing(false);
+  }, []);
+  const [glucoseOpen, setGlucoseOpen] = useState(false);
+  const paywall = usePremiumPaywallOptional();
   useEffect(() => {
     // Pin only once the Calories card has scrolled ABOVE the scroller top
     // (boundingClientRect.top < rootBounds.top), never while it is merely below
@@ -221,7 +257,10 @@ export function DiaryScreen() {
     // fold. A jump that clears the card between two frames never intersects the
     // line at all, so a passive scroll listener re-reads the same position.
     const node = caloriesRef.current ?? heroRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") return;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setPinned(false);
+      return;
+    }
     const scroller = node.closest<HTMLElement>(".scroll-viewport");
     const observer = new IntersectionObserver((changes) => {
       const change = changes[changes.length - 1];
@@ -249,7 +288,8 @@ export function DiaryScreen() {
       scroller?.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, []);
+    // Re-attach when the layout adds, removes or moves the card it watches.
+  }, [sectionsKey]);
 
   // The large title scrolls under the top edge and is replaced by the compact
   // title in the minimal header. "Scrolled" means its top has reached the
@@ -347,6 +387,8 @@ export function DiaryScreen() {
       .finally(() => setHealthOn(isAppleHealthEnabled()));
   };
 
+  const glucoseOverview = useGlucoseOverview(healthOn && glucoseOpen);
+
   const viewMeal = (meal: MealSlot) => {
     const heading = document.getElementById(`diary-meal-${meal}`);
     heading?.focus({ preventScroll: true });
@@ -358,7 +400,7 @@ export function DiaryScreen() {
     <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
     <div className="mike-diary-stack mike-today" data-testid="today-screen">
       {logMotionNode}
-      <PinnedSummary visible={pinned} score={score} calories={calories} macros={macros} />
+      <PinnedSummary visible={pinned && !editing} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
 
       <header className="mike-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
@@ -368,60 +410,125 @@ export function DiaryScreen() {
         </div>
       </header>
 
-      <WeekStrip />
+      {editing ? <TodayEditBar layout={todayLayout} onDone={stopEditing} /> : null}
 
-      <FoodLogResumeCard />
-      <ResumeCard />
+      {(() => {
+      const renderers: TodaySectionRenderers = {
+        week: () => <WeekStrip key="week" />,
+        lead: () => (
+          <TodayLead key="lead">
+            <FoodLogResumeCard />
+            <ResumeCard />
+            {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}
+          </TodayLead>
+        ),
+        hero: (withScore: boolean, withBody: boolean) => (
+          <DiaryNutrientPreview
+            key={withScore ? "hero" : "body"}
+            score={score}
+            deltaText={deltaText}
+            calories={calories}
+            macros={macros}
+            hasEntries={hasEntries}
+            heroRef={heroRef}
+            caloriesRef={caloriesRef}
+            displayScoreOverride={ring?.displayScoreOverride}
+            segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
+            segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
+            stageRef={stageRef}
+            onOpenNutrient={(nutrientId, map) => {
+              // Pin the outgoing map before entering the detail under Trends in one commit.
+              armNutrientHop(nutrientId, map);
+              clearTabScroll("nutrients");
+              dispatch({ type: "openNutrient", nutrientId, fromMap: true });
+            }}
+            showScore={withScore}
+            showCalories={false}
+            showBanner={false}
+            pages={withBody ? [
+              {
+                id: "body",
+                label: "Sleep and weight",
+                node: (
+                  <BodyTiles
+                    appleHealthConnected={healthOn}
+                    onConnect={connectHealth}
+                    sleepMinutes={sleepMinutes}
+                    latestWeightKg={weightTrend?.latestKg ?? null}
+                    weightAvg7dKg={weightTrend?.avg7dKg ?? null}
+                    onOpenWeightLog={() => setWeightSheetOpen(true)}
+                    onOpenSleep={openSleep}
+                    date={date}
+                    weightSeries={mergedWeights}
+                  />
+                ),
+              },
+            ] : []}
+          />
+        ),
+        calories: () => <TodayCaloriesCard key="calories" calories={calories} macros={macros} caloriesRef={caloriesRef} />,
+        glucose: () => (
+          <TodayGlucoseCard
+            key="glucose"
+            connected={healthOn}
+            date={date}
+            entries={entries}
+            getFood={getFood}
+            onOpen={() => setGlucoseOpen(true)}
+          />
+        ),
+        meals: () => (
+          <TodayLead key="meals">
+            {savedMeal ? (
+              <div className="diary-saved-actions">
+                <button type="button" className="text-link diary-meal-jump" onClick={() => viewMeal(savedMeal)}>
+                  View logged {labelMeal(savedMeal).toLowerCase()}
+                  <Icon name="chevronDown" size={16} />
+                </button>
+                <SavedMealUndo />
+              </div>
+            ) : null}
 
-      <DiaryNutrientPreview
-        score={score}
-        deltaText={deltaText}
-        calories={calories}
-        macros={macros}
-        hasEntries={hasEntries}
-        heroRef={heroRef}
-        caloriesRef={caloriesRef}
-        displayScoreOverride={ring?.displayScoreOverride}
-        segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
-        segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
-        stageRef={stageRef}
-        onOpenNutrient={(nutrientId, map) => {
-          // Pin the outgoing map before entering the detail under Trends in one commit.
-          armNutrientHop(nutrientId, map);
-          clearTabScroll("nutrients");
-          dispatch({ type: "openNutrient", nutrientId, fromMap: true });
-        }}
-        pages={[
-          {
-            id: "mike",
-            label: "Mike's tip",
-            node: (
-              <MikeTip
-                text={mikeTipText(score, hasEntries)}
-                expression={score.lowLabels.length > 0 ? "curious" : "happy"}
-                size={128}
-              />
-            ),
-          },
-          {
-            id: "body",
-            label: "Sleep and weight",
-            node: (
-              <BodyTiles
-                appleHealthConnected={healthOn}
-                onConnect={connectHealth}
-                sleepMinutes={sleepMinutes}
-                latestWeightKg={weightTrend?.latestKg ?? null}
-                weightAvg7dKg={weightTrend?.avg7dKg ?? null}
-                onOpenWeightLog={() => setWeightSheetOpen(true)}
-                onOpenSleep={openSleep}
-                date={date}
-                weightSeries={mergedWeights}
-              />
-            ),
-          },
-        ]}
-      />
+            <section className="mike-today-section mike-today-meals" aria-labelledby="mike-today-meals-title">
+              <div className="mike-today-row">
+                <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
+                <span className="mike-today-meta" data-testid="today-meals-total">
+                  {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
+                  {dayMicros > 0 ? <span className="mike-today-meta-accent">{` · +${dayMicros} micros`}</span> : null}
+                </span>
+              </div>
+              <div className="diary-meals" data-testid="today-meals">
+                {MEALS.map((m) => (
+                  <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealLists[m.id]} />
+                ))}
+              </div>
+            </section>
+            <LastAdditionRecovery />
+          </TodayLead>
+        ),
+        summary: () => <DayCompletion key="summary" entries={summaryEntries} energy={totals.totals.energy} />,
+      };
+      return editing ? (
+        <TodayEditSections
+          layout={todayLayout}
+          onDone={stopEditing}
+          render={(id) => {
+            switch (id) {
+              case "score": return renderers.hero(true, false);
+              case "body": return renderers.hero(false, true);
+              default: return renderers[id]();
+            }
+          }}
+        />
+      ) : renderTodaySections(sections, renderers);
+      })()}
+
+      {editing ? null : (
+        <button type="button" className="mike-today-edit" data-testid="today-edit-layout" onClick={startEditing}>
+          <Icon name="edit" size={16} />
+          Edit Today
+        </button>
+      )}
 
       {/* Log weight and Sleep are shared PushedPages: they keep the page mounted
           for the pop, render on <body> (the Today pager uses CSS containment,
@@ -451,34 +558,19 @@ export function DiaryScreen() {
         ) : null}
       </PushedPage>
 
-      {savedMeal ? (
-        <div className="diary-saved-actions">
-          <button type="button" className="text-link diary-meal-jump" onClick={() => viewMeal(savedMeal)}>
-            View logged {labelMeal(savedMeal).toLowerCase()}
-            <Icon name="chevronDown" size={16} />
-          </button>
-          <SavedMealUndo />
-        </div>
-      ) : null}
-
-      <section className="mike-today-section mike-today-meals" aria-labelledby="mike-today-meals-title">
-        <div className="mike-today-row">
-          <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
-          <span className="mike-today-meta" data-testid="today-meals-total">
-            {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
-            {dayMicros > 0 ? <span className="mike-today-meta-accent">{` · +${dayMicros} micros`}</span> : null}
-          </span>
-        </div>
-        <div className="diary-meals" data-testid="today-meals">
-          {MEALS.map((m) => (
-            <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealLists[m.id]} />
-          ))}
-        </div>
-      </section>
-
-      <LastAdditionRecovery />
-
-      <DayCompletion entries={summaryEntries} energy={totals.totals.energy} />
+      <PushedPage open={glucoseOpen} onClose={() => setGlucoseOpen(false)}>
+        {glucoseOpen ? (
+          <GlucoseDetailPage
+            overview={glucoseOverview}
+            connected={healthOn}
+            onConnect={connectHealth}
+            diary={state.diary}
+            getFood={getFood}
+            initialDate={date}
+            onClose={() => setGlucoseOpen(false)}
+          />
+        ) : null}
+      </PushedPage>
     </div>
     </RestoredRowsContext.Provider>
     </JustLoggedContext.Provider>
@@ -925,4 +1017,53 @@ function FoodList({
 /** The logged gram weight. */
 function portionText(e: DiaryEntry): string {
   return `${Math.round(e.grams * 10) / 10} g`;
+}
+
+/** A plain fragment for a group of Today nodes that move as one section. */
+function TodayLead({ children }: { children: React.ReactNode }) {
+  return <>{children}</>;
+}
+
+interface TodaySectionRenderers {
+  week: () => React.ReactNode;
+  /** Resume cards and the premium banner: they sit just above the first card. */
+  lead: () => React.ReactNode;
+  hero: (withScore: boolean, withBody: boolean) => React.ReactNode;
+  calories: () => React.ReactNode;
+  glucose: () => React.ReactNode;
+  meals: () => React.ReactNode;
+  summary: () => React.ReactNode;
+}
+
+/** Today's sections in the person's order. The score and Sleep & weight share
+ *  one bento row when they are next to each other; apart, each fills its own
+ *  row. The resume cards and banner sit above the first section after the
+ *  week strip. */
+export function renderTodaySections(ids: readonly TodaySectionId[], r: TodaySectionRenderers): React.ReactNode[] {
+  const out: React.ReactNode[] = [];
+  let leadDone = false;
+  for (let i = 0; i < ids.length; i += 1) {
+    const id = ids[i];
+    if (id !== "week" && !leadDone) {
+      out.push(r.lead());
+      leadDone = true;
+    }
+    const next = ids[i + 1];
+    if ((id === "score" && next === "body") || (id === "body" && next === "score")) {
+      out.push(r.hero(true, true));
+      i += 1;
+      continue;
+    }
+    switch (id) {
+      case "week": out.push(r.week()); break;
+      case "score": out.push(r.hero(true, false)); break;
+      case "body": out.push(r.hero(false, true)); break;
+      case "calories": out.push(r.calories()); break;
+      case "glucose": out.push(r.glucose()); break;
+      case "meals": out.push(r.meals()); break;
+      case "summary": out.push(r.summary()); break;
+    }
+  }
+  if (!leadDone) out.push(r.lead());
+  return out;
 }

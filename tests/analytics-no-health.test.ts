@@ -69,8 +69,9 @@ const DENIED_KEYS = new Set([
   "workouts",
   "steps",
   "activity_source",
+  "glucose",
 ]);
-const DENIED_KEY_PREFIX = /^(health_|sleep_|workout|steps_|weight_|active_energy|resting_energy)/;
+const DENIED_KEY_PREFIX = /^(health_|sleep_|workout|steps_|weight_|active_energy|resting_energy|glucose|blood_glucose)/;
 
 function isDeniedKey(key: string): boolean {
   return DENIED_KEYS.has(key) || DENIED_KEY_PREFIX.test(key);
@@ -78,7 +79,7 @@ function isDeniedKey(key: string): boolean {
 
 /** Identifiers that carry HealthKit-derived values. A property value that
  *  reads one of these is a leak regardless of the property's name. */
-const HEALTH_VALUE_IDENT = /appleHealth|healthActivity|workoutSummary|HealthKit|healthKit|sleepDuration|restingEnergy|activeEnergy|bodyMass|workoutCount|avgDailyActive/;
+const HEALTH_VALUE_IDENT = /appleHealth|healthActivity|workoutSummary|HealthKit|healthKit|sleepDuration|restingEnergy|activeEnergy|bodyMass|workoutCount|avgDailyActive|[gG]lucose|mgDl/;
 
 /** `activity_level` is allowed ONLY where the value is the person's own manual
  *  pick (the activity buttons), never the Apple Health level. Each pair below

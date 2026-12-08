@@ -10,6 +10,7 @@
  *  - Ranges longer than the logged history are reported as unavailable. */
 
 import { formatShort, isValidKey } from "../../lib/dates";
+import { fitCurves, fitPathData, type FitPoint } from "./fitCurve";
 
 export interface TrendPoint {
   readonly date: string;
@@ -45,6 +46,8 @@ export const EMA_ALPHA = 2 / (EMA_DAYS + 1);
 /** Point markers appear only when the trend has this many points or fewer. */
 export const MARKER_LIMIT = 45;
 export const INSIGHT_PERIODS = [3, 7, 14, 30] as const;
+/** The best-fit curve never bridges more than this many days without a value. */
+export const FIT_MAX_GAP_DAYS = 7;
 /** Fewer logged days than this in view gets an honest "early read" note. */
 export const SHORT_HISTORY_DAYS = 7;
 /** Hard cap on days kept, newest first, so a bad date can't build a huge array. */
@@ -458,6 +461,8 @@ export interface TrendLayoutInput {
   /** Accepted for the existing call sites only. The date axis is built by
    *  `evenDateTicks` in TrendChart.tsx, so this field no longer changes the layout. */
   readonly maxXTicks?: number;
+  /** Draw the best-fit (LOESS) curve through the logged values. Default true. */
+  readonly fit?: boolean;
 }
 
 export interface TrendTickLabel {
@@ -476,6 +481,8 @@ export interface TrendLayout {
   /** Single logged days with an unlogged day on both sides (drawn as dots). */
   readonly rawDots: readonly XY[];
   readonly trendPaths: readonly string[];
+  /** Best-fit curve through the logged values, one path per unbroken stretch. */
+  readonly fitPaths: readonly string[];
   readonly markers: readonly (XY & { index: number })[];
   readonly showMarkers: boolean;
   readonly targetY: number | null;
@@ -540,6 +547,17 @@ export function layoutTrend(input: TrendLayoutInput): TrendLayout | null {
     }
   }
 
+  const fitPaths: string[] = [];
+  if (input.fit ?? true) {
+    const logged: FitPoint[] = [];
+    window.forEach((d, i) => {
+      if (d.raw !== null) logged.push({ x: i, y: d.raw });
+    });
+    for (const curve of fitCurves(logged, { maxGap: FIT_MAX_GAP_DAYS })) {
+      fitPaths.push(fitPathData(curve.map((p) => ({ x: xOf(p.x), y: yOf(p.y) }))));
+    }
+  }
+
   const hasTarget = input.target !== undefined && Number.isFinite(input.target);
   const hasBand = !!input.band && Number.isFinite(input.band.min) && Number.isFinite(input.band.max) && input.band.max >= input.band.min;
   const bandTop = hasBand ? yOf(input.band!.max) : 0;
@@ -554,6 +572,7 @@ export function layoutTrend(input: TrendLayoutInput): TrendLayout | null {
     rawPaths,
     rawDots,
     trendPaths,
+    fitPaths,
     markers,
     showMarkers,
     targetY: hasTarget ? yOf(input.target as number) : null,

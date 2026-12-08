@@ -1,0 +1,609 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import {
+  ensureGlucoseAccess,
+  readAppleHealthGlucoseDaily,
+  readAppleHealthGlucoseReadings,
+  type AppleHealthGlucoseDay,
+  type AppleHealthGlucoseSample,
+  type AppleHealthGlucoseStatus,
+} from "../lib/appleHealth";
+import {
+  GLUCOSE_RANGE_MG_DL,
+  GLUCOSE_UNIT_EVENT,
+  dailyAveragePoints,
+  dayBounds,
+  formatAgo,
+  formatGlucose,
+  formatGlucoseChange,
+  formatRange,
+  glucoseDecimals,
+  loadGlucoseUnit,
+  mealGlucose,
+  mealMarkers,
+  saveGlucoseUnit,
+  summarizeGlucose,
+  toUnit,
+  type GlucoseUnit,
+} from "../lib/glucose";
+import { addDays, formatShort, relativeLabel, todayKey } from "../lib/dates";
+import { scaleFood, MEALS, type MealSlot } from "../lib/nutrition";
+import type { DiaryEntry } from "../lib/storage";
+import type { Food } from "../data/foodTypes";
+import { fitCurves, fitPathData } from "./charts/fitCurve";
+import { niceScale } from "./charts/trendChartModel";
+import { TrendChart } from "./charts/TrendChart";
+import { Sparkline } from "./DashboardInsights";
+import { ChartsDetailShell } from "./ChartsDetailPages";
+import { Icon } from "./ui/Icon";
+import "../styles/glucose.css";
+
+/** Glucose from Apple Health: the Charts card, its pushed page, the day chart
+ *  and the optional Today card.
+ *
+ *  Rules (research + owner decisions, 2026-12-08; vault
+ *  projects/native-apps/vitamin-tracker/sessions/2026-12-08-glucose-*.md):
+ *  - Retrospective, never "live": every view says when the newest reading
+ *    was taken. No big current number, no alerts, no high/low warnings.
+ *  - Readings are dots; the dashed curve is a best fit, and it never crosses
+ *    a gap in the readings.
+ *  - Nothing is cached or sent anywhere, analytics and the AI coach included. */
+
+type FoodResolver = (id: string) => Food | undefined;
+
+const DAY_MS = 86_400_000;
+const OVERVIEW_DAYS = 14;
+const DAILY_DAYS = 90;
+/** Best-fit curve for a day of readings: each local fit looks 45 min either
+ *  way, and the curve breaks where readings stop for more than 75 min. */
+const FIT_BANDWIDTH_MS = 45 * 60_000;
+const FIT_MAX_GAP_MS = 75 * 60_000;
+const MEAL_INITIAL: Record<MealSlot, string> = { breakfast: "B", lunch: "L", dinner: "D", snacks: "S" };
+
+// ---------- unit preference ----------
+
+export function useGlucoseUnit(): [GlucoseUnit, (unit: GlucoseUnit) => void] {
+  const [unit, setUnit] = useState<GlucoseUnit>(() => loadGlucoseUnit());
+  useEffect(() => {
+    const onChange = () => setUnit(loadGlucoseUnit());
+    window.addEventListener(GLUCOSE_UNIT_EVENT, onChange);
+    return () => window.removeEventListener(GLUCOSE_UNIT_EVENT, onChange);
+  }, []);
+  return [unit, (next) => {
+    saveGlucoseUnit(next);
+    setUnit(next);
+  }];
+}
+
+// ---------- data ----------
+
+export type GlucoseLoadStatus = "disconnected" | "loading" | AppleHealthGlucoseStatus;
+
+export interface GlucoseOverview {
+  readonly status: GlucoseLoadStatus;
+  /** The last 14 days of readings, oldest first. */
+  readonly readings: readonly AppleHealthGlucoseSample[];
+  /** Daily summaries for the last 90 days. */
+  readonly daily: readonly AppleHealthGlucoseDay[];
+}
+
+const DISCONNECTED: GlucoseOverview = { status: "disconnected", readings: [], daily: [] };
+
+/** Reads the last 14 days of readings and 90 days of daily averages when the
+ *  screen opens (and again when the connection changes). Nothing is kept
+ *  after the screen closes. */
+export function useGlucoseOverview(connected: boolean): GlucoseOverview {
+  const [overview, setOverview] = useState<GlucoseOverview>(connected ? { status: "loading", readings: [], daily: [] } : DISCONNECTED);
+  useEffect(() => {
+    if (!connected) {
+      setOverview(DISCONNECTED);
+      return undefined;
+    }
+    let active = true;
+    setOverview({ status: "loading", readings: [], daily: [] });
+    const now = Date.now();
+    ensureGlucoseAccess()
+      .then(() => Promise.all([readAppleHealthGlucoseReadings(now - OVERVIEW_DAYS * DAY_MS, now), readAppleHealthGlucoseDaily(DAILY_DAYS)]))
+      .then(([readings, daily]) => {
+        if (!active) return;
+        const status: AppleHealthGlucoseStatus = readings.status === "ok" || daily.status === "ok"
+          ? "ok"
+          : readings.status === "denied" || daily.status === "denied"
+            ? "denied"
+            : readings.status === "unavailable" && daily.status === "unavailable"
+              ? "unavailable"
+              : "empty";
+        setOverview({ status, readings: readings.samples, daily: daily.days });
+      })
+      .catch(() => {
+        if (active) setOverview({ status: "unavailable", readings: [], daily: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, [connected]);
+  return overview;
+}
+
+/** One day's readings, read when `dateKey` changes. */
+export function useGlucoseDay(connected: boolean, dateKey: string): { status: GlucoseLoadStatus; samples: readonly AppleHealthGlucoseSample[] } {
+  const [state, setState] = useState<{ status: GlucoseLoadStatus; samples: readonly AppleHealthGlucoseSample[] }>({
+    status: connected ? "loading" : "disconnected",
+    samples: [],
+  });
+  useEffect(() => {
+    if (!connected) {
+      setState({ status: "disconnected", samples: [] });
+      return undefined;
+    }
+    let active = true;
+    setState({ status: "loading", samples: [] });
+    const { startMs, endMs } = dayBounds(dateKey);
+    ensureGlucoseAccess()
+      .then(() => readAppleHealthGlucoseReadings(startMs, Math.min(endMs, Date.now() + 60_000)))
+      .then((result) => {
+        if (active) setState({ status: result.status, samples: result.samples });
+      })
+      .catch(() => {
+        if (active) setState({ status: "unavailable", samples: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, [connected, dateKey]);
+  return state;
+}
+
+function timeLabel(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+function hourLabel(ms: number): string {
+  const h = new Date(ms).getHours();
+  if (h === 0) return "12a";
+  if (h === 12) return "12p";
+  return h < 12 ? `${h}a` : `${h - 12}p`;
+}
+
+/** "Newest reading 2:40 pm, 3 h ago · Dexcom G7 via Apple Health". */
+export function freshnessText(samples: readonly AppleHealthGlucoseSample[], nowMs = Date.now()): string | null {
+  const last = samples[samples.length - 1];
+  if (!last) return null;
+  const sameDay = new Date(last.tMs).toDateString() === new Date(nowMs).toDateString();
+  const when = sameDay ? timeLabel(last.tMs) : `${new Date(last.tMs).toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${timeLabel(last.tMs)}`;
+  const source = last.source ? `${last.source} via Apple Health` : "Apple Health";
+  return `Newest reading ${when}, ${formatAgo(last.tMs, nowMs)} · ${source}`;
+}
+
+function statusLine(status: GlucoseLoadStatus): string {
+  switch (status) {
+    case "disconnected":
+      return "Connect Apple Health to see glucose";
+    case "loading":
+      return "Reading Apple Health…";
+    case "unavailable":
+      return "Glucose from Apple Health shows in the iPhone app";
+    case "denied":
+      return "Mike can't read glucose. Allow it in the Health app";
+    default:
+      return "No glucose readings in Apple Health yet";
+  }
+}
+
+// ---------- day chart ----------
+
+function useWidth<T extends HTMLElement>(fallback: number): [RefObject<T>, number] {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(fallback);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const w = Math.round(el.getBoundingClientRect().width);
+      if (w > 0) setWidth(w);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
+}
+
+export interface GlucoseDayChartProps {
+  readonly samples: readonly AppleHealthGlucoseSample[];
+  readonly dateKey: string;
+  readonly unit: GlucoseUnit;
+  readonly markers?: readonly { meal: MealSlot; timeMs: number }[];
+  readonly compact?: boolean;
+}
+
+/** One local day, midnight to midnight: the readings as dots, the 70–180
+ *  reference band, a dashed best-fit curve, and a pin for each logged meal.
+ *  Drag or hover to read the nearest reading. */
+export function GlucoseDayChart({ samples, dateKey, unit, markers = [], compact = false }: GlucoseDayChartProps) {
+  const [ref, width] = useWidth<HTMLDivElement>(320);
+  const [active, setActive] = useState<number | null>(null);
+  const describedBy = useId();
+  const height = compact ? 132 : 210;
+  const { startMs, endMs } = dayBounds(dateKey);
+  const decimals = glucoseDecimals(unit);
+
+  const layout = useMemo(() => {
+    const values = samples.map((s) => toUnit(s.mgDl, unit));
+    const lo = Math.min(toUnit(GLUCOSE_RANGE_MG_DL.low, unit), ...values);
+    const hi = Math.max(toUnit(GLUCOSE_RANGE_MG_DL.high, unit), ...values);
+    const scale = niceScale(lo, hi);
+    const labels = scale.ticks.map((t) => t.toFixed(unit === "mmol/L" && scale.step < 1 ? 1 : 0));
+    const gutter = Math.round(Math.max(...labels.map((l) => l.length), 2) * 6.8 + 10);
+    const top = 18;
+    const bottom = height - 22;
+    const left = 4;
+    const right = width - gutter;
+    const x = (ms: number) => left + ((ms - startMs) / (endMs - startMs)) * (right - left);
+    const y = (v: number) => bottom - ((v - scale.min) / (scale.max - scale.min)) * (bottom - top);
+    const fit = fitCurves(
+      samples.map((s) => ({ x: s.tMs, y: toUnit(s.mgDl, unit) })),
+      { bandwidth: FIT_BANDWIDTH_MS, maxGap: FIT_MAX_GAP_MS, minPoints: 4, samples: 160 },
+    ).map((curve) => fitPathData(curve.map((p) => ({ x: x(p.x), y: y(p.y) }))));
+    const hours = (compact ? [6, 12, 18] : [0, 6, 12, 18, 24]).map((h) => startMs + h * 3_600_000);
+    return { scale, labels, top, bottom, left, right, x, y, fit, hours };
+  }, [samples, unit, width, height, startMs, endMs, compact]);
+
+  const dense = samples.length > 96;
+  const pick = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (samples.length === 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    let best = 0;
+    let bestD = Infinity;
+    samples.forEach((s, i) => {
+      const d = Math.abs(layout.x(s.tMs) - px);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    setActive(bestD <= 24 ? best : null);
+  };
+
+  const activeSample = active !== null ? samples[active] : null;
+  const summary = summarizeGlucose(samples);
+  const srText = samples.length === 0
+    ? `No glucose readings on ${formatShort(dateKey)}.`
+    : `${samples.length} glucose ${samples.length === 1 ? "reading" : "readings"} on ${formatShort(dateKey)}, from ${timeLabel(samples[0].tMs)} to ${timeLabel(samples[samples.length - 1].tMs)}. Average ${formatGlucose(summary.averageMgDl ?? 0, unit)} ${unit}, lowest ${formatGlucose(Math.min(...samples.map((s) => s.mgDl)), unit)}, highest ${formatGlucose(Math.max(...samples.map((s) => s.mgDl)), unit)}.`;
+
+  return (
+    <div className={`glu-day${compact ? " glu-day--compact" : ""}`}>
+      <div
+        ref={ref}
+        className="glu-day__plot"
+        style={{ height }}
+        role="img"
+        aria-label={`Glucose readings, ${formatShort(dateKey)}`}
+        aria-describedby={describedBy}
+        data-testid="glucose-day-chart"
+        onPointerDown={(e) => {
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* optional */ }
+          pick(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType === "mouse" || e.buttons > 0) pick(e);
+        }}
+        onPointerUp={(e) => { if (e.pointerType !== "mouse") setActive(null); }}
+        onPointerLeave={() => setActive(null)}
+      >
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
+          {(() => {
+            const yHi = layout.y(toUnit(GLUCOSE_RANGE_MG_DL.high, unit));
+            const yLo = layout.y(toUnit(GLUCOSE_RANGE_MG_DL.low, unit));
+            return <rect className="glu-band" x={layout.left} width={layout.right - layout.left} y={yHi} height={Math.max(1, yLo - yHi)} rx={4} />;
+          })()}
+          {layout.scale.ticks.map((t, k) => (
+            <g key={t}>
+              <line className="glu-grid" x1={layout.left} x2={layout.right} y1={layout.y(t)} y2={layout.y(t)} />
+              <text className="glu-axis" x={width - 2} y={layout.y(t)} dy="0.32em" textAnchor="end">{layout.labels[k]}</text>
+            </g>
+          ))}
+          {layout.hours.map((ms, i) => (
+            <text
+              key={ms}
+              className="glu-axis"
+              x={layout.x(ms)}
+              y={height - 6}
+              textAnchor={compact ? "middle" : i === 0 ? "start" : i === layout.hours.length - 1 ? "end" : "middle"}
+            >
+              {hourLabel(ms === endMs ? startMs : ms)}
+            </text>
+          ))}
+          {markers.map((m) => (
+            <g key={`${m.meal}-${m.timeMs}`} className="glu-meal" data-testid="glucose-meal-marker">
+              <line x1={layout.x(m.timeMs)} x2={layout.x(m.timeMs)} y1={layout.top - 2} y2={layout.bottom} />
+              <circle cx={layout.x(m.timeMs)} cy={9} r={8} />
+              <text x={layout.x(m.timeMs)} y={9} dy="0.34em" textAnchor="middle">{MEAL_INITIAL[m.meal]}</text>
+            </g>
+          ))}
+          {samples.map((s) => (
+            <circle key={s.tMs} className="glu-dot" cx={layout.x(s.tMs)} cy={layout.y(toUnit(s.mgDl, unit))} r={dense ? 1.7 : 3} />
+          ))}
+          {layout.fit.map((d, i) => (
+            <path key={`fit-${i}`} className="glu-fit" data-testid="glucose-fit" d={d} />
+          ))}
+          {activeSample ? (
+            <g className="glu-cross">
+              <line x1={layout.x(activeSample.tMs)} x2={layout.x(activeSample.tMs)} y1={layout.top} y2={layout.bottom} />
+              <circle cx={layout.x(activeSample.tMs)} cy={layout.y(toUnit(activeSample.mgDl, unit))} r={4.5} />
+            </g>
+          ) : null}
+        </svg>
+        {activeSample ? (
+          <div
+            className={`glu-tip${layout.x(activeSample.tMs) > width * 0.55 ? " glu-tip--left" : ""}`}
+            style={{ left: layout.x(activeSample.tMs) }}
+            aria-hidden="true"
+          >
+            <strong>{toUnit(activeSample.mgDl, unit).toFixed(decimals)} {unit}</strong>
+            <span>{timeLabel(activeSample.tMs)}{activeSample.userEntered ? " · entered" : ""}</span>
+          </div>
+        ) : null}
+        {samples.length === 0 ? <p className="glu-day__empty">No readings this day</p> : null}
+      </div>
+      <p id={describedBy} className="sr-only">{srText}</p>
+    </div>
+  );
+}
+
+// ---------- the Charts card ----------
+
+export function GlucoseCard({ overview, unit, onOpen }: {
+  readonly overview: GlucoseOverview;
+  readonly unit: GlucoseUnit;
+  readonly onOpen: (card: HTMLButtonElement) => void;
+}) {
+  const summary = useMemo(() => summarizeGlucose(overview.readings), [overview.readings]);
+  const spark = useMemo(() => {
+    const byDate = new Map(overview.daily.map((d) => [d.date, d.avgMgDl]));
+    const today = todayKey();
+    return Array.from({ length: OVERVIEW_DAYS }, (_, i) => {
+      const v = byDate.get(addDays(today, i - (OVERVIEW_DAYS - 1)));
+      return v === undefined ? null : toUnit(v, unit);
+    });
+  }, [overview.daily, unit]);
+  const ok = overview.status === "ok" && summary.averageMgDl !== null;
+  const fresh = ok ? freshnessText(overview.readings) : null;
+
+  return (
+    <button
+      type="button"
+      className="chart-bento-card chart-bento-card--wide glu-card"
+      data-testid="charts-card-glucose"
+      aria-haspopup="dialog"
+      onClick={(event) => onOpen(event.currentTarget)}
+    >
+      <span className="chart-bento-kick">
+        <i className="chart-bento-dot" style={{ background: "var(--mike-accent)" }} aria-hidden="true" />
+        <span className="chart-bento-title">Glucose</span>
+        <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
+      </span>
+      <span className="chart-bento-val">
+        <strong>{ok ? formatGlucose(summary.averageMgDl as number, unit) : "—"}</strong>
+        {ok ? <small>{unit} avg · 14 days</small> : null}
+      </span>
+      <span className="chart-bento-spark-slot chart-bento-spark-slot--wide">
+        <Sparkline values={ok ? spark : []} height={64} color="var(--mike-accent)" target={null} gradientId="charts-glucose-spark" maxGap={3} />
+      </span>
+      <span className="chart-bento-foot">
+        <span className="chart-bento-foot-target">{fresh ?? statusLine(overview.status)}</span>
+        {ok ? <span className="chart-bento-change glu-card__tir">{Math.round(summary.inRange * 100)}% in range</span> : null}
+      </span>
+      <span className="sr-only">
+        {ok
+          ? `Glucose, last 14 days: average ${formatGlucose(summary.averageMgDl as number, unit)} ${unit}, ${Math.round(summary.inRange * 100)} percent of readings in the ${formatRange(unit)} reference range. ${fresh ?? ""}. Opens glucose details.`
+          : `${statusLine(overview.status)}. Opens glucose details.`}
+      </span>
+    </button>
+  );
+}
+
+// ---------- the pushed page ----------
+
+function carbsOfEntry(getFood: FoodResolver) {
+  return (entry: DiaryEntry): number | null => {
+    const food = getFood(entry.foodId);
+    if (!food) return null;
+    return scaleFood(food, entry.grams).carbohydrates ?? null;
+  };
+}
+
+function RangeBar({ below, inRange, above }: { below: number; inRange: number; above: number }) {
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <div className="glu-tir">
+      <div className="glu-tir__bar" aria-hidden="true">
+        {below > 0 ? <span className="glu-tir__seg is-below" style={{ flexGrow: below }} /> : null}
+        {inRange > 0 ? <span className="glu-tir__seg is-in" style={{ flexGrow: inRange }} /> : null}
+        {above > 0 ? <span className="glu-tir__seg is-above" style={{ flexGrow: above }} /> : null}
+      </div>
+      <ul className="glu-tir__legend">
+        <li><i className="is-below" aria-hidden="true" />Below <b>{pct(below)}</b></li>
+        <li><i className="is-in" aria-hidden="true" />In range <b>{pct(inRange)}</b></li>
+        <li><i className="is-above" aria-hidden="true" />Above <b>{pct(above)}</b></li>
+      </ul>
+    </div>
+  );
+}
+
+export function GlucoseDetailPage({
+  overview,
+  connected,
+  onConnect,
+  diary,
+  getFood,
+  initialDate,
+  onClose,
+}: {
+  readonly overview: GlucoseOverview;
+  readonly connected: boolean;
+  readonly onConnect: () => void;
+  readonly diary: readonly DiaryEntry[];
+  readonly getFood: FoodResolver;
+  readonly initialDate: string;
+  readonly onClose: () => void;
+}) {
+  const [unit, setUnit] = useGlucoseUnit();
+  const today = todayKey();
+  const [date, setDate] = useState(initialDate > today ? today : initialDate);
+  const day = useGlucoseDay(connected, date);
+  const summary = useMemo(() => summarizeGlucose(overview.readings), [overview.readings]);
+  const markers = useMemo(
+    () => mealMarkers(diary.filter((e) => e.date === date), date, carbsOfEntry(getFood)),
+    [diary, date, getFood],
+  );
+  const meals = useMemo(() => mealGlucose(markers, day.samples), [markers, day.samples]);
+  const dailyPoints = useMemo(() => dailyAveragePoints(overview.daily, unit), [overview.daily, unit]);
+  const band = { min: toUnit(GLUCOSE_RANGE_MG_DL.low, unit), max: toUnit(GLUCOSE_RANGE_MG_DL.high, unit) };
+  const fresh = freshnessText(overview.readings);
+  const mealLabel = (meal: MealSlot) => MEALS.find((m) => m.id === meal)?.label ?? meal;
+
+  return (
+    <ChartsDetailShell title="Glucose" testId="glucose-detail-page" onClose={onClose}>
+      <p className="chart-detail-caption" data-testid="glucose-freshness">
+        {fresh ?? statusLine(overview.status === "loading" ? day.status : overview.status)}
+      </p>
+
+      {!connected ? (
+        <button type="button" className="chart-detail-action" onClick={onConnect}>Connect Apple Health</button>
+      ) : null}
+
+      <section className="chart-detail-card glu-day-card" aria-label="Readings by day">
+        <div className="glu-daynav">
+          <button type="button" className="glu-daynav__btn" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}>
+            <Icon name="chevronLeft" size={20} />
+          </button>
+          <span className="glu-daynav__label" data-testid="glucose-day-label">{relativeLabel(date)}</span>
+          <button
+            type="button"
+            className="glu-daynav__btn"
+            aria-label="Next day"
+            disabled={date >= today}
+            onClick={() => setDate(addDays(date, 1))}
+          >
+            <Icon name="chevronRight" size={20} />
+          </button>
+        </div>
+        <GlucoseDayChart samples={day.samples} dateKey={date} unit={unit} markers={markers} />
+        <ul className="glu-key" aria-label="Chart key">
+          <li><i className="glu-key__dot" aria-hidden="true" />Reading</li>
+          <li><i className="glu-key__fit" aria-hidden="true" />Best fit</li>
+          <li><i className="glu-key__band" aria-hidden="true" />{formatRange(unit)}</li>
+          {markers.length > 0 ? <li><i className="glu-key__meal" aria-hidden="true" />Meal logged</li> : null}
+        </ul>
+      </section>
+
+      {markers.length > 0 ? (
+        <section className="chart-detail-card" aria-labelledby="glu-meals-h">
+          <h3 id="glu-meals-h" className="chart-detail-h">Around your meals</h3>
+          <ul className="chart-detail-rows" data-testid="glucose-meal-rows">
+            {meals.map((m) => (
+              <li key={`${m.meal}-${m.timeMs}`} className="chart-detail-row">
+                <span className="chart-detail-row-icon" aria-hidden="true"><Icon name={m.meal} size={16} /></span>
+                <span className="chart-detail-row-text">
+                  <strong>
+                    {mealLabel(m.meal)} · {timeLabel(m.timeMs)}
+                    {m.carbsG !== null ? ` · ${m.carbsG} g carbs` : ""}
+                  </strong>
+                  <span>
+                    {m.riseMgDl !== null && m.peakMgDl !== null && m.peakMs !== null
+                      ? `${formatGlucoseChange(m.riseMgDl, unit)} ${unit} in the 2 hours after, highest ${formatGlucose(m.peakMgDl, unit)} at ${timeLabel(m.peakMs)}`
+                      : m.peakMgDl !== null && m.peakMs !== null
+                        ? `Highest ${formatGlucose(m.peakMgDl, unit)} ${unit} at ${timeLabel(m.peakMs)}; no reading just before the meal to compare`
+                        : "Not enough readings in the 2 hours after to compare"}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {summary.count > 0 ? (
+        <section className="chart-detail-card" aria-labelledby="glu-sum-h" data-testid="glucose-summary">
+          <h3 id="glu-sum-h" className="chart-detail-h">Last 14 days</h3>
+          <div className="glu-stats">
+            <div>
+              <span className="glu-stats__label">Average</span>
+              <span className="glu-stats__value">{formatGlucose(summary.averageMgDl as number, unit)} <small>{unit}</small></span>
+            </div>
+            <div>
+              <span className="glu-stats__label">Variability</span>
+              <span className="glu-stats__value">{summary.cvPercent === null ? "—" : `${Math.round(summary.cvPercent)}%`} <small>CV</small></span>
+            </div>
+            <div>
+              <span className="glu-stats__label">Readings</span>
+              <span className="glu-stats__value">{summary.count.toLocaleString()} <small>{summary.daysWithReadings} days</small></span>
+            </div>
+          </div>
+          <RangeBar below={summary.below} inRange={summary.inRange} above={summary.above} />
+          <p className="glu-note">Share of readings inside {formatRange(unit)}, the reference range commonly used for adults with diabetes. Your own range may differ; ask your care team.</p>
+        </section>
+      ) : null}
+
+      {dailyPoints.length > 0 ? (
+        <section className="chart-detail-card chart-detail-chart" aria-labelledby="glu-daily-h">
+          <h3 id="glu-daily-h" className="chart-detail-h">Daily average</h3>
+          <TrendChart
+            points={dailyPoints}
+            label="Daily average glucose"
+            unit={unit}
+            band={band}
+            smoothing="none"
+            decimals={glucoseDecimals(unit)}
+            showInsights={false}
+            defaultRange="1M"
+            labels={{ daily: "Daily average", band: "Reference range" }}
+            headingLevel={4}
+          />
+        </section>
+      ) : null}
+
+      <section className="chart-detail-card glu-units" aria-labelledby="glu-units-h">
+        <h3 id="glu-units-h" className="chart-detail-h">Units</h3>
+        <div className="glu-seg" role="group" aria-label="Glucose units">
+          {(["mg/dL", "mmol/L"] as const).map((u) => (
+            <button key={u} type="button" aria-pressed={unit === u} onClick={() => setUnit(u)}>{u}</button>
+          ))}
+        </div>
+      </section>
+
+      <p className="glu-note glu-note--foot">
+        For information only, not for medical decisions or dosing. Readings come from Apple Health and can arrive hours late
+        (Dexcom writes about 3 hours behind). Mike doesn't send glucose anywhere: it stays on this iPhone.
+      </p>
+    </ChartsDetailShell>
+  );
+}
+
+// ---------- the optional Today card ----------
+
+export function TodayGlucoseCard({ connected, date, entries, getFood, onOpen }: {
+  readonly connected: boolean;
+  readonly date: string;
+  readonly entries: readonly DiaryEntry[];
+  readonly getFood: FoodResolver;
+  readonly onOpen: () => void;
+}) {
+  const [unit] = useGlucoseUnit();
+  const day = useGlucoseDay(connected, date);
+  const markers = useMemo(() => mealMarkers(entries, date, carbsOfEntry(getFood)), [entries, date, getFood]);
+  const fresh = freshnessText(day.samples);
+  return (
+    <section className="mike-today-section glu-today" aria-labelledby="glu-today-h" data-testid="today-glucose">
+      <button type="button" className="glu-today__head" onClick={onOpen} aria-haspopup="dialog">
+        <h2 id="glu-today-h" className="mike-today-section-title">Glucose</h2>
+        <span className="glu-today__chev" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
+      </button>
+      <p className="mike-today-meta glu-today__fresh">{fresh ?? statusLine(day.status)}</p>
+      {day.samples.length > 0 ? <GlucoseDayChart samples={day.samples} dateKey={date} unit={unit} markers={markers} compact /> : null}
+    </section>
+  );
+}

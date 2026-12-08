@@ -110,6 +110,12 @@ export interface DiaryNutrientPreviewProps {
   variant?: "phone" | "web";
   /** Optional Today reminder banner rendered directly above the Today bento. */
   premiumBanner?: ReactNode;
+  /** Phone only, for the configurable Today (src/lib/todayLayout.ts). Each
+   *  defaults to true. With the score off, the side cards fill the row; with no
+   *  side cards, the score does. */
+  showScore?: boolean;
+  showCalories?: boolean;
+  showBanner?: boolean;
 }
 
 /** The hero score and the calories-left block. */
@@ -118,6 +124,9 @@ export function DiaryNutrientPreview({
   displayScoreOverride, segmentCoverageOverrides, segmentPulseTimestamps, stageRef, onOpenNutrient, pages = [],
   variant = "phone",
   premiumBanner,
+  showScore = true,
+  showCalories = true,
+  showBanner = true,
 }: DiaryNutrientPreviewProps) {
   const web = variant === "web";
   const ring = useScoreRing3D();
@@ -246,11 +255,13 @@ export function DiaryNutrientPreview({
   );
   const sidePages = pages.filter((page) => page.id !== "mike");
   const paywall = usePremiumPaywallOptional();
-  const resolvedPremiumBanner =
-    premiumBanner ??
-    (paywall?.showTodayBanner ? (
-      <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} />
-    ) : null);
+  const resolvedPremiumBanner = !showBanner
+    ? null
+    : premiumBanner ??
+      (paywall?.showTodayBanner ? (
+        <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} />
+      ) : null);
+  const heroLayout = !showScore ? " is-side-only" : sidePages.length === 0 ? " is-score-only" : "";
 
   return (
     <>
@@ -269,11 +280,17 @@ export function DiaryNutrientPreview({
             </div>
           </div>
         </section>
-      ) : (
+      ) : !showScore && sidePages.length === 0 ? null : (
         /* Today bento (owner 2026-12-05): the micronutrient score card on the left,
          * Sleep and Weight stacked on the right. No swipe pages, no dots, no Mike card. */
-        <section className="mike-today-section mike-today-hero is-bento" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
-          <div
+        <section
+          className={`mike-today-section mike-today-hero is-bento${heroLayout}`}
+          ref={showScore ? heroRef : undefined}
+          aria-labelledby={showScore ? "mike-today-score-title" : undefined}
+          aria-label={showScore ? undefined : "Sleep and weight"}
+          data-testid={showScore ? "diary-nutrient-preview" : "today-body-row"}
+        >
+          {showScore ? <div
             className="mike-bento-card mike-bento-score"
             aria-label="Score"
             data-page-swipe-ignore
@@ -294,18 +311,33 @@ export function DiaryNutrientPreview({
               <span className="mike-bento-groups-dot" aria-hidden="true">·</span>
               <span data-group="minerals">Minerals <strong>{score.minerals.covered}/{score.minerals.total}</strong></span>
             </p>
-          </div>
-          <div className="mike-bento-side" data-testid="score-bento-side">
-            {sidePages.map((page) => (
-              <div key={page.id} className="mike-bento-slot" aria-label={page.label} data-testid={`score-page-${page.id}`}>
-                {page.node}
-              </div>
-            ))}
-          </div>
+          </div> : null}
+          {sidePages.length > 0 ? (
+            <div className="mike-bento-side" data-testid="score-bento-side">
+              {sidePages.map((page) => (
+                <div key={page.id} className="mike-bento-slot" aria-label={page.label} data-testid={`score-page-${page.id}`}>
+                  {page.node}
+                </div>
+              ))}
+            </div>
+          ) : null}
         </section>
       )}
 
-      {web ? null : <section className="mike-today-section mike-today-calories" data-testid="calories-macros" aria-label="Calories and macros" ref={caloriesRef}>
+      {web || !showCalories ? null : <TodayCaloriesCard calories={calories} macros={macros} caloriesRef={caloriesRef} />}
+    </>
+  );
+}
+
+/** Calories left (or eaten) and the three macro columns. Part of the hero by
+ *  default; the configurable Today can place it on its own. */
+export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
+  calories: DiaryNutrientPreviewProps["calories"];
+  macros: DiaryNutrientPreviewProps["macros"];
+  caloriesRef?: DiaryNutrientPreviewProps["caloriesRef"];
+}) {
+  return (
+    <section className="mike-today-section mike-today-calories" data-testid="calories-macros" aria-label="Calories and macros" ref={caloriesRef}>
         <div className="mike-today-row">
           <span className="mike-today-kicker">
             {calories.trackOnly ? "Calories today" : calories.isOver ? "Calories over" : "Calories left"}
@@ -349,8 +381,7 @@ export function DiaryNutrientPreview({
             </div>
           ))}
         </div>
-      </section>}
-    </>
+    </section>
   );
 }
 

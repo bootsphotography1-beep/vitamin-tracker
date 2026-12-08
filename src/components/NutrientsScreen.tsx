@@ -31,15 +31,17 @@ import { SleepAnalysisPage } from "./SleepAnalysisScreen";
 import { MacrosRingCard, MicrosRingCard } from "./ChartsRingCards";
 import { SleepCard, WeightCard, useMergedWeightSeries } from "./ChartsBodyCards";
 import { MacrosDetailPage, MicrosDetailPage, WeightDetailPage } from "./ChartsDetailPages";
+import { GlucoseCard, GlucoseDetailPage, useGlucoseOverview, useGlucoseUnit } from "./GlucoseCharts";
 
 /** The detail page a Charts card opens. */
-type ChartsPageId = "macros" | "micros" | "weight" | "sleep";
+type ChartsPageId = "macros" | "micros" | "weight" | "sleep" | "glucose";
 
 /** Charts: one page, no tabs (owner request 2026-12-07 — "get rid of the overview
  *  and make it all into one page that is just labeled Charts").
  *
  *  The page opens with two ring cards for today — Macros and Micros — then the
- *  over-time charts: Calories, Weight and Sleep. Every card pushes its detail
+ *  over-time charts: Calories, Weight, Sleep and Glucose (Apple Health,
+ *  read only, kept on the device). Every card pushes its detail
  *  page over the screen (PushedPage), and the vitamin list keeps its nutrient
  *  drill-down and the ReferenceSettings slide. */
 export function NutrientsScreen() {
@@ -74,6 +76,8 @@ export function NutrientsScreen() {
   );
 
   const weightSeries = useMergedWeightSeries();
+  const glucose = useGlucoseOverview(healthOn && !preview);
+  const [glucoseUnit] = useGlucoseUnit();
 
   // The Sleep page's per-night loader, shared with the Diary's.
   const loadSleepNight = useMemo(() => {
@@ -191,6 +195,7 @@ export function NutrientsScreen() {
           <>
             <WeightCard series={weightSeries} onOpen={(card) => openDetail("weight", card)} />
             <SleepCard connected={healthOn} onOpen={(card) => openDetail("sleep", card)} />
+            <GlucoseCard overview={glucose} unit={glucoseUnit} onOpen={(card) => openDetail("glucose", card)} />
           </>
         )}
         onNavigateNutrients={() => setOpenPage("micros")}
@@ -230,6 +235,20 @@ export function NutrientsScreen() {
       <PushedPage open={openPage === "weight"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
         {openPage === "weight" ? (
           <WeightDetailPage series={weightSeries} onClose={() => setOpenPage(null)} />
+        ) : null}
+      </PushedPage>
+
+      <PushedPage open={openPage === "glucose"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
+        {openPage === "glucose" ? (
+          <GlucoseDetailPage
+            overview={glucose}
+            connected={healthOn}
+            onConnect={connectHealth}
+            diary={state.diary}
+            getFood={getFood}
+            initialDate={date}
+            onClose={() => setOpenPage(null)}
+          />
         ) : null}
       </PushedPage>
 

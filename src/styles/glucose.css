@@ -1,0 +1,404 @@
+/* Glucose (src/components/GlucoseCharts.tsx). Stone & Tide tokens only, so
+   light and dark follow the app. One accent (the app's Tide) for readings and
+   the reference band; above / below range are neutral inks on purpose: this is
+   a record of readings, not an alarm. */
+
+/* ---- day chart ---- */
+.glu-day {
+  min-width: 0;
+}
+
+.glu-day__plot {
+  position: relative;
+  width: 100%;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.glu-day__plot svg {
+  display: block;
+  overflow: visible;
+}
+
+.glu-band {
+  fill: var(--mike-accent);
+  fill-opacity: 0.1;
+}
+
+.glu-grid {
+  stroke: var(--mike-ink-3);
+  stroke-opacity: 0.22;
+  stroke-width: 1;
+}
+
+.glu-axis {
+  fill: var(--mike-ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.glu-dot {
+  fill: var(--mike-accent);
+  fill-opacity: 0.75;
+}
+
+.glu-fit {
+  fill: none;
+  stroke: var(--mike-ink);
+  stroke-opacity: 0.62;
+  stroke-width: 2.2;
+  stroke-dasharray: 10 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.glu-meal line {
+  stroke: var(--mike-ink-2);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.glu-meal circle {
+  fill: var(--mike-surface);
+  stroke: var(--mike-ink-2);
+  stroke-width: 1;
+}
+
+.glu-meal text {
+  fill: var(--mike-ink);
+  font-size: 9.5px;
+  font-weight: 700;
+  font-family: inherit;
+}
+
+.glu-cross line {
+  stroke: var(--mike-ink-2);
+  stroke-width: 1;
+}
+
+.glu-cross circle {
+  fill: var(--mike-surface);
+  stroke: var(--mike-accent);
+  stroke-width: 2;
+}
+
+.glu-tip {
+  position: absolute;
+  top: 20px;
+  transform: translateX(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: var(--mike-surface);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mike-ink-2);
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.glu-tip strong {
+  color: var(--mike-ink);
+  font-size: 14px;
+}
+
+.glu-tip--left {
+  transform: translateX(calc(-100% - 8px));
+}
+
+.glu-day__empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: 13px;
+  color: var(--mike-ink-2);
+  pointer-events: none;
+}
+
+/* ---- detail page ---- */
+.glu-day-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glu-daynav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.glu-daynav__label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.glu-daynav__btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--mike-ink);
+  cursor: pointer;
+}
+
+.glu-daynav__btn:disabled {
+  color: var(--mike-ink-3);
+  cursor: default;
+}
+
+.glu-daynav__btn:not(:disabled):active {
+  transform: scale(0.94);
+}
+
+.glu-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mike-ink-2);
+}
+
+.glu-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.glu-key i {
+  display: inline-block;
+}
+
+.glu-key__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mike-accent);
+}
+
+.glu-key__fit {
+  width: 18px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--mike-ink) 0 10px, transparent 10px 13px, var(--mike-ink) 13px);
+  opacity: 0.62;
+}
+
+.glu-key__band {
+  width: 14px;
+  height: 9px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--mike-accent) 18%, transparent);
+}
+
+.glu-key__meal {
+  width: 0;
+  height: 11px;
+  border-left: 1px dashed var(--mike-ink-2);
+}
+
+.glu-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.glu-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.glu-stats__label {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+.glu-stats__value {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 650;
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.glu-stats__value small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+.glu-tir__bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.glu-tir__seg {
+  flex-basis: 0;
+  min-width: 3px;
+}
+
+.glu-tir__seg.is-in,
+.glu-tir__legend i.is-in {
+  background: var(--mike-accent);
+}
+
+.glu-tir__seg.is-below,
+.glu-tir__legend i.is-below {
+  background: var(--mike-ink-2);
+}
+
+.glu-tir__seg.is-above,
+.glu-tir__legend i.is-above {
+  background: var(--mike-ink-3);
+}
+
+.glu-tir__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mike-ink-2);
+}
+
+.glu-tir__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.glu-tir__legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.glu-tir__legend b {
+  color: var(--mike-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.glu-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--mike-ink-2);
+}
+
+.glu-note--foot {
+  margin: 4px 4px 0;
+}
+
+.glu-units {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.glu-units .chart-detail-h {
+  margin: 0;
+}
+
+.glu-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mike-ink) 7%, transparent);
+}
+
+.glu-seg button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.glu-seg button[aria-pressed="true"] {
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+/* ---- Charts card ---- */
+.glu-card__tir {
+  color: var(--mike-ink-2);
+}
+
+/* ---- Today card: the same surface card as Calories & macros ---- */
+.mike-today .glu-today {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 6px 16px 14px;
+  background: var(--mike-surface);
+  border-radius: 16px;
+}
+
+.glu-today__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.glu-today__chev {
+  color: var(--mike-ink-2);
+}
+
+.mike-today .glu-today__fresh {
+  margin: -8px 0 4px;
+  text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glu-daynav__btn:not(:disabled):active {
+    transform: none;
+  }
+}

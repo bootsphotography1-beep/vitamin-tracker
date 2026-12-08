@@ -31,7 +31,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Mike lets you choose a nutrition label photo from your library when adding a packaged food.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Mike reads your active energy, resting energy, workouts, body weight, sleep analysis, and heart rate from Apple Health to show daily calories out, weight trends, sleep duration and heart rate during sleep, and activity summaries.</string>
+	<string>Mike reads your active energy, resting energy, workouts, body weight, sleep analysis, heart rate, and blood glucose from Apple Health to show daily calories out, weight trends, sleep duration and heart rate during sleep, your glucose readings next to the meals you log, and activity summaries. Glucose readings stay on your iPhone.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Mike optionally saves your logged meals (dietary calories, protein, carbohydrates, and fat) to Apple Health when you turn on Save meals to Apple Health.</string>
 	<key>NSMicrophoneUsageDescription</key>

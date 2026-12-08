@@ -1,3 +1,4 @@
+import { fitCurves, fitPathData } from "./charts/fitCurve";
 import {
   useCallback,
   useEffect,
@@ -121,6 +122,9 @@ function useElementSize(remeasureKey: unknown): [RefObject<HTMLDivElement>, numb
   }, [remeasureKey]);
   return [ref, size.width, size.height];
 }
+
+/** Half-width of the heart-rate best-fit curve's local fits. */
+const HR_FIT_BANDWIDTH_MS = 30 * 60_000;
 
 function runPath(run: HeartPoint[], x: (ms: number) => number, y: (bpm: number) => number): string {
   return run.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.ms).toFixed(1)} ${y(p.bpm).toFixed(1)}`).join(" ");
@@ -488,6 +492,14 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
                         <g key={`run-${run[0].ms}`}>
                           <path className="sl-hr-fill" d={fillPath(run, scale.x, yBpm, hrBottom)} fill={`url(#${gradientId})`} />
                           <path className="sl-hr" d={runPath(run, scale.x, yBpm)} pathLength={1} strokeDasharray={1} strokeDashoffset={0} />
+                          {fitCurves(run.map((p) => ({ x: p.ms, y: p.bpm })), { bandwidth: HR_FIT_BANDWIDTH_MS }).map((curve, k) => (
+                            <path
+                              key={`fit-${k}`}
+                              className="sl-hr-fit"
+                              data-testid="sl-hr-fit"
+                              d={fitPathData(curve.map((p) => ({ x: scale.x(p.x), y: yBpm(p.y) })))}
+                            />
+                          ))}
                         </g>
                       ) : (
                         <circle key={`run-${run[0].ms}`} className="sl-hr-dot" cx={scale.x(run[0].ms)} cy={yBpm(run[0].bpm)} r={2.5} />

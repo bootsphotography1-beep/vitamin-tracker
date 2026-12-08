@@ -8,7 +8,7 @@ describe("Today bento: score card left, Sleep and Weight stacked right (owner 20
   it("replaces the swipe carousel and its dots; Mike's tip no longer renders on Today", () => {
     const preview = read("src/components/DiaryNutrientPreview.tsx");
     // The phone hero is the bento, with no carousel, page dots or Mike card.
-    expect(preview).toMatch(/className="mike-today-section mike-today-hero is-bento"/);
+    expect(preview).toContain("mike-today-section mike-today-hero is-bento");
     expect(preview).not.toContain("mike-hero-dots");
     expect(preview).not.toContain("score-carousel");
     expect(preview).not.toContain("aria-roledescription=\"carousel\"");

@@ -23,6 +23,7 @@ import {
   type TrendRangeId,
 } from "./charts/trendChartModel";
 import { formatGroupedInteger } from "./macroTotalsModel";
+import { fitPathData, fitSeries } from "./charts/fitCurve";
 import { Icon } from "./ui/Icon";
 import { PushedPage } from "./ui/PushedPage";
 import { ChartDetailPage } from "./ChartDetailPage";
@@ -96,10 +97,14 @@ function EnergyChart({ days, target }: { days: DashboardInsightDay[]; target: nu
   const max = Math.max(target, ...values.map((value) => value ?? 0), 1);
   const ordinate = (energy: number) => CHART_BASE - energy / max * CHART_HEIGHT;
   const points = values.map((value, index) => value === null ? null : { x: index * 32 + 16, y: ordinate(value) });
+  const fit = fitSeries(values).map((curve) => fitPathData(curve.map((p) => ({ x: p.x * 32 + 16, y: ordinate(p.y) }))));
 
   return (
     <svg className="mike-insight-chart" viewBox="0 0 224 104" preserveAspectRatio="none" aria-hidden="true">
       <path data-testid="dashboard-energy-target-line" d={`M8 ${ordinate(target)}h208`} stroke="var(--mike-ink-2)" strokeDasharray="5 5" />
+      {fit.map((d, index) => (
+        <path key={`fit-${index}`} className="mike-insight-fit" data-testid="dashboard-energy-fit" d={d} fill="none" stroke="var(--mike-ink-2)" strokeOpacity="0.6" strokeWidth="2.5" strokeDasharray="10 6" strokeLinecap="round" />
+      ))}
       {points.map((point, index) => {
         if (!point) return null;
         const previous = points[index - 1];
@@ -134,12 +139,16 @@ const BENTO_CARDS: readonly { metric: ChartMetricId; color: string | null; wide?
 /** A 64 or 44 px line of the range's values. Gaps break the line; a lone day
  *  is a dot. The stroke does not scale with the width, so it stays 2 px.
  *  Also drawn by the Charts page's Weight and Sleep cards. */
-export function Sparkline({ values, height, color, target, gradientId }: {
+export function Sparkline({ values, height, color, target, gradientId, fit = true, maxGap = 7 }: {
   values: readonly (number | null)[];
   height: number;
   color: string;
   target: number | null;
   gradientId: string;
+  /** Draw the best-fit curve through the values (default true). */
+  fit?: boolean;
+  /** The fit never bridges more empty slots than this. */
+  maxGap?: number;
 }) {
   const W = 100;
   const H = height;
@@ -169,6 +178,9 @@ export function Sparkline({ values, height, color, target, gradientId }: {
     }
   });
   if (run.length) runs.push(run);
+  const fitPaths = fit
+    ? fitSeries(values, { maxGap }).map((curve) => fitPathData(curve.map((p) => ({ x: x(p.x), y: y(p.y) }))))
+    : [];
 
   // The goal line is a 1px dashed border on its own layer, so the dash keeps
   // its length however the sparkline is stretched.
@@ -198,6 +210,9 @@ export function Sparkline({ values, height, color, target, gradientId }: {
           </g>
         );
       })}
+      {fitPaths.map((d, index) => (
+        <path key={`fit-${index}`} className="chart-bento-spark-fit" data-testid="spark-fit" d={d} />
+      ))}
       </svg>
     </>
   );
