@@ -244,7 +244,7 @@ test("single row in a meal restores and reduced motion suppresses row transition
   expect(reducedMotionHonored).toBe(true);
 });
 
-test("Notes Undo uses its own leaving animation and removes the linked diary row", async ({ page, browserName }) => {
+test("Chat receipt Undo removes the linked diary row", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const date = await page.evaluate(() => {
@@ -260,6 +260,13 @@ test("Notes Undo uses its own leaving animation and removes the linked diary row
       customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
     }));
+    // Signed in (guests get the sign-up card) with the founding offer already claimed.
+    const claimed = "2026-12-01T10:00:00.000Z";
+    localStorage.setItem("mike:auth-session:v1", JSON.stringify({
+      accessToken: "local-e2e", refreshToken: "local-e2e-r", expiresAt: Date.now() + 86_400_000,
+      user: { id: "user-e2e", email: "tester@example.com", foundingPremiumClaimedAt: claimed },
+    }));
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
     localStorage.setItem("mike:notes:v1", JSON.stringify({
       version: 1, migratedChatHistory: true, days: { [date]: { date, updatedAt: 1, entries: [
         { id: lineId, kind: "user", text: "chicken breast", createdAt: 1 },
@@ -272,41 +279,20 @@ test("Notes Undo uses its own leaving animation and removes the linked diary row
   }, { date, diaryId, lineId, logId });
   await page.reload();
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Mike", exact: true }).click();
-  await expect(page.getByTestId("mike-notes-page")).toBeVisible();
-  const noteBlock = page.getByTestId("note-logged");
-  await noteBlock.getByTestId("note-logged-toggle").click();
-  await expect(noteBlock.getByTestId("note-logged-undo")).toBeVisible();
-  await page.evaluate(() => {
-    const w = window as typeof window & { __noteMotion?: any };
-    const marks: Record<string, number | null> = { click: null, leaving: null, gone: null };
-    const handler = (event: MouseEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('[data-testid="note-logged-undo"]')) marks.click ??= performance.now();
-    };
-    document.addEventListener("click", handler, true);
-    const observer = new MutationObserver(() => {
-      const block = document.querySelector('[data-testid="note-logged"]');
-      if (block?.classList.contains("is-leaving")) marks.leaving ??= performance.now();
-      if (!block && marks.click !== null) marks.gone ??= performance.now();
-    });
-    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
-    w.__noteMotion = { marks, stop: () => { observer.disconnect(); document.removeEventListener("click", handler, true); } };
-  });
-  await noteBlock.getByTestId("note-logged-undo").click();
-  await expect(noteBlock).toHaveCount(0, { timeout: 2_000 });
+  // Round 14: the Mike chat shows a logged food as a one-line receipt; Undo
+  // takes the linked diary row out and the receipt leaves.
+  await expect(page.getByTestId("mike-chat-page")).toBeVisible();
+  const receipt = page.getByTestId("mc-receipt");
+  await expect(receipt).toBeVisible();
+  await receipt.getByTestId("mc-receipt-undo").click();
+  await expect(receipt).toHaveCount(0, { timeout: 2_000 });
   const diaryAfterUndo = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1") ?? "{}").diary);
   expect(diaryAfterUndo).toEqual([]);
-  const marks = await page.evaluate(() => (window as typeof window & { __noteMotion?: any }).__noteMotion.marks as Record<string, number | null>);
-  const report = {
+  saveReport("notes-undo", {
     testedHead: process.env.DELETE_RESTORE_TESTED_HEAD ?? "set DELETE_RESTORE_TESTED_HEAD to the checkout SHA",
-    environment: { browserName, reducedMotion: await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches) },
-    marks, clickToLeavingMs: marks.click !== null && marks.leaving !== null ? marks.leaving - marks.click : null,
-    leavingToGoneMs: marks.leaving !== null && marks.gone !== null ? marks.gone - marks.leaving : null,
-    note: "Notes Undo is an independent animation path. Observer timestamps are browser DOM timing proxies.",
-  };
-  saveReport("notes-undo", report);
-  await page.evaluate(() => (window as typeof window & { __noteMotion?: any }).__noteMotion?.stop());
-  expect(marks.gone).not.toBeNull();
+    environment: { browserName },
+    note: "Round 14 chat receipt: Undo removes the receipt and the linked diary row.",
+  });
 });
 
 test("a failed swipe-row restore stays retryable and restores the exact row", async ({ page }) => {

@@ -11,11 +11,14 @@ import type { NutrientTotal } from "../src/lib/nutrition";
 import type { MacroTargets } from "../src/lib/chartInsights";
 import { dayNumber, keyFromDay } from "../src/components/charts/trendChartModel";
 
-/* The phone Charts bento and its detail page (round 10 E, AC15–AC17).
+/* The phone Charts bento and its detail page (round 10 E, AC15–AC17; reshaped
+ * 2026-12-07 into the unified Charts page).
  *
- *  Pinned here:
- *   - one shared range row drives all five cards;
- *   - every card is a real button that pushes ChartDetailPage inside PushedPage;
+ *  The unified page keeps one bento card — Calories (today's macros and micros
+ *  sit in the Macros and Micros ring cards above, so the per-macro cards are
+ *  not repeated). Pinned here:
+ *   - one shared range row drives the Calories card;
+ *   - the card is a real button that pushes ChartDetailPage inside PushedPage;
  *   - the detail page starts on the shared range and has its own range row;
  *   - it shows "What this means", the verbatim "Why it matters", and the
  *     existing 3/7/14/30-day change table below both;
@@ -90,7 +93,7 @@ function mountBento(options: { history?: ReturnType<typeof buildDiaryHistory>; m
 }
 
 const cards = (host: Element) => Array.from(host.querySelectorAll<HTMLButtonElement>(".chart-bento-card"));
-const card = (host: Element, metric: string) => host.querySelector<HTMLButtonElement>(`.chart-bento-card[data-metric="${metric}"]`)!;
+const card = (host: Element) => host.querySelector<HTMLButtonElement>('.chart-bento-card[data-metric="calories"]')!;
 const rangeRow = (host: Element) => host.querySelector('[aria-label="Charts range"]')!;
 const rangeButton = (row: Element, id: string) =>
   Array.from(row.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.firstChild?.textContent === id)!;
@@ -122,55 +125,45 @@ function click(el: Element) {
 }
 
 describe("the Charts bento", () => {
-  it("is one shared range row and five cards: Calories wide, then four half-width cards", () => {
+  it("is one shared range row and the Calories card, wide over both columns", () => {
     const { host } = mountBento();
     const row = rangeRow(host);
     expect(row.getAttribute("role")).toBe("group");
     expect(Array.from(row.querySelectorAll("button")).map((button) => button.firstChild?.textContent)).toEqual(["1W", "1M", "3M", "6M", "1Y", "All"]);
-    expect(cards(host).map((c) => c.getAttribute("data-metric"))).toEqual(["calories", "protein", "carbs", "fat", "balance"]);
-    expect(card(host, "calories").classList.contains("chart-bento-card--wide")).toBe(true);
-    for (const metric of ["protein", "carbs", "fat", "balance"]) expect(card(host, metric).classList.contains("chart-bento-card--wide")).toBe(false);
-    // Every card is a real button with an accessible name and a description of where it leads.
-    for (const c of cards(host)) {
-      expect(c.tagName).toBe("BUTTON");
-      expect(c.getAttribute("type")).toBe("button");
-      expect(c.getAttribute("aria-haspopup")).toBe("dialog");
-      expect(text(c)).toContain("Opens details.");
-    }
+    expect(cards(host).map((c) => c.getAttribute("data-metric"))).toEqual(["calories"]);
+    expect(card(host).classList.contains("chart-bento-card--wide")).toBe(true);
+    // The per-macro cards are not repeated next to the Macros ring card.
+    expect(host.querySelectorAll(".chart-bento-card--balance")).toHaveLength(0);
+    // The card is a real button with an accessible name and a description of where it leads.
+    const c = card(host);
+    expect(c.tagName).toBe("BUTTON");
+    expect(c.getAttribute("type")).toBe("button");
+    expect(c.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(text(c)).toContain("Opens details.");
   });
 
-  it("starts on 1M and draws every card from that range", () => {
+  it("starts on 1M and draws the card from that range", () => {
     const { host } = mountBento();
     expect(pressed(rangeRow(host))).toEqual(["1M"]);
-    expect(cards(host).map((c) => c.getAttribute("data-range"))).toEqual(["1M", "1M", "1M", "1M", "1M"]);
-    expect(text(card(host, "calories").querySelector(".chart-bento-val"))).toBe("1,842kcal avg");
-    expect(text(card(host, "protein").querySelector(".chart-bento-val"))).toBe("92g avg");
-    expect(text(card(host, "carbs").querySelector(".chart-bento-val"))).toBe("214g avg");
-    expect(text(card(host, "fat").querySelector(".chart-bento-val"))).toBe("63g avg");
+    expect(card(host).getAttribute("data-range")).toBe("1M");
+    expect(text(card(host).querySelector(".chart-bento-val"))).toBe("1,842kcal avg");
   });
 
-  it("the shared range row drives all five cards", () => {
+  it("the shared range row drives the Calories card", () => {
     const { host } = mountBento({
       // The last thirty days at the new numbers, the ninety before them at the old ones.
       history: history(120, (age) => (age < 30 ? [2000, 120, 260, 80] : [1500, 60, 150, 40])),
     });
     click(rangeButton(rangeRow(host), "1W"));
     expect(pressed(rangeRow(host))).toEqual(["1W"]);
-    expect(cards(host).map((c) => c.getAttribute("data-range"))).toEqual(["1W", "1W", "1W", "1W", "1W"]);
-    const values = () => cards(host).map((c) => text(c.querySelector(".chart-bento-val")));
-    const week = values();
-    expect(week.slice(0, 4)).toEqual(["2,000kcal avg", "120g avg", "260g avg", "80g avg"]);
-    expect(week[4]).toMatch(/^\d+ · \d+ · \d+%$/);
+    expect(card(host).getAttribute("data-range")).toBe("1W");
+    expect(text(card(host).querySelector(".chart-bento-val"))).toBe("2,000kcal avg");
 
     click(rangeButton(rangeRow(host), "3M"));
     expect(pressed(rangeRow(host))).toEqual(["3M"]);
-    expect(cards(host).map((c) => c.getAttribute("data-range"))).toEqual(["3M", "3M", "3M", "3M", "3M"]);
+    expect(card(host).getAttribute("data-range")).toBe("3M");
     // Ninety days: thirty at the new numbers and sixty at the old ones.
-    const quarter = values();
-    // (30 × 2,000 + 60 × 1,500) / 90 = 1,667 kcal; the macros average the same way.
-    expect(quarter.slice(0, 4)).toEqual(["1,667kcal avg", "80g avg", "187g avg", "53g avg"]);
-    expect(quarter[4]).toMatch(/^\d+ · \d+ · \d+%$/);
-    expect(quarter.slice(0, 4)).not.toEqual(week.slice(0, 4));
+    expect(text(card(host).querySelector(".chart-bento-val"))).toBe("1,667kcal avg");
   });
 
   it("hides the charts from the desktop layout and keeps the desktop cards working", () => {
@@ -197,41 +190,25 @@ describe("the Charts bento", () => {
     expect(pressed(row)).toEqual(["All"]);
   });
 
-  it("shows the goal, the targets or the share of calories, and the change", () => {
-    const withTargets = mountBento({ macroTargets: { protein: 80, carbohydrates: 250, totalFat: 70 } });
-    expect(text(card(withTargets.host, "calories").querySelector(".chart-bento-foot-target"))).toBe("Goal 2,100 kcal · 88%");
-    expect(text(card(withTargets.host, "protein").querySelector(".chart-bento-foot-target"))).toBe("Target 80 g");
-    expect(text(card(withTargets.host, "carbs").querySelector(".chart-bento-foot-target"))).toBe("Target 250 g");
-    expect(text(card(withTargets.host, "fat").querySelector(".chart-bento-foot-target"))).toBe("Target 70 g");
-    act(() => mounted!.root.unmount());
-    mounted = undefined;
-    document.body.innerHTML = "";
-
-    const plain = mountBento();
-    // 92 g × 4 = 368 kcal of 1,791 macro kcal (214 g × 4 and 63 g × 9 make up the rest).
-    expect(text(card(plain.host, "protein").querySelector(".chart-bento-foot-target"))).toBe(`${Math.round((368 / 1791) * 100)}% of kcal`);
-    expect(text(card(plain.host, "calories").querySelector(".chart-bento-foot-target"))).toBe("Goal 2,100 kcal · 88%");
-    expect(text(card(plain.host, "balance").querySelector(".chart-bento-foot-target"))).toBe("Protein · carbs · fat");
+  it("shows the goal and the change", () => {
+    const { host } = mountBento();
+    expect(text(card(host).querySelector(".chart-bento-foot-target"))).toBe("Goal 2,100 kcal · 88%");
   });
 
   it("reads the change against the prior period, or says steady", () => {
     const { host } = mountBento({
       history: history(90, (age) => (age < 30 ? [1842, 92, 214, 63] : [2000, 92, 214, 63])),
     });
-    const change = (metric: string) => text(card(host, metric).querySelector(".chart-bento-change"));
-    expect(change("calories")).toBe("▼ 8% vs prior month");
-    expect(card(host, "calories").querySelector(".chart-bento-change")?.classList.contains("is-down")).toBe(true);
-    expect(change("protein")).toBe("– steady");
-    // The balance card has no single number to move, so it carries no arrow.
-    expect(card(host, "balance").querySelector(".chart-bento-change")?.textContent).toBe("");
+    expect(text(card(host).querySelector(".chart-bento-change"))).toBe("▼ 8% vs prior month");
+    expect(card(host).querySelector(".chart-bento-change")?.classList.contains("is-down")).toBe(true);
   });
 });
 
-describe("a card opens its detail page in PushedPage", () => {
+describe("the Calories card opens its detail page in PushedPage", () => {
   it("pushes ChartDetailPage, with the existing TrendChart, onto the body", async () => {
     const { host } = mountBento();
     expect(detail()).toBeNull();
-    click(card(host, "calories"));
+    click(card(host));
     await settle();
     const page = detail()!;
     expect(page).not.toBeNull();
@@ -239,30 +216,17 @@ describe("a card opens its detail page in PushedPage", () => {
     expect(page.getAttribute("role")).toBe("dialog");
     expect(page.getAttribute("aria-modal")).toBe("true");
     expect(page.getAttribute("data-metric")).toBe("calories");
-    expect(text(page.querySelector(".chart-detail-title"))).toBe("Calories");
+    expect(text(page.querySelector(".chart-detail-title"))).toBe(CHART_METRIC_TITLE.calories);
     const trend = page.querySelector(".mike-trend")!;
     expect(trend.getAttribute("aria-label")).toBe("Calories trend");
     expect(trend.querySelector(".mike-trend__plot")).not.toBeNull();
     expect(trend.querySelector(".mike-trend__target")).not.toBeNull();
   });
 
-  it("opens every card on its own metric", async () => {
-    for (const metric of ["calories", "protein", "carbs", "fat", "balance"] as const) {
-      const { host } = mountBento();
-      click(card(host, metric));
-      await settle();
-      expect(detail()?.getAttribute("data-metric")).toBe(metric);
-      expect(text(detail()?.querySelector(".chart-detail-title"))).toBe(CHART_METRIC_TITLE[metric]);
-      act(() => mounted!.root.unmount());
-      mounted = undefined;
-      document.body.innerHTML = "";
-    }
-  });
-
   it("starts the detail page's own range row on the shared range", async () => {
     const { host } = mountBento();
     click(rangeButton(rangeRow(host), "3M"));
-    click(card(host, "protein"));
+    click(card(host));
     await settle();
     expect(pressed(detailRangeRow())).toEqual(["3M"]);
     expect(text(detail()?.querySelector(".chart-detail-caption"))).toBe("Average · Sep 9 – Dec 7, 2026");
@@ -278,44 +242,40 @@ describe("a card opens its detail page in PushedPage", () => {
     const { host } = mountBento({
       history: history(90, (age) => (age < 30 ? [1842, 92, 214, 63] : [1700, 80, 200, 60])),
     });
-    click(card(host, "protein"));
+    click(card(host));
     await settle();
-    expect(text(detail()?.querySelector(".chart-detail-big"))).toBe("92");
-    expect(text(detail()?.querySelector(".chart-detail-unit"))).toBe("g a day");
-    expect(text(detail()?.querySelector(".chart-detail-change"))).toBe("▲ 15% vs prior month");
+    expect(text(detail()?.querySelector(".chart-detail-big"))).toBe("1,842");
+    expect(text(detail()?.querySelector(".chart-detail-unit"))).toBe("kcal a day");
+    expect(text(detail()?.querySelector(".chart-detail-change"))).toBe("▲ 8% vs prior month");
   });
 
   it("shows 'What this means' with the three rows", async () => {
-    const { host } = mountBento({ macroTargets: { protein: 80, carbohydrates: 250, totalFat: 70 } });
-    click(card(host, "protein"));
+    const { host } = mountBento();
+    click(card(host));
     await settle();
     const page = detail()!;
     expect(text(page.querySelector("#chart-detail-means"))).toBe("What this means");
     const rows = Array.from(page.querySelectorAll(".chart-detail-row"));
     expect(rows).toHaveLength(3);
-    expect(text(rows[0])).toBe("115% of your 80 g targetYou hit it on 30 of 30 logged days.");
+    expect(text(rows[0])).toMatch(/^88% of your 2,100 kcal goal/);
+    expect(text(rows[0])).toMatch(/under it on 30 of 30 logged days/);
     expect(text(rows[1])).toMatch(/^Steady vs the prior month/);
-    expect(text(rows[2])).toMatch(/^Best day: .* · 92 g/);
-    expect(text(rows[2])).toMatch(/Lowest: .* · 92 g/);
+    expect(text(rows[2])).toMatch(/^Highest day: .* · 1,842 kcal/);
+    expect(text(rows[2])).toMatch(/Lowest: .* · 1,842 kcal/);
   });
 
-  it("shows the verbatim 'Why it matters' copy for each metric", async () => {
-    for (const metric of ["calories", "protein", "carbs", "fat", "balance"] as const) {
-      const { host } = mountBento();
-      click(card(host, metric));
-      await settle();
-      const page = detail()!;
-      expect(text(page.querySelector("#chart-detail-why"))).toBe("Why it matters");
-      expect(text(page.querySelector(".chart-detail-why"))).toBe(WHY_IT_MATTERS[metric]);
-      act(() => mounted!.root.unmount());
-      mounted = undefined;
-      document.body.innerHTML = "";
-    }
+  it("shows the verbatim 'Why it matters' copy", async () => {
+    const { host } = mountBento();
+    click(card(host));
+    await settle();
+    const page = detail()!;
+    expect(text(page.querySelector("#chart-detail-why"))).toBe("Why it matters");
+    expect(text(page.querySelector(".chart-detail-why"))).toBe(WHY_IT_MATTERS.calories);
   });
 
   it("puts the existing 3/7/14/30-day change table below both cards", async () => {
     const { host } = mountBento();
-    click(card(host, "calories"));
+    click(card(host));
     await settle();
     const page = detail()!;
     const periods = Array.from(page.querySelectorAll(".chart-detail-insights .mike-trend-insights__period")).map(text);
@@ -329,27 +289,12 @@ describe("a card opens its detail page in PushedPage", () => {
     expect(why.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(table.querySelector(".mike-trend-insights__subtitle")?.textContent).toBe("Calories changes");
   });
-
-  it("charts the balance as three share series, each with its change table", async () => {
-    const { host } = mountBento();
-    click(card(host, "balance"));
-    await settle();
-    const page = detail()!;
-    expect(text(page.querySelector(".chart-detail-big"))).toMatch(/^\d+ · \d+ · \d+$/);
-    expect(text(page.querySelector(".chart-detail-unit"))).toBe("P · C · F %");
-    expect(Array.from(page.querySelectorAll(".chart-detail-chart .mike-trend")).map((el) => el.getAttribute("aria-label"))).toEqual([
-      "Protein share trend", "Carbs share trend", "Fat share trend",
-    ]);
-    // One range row for the three of them.
-    expect(page.querySelectorAll(".mike-trend__range")).toHaveLength(1);
-    expect(page.querySelectorAll(".chart-detail-insights .mike-trend-insights")).toHaveLength(3);
-  });
 });
 
 describe("closing the detail page", () => {
   it("Back plays PushedPage's pop, then unmounts and returns focus to the card", async () => {
     const { host } = mountBento();
-    const target = card(host, "fat");
+    const target = card(host);
     click(target);
     await settle();
     expect(detail()).not.toBeNull();
@@ -363,14 +308,14 @@ describe("closing the detail page", () => {
     expect(pushedScreen()).toBeNull();
     expect(document.activeElement).toBe(target);
     // The next open starts from a fresh page.
-    click(card(host, "carbs"));
+    click(card(host));
     await settle();
-    expect(detail()?.getAttribute("data-metric")).toBe("carbs");
+    expect(detail()?.getAttribute("data-metric")).toBe("calories");
   });
 
   it("Escape closes the same way", async () => {
     const { host } = mountBento();
-    const target = card(host, "balance");
+    const target = card(host);
     click(target);
     await settle();
     act(() => {
@@ -384,7 +329,7 @@ describe("closing the detail page", () => {
 
   it("stays mounted until the pop lands when the 320 ms backstop fires", async () => {
     const { host } = mountBento();
-    click(card(host, "calories"));
+    click(card(host));
     await settle();
     click(detail()!.querySelector(".chart-detail-back")!);
     expect(detail()).not.toBeNull();
@@ -398,46 +343,34 @@ describe("closing the detail page", () => {
 describe("sparse data stays honest in the bento", () => {
   it("shows the value it has and says a trend needs three days", () => {
     const { host } = mountBento({ history: history(1, () => [1900, 95, 220, 61]) });
-    expect(text(card(host, "calories").querySelector(".chart-bento-val"))).toBe("1,900kcal avg");
-    expect(text(card(host, "calories").querySelector(".chart-bento-change"))).toBe("1 day logged · trends need 3");
-    for (const c of cards(host)) {
-      expect(text(c)).not.toMatch(/[▲▼]/);
-      expect(text(c)).toContain("1 day logged · trends need 3");
-    }
+    expect(text(card(host).querySelector(".chart-bento-val"))).toBe("1,900kcal avg");
+    expect(text(card(host).querySelector(".chart-bento-change"))).toBe("1 day logged · trends need 3");
+    expect(text(card(host))).not.toMatch(/[▲▼]/);
   });
 
   it("says so with two days, and with nothing logged", () => {
     const two = mountBento({ history: history(2, steady) });
-    expect(text(card(two.host, "protein").querySelector(".chart-bento-change"))).toBe("2 days logged · trends need 3");
+    expect(text(card(two.host).querySelector(".chart-bento-change"))).toBe("2 days logged · trends need 3");
     act(() => mounted!.root.unmount());
     mounted = undefined;
     document.body.innerHTML = "";
 
     const none = mountBento({ history: new Map() as unknown as ReturnType<typeof buildDiaryHistory> });
-    for (const c of cards(none.host)) {
-      expect(text(c.querySelector(".chart-bento-val"))).toBe("—");
-      expect(text(c.querySelector(".chart-bento-change"))).toBe("No days logged yet · trends need 3");
-    }
-    expect(none.host.querySelectorAll(".chart-bento-bar")).toHaveLength(0);
+    expect(text(card(none.host).querySelector(".chart-bento-val"))).toBe("—");
+    expect(text(card(none.host).querySelector(".chart-bento-change"))).toBe("No days logged yet · trends need 3");
   });
 
-  it("leaves a partial macro day out of the count and the average", () => {
+  it("leaves a partial energy day out of the count and the average", () => {
     const { host } = mountBento({
-      history: history(4, (age) => (age === 0 ? [2200, 110, null, 70] : [1800, 90, 200, 60])),
+      history: history(4, (age) => (age === 0 ? [null, 110, 220, 70] : [1800, 90, 200, 60])),
     });
-    // Today's carbs are partial: carbs has three days, the others four.
-    expect(text(card(host, "carbs").querySelector(".chart-bento-val"))).toBe("200g avg");
-    // Three logged days is enough for a value, but there is no earlier period to compare with.
-    expect(text(card(host, "carbs").querySelector(".chart-bento-change"))).toBe("");
-    expect(text(card(host, "protein").querySelector(".chart-bento-val"))).toBe("95g avg");
-    // The split needs every macro, so the balance has three days too.
-    expect(text(card(host, "balance").querySelector(".chart-bento-val"))).toMatch(/^\d+ · \d+ · \d+%$/);
-    expect(host.querySelectorAll(".chart-bento-bar")).toHaveLength(3);
+    // Today's energy is partial: the average comes from the other three days.
+    expect(text(card(host).querySelector(".chart-bento-val"))).toBe("1,800kcal avg");
   });
 
   it("keeps the detail page honest too", async () => {
     const { host } = mountBento({ history: history(1, () => [1900, 95, 220, 61]) });
-    click(card(host, "calories"));
+    click(card(host));
     await settle();
     const page = detail()!;
     expect(text(page.querySelector(".chart-detail-change"))).toBe("1 day logged · trends need 3");
@@ -452,7 +385,7 @@ describe("accessibility", () => {
     const opts = { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } };
     const bento = await axe.run(host.querySelector(".chart-bento")!, opts);
     expect(bento.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 80)).join(" | ")}`)).toEqual([]);
-    click(card(host, "protein"));
+    click(card(host));
     await settle();
     const page = await axe.run(detail()!, opts);
     expect(page.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 80)).join(" | ")}`)).toEqual([]);

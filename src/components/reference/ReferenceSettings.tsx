@@ -82,10 +82,15 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
 
   // Always open at the top of the screen so the heading and Back control are
   // immediately visible even when opened from deep in You at large text sizes.
+  // Only THIS screen's own nearest scroll container is reset: this screen can
+  // be portalled over another page (Micros -> Edit inside the pushed Charts
+  // detail), and zeroing every `.scroll-viewport` on the document would also
+  // throw away the scroll position of the page living underneath.
   useLayoutEffect(() => {
-    for (const scroller of document.querySelectorAll<HTMLElement>(".scroll-viewport, .desktop-main-inner")) {
-      scroller.scrollTop = 0;
-    }
+    const scroller = headingRef.current?.closest<HTMLElement>(
+      ".chart-detail-body, .scroll-viewport, .desktop-main-inner",
+    );
+    if (scroller) scroller.scrollTop = 0;
     headingRef.current?.focus({ preventScroll: true });
   }, []);
 

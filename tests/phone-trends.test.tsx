@@ -54,12 +54,14 @@ async function settle() {
 }
 
 describe("phone trend chart integration", () => {
-  it("charts energy and each macro from the bento, keeping incomplete days as gaps", async () => {
+  it("charts energy from the bento, keeping incomplete days as gaps", async () => {
     const host = mount(createElement(DashboardInsights, {
       model, targetKcal: 2000, weightText: "—", onNavigateNutrients: vi.fn(), onNavigatePreferences: vi.fn(),
     }));
+    // The unified Charts page keeps only the Calories bento card; today's
+    // macros and micros sit in the ring cards above it.
     const cards = host.querySelectorAll<HTMLButtonElement>(".phone-trend-charts .chart-bento-card");
-    expect([...cards].map((card) => card.getAttribute("data-metric"))).toEqual(["calories", "protein", "carbs", "fat", "balance"]);
+    expect([...cards].map((card) => card.getAttribute("data-metric"))).toEqual(["calories"]);
 
     act(() => cards[0].click());
     await settle();
@@ -71,19 +73,6 @@ describe("phone trend chart integration", () => {
     expect(model.days.at(-1)?.energyComplete).toBe(false);
     expect(text(lastRow(energy))).toContain("Not logged");
     expect(text(energy?.querySelector(".mike-trend__stat-value"))).not.toMatch(/\b0 kcal/);
-    act(() => mounted!.root.unmount());
-    mounted = undefined;
-    document.body.innerHTML = "";
-
-    const again = mount(createElement(DashboardInsights, {
-      model, targetKcal: 2000, weightText: "—", onNavigateNutrients: vi.fn(), onNavigatePreferences: vi.fn(),
-    }));
-    act(() => again.querySelectorAll<HTMLButtonElement>(".chart-bento-card")[2].click());
-    await settle();
-    const carbs = detailChart("Carbs trend");
-    expect(carbs?.querySelector(".mike-trend__plot")).not.toBeNull();
-    expect(model.days.at(-1)?.carbsComplete).toBe(false);
-    expect(text(lastRow(carbs))).toContain("Not logged");
   });
 
   it("keeps the phone weight card free of a daily chart (owner feedback); the card itself opens the weight log", () => {

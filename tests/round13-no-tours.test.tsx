@@ -79,7 +79,7 @@ describe("Round 13 · tours removed (regression)", () => {
     expect(document.body.textContent).not.toContain("Meet your micronutrient score");
   });
 
-  it("AC2: opening Trends for the first time shows no familiarity question/tutorial and keeps Edit", () => {
+  it("AC2: opening Trends for the first time shows no familiarity question/tutorial and keeps Edit", async () => {
     // clean localStorage (beforeEach) => first visit
     mounted = mount(withProviders(createElement(NutrientsScreen)));
 
@@ -88,7 +88,15 @@ describe("Round 13 · tours removed (regression)", () => {
     expect(document.body.querySelector('[data-testid="open-nutrients-tutorial"]')).toBeNull();
     expect(document.body.querySelector('[data-testid="nutrients-tutorial"]')).toBeNull();
 
-    const editBtn = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>(".mike-stats-ref-bar button"))
+    // The unified Charts page has no tabs; Edit lives in the Micros detail page.
+    expect(mounted.host.querySelector('[data-testid="stats-mode-tabs"]')).toBeNull();
+    act(() => {
+      mounted!.host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros"]')!.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+    const editBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>(".mike-stats-ref-bar button"))
       .find((b) => b.textContent?.trim() === "Edit");
     expect(editBtn).toBeDefined();
   });

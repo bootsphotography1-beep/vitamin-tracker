@@ -80,6 +80,27 @@ const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
   { id: "", label: "Prefer not to say" },
 ];
 
+/** The native iOS shell with the health bridge registered, known without
+ *  waiting for the bridge's async availability answer. This mirrors the
+ *  platform gate src/lib/appleHealth.ts applies (the plugin is iOS-only), so
+ *  the setup can start with the offer optimistically counted on native iOS:
+ *  if the bridge then answers "available", the step count never changes at
+ *  all, and if it answers "unavailable", the bar's ratio only grows (one
+ *  step fewer), never shrinks. */
+function nativeIosHealthBridge(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (window as unknown as {
+    Capacitor?: { getPlatform?: () => string; Plugins?: Record<string, unknown> };
+  }).Capacitor;
+  if (!cap || typeof cap.getPlatform !== "function") return false;
+  try {
+    if (cap.getPlatform() !== "ios") return false;
+  } catch {
+    return false;
+  }
+  return Boolean(cap.Plugins?.MikeHealth);
+}
+
 const DIET_OPTIONS: { id: DietPattern; label: string }[] = [
   { id: "none", label: "No preference" },
   { id: "vegetarian", label: "Vegetarian" },
@@ -219,8 +240,14 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
   /** Whether the Apple Health offer is part of this setup. It is only true on
    *  native iOS where Apple Health is available, and not again once the person
    *  has connected or said "Not now". On the web it stays false: no step, no
-   *  dead button. Decided once when the setup opens, so the count settles. */
-  const [offersHealth, setOffersHealth] = useState(false);
+   *  dead button. Decided once when the setup opens, so the count settles.
+   *  On native iOS the offer starts OPTIMISTICALLY counted (the bridge is
+   *  registered and the question is still open): the async availability answer
+   *  can then only confirm the count (no change) or drop it to one step fewer,
+   *  which moves the progress bar slightly FORWARD — never backward. */
+  const [offersHealth, setOffersHealth] = useState(
+    () => nativeIosHealthBridge() && !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer(),
+  );
 
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -253,6 +280,21 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
         : skipsActivity && STEP_INDEX[step] > STEP_INDEX.activity
           ? STEP_INDEX[step] - 1
           : STEP_INDEX[step];
+
+  /** The fill's visual ratio never moves backward except on an explicit Back
+   *  navigation. A step count that settles asynchronously (the Apple Health
+   *  availability answer) could otherwise shrink the ratio mid-step and drag
+   *  the bar the wrong way; while moving forward (or standing still), the
+   *  shown ratio is held at its high-water mark until the truth catches up.
+   *  The label and the progressbar semantics always tell the real numbers. */
+  const shownRatioRef = useRef(0);
+  const rawRatio = stepNum > 0 && totalSteps > 0 ? stepNum / totalSteps : 0;
+  if (direction === "back") {
+    shownRatioRef.current = rawRatio;
+  } else if (rawRatio > shownRatioRef.current) {
+    shownRatioRef.current = rawRatio;
+  }
+  const progressRatio = shownRatioRef.current;
 
   useEffect(() => () => {
     if (healthAdvance.current != null) window.clearTimeout(healthAdvance.current);
@@ -758,7 +800,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
         >
           <span
             className="ns-progress-fill"
-            style={{ transform: `scaleX(${stepNum / totalSteps})` }}
+            style={{ transform: `scaleX(${progressRatio})` }}
           />
         </div>
       ) : null}
