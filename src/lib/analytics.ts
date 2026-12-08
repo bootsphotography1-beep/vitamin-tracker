@@ -77,7 +77,9 @@ export type AnalyticsEventName =
   | "food_logged"
   | "mike_message_sent"
   | "charts_range_changed"
-  | "chart_detail_opened";
+  | "chart_detail_opened"
+  // The configurable Today page (which section, which action; no values).
+  | "today_layout_changed";
 
 export interface AnalyticsRecord {
   event: AnalyticsEventName;

@@ -20,6 +20,13 @@ import Capacitor
 ///   - `deleteFoodEntry({syncIdentifier})` -> `{ deleted: boolean }`
 ///   - `sleepHeartRate({date})` -> `{ status: ok|empty|denied|unavailable, windowStartIso?,
 ///                                 windowEndIso?, samples: [{t, bpm}], restingBpm? }`
+///   - `bloodGlucoseSamples({startIso, endIso})` -> `{ status: ok|empty|denied|unavailable,
+///                                 samples: [{t, mgDl, mealTime?, userEntered?, source?}] }`
+///   - `bloodGlucoseDaily({days})` -> `{ status, days: [{date, avgMgDl, minMgDl, maxMgDl}] }`
+///
+/// Blood glucose is READ ONLY, read when a screen opens, and never cached,
+/// logged or sent anywhere: it stays on the device (owner decision 2026-12-08,
+/// the AI coach is blind to glucose). Readings are never interpolated.
 ///
 /// Rules this file keeps, on purpose:
 ///   * READ + OPTIONAL MEAL WRITE. Read access covers active energy, resting
@@ -48,6 +55,8 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "sleepDuration", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sleepStages", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sleepHeartRate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "bloodGlucoseSamples", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "bloodGlucoseDaily", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveFoodEntry", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteFoodEntry", returnType: CAPPluginReturnPromise)
     ]
@@ -137,6 +146,11 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         if let restingHeartRateType = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) {
             readSet.insert(restingHeartRateType)
+        }
+        // Blood glucose (read only) for the Charts page's Glucose card. As with
+        // heart rate, a person who connected earlier sees only this new row.
+        if let glucoseType = HKQuantityType.quantityType(forIdentifier: .bloodGlucose) {
+            readSet.insert(glucoseType)
         }
         let typesToRead = readSet
 
@@ -635,6 +649,148 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(payload)
             }
             self.healthStore.execute(restingQuery)
+        }
+        healthStore.execute(query)
+    }
+
+    // MARK: - Blood glucose (read only)
+
+    private static let glucoseUnit = HKUnit(from: "mg/dL")
+    /// Widest window one samples read may cover (a CGM writes ~288 a day).
+    private static let glucoseMaxWindowDays: Double = 15
+    private static let glucoseMaxSamples = 6000
+
+    /// Raw blood-glucose samples between `startIso` and `endIso`, oldest first.
+    /// Status words match `sleepHeartRate`: HealthKit hides read denials by
+    /// returning nothing, so `empty` can also mean "not allowed".
+    @objc func bloodGlucoseSamples(_ call: CAPPluginCall) {
+        let unavailable: [String: Any] = ["status": "unavailable", "samples": []]
+        guard HKHealthStore.isHealthDataAvailable(),
+              let glucoseType = HKQuantityType.quantityType(forIdentifier: .bloodGlucose)
+        else {
+            call.resolve(unavailable)
+            return
+        }
+        guard let startText = call.getString("startIso"),
+              let endText = call.getString("endIso"),
+              let start = MikeHealthPlugin.parseIsoDate(startText),
+              let end = MikeHealthPlugin.parseIsoDate(endText),
+              end > start
+        else {
+            call.reject("A start and end ISO instant are required.", "INVALID_RANGE")
+            return
+        }
+        let clampedStart = max(start, end.addingTimeInterval(-MikeHealthPlugin.glucoseMaxWindowDays * 86_400))
+        let predicate = HKQuery.predicateForSamples(withStart: clampedStart, end: end, options: .strictStartDate)
+        let query = HKSampleQuery(
+            sampleType: glucoseType,
+            predicate: predicate,
+            limit: MikeHealthPlugin.glucoseMaxSamples,
+            sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+        ) { _, samples, error in
+            if let error = error {
+                let failure = error as NSError
+                if failure.domain == HKErrorDomain {
+                    if failure.code == HKError.Code.errorNoData.rawValue {
+                        call.resolve(["status": "empty", "samples": []])
+                        return
+                    }
+                    if failure.code == HKError.Code.errorAuthorizationDenied.rawValue {
+                        call.resolve(["status": "denied", "samples": []])
+                        return
+                    }
+                }
+                call.reject("Apple Health could not read blood glucose.", "READ_FAILED", error)
+                return
+            }
+            var points: [[String: Any]] = []
+            for sample in (samples as? [HKQuantitySample]) ?? [] {
+                let mgDl = sample.quantity.doubleValue(for: MikeHealthPlugin.glucoseUnit)
+                guard mgDl.isFinite, mgDl > 0 else { continue }
+                var point: [String: Any] = [
+                    "t": MikeHealthPlugin.isoString(sample.startDate),
+                    "mgDl": mgDl
+                ]
+                if let raw = sample.metadata?[HKMetadataKeyBloodGlucoseMealTime] as? NSNumber,
+                   let mealTime = HKBloodGlucoseMealTime(rawValue: raw.intValue) {
+                    switch mealTime {
+                    case .preprandial: point["mealTime"] = "before"
+                    case .postprandial: point["mealTime"] = "after"
+                    @unknown default: break
+                    }
+                }
+                if let entered = sample.metadata?[HKMetadataKeyWasUserEntered] as? NSNumber {
+                    point["userEntered"] = entered.boolValue
+                }
+                let source = sample.sourceRevision.source.name
+                if !source.isEmpty { point["source"] = source }
+                points.append(point)
+            }
+            call.resolve(["status": points.isEmpty ? "empty" : "ok", "samples": points])
+        }
+        healthStore.execute(query)
+    }
+
+    /// Daily average, lowest and highest glucose for the last `days` local days
+    /// (today included). Days without readings are left out, never zero.
+    @objc func bloodGlucoseDaily(_ call: CAPPluginCall) {
+        let unavailable: [String: Any] = ["status": "unavailable", "days": []]
+        guard HKHealthStore.isHealthDataAvailable(),
+              let glucoseType = HKQuantityType.quantityType(forIdentifier: .bloodGlucose)
+        else {
+            call.resolve(unavailable)
+            return
+        }
+        let days = min(max(call.getInt("days") ?? 90, 1), 365)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let now = Date()
+        let todayStart = calendar.startOfDay(for: now)
+        guard let start = calendar.date(byAdding: .day, value: -(days - 1), to: todayStart) else {
+            call.resolve(["status": "empty", "days": []])
+            return
+        }
+        let query = HKStatisticsCollectionQuery(
+            quantityType: glucoseType,
+            quantitySamplePredicate: HKQuery.predicateForSamples(withStart: start, end: now, options: .strictStartDate),
+            options: [.discreteAverage, .discreteMin, .discreteMax],
+            anchorDate: todayStart,
+            intervalComponents: DateComponents(day: 1)
+        )
+        query.initialResultsHandler = { _, collection, error in
+            if let error = error {
+                let failure = error as NSError
+                if failure.domain == HKErrorDomain {
+                    if failure.code == HKError.Code.errorNoData.rawValue {
+                        call.resolve(["status": "empty", "days": []])
+                        return
+                    }
+                    if failure.code == HKError.Code.errorAuthorizationDenied.rawValue {
+                        call.resolve(["status": "denied", "days": []])
+                        return
+                    }
+                }
+                call.reject("Apple Health could not read blood glucose.", "READ_FAILED", error)
+                return
+            }
+            var out: [[String: Any]] = []
+            collection?.enumerateStatistics(from: start, to: now) { statistics, _ in
+                guard let avg = statistics.averageQuantity()?.doubleValue(for: MikeHealthPlugin.glucoseUnit),
+                      avg.isFinite, avg > 0
+                else { return }
+                var day: [String: Any] = [
+                    "date": MikeHealthPlugin.localDayKey(for: statistics.startDate),
+                    "avgMgDl": avg
+                ]
+                if let lo = statistics.minimumQuantity()?.doubleValue(for: MikeHealthPlugin.glucoseUnit), lo.isFinite, lo > 0 {
+                    day["minMgDl"] = lo
+                }
+                if let hi = statistics.maximumQuantity()?.doubleValue(for: MikeHealthPlugin.glucoseUnit), hi.isFinite, hi > 0 {
+                    day["maxMgDl"] = hi
+                }
+                out.append(day)
+            }
+            call.resolve(["status": out.isEmpty ? "empty" : "ok", "days": out])
         }
         healthStore.execute(query)
     }

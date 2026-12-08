@@ -57,6 +57,8 @@ export interface TrendChartLabels {
   readonly daily?: string;
   readonly target?: string;
   readonly band?: string;
+  /** The best-fit curve (default "Best fit"). */
+  readonly fit?: string;
   readonly insights?: string;
 }
 
@@ -83,6 +85,8 @@ export interface TrendChartProps {
   readonly showRange?: boolean;
   readonly showLegend?: boolean;
   readonly showInsights?: boolean;
+  /** The best-fit (LOESS) curve through the logged values. Default true. */
+  readonly showFit?: boolean;
   /** Changes smaller than this (in the data's unit) read as "Steady". */
   readonly steadyBelow?: number;
   readonly headingLevel?: 2 | 3 | 4;
@@ -97,6 +101,7 @@ const DEFAULT_LABELS = {
   daily: "Daily",
   target: "Target",
   band: "Range",
+  fit: "Best fit",
   insights: "Insights & data",
 } as const;
 
@@ -141,7 +146,7 @@ interface Active {
 }
 
 export function TrendChart(props: TrendChartProps) {
-  const { points, label, unit, target, band, compact = false, smoothing = "ema" } = props;
+  const { points, label, unit, target, band, compact = false, smoothing = "ema", showFit = true } = props;
   const labels = { ...DEFAULT_LABELS, ...props.labels };
   const uid = useId();
   const rootRef = useRef<HTMLElement>(null);
@@ -185,8 +190,9 @@ export function TrendChart(props: TrendChartProps) {
         band,
         decimals: props.decimals,
         maxXTicks: compact ? 4 : undefined,
+        fit: showFit,
       }),
-    [win, width, height, smoothing, target, band, props.decimals, compact],
+    [win, width, height, smoothing, target, band, props.decimals, compact, showFit],
   );
   const decimals = layout?.decimals ?? props.decimals ?? autoDecimals(0);
   // Same budget layoutTrend uses for its own labels: 6 wide, 5 narrow, 4 compact, and never more than fit.
@@ -348,6 +354,9 @@ export function TrendChart(props: TrendChartProps) {
               {layout.rawDots.map((p, i) => (
                 <circle key={`dot-${i}`} className="mike-trend__raw-dot" cx={p.x} cy={p.y} r={2} />
               ))}
+              {layout.fitPaths.map((d, i) => (
+                <path key={`fit-${range}-${i}`} className="mike-trend__fit" data-testid="trend-fit" d={d} />
+              ))}
               {layout.trendPaths.map((d, i) => (
                 <path key={`trend-${range}-${i}`} className="mike-trend__line" d={d} pathLength={1} />
               ))}
@@ -446,6 +455,14 @@ export function TrendChart(props: TrendChartProps) {
                 <path className="mike-trend__raw mike-trend__raw--sample" d="M1 5H23" />
               </svg>
               {labels.daily}
+            </li>
+          ) : null}
+          {layout && layout.fitPaths.length > 0 ? (
+            <li className="mike-trend__legend-item">
+              <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
+                <path className="mike-trend__fit mike-trend__fit--sample" d="M1 5H23" />
+              </svg>
+              {labels.fit}
             </li>
           ) : null}
           {layout?.targetY != null ? (

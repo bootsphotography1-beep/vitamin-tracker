@@ -252,6 +252,16 @@
 
 .sl-hr-axis-title { fill: var(--sl-ink-2); font-size: 11px; }
 
+/* Best-fit curve through the heart-rate samples (charts/fitCurve.ts). */
+.sl-hr-fit {
+  fill: none;
+  stroke: var(--sl-ink-2, var(--mike-ink-2));
+  stroke-opacity: 0.6;
+  stroke-width: 2.2;
+  stroke-dasharray: 10 6;
+  stroke-linecap: round;
+}
+
 .sl-hr {
   fill: none;
   stroke: var(--sl-hr);

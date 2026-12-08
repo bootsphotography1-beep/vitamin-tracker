@@ -6,6 +6,7 @@ import { loadManualWeightLog, BODY_METRICS_EVENT } from "../../lib/bodyMetrics";
 import { buildDiaryHistory, computeTotals } from "../../lib/nutrition";
 import { useAppState } from "../../state/AppStateContext";
 import { TrendChart } from "../charts/TrendChart";
+import { fitPathData, fitSeries } from "../charts/fitCurve";
 import { Icon } from "../ui/Icon";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { formatAmountWithUnit } from "../macroTotalsModel";
@@ -57,7 +58,10 @@ function Sparkline({ points, label }: { points: TrendRow["points"]; label: strin
   const path = points.flatMap((point, i) => point.value == null ? [] : [
     `${points[i - 1]?.value != null ? "L" : "M"}${(i / Math.max(1, points.length - 1) * 100).toFixed(1)},${(20 - (point.value - min) / spread * 17).toFixed(1)}`,
   ]).join(" ");
-  return <svg className="desktop-trends-spark" viewBox="0 0 100 22" role="img" aria-label={`${label} trend over ${points.length} calendar days`}><path d={path} /></svg>;
+  const xOf = (i: number) => i / Math.max(1, points.length - 1) * 100;
+  const yOf = (v: number) => 20 - (v - min) / spread * 17;
+  const fit = fitSeries(points.map((p) => p.value ?? null), { maxGap: 7 }).map((curve) => fitPathData(curve.map((p) => ({ x: xOf(p.x), y: yOf(p.y) }))));
+  return <svg className="desktop-trends-spark" viewBox="0 0 100 22" role="img" aria-label={`${label} trend over ${points.length} calendar days`}><path d={path} />{fit.map((d, i) => <path key={`fit-${i}`} className="desktop-trends-spark-fit" data-testid="spark-fit" d={d} />)}</svg>;
 }
 
 function Row({ row, onOpen }: { row: TrendRow; onOpen: (id: NutrientId) => void }) {

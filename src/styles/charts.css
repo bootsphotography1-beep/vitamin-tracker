@@ -178,6 +178,24 @@
   animation: mike-trend-draw 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/* Best-fit curve (LOESS) through the logged values: a thick, long-dashed,
+   translucent ink curve, so it reads as a model of the points, never as data,
+   and never as the thin raw line, the fine gridlines or the target line. */
+.mike-trend__fit {
+  fill: none;
+  stroke: var(--mike-ink-2);
+  stroke-opacity: 0.6;
+  stroke-width: 2.5;
+  stroke-dasharray: 10 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: mike-trend-markers 240ms ease-out 260ms both;
+}
+
+.mike-trend__fit--sample {
+  animation: none;
+}
+
 .mike-trend__marker {
   fill: var(--mike-surface);
   stroke: var(--mike-accent);
@@ -513,6 +531,7 @@
 /* Reduced motion: no draw-in, no marker fade. The chart simply appears. */
 @media (prefers-reduced-motion: reduce) {
   .mike-trend__line,
+  .mike-trend__fit,
   .mike-trend__marker {
     animation: none;
   }

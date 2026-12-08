@@ -23,6 +23,7 @@
 .desktop-trends-nutrient-link,.desktop-trends-back { background:none; border:0; color:var(--mike-accent-text); cursor:pointer; font:inherit; padding:0; text-align:left; text-decoration:underline; text-underline-offset:3px; }
 .desktop-trends-spark { height:22px; overflow:visible; width:92px; }
 .desktop-trends-spark path { fill:none; stroke:var(--mike-accent); stroke-linecap:round; stroke-linejoin:round; stroke-width:2; }
+.desktop-trends-spark path.desktop-trends-spark-fit { stroke:var(--mike-ink-2); stroke-opacity:.6; stroke-width:2; stroke-dasharray:6 4; }
 .desktop-trends-empty-spark { color:var(--mike-ink-3); }
 .desktop-trends-context { display:grid; align-content:start; gap:18px; }
 .desktop-trends-context h2 { font-size:18px; margin:0; }

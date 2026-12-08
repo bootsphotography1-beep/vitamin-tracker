@@ -30,6 +30,11 @@ export const APPLE_HEALTH_ENABLED_EVENT = "mike:apple-health-enabled";
  *  requested lack it, so the Sleep page asks once more. */
 export const APPLE_HEALTH_SLEEP_HR_ASKED_KEY = "bloom:apple-health-sleep-hr-asked:v1";
 
+/** Set once the permission sheet has been shown with blood glucose on its list.
+ *  Connections made before glucose was requested ask once more, from the
+ *  Glucose card. */
+export const APPLE_HEALTH_GLUCOSE_ASKED_KEY = "bloom:apple-health-glucose-asked:v1";
+
 /** Opt-in for mirroring logged meals to Apple Health dietary samples. */
 export const APPLE_HEALTH_MEAL_WRITE_KEY = "bloom:apple-health-meal-write:v1";
 export const APPLE_HEALTH_MEAL_WRITE_EVENT = "mike:apple-health-meal-write";
@@ -77,6 +82,9 @@ interface MikeHealthPlugin {
   sleepStages?(options: { date: string }): Promise<unknown>;
   /** Present only in a native build that reads HealthKit heart rate for the sleep window. */
   sleepHeartRate?(options: { date: string }): Promise<unknown>;
+  /** Present only in a native build that reads HealthKit blood glucose. */
+  bloodGlucoseSamples?(options: { startIso: string; endIso: string }): Promise<unknown>;
+  bloodGlucoseDaily?(options: { days: number }): Promise<unknown>;
   saveFoodEntry?(options: MikeHealthFoodEntryPayload): Promise<{
     saved: boolean;
     syncIdentifier: string;
@@ -163,6 +171,7 @@ export async function requestAppleHealthAccess(): Promise<void> {
   if (!plugin) return;
   await plugin.requestAccess();
   markSleepHeartRateAccessAsked();
+  markGlucoseAccessAsked();
 }
 
 /** Whether the permission sheet has been shown with heart rate on its list. */
@@ -1187,4 +1196,173 @@ export async function readAppleHealthSleepHeartRate(date: string): Promise<Apple
   } catch {
     return { status: "unavailable", samples: [] };
   }
+}
+
+/* ── Blood glucose (read only) ──────────────────────────────────────────────
+ *
+ *  Research and owner decisions: vault note
+ *  projects/native-apps/vitamin-tracker/sessions/2026-12-08-glucose-*.md.
+ *
+ *  - Read when a screen opens; nothing is cached, stored or synced, and no
+ *    value, statistic or summary may reach analytics or the AI coach.
+ *  - Apple Health is retrospective: Dexcom writes about 3 h late, Libre needs a
+ *    bridge app. The UI always shows when the newest reading was taken.
+ *  - Readings are never interpolated: gaps stay gaps.
+ *  Status words are the same as the sleep heart-rate read. */
+
+export type AppleHealthGlucoseStatus = "ok" | "unavailable" | "denied" | "empty";
+
+export interface AppleHealthGlucoseSample {
+  /** Reading instant, epoch milliseconds. */
+  tMs: number;
+  /** Always mg/dL here; the UI converts for display. */
+  mgDl: number;
+  /** HealthKit's meal-time tag, when the writer set one. */
+  mealTime?: "before" | "after";
+  /** True for a reading the person typed in (often a finger-stick). */
+  userEntered?: boolean;
+  /** The app or device that wrote it, e.g. "Dexcom G7". */
+  source?: string;
+}
+
+export interface AppleHealthGlucoseReadings {
+  status: AppleHealthGlucoseStatus;
+  /** Ascending by time. */
+  samples: AppleHealthGlucoseSample[];
+}
+
+export interface AppleHealthGlucoseDay {
+  date: string;
+  avgMgDl: number;
+  minMgDl?: number;
+  maxMgDl?: number;
+}
+
+export interface AppleHealthGlucoseDaily {
+  status: AppleHealthGlucoseStatus;
+  /** Ascending by date; days with no readings are absent. */
+  days: AppleHealthGlucoseDay[];
+}
+
+/** Anything outside this is a bad sample, not a reading (≈0.6–55 mmol/L). */
+const GLUCOSE_MIN_MG_DL = 10;
+const GLUCOSE_MAX_MG_DL = 1000;
+
+function plausibleGlucose(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= GLUCOSE_MIN_MG_DL && value <= GLUCOSE_MAX_MG_DL;
+}
+
+/** Narrow a bridge payload to usable readings; anything unreadable is dropped. */
+export function sanitizeAppleHealthGlucoseReadings(raw: unknown): AppleHealthGlucoseReadings {
+  if (!raw || typeof raw !== "object") return { status: "unavailable", samples: [] };
+  const r = raw as Record<string, unknown>;
+  if (r.status === "unavailable") return { status: "unavailable", samples: [] };
+  if (r.status === "denied") return { status: "denied", samples: [] };
+  const list = Array.isArray(r.samples) ? r.samples : [];
+  const samples: AppleHealthGlucoseSample[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const s = item as Record<string, unknown>;
+    if (typeof s.t !== "string" || !plausibleGlucose(s.mgDl)) continue;
+    const tMs = Date.parse(s.t);
+    if (!Number.isFinite(tMs)) continue;
+    const sample: AppleHealthGlucoseSample = { tMs, mgDl: s.mgDl };
+    if (s.mealTime === "before" || s.mealTime === "after") sample.mealTime = s.mealTime;
+    if (typeof s.userEntered === "boolean") sample.userEntered = s.userEntered;
+    if (typeof s.source === "string" && s.source.trim()) sample.source = s.source.trim().slice(0, 80);
+    samples.push(sample);
+  }
+  samples.sort((a, b) => a.tMs - b.tMs);
+  return { status: samples.length > 0 ? "ok" : "empty", samples };
+}
+
+/** Narrow a daily-summary payload; days without a usable average are dropped. */
+export function sanitizeAppleHealthGlucoseDaily(raw: unknown): AppleHealthGlucoseDaily {
+  if (!raw || typeof raw !== "object") return { status: "unavailable", days: [] };
+  const r = raw as Record<string, unknown>;
+  if (r.status === "unavailable") return { status: "unavailable", days: [] };
+  if (r.status === "denied") return { status: "denied", days: [] };
+  const list = Array.isArray(r.days) ? r.days : [];
+  const byDate = new Map<string, AppleHealthGlucoseDay>();
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const d = item as Record<string, unknown>;
+    if (typeof d.date !== "string" || !isLocalDayKey(d.date) || !plausibleGlucose(d.avgMgDl)) continue;
+    const day: AppleHealthGlucoseDay = { date: d.date, avgMgDl: d.avgMgDl };
+    if (plausibleGlucose(d.minMgDl)) day.minMgDl = d.minMgDl;
+    if (plausibleGlucose(d.maxMgDl)) day.maxMgDl = d.maxMgDl;
+    byDate.set(d.date, day);
+  }
+  const days = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return { status: days.length > 0 ? "ok" : "empty", days };
+}
+
+/** Raw readings between two instants (the native side caps a read at 15 days).
+ *  Never throws. */
+export async function readAppleHealthGlucoseReadings(startMs: number, endMs: number): Promise<AppleHealthGlucoseReadings> {
+  if (!isAppleHealthEnabled() || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return { status: "unavailable", samples: [] };
+  }
+  const plugin = nativePlugin();
+  if (!plugin || typeof plugin.bloodGlucoseSamples !== "function") return { status: "unavailable", samples: [] };
+  try {
+    return sanitizeAppleHealthGlucoseReadings(
+      await plugin.bloodGlucoseSamples({ startIso: new Date(startMs).toISOString(), endIso: new Date(endMs).toISOString() }),
+    );
+  } catch {
+    return { status: "unavailable", samples: [] };
+  }
+}
+
+/** Daily average, lowest and highest for the last `days` days. Never throws. */
+export async function readAppleHealthGlucoseDaily(days = 90): Promise<AppleHealthGlucoseDaily> {
+  if (!isAppleHealthEnabled()) return { status: "unavailable", days: [] };
+  const plugin = nativePlugin();
+  if (!plugin || typeof plugin.bloodGlucoseDaily !== "function") return { status: "unavailable", days: [] };
+  try {
+    return sanitizeAppleHealthGlucoseDaily(await plugin.bloodGlucoseDaily({ days: Math.min(365, Math.max(1, Math.round(days))) }));
+  } catch {
+    return { status: "unavailable", days: [] };
+  }
+}
+
+/** True on a native build whose plugin can read glucose. */
+export function canReadAppleHealthGlucose(): boolean {
+  const plugin = nativePlugin();
+  return !!plugin && typeof plugin.bloodGlucoseSamples === "function";
+}
+
+export function hasAskedGlucoseAccess(): boolean {
+  try {
+    return window.localStorage.getItem(APPLE_HEALTH_GLUCOSE_ASKED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function markGlucoseAccessAsked(): void {
+  try {
+    window.localStorage.setItem(APPLE_HEALTH_GLUCOSE_ASKED_KEY, "true");
+  } catch {
+    /* storage unavailable: the ask repeats next launch at worst */
+  }
+}
+
+let glucoseAsk: Promise<void> | null = null;
+
+/** Once per install, for a person who connected Apple Health before glucose was
+ *  requested: show the permission sheet again so the Glucose card can read it.
+ *  Same rules as `ensureSleepHeartRateAccess`: flag first, shared pending ask,
+ *  never rejects. */
+export function ensureGlucoseAccess(): Promise<void> {
+  if (glucoseAsk) return glucoseAsk;
+  if (!isAppleHealthEnabled() || hasAskedGlucoseAccess() || !canReadAppleHealthGlucose()) return Promise.resolve();
+  markGlucoseAccessAsked();
+  const pending = requestAppleHealthAccess()
+    .catch(() => undefined)
+    .finally(() => {
+      glucoseAsk = null;
+    });
+  glucoseAsk = pending;
+  return pending;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
+import { isTodayLayoutDefault, requestTodayEdit, useTodayLayout, visibleTodaySections, type TodayLayout } from "../lib/todayLayout";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
 import { usePremiumOptional } from "../state/PremiumContext";
@@ -158,6 +159,8 @@ export function PreferencesScreen() {
     dispatch({ type: "toast", toast: { kind: "success", message: "Preferences saved" } });
   };
 
+  const todayLayout = useTodayLayout();
+
   const subKey = showReference
     ? "reference"
     : showProfile
@@ -208,6 +211,18 @@ export function PreferencesScreen() {
               onClick={() => setShowHealth(true)}
             />
             <SettingsRow title="Daily Targets" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit daily targets" onClick={() => setShowReference(true)} />
+            <SettingsRow
+              title="Today Page"
+              detail={todayLayoutDetail(todayLayout)}
+              icon="today"
+              testId="open-today-layout"
+              actionLabel="Edit Today page"
+              onClick={() => {
+                // Today opens straight into its in-place edit mode.
+                requestTodayEdit();
+                dispatch({ type: "navigate", view: "diary" });
+              }}
+            />
           </section>
 
           <section className="mike-more-list-card" aria-label="Account and help">
@@ -469,4 +484,11 @@ function profileSummary(profile: import("../lib/nutrientReference").NutritionPro
   const activity = ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label;
   if (activity) parts.push(activity);
   return parts.length ? parts.join(" · ") : "Set your goals";
+}
+
+/** "Default layout" or "5 sections shown". */
+function todayLayoutDetail(layout: TodayLayout): string {
+  if (isTodayLayoutDefault(layout)) return "Default layout · choose what Today shows";
+  const shown = visibleTodaySections(layout).length;
+  return `${shown} section${shown === 1 ? "" : "s"} shown · your order`;
 }

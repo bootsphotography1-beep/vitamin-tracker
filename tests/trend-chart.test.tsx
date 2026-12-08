@@ -114,10 +114,19 @@ describe("drawing", () => {
     for (const word of ["Trend", "Daily", "Target", "Range"]) expect(legend).toContain(word);
   });
 
-  it("with smoothing off draws only the value line and legends 'Daily'", () => {
+  it("with smoothing off draws only the value line (plus the best fit) and legends 'Daily'", () => {
     const host = mount({ points: series(20, (i) => 10 + i), smoothing: "none", unit: "mg" });
     expect(q(host, ".mike-trend__svg .mike-trend__raw")).toBeNull();
-    expect(text(q(host, ".mike-trend__legend"))).toBe("Daily");
+    expect(text(q(host, ".mike-trend__legend"))).toBe("DailyBest fit");
+  });
+
+  it("draws a dashed best-fit curve through the logged values, and none when turned off", () => {
+    const host = mount({ points: series(20, (i) => 10 + i + (i % 3)), smoothing: "none", unit: "mg" });
+    expect(host.querySelectorAll(".mike-trend__svg .mike-trend__fit").length).toBe(1);
+    cleanup?.();
+    const off = mount({ points: series(20, (i) => 10 + i), smoothing: "none", unit: "mg", showFit: false });
+    expect(q(off, ".mike-trend__svg .mike-trend__fit")).toBeNull();
+    expect(text(q(off, ".mike-trend__legend"))).toBe("Daily");
   });
 
   it("leaves gaps for unlogged days and never turns them into zeros", () => {
