@@ -5,14 +5,17 @@ import {
   ACTIVITY_OPTIONS,
   AGE_MAX,
   AGE_MIN,
+  GENERAL_REFERENCE_KCAL,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
   NUTRITION_ESTIMATE_NOTICE,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
   ageBandForAge,
+  calorieFloorFor,
   estimateNutritionTargets,
   macroEnergyShares,
+  resolveEnergyTarget,
   validateNutritionProfile,
 } from "../src/lib/nutritionTargets";
 import {
@@ -371,5 +374,69 @@ describe("the optional profile fields are validated against their bounds", () =>
     const result = validateNutritionProfile({ age: "abc", heightCm: "tall", weightKg: "heavy" });
     expect(result.valid).toBe(false);
     expect(result.errors.map((e) => e.field)).toEqual(["age", "heightCm", "weightKg"]);
+  });
+});
+
+describe("the authoritative energy-target resolver", () => {
+  const COMPLETE: NutritionProfile = {
+    sex: "male",
+    age: 30,
+    heightCm: 175,
+    weightKg: 70,
+    activity: "sedentary",
+  };
+
+  it("uses the effective activity and agrees with the estimate", () => {
+    const active = resolveEnergyTarget(COMPLETE, "very-active");
+    const sedentary = resolveEnergyTarget(COMPLETE, "sedentary");
+    expect(active.basis).toBe("personalized");
+    expect(active.targets).not.toBeNull();
+    expect(active.energy!).toBeGreaterThan(sedentary.energy!);
+    const expected = estimateNutritionTargets({ ...COMPLETE, activity: "very-active" });
+    expect(active.energy).toBe(expected!.energy);
+    expect(active.targets).toEqual(expected);
+  });
+
+  it("lets an effective activity override the stored one", () => {
+    const stored = resolveEnergyTarget(COMPLETE);
+    const overridden = resolveEnergyTarget(COMPLETE, "very-active");
+    expect(stored.energy).toBe(estimateNutritionTargets(COMPLETE)!.energy);
+    expect(overridden.energy).toBe(estimateNutritionTargets({ ...COMPLETE, activity: "very-active" })!.energy);
+    expect(overridden.energy!).toBeGreaterThan(stored.energy!);
+  });
+
+  it("reports the population reference when a required input is missing", () => {
+    const withoutAge: NutritionProfile = { ...COMPLETE, age: undefined };
+    expect(estimateNutritionTargets(withoutAge)).toBeNull();
+    expect(resolveEnergyTarget(withoutAge)).toEqual({
+      basis: "reference",
+      energy: GENERAL_REFERENCE_KCAL,
+      targets: null,
+    });
+    expect(GENERAL_REFERENCE_KCAL).toBe(2000);
+  });
+
+  it("has no target at all in track-only mode", () => {
+    expect(resolveEnergyTarget({ ...COMPLETE, goal: "track-only" }, "very-active")).toEqual({
+      basis: "none",
+      energy: null,
+      targets: null,
+    });
+  });
+
+  it("falls back to the reference for an empty profile", () => {
+    expect(resolveEnergyTarget({})).toEqual({ basis: "reference", energy: 2000, targets: null });
+  });
+
+  it("preserves a manual cut goal and its calorie floor", () => {
+    const maintain = resolveEnergyTarget(COMPLETE);
+    const cut = resolveEnergyTarget({ ...COMPLETE, goal: "cut", goalDeltaKg: 4.5 });
+    expect(cut.basis).toBe("personalized");
+    expect(cut.energy!).toBeLessThan(maintain.energy!);
+    expect(cut.energy).toBe(estimateNutritionTargets({ ...COMPLETE, goal: "cut", goalDeltaKg: 4.5 })!.energy);
+
+    const tiny: NutritionProfile = { sex: "male", age: 30, heightCm: 80, weightKg: 25, activity: "sedentary" };
+    const floored = resolveEnergyTarget({ ...tiny, goal: "cut", goalDeltaKg: 90 });
+    expect(floored.energy).toBe(calorieFloorFor("male"));
   });
 });

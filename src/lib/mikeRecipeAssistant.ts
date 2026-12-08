@@ -2131,7 +2131,10 @@ async function requestRecipeProxy(
           lowNutrients: context?.lowNutrients ?? [],
           ...(context?.dayContext?.length ? { dayContext: [...context.dayContext] } : {}),
           // So the coach fits food to the hour and what is left (Round 14).
-          remainingKcal: remainingKcal(context?.totals, context?.targets),
+          // The basis says whether that target is personal, the general 2,000
+          // kcal reference, or absent (track-only); older clients omit it.
+          ...(context?.energyBasis ? { energyBasis: context.energyBasis } : {}),
+          remainingKcal: context?.energyBasis === "none" ? null : remainingKcal(context?.totals, context?.targets),
           localTime: mealMoment().clock,
           mealNow: mealMoment().label,
         },

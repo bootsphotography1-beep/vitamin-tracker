@@ -5,7 +5,7 @@ import { addDays, isValidKey, localDateKey } from "./dates";
 import { evaluateMealRecipe, matchesRecipePreferences, type EvaluatedMealRecipe } from "./mealRecipes";
 import type { MealSlot } from "./nutrition";
 import type { NutritionProfile } from "./nutrientReference";
-import { estimateNutritionTargets } from "./nutritionTargets";
+import { estimateNutritionTargets, type NutritionTargets } from "./nutritionTargets";
 
 export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type PlanSource = "generated" | "manual" | "mike-swap";
@@ -190,17 +190,19 @@ export function filterEvaluatedRecipes(diet: DietPattern, exclusions: readonly E
 }
 
 export function generateWeeklyMealPlan({
-  weekStartKey, selectedDays, profile, diet, exclusions,
+  weekStartKey, selectedDays, profile, diet, exclusions, targets,
 }: {
   weekStartKey: string;
   selectedDays: readonly WeekdayIndex[];
   profile: NutritionProfile;
   diet: DietPattern;
   exclusions: readonly ExclusionTag[];
+  targets?: NutritionTargets | null;
 }): { days: PlannedDay[]; filteredNotice: string | null } {
   const days = buildEmptyWeek(weekStartKey, selectedDays);
   if (!days.length) return { days, filteredNotice: "Choose a valid week to plan." };
-  const target = estimateNutritionTargets(profile)?.energy ?? 2000;
+  const personalizedTargets = targets !== undefined ? targets : estimateNutritionTargets(profile);
+  const target = personalizedTargets?.energy ?? 2000;
   const eligible = filterEvaluatedRecipes(diet, exclusions, profile);
   const slots = MAIN_MEALS.map((meal) => eligible.filter(({ recipe }) => recipe.meal === meal));
   const snacks = eligible.filter(({ recipe }) => recipe.meal === "snacks");

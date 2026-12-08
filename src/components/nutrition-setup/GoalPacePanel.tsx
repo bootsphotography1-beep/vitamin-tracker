@@ -20,6 +20,8 @@ export interface GoalPacePanelProps {
   paceKgPerWeek: number;
   onPaceChange: (paceKgPerWeek: number) => void;
   calories: number | null;
+  /** The calories shown are the person's own manual goal, not an estimate. */
+  manualCalories?: boolean;
   sex?: "female" | "male";
   fromDate?: Date;
 }
@@ -53,6 +55,7 @@ export function GoalPacePanel({
   paceKgPerWeek,
   onPaceChange,
   calories,
+  manualCalories = false,
   sex,
   fromDate,
 }: GoalPacePanelProps) {
@@ -98,7 +101,7 @@ export function GoalPacePanel({
             {calories != null ? groupThousands(calories) : "—"}
           </span>
           <span className="ns-pace-orb-label">
-            {calories != null ? "calories per day" : "Set details for calories"}
+            {calories != null ? (manualCalories ? "your daily calories" : "calories per day") : "Set details for calories"}
           </span>
         </div>
       </div>
@@ -119,7 +122,12 @@ export function GoalPacePanel({
       >
         ⓘ How this is calculated
       </button>
-      {showHow ? (
+      {showHow && manualCalories ? (
+        <p id="ns-goal-pace-how-body" className="ns-pace-how-body">
+          You chose your own daily calories, so Mike does not change them to match this pace.
+          The pace only sets the timeline.
+        </p>
+      ) : showHow ? (
         <p id="ns-goal-pace-how-body" className="ns-pace-how-body">
           Mike estimates your maintenance energy with Mifflin–St Jeor, then applies
           ~7,700 kcal per kg of pace across the week. A cut never falls below{" "}

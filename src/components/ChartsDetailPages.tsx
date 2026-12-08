@@ -72,7 +72,7 @@ export function MacrosDetailPage({ date, totals, split, targets, onClose }: {
       <MacroTotals totals={totals} variant="headline" suggested={targets} />
       <AppleHealthEnergy date={date} />
       <MacroChart model={split} />
-      {targets ? <p className="mike-note">{NUTRITION_ESTIMATE_NOTICE}</p> : null}
+      {targets && !targets.manual ? <p className="mike-note">{NUTRITION_ESTIMATE_NOTICE}</p> : null}
     </ChartsDetailShell>
   );
 }

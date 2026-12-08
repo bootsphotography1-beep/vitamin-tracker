@@ -11,13 +11,13 @@ import { buildNutrientContextModel } from "./nutrientContextModel";
  *  Replaces the Trends filters until the detail closes. */
 export function DesktopNutrientContext() {
   const { state, dispatch } = useAppState();
-  const { profile } = useNutritionProfile();
+  const { profile, targets } = useNutritionProfile();
   const getFood = useFoodResolver(state.customFoods);
   const selectedId = state.nutrientDetail;
   const today = todayKey();
   const row = useMemo(() => selectedId ? buildDesktopTrendRows({
-    diary: state.diary, getFood, profile, today, range: 7,
-  }).find((item) => item.id === selectedId) ?? null : null, [selectedId, state.diary, getFood, profile, today]);
+    diary: state.diary, getFood, profile, today, range: 7, personalizedTargets: targets,
+  }).find((item) => item.id === selectedId) ?? null : null, [selectedId, state.diary, getFood, profile, targets, today]);
   const entries = useMemo(() => selectedId ? state.diary
     .filter((entry) => entry.date === state.selectedDate)
     .map((entry) => {

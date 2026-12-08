@@ -38,7 +38,7 @@ export function MacroTotals({ totals, variant = "strip", suggested = null }: Mac
       </div>
       {headline && suggested ? (
         <p className="mike-suggested-energy" data-testid="macro-suggested-energy">
-          Suggested daily intake · {formatGroupedInteger(suggested.energy)} kcal
+          {suggested.manual ? "Your daily calorie goal" : "Suggested daily intake"} · {formatGroupedInteger(suggested.energy)} kcal
         </p>
       ) : null}
       {headline ? null : (

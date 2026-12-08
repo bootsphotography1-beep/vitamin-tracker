@@ -7,14 +7,17 @@ import {
   GOAL_DELTA_DEFAULT_KG,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
+  MANUAL_CALORIES_MESSAGE,
   WEIGHT_GOALS,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
   clampGoalDeltaKg,
   estimateNutritionTargets,
   goalDeltaKg,
+  parseManualCalories,
   validateNutritionProfile,
   type ActivityLevel,
+  type CalorieMode,
   type NutritionFieldError,
   type WeightGoal,
 } from "../../lib/nutritionTargets";
@@ -25,6 +28,7 @@ import { Icon } from "../ui/Icon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
 import { WeightGoalWheel } from "./WeightGoalWheel";
+import { CalorieGoalField } from "./CalorieGoalField";
 import { trackEvent } from "../../lib/analytics";
 import {
   KG_PER_LB,
@@ -68,6 +72,8 @@ interface Draft {
   activity: string;
   goal: WeightGoal;
   goalDeltaKg: number;
+  calorieMode: CalorieMode;
+  manualCalories: string;
 }
 
 function draftFrom(profile: NutritionProfile): Draft {
@@ -87,6 +93,8 @@ function draftFrom(profile: NutritionProfile): Draft {
     activity: profile.activity ?? "",
     goal,
     goalDeltaKg: delta,
+    calorieMode: profile.calorieMode === "manual" && profile.manualCalories != null ? "manual" : "auto",
+    manualCalories: profile.calorieMode === "manual" && profile.manualCalories != null ? String(profile.manualCalories) : "",
   };
 }
 
@@ -110,6 +118,12 @@ function profileFromDraft(draft: Draft, profile: NutritionProfile): NutritionPro
     goal: keepGoal ? draft.goal : undefined,
     goalDeltaKg: hasDeltaGoal ? clampGoalDeltaKg(draft.goalDeltaKg) : undefined,
     goalPaceKgPerWeek: hasDeltaGoal ? profile.goalPaceKgPerWeek : undefined,
+    // Automatic is stored as no calorie fields at all, exactly like an older
+    // profile; manual carries the person's own whole number.
+    // Track-only has no calorie goal, so nothing manual is carried along.
+    calorieMode: draft.calorieMode === "manual" && draft.goal !== "track-only" ? "manual" : undefined,
+    manualCalories:
+      draft.calorieMode === "manual" && draft.goal !== "track-only" ? numberOrUndefined(draft.manualCalories) : undefined,
   };
 }
 
@@ -157,7 +171,21 @@ export function NutritionProfileForm({
     issues.find((i) => i.field === field)?.message;
   const isImperial = units === "imperial";
   const nextProfile = profileFromDraft(draft, profile);
-  const preview = estimateNutritionTargets({ ...nextProfile, activity: syncedActivity ?? nextProfile.activity });
+  const autoPreview = estimateNutritionTargets({
+    ...nextProfile,
+    calorieMode: undefined,
+    manualCalories: undefined,
+    activity: syncedActivity ?? nextProfile.activity,
+  });
+  const manualOn = draft.calorieMode === "manual" && draft.goal !== "track-only";
+  // While a manual number is being typed (or is not yet valid) no figure is
+  // shown: the automatic estimate would otherwise pose as the goal.
+  const preview = manualOn
+    ? parseManualCalories(draft.manualCalories) != null
+      ? estimateNutritionTargets(nextProfile)
+      : null
+    : autoPreview;
+  const [calorieError, setCalorieError] = useState<string | null>(null);
 
   const update = (key: "age" | "heightCm" | "weightKg" | "sex" | "activity", value: string) => {
     setDirty(true);
@@ -172,6 +200,25 @@ export function NutritionProfileForm({
       const magnitude = Math.abs(prev.goalDeltaKg) || GOAL_DELTA_DEFAULT_KG;
       return { ...prev, goal: next, goalDeltaKg: goalDeltaKg(next, magnitude) };
     });
+  };
+
+  const chooseCalorieMode = (next: CalorieMode) => {
+    setDirty(true);
+    setCalorieError(null);
+    setDraft((prev) => ({
+      ...prev,
+      calorieMode: next,
+      // Start from the current automatic number so the person edits it
+      // rather than typing from nothing; it is theirs once saved.
+      manualCalories:
+        next === "manual" && prev.manualCalories.trim() === "" && autoPreview ? String(autoPreview.energy) : prev.manualCalories,
+    }));
+  };
+
+  const setManualCalories = (value: string) => {
+    setDirty(true);
+    setCalorieError(null);
+    setDraft((prev) => ({ ...prev, manualCalories: value }));
   };
 
   const setGoalMagnitude = (magnitudeKg: number) => {
@@ -251,8 +298,14 @@ export function NutritionProfileForm({
       ? [...extraErrors, ...validation.errors.filter((e) => e.field !== "heightCm")]
       : validation.errors;
     setIssues(combined);
+    const calorieIssue = manualOn && parseManualCalories(draft.manualCalories) == null ? MANUAL_CALORIES_MESSAGE : null;
+    setCalorieError(calorieIssue);
     if (combined.length > 0) {
       focusFirstIssue(combined);
+      return;
+    }
+    if (calorieIssue) {
+      document.getElementById(`${prefix}-calorie-manual`)?.focus();
       return;
     }
 
@@ -475,7 +528,7 @@ export function NutritionProfileForm({
                 magnitudeKg={Math.abs(draft.goalDeltaKg) || GOAL_DELTA_DEFAULT_KG}
                 currentWeightKg={nextProfile.weightKg ?? null}
                 onChange={setGoalMagnitude}
-                calories={preview?.energy ?? null}
+                calories={manualOn ? null : preview?.energy ?? null}
                 caloriesLabel={draft.goal === "cut" ? "Cut target" : "Gain target"}
               />
             </div>
@@ -487,6 +540,19 @@ export function NutritionProfileForm({
             </div>
           ) : null}
         </div>
+
+        {draft.goal !== "track-only" ? (
+          <CalorieGoalField
+            idPrefix={prefix}
+            mode={draft.calorieMode}
+            value={draft.manualCalories}
+            onModeChange={chooseCalorieMode}
+            onValueChange={setManualCalories}
+            error={calorieError}
+            autoEnergy={autoPreview?.energy ?? null}
+            testIdPrefix="ns-profile-calorie"
+          />
+        ) : null}
 
         <div className="ns-field ns-field-wide">
           <span className="ns-label" id={`${prefix}-activity-label`}>
@@ -551,11 +617,11 @@ export function NutritionProfileForm({
       {preview ? (
         <section
           className="ns-suggestion"
-          aria-label={draft.goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+          aria-label={manualOn ? "Your daily calorie goal" : draft.goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
           data-testid="nutrition-profile-preview"
         >
           <p className="ns-suggestion-label">
-            {draft.goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+            {manualOn ? "Your daily calorie goal" : draft.goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
           </p>
           <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
           <p className="ns-suggestion-macros">
@@ -589,7 +655,9 @@ export function NutritionProfileForm({
           How targets work
         </button>
         <p id={`${prefix}-estimate-method`} hidden={!showMethod}>
-          Mifflin–St Jeor × activity for maintenance (20/50/30 protein/carbs/fat). Cut applies a 300–500 kcal deficit (25/45/30); Gain adds a 250–400 kcal surplus (25/50/25).
+          {manualOn
+            ? "You set your own daily calories, so Mike uses that number as it is and does not recalculate it. Protein, carbs and fat follow your goal: 20/50/30 to maintain, 25/45/30 to cut, 25/50/25 to gain."
+            : "Mifflin–St Jeor × activity for maintenance (20/50/30 protein/carbs/fat). Cut applies a 300–500 kcal deficit (25/45/30); Gain adds a 250–400 kcal surplus (25/50/25)."}
         </p>
       </div>
     </form>

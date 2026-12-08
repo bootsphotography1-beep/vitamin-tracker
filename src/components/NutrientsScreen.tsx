@@ -55,7 +55,7 @@ export function NutrientsScreen() {
   const hasEntries = entries.length > 0;
   const insights = useMemo(() => buildDashboardInsights(state.diary, getFood, date), [state.diary, getFood, date]);
   const history = useMemo(() => buildDiaryHistory(state.diary, getFood, date), [state.diary, getFood, date]);
-  const diaryTargets = selectDiaryTargets(profile);
+  const diaryTargets = selectDiaryTargets(profile, targets);
   const units = loadUnitSystem();
   const weightText = profile.weightKg != null ? formatWeight(profile.weightKg, units) : "Add weight";
 

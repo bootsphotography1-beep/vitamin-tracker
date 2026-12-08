@@ -163,6 +163,59 @@ html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom {
   text-wrap: pretty;
 }
 
+/* Rich replies (lists, code, paragraphs) from MikeMessageText. */
+.mike-rich {
+  display: grid;
+  gap: 8px;
+  white-space: normal;
+  min-inline-size: 0;
+}
+.mike-rich > .mike-paragraph {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mike-list {
+  margin: 0;
+  padding-inline-start: 22px;
+  display: grid;
+  gap: 4px;
+}
+.mike-list li {
+  overflow-wrap: anywhere;
+}
+.mike-code-block {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.06);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre;
+  overflow-x: auto;
+  max-inline-size: 100%;
+  text-wrap: nowrap;
+}
+.mike-code-block code {
+  font: inherit;
+  background: none;
+  padding: 0;
+}
+.mike-inline-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.07);
+}
+@media (prefers-color-scheme: dark) {
+  .mike-code-block,
+  .mike-inline-code {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
 .mc-cards {
   display: flex;
   flex-direction: column;
@@ -406,3 +459,24 @@ html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom {
 }
 
 .mc-input::placeholder { color: var(--mike-ink-3); }
+
+/* ---- Idle reset (30 min): the finished conversation is hidden; History >
+   Today opens it, undimmed, above the fresh thread. Nothing is deleted. ---- */
+.mike-chat-earlier {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.mc-earlier-back {
+  align-self: flex-start;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mike-accent);
+  cursor: pointer;
+}

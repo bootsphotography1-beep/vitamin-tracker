@@ -8,16 +8,28 @@ import { customToFood, useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
 import { askMike, type MikeChatContext } from "../lib/mikeChat";
 import { suggestionPassesPreferences } from "../lib/mikeChatHistory";
+import { isGeneralThread } from "../lib/mikeConversation";
+import {
+  contextMessages,
+  currentChatEpoch,
+  isChatEpochStale,
+  isChatExpired,
+  lastMessageAt,
+  msUntilChatExpiry,
+  nextChatEpoch,
+} from "../lib/mikeChatSession";
 import { gatePremiumFeature, recordSuccessfulFeatureUse } from "../lib/premiumGate";
 import {
   appendMikeReply,
   appendUserLine,
   attachLogToLine,
   classifyNoteLine,
+  precedingMikeTurn,
   clearDayNote,
   formatNoteDateStamp,
   getDayNote,
   hasNoteContent,
+  lastNoteEntryAt,
   lastSevenDays,
   loadNotesStore,
   markLogUndone,
@@ -25,6 +37,7 @@ import {
   resolveNoteFoodLine,
   saveNotesStore,
   type MikeNotesStore,
+  type NoteEntry,
   type NoteLogEntry,
   type NoteLoggedItem,
   type NoteUserEntry,
@@ -32,11 +45,13 @@ import {
 import type { MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
 import { SpeechCaptureError, startSpeechCapture, type SpeechCaptureSession } from "../lib/nativeSpeech";
 import { computeTotals } from "../lib/nutrition";
+import { resolveEnergyTarget } from "../lib/nutritionTargets";
 import { computeRecommendations } from "../lib/recommendations";
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { usePremiumOptional } from "../state/PremiumContext";
 import { RecipeSuggestionCard, useLogRecipe } from "./MealIdeasSection";
+import { MikeMessageText } from "./MikeMessageText";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
@@ -53,17 +68,31 @@ const STARTERS = [
 ] as const;
 
 /** Builds today's context for Mike: what was eaten, the targets, what is low. */
-export function useMikeChatContext(weeklyPlanDay?: MikeChatContext["weeklyPlanDay"]): () => MikeChatContext {
+export function useMikeChatContext(weeklyPlanDay?: MikeChatContext["weeklyPlanDay"]): (justLogged?: readonly DiaryEntry[]) => MikeChatContext {
   const { state } = useAppState();
-  const { profile, targets: personalized } = useNutritionProfile();
+  const { profile, targets: personalized, effectiveActivity } = useNutritionProfile();
+  // Where the energy number comes from matters: a general 2,000 kcal
+  // reference is not a personal goal, and track-only has no calorie target.
+  const energyResolution = useMemo(
+    () => resolveEnergyTarget(profile, effectiveActivity),
+    [effectiveActivity, profile],
+  );
   // The same targets Today shows: personalised when the profile allows it,
   // else the general 2,000 kcal reference. Mike must know the calories left
   // even before someone fills in their profile (owner, 2026-12-07).
-  const targets = useMemo(() => selectDiaryTargets(profile, personalized), [personalized, profile]);
+  // Track-only is the exception: there is no target to show at all.
+  const targets = useMemo(
+    () => energyResolution.basis === "none" ? null : selectDiaryTargets(profile, personalized),
+    [energyResolution.basis, personalized, profile],
+  );
   const getFood = useFoodResolver(state.customFoods);
-  return useCallback((): MikeChatContext => {
+  return useCallback((justLogged: readonly DiaryEntry[] = []): MikeChatContext => {
     const today = todayKey();
-    const todayEntries = state.diary.filter((entry) => entry.date === today);
+    // `justLogged`: entries saved a moment ago whose re-render has not landed
+    // yet ("I had two eggs, how much protein is that?" answers from them).
+    const known = new Set(state.diary.map((entry) => entry.id));
+    const todayEntries = [...state.diary, ...justLogged.filter((entry) => !known.has(entry.id))]
+      .filter((entry) => entry.date === today);
     const recs = computeRecommendations(
       todayEntries,
       getFood,
@@ -75,11 +104,12 @@ export function useMikeChatContext(weeklyPlanDay?: MikeChatContext["weeklyPlanDa
       foodNames: todayEntries.map((entry) => getFood(entry.foodId)?.name ?? entry.name),
       totals: computeTotals(todayEntries, getFood).totals,
       targets,
+      energyBasis: energyResolution.basis,
       lowNutrients: recs.additions.map((addition) => addition.focusNutrient),
       dayContext: getDayContextTags(today),
       weeklyPlanDay,
     };
-  }, [getFood, state.customFoods, state.diary, state.preferences, targets, weeklyPlanDay]);
+  }, [energyResolution.basis, getFood, state.customFoods, state.diary, state.preferences, targets, weeklyPlanDay]);
 }
 
 function newEntryId(index: number): string {
@@ -103,8 +133,9 @@ function dayLabel(dateKey: string, today: string): string {
   return dateKey === today ? "Today" : formatNoteDateStamp(dateKey);
 }
 
-function firstLine(store: MikeNotesStore, dateKey: string): string {
-  const first = getDayNote(store, dateKey).entries.find((entry): entry is NoteUserEntry => entry.kind === "user");
+function historyPreview(entries: readonly NoteEntry[]): string {
+  if (entries.length === 0) return "New chat";
+  const first = entries.find((entry): entry is NoteUserEntry => entry.kind === "user");
   return first?.text ?? "Logged food";
 }
 
@@ -158,10 +189,15 @@ export function MikeChatPage() {
   const storeRef = useRef<MikeNotesStore | null>(null);
   if (storeRef.current === null) storeRef.current = loadNotesStore();
   const store = storeRef.current;
-  const [, setRevision] = useState(0);
-  const [clock, setClock] = useState(0);
+  const [revisionTick, setRevision] = useState(0);
+  // Read at render time by the idle helpers; refreshed on mount, on resume and
+  // when the boundary timer fires so the thread split follows the clock.
+  const [now, setNow] = useState(() => Date.now());
   const [viewing, setViewing] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // The finished conversation is hidden after an idle reset; it opens only when
+  // someone asks for it in History > Today.
+  const [showEarlier, setShowEarlier] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [thought, setThought] = useState<string | null>(null);
@@ -177,13 +213,13 @@ export function MikeChatPage() {
   const abortRef = useRef<AbortController | null>(null);
   const speechRef = useRef<SpeechCaptureSession | null>(null);
   const streamTimer = useRef<number | null>(null);
+  const idleTimer = useRef<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  void clock;
   const today = todayKey(getDayCutoffHour());
   const days = useMemo(() => lastSevenDays(today), [today]);
   const selected = viewing && viewing !== today && days.includes(viewing) ? viewing : today;
@@ -193,28 +229,81 @@ export function MikeChatPage() {
   const pastDays = days.filter((key) => key !== today && hasNoteContent(store.days[key])).reverse();
   const { diet, exclusions } = state.preferences;
 
+  // Earlier messages remain available through History after the active thread expires.
+  const dayEntries = day.entries;
+  const liveThread = isToday ? contextMessages(dayEntries, { now }) : [];
+  const firstLiveIndex = liveThread.length > 0
+    ? dayEntries.findIndex((entry) => entry.id === liveThread[0]!.id)
+    : dayEntries.length;
+  const splitAt = !isToday ? 0 : firstLiveIndex < 0 ? dayEntries.length : firstLiveIndex;
+  const visibleOf = (entries: readonly NoteEntry[]) => entries.filter((entry) =>
+    entry.kind !== "log" || (!entry.log.undone && entry.log.items.some((item) => diaryIds.has(item.entryId))));
+  const earlierEntries = visibleOf(dayEntries.slice(0, splitAt));
+  const activeEntries = visibleOf(dayEntries.slice(splitAt));
+  const empty = activeEntries.length === 0;
+
   const commit = useCallback(() => {
     if (store !== storeRef.current) return;
     saveNotesStore(store);
     if (aliveRef.current) setRevision((value) => value + 1);
   }, [store]);
 
+  /**
+   * Ends the active thread only. Notes, diary entries and saved history are
+   * never touched; a reply already in flight is invalidated by the epoch bump.
+   */
+  const resetChatThread = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    busyRef.current = false;
+    setBusy(false);
+    setSuggestions({});
+    setExpandedCard(null);
+    setShowEarlier(false);
+    setStreaming(null);
+    setThought(null);
+    if (streamTimer.current != null) {
+      window.clearInterval(streamTimer.current);
+      streamTimer.current = null;
+    }
+    if (idleTimer.current != null) {
+      window.clearTimeout(idleTimer.current);
+      idleTimer.current = null;
+    }
+    nextChatEpoch();
+  }, []);
+
   useEffect(() => {
     aliveRef.current = true;
-    const refresh = () => setClock((value) => value + 1);
-    document.addEventListener("visibilitychange", refresh);
+    const refresh = () => {
+      const current = Date.now();
+      setNow(current);
+      // A page reopened after the window ended must not bring the old thread
+      // back, even before its boundary timer gets a chance to fire.
+      const notes = storeRef.current;
+      if (notes && isChatExpired(lastNoteEntryAt(notes, todayKey(getDayCutoffHour())), current)) {
+        resetChatThread();
+      }
+    };
+    const onVisibility = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", refresh);
+    refresh(); // mount: a thread already idle when opened ends right here
     return () => {
       aliveRef.current = false;
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", refresh);
       abortRef.current?.abort();
       abortRef.current = null;
       if (streamTimer.current != null) window.clearInterval(streamTimer.current);
+      if (idleTimer.current != null) window.clearTimeout(idleTimer.current);
+      idleTimer.current = null;
       void speechRef.current?.cancel();
       speechRef.current = null;
     };
-  }, []);
+  }, [resetChatThread]);
 
   // Account deletion / sign-out wipes the notes store: drop the in-memory copy.
   useEffect(() => {
@@ -222,6 +311,11 @@ export function MikeChatPage() {
       abortRef.current?.abort();
       abortRef.current = null;
       busyRef.current = false;
+      if (idleTimer.current != null) {
+        window.clearTimeout(idleTimer.current);
+        idleTimer.current = null;
+      }
+      nextChatEpoch();
       storeRef.current = { version: 1, migratedChatHistory: true, days: {} };
       setSuggestions({});
       setStreaming(null);
@@ -233,6 +327,38 @@ export function MikeChatPage() {
     window.addEventListener(MIKE_NOTES_CLEARED_EVENT, onCleared);
     return () => window.removeEventListener(MIKE_NOTES_CLEARED_EVENT, onCleared);
   }, []);
+
+  // Re-arm on every new message (revision changes the day's last timestamp)
+  // and on every clock refresh. At the inclusive boundary the thread ends.
+  // Today's thread, whichever day is on screen: a reply pending while a past
+  // day is open must still be invalidated at the boundary.
+  const lastChatAt = lastMessageAt(getDayNote(store, today).entries);
+  useEffect(() => {
+    if (lastChatAt == null) return;
+    // Read the clock now, not the render-time `now` state: a re-arm after a
+    // slow reply or a commit must not stretch the window past 30:00.000.
+    if (isChatExpired(lastChatAt, Date.now())) return;
+    const remaining = msUntilChatExpiry(lastChatAt, Date.now());
+    if (remaining == null) return;
+    const fire = () => {
+      idleTimer.current = null;
+      const current = Date.now();
+      if (!isChatExpired(lastChatAt, current)) {
+        // Fired early (clock adjustment): wait out the rest of the window.
+        idleTimer.current = window.setTimeout(fire, msUntilChatExpiry(lastChatAt, current) ?? 0);
+        return;
+      }
+      resetChatThread();
+      setNow(current);
+    };
+    idleTimer.current = window.setTimeout(fire, remaining);
+    return () => {
+      if (idleTimer.current != null) {
+        window.clearTimeout(idleTimer.current);
+        idleTimer.current = null;
+      }
+    };
+  }, [lastChatAt, resetChatThread, revisionTick]);
 
   // The chat fills the scroller, so the composer rests at the bottom of the
   // screen even when the thread is short (and follows the keyboard).
@@ -292,6 +418,13 @@ export function MikeChatPage() {
     const text = raw.trim();
     if (!text || busyRef.current) return;
     const date = todayKey(getDayCutoffHour());
+    const sentAt = Date.now();
+    setNow(sentAt);
+    // Last check before writing: at the inclusive boundary the previous
+    // conversation is over, so end it before this line joins the store.
+    if (isChatExpired(lastNoteEntryAt(store, date), sentAt)) resetChatThread();
+    setShowEarlier(false);
+    const epoch = currentChatEpoch();
     busyRef.current = true;
     setBusy(true);
     setViewing(null);
@@ -302,29 +435,37 @@ export function MikeChatPage() {
     commit();
     const controller = new AbortController();
     abortRef.current = controller;
+    // Everything after an await belongs to the thread this send started in: an
+    // idle reset aborts the controller AND bumps the epoch, so a late reply can
+    // never write into the new thread.
+    const live = () => !controller.signal.aborted && !isChatEpochStale(epoch);
     const current = stateRef.current;
+    let justLogged: DiaryEntry[] = [];
     const answer = async (questionText: string) => {
       // Only the AI answer path is gated; logging food by text stays free.
       const gate = premium
         ? await premium.checkFeatureAccess("ask_mike")
         : await gatePremiumFeature("ask_mike", { isPremium: false });
-      if (controller.signal.aborted) return;
+      if (!live()) return;
       if (!gate.allowed) {
-        if (gate.webMessage) {
+        if (gate.webMessage && live()) {
           addMikeReply(date, gate.webMessage, line.id, [], true);
         }
         return;
       }
       setThought("Thinking…");
-      const context = getChatContext();
-      const history: AppleIntelligenceHistoryTurn[] = getDayNote(store, date).entries
+      const context = getChatContext(justLogged);
+      // Only the open thread may become context. After a reset both the
+      // history and the recipe cards handed to askMike are empty.
+      const thread = contextMessages(getDayNote(store, date).entries, { now: Date.now() });
+      const history: AppleIntelligenceHistoryTurn[] = thread
         .filter((entry) => entry.id !== line.id && (entry.kind === "user" || entry.kind === "mike"))
-        .slice(-12)
+        .slice(-16)
         .map((entry) => ({
           role: entry.kind === "user" ? "user" as const : "mike" as const,
           text: (entry as NoteUserEntry).text,
         }));
-      const previous = [...getDayNote(store, date).entries].reverse()
+      const previous = [...thread].reverse()
         .find((entry) => entry.kind === "mike" && suggestions[entry.id]?.length);
       const previousSuggestions = previous ? suggestions[previous.id] ?? [] : [];
       const reply = await askMike({
@@ -338,10 +479,13 @@ export function MikeChatPage() {
           suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id),
         previousSuggestions,
         signal: controller.signal,
+        conversation: true,
         context,
-        onThought: (next) => { if (aliveRef.current) setThought(next); },
+        onThought: (next) => { if (aliveRef.current && live()) setThought(next); },
       });
-      if (controller.signal.aborted) return;
+      // An idle reset while the answer was in flight ends that thread: nothing
+      // from it may be appended to the new one.
+      if (!live()) return;
       // Count only after askMike succeeded (no exception, not aborted).
       if (premium) premium.recordFeatureUse("ask_mike");
       else recordSuccessfulFeatureUse("ask_mike");
@@ -350,7 +494,20 @@ export function MikeChatPage() {
       addMikeReply(date, reply.reply, line.id, cards);
     };
     try {
-      const kind = classifyNoteLine(text, { customFoods: current.customFoods });
+      const kind = classifyNoteLine(text, {
+        customFoods: current.customFoods,
+        conversation: true,
+        // A short reply to Mike's coaching question ("Mornings.") is chat.
+        // Only the open thread can be answered: an old question from before an
+        // idle reset must not turn the first line of the new thread into a reply.
+        generalThread: isGeneralThread(contextMessages(getDayNote(store, date).entries, { now: Date.now() })
+          .filter((entry) => entry.id !== line.id && (entry.kind === "user" || entry.kind === "mike"))
+          .map((entry) => ({ role: entry.kind === "user" ? "user" as const : "mike" as const, text: (entry as NoteUserEntry).text }))),
+        previousMike: precedingMikeTurn(
+          { ...getDayNote(store, date), entries: contextMessages(getDayNote(store, date).entries, { now: Date.now() }) },
+          line.id,
+        ),
+      });
       if (kind.kind === "food") {
         setThought("Looking that up…");
         const catalog = loadedCatalogFoods();
@@ -359,9 +516,10 @@ export function MikeChatPage() {
           ...(catalog ? { catalogFoods: catalog } : {}),
           signal: controller.signal,
         });
-        if (controller.signal.aborted) return;
+        if (!live()) return;
         if (resolved.kind === "logged") {
-          const now = Date.now();
+          // Deliberately not `now`: that name is the render-time clock above.
+          const loggedAt = Date.now();
           const entries: DiaryEntry[] = resolved.items.map((item, index) => ({
             id: newEntryId(index),
             date,
@@ -370,9 +528,10 @@ export function MikeChatPage() {
             name: item.food!.name,
             qualifier: item.food!.qualifier,
             meal: resolved.mealSlot,
-            addedAt: now + index,
+            addedAt: loggedAt + index,
           }));
           dispatch({ type: "saveEntries", entries });
+          justLogged = entries;
           haptic("success");
           const items: NoteLoggedItem[] = resolved.items.map((item, index) => ({
             entryId: entries[index].id,
@@ -388,22 +547,25 @@ export function MikeChatPage() {
             items,
           });
           commit();
-          if (kind.question && !controller.signal.aborted) await answer(kind.question);
+          if (kind.question && live()) await answer(kind.question);
         } else if (resolved.kind === "not_food") {
           // Nothing it matched shares a word with the line: it was chat.
           await answer(text);
-        } else {
+        } else if (live()) {
           addMikeReply(date, resolved.followUp, line.id, [], true);
         }
       } else if (kind.kind === "question") {
         await answer(text);
-      } else {
+      } else if (live()) {
         addMikeReply(date, kind.followUp, line.id, [], true);
       }
     } catch (error) {
-      if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
+      if (!live() || (error instanceof DOMException && error.name === "AbortError")) return;
       addMikeReply(date, "I couldn't finish that reply. Try again.", line.id);
     } finally {
+      // Only this send may clear the composer state. After a reset abortRef is
+      // null (or belongs to a newer send), so busy/thought of the new thread
+      // are left alone.
       if (abortRef.current === controller) {
         abortRef.current = null;
         busyRef.current = false;
@@ -433,6 +595,7 @@ export function MikeChatPage() {
     abortRef.current?.abort();
     setViewing(null);
     setHistoryOpen(false);
+    setShowEarlier(false);
     setSuggestions({});
     setExpandedCard(null);
     if (clearDayNote(store, today)) commit();
@@ -519,14 +682,60 @@ export function MikeChatPage() {
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      void submitLine(draft);
+      if (!listening) void submitLine(draft);
     }
   };
 
-  const visibleEntries = day.entries.filter((entry) =>
-    entry.kind !== "log" || (!entry.log.undone && entry.log.items.some((item) => diaryIds.has(item.entryId))));
-  const empty = visibleEntries.length === 0;
-  const canSend = draft.trim().length > 0 && !busy;
+  const renderEntry = (entry: NoteEntry) => {
+    if (entry.kind === "user") {
+      return (
+        <div key={entry.id} className="mc-user" data-testid="mc-user-message">
+          <p className="mc-user-bubble">{entry.text}</p>
+        </div>
+      );
+    }
+    if (entry.kind === "mike") {
+      const text = streaming?.id === entry.id ? streaming.text : entry.text;
+      const cards = (suggestions[entry.id] ?? []).filter((card) => suggestionPassesPreferences(card, diet, exclusions));
+      const done = streaming?.id !== entry.id;
+      return (
+        <div key={entry.id} className="mc-mike" data-testid="mc-mike-message" aria-busy={!done || undefined}>
+          <MikeMessageText text={text} className="mc-mike-text" />
+          {done && cards.length > 0 ? (
+            <div className="mc-cards">
+              {cards.map((card, index) => {
+                const key = `${entry.id}:${card.kind === "curated" ? card.evaluated.recipe.id : card.id}`;
+                return (
+                  <RecipeSuggestionCard
+                    key={key}
+                    suggestion={card}
+                    profile={profile}
+                    expanded={expandedCard === key}
+                    justLogged={loggedCards.has(key)}
+                    featured={index === 0}
+                    onToggle={() => setExpandedCard((open) => open === key ? null : key)}
+                    onLog={(item) => logCard(item, key)}
+                    onFindInDiary={findInDiary}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      );
+    }
+    const items = entry.log.items.filter((item) => diaryIds.has(item.entryId));
+    return (
+      <LoggedReceipt
+        key={entry.id}
+        log={entry}
+        items={items}
+        onEdit={(item) => editPortion(entry, item)}
+        onUndo={() => undoLog(entry)}
+      />
+    );
+  };
+  const canSend = draft.trim().length > 0 && !busy && !listening;
 
   return (
     <div ref={pageRef} className="mc-page" data-testid="mike-chat-page">
@@ -551,8 +760,19 @@ export function MikeChatPage() {
         <nav className="mc-history" aria-label="Recent chats" data-testid="mc-history">
           <button type="button" className={`mc-history-row${isToday ? " is-current" : ""}`} onClick={() => openDay(today)}>
             <span className="mc-history-day">Today</span>
-            <span className="mc-history-preview">{hasNoteContent(store.days[today]) ? firstLine(store, today) : "New chat"}</span>
+            <span className="mc-history-preview">{historyPreview(isToday ? activeEntries : visibleOf(contextMessages(getDayNote(store, today).entries, { now })))}</span>
           </button>
+          {isToday && earlierEntries.length > 0 ? (
+            <button
+              type="button"
+              className="mc-history-row"
+              data-testid="mc-history-earlier"
+              onClick={() => { haptic("selection"); setShowEarlier(true); setHistoryOpen(false); }}
+            >
+              <span className="mc-history-day">Today, earlier</span>
+              <span className="mc-history-preview">{historyPreview(earlierEntries)}</span>
+            </button>
+          ) : null}
           {pastDays.map((key) => (
             <button
               key={key}
@@ -562,7 +782,7 @@ export function MikeChatPage() {
               onClick={() => openDay(key)}
             >
               <span className="mc-history-day">{dayLabel(key, today)}</span>
-              <span className="mc-history-preview">{firstLine(store, key)}</span>
+              <span className="mc-history-preview">{historyPreview(getDayNote(store, key).entries)}</span>
             </button>
           ))}
           {pastDays.length === 0 ? <p className="mc-history-empty">Chats from the last 7 days show here.</p> : null}
@@ -571,10 +791,26 @@ export function MikeChatPage() {
 
 
       <div className="mc-thread" data-testid="mc-thread" aria-live="polite">
+        {/* After an idle reset the finished conversation is not shown: the thread
+            starts fresh. It stays saved and opens from History > Today. */}
+        {showEarlier && earlierEntries.length > 0 ? (
+          <section className="mike-chat-earlier" aria-label="Earlier conversation" data-testid="mc-earlier">
+            <button
+              type="button"
+              className="mc-earlier-back"
+              data-testid="mc-earlier-hide"
+              onClick={() => { haptic("selection"); setShowEarlier(false); }}
+            >
+              Hide earlier conversation
+            </button>
+            {earlierEntries.map(renderEntry)}
+          </section>
+        ) : null}
+
         {empty && isToday ? (
           <div className="mc-empty" data-testid="mc-empty">
             <p className="mc-empty-title">What’s on your plate?</p>
-            <p className="mc-empty-text">Ask me anything about food, or tell me what you ate and I’ll log it.</p>
+            <p className="mc-empty-text">Ask me anything, or tell me what you ate and I’ll log it.</p>
             <div className="mc-starters">
               {STARTERS.map((starter) => (
                 <button key={starter} type="button" className="mc-starter" onClick={() => void submitLine(starter)}>{starter}</button>
@@ -583,55 +819,7 @@ export function MikeChatPage() {
           </div>
         ) : null}
 
-        {visibleEntries.map((entry) => {
-          if (entry.kind === "user") {
-            return (
-              <div key={entry.id} className="mc-user" data-testid="mc-user-message">
-                <p className="mc-user-bubble">{entry.text}</p>
-              </div>
-            );
-          }
-          if (entry.kind === "mike") {
-            const text = streaming?.id === entry.id ? streaming.text : entry.text;
-            const cards = (suggestions[entry.id] ?? []).filter((card) => suggestionPassesPreferences(card, diet, exclusions));
-            const done = streaming?.id !== entry.id;
-            return (
-              <div key={entry.id} className="mc-mike" data-testid="mc-mike-message" aria-busy={!done || undefined}>
-                <p className="mc-mike-text">{text}</p>
-                {done && cards.length > 0 ? (
-                  <div className="mc-cards">
-                    {cards.map((card, index) => {
-                      const key = `${entry.id}:${card.kind === "curated" ? card.evaluated.recipe.id : card.id}`;
-                      return (
-                        <RecipeSuggestionCard
-                          key={key}
-                          suggestion={card}
-                          profile={profile}
-                          expanded={expandedCard === key}
-                          justLogged={loggedCards.has(key)}
-                          featured={index === 0}
-                          onToggle={() => setExpandedCard((open) => open === key ? null : key)}
-                          onLog={(item) => logCard(item, key)}
-                          onFindInDiary={findInDiary}
-                        />
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
-            );
-          }
-          const items = entry.log.items.filter((item) => diaryIds.has(item.entryId));
-          return (
-            <LoggedReceipt
-              key={entry.id}
-              log={entry}
-              items={items}
-              onEdit={(item) => editPortion(entry, item)}
-              onUndo={() => undoLog(entry)}
-            />
-          );
-        })}
+        {activeEntries.map(renderEntry)}
 
         {busy && isToday ? (
           <div className="mc-thinking" role="status" data-testid="mc-thinking">
@@ -670,7 +858,7 @@ export function MikeChatPage() {
                 onKeyDown={onKeyDown}
               />
             </div>
-            {draft.trim() ? null : (
+            {draft.trim() && !listening ? null : (
               <button
                 type="button"
                 className={`mc-mic${listening ? " is-listening" : ""}`}

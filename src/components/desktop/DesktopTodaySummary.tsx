@@ -12,13 +12,13 @@ import "../../styles/desktop-summary.css";
 /** Compact right-rail summary of the selected diary day. */
 export function DesktopTodaySummary() {
   const { state, dispatch } = useAppState();
-  const { profile } = useNutritionProfile();
+  const { profile, targets: profileTargets } = useNutritionProfile();
   const [mode, setMode] = useState<"eaten" | "left">("eaten");
   const getFood = useFoodResolver(state.customFoods);
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === state.selectedDate), [state.diary, state.selectedDate]);
   const totals = useMemo(() => computeTotals(entries, getFood).totals, [entries, getFood]);
-  const model = useMemo(() => buildDiaryNutrientPreview(totals, profile), [totals, profile]);
-  const targets = selectDiaryTargets(profile);
+  const model = useMemo(() => buildDiaryNutrientPreview(totals, profile, profileTargets), [totals, profile, profileTargets]);
+  const targets = selectDiaryTargets(profile, profileTargets);
   const readings = [...model.readings, ...model.extendedReadings].map(({ id }) => buildProgressRow(id, totals[id], profile));
   const energy = model.targetBars[0];
   const consumedEnergy = totals.energy.sum;

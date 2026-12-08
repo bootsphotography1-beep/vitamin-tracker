@@ -24,6 +24,13 @@ import {
 import { type MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
 import { askMike, FOOD_SCALE_PROMPT, isMikeRecipeRequest, type MikeChatContext } from "../lib/mikeChat";
 import {
+  currentChatEpoch,
+  isChatEpochStale,
+  isChatExpired,
+  msUntilChatExpiry,
+  nextChatEpoch,
+} from "../lib/mikeChatSession";
+import {
   MAX_CHAT_MESSAGES,
   MAX_CHAT_SESSIONS,
   MIKE_CHAT_CLEARED_EVENT,
@@ -788,6 +795,9 @@ function AskMikeRecipesPanel({
   const restingHistoryRef = useRef<HTMLButtonElement>(null);
   const resumeRef = useRef<HTMLButtonElement>(null);
   const activeSessionRef = useRef<MikeChatSession | null>(activeSession);
+  /** A saved chat the person opened from the drawer is being read: it stays
+   *  on screen, and only sending from it starts a fresh thread. */
+  const readingSavedRef = useRef(false);
   const lastSavedSessionsRef = useRef(sessions);
   const lookingForRef = useRef<string>(lookingFor);
   const openIntentRef = useRef<"chat" | "history">("chat");
@@ -825,6 +835,7 @@ function AskMikeRecipesPanel({
       lastSavedSessionsRef.current = empty;
       setSessions(empty);
       activeSessionRef.current = null;
+      readingSavedRef.current = false;
       setActiveSession(null);
       lookingForRef.current = "anything";
       setLookingFor("anything");
@@ -963,6 +974,7 @@ function AskMikeRecipesPanel({
         messages: [...base.messages, message].slice(-MAX_CHAT_MESSAGES),
       };
       activeSessionRef.current = next;
+      readingSavedRef.current = false;
       setActiveSession(next);
       saveActiveSessionId(next.id);
       setSessions((previous) => mergeSession(previous, next));
@@ -970,10 +982,42 @@ function AskMikeRecipesPanel({
     [mergeSession],
   );
 
+  /** An idle chat ends at 30 minutes: open a brand-new empty session. The old
+   *  session stays saved in history and can still be opened from the drawer;
+   *  only the in-memory thread and its in-flight reply are dropped. */
+  const resetIdleChat = useCallback((): boolean => {
+    const active = activeSessionRef.current;
+    if (!active?.messages.length || !isChatExpired(active.updatedAt, Date.now())) return false;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    // A reply that began before the reset belongs to the thread that ended.
+    nextChatEpoch();
+    void speechRef.current?.cancel();
+    speechRef.current = null;
+    const session = createSession(lookingForRef.current);
+    activeSessionRef.current = session;
+    readingSavedRef.current = false;
+    setActiveSession(session);
+    saveActiveSessionId(session.id);
+    // The composer keeps whatever was typed but not sent: it is not part of
+    // the thread that ended.
+    setExpandedId(null);
+    setLoggedEntries({});
+    setBusy(false);
+    setLoadingRecipes(false);
+    setThoughts([]);
+    setListening(false);
+    setSpeechError(null);
+    return true;
+  }, []);
+
   const runQuery = useCallback(
     (raw: string) => {
       const prompt = raw.trim();
       if (!prompt) return;
+      // Check immediately before sending: an expired thread passes no old
+      // message, recipe card or previous recipe id to askMike.
+      const wasIdle = resetIdleChat();
       if (abortRef.current) {
         abortRef.current.abort();
         abortRef.current = null;
@@ -982,10 +1026,12 @@ function AskMikeRecipesPanel({
       const controller = new AbortController();
       abortRef.current = controller;
       appliedScrollRef.current = 0;
-      // A reply belongs to the chat that asked for it. A wipe, a stop, or an
-      // unmount makes it stale, and a stale reply is dropped, never appended.
+      // A reply belongs to the chat that asked for it. A wipe, an idle reset,
+      // a stop or an unmount makes it stale; stale replies are never appended.
       const generation = mikeChatGeneration();
-      const isStale = () => !aliveRef.current || controller.signal.aborted || mikeChatGeneration() !== generation;
+      const epoch = currentChatEpoch();
+      const isStale = () => !aliveRef.current || controller.signal.aborted
+        || mikeChatGeneration() !== generation || isChatEpochStale(epoch);
 
       /* A new turn re-engages the chat's own scrolling: whatever the person
        * did with the thread before sending is their business again. */
@@ -997,22 +1043,25 @@ function AskMikeRecipesPanel({
       setSpeechError(null);
 
       const activeLookingFor = lookingForRef.current;
+      // The state copy is still the old thread on the send that follows an
+      // expiry, so use an empty thread explicitly in that case.
+      const threadMessages = wasIdle ? [] : liveMessages;
       // Recent turns supply context for follow-up questions, tagged with their food mode.
-      const history: AppleIntelligenceHistoryTurn[] = liveMessages
+      const history: AppleIntelligenceHistoryTurn[] = threadMessages
         .slice(-12)
         .map((message) => ({
           role: message.role,
           text: message.text,
           ...(message.lookingFor ? { lookingFor: message.lookingFor } : {}),
         }));
-      const previousLookingFor = [...liveMessages].reverse().find((message) => message.lookingFor)?.lookingFor;
+      const previousLookingFor = [...threadMessages].reverse().find((message) => message.lookingFor)?.lookingFor;
       const modeSwitched = didFoodModeSwitch(activeLookingFor, previousLookingFor);
-      const previousRecipeIds = liveMessages.flatMap(({ suggestions }) =>
+      const previousRecipeIds = threadMessages.flatMap(({ suggestions }) =>
         (suggestions ?? []).map((suggestion) =>
           suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id,
         ),
       );
-      const latestMikeTurn = liveMessages.filter((message) => message.role === "mike").at(-1);
+      const latestMikeTurn = threadMessages.filter((message) => message.role === "mike").at(-1);
       const previousSuggestions =
         modeSwitched || !latestMikeTurn ? [] : cardsForMessage(latestMikeTurn, diet, exclusions);
 
@@ -1172,6 +1221,7 @@ function AskMikeRecipesPanel({
       plan,
       profile,
       state.customFoods,
+      resetIdleChat,
     ],
   );
 
@@ -1241,6 +1291,7 @@ function AskMikeRecipesPanel({
     cancelQuery();
     const session = createSession(lookingForRef.current);
     activeSessionRef.current = session;
+    readingSavedRef.current = false;
     setActiveSession(session);
     setInput("");
     setExpandedId(null);
@@ -1249,6 +1300,41 @@ function AskMikeRecipesPanel({
     setDrawerOpen(false);
     requestAnimationFrame(focusComposer);
   }, [cancelQuery, focusComposer]);
+
+  /* The 30-minute idle window is checked on resume (mount, a visible tab or a
+   * focused window) and re-armed whenever the active session gets a message.
+   * A saved chat opened from the drawer stays readable; sending from it still
+   * starts a fresh thread. */
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      if (readingSavedRef.current) return;
+      resetIdleChat();
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [resetIdleChat]);
+
+  const activeUpdatedAt = activeSession?.updatedAt ?? null;
+  useEffect(() => {
+    if (readingSavedRef.current) return undefined;
+    const delay = msUntilChatExpiry(activeUpdatedAt, Date.now());
+    if (delay === null) return undefined;
+    if (delay === 0) {
+      resetIdleChat();
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      if (readingSavedRef.current) return;
+      resetIdleChat();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [activeUpdatedAt, resetIdleChat]);
 
   // Opened from elsewhere with a question (the food scale guide lives in
   // chat now): start a fresh chat and ask it straight away.
@@ -1274,6 +1360,9 @@ function AskMikeRecipesPanel({
       cancelQuery();
       appliedScrollRef.current = 0;
       activeSessionRef.current = session;
+      // Reading history is not resuming it: the idle timer never takes a
+      // saved chat off screen, and the next send still starts a fresh thread.
+      readingSavedRef.current = true;
       setActiveSession(session);
       setLookingFor(session.lookingFor);
       lookingForRef.current = session.lookingFor;
@@ -1297,6 +1386,7 @@ function AskMikeRecipesPanel({
       appliedScrollRef.current = 0;
       const next = remaining.find((session) => session.messages.length > 0) ?? null;
       activeSessionRef.current = next;
+      readingSavedRef.current = false;
       setActiveSession(next);
       const nextLookingFor = next?.lookingFor ?? "anything";
       setLookingFor(nextLookingFor);

@@ -9,7 +9,9 @@ import {
 } from "../../lib/nutrientReference";
 import { announceDocumentsChanged } from "../../lib/sync/documents";
 import {
+  MANUAL_CALORIES_MESSAGE,
   estimateNutritionTargets,
+  parseManualCalories,
   validateNutritionProfile,
   type ActivityLevel,
   type NutritionTargets,
@@ -47,7 +49,8 @@ import {
  *  The manual choice is always persisted, whatever the derived level says.
  *  The derived level only takes over while the override is on AND the
  *  summary supports a level; otherwise the manual choice stays in charge. */
-export type NutritionProfileDraft = Omit<NutritionProfile, "age" | "heightCm" | "weightKg"> & {
+export type NutritionProfileDraft = Omit<NutritionProfile, "age" | "heightCm" | "weightKg" | "manualCalories"> & {
+  manualCalories?: number | string | null;
   age?: number | string | null;
   heightCm?: number | string | null;
   weightKg?: number | string | null;
@@ -177,6 +180,13 @@ export function useNutritionProfile(): NutritionProfileApi {
       const message = validation.errors[0].message;
       setError(message);
       return message;
+    }
+
+    // A manual calorie goal must be a usable whole number: cleaning would
+    // otherwise quietly turn it back into automatic.
+    if (next?.calorieMode === "manual" && next.goal !== "track-only" && parseManualCalories(next.manualCalories) == null) {
+      setError(MANUAL_CALORIES_MESSAGE);
+      return MANUAL_CALORIES_MESSAGE;
     }
 
     const message = saveProfile(next as NutritionProfile);

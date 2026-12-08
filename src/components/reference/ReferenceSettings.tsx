@@ -45,7 +45,8 @@ function hasEnergyProfile(profile: NutritionProfile): boolean {
     profile.age != null ||
     profile.heightCm != null ||
     profile.weightKg != null ||
-    profile.activity != null
+    profile.activity != null ||
+    profile.calorieMode === "manual"
   );
 }
 
@@ -58,6 +59,7 @@ function energySummary(profile: NutritionProfile): string {
   if (profile.weightKg != null) parts.push(formatWeight(profile.weightKg, units));
   const activity = ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label;
   if (activity) parts.push(activity.toLowerCase());
+  if (profile.calorieMode === "manual" && profile.manualCalories != null) parts.push(`${profile.manualCalories.toLocaleString("en-US")} kcal a day (your goal)`);
   return parts.join(", ");
 }
 

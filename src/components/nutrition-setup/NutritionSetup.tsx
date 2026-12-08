@@ -12,14 +12,17 @@ import {
   GOAL_PACE_DEFAULT_GAIN_KG,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
+  MANUAL_CALORIES_MESSAGE,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
   WEIGHT_GOALS,
   clampGoalDeltaKg,
   estimateNutritionTargets,
   goalDeltaKg,
+  parseManualCalories,
   validateNutritionProfile,
   type ActivityLevel,
+  type CalorieMode,
   type WeightGoal,
 } from "../../lib/nutritionTargets";
 import { formatNumber, groupThousands } from "../../lib/format";
@@ -54,6 +57,7 @@ import {
   type UnitSystem,
 } from "./units";
 import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
+import { CalorieGoalField } from "./CalorieGoalField";
 
 export type NutritionSetupStep =
   | "profile"
@@ -213,6 +217,22 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     return goalDeltaKg(profile.goal ?? "maintain", GOAL_DELTA_DEFAULT_KG);
   });
   const [goalPace, setGoalPace] = useState<number>(() => profile.goalPaceKgPerWeek ?? ((profile.goal ?? "maintain") === "gain" ? GOAL_PACE_DEFAULT_GAIN_KG : GOAL_PACE_DEFAULT_CUT_KG));
+
+  // The calorie goal: automatic (the activity-adjusted estimate) or the
+  // person's own whole number of kcal, kept as text until it is valid.
+  const [calorieMode, setCalorieMode] = useState<CalorieMode>(
+    () => (profile.calorieMode === "manual" && profile.manualCalories != null ? "manual" : "auto"),
+  );
+  const [manualCalories, setManualCalories] = useState<string>(
+    () => (profile.calorieMode === "manual" && profile.manualCalories != null ? String(profile.manualCalories) : ""),
+  );
+  const [calorieError, setCalorieError] = useState<string | null>(null);
+  /** The goal step was skipped: later saves leave the stored goal alone. */
+  const [goalSkipped, setGoalSkipped] = useState(false);
+  useEffect(() => {
+    // Coming back to the goal step means the person is looking at it again.
+    if (step === "goal") setGoalSkipped(false);
+  }, [step]);
 
   // The activity step: where the level comes from.
   const [activitySource, setActivitySource] = useState<"sync" | "manual" | null>(
@@ -389,7 +409,19 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
    *  `includeWeight: false` is the "Skip" on the weight step: the weight
    *  stays out of the saved profile. `includeGoal: false` leaves the stored
    *  goal exactly as it was. */
-  const buildDraftProfile = (includeWeight = true, includeGoal = true): NutritionProfile => {
+  /** The calorie goal this session settles. Automatic is stored as no
+   *  calorie fields at all (an older profile); manual carries the typed whole
+   *  number. A manual choice without a usable number never overwrites what is
+   *  stored, and skipping the goal step leaves the stored goal untouched. */
+  const calorieFields = (includeGoal: boolean): Pick<NutritionProfile, "calorieMode" | "manualCalories"> => {
+    if (!includeGoal) return { calorieMode: profile.calorieMode, manualCalories: profile.manualCalories };
+    if (calorieMode !== "manual" || goal === "track-only") return { calorieMode: undefined, manualCalories: undefined };
+    const value = parseManualCalories(manualCalories);
+    if (value == null) return { calorieMode: profile.calorieMode, manualCalories: profile.manualCalories };
+    return { calorieMode: "manual", manualCalories: value };
+  };
+
+  const buildDraftProfile = (includeWeight = true, includeGoal = !goalSkipped): NutritionProfile => {
     const h = resolvedHeightCm();
     const w = includeWeight ? resolvedWeightKg() : undefined;
     const validHeight = h != null && Number.isFinite(h) ? h : undefined;
@@ -406,6 +438,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       goal: includeGoal ? (keepGoal ? goal : undefined) : profile.goal,
       goalDeltaKg: includeGoal ? (hasDeltaGoal ? clampGoalDeltaKg(goalDelta) : undefined) : profile.goalDeltaKg,
       goalPaceKgPerWeek: includeGoal ? (hasDeltaGoal ? goalPace : undefined) : profile.goalPaceKgPerWeek,
+      ...calorieFields(includeGoal),
     };
   };
 
@@ -458,6 +491,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       nextDraft.sex != null ||
       nextDraft.heightCm != null ||
       nextDraft.weightKg != null ||
+      nextDraft.calorieMode != null ||
+      profile.calorieMode != null || // a stored manual goal may be switched back to automatic
       nextDraft.activity != null;
     if (hasAnyValue) {
       const message = update(nextDraft);
@@ -478,7 +513,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     goTo(offersHealth ? "health" : "goal", "forward");
   };
 
+  const manualCaloriesInvalid = goal !== "track-only" && calorieMode === "manual" && parseManualCalories(manualCalories) == null;
+
   const persistAndGoActivity = (includeGoal = true) => {
+    if (includeGoal && manualCaloriesInvalid) {
+      setCalorieError(MANUAL_CALORIES_MESSAGE);
+      document.getElementById("ns-goal-calorie-manual")?.focus();
+      return;
+    }
+    setGoalSkipped(!includeGoal);
     const nextDraft = buildDraftProfile(true, includeGoal);
     const hasAnyValue =
       nextDraft.age != null ||
@@ -486,6 +529,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       nextDraft.heightCm != null ||
       nextDraft.weightKg != null ||
       nextDraft.goal != null ||
+      nextDraft.calorieMode != null ||
+      profile.calorieMode != null || // a stored manual goal may be switched back to automatic
       nextDraft.activity != null;
     if (hasAnyValue) {
       const message = update(nextDraft);
@@ -500,6 +545,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       skipped: !includeGoal,
       goal: goal === "maintain" ? null : goal,
       goal_delta_kg: goal === "maintain" ? null : signedGoalDeltaKg(),
+      calorie_mode: includeGoal && goal !== "track-only" ? calorieMode : null,
       did_save_profile: hasAnyValue,
     });
     goToActivityOrPast();
@@ -532,6 +578,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       withActivity.heightCm != null ||
       withActivity.weightKg != null ||
       withActivity.goal != null ||
+      withActivity.calorieMode != null ||
+      profile.calorieMode != null || // a stored manual goal may be switched back to automatic
       withActivity.activity != null;
     if (hasAnyValue) {
       const message = update(withActivity);
@@ -751,9 +799,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     ...buildDraftProfile(),
     activity: effectiveActivity(),
   };
+  const manualOn = goal !== "track-only" && calorieMode === "manual";
+  const manualValue = manualOn ? parseManualCalories(manualCalories) : null;
   const preview =
     step === "weight" || step === "goal" || step === "activity"
-      ? estimateNutritionTargets(previewProfile)
+      ? manualOn && manualValue == null
+        ? null
+        : estimateNutritionTargets(previewProfile)
       : null;
 
   /** The live target for the goal that is chosen right now. */
@@ -764,7 +816,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     goalDeltaKg: hasDeltaGoal ? signedGoalDeltaKg() : undefined,
     goalPaceKgPerWeek: hasDeltaGoal ? goalPace : undefined,
   };
-  const goalTargets = estimateNutritionTargets(goalProfile);
+  const goalTargets = manualOn && manualValue == null ? null : estimateNutritionTargets(goalProfile);
+  /** What automatic would suggest, shown beside the choice while it exists. */
+  const goalAutoTargets = estimateNutritionTargets({ ...goalProfile, calorieMode: undefined, manualCalories: undefined });
   /** The weight the goal aims at, when the person told us their weight. */
   const currentWeightKg = resolvedWeightKg() ?? profile.weightKg ?? null;
   /** The exclusions step only offers "No exclusions" while there is nothing
@@ -1108,11 +1162,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             {preview ? (
               <section
                 className="ns-suggestion"
-                aria-label={goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                aria-label={manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
                 data-testid="nutrition-profile-preview"
               >
                 <p className="ns-suggestion-label">
-                  {goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                  {manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
                 </p>
                 <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
                 <p className="ns-suggestion-macros">
@@ -1152,7 +1206,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 How targets work
               </button>
               <p id="ns-onboarding-method" hidden={!showMethod}>
-                Mifflin–St Jeor × activity, for maintenance. Calories split 20% protein, 50% carbs, 30% fat.
+                {manualOn
+                  ? "You set your own daily calories, so Mike uses that number as it is and does not recalculate it. Protein, carbs and fat follow your goal."
+                  : "Mifflin–St Jeor × activity, for maintenance. Calories split 20% protein, 50% carbs, 30% fat."}
               </p>
             </div>
           </form>
@@ -1213,7 +1269,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                   magnitudeKg={goalMagnitudeKg()}
                   currentWeightKg={currentWeightKg}
                   onChange={setGoalMagnitudeKg}
-                  calories={goalTargets?.energy ?? null}
+                  calories={manualOn ? null : goalTargets?.energy ?? null}
                   caloriesLabel={goal === "cut" ? "Cut target" : "Gain target"}
                 />
                 <GoalPacePanel
@@ -1223,12 +1279,39 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                   paceKgPerWeek={goalPace}
                   onPaceChange={setGoalPace}
                   calories={goalTargets?.energy ?? null}
+                  manualCalories={manualOn && manualValue != null}
                   sex={sex === "female" || sex === "male" ? sex : undefined}
                 />
               </div>
             )}
 
-            {(goal === "cut" || goal === "gain") && !goalTargets ? (
+            {goal !== "track-only" ? (
+              <CalorieGoalField
+                idPrefix="ns-goal"
+                mode={calorieMode}
+                value={manualCalories}
+                onModeChange={(next) => {
+                  setCalorieMode(next);
+                  setCalorieError(null);
+                  setStorageError(null);
+                  // Start the manual number from today's automatic estimate,
+                  // so it is edited rather than typed from nothing.
+                  if (next === "manual" && manualCalories.trim() === "" && goalAutoTargets) {
+                    setManualCalories(String(goalAutoTargets.energy));
+                  }
+                }}
+                onValueChange={(value) => {
+                  setManualCalories(value);
+                  setCalorieError(null);
+                  setStorageError(null);
+                }}
+                error={calorieError}
+                autoEnergy={goalAutoTargets?.energy ?? null}
+                testIdPrefix="ns-goal-calorie"
+              />
+            ) : null}
+
+            {(goal === "cut" || goal === "gain") && !goalTargets && !manualOn ? (
               <p className="ns-note">
                 Add your age, height, weight and activity level and Mike can put a number on it.
               </p>
@@ -1400,11 +1483,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             {preview ? (
               <section
                 className="ns-suggestion"
-                aria-label={goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                aria-label={manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
                 data-testid="nutrition-profile-preview"
               >
                 <p className="ns-suggestion-label">
-                  {goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                  {manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
                 </p>
                 <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
                 <p className="ns-suggestion-macros">

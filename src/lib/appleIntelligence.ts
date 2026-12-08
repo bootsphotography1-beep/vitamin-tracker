@@ -71,6 +71,15 @@ export interface AppleIntelligenceRecipeResult {
   customRecipe?: AppleIntelligenceCustomRecipe;
 }
 
+export interface GenerateAppleIntelligenceChatReplyParams {
+  prompt: string;
+  history?: readonly AppleIntelligenceHistoryTurn[];
+  signal?: AbortSignal;
+  diet?: DietPattern;
+  exclusions?: readonly ExclusionTag[];
+  context?: MikeChatContext;
+}
+
 export interface GenerateAppleIntelligenceRecipeReplyParams {
   prompt: string;
   diet: DietPattern;
@@ -89,6 +98,8 @@ export interface GenerateAppleIntelligenceRecipeReplyParams {
  *  names exported by `MikeFoundationModelsPlugin.swift`; aliases stay as fallbacks. */
 const AVAILABILITY_METHODS = ["availability", "checkAvailability", "getAvailability"] as const;
 const GENERATION_METHODS = ["generateRecipeReply", "generate", "respond"] as const;
+/** General chat route: plain text/markdown, no recipe framing. */
+const CHAT_METHODS = ["generateChatReply"] as const;
 /** Native cancellation method — tells the plugin to stop the running Task. */
 const CANCEL_METHOD = "cancelGeneration";
 
@@ -96,6 +107,13 @@ const CANCEL_METHOD = "cancelGeneration";
 const AVAILABILITY_TIMEOUT_MS = 2_500;
 /** Hard deadline for one on-device generation (native side also races 10s). */
 const AI_TIMEOUT_MS = 10_500;
+/** Hard deadline for one on-device chat reply (native side also races 25s). */
+const CHAT_AI_TIMEOUT_MS = 26_500;
+/** Chat bounds (mirror the Swift side; the on-device context window is small). */
+const CHAT_PROMPT_MAX_CHARS = 2_000;
+const CHAT_HISTORY_MAX_TURNS = 6;
+const CHAT_HISTORY_MAX_CHARS = 800;
+const CHAT_REPLY_MAX_CHARS = 4_000;
 /** Conversation context kept for multi-turn replies (matches the Swift side). */
 const HISTORY_MAX_TURNS = 4;
 const HISTORY_MAX_CHARS = 240;
@@ -337,6 +355,34 @@ function cleanText(value: unknown, maxLength: number): string | null {
   return cleaned.slice(0, maxLength).trim();
 }
 
+/** Chat text keeps newlines and indentation (drafts, poems and code survive);
+ *  only control characters and runs of blank lines are removed. */
+function cleanChatText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== "string") return null;
+  const cleaned = value
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (!cleaned) return null;
+  return cleaned.slice(0, maxLength).trim();
+}
+
+/** The diary facts the native side may see. Shared by recipe and chat requests. */
+function buildContextOption(context: MikeChatContext): UnknownRecord {
+  const macroIds = ["energy", "protein", "carbohydrates", "totalFat"] as const;
+  return {
+    foodNames: [...new Set(context.foodNames)].slice(0, 12).map((name) => cleanText(name, 80)).filter(Boolean),
+    totals: Object.fromEntries(macroIds.map((id) => {
+      const { sum, complete, unit } = context.totals[id];
+      return [id, { sum, complete, unit }];
+    })),
+    targets: context.energyBasis === "none" ? null : context.targets,
+    lowNutrients: [...context.lowNutrients],
+    ...(context.energyBasis ? { energyBasis: context.energyBasis } : {}),
+  };
+}
+
 function cleanSearchTerms(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const out: string[] = [];
@@ -494,18 +540,7 @@ export async function generateAppleIntelligenceRecipeReply(
   if (cleanPrevMode) options.previousLookingFor = cleanPrevMode;
   if (modeSwitched) options.modeSwitched = true;
   if (candidateRecipes?.length) options.candidateRecipes = candidateRecipes.slice(0, 8);
-  if (context) {
-    const macroIds = ["energy", "protein", "carbohydrates", "totalFat"] as const;
-    options.context = {
-      foodNames: [...new Set(context.foodNames)].slice(0, 12).map((name) => cleanText(name, 80)).filter(Boolean),
-      totals: Object.fromEntries(macroIds.map((id) => {
-        const { sum, complete, unit } = context.totals[id];
-        return [id, { sum, complete, unit }];
-      })),
-      targets: context.targets,
-      lowNutrients: [...context.lowNutrients],
-    };
-  }
+  if (context) options.context = buildContextOption(context);
 
   try {
     const raw = await raceWithAbortAndTimeout(
@@ -514,6 +549,57 @@ export async function generateAppleIntelligenceRecipeReply(
       AI_TIMEOUT_MS,
     );
     return sanitizeResult(raw);
+  } catch (err) {
+    // An aborted or timed-out generation must stop on-device, not just in JS.
+    if (isAbortError(err) || isTimeoutError(err)) {
+      requestNativeCancellation(bridge);
+    }
+    if (isAbortError(err)) throw err;
+    return null;
+  }
+}
+
+/** Ask the on-device model for a general conversational reply (a draft, an
+ *  answer, code) as plain text or markdown. Newlines are kept and no digits are
+ *  stripped. Returns `null` on any failure (unavailable, no chat method on this
+ *  build, malformed, timeout or native error); only an `AbortError` is
+ *  re-thrown to the caller. */
+export async function generateAppleIntelligenceChatReply(
+  params: GenerateAppleIntelligenceChatReplyParams,
+): Promise<string | null> {
+  const { prompt, history, signal, diet, exclusions, context } = params;
+  if (signal?.aborted) throw abortError();
+  const cap = capacitorGlobal();
+  if (!cap || !isNativeIos(cap)) return null;
+  const bridge = bridgeFor(cap);
+  if (!bridge) return null;
+
+  const cleanPrompt = cleanChatText(prompt, CHAT_PROMPT_MAX_CHARS);
+  if (!cleanPrompt) return null;
+
+  const options: UnknownRecord = {
+    prompt: cleanPrompt,
+    history: (history ?? [])
+      .map((turn) => ({ role: turn.role, text: cleanChatText(turn.text, CHAT_HISTORY_MAX_CHARS) ?? "" }))
+      .filter((turn) => turn.text.length > 0)
+      .slice(-CHAT_HISTORY_MAX_TURNS),
+  };
+  if (diet) options.diet = diet;
+  if (exclusions?.length) options.exclusions = [...exclusions];
+  if (context) options.context = buildContextOption(context);
+
+  try {
+    const raw = await raceWithAbortAndTimeout(
+      invokeFirst(bridge, CHAT_METHODS, options),
+      signal,
+      CHAT_AI_TIMEOUT_MS,
+    );
+    const text = typeof raw === "string"
+      ? raw
+      : raw && typeof raw === "object"
+        ? ((raw as UnknownRecord).reply ?? (raw as UnknownRecord).text ?? (raw as UnknownRecord).answer)
+        : null;
+    return cleanChatText(text, CHAT_REPLY_MAX_CHARS);
   } catch (err) {
     // An aborted or timed-out generation must stop on-device, not just in JS.
     if (isAbortError(err) || isTimeoutError(err)) {

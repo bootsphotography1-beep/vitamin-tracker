@@ -135,16 +135,19 @@
   min-width: 0;
 }
 
-/* Ambient glow the glass blurs over. No horizontal margin: the 18 px
- * .page-content inset is the outer gutter, as on Today. */
+/* Ambient glow the glass blurs over. It stays inside the grid's width (the
+ * page clips anything wider) and an elliptical mask fades it to nothing well
+ * before its own edges, so it never shows as a tinted box on a dark page. */
 .phone-shell .chart-bento-glow {
   position: absolute;
-  inset: -20px -18px;
+  inset: -20px 0;
   z-index: -1;
   pointer-events: none;
   background:
     radial-gradient(48% 55% at 28% 22%, var(--cb-glow-teal), transparent 100%),
     radial-gradient(46% 50% at 82% 78%, var(--cb-glow-green), transparent 100%);
+  -webkit-mask-image: radial-gradient(closest-side, #000 40%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 40%, transparent 100%);
 }
 
 /* ---- Charts bento: a card ---- */

@@ -21,7 +21,9 @@ import {
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
   ageBandForAge,
+  parseManualCalories,
   type ActivityLevel,
+  type CalorieMode,
   type WeightGoal,
 } from "./nutritionTargets";
 import { round } from "./nutrition";
@@ -75,6 +77,12 @@ export interface NutritionProfile {
   goalDeltaKg?: number;
   /** Opt-in goal pace in kg per week for the Alma-style calorie orb. */
   goalPaceKgPerWeek?: number;
+  /** Where the daily calories come from. Absent = "auto" (the activity-
+   *  adjusted estimate), which is what every older profile means. */
+  calorieMode?: CalorieMode;
+  /** The person's own daily calories in whole kcal. Only kept while
+   *  `calorieMode` is "manual"; it is their number, not a calculated one. */
+  manualCalories?: number;
   /** Opt-in source of the activity level: "sync" when Apple Health derives
    *  it, "manual" when the person picked it themselves. */
   activitySource?: "sync" | "manual";
@@ -298,6 +306,18 @@ export function cleanProfile(raw: unknown): NutritionProfile {
         Math.min(GOAL_PACE_MAX_KG, Math.max(GOAL_PACE_MIN_KG, goalPaceKgPerWeek)),
         2,
       );
+    }
+  }
+
+  // The calorie goal is "auto" unless a usable whole-number manual value
+  // comes with it. A manual mode without a valid number falls back to auto
+  // (never to a guessed number), a stray value in auto mode is dropped, and
+  // track-only has no calorie goal at all, so a manual number is not kept.
+  if (v.calorieMode === "manual" && profile.goal !== "track-only") {
+    const manualCalories = parseManualCalories(v.manualCalories);
+    if (manualCalories != null) {
+      profile.calorieMode = "manual";
+      profile.manualCalories = manualCalories;
     }
   }
 

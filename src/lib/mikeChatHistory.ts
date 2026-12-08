@@ -291,6 +291,22 @@ export function loadSessions(): MikeChatSession[] {
   }
 }
 
+/** Newest `updatedAt` across saved sessions, or null when none are saved.
+ *  Read-only: the idle reset uses it to decide when a thread ended without
+ *  removing any saved conversation. */
+export function latestSessionUpdatedAt(sessions: readonly MikeChatSession[] = loadSessions()): number | null {
+  let latest: number | null = null;
+  for (const session of sessions) {
+    if (
+      session && typeof session.updatedAt === "number" && Number.isFinite(session.updatedAt) &&
+      (latest === null || session.updatedAt > latest)
+    ) {
+      latest = session.updatedAt;
+    }
+  }
+  return latest;
+}
+
 export function saveSessions(sessions: MikeChatSession[]): void {
   const s = storage();
   if (!s) return;

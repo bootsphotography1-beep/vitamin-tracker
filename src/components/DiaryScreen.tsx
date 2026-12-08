@@ -130,7 +130,7 @@ function useJustLoggedEntry(pending: PendingLogMotion | null): string | null {
 export function DiaryScreen() {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
-  const { profile } = useNutritionProfile();
+  const { profile, targets: profileTargets } = useNutritionProfile();
   const date = state.selectedDate;
 
   /* Explicit restore only. While the restored row expands, the Today summary keeps the
@@ -173,7 +173,7 @@ export function DiaryScreen() {
   const summaryEntries = useMemo(() => summaryDiary.filter((entry) => entry.date === date), [summaryDiary, date]);
   const totals = useMemo(() => computeTotals(summaryEntries, getFood), [summaryEntries, getFood]);
   const hasEntries = summaryEntries.length > 0;
-  const targets = selectDiaryTargets(profile);
+  const targets = selectDiaryTargets(profile, profileTargets);
   const trackOnly = profile.goal === "track-only";
   const score = useMemo(
     () => buildMicronutrientScore(totals.totals, profile, hasEntries),
