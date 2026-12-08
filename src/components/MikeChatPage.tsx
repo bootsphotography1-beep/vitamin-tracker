@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { trackEvent } from "../lib/analytics";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
 import type { EvaluatedMealRecipe } from "../lib/mealRecipes";
@@ -507,6 +508,13 @@ export function MikeChatPage() {
           { ...getDayNote(store, date), entries: contextMessages(getDayNote(store, date).entries, { now: Date.now() }) },
           line.id,
         ),
+      });
+      // The route only: never the typed text.
+      trackEvent("mike_message_sent", {
+        route: kind.kind,
+        has_question: kind.kind === "food" && Boolean(kind.question),
+        characters_bucket: text.length < 20 ? "short" : text.length < 120 ? "medium" : "long",
+        layout: "phone",
       });
       if (kind.kind === "food") {
         setThought("Looking that up…");

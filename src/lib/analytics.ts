@@ -8,7 +8,8 @@
  *  - Uses `persistence: "localStorage"` so distinct IDs survive reliably inside
  *    Capacitor iOS `capacitor://localhost` WebViews where cookies don't work.
  *  - No session replay, no autocapture, no raw emails / food names / medical
- *    values — only structured onboarding funnel & interaction properties.
+ *    values — only structured funnel, screen, session and interaction
+ *    properties (screen names, time on screen, coarse local hour/weekday).
  *  - Complete no-op (zero network traffic) when `VITE_POSTHOG_KEY` is unset or
  *    still a placeholder.
  */
@@ -67,7 +68,16 @@ export type AnalyticsEventName =
   | "superwall_transaction_abandon"
   | "superwall_subscription_start"
   | "superwall_free_trial_start"
-  | "superwall_restore_complete";
+  | "superwall_restore_complete"
+  // Screens, sessions and engagement (see screenTracking.ts).
+  | "$pageview"
+  | "screen_exited"
+  | "app_opened"
+  | "app_backgrounded"
+  | "food_logged"
+  | "mike_message_sent"
+  | "charts_range_changed"
+  | "chart_detail_opened";
 
 export interface AnalyticsRecord {
   event: AnalyticsEventName;
@@ -220,6 +230,28 @@ export function initAnalytics(): void {
     });
 }
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+/** Coarse local time on every event, so usage can be read by the person's own
+ *  hour and weekday (PostHog's own timestamps are in the project timezone). */
+export function localTimeProperties(at: Date = new Date()): Record<string, unknown> {
+  const hour = at.getHours();
+  const dayPart = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 22 ? "evening" : "night";
+  let timezone: string | undefined;
+  try {
+    timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    timezone = undefined;
+  }
+  return {
+    local_hour: hour,
+    local_weekday: WEEKDAYS[at.getDay()],
+    local_day_part: dayPart,
+    is_weekend: at.getDay() === 0 || at.getDay() === 6,
+    ...(timezone ? { local_timezone: timezone } : {}),
+  };
+}
+
 export function trackEvent(
   event: AnalyticsEventName,
   properties: Record<string, unknown> = {},
@@ -227,6 +259,7 @@ export function trackEvent(
   const enriched: Record<string, unknown> = {
     app_name: "mike",
     app_platform: detectPlatform(),
+    ...localTimeProperties(),
     ...superProperties,
     ...properties,
   };

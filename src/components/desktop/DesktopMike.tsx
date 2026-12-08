@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { trackEvent } from "../../lib/analytics";
 import { NUTRIENT_MAP } from "../../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../../lib/appleIntelligence";
 import { getDayCutoffHour, todayKey } from "../../lib/dates";
@@ -306,6 +307,11 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
 
   // The default ask is the existing chat. Tests and W-11 can pass a stub instead.
   const defaultAsk = useCallback<MikeAsk>(async ({ prompt, history, signal }) => {
+    trackEvent("mike_message_sent", {
+      route: "ask",
+      characters_bucket: prompt.length < 20 ? "short" : prompt.length < 120 ? "medium" : "long",
+      layout: "desktop",
+    });
     const reply = await askMike({
       prompt,
       diet: state.preferences.diet,

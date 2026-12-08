@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { trackEvent } from "../lib/analytics";
 import type { NutrientId } from "../data/nutrients";
 import { formatShort } from "../lib/dates";
 import type { DashboardInsightDay, DashboardInsights as DashboardInsightsModel } from "../lib/dashboardInsights";
@@ -297,6 +298,7 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
     if (enabled) {
       setRangeNotice(null);
       setSharedRange(rangeId);
+      trackEvent("charts_range_changed", { range: rangeId });
     } else {
       setRangeNotice(reason);
     }
