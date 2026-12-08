@@ -511,12 +511,10 @@ async function openWalkthroughSearch(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => localStorage.setItem("bloom:launch-intro:v1", "1"));
   await page.goto("/");
+  // Onboarding v2 (owner-approved 2026-12-08): Get started opens the first meal directly (no name step,
+  // journey or setup before it); the chip picks snacks, then "Something else? Search" opens the search.
   await page.getByTestId("fm-get-started").click();
-  await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-journey-begin").click();
-  await page.getByTestId("ns-skip-for-now").click();
-  await page.getByTestId("ns-activity-skip").click();
-  await page.getByTestId("ns-exclusions-none").click();
+  await page.getByTestId("fm-meal-chip").click();
   await page.getByTestId("fm-meal-snacks").click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByRole("button", { name: "Add a food", exact: true }).click();

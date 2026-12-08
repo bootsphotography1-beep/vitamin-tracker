@@ -6,7 +6,30 @@ import { formatNumber } from "../../lib/format";
 import { MikeStage } from "../motion/MikeStage";
 import { MikeWordmark } from "../motion/MikeWordmark";
 import { UndoSavedMeal } from "../UndoSavedMeal";
-import { fromThisMealLabel, mealTitle, savedCountLabel, undoRemovalAnnouncement } from "./firstMealFormat";
+import { fromThisMealLabel, mealTitle, mealTitleLower, savedCountLabel, undoRemovalAnnouncement } from "./firstMealFormat";
+import { NUTRIENTS, type NutrientId } from "../../data/nutrients";
+import { percentOfFdaDv } from "../../lib/nutrientReference";
+import type { FirstMealNutrientTotal } from "../../lib/firstMeal";
+
+/** A vitamin or mineral this meal gives at least 5% of the general (FDA)
+ *  daily value of. The amounts are the USDA amounts of what was logged. */
+export interface MealMicro {
+  id: NutrientId;
+  label: string;
+  percent: number;
+}
+
+export const MICRO_MIN_PERCENT = 5;
+
+export function mealMicros(totals: Record<NutrientId, FirstMealNutrientTotal>): MealMicro[] {
+  return NUTRIENTS
+    .filter((n) => n.category === "vitamins" || n.category === "minerals")
+    .flatMap((n) => {
+      const percent = percentOfFdaDv(n.id, totals[n.id]?.sum ?? null);
+      return percent != null && percent >= MICRO_MIN_PERCENT ? [{ id: n.id, label: n.label, percent }] : [];
+    })
+    .sort((a, b) => b.percent - a.percent);
+}
 
 export interface FirstMealResultProps {
   api: FirstMealApi;
@@ -99,6 +122,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
     );
   }
 
+  const micros = mealMicros(result.totals);
   const energy = result.totals.energy.sum;
   const protein = result.totals.protein.sum;
   const fiber = result.totals.fiber.sum;
@@ -137,7 +161,11 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
       <div className="fm-result-stage">
         <MikeStage size="success" pose={celebrates ? "celebrate" : "rest"} />
       </div>
-      <h1 className="fm-title">{mealTitle(result.meal)} logged.</h1>
+      <h1 className="fm-title">
+        {micros.length > 0
+          ? `+${micros.length} vitamin${micros.length === 1 ? "" : "s"} and minerals from your ${mealTitleLower(result.meal)}`
+          : `${mealTitle(result.meal)} logged.`}
+      </h1>
       <p className="fm-body">{savedCountLabel(result.savedCount)}</p>
 
       <div className="fm-card fm-meal-receipt fm-reveal">
@@ -162,6 +190,26 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
         </div>
       </div>
 
+      {micros.length > 0 ? (
+        <div className="fm-card fm-micros fm-reveal" data-testid="fm-micros">
+          <p className="strong">Top vitamins and minerals</p>
+          <ul className="fm-micro-list">
+            {micros.slice(0, 4).map((micro) => (
+              <li key={micro.id} className="fm-micro">
+                <span className="fm-micro-label">
+                  <span>{micro.label}</span>
+                  <span className="fm-micro-value">{`${Math.round(micro.percent)}%`}</span>
+                </span>
+                <span className="fm-micro-track" aria-hidden="true">
+                  <span className="fm-micro-fill" style={{ width: `${Math.min(100, Math.round(micro.percent))}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="fm-optional-note">Shown against general daily values until you add your details.</p>
+        </div>
+      ) : null}
+
       {result.anyNutrientKnown ? null : (
         <div className="fm-card fm-card-soft" data-testid="fm-no-nutrients">
           <p className="strong">Nutrient details unavailable</p>
@@ -184,32 +232,17 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
 
       <div className="fm-actions fm-result-account-actions">
         {offerAccount ? (
-          <>
-            <button
-              type="button"
-              className="mike-button mike-button-full"
-              data-testid="fm-create-account"
-              onClick={createAccount}
-            >
-              Create free account
-            </button>
-            {onSkipAccount ? (
-              <button
-                type="button"
-                className="mike-button mike-button-full mike-button-quiet fm-skip-account"
-                data-testid="fm-skip-account"
-                onClick={skipAccount}
-              >
-                Skip for now
-              </button>
-            ) : null}
-            <p className="fm-optional-note">
-              You don’t need an account to use Mike. Everything stays private on your device.
-            </p>
-          </>
+          <button
+            type="button"
+            className="mike-button mike-button-full"
+            data-testid="fm-create-account"
+            onClick={createAccount}
+          >
+            Save my progress
+          </button>
         ) : (
-          <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
-            Open Today
+          <button type="button" className="mike-button mike-button-full" data-testid="fm-result-continue" onClick={() => setError(onExit())}>
+            Continue
           </button>
         )}
       </div>

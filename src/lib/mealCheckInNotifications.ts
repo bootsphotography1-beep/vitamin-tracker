@@ -48,7 +48,8 @@ export interface MissedMealScheduleItem {
   fireAt: string;
   /** Meal check-ins route by slot. */
   mealSlot?: MealCheckInSlot;
-  kind?: "meal";
+  /** "daily": the opt-in daily reminder (onboarding v2); the slot is optional. */
+  kind?: "meal" | "daily";
   title: string;
   subtitle: string;
   body: string;

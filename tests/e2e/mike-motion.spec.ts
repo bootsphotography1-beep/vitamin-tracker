@@ -107,25 +107,35 @@ async function motionState(page: Page) {
   });
 }
 
-/** From the first-run welcome to the meal chooser: Get started, skip the
- *  name, skip the journey moment, skip the optional nutrition steps. */
+/** From the first-run welcome to the meal chooser. Onboarding v2 (owner-approved 2026-12-08): Get started opens
+ *  the first meal directly, with no name step, journey moment or nutrition steps before it. */
 async function reachMealChooser(page: Page) {
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await page.getByTestId("fm-get-started").click();
-  await expect(page.getByTestId("fm-name-step")).toBeVisible();
-  await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-journey-begin").click();
-  await expect(page.getByTestId("nutrition-setup")).toBeVisible();
-  await page.getByTestId("ns-skip-for-now").click();
-  await page.getByTestId("ns-activity-skip").click();
-  await expect(page.getByTestId("ns-exclusions-none")).toBeVisible();
-  await page.getByTestId("ns-exclusions-none").click();
   await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
+}
+
+/** The first meal's own Back button. */
+const mealBack = (page: Page) => page.locator(".fm-back");
+
+/** Onboarding v2 route from the welcome to "Make the targets yours": one tap on a snacks food (the tile never
+ *  depends on the clock), "Save my progress", skip the account as a guest. */
+async function reachMakeItYours(page: Page) {
+  await reachMealChooser(page);
+  await page.getByTestId("fm-meal-chip").click();
+  await page.getByTestId("fm-meal-snacks").click();
+  await page.getByTestId("fm-quick-usda-171688").click();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+  await page.getByTestId("fm-create-account").click();
+  await page.getByTestId("signin-skip-account").click();
+  await page.getByTestId("signin-skip-continue").click();
+  await expect(page.getByTestId("fm-make-it-yours")).toBeVisible();
 }
 
 /** Log one food through the first-meal walkthrough and review it. */
 async function logFirstMeal(page: Page) {
   await reachMealChooser(page);
+  await page.getByTestId("fm-meal-chip").click();
   await page.getByTestId("fm-meal-lunch").click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await expect(page.getByTestId("fm-add-food")).toBeVisible();
@@ -226,6 +236,7 @@ test("skipping the walkthrough takes effect at once and the walkthrough records 
   await page.getByTestId("signin-skip-account").click();
   // Skipping now asks first ("Are you sure?", guest-mike-signup): continue as a guest.
   await page.getByTestId("signin-skip-continue").click();
+  // Onboarding v2: with no meal saved there is no "Make the targets yours" or reminder; guest goes straight to Today.
   await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
   const stored = await page.evaluate(() => window.localStorage.getItem("bloom:v1"));
   expect(stored === null || JSON.parse(stored).diary.length === 0).toBe(true);
@@ -235,14 +246,14 @@ test("onboarding steps spring forward and reverse when going back", async ({ pag
   await clearStorage(page);
   const steps = page.locator(".fm-step-host");
 
-  // Forward: the welcome springs into the name step.
+  // Forward: the welcome springs into the first meal (onboarding v2: no name step).
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await page.getByTestId("fm-get-started").click();
-  await expect(page.getByTestId("fm-name-step")).toBeVisible();
+  await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
   await expect(steps).toHaveAttribute("data-direction", "forward");
 
-  // Back: the name step reverses to the welcome.
-  await page.getByTestId("fm-name-back").click();
+  // Back: the first meal reverses to the welcome.
+  await mealBack(page).click();
   await expect(steps).toHaveAttribute("data-direction", "back");
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "First meal progress" })).toHaveCount(0);
@@ -397,7 +408,8 @@ test("the first meal is saved with one hop and six paper flecks", async ({ page 
   await page.screenshot({ path: `${VER}/03-saved-celebration.png`, fullPage: true });
 
   // The result itself is readable while the celebration plays.
-  await expect(page.getByText("Lunch logged.")).toBeVisible();
+  // Onboarding v2 result headline: "+N vitamins and minerals from your lunch" (or "Lunch logged.").
+  await expect(page.getByRole("heading", { name: /from your lunch|Lunch logged\./i })).toBeVisible();
   await expect(page.getByText("1 food saved for today.")).toBeVisible();
   await expect(page.getByTestId("fm-undo")).toBeVisible();
 
@@ -488,7 +500,7 @@ test("reduced motion keeps Mike still and the copy instant", async ({ page }) =>
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
 
   // The title and both controls are there at once: nothing waits.
-  await expect(page.getByRole("heading", { name: "Every vitamin and mineral, measured." })).toBeVisible(); // Phase A Welcome headline (was "Mike counts what makes you feel good.")
+  await expect(page.getByRole("heading", { name: "Log one meal. See what it does for you." })).toBeVisible(); // onboarding v2 Welcome headline (owner-approved 2026-12-08)
   await expect(page.getByTestId("fm-get-started")).toBeVisible();
   await expect(page.getByTestId("fm-welcome-signin")).toBeVisible();
   await page.screenshot({ path: `${VER}/06-reduced-motion-welcome.png`, fullPage: true });
@@ -497,7 +509,8 @@ test("reduced motion keeps Mike still and the copy instant", async ({ page }) =>
   await logFirstMeal(page);
   await page.getByTestId("fm-save-meal").click();
   await expect(page.getByTestId("fm-result")).toBeVisible();
-  await expect(page.getByText("Lunch logged.")).toBeVisible();
+  // Onboarding v2 result headline: "+N vitamins and minerals from your lunch" (or "Lunch logged.").
+  await expect(page.getByRole("heading", { name: /from your lunch|Lunch logged\./i })).toBeVisible();
   const celebrated = await motionState(page);
   expect(celebrated.bounce!.animationName).toBe("none");
   const fleckOpacity = await page.evaluate(() => {
@@ -528,45 +541,41 @@ test("a failed write never celebrates", async ({ page }) => {
   expect(diary).toBe(0);
 });
 
-test("the optional nutrition entry opens inside the walkthrough dialog and returns to the welcome", async ({ page }) => {
+test("the optional nutrition entry opens inside the walkthrough dialog and returns to Make it yours", async ({ page }) => {
   await clearStorage(page);
-  await expect(page.getByTestId("fm-welcome")).toBeVisible();
-  await page.getByTestId("fm-get-started").click();
-  await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-journey-skip").click();
-  await page.getByTestId("fm-journey-begin").click();
+  // Onboarding v2 (owner-approved 2026-12-08): the setup comes after the first meal and the account step,
+  // opened from "Make the targets yours"; there is no name step or journey moment on the way in.
+  await reachMakeItYours(page);
+  await page.getByTestId("fm-make-it-yours-start").click();
 
   // The setup mounts INSIDE the existing walkthrough dialog.
   await expect(page.getByTestId("nutrition-setup")).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Log your first meal — Nutrition setup" })).toBeVisible();
   await page.screenshot({ path: `${VER}/09-nutrition-setup.png`, fullPage: true });
 
-  // Going back returns to the welcome.
+  // Going back returns to Make it yours (the welcome is behind the first meal now).
   await page.getByTestId("ns-back").click();
-  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await expect(page.getByTestId("fm-make-it-yours")).toBeVisible();
 
-  // The meal draft and the diary are untouched.
+  // The first meal logged with one tap is untouched by the round trip.
   const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1") ?? "null"));
-  expect(stored?.diary ?? []).toHaveLength(0);
+  expect(stored?.diary ?? []).toHaveLength(1);
   expect(stored?.firstMeal?.draft ?? null).toBeNull();
-  expect(stored?.firstMeal?.onboarding.step ?? "welcome").toBe("welcome");
 
-  // Starting the meal still takes effect at once.
-  await page.getByTestId("fm-get-started").click();
-  await expect(page.getByTestId("fm-name-step")).toBeVisible();
+  // Skipping it still takes effect at once and goes on to the reminder.
+  await page.getByTestId("fm-make-it-yours-skip").click();
+  await expect(page.getByTestId("fm-reminder")).toBeVisible();
 });
 
-// PRODUCT BUG: on return from the nutrition setup, focus lands on the dialog, not on Get started (the entry that opened the setup).
+// PRODUCT BUG: on return from the nutrition setup, focus lands on the dialog, not on "Make them mine" (the entry that opened the setup).
 test.fail("returning from the nutrition setup gives focus back to the entry that opened it", async ({ page }) => {
   await clearStorage(page);
-  await page.getByTestId("fm-get-started").click();
-  await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-journey-skip").click();
-  await page.getByTestId("fm-journey-begin").click();
+  await reachMakeItYours(page);
+  await page.getByTestId("fm-make-it-yours-start").click();
   await expect(page.getByTestId("nutrition-setup")).toBeVisible();
   await page.getByTestId("ns-back").click();
-  await expect(page.getByTestId("fm-welcome")).toBeVisible();
-  await expect(page.getByTestId("fm-get-started")).toBeFocused();
+  await expect(page.getByTestId("fm-make-it-yours")).toBeVisible();
+  await expect(page.getByTestId("fm-make-it-yours-start")).toBeFocused();
 });
 
 test("320 px keeps the stage, the character and the controls", async ({ page }) => {

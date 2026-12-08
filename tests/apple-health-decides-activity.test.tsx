@@ -114,21 +114,19 @@ describe("the setup never asks once Apple Health is synced", () => {
   it("leaves out the activity step when Apple Health already sets the level", () => {
     writeStoredAppleHealthWorkoutSummary(trained);
     setAppleHealthActivityOverrideEnabled(true);
-    mounted = mount(createElement(NutritionSetup, { initialStep: "goal", onFinish: vi.fn() }));
-    expect(mounted.host.textContent).toContain("4 of 5");
+    const onFinish = vi.fn();
+    mounted = mount(createElement(NutritionSetup, { initialStep: "goal", onFinish }));
+    // Onboarding v2: no "foods to leave out" step, so the goal is the last of 4.
+    expect(mounted.host.textContent).toContain("4 of 4");
 
     click(mounted.host, "ns-goal-skip");
-    expect(byTestId(mounted.host, "nutrition-setup")?.getAttribute("data-step")).toBe("exclusions");
-    expect(mounted.host.textContent).toContain("5 of 5");
     expect(mounted.host.textContent).not.toContain("How active are you?");
-
-    click(mounted.host, "ns-back");
-    expect(byTestId(mounted.host, "nutrition-setup")?.getAttribute("data-step")).toBe("goal");
+    expect(onFinish).toHaveBeenCalledOnce();
   });
 
   it("still asks when Apple Health was never synced", () => {
     mounted = mount(createElement(NutritionSetup, { initialStep: "goal", onFinish: vi.fn() }));
-    expect(mounted.host.textContent).toContain("4 of 6");
+    expect(mounted.host.textContent).toContain("4 of 5");
     click(mounted.host, "ns-goal-skip");
     expect(byTestId(mounted.host, "nutrition-setup")?.getAttribute("data-step")).toBe("activity");
   });
@@ -137,7 +135,8 @@ describe("the setup never asks once Apple Health is synced", () => {
     vi.useFakeTimers();
     saveProfile({ age: 33, sex: "male", weightKg: 75, heightCm: 178 });
     const { requestAccess } = installHealth(trained);
-    mounted = mount(createElement(NutritionSetup, { initialStep: "activity", onFinish: vi.fn() }));
+    const onFinish = vi.fn();
+    mounted = mount(createElement(NutritionSetup, { initialStep: "activity", onFinish }));
 
     await act(async () => {
       byTestId(mounted!.host, "ns-activity-sync")!.click();
@@ -149,7 +148,8 @@ describe("the setup never asks once Apple Health is synced", () => {
     expect(byTestId(mounted.host, "ns-activity-manual")).toBeNull();
 
     act(() => vi.advanceTimersByTime(1400));
-    expect(byTestId(mounted.host, "nutrition-setup")?.getAttribute("data-step")).toBe("exclusions");
+    // Activity is the last setup step now: the setup hands off by itself.
+    expect(onFinish).toHaveBeenCalledOnce();
   });
 
   it("does not ask when Apple Health is synced but has nothing yet, and lets the person set it themselves", async () => {

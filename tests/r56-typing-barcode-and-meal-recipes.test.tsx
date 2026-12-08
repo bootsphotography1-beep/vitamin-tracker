@@ -315,8 +315,8 @@ describe("R56 · Age 18 is supported in the typed onboarding age field", () => {
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-skip"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-weight-skip"]')!.click());
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-goal-skip"]')!.click());
+      // Activity is the last setup step (onboarding v2: no foods-to-leave-out step).
       act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-activity-skip"]')!.click());
-      act(() => mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-none"]')!.click());
 
       expect(finished).toBe(true);
       expect(loadProfile().profile.age).toBe(18);

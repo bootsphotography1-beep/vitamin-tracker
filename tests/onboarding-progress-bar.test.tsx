@@ -47,22 +47,22 @@ describe("Onboarding progress bar monotonicity and reduced-motion rules", () => 
     try {
       const fill = setup.host.querySelector<HTMLElement>(".ns-progress-fill");
       expect(fill).not.toBeNull();
-      expect(fill?.style.transform).toBe(`scaleX(${1 / 6})`);
+      expect(fill?.style.transform).toBe(`scaleX(${1 / 5})`);
 
       // Next: profile -> height
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
       expect(setup.host.querySelector<HTMLElement>(".ns-progress-fill")).toBe(fill);
-      expect(fill?.style.transform).toBe(`scaleX(${2 / 6})`);
+      expect(fill?.style.transform).toBe(`scaleX(${2 / 5})`);
 
       // Next: height -> weight
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-continue"]')!.click());
       expect(setup.host.querySelector<HTMLElement>(".ns-progress-fill")).toBe(fill);
-      expect(fill?.style.transform).toBe(`scaleX(${3 / 6})`);
+      expect(fill?.style.transform).toBe(`scaleX(${3 / 5})`);
 
       // Back: weight -> height
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-back"]')!.click());
       expect(setup.host.querySelector<HTMLElement>(".ns-progress-fill")).toBe(fill);
-      expect(fill?.style.transform).toBe(`scaleX(${2 / 6})`);
+      expect(fill?.style.transform).toBe(`scaleX(${2 / 5})`);
     } finally {
       setup.unmount();
     }
@@ -101,31 +101,31 @@ describe("Onboarding progress bar monotonicity and reduced-motion rules", () => 
     try {
       const fill = setup.host.querySelector<HTMLElement>(".ns-progress-fill")!;
       expect(fill).not.toBeNull();
-      // The offer starts optimistically counted (1 of 7), so the bar begins
+      // The offer starts optimistically counted (1 of 6), so the bar begins
       // where the delayed answer will confirm it — no backward jump is left.
-      expect(fill.style.transform).toBe(`scaleX(${1 / 7})`);
+      expect(fill.style.transform).toBe(`scaleX(${1 / 6})`);
 
       // The bridge answers late: available. The ratio must not change.
       await act(async () => {
         answerAvailability(true);
       });
-      expect(fill.style.transform).toBe(`scaleX(${1 / 7})`);
+      expect(fill.style.transform).toBe(`scaleX(${1 / 6})`);
 
       // Forward navigation keeps climbing from the settled 7-step count.
-      const seen: number[] = [1 / 7];
+      const seen: number[] = [1 / 6];
       const ratioOf = () => Number(/^scaleX\(([\d.]+)\)$/.exec(fill.style.transform)?.[1]);
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
       seen.push(ratioOf());
-      expect(fill.style.transform).toBe(`scaleX(${2 / 7})`);
+      expect(fill.style.transform).toBe(`scaleX(${2 / 6})`);
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-continue"]')!.click());
       seen.push(ratioOf());
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-weight-continue"]')!.click());
       seen.push(ratioOf());
       // The forward walk is strictly non-decreasing.
       for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
-      // Weight -> the Health offer (4 of 7), never a dip back to 3 of 6.
+      // Weight -> the Health offer (4 of 6), never a dip back to 3 of 5.
       expect(setup.host.querySelector('[data-testid="nutrition-setup"]')?.getAttribute("data-step")).toBe("health");
-      expect(fill.style.transform).toBe(`scaleX(${4 / 7})`);
+      expect(fill.style.transform).toBe(`scaleX(${4 / 6})`);
     } finally {
       setup.unmount();
       vi.unstubAllGlobals();
@@ -137,19 +137,19 @@ describe("Onboarding progress bar monotonicity and reduced-motion rules", () => 
     try {
       const fill = setup.host.querySelector<HTMLElement>(".ns-progress-fill")!;
       expect(fill).not.toBeNull();
-      // Optimistic start: the Health step is counted (1 of 7).
-      expect(fill.style.transform).toBe(`scaleX(${1 / 7})`);
+      // Optimistic start: the Health step is counted (1 of 6).
+      expect(fill.style.transform).toBe(`scaleX(${1 / 6})`);
 
       // The bridge answers late: unavailable. One step fewer, so the SAME
       // first step now covers a slightly LARGER ratio — forward, never backward.
       await act(async () => {
         answerAvailability(false);
       });
-      expect(fill.style.transform).toBe(`scaleX(${1 / 6})`);
+      expect(fill.style.transform).toBe(`scaleX(${1 / 5})`);
 
       // And navigation carries on from the settled 6-step count.
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
-      expect(fill.style.transform).toBe(`scaleX(${2 / 6})`);
+      expect(fill.style.transform).toBe(`scaleX(${2 / 5})`);
     } finally {
       setup.unmount();
       vi.unstubAllGlobals();

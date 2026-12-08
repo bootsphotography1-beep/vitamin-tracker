@@ -2,6 +2,14 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
 
+test.beforeEach(async ({ page }) => {
+  // The Founding Member sheet is not under test here: mark it already claimed so it never covers Today after onboarding.
+  await page.addInitScript(() => {
+    const claimed = "2026-12-01T10:00:00.000Z";
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
+  });
+});
+
 const PROFILE_KEY = "bloom:nutrition-profile:v1";
 const HEALTH_KEY = "bloom:apple-health-enabled:v1";
 
@@ -47,13 +55,45 @@ async function seedOnboarded(page: Page): Promise<void> {
   });
 }
 
-/** First launch: Get started -> name (skipped) -> journey -> optional nutrition setup. */
+/** Onboarding v2 (owner-approved 2026-12-08), from the Welcome to "Make the targets yours": Get started opens the
+ *  first meal, one tap on a USDA food (snacks, so the tile never depends on the clock) logs it, "Save my progress"
+ *  opens the account step, which is skipped as a guest. No name step, no journey moment, no setup before the meal. */
+async function walkToMakeItYours(page: Page, settle?: () => Promise<void>): Promise<void> {
+  const after = async () => { if (settle) await settle(); };
+  await page.getByTestId("fm-get-started").click();
+  await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 30_000 });
+  await after();
+  await page.getByTestId("fm-meal-chip").click();
+  await page.getByTestId("fm-meal-snacks").click();
+  await page.getByTestId("fm-quick-usda-171688").click();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+  await after();
+  await page.getByTestId("fm-create-account").click();
+  // Let the account step settle like every other step before tapping in it:
+  // it is a little taller than an 844 pt phone, so reaching "Skip for now"
+  // scrolls the overlay, which would move the group mid-transition.
+  await expect(page.getByTestId("signin-skip-account")).toBeVisible();
+  await after();
+  await page.getByTestId("signin-skip-account").click();
+  // Skipping asks first ("Are you sure?", guest-mike-signup): continue as a guest.
+  await page.getByTestId("signin-skip-continue").click();
+  await expect(page.getByTestId("fm-make-it-yours")).toBeVisible();
+  await after();
+}
+
+/** The whole v2 route to the nutrition setup's first step ("Make them mine"). */
+async function walkToSetupFrom(page: Page, settle?: () => Promise<void>): Promise<Locator> {
+  await walkToMakeItYours(page, settle);
+  await page.getByTestId("fm-make-it-yours-start").click();
+  const setup = page.getByTestId("nutrition-setup");
+  await expect(setup).toHaveAttribute("data-step", "profile");
+  return setup;
+}
+
+/** First launch to the optional nutrition setup (onboarding v2). */
 async function startFirstRunSetup(page: Page): Promise<void> {
   await page.goto("/");
-  await page.getByTestId("fm-get-started").click();
-  await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-journey-begin").click();
-  await expect(page.getByTestId("nutrition-setup")).toHaveAttribute("data-step", "profile");
+  await walkToSetupFrom(page);
 }
 
 /** Age and gender on the first step, then imperial height and weight. */
@@ -68,15 +108,11 @@ async function fillProfileSteps(page: Page, { age, sex, feet, inches, lb }: { ag
   await page.getByTestId("ns-weight-continue").click();
 }
 
-/** After the setup: first-run meal lead-in and the account step, both skipped, land on Today. */
+/** After the setup finishes (onboarding v2): the reminder screen is the last step, then Today. */
 async function finishFirstRunToToday(page: Page): Promise<void> {
-  await page.getByTestId("fm-not-eaten-yet").click();
-  await page.getByTestId("signin-skip-account").click();
-  // Skipping now asks first ("Are you sure?", guest-mike-signup): continue as a guest.
-  await page.getByTestId("signin-skip-continue").click();
-  // The journey moment shows here when the name step was skipped; it is not always shown.
-  const begin = page.getByTestId("fm-journey-begin");
-  if (await begin.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false)) await begin.click();
+  await expect(page.getByTestId("fm-reminder")).toBeVisible();
+  // "Not now" where reminders are available, "Open Today" where they are not.
+  await page.locator('[data-testid="fm-reminder-skip"], [data-testid="fm-reminder-continue"]').click();
   await dismissTour(page);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeAttached();
 }
@@ -90,6 +126,24 @@ async function dismissTour(page: Page): Promise<void> {
 async function openTrends(page: Page): Promise<void> {
   await dismissTour(page);
   await page.getByRole("button", { name: "Trends", exact: true }).click();
+}
+
+/** Trends is a hub of cards now: macros, suggested energy and Apple Health energy live on the Macros page. */
+async function openMacros(page: Page): Promise<void> {
+  await openTrends(page);
+  await page.getByTestId("charts-card-macros").click();
+  await expect(page.getByTestId("macros-detail-page")).toBeVisible();
+}
+
+/** The vitamin reference table (General Daily Values / age table) lives on the Micros page. */
+async function openMicros(page: Page): Promise<void> {
+  await openTrends(page);
+  await page.getByTestId("charts-card-micros").click();
+  await expect(page.getByTestId("micros-detail-page")).toBeVisible();
+}
+
+async function closeChartDetail(page: Page): Promise<void> {
+  await page.locator(".chart-detail-back").click();
 }
 
 async function openYou(page: Page): Promise<void> {
@@ -119,21 +173,18 @@ test("optional nutrition onboarding updates the daily suggestions and references
   await page.getByTestId("ns-activity-manual").click();
   await page.getByTestId("ns-activity-option-light").click();
   await page.getByTestId("ns-activity-continue").click();
-  await page.getByTestId("ns-exclusions-none").click();
+  // (exclusions step removed from onboarding v2, owner-approved 2026-12-08: they stay in Settings → Preferences)
+  await finishFirstRunToToday(page);
 
-  await page.getByTestId("fm-not-eaten-yet").click();
-  await page.getByTestId("signin-skip-account").click();
-  // Skipping now asks first ("Are you sure?", guest-mike-signup): continue as a guest.
-  await page.getByTestId("signin-skip-continue").click();
-  await dismissTour(page);
-
-  await openTrends(page);
+  await openMacros(page);
   await expect(page.getByTestId("macro-suggested-energy")).toContainText("2,250 kcal");
-  await expect(page.getByTestId("active-reference-table")).toHaveText("Ages 31–50 years · Male table");
   await expect(page.getByText("These estimates are general suggestions and are not intended for medical assessment.")).toBeVisible();
+  await closeChartDetail(page);
+  await page.getByTestId("charts-card-micros").click();
+  await expect(page.getByTestId("active-reference-table")).toHaveText("Ages 31–50 years · Male table");
 
   await page.reload();
-  await openTrends(page);
+  await openMacros(page);
   await expect(page.getByTestId("macro-suggested-energy")).toContainText("2,250 kcal");
 });
 
@@ -157,11 +208,13 @@ test("active calories follow the selected day and disappear when import is disab
     });
   });
   await page.goto("/");
-  await openTrends(page);
+  await openMacros(page);
   const readout = page.getByTestId("apple-health-energy");
   await expect(readout).toContainText("386 kcal");
 
+  await closeChartDetail(page);
   await page.getByRole("button", { name: "Previous day" }).click();
+  await page.getByTestId("charts-card-macros").click();
   await expect(readout).toContainText("0 kcal");
   await expect(page.getByTestId("macro-energy")).toHaveText("—");
 
@@ -184,16 +237,18 @@ test("skipping a blank profile leaves the optional setup directly, with no permi
   await expect(setup).toHaveAttribute("data-step", "activity");
   await expect(page.getByTestId("apple-health-panel")).toHaveCount(0);
   await page.getByTestId("ns-activity-skip").click();
-  await page.getByTestId("ns-exclusions-none").click();
-  await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
+  // Onboarding v2: the setup is the last step before the reminder (no exclusions step, no meal after it).
+  await expect(page.getByTestId("fm-reminder")).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), PROFILE_KEY)).toBeNull();
   expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBeNull();
 
   await finishFirstRunToToday(page);
-  await openTrends(page);
+  await openMacros(page);
   const macros = page.getByRole("table", { name: "Daily macronutrients" });
   await expect(macros.getByRole("columnheader", { name: "Logged" })).toBeVisible();
   await expect(macros.getByRole("columnheader", { name: "Suggested" })).toHaveCount(0);
+  await closeChartDetail(page);
+  await page.getByTestId("charts-card-micros").click();
   await expect(page.getByTestId("active-reference-table")).toHaveText("General FDA Daily Values");
 });
 
@@ -209,14 +264,15 @@ test("partial profile (age only) keeps general Daily Values, with no Apple Healt
   await page.getByTestId("ns-activity-manual").click();
   await page.getByTestId("ns-activity-option-light").click();
   await page.getByTestId("ns-activity-continue").click();
-  await page.getByTestId("ns-exclusions-none").click();
 
   await expect(page.getByTestId("apple-health-panel")).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBeNull();
   expect(await page.evaluate((key) => localStorage.getItem(key), PROFILE_KEY)).toContain("35");
   await finishFirstRunToToday(page);
-  await openTrends(page);
+  await openMacros(page);
   await expect(page.getByTestId("macro-suggested-energy")).toHaveCount(0);
+  await closeChartDetail(page);
+  await page.getByTestId("charts-card-micros").click();
   await expect(page.getByTestId("active-reference-table")).toHaveText("General FDA Daily Values");
 });
 
@@ -229,11 +285,11 @@ test("partial profile: onboarding offers Apple Health where available, and Not n
   await page.getByTestId("ns-height-skip").click();
   await page.getByTestId("ns-weight-skip").click();
 
-  // After the body basics and before the goal: a numbered step of seven.
+  // After the body basics and before the goal: a numbered step of six (onboarding v2 has no exclusions step).
   const health = page.getByTestId("apple-health-panel");
   await expect(setup).toHaveAttribute("data-step", "health");
   await expect(health).toHaveAttribute("data-state", "offer");
-  await expect(setup.locator(".ns-header-label")).toHaveText("4 of 7");
+  await expect(setup.locator(".ns-header-label")).toHaveText("4 of 6");
   await expect(health.getByRole("heading", { name: "Bring in Apple Health" })).toBeFocused();
   await expect(health).toContainText("Optional.");
   await expect(health).toContainText("estimate how much you burn each day");
@@ -250,22 +306,23 @@ test("partial profile: onboarding offers Apple Health where available, and Not n
   await health.getByTestId("apple-health-not-now").click();
   await expect(setup).toHaveAttribute("data-step", "goal");
   await expect(page.getByRole("heading", { name: "What’s your goal?" })).toBeFocused();
-  await expect(setup.locator(".ns-header-label")).toHaveText("5 of 7");
+  await expect(setup.locator(".ns-header-label")).toHaveText("5 of 6");
   expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBeNull();
 
   await page.getByTestId("ns-goal-skip").click();
   await page.getByTestId("ns-activity-manual").click();
   await page.getByTestId("ns-activity-option-light").click();
   await page.getByTestId("ns-activity-continue").click();
-  await page.getByTestId("ns-exclusions-none").click();
 
-  await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
+  await expect(page.getByTestId("fm-reminder")).toBeVisible();
   await expect(page.getByTestId("apple-health-panel")).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBeNull();
   expect(await page.evaluate((key) => localStorage.getItem(key), PROFILE_KEY)).toContain("35");
   await finishFirstRunToToday(page);
-  await openTrends(page);
+  await openMacros(page);
   await expect(page.getByTestId("macro-suggested-energy")).toHaveCount(0);
+  await closeChartDetail(page);
+  await page.getByTestId("charts-card-micros").click();
   await expect(page.getByTestId("active-reference-table")).toHaveText("General FDA Daily Values");
 });
 
@@ -295,12 +352,11 @@ test("complete profile keeps calculated suggestions and leaves onboarding withou
   await page.getByTestId("ns-activity-manual").click();
   await page.getByTestId("ns-activity-option-light").click();
   await page.getByTestId("ns-activity-continue").click();
-  await page.getByTestId("ns-exclusions-none").click();
 
   await expect(page.getByTestId("apple-health-panel")).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBeNull();
   await finishFirstRunToToday(page);
-  await openTrends(page);
+  await openMacros(page);
   await expect(page.getByTestId("macro-suggested-energy")).toContainText("2,250 kcal");
 });
 
@@ -313,20 +369,18 @@ test("skipping preserves a saved profile and an existing Health preference acros
     );
   });
   await page.goto("/");
-  await page.getByTestId("fm-get-started").click();
-  const setup = page.getByTestId("nutrition-setup");
+  const setup = await walkToSetupFrom(page);
   // The same controls expose their saved values naturally.
   await expect(setup.getByTestId("ns-age-input")).toHaveValue("40");
   await expect(setup.getByRole("radio", { name: "Female", exact: true })).toHaveAttribute("aria-checked", "true");
   await setup.getByTestId("ns-skip-for-now").click();
   await page.getByTestId("ns-activity-skip").click();
-  await page.getByTestId("ns-exclusions-none").click();
   await finishFirstRunToToday(page);
   expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).age, PROFILE_KEY)).toBe(40);
   expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBe("true");
 
   await page.reload();
-  await openTrends(page);
+  await openMacros(page);
   await expect(page.getByTestId("macro-suggested-energy")).not.toContainText("—");
   expect(await page.evaluate((key) => localStorage.getItem(key), HEALTH_KEY)).toBe("true");
 });
@@ -488,8 +542,7 @@ interface MotionProbe {
 }
 
 /** A true first launch whose "Your journey starts now" moment was already seen,
- *  so the walkthrough runs welcome → name → nutrition setup, and parks on the
- *  welcome. */
+ *  and which parks on the welcome (onboarding v2: Get started opens the first meal). */
 async function openFreshOnboarding(page: Page): Promise<void> {
   await page.addInitScript(() => {
     window.localStorage.setItem("mike:customization:v1", JSON.stringify({ journeySeen: true, version: 1 }));
@@ -596,15 +649,13 @@ async function waitForEntranceToFinish(page: Page): Promise<void> {
   );
 }
 
-/** Welcome → Get started → name → skip → setup on its first step. */
+/** Welcome → first meal → result → account (skipped) → Make it yours → setup on its first step. */
 async function walkToSetup(page: Page): Promise<Locator> {
-  await page.getByTestId("fm-get-started").click();
-  await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId("fm-name-skip").click();
-  const setup = page.getByTestId("nutrition-setup");
-  await expect(setup).toHaveAttribute("data-step", "profile");
-  return setup;
+  return walkToSetupFrom(page);
 }
+
+/** The first meal's own Back button (the name step and its Back are gone, onboarding v2). */
+const mealBack = (page: Page) => page.locator(".fm-back");
 
 test("Reduce Motion: onboarding steps swap with a plain short fade, with no blur, no loops and no exit wait", async ({ page }) => {
   await openFreshOnboarding(page);
@@ -719,14 +770,9 @@ test.describe("full motion", () => {
     test.skip(!supported, "This engine has no View Transition API; it gets the plain fade, covered below.");
     await startMotionProbe(page);
 
-    // Welcome → name through a real tap, then name → setup, then a setup step
-    // forward and back: the journey host and the setup's own step both play.
-    await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
-    await waitForEntranceToFinish(page);
-    await page.getByTestId("fm-name-skip").click();
-    const setup = page.getByTestId("nutrition-setup");
-    await expect(setup).toHaveAttribute("data-step", "profile");
+    // Welcome → first meal through a real tap, on through the result, account and Make it yours to the
+    // setup, then a setup step forward and back: the journey host and the setup's own step both play.
+    const setup = await walkToSetupFrom(page, () => waitForEntranceToFinish(page));
     await waitForEntranceToFinish(page);
     await setup.getByTestId("ns-about-continue").click();
     await expect(setup).toHaveAttribute("data-step", "height");
@@ -815,7 +861,7 @@ test.describe("full motion", () => {
         landed.start = performance.now();
       }, { once: true, capture: true });
       new MutationObserver((_records, observer) => {
-        if (!document.querySelector('[data-testid="fm-name-step"]')) return;
+        if (!document.querySelector('[data-testid="fm-choose-meal"]')) return;
         observer.disconnect();
         landed.ms = performance.now() - landed.start;
         landed.playing = document.documentElement.hasAttribute("data-onb-vt");
@@ -824,33 +870,32 @@ test.describe("full motion", () => {
     await page.getByTestId("fm-get-started").click();
 
     // The very next tap, while the picture layer is still playing: wait for the
-    // step in the page itself (no polling gap), then press Skip with the mouse
-    // at once. The motion yields and the tap goes through.
-    const skipCentre = await page.evaluate(() => new Promise<{ x: number; y: number }>((resolve) => {
+    // step in the page itself (no polling gap), then press its "Skip meal for now" with the mouse
+    // at once (it opens the account step). The motion yields and the tap goes through.
+    const tileCentre = await page.evaluate(() => new Promise<{ x: number; y: number }>((resolve) => {
       const find = () => {
-        const skip = document.querySelector<HTMLElement>('[data-testid="fm-name-skip"]');
-        if (!skip) return false;
-        const box = skip.getBoundingClientRect();
+        const tile = document.querySelector<HTMLElement>('[data-testid="fm-not-eaten-yet"]');
+        if (!tile) return false;
+        const box = tile.getBoundingClientRect();
         resolve({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
         return true;
       };
       if (find()) return;
       new MutationObserver((_records, observer) => { if (find()) observer.disconnect(); }).observe(document.body, { childList: true, subtree: true });
     }));
-    await page.mouse.click(skipCentre.x, skipCentre.y);
-    const setup = page.getByTestId("nutrition-setup");
-    await expect(setup).toHaveAttribute("data-step", "profile", { timeout: 1_500 });
+    // Read it again right before the press: the step is still settling into place.
+    const backCentre = await page.evaluate(() => {
+      const box = document.querySelector<HTMLElement>('[data-testid="fm-not-eaten-yet"]')!.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    });
+    await page.mouse.click(backCentre.x, backCentre.y);
+    await expect(page.locator('[data-testid="fm-overlay"][data-screen="account"]')).toBeVisible({ timeout: 1_500 });
     const landed = await page.evaluate(() => (window as unknown as { __landed: { ms: number; playing: boolean; downs: boolean[] } }).__landed);
     expect(landed.ms).toBeGreaterThan(0);
     expect(landed.ms).toBeLessThan(150);
     // The tap really did arrive while the browser was still animating, and
-    // it was not lost (the setup is on screen).
+    // it was not lost (the account step is on screen).
     expect(landed.downs).toEqual([false, true]);
-
-    // Back from the setup and one more forward, each from a real tap right
-    // after the step lands.
-    await setup.getByTestId("ns-back").click({ timeout: 2_000 });
-    await expect(page.getByTestId("fm-welcome")).toBeVisible({ timeout: 2_000 });
 
     await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
     await expect(page.locator('.fm-overlay[data-transitioning="true"]')).toHaveCount(0);
@@ -865,38 +910,9 @@ test.describe("full motion", () => {
     expect(landed.playing).toBe(true);
   });
 
-  test("the journey moment keeps its own exit, then hands off to the setup with the same overlap", async ({ page }) => {
-    // Journey not yet seen: welcome → name → "Your journey starts now" → setup.
-    await page.goto("/");
-    await expect(page.getByTestId("fm-welcome")).toBeVisible();
-    await expect(page.locator('[data-testid="fm-overlay"][data-screen="none"]')).toBeAttached({ timeout: 60_000 });
-    await startMotionProbe(page);
-    await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
-    await page.getByTestId("fm-name-skip").click();
-    await expect(page.getByTestId("fm-journey-starts")).toBeVisible({ timeout: 5_000 });
-    await page.getByTestId("fm-journey-skip").click();
-    const begin = page.getByTestId("fm-journey-begin");
-    await expect(begin).toBeVisible({ timeout: 10_000 });
-    await waitForEntranceToFinish(page);
-
-    // The tap starts the moment's own 640 ms exit (button disabled meanwhile,
-    // nothing else on the page to press); then the setup is committed in the
-    // browser's transition, the old picture overlapping it.
-    const before = await page.evaluate(() => (window as unknown as { __onbProbe: MotionProbe }).__onbProbe.samples.length);
-    await begin.click();
-    await expect(page.getByTestId("nutrition-setup")).toHaveAttribute("data-step", "profile", { timeout: 5_000 });
-    await waitForEntranceToFinish(page);
-    const probe = await readMotionProbe(page);
-    const handoff = probe.samples.slice(before);
-    expect(handoff.length).toBeGreaterThan(3);
-    expect(handoff.some((sample) =>
-      sample.oldOpacity > 0.05 && sample.oldOpacity < 0.95 && sample.newOpacity > 0.05 && sample.newOpacity < 0.95,
-    )).toBe(true);
-    expect(probe.maxStepHosts).toBeLessThanOrEqual(1);
-    await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
-    await expect(page.locator(".fm-step-host")).toHaveCSS("filter", "none");
-  });
+  // Removed (onboarding v2, owner-approved 2026-12-08): "the journey moment keeps its own exit, then hands off to the
+  // setup with the same overlap". There is no name → journey → setup route in the first run any more; the journey
+  // moment only greets a returning person who signs in from the welcome, and it ends on Today, not on the setup.
 
   test("a screen whose code is slow to arrive keeps the current step on screen, then arrives with no stuck state", async ({ page }) => {
     // Hold the setup's code back (until the test lets it go) so the move to
@@ -909,23 +925,31 @@ test.describe("full motion", () => {
     });
     await openFreshOnboarding(page);
     await startMotionProbe(page);
+    // Onboarding v2: the move on from the account step brings in the setup's code
+    // (Make it yours leads to it), so that is the move that has to wait.
     await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
-    await page.getByTestId("fm-name-skip").click();
+    await page.getByTestId("fm-meal-chip").click();
+    await page.getByTestId("fm-meal-snacks").click();
+    await page.getByTestId("fm-quick-usda-171688").click();
+    await expect(page.getByTestId("fm-result")).toBeVisible();
+    await page.getByTestId("fm-create-account").click();
+    await page.getByTestId("signin-skip-account").click();
+    await page.getByTestId("signin-skip-continue").click();
 
-    // While the code is on its way the name step is still there (no blank
-    // frame, no loading placeholder in its place) and still answers input,
-    // and the page is not left in the browser's transition.
+    // While the code is on its way the account step is still there (no blank
+    // frame, no loading placeholder in its place) and still answers input, and
+    // the page is not left in the browser's transition.
     await page.waitForTimeout(500);
-    await expect(page.getByTestId("fm-name-step")).toBeVisible();
+    await expect(page.getByTestId("signin-skip-continue")).toBeVisible();
     await expect(page.locator(".mike-route-status")).toHaveCount(0);
     await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
-    await page.getByTestId("fm-first-name-input").fill("Sam");
-    await expect(page.getByTestId("fm-first-name-input")).toHaveValue("Sam");
+    await expect(page.getByTestId("signin-skip-continue")).toBeEnabled();
     await page.waitForTimeout(800);
-    await expect(page.getByTestId("fm-name-step")).toBeVisible();
+    await expect(page.getByTestId("signin-skip-continue")).toBeVisible();
 
     releaseSetupCode();
+    await expect(page.getByTestId("fm-make-it-yours")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("fm-make-it-yours-start").click();
     await expect(page.getByTestId("nutrition-setup")).toHaveAttribute("data-step", "profile", { timeout: 15_000 });
     await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
     await expect(page.locator(".fm-step-host")).toHaveCount(1);
@@ -945,11 +969,10 @@ test.describe("full motion", () => {
     await expect(page.locator('[data-testid="fm-overlay"][data-screen="none"]')).toBeAttached({ timeout: 60_000 });
     await startMotionProbe(page);
     await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 2_000 });
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 2_000 });
     await expect(page.locator(".fm-step-host")).toHaveCSS("animation-name", "onb-host-fade");
-    await page.getByTestId("fm-name-skip").click({ timeout: 2_000 });
-    await expect(page.getByTestId("nutrition-setup")).toHaveAttribute("data-step", "profile", { timeout: 2_000 });
-    await page.getByTestId("nutrition-setup").getByTestId("ns-back").click({ timeout: 2_000 });
+    // Onboarding v2: the first meal is the step after the welcome; Back returns to it at once.
+    await mealBack(page).click({ timeout: 2_000 });
     await expect(page.getByTestId("fm-welcome")).toBeVisible({ timeout: 2_000 });
     const probe = await readMotionProbe(page);
     expect(probe.samples).toHaveLength(0);
@@ -1150,7 +1173,7 @@ async function openHeldShell(page: Page): Promise<{ release: () => void }> {
 test.describe("full motion: first-run handoff and picture geometry", () => {
   test.use({ reducedMotion: "no-preference", viewport: { width: 390, height: 844 } });
 
-  test("welcome → name: the browser's group animates no width, height or position, and neither picture is stretched or shifted", async ({ page }) => {
+  test("welcome → first meal: the browser's group animates no width, height or position, and neither picture is stretched or shifted", async ({ page }) => {
     await openFreshOnboarding(page);
     const supported = await page.evaluate(() => typeof (document as unknown as { startViewTransition?: unknown }).startViewTransition === "function");
     test.skip(!supported, "This engine has no View Transition API; it gets the plain fade.");
@@ -1162,7 +1185,7 @@ test.describe("full motion: first-run handoff and picture geometry", () => {
     expect(welcome).toEqual({ x: 0, y: 0, w: 390, h: 844 });
 
     await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 30_000 });
     await waitForEntranceToFinish(page);
     const name = await page.locator(".fm-step-host").evaluate((element) => {
       const box = element.getBoundingClientRect();
@@ -1209,12 +1232,8 @@ test.describe("full motion: first-run handoff and picture geometry", () => {
     const supported = await page.evaluate(() => typeof (document as unknown as { startViewTransition?: unknown }).startViewTransition === "function");
     test.skip(!supported, "This engine has no View Transition API; it gets the plain fade.");
     await startPictureProbe(page);
-    await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
-    await waitForEntranceToFinish(page);
-    await page.getByTestId("fm-name-skip").click();
-    const setup = page.getByTestId("nutrition-setup");
-    await expect(setup).toHaveAttribute("data-step", "profile");
+    // Onboarding v2: welcome → first meal → result → account → Make it yours → setup, then a setup step forward and back.
+    const setup = await walkToSetupFrom(page, () => waitForEntranceToFinish(page));
     await waitForEntranceToFinish(page);
     await setup.getByTestId("ns-about-continue").click();
     await expect(setup).toHaveAttribute("data-step", "height");
@@ -1235,7 +1254,7 @@ test.describe("full motion: first-run handoff and picture geometry", () => {
         expect(frame.groupW).toBeCloseTo(first.groupW, 1);
         expect(frame.groupH).toBeCloseTo(first.groupH, 1);
         expect(frame.groupX).toBeCloseTo(first.groupX, 1);
-        expect(frame.groupY).toBeCloseTo(first.groupY, 1);
+        expect(frame.groupY, `run ${run} groupY`).toBeCloseTo(first.groupY, 1);
         expect(frame.oldW).toBeCloseTo(first.oldW, 1);
         expect(frame.oldH).toBeCloseTo(first.oldH, 1);
         expect(frame.oldLeft).toBeCloseTo(first.oldLeft, 1);
@@ -1263,7 +1282,7 @@ test.describe("full motion: first-run handoff and picture geometry", () => {
     await page.getByTestId("fm-get-started").click();
     await page.waitForTimeout(600);
     await expect(page.getByTestId("fm-welcome")).toBeVisible();
-    await expect(page.getByTestId("fm-name-step")).toHaveCount(0);
+    await expect(page.getByTestId("fm-choose-meal")).toHaveCount(0);
     await expect(page.locator(".mike-route-status")).toHaveCount(0);
     await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
     let probe = await readPictureProbe(page);
@@ -1271,13 +1290,13 @@ test.describe("full motion: first-run handoff and picture geometry", () => {
     expect(probe.blankFrames).toBe(0);
 
     release();
-    // Exactly one name screen, on the one live walkthrough.
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId("fm-name-step")).toHaveCount(1);
+    // Exactly one first-meal screen, on the one live walkthrough.
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("fm-choose-meal")).toHaveCount(1);
     await waitForEntranceToFinish(page);
     await expect(page.locator('[data-testid="fm-overlay"]')).toHaveCount(1);
     await expect(page.locator(".fm-step-host")).toHaveCount(1);
-    await expect(page.locator('[data-testid="fm-overlay"]')).toHaveAttribute("data-screen", "name");
+    await expect(page.locator('[data-testid="fm-overlay"]')).toHaveAttribute("data-step", "choose-meal");
 
     probe = await readPictureProbe(page);
     expect(probe.runs).toBe(1);
@@ -1295,9 +1314,9 @@ test.describe("full motion: first-run handoff and picture geometry", () => {
     expect(probe.blankFrames).toBe(0);
     await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
     await expect(page.locator(".fm-step-host")).toHaveCSS("filter", "none");
-    // The step is live: it answers input now.
-    await page.getByTestId("fm-first-name-input").fill("Sam");
-    await expect(page.getByTestId("fm-first-name-input")).toHaveValue("Sam");
+    // The step is live: it answers input now (the meal chip opens its picker).
+    await page.getByTestId("fm-meal-chip").click();
+    await expect(page.getByTestId("fm-meal-snacks")).toBeVisible();
   });
 
   test("a queued Sign in arrives the same way, with no blank frame", async ({ page }) => {
@@ -1331,7 +1350,7 @@ test.describe("full motion: first-run handoff and picture geometry", () => {
     await expect(page.locator('[data-testid="fm-overlay"][data-screen="account"]')).toBeVisible();
     await page.waitForTimeout(800);
     await expect(page.locator('[data-testid="fm-overlay"][data-screen="account"]')).toBeVisible();
-    await expect(page.getByTestId("fm-name-step")).toHaveCount(0);
+    await expect(page.getByTestId("fm-choose-meal")).toHaveCount(0);
     await expect(page.locator(".fm-step-host")).toHaveCount(1);
     await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
   });
@@ -1365,8 +1384,8 @@ test.describe("Reduce Motion: first-run handoff", () => {
     await page.waitForTimeout(400);
     await expect(page.getByTestId("fm-welcome")).toBeVisible();
     release();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId("fm-name-step")).toHaveCount(1);
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("fm-choose-meal")).toHaveCount(1);
     const probe = await readPictureProbe(page);
     expect(probe.runs).toBe(0);
     expect(probe.vtFrames).toBe(0);
@@ -1451,7 +1470,7 @@ test.describe("welcome nutrient ring: full motion", () => {
     await openFreshOnboarding(page);
     const ring = page.locator(RING);
     await expect(ring).toHaveAttribute("data-reveal", "playing");
-    await expect(page.locator(".lf-headline")).toHaveText("Every vitamin and mineral, measured.");
+    await expect(page.locator(".lf-headline")).toHaveText("Log one meal. See what it does for you."); // onboarding v2 Welcome headline (owner-approved 2026-12-08)
     // One hero width, from the spec for this 390 x 844 viewport (not a fixed number).
     expect((await ring.boundingBox())!.width).toBeCloseTo(specHeroSize(390, 844), 0);
 
@@ -1531,7 +1550,7 @@ test.describe("welcome nutrient ring: full motion", () => {
     await expect(page.getByTestId("fm-get-started")).toBeFocused();
     expect(await page.locator(RING).getAttribute("data-reveal")).toBe("playing");
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 15_000 });
   });
 
   test("Sign in works during the reveal and Get started works after it", async ({ page }) => {
@@ -1546,7 +1565,7 @@ test.describe("welcome nutrient ring: full motion", () => {
     await expect(page.locator('[data-testid="fm-overlay"][data-screen="none"]')).toBeAttached({ timeout: 60_000 });
     await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
     await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 15_000 });
   });
 
   test("the fast shell's hydration joins the reveal and neither restarts nor doubles it", async ({ page }) => {
@@ -1594,11 +1613,11 @@ test.describe("welcome nutrient ring: full motion", () => {
     expect(await page.evaluate(() => document.querySelectorAll('[data-testid="wnr-ring"]').length)).toBe(1);
   });
 
-  test("Back from the name step shows the finished ring at once and never replays; a tap still can", async ({ page }) => {
+  test("Back from the first meal shows the finished ring at once and never replays; a tap still can", async ({ page }) => {
     await openFreshOnboarding(page);
     await page.waitForTimeout(500);
     await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 15_000 });
     // Back well inside the first three seconds.
     await page.evaluate(() => {
       const probe: Array<{ reveal: string | null; names: string[] }> = [];
@@ -1610,7 +1629,7 @@ test.describe("welcome nutrient ring: full motion", () => {
       };
       requestAnimationFrame(tick);
     });
-    await page.getByTestId("fm-name-back").click();
+    await mealBack(page).click();
     await expect(page.getByTestId("fm-welcome")).toBeVisible();
     await page.waitForTimeout(900);
     const frames = await page.evaluate(() => (window as unknown as { __back: Array<{ reveal: string | null; names: string[] }> }).__back);
@@ -1623,14 +1642,14 @@ test.describe("welcome nutrient ring: full motion", () => {
     await expect(ring).toHaveAttribute("data-reveal", "playing");
   });
 
-  test("a tap queued on the fast shell: Back from the name step shows the finished ring, not a rejoined reveal", async ({ page }) => {
+  test("a tap queued on the fast shell: Back from the first meal shows the finished ring, not a rejoined reveal", async ({ page }) => {
     const { release } = await openHeldShell(page);
     await page.waitForTimeout(600);
     await page.getByTestId("fm-get-started").click();
     release();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 60_000 });
     // Back inside the first three seconds of the reveal's clock.
-    await page.getByTestId("fm-name-back").click();
+    await mealBack(page).click();
     await expect(page.getByTestId("fm-welcome")).toBeVisible();
     const state = await page.evaluate(() => ({
       reveal: document.querySelector('[data-testid="wnr-ring"]')?.getAttribute("data-reveal"),
@@ -1684,21 +1703,21 @@ test.describe("welcome nutrient ring: full motion", () => {
     });
   }
 
-  test("Welcome → Name and Name → Welcome settle with stable positions (keyboard state included)", async ({ page }) => {
+  test("Welcome → first meal and first meal → Welcome settle with stable positions (keyboard state included)", async ({ page }) => {
     await openFreshOnboarding(page);
     await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static", { timeout: 6_000 });
-    const selectors = { ring: RING, headline: ".lf-headline", cta: '[data-testid="fm-get-started"]', title: ".fm2-title", input: ".fm2-input" };
-    // The name step raises the keyboard on arrival: the state the app publishes for it.
+    const selectors = { ring: RING, headline: ".lf-headline", cta: '[data-testid="fm-get-started"]', title: ".fm-title", input: '[data-testid="fm-log-a-meal-confirm"]' };
+    // (onboarding v2, owner-approved 2026-12-08: the name step and its text input are gone; the first meal's
+    // title and its "Search" entry stand in for them. The first meal raises no keyboard on arrival, so the forward leg
+    // no longer simulates the keyboard state; the Back leg below still holds it up while the welcome returns.)
     const forward = await recordPositions(page, selectors, async () => {
       await page.getByTestId("fm-get-started").click();
-      await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 15_000 });
-      // The keyboard's state arrives after the overlap, as it does on a phone.
+      await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 15_000 });
       await page.waitForTimeout(800);
-      await page.evaluate(() => document.documentElement.classList.add("kb-open"));
     }, 1_800);
     expect(settledSpread(forward, "title")).toBeLessThanOrEqual(1);
     expect(settledSpread(forward, "input")).toBeLessThanOrEqual(1);
-    // Once the browser's overlap has ended, nothing on the name step moves: the
+    // Once the browser's overlap has ended, nothing on the first meal moves: the
     // title does not climb when the keyboard's state arrives.
     for (const key of ["title", "input"]) {
       const after = afterOverlap(forward, key);
@@ -1724,7 +1743,7 @@ test.describe("welcome nutrient ring: full motion", () => {
           root.style.removeProperty("--vv-visible");
         }, 800);
       });
-      await page.getByTestId("fm-name-back").click();
+      await mealBack(page).click();
       await page.waitForTimeout(900);
     }, 1_800);
     for (const key of ["ring", "headline", "cta"]) {
@@ -2059,13 +2078,13 @@ test.describe("WebKit: the new step's blur never rides on the snapshot picture",
       (window as unknown as { __marks: typeof marks }).__marks = marks;
       const tick = () => {
         const marked = document.querySelectorAll("[data-onb-in]");
-        if (marked.length > 0) marks.push({ count: marked.length, isName: marked[0].querySelector('[data-testid="fm-name-step"]') !== null });
+        if (marked.length > 0) marks.push({ count: marked.length, isName: marked[0].querySelector('[data-testid="fm-choose-meal"]') !== null });
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible({ timeout: 30_000 });
     await waitForEntranceToFinish(page);
     await page.waitForTimeout(150);
     const marks = await page.evaluate(() => (window as unknown as { __marks: Array<{ count: number; isName: boolean }> }).__marks);
@@ -2115,8 +2134,8 @@ test.describe("welcome nutrient ring: Reduce Motion", () => {
     await expect(page.getByTestId("fm-get-started")).toBeVisible();
     await expect(page.getByTestId("fm-welcome-signin")).toBeVisible();
     await page.getByTestId("fm-get-started").click();
-    await expect(page.getByTestId("fm-name-step")).toBeVisible();
-    await page.getByTestId("fm-name-back").click();
+    await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
+    await mealBack(page).click();
     await expect(page.locator(RING)).toHaveAttribute("data-reveal", "static");
   });
 });

@@ -91,7 +91,7 @@ const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
  *  if the bridge then answers "available", the step count never changes at
  *  all, and if it answers "unavailable", the bar's ratio only grows (one
  *  step fewer), never shrinks. */
-function nativeIosHealthBridge(): boolean {
+export function nativeIosHealthBridge(): boolean {
   if (typeof window === "undefined") return false;
   const cap = (window as unknown as {
     Capacitor?: { getPlatform?: () => string; Plugins?: Record<string, unknown> };
@@ -276,7 +276,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
 
   const backButton = useRef<HTMLButtonElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
-  const finish = () => onFinish(profileSaved);
+  /** `saved` covers a profile written in the same tap that ends the setup,
+   *  before the `profileSaved` state has caught up. */
+  const finish = (saved = profileSaved) => onFinish(saved);
 
   // The steps this setup actually walks, in order. The Apple Health offer sits
   // after the body basics and before the goal, so what Apple Health can say
@@ -288,7 +290,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     ...(offersHealth ? (["health"] as const) : []),
     "goal",
     ...(skipsActivity ? [] : (["activity"] as const)),
-    "exclusions",
+    // Onboarding v2 (owner-approved 2026-12-08): foods to leave out are no
+    // longer asked here; Settings → Food preferences and Mike's chat own them.
   ];
   const totalSteps = sequence.length;
   const sequenceIndex = sequence.indexOf(step === "reminders" ? "exclusions" : step);
@@ -563,10 +566,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       skipped: false,
       did_save_profile: profileSaved,
     });
-    goTo("exclusions", "forward");
+    // The setup ends here and hands off to the walkthrough's next screen.
+    transitionOnboarding("forward", () => finish());
   };
 
-  const persistAndGoExclusions = (includeActivity = true) => {
+  const persistAndFinish = (includeActivity = true) => {
     const nextDraft = buildDraftProfile();
     const chosen = manualActivity();
     const withActivity: NutritionProfile = includeActivity
@@ -595,11 +599,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       activity_level: chosen ?? null,
       did_save_profile: hasAnyValue,
     });
-    goTo("exclusions", "forward");
+    const savedNow = profileSaved || hasAnyValue;
+    transitionOnboarding("forward", () => finish(savedNow));
   };
   /** The latest Continue, for the timed move-on after an Apple Health sync. */
-  const advanceFromActivity = useRef(persistAndGoExclusions);
-  advanceFromActivity.current = persistAndGoExclusions;
+  const advanceFromActivity = useRef(persistAndFinish);
+  advanceFromActivity.current = persistAndFinish;
 
   const submitAbout = (event: React.FormEvent) => {
     event.preventDefault();
@@ -1508,7 +1513,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 className="mike-button mike-button-full"
                 data-testid="ns-activity-continue"
                 disabled={activitySyncing}
-                onClick={() => persistAndGoExclusions(true)}
+                onClick={() => persistAndFinish(true)}
               >
                 Continue
               </button>
@@ -1517,7 +1522,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 className="mike-button mike-button-full mike-button-quiet"
                 data-testid="ns-activity-skip"
                 disabled={activitySyncing}
-                onClick={() => persistAndGoExclusions(false)}
+                onClick={() => persistAndFinish(false)}
               >
                 Skip
               </button>
@@ -1596,4 +1601,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       </div>
     </div>
   );
+}
+
+/** Whether the setup will offer the Apple Health step right now (native iOS,
+ *  not yet connected, offer not yet answered). */
+export function offersAppleHealthStep(): boolean {
+  return nativeIosHealthBridge() && !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer();
 }

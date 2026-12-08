@@ -256,42 +256,26 @@ describe("R67 · Req 4–6: Dynamic Exclusions CTA & FirstMealFlow Back Fix (no 
     expect(loadReminders().state.consent.granted).toBe(false);
   });
 
-  it("returns from Let's log your first meal directly to the last NutritionSetup step (exclusions) with saved state intact", async () => {
+  // Onboarding v2 (owner-approved 2026-12-08): Get started opens the first
+  // meal and the profile comes after it, so Back from the first meal returns
+  // to the welcome and never touches the saved profile.
+  it("returns from the first meal to the welcome with the saved profile intact", async () => {
     saveProfile({ age: 28, sex: "male", heightCm: 180, weightKg: 80, activity: "moderate", goal: "gain", goalDeltaKg: 5 });
     mounted = mount(withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })));
     await act(async () => {
       await vi.dynamicImportSettled();
     });
 
-    // Jump through 6-step setup cleanly to choose-meal
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-continue"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-weight-continue"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-goal-continue"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-activity-continue"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-none"]')!.click());
-    await act(async () => {
-      await vi.dynamicImportSettled();
-    });
-
-    // Now on "Let's log your first meal"
-    expect(mounted.host.textContent).toContain("Let’s log your first meal");
+    expect(mounted.host.querySelector('[data-testid="fm-choose-meal"]')).not.toBeNull();
+    expect(mounted.host.querySelector('[data-testid="nutrition-setup"]')).toBeNull();
     const backBtn = mounted.host.querySelector<HTMLButtonElement>("button.fm-back")!;
     act(() => backBtn.click());
     await act(async () => {
       await vi.dynamicImportSettled();
     });
 
-    // Back lands on NutritionSetup exclusions (NOT Welcome)
-    const setup = mounted.host.querySelector('[data-testid="nutrition-setup"]');
-    expect(setup).not.toBeNull();
-    expect(setup?.getAttribute("data-step")).toBe("exclusions");
-
-    // Stepping back further reveals saved goal & age intact
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-back"]')!.click()); // -> activity
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-back"]')!.click()); // -> goal
-    expect(mounted.host.querySelector('[data-testid="nutrition-setup"]')?.getAttribute("data-step")).toBe("goal");
-    expect(mounted.host.querySelector('[data-testid="ns-goal-gain"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(mounted.host.querySelector('[data-testid="fm-welcome"]')).not.toBeNull();
+    expect(loadProfile().profile).toMatchObject({ goal: "gain", age: 28 });
   });
 });
 

@@ -82,10 +82,13 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             let items = (call.getArray("items") as? [[String: Any]]) ?? []
             var desired: [String: UNNotificationRequest] = [:]
             for item in items {
-                // Every reminder is a meal reminder and needs a valid meal slot. Anything
-                // else (such as the retired daily check-in) is skipped here, and any copy
+                // A meal reminder needs a valid meal slot. The opt-in daily reminder
+                // (onboarding v2, kind "daily") may carry one for its deep link, or none
+                // (a snack-time reminder). Anything else is skipped here, and any copy
                 // still pending from an older build is removed as stale below.
-                guard let slot = Self.mealSlot(item["mealSlot"] as? String),
+                let slot = Self.mealSlot(item["mealSlot"] as? String)
+                let daily = item["kind"] as? String == "daily"
+                guard slot != nil || daily,
                       let id = item["id"] as? String, !id.isEmpty,
                       let fireAt = item["fireAt"] as? String,
                       let date = Self.parseISO(fireAt), date > now else { continue }
@@ -101,7 +104,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                     subtitle: item["subtitle"] as? String,
                     body: item["body"] as? String,
                     showsProgress: item["privacyMode"] as? String == "progress",
-                    slot: slot
+                    slot: slot,
+                    daily: daily
                 )
                 let identifier = Self.reminderPrefix + id
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
@@ -238,19 +242,23 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private static func content(
-        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?
+        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?, daily: Bool = false
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = showsProgress ? title ?? "Mike" : "Mike"
-        content.subtitle = showsProgress ? subtitle ?? "" : "Your meal idea is ready."
-        content.body = showsProgress ? body ?? "" : "Open Mike to see it."
+        // Private mode never shows the streak or the meal on the lock screen.
+        content.subtitle = showsProgress ? subtitle ?? "" : (daily ? "" : "Your meal idea is ready.")
+        content.body = showsProgress ? body ?? "" : (daily ? "Time for today’s check-in." : "Open Mike to see it.")
         content.sound = .default
         content.categoryIdentifier = categoryIdentifier
         var userInfo: [String: Any] = ["privacyMode": showsProgress ? "progress" : "private"]
         if let slot {
             userInfo["meal"] = slot
             userInfo["deepLink"] = "mike://log?meal=\(slot)"
+        } else if daily {
+            userInfo["deepLink"] = "mike://log"
         }
+        if daily { userInfo["kind"] = "daily" }
         content.userInfo = userInfo
         return content
     }

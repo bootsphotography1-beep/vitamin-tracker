@@ -301,7 +301,7 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, `food-detail-scrolled-${scheme}`);
     });
 
-    test("Onboarding integrated breakfast: Get started -> Breakfast pre-selected -> log -> sign-up keeps breakfast, axe", async ({ page }) => {
+    test("Onboarding integrated breakfast: Get started -> meal preset from the clock -> pick Breakfast -> log -> sign-up keeps breakfast, axe", async ({ page }) => {
       await page.clock.setFixedTime(MIDDAY);
       await page.goto("/");
       await page.evaluate(() => window.localStorage.clear());
@@ -313,16 +313,15 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByRole("button", { name: /Try it/i })).toHaveCount(0);
       await page.getByTestId("fm-get-started").click();
 
-      await expect(page.getByTestId("fm-name-step")).toBeVisible();
-      await page.getByTestId("fm-name-skip").click();
-      // The "Your journey starts now." beat sits between the name step and profile setup.
-      await page.getByTestId("fm-journey-begin").click();
-      await page.getByTestId("ns-skip-for-now").click();
-      await page.getByTestId("ns-activity-skip").click();
-      await page.getByTestId("ns-exclusions-none").click();
-
+      // Onboarding v2 (owner-approved 2026-12-08): Get started opens the first meal directly. There is no name
+      // step, journey moment or profile setup before it. The meal is preset from the clock (13:30 → lunch).
+      await expect(page.getByTestId("fm-name-step")).toHaveCount(0);
       await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
-      await expect(page.getByTestId("fm-meal-breakfast")).toHaveAttribute("aria-checked", "true");
+      await expect(page.getByTestId("fm-meal-preset")).toContainText("lunch");
+      await page.getByTestId("fm-meal-chip").click();
+      await expect(page.getByTestId("fm-meal-lunch")).toHaveAttribute("aria-checked", "true");
+      await page.getByTestId("fm-meal-breakfast").click();
+      await expect(page.getByTestId("fm-meal-chip")).toContainText("Breakfast");
       await shot(page, `onboarding-choose-meal-${scheme}`);
       await axeCheck(page, `Onboarding Choose Meal ${scheme}`);
       await page.getByTestId("fm-log-a-meal-confirm").click();
@@ -336,13 +335,15 @@ for (const scheme of ["light", "dark"] as const) {
       await page.getByTestId("fm-save-meal").click();
 
       await expect(page.getByTestId("fm-result")).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Breakfast logged." })).toBeVisible();
+      // Onboarding v2 result headline: "+N vitamins and minerals from your breakfast" (or "Breakfast logged.").
+      await expect(page.getByRole("heading", { name: /from your breakfast|Breakfast logged\./i })).toBeVisible();
       await shot(page, `onboarding-result-${scheme}`);
       await page.getByTestId("fm-create-account").click();
 
       await expect(page.getByRole("heading", { name: "Keep your breakfast" })).toBeVisible();
-      // This path skips profile setup, so the sign-up subcopy promises only the log (no targets were saved).
-      await expect(page.getByText("Create your account to keep today’s log.")).toBeVisible();
+      // Onboarding v2: the account step comes right after the first meal, before any targets exist, so its
+      // subcopy promises the log, the streak and Mike's notes (not targets).
+      await expect(page.getByText("Create a free account so today’s log, your streak and Mike’s notes are backed up and synced.")).toBeVisible();
       await expect(page.getByText("Breakfast · 1 food saved for today.")).toBeVisible();
       await expect(page.getByRole("tab", { name: "Sign in" })).toBeVisible();
       await page.waitForTimeout(200);

@@ -344,63 +344,38 @@ describe("Phase 2 · Headspace-style journey moment", () => {
   });
 });
 
-describe("Phase 2 · the first-run route", () => {
-  it("opens a fresh first run on the name question", () => {
-    const { host } = mount(
-      withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })),
-    );
-    expect(host.querySelector('[data-testid="fm-name-step"]')).not.toBeNull();
-  });
-
-  it("still reaches the name step on relaunch when only firstName was saved, then goes to nutrition", async () => {
-    preferReducedMotion();
-    saveProfile({ firstName: "Sam" });
-    const { host } = mount(
-      withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })),
-    );
-    const input = host.querySelector<HTMLInputElement>('[data-testid="fm-first-name-input"]');
-    expect(input?.value).toBe("Sam");
-    click(host, "fm-name-continue");
-    await settle();
-    click(host, "fm-journey-begin");
-    await settle();
-    expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
-  });
-
-  it("still opens straight on the nutrition setup when a profile is already saved (r67 compatibility)", async () => {
-    saveProfile({ age: 30, sex: "female", heightCm: 165, weightKg: 62 });
+describe("Phase 2 · the first-run route (onboarding v2, owner-approved 2026-12-08)", () => {
+  it("opens a fresh first run on the first meal, with no name question", async () => {
     const { host } = mount(
       withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })),
     );
     await settle();
     expect(host.querySelector('[data-testid="fm-name-step"]')).toBeNull();
-    expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="fm-choose-meal"]')).not.toBeNull();
   });
 
-  it("runs name → welcome → nutrition on a first run, and the welcome plays only once", async () => {
-    preferReducedMotion();
+  it("opens the first meal even when a first name or a profile is already saved", async () => {
+    saveProfile({ firstName: "Sam", age: 30, sex: "female", heightCm: 165, weightKg: 62 });
     const { host } = mount(
       withProviders(createElement(FirstMealFlow, { initialWelcomeAction: "get-started" })),
     );
-
-    expect(host.querySelector('[data-testid="fm-name-step"]')).not.toBeNull();
-    setInputValue(host.querySelector<HTMLInputElement>('[data-testid="fm-first-name-input"]')!, "Sam");
-    click(host, "fm-name-continue");
     await settle();
     expect(host.querySelector('[data-testid="fm-name-step"]')).toBeNull();
-    // "Hi, Sam. Your journey starts now" greets them as soon as they've said their name.
-    expect(host.querySelector('[data-testid="fm-journey-starts"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="fm-journey-title"]')?.textContent).toBe("Your journey starts now, Sam.");
-    expect(host.querySelector('[data-testid="fm-journey-begin"]')?.textContent).toBe("Let’s set you up");
-    click(host, "fm-journey-begin");
+    expect(host.querySelector('[data-testid="nutrition-setup"]')).toBeNull();
+    expect(host.querySelector('[data-testid="fm-choose-meal"]')).not.toBeNull();
+  });
+
+  it("never plays the journey moment on the way into a first run", async () => {
+    preferReducedMotion();
+    const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
     await settle();
-    expect(readCustomization().journeySeen).toBe(true);
+    click(host, "fm-get-started");
+    await settle();
     expect(host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
-    expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="nutrition-setup"]')?.getAttribute("data-step")).toBe("profile");
+    expect(host.querySelector('[data-testid="fm-choose-meal"]')).not.toBeNull();
   });
 
-  it("closes the first run with the journey moment, and shows it only once", async () => {
+  it("continues a signed-in first run from the result to Make the targets yours", async () => {
     preferReducedMotion();
     seedSession();
     seedSavedMeal();
@@ -409,24 +384,13 @@ describe("Phase 2 · the first-run route", () => {
     await settle();
     expect(host.querySelector('[data-testid="fm-result"]')).not.toBeNull();
 
-    act(() => buttonWithText(host, "Open Today").click());
-    expect(host.querySelector('[data-testid="fm-journey-starts"]')).not.toBeNull();
-
-    click(host, "fm-journey-begin");
-    expect(readCustomization().journeySeen).toBe(true);
-
-    // A second first run never shows the moment again.
-    mounted?.unmount();
-    mounted = undefined;
-    seedSavedMeal();
-    const again = mount(withProviders(createElement(FirstMealFlow, {})));
+    act(() => buttonWithText(host, "Continue").click());
     await settle();
-    expect(again.host.querySelector('[data-testid="fm-result"]')).not.toBeNull();
-    act(() => buttonWithText(again.host, "Open Today").click());
-    expect(again.host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
+    expect(host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
+    expect(host.querySelector('[data-testid="fm-make-it-yours"]')).not.toBeNull();
   });
 
-  it("never shows the journey moment on a replay opened from You", async () => {
+  it("never shows Make it yours or the journey moment on a replay opened from You", async () => {
     seedSession();
     seedSavedMeal();
 
@@ -443,8 +407,9 @@ describe("Phase 2 · the first-run route", () => {
     await settle();
     expect(host.querySelector('[data-testid="fm-result"]')).not.toBeNull();
 
-    act(() => buttonWithText(host, "Open Today").click());
+    act(() => buttonWithText(host, "Continue").click());
     expect(host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
+    expect(host.querySelector('[data-testid="fm-make-it-yours"]')).toBeNull();
   });
 });
 

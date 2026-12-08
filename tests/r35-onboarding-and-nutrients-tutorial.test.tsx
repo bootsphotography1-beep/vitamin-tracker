@@ -138,7 +138,9 @@ describe("R35 — Sample diary removed", () => {
 });
 
 describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", () => {
-  it("shows concise Make it yours copy and transitions to Foods to leave out persisting preferences", () => {
+  // Onboarding v2 (owner-approved 2026-12-08): foods to leave out moved out of
+  // onboarding into Settings → Food preferences; the setup ends after activity.
+  it("shows concise Make it yours copy and finishes after activity without asking foods to leave out", () => {
     let finished = false;
     mounted = mount(createElement(NutritionSetup, { onFinish: () => { finished = true; } }));
     const step1Text = mounted.host.textContent ?? "";
@@ -150,27 +152,12 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     expect(skipBtn).not.toBeNull();
     act(() => skipBtn!.click());
     expect(mounted.host.textContent).toContain("Yes, sync Apple Health workouts");
+    expect(finished).toBe(false);
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-activity-skip"]')!.click());
 
-    const step2Text = mounted.host.textContent ?? "";
-    expect(step2Text).toContain("Foods to leave out");
-    const exclusionsTrigger = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-select"]');
-    expect(exclusionsTrigger).not.toBeNull();
-    act(() => exclusionsTrigger!.click());
-    const dairyOption = document.querySelector<HTMLButtonElement>(
-      '[data-testid="ns-exclusions-select-listbox"] [role="option"][data-value="dairy"]',
-    );
-    expect(dairyOption).not.toBeNull();
-    act(() => dairyOption!.click());
-
-    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
-    expect(saved.preferences?.exclusions).toContain("dairy");
-    expect(finished).toBe(false);
-
-    const continueBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ns-exclusions-continue"]');
-    expect(continueBtn).not.toBeNull();
-    act(() => continueBtn!.click());
     expect(finished).toBe(true);
+    expect(mounted.host.textContent).not.toContain("Foods to leave out");
+    expect(mounted.host.querySelector('[data-testid="ns-exclusions-select"]')).toBeNull();
   });
 
   it("hides redundant Sign in row on You when signed in and keeps ReferenceSettings Back accessible", async () => {
@@ -216,10 +203,12 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       }),
     );
     const text = mounted.host.textContent ?? "";
-    expect(mounted.host.querySelector("h1")?.textContent).toBe("Every vitamin and mineral, measured.");
+    // Onboarding v2 welcome copy (owner-approved 2026-12-08).
+    expect(mounted.host.querySelector("h1")?.textContent).toBe("Log one meal. See what it does for you.");
     expect(text).not.toContain("Other apps count macros");
-    expect(text).toContain("Get started");
-    expect(text).toContain("Already have an account? Sign in");
+    expect(text).toContain("Log my first meal");
+    expect(text).toContain("Takes about 20 seconds");
+    expect(text).toContain("I already have an account");
     expect(text).not.toMatch(/continue as guest/i);
     expect(text).not.toMatch(/go to diary/i);
 

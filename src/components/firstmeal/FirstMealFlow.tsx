@@ -23,8 +23,12 @@ import {
   isAppleHealthActivityOverrideEnabled,
   readStoredAppleHealthWorkoutSummary,
 } from "../../lib/appleHealth";
-import { FirstMealNameStep } from "./FirstMealNameStep";
 import { JourneyStartsMoment } from "./JourneyStartsMoment";
+import { quickFoodRow, type QuickFood } from "../../lib/firstMealQuickFoods";
+import { useRemindersOptional } from "../../state/ReminderContext";
+import { mealPhotoScanReady } from "../../lib/mealPhotoScan";
+import type { VoiceLogResolvedItem } from "../../lib/voiceFoodLog";
+import type { MealSlot } from "../../lib/nutrition";
 import { useOnboardingSound } from "./useOnboardingSound";
 import { cue } from "../../lib/sfx";
 import { readCustomizationSnapshot, writeJourneySeen } from "./mikeCustomizationStore";
@@ -36,6 +40,9 @@ const FirstMealChooseMeal = deferredScreen(async () => (await import("./FirstMea
 const FirstMealAddFood = deferredScreen(async () => (await import("./FirstMealAddFood")).FirstMealAddFood);
 const FirstMealReview = deferredScreen(async () => (await import("./FirstMealReview")).FirstMealReview);
 const FirstMealResult = deferredScreen(async () => (await import("./FirstMealResult")).FirstMealResult);
+const FirstMealMakeItYours = deferredScreen(async () => (await import("./FirstMealMakeItYours")).FirstMealMakeItYours);
+const FirstMealReminder = deferredScreen(async () => (await import("./FirstMealReminder")).FirstMealReminder);
+const MealPhotoScan = deferredScreen(async () => (await import("../MealPhotoScan")).MealPhotoScan);
 
 const STEP_ORDER = { welcome: 0, "choose-meal": 1, "add-food": 2, review: 3, result: 4 };
 
@@ -77,37 +84,41 @@ export interface FirstMealFlowProps {
 
 /** Every screen the walkthrough can be on.
  *
- *  "name" is the first-run name question; "journey" is the moment that
- *  closes the first run. */
+ *  Onboarding v2 (owner-approved 2026-12-08, Figma 38:467): the first meal
+ *  comes first, then the account, then "personalize" (Make the targets yours)
+ *  and the setup, then "reminder" (Day 1 streak + daily reminder). The
+ *  "journey" moment now only greets a returning person who signed in. */
 type FirstMealScreen =
   | "none"
   | "discard"
   | "change-meal"
   | "stale"
-  | "name"
   | "nutrition"
   | "account"
+  | "personalize"
+  | "reminder"
+  | "photo"
   | "journey";
 
 /** A screen name a person would understand, for the dialog's label. */
 const SCREEN_DESCRIPTION: Record<string, string> = {
-  name: "Your first name",
+  photo: "Snap your plate",
+  personalize: "Make the targets yours",
+  reminder: "See you tomorrow",
   journey: "Your journey starts now",
 };
 
 /** Where each Phase 2 screen sits in the walkthrough, so Back really goes
  *  back and Forward really goes forward. */
 const SCREEN_RANK: Record<string, number> = {
-  name: 0.1,
-  journey: 6,
+  photo: 1.5,
+  personalize: 5.5,
+  nutrition: 5.7,
+  reminder: 6.5,
+  journey: 7,
 };
 
 let mountedFlows = 0;
-
-/** A saved nutrition profile (any field beyond the optional `firstName`). */
-function hasSavedProfileFields(): boolean {
-  return Object.keys(loadProfile().profile).some((key) => key !== "firstName");
-}
 
 /** Code for the screen a welcome tap that was queued before the app arrived
  *  opens on. The walkthrough mounts straight on that screen (it never saw the
@@ -119,11 +130,9 @@ export async function preloadQueuedScreen(action: "get-started" | "sign-in"): Pr
     if (action === "sign-in") {
       SigninScreen.preload();
       await import("../SigninScreen");
-    } else if (hasSavedProfileFields()) {
-      NutritionSetup.preload();
-      await import("../nutrition-setup/NutritionSetup");
     } else {
-      return;
+      FirstMealChooseMeal.preload();
+      await import("./FirstMealChooseMeal");
     }
     // The wrapper records the loaded component a few microtasks after the
     // import settles; one task later it is certain to have.
@@ -143,18 +152,16 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
    *  transitions, the hero loops and the press feedback all go still together;
    *  the CSS also honours the system setting directly. */
   const reducedMotion = useReducedMotion();
-  /** A saved nutrition profile (any field beyond the optional Phase 2
-   *  `firstName`) means this is not a fresh first run: the walkthrough opens
-   *  straight on the nutrition setup, exactly as it always did. Saving only a
-   *  first name before relaunching keeps the name → look steps reachable. */
-  const [hadSavedProfile] = useState(hasSavedProfileFields);
+  /** The daily reminder lives in the reminder provider (absent in some
+   *  test hosts; the reminder screen then only shows the streak). */
+  const reminders = useRemindersOptional();
   /** The journey moment is shown once. Without the provider the state is
    *  read from the same local key, so it still never repeats. */
   const [fallbackCustomization, setFallbackCustomization] = useState(readCustomizationSnapshot);
   const [screen, setScreen] = useState<FirstMealScreen>(
     () => {
       if (api.view.kind === "draft-resume" && api.view.stale) return "stale";
-      if (initialWelcomeAction === "get-started") return hadSavedProfile ? "nutrition" : "name";
+      // "Get started" opens the first meal (the step write happens on mount).
       if (initialWelcomeAction === "sign-in") return "account";
       return "none";
     },
@@ -184,10 +191,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const hasTargetsProfile =
     profileSaved || Object.keys(loadProfile().profile).some((key) => key !== "firstName");
   const signupHeading = saved ? `Keep your ${mealTitleLower(saved.meal)}` : "Create your account";
+  // Onboarding v2: the account comes right after the first meal, before the
+  // profile, so it keeps the log, the streak and Mike's notes.
   const signupSubtitle = saved
-    ? hasTargetsProfile
-      ? "Create your account to keep today’s log and your targets."
-      : "Create your account to keep today’s log."
+    ? "Create a free account so today’s log, your streak and Mike’s notes are backed up and synced."
     : "";
   const stepDescription = screen === "nutrition"
     ? "Nutrition setup"
@@ -232,14 +239,27 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A "Get started" tap queued before the app arrived opens the first meal.
+  useLayoutEffect(() => {
+    if (initialWelcomeAction === "get-started" && (api.step ?? "welcome") === "welcome" && screen === "none") {
+      const outcome = api.chooseMealScreen();
+      if (!outcome.ok) setExitError(outcome.error ?? null);
+    }
+    // Once per mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const queuedWelcomeSkipped = useRef(false);
   useEffect(() => {
     if (screen === "nutrition") return; // NutritionSetup tracks its own granular micro-steps
     const trackedStep: OnboardingStepName | null =
       screen === "account"
         ? "account"
-        : screen === "name"
-          ? "name"
-          : screen === "journey"
+        : screen === "personalize"
+          ? "personalize"
+          : screen === "reminder"
+            ? "reminders"
+            : screen === "journey"
               ? "journey_starts"
               : screen !== "none"
                 ? null
@@ -253,6 +273,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
                         ? "result"
                         : "welcome";
     if (!trackedStep) return;
+    // A "Get started" tap queued on the launch shell never saw this welcome.
+    if (trackedStep === "welcome" && initialWelcomeAction === "get-started" && !queuedWelcomeSkipped.current) {
+      queuedWelcomeSkipped.current = true;
+      return;
+    }
     trackOnboardingStep(trackedStep, {
       from_you: fromYou,
       ...(trackedStep === "account" ? { account_mode: accountMode } : {}),
@@ -266,10 +291,16 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       FirstMealChooseMeal.preload();
     } else if (step === "choose-meal") {
       FirstMealAddFood.preload();
+      // One tap on a common food goes straight to the result.
+      FirstMealResult.preload();
     } else if (step === "add-food") {
       FirstMealReview.preload();
     } else if (step === "review") {
       FirstMealResult.preload();
+    } else if (step === "result") {
+      SigninScreen.preload();
+      FirstMealMakeItYours.preload();
+      FirstMealReminder.preload();
     }
   }, [isWelcomeBleed, step]);
 
@@ -388,9 +419,6 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     ? customization.state.journeySeen
     : fallbackCustomization.journeySeen;
 
-  /** True while the journey moment plays straight after the name step. */
-  const [journeyAfterName, setJourneyAfterName] = useState(false);
-
   /** The journey moment belongs to the first run only: never on a replay
    *  opened from You, and never twice. */
   const shouldShowJourney = !fromYou && !journeySeen;
@@ -427,7 +455,23 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
 
   /** Close the walkthrough and land on the diary. The journey moment's one
    *  button does exactly what finishing the account does. */
+  /** How the person finished the account step ("signup", "signin",
+   *  "guest_skipped", "existing_session"); reported once, at the real end. */
+  const completionAuthMode = useRef<string | null>(null);
+  const completionTracked = useRef(false);
+  const trackCompleted = () => {
+    if (completionTracked.current) return;
+    completionTracked.current = true;
+    trackEvent("onboarding_completed", {
+      had_first_meal: Boolean(api.result()),
+      did_save_profile: profileSaved,
+      auth_mode: completionAuthMode.current ?? (auth.status === "authenticated" ? "existing_session" : "none"),
+      from_you: fromYou,
+    });
+  };
+
   const completeFirstRun = () => {
+    trackCompleted();
     const result = api.result();
     if (result) {
       const message = leaveResult("diary");
@@ -450,39 +494,100 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       setExitError(outcome.error);
       return outcome.error;
     }
-    const result = api.result();
     if (!fromYou) markPostOnboardingHelpPending();
-    trackEvent("onboarding_completed", {
-      had_first_meal: Boolean(result),
-      did_save_profile: profileSaved,
-      auth_mode: "guest_skipped",
-      from_you: fromYou,
-    });
-    if (shouldShowJourney) {
-      transitionOnboarding("forward", () => setScreen("journey"));
-      return null;
-    }
-    completeFirstRun();
+    completionAuthMode.current = "guest_skipped";
+    openPersonalize();
     return null;
   };
 
   /** The meal is already durable in `bloom:v1`. Account creation only closes
    *  the walkthrough and lands on the saved date — nothing is cleared. */
   const finishAccount = () => {
-    const result = api.result();
     if (!fromYou) markPostOnboardingHelpPending();
-    trackEvent("onboarding_completed", {
-      had_first_meal: Boolean(result),
-      did_save_profile: profileSaved,
-      auth_mode: accountMode,
-      from_you: fromYou,
-    });
-    if (shouldShowJourney) {
-      transitionOnboarding("forward", () => setScreen("journey"));
+    completionAuthMode.current = accountMode;
+    if (accountMode === "signin" && !api.result()) {
+      // A returning person who signed in from the welcome: greet, then Today.
+      if (shouldShowJourney) {
+        transitionOnboarding("forward", () => setScreen("journey"));
+        return;
+      }
+      completeFirstRun();
       return;
     }
-    completeFirstRun();
+    openPersonalize();
   };
+
+  /** One tap on a common food: start the draft for the meal, add one USDA
+   *  serving and save it, then show the result. Three durable writes, each
+   *  from a fresh disk read; a failure stops and keeps what was written. */
+  const quickLogging = useRef(false);
+  const quickCommitted = useRef(false);
+  const quickLog = (meal: MealSlot, pick: QuickFood) => {
+    // One meal per visit: a second tap while the result is still loading
+    // never starts another batch. (An older first meal from a replay doesn't
+    // block it: the new draft commits as its own batch.)
+    if (quickLogging.current || quickCommitted.current) return;
+    quickLogging.current = true;
+    window.setTimeout(() => { quickLogging.current = false; }, 1500);
+    trackEvent("onboarding_step_completed", { step: "choose_meal", meal_slot: meal, skipped: false, quick_food: true });
+    transitionOnboarding("forward", () => {
+      const started = api.chooseMeal(meal);
+      if (!started.ok) { setExitError(started.error); return; }
+      const added = api.addRow(quickFoodRow(pick));
+      if (!added.ok) { setExitError(added.error); return; }
+      // The commit moves the walkthrough to the result itself.
+      const committed = api.commit();
+      if (!committed.ok) { setExitError(committed.error); return; }
+      quickCommitted.current = true;
+      setExitError(null);
+      trackEvent("onboarding_first_meal_logged", { meal_slot: meal, food_count: 1, method: "quick_food" });
+    });
+  };
+
+  /** The meal the photo scan is logging (set when its card is tapped). */
+  const [photoMeal, setPhotoMeal] = useState<MealSlot>("breakfast");
+  /** Decided once: the on-device scan runs only where Apple Vision does. */
+  const [photoScan] = useState(mealPhotoScanReady);
+
+  /** The person confirmed what the photo showed: the same draft → commit
+   *  path as a typed meal, with exactly the grams they checked. */
+  const logPhotoItems = (items: VoiceLogResolvedItem[]) => {
+    transitionOnboarding("forward", () => {
+      const started = api.chooseMeal(photoMeal);
+      if (!started.ok) { setExitError(started.error); return; }
+      for (const item of items) {
+        if (!item.food) continue;
+        const added = api.addRow({
+          amount: Math.max(1, Math.round(item.grams)),
+          basis: { kind: "grams" },
+          food: { foodId: item.food.id, name: item.food.name, qualifier: item.food.qualifier, per100g: { ...item.food.per100g } },
+        });
+        if (!added.ok) { setExitError(added.error); setScreen("none"); return; }
+      }
+      const committed = api.commit();
+      setScreen("none");
+      if (!committed.ok) { setExitError(committed.error); return; }
+      setExitError(null);
+      trackEvent("onboarding_first_meal_logged", { meal_slot: photoMeal, food_count: items.length, method: "photo_scan" });
+    });
+  };
+
+  /** After the account step: the first run asks for the profile next. */
+  const openPersonalize = () => {
+    // "Make it yours" and the streak follow a saved first meal. Someone who
+    // skipped the meal (or saved a draft for later) goes straight to Today.
+    if (fromYou || !api.result()) {
+      completeFirstRun();
+      return;
+    }
+    transitionOnboarding("forward", () => setScreen("personalize"));
+  };
+
+  /** The walkthrough's last screen: the Day 1 streak and the daily reminder. */
+  const openReminder = () => transitionOnboarding("forward", () => setScreen("reminder"));
+
+  /** When the first meal was saved: the reminder's suggested hour. */
+  const firstLogAt = saved && Number.isFinite(saved.savedAt) ? saved.savedAt : null;
 
   return (
     <div
@@ -536,38 +641,44 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <FirstMealChangeMeal api={api} onBack={() => setScreen("none")} />
         ) : screen === "stale" ? (
           <FirstMealStale api={api} onBack={() => setScreen("none")} />
-        ) : screen === "name" ? (
-          <FirstMealNameStep
-            onBack={() => transitionOnboarding("back", () => setScreen("none"))}
-            onNext={() => transitionOnboarding("forward", () => {
-              setNutritionStep("profile");
-              setFallbackCustomization(readCustomizationSnapshot());
-              // "Hi, <name>. Your journey starts now" greets the person as
-              // soon as they've said their name, then setup continues.
-              if (shouldShowJourney) {
-                setJourneyAfterName(true);
-                setScreen("journey");
-                return;
-              }
-              setScreen("nutrition");
-            })}
+        ) : screen === "photo" ? (
+          <MealPhotoScan
+            mealSlot={photoMeal}
+            freeDuringOnboarding={!fromYou}
+            onConfirmed={logPhotoItems}
+            onCancel={() => transitionOnboarding("back", () => setScreen("none"))}
           />
-        ) : screen === "journey" && journeyAfterName ? (
-          <JourneyStartsMoment
-            firstName={loadProfile().profile.firstName}
-            themeId={customization?.state.appearance.themeId ?? fallbackCustomization.themeId}
-            highlights={[]}
-            ctaLabel="Let’s set you up"
-            /* The moment keeps its own 640 ms "dome swells away" exit (its
-               button is disabled while it plays, so no input is held); this
-               is the point where it hands off. It used to cut straight to the
-               setup; now the setup crossfades in over the moment's last
-               picture like every other step. */
-            onBegin={() => transitionOnboarding("forward", () => {
-              rememberJourney();
-              setJourneyAfterName(false);
+        ) : screen === "personalize" ? (
+          <FirstMealMakeItYours
+            onStart={(setupStep) => transitionOnboarding("forward", () => {
+              setNutritionStep(setupStep);
               setScreen("nutrition");
             })}
+            onSkip={() => {
+              trackEvent("onboarding_step_completed", { step: "personalize", skipped: true });
+              openReminder();
+            }}
+          />
+        ) : screen === "reminder" ? (
+          <FirstMealReminder
+            firstLogAt={firstLogAt}
+            onEnable={reminders?.dailyReminderAvailable
+              ? async (time) => {
+                const outcome = await reminders.enableDailyReminder(time);
+                trackEvent("onboarding_step_completed", {
+                  step: "reminders",
+                  skipped: false,
+                  reminder_hour: time.hour,
+                  reminder_source: time.source,
+                  permission_granted: outcome.ok,
+                });
+                return { ok: outcome.ok };
+              }
+              : undefined}
+            onDone={() => {
+              trackEvent("onboarding_reminder_done", { from_you: fromYou });
+              completeFirstRun();
+            }}
           />
         ) : screen === "journey" ? (
           <JourneyStartsMoment
@@ -584,6 +695,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <NutritionSetup
             initialStep={nutritionStep}
             onBack={() => transitionOnboarding("back", () => {
+              if (!fromYou && api.result()) {
+                setScreen("personalize");
+                return;
+              }
               if (!fromYou && api.step === "choose-meal") api.begin();
               setScreen("none");
             })}
@@ -607,10 +722,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
                 dispatch({ type: "navigate", view: "diary" });
                 return;
               }
-              setScreen("none");
-              // First run: setup flows straight into the gentle meal lead-in.
-              const outcome = api.chooseMealScreen();
-              if (!outcome.ok) setExitError(outcome.error ?? null);
+              // First run (onboarding v2): the profile comes after the first
+              // meal, so the setup flows into the daily reminder.
+              setScreen("reminder");
             })}
           />
         ) : screen === "account" ? (
@@ -639,8 +753,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               // of the welcome that leaves is taken before it settles.
               transitionOnboarding("forward", () => {
                 setWelcomeSettled(true);
-                setNutritionStep("profile");
-                setScreen(hadSavedProfile ? "nutrition" : "name");
+                const outcome = api.chooseMealScreen();
+                if (!outcome.ok) setExitError(outcome.error ?? null);
               });
             }}
             onSignIn={() => {
@@ -667,10 +781,13 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           />
         ) : api.step === "choose-meal" ? (
           <FirstMealChooseMeal
-            onBack={() => transitionOnboarding("back", () => {
-              setNutritionStep("exclusions");
-              setScreen("nutrition");
-            })}
+            onBack={() => transitionOnboarding("back", () => { api.begin(); })}
+            onQuickLog={quickLog}
+            onScanPhoto={photoScan ? (meal) => {
+              trackEvent("onboarding_step_completed", { step: "choose_meal", meal_slot: meal, skipped: false, photo_scan: true });
+              setPhotoMeal(meal);
+              transitionOnboarding("forward", () => setScreen("photo"));
+            } : undefined}
             onChoose={(meal) => {
               trackEvent("onboarding_step_completed", { step: "choose_meal", meal_slot: meal, skipped: false });
               transitionOnboarding("forward", () => { api.chooseMeal(meal); });
@@ -686,17 +803,13 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             onExit={() => {
               if (auth.status === "authenticated" || fromYou) {
                 if (!fromYou) markPostOnboardingHelpPending();
-                trackEvent("onboarding_completed", {
-                  had_first_meal: Boolean(api.result()),
-                  did_save_profile: profileSaved,
-                  auth_mode: "existing_session",
-                  from_you: fromYou,
-                });
-                if (shouldShowJourney) {
-                  transitionOnboarding("forward", () => setScreen("journey"));
-                  return null;
+                completionAuthMode.current = "existing_session";
+                if (fromYou) {
+                  trackCompleted();
+                  return leaveResult("diary");
                 }
-                return leaveResult("diary");
+                openPersonalize();
+                return null;
               }
               openAccount("signup");
               return null;

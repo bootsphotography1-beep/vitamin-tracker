@@ -29,9 +29,17 @@ const storedProfile = (page: Page) =>
 
 test("onboarding: choose a manual calorie goal on the goal step", async ({ page }) => {
   await page.goto("/");
+  // Onboarding v2 (owner-approved 2026-12-08): log one meal with a tap, skip the account,
+  // then "Make them mine" opens the nutrition setup at the profile step.
   await page.getByTestId("fm-get-started").click();
-  await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-journey-begin").click();
+  await page.getByTestId("fm-meal-chip").click();
+  await page.getByTestId("fm-meal-snacks").click();
+  await page.getByTestId("fm-quick-usda-171688").click();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+  await page.getByTestId("fm-create-account").click();
+  await page.getByTestId("signin-skip-account").click();
+  await page.getByTestId("signin-skip-continue").click();
+  await page.getByTestId("fm-make-it-yours-start").click();
   const setup = page.getByTestId("nutrition-setup");
   await expect(setup).toHaveAttribute("data-step", "profile");
   // Skip every body measurement: the manual goal needs none of them.

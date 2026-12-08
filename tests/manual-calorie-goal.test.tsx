@@ -440,7 +440,8 @@ describe("Onboarding: FirstMealFlow nutrition setup, goal step", () => {
 
   it("Skip on the goal step leaves the stored goal and calories untouched through to the end", () => {
     saveProfile({ ...BODY, calorieMode: "manual", manualCalories: 1900 });
-    const host = open();
+    const onFinish = vi.fn();
+    const host = open("goal", onFinish);
     click(host, "ns-goal-cut");
     click(host, "ns-goal-calorie-mode-auto");
     click(host, "ns-goal-skip");
@@ -449,7 +450,8 @@ describe("Onboarding: FirstMealFlow nutrition setup, goal step", () => {
     const next = byTestId(host, "ns-activity-continue");
     expect(next).not.toBeNull();
     click(host, "ns-activity-continue");
-    expect(stepOf(host)).toBe("exclusions");
+    // Activity is the last setup step (onboarding v2): the setup finishes.
+    expect(onFinish).toHaveBeenCalledOnce();
     const stored = loadProfile().profile;
     expect(stored.goal).toBeUndefined();
     expect(stored).toMatchObject({ calorieMode: "manual", manualCalories: 1900 });

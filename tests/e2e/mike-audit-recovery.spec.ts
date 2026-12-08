@@ -321,12 +321,10 @@ test("R7: a confirmed Diary removal offers Undo that restores receipt and rows",
 test("R7: the saved result's Undo also offers a scoped restore", async ({ page }) => {
   await clearStorage(page);
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  // Onboarding v2 (owner-approved 2026-12-08): Get started opens the first meal directly (no name step,
+  // journey or setup first); the chip picks lunch and "Something else? Search" opens the search.
   await page.getByTestId("fm-get-started").click();
-  await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-journey-begin").click();
-  await page.getByTestId("ns-skip-for-now").click();
-  await page.getByTestId("ns-activity-skip").click();
-  await page.getByTestId("ns-exclusions-none").click();
+  await page.getByTestId("fm-meal-chip").click();
   await page.getByTestId("fm-meal-lunch").click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByTestId("fm-add-another-food").click();
@@ -352,7 +350,7 @@ test("R7: the saved result's Undo also offers a scoped restore", async ({ page }
   expect(saved.diary[0].grams).toBe(60);
 });
 
-test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, removes sample diary, and walks through Essential Nutrients", async ({ page }) => {
+test("R35: guided onboarding requires sign-up, keeps logged food, removes sample diary, and walks through Essential Nutrients", async ({ page }) => {
   // This flow is a full onboarding run: about 25 s on a healthy machine (measured alone, 24.7 s after the
   // Guide re-open step was added), so the 30 s default is too tight under host load. Not a hang guard.
   test.setTimeout(60_000);
@@ -368,22 +366,12 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await expect(page.getByTestId("fm-do-this-later")).toHaveCount(0);
 
+  // Onboarding v2 (owner-approved 2026-12-08): no name step in the first run, no journey moment before the
+  // meal, and no "Make it yours"/"Foods to leave out" steps before it. Get started opens the first meal.
   await page.getByTestId("fm-get-started").click();
-  await page.getByTestId("fm-first-name-input").fill("Alex");
-  await page.getByTestId("fm-name-continue").click();
-  await page.getByTestId("fm-journey-begin").click();
-  await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
-  await page.getByTestId("ns-skip-for-now").click();
-  await page.getByTestId("ns-activity-skip").click();
-
-  await expect(page.getByRole("heading", { name: "Foods to leave out", level: 1 })).toBeVisible();
-  await page.getByTestId("ns-exclusions-select").click();
-  const exclusions = page.getByTestId("ns-exclusions-select-listbox");
-  await exclusions.getByRole("option", { name: "Dairy", exact: true }).click();
-  await exclusions.getByRole("button", { name: "Done", exact: true }).click();
-  await page.getByTestId("ns-exclusions-continue").click();
-
-  await expect(page.getByRole("heading", { name: /Let’s log your first meal/i })).toBeVisible();
+  await expect(page.getByTestId("fm-name-step")).toHaveCount(0);
+  await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
+  await page.getByTestId("fm-meal-chip").click();
   await page.getByTestId("fm-meal-lunch").click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByTestId("fm-add-another-food").click();
@@ -404,16 +392,18 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   await page.getByLabel("Email address").fill("alex@example.com");
   await page.getByLabel("Password").fill("mikeapp123");
   await page.getByRole("button", { name: "Create account" }).click();
-  // The journey moment already played right after the name step, so account
-  // creation closes the walkthrough straight onto the Diary.
+  // Onboarding v2: after the account, "Make the targets yours" and then the reminder come before the Diary.
+  await page.getByTestId("fm-make-it-yours-skip").click();
+  // "Not now" where reminders are available, "Open Today" where they are not (a plain browser).
+  await page.locator('[data-testid="fm-reminder-skip"], [data-testid="fm-reminder-continue"]').click();
 
-  // Diary opens with the onboarding food ALREADY logged and exclusions preserved
+  // Diary opens with the onboarding food ALREADY logged
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Banana, .*118 g$/ })).toHaveCount(1);
   const saved = await stored(page);
   expect(saved.diary).toHaveLength(1);
   expect(saved.diary[0].name).toBe("Banana");
-  expect(saved.preferences.exclusions).toContain("dairy");
+  // (exclusions step removed from onboarding v2, owner-approved 2026-12-08: they stay in Settings → Preferences)
 
   // Finishing onboarding lands on Diary with no spotlight tour (Round 13). Trends opens cleanly.
   await expect(page.getByTestId("spotlight-tutorial")).toHaveCount(0);

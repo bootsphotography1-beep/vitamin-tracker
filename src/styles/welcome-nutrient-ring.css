@@ -439,6 +439,17 @@ button.wnr:focus-visible {
   .lf-welcome[data-arrival="playing"] .lf-actions {
     animation: wnr-blur-in 420ms var(--wnr-ease-out) calc(var(--wnr-actions-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
   }
+
+  /* Onboarding v2: the subline arrives with the headline (60 ms behind it)
+     and the "Takes about 20 seconds" note with the buttons, so nothing on the
+     welcome is on screen before the headline it explains. */
+  .lf-welcome[data-arrival="playing"] .lf-subline {
+    animation: wnr-blur-in 480ms var(--wnr-ease-out) calc(var(--wnr-headline-at) + 60ms - var(--wnr-arrival-elapsed, 0ms)) backwards;
+  }
+
+  .lf-welcome[data-arrival="playing"] .lf-cta-note {
+    animation: wnr-blur-in 420ms var(--wnr-ease-out) calc(var(--wnr-actions-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
+  }
 }
 
 @keyframes wnr-fade {

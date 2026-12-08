@@ -250,13 +250,13 @@ describe("R53 · PostHog onboarding funnel analytics", () => {
         ),
       ).toBe(true);
 
+      // Onboarding v2: activity is the last setup step; foods to leave out
+      // are no longer asked during onboarding.
       click(mounted.host.querySelector('[data-testid="ns-activity-continue"]')!);
-      expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "exclusions")).toBe(true);
-
-      click(mounted.host.querySelector('[data-testid="ns-exclusions-none"]')!);
       expect(
-        events.some((e) => e.event === "onboarding_step_completed" && e.properties.step === "exclusions"),
+        events.some((e) => e.event === "onboarding_step_completed" && e.properties.step === "activity"),
       ).toBe(true);
+      expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "exclusions")).toBe(false);
       expect(onFinish).toHaveBeenCalledTimes(1);
 
       // Confirm zero raw emails or sensitive PII leaked in any tracked payload

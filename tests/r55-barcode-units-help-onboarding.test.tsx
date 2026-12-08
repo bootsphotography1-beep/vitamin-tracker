@@ -243,11 +243,11 @@ describe("R55 · Imperial units, calm onboarding progress, and Personalize → D
       const content1 = setup.host.querySelector<HTMLElement>(".ns-step-content");
       const fill = setup.host.querySelector<HTMLElement>(".ns-progress-fill");
       expect(content1?.getAttribute("data-enter")).toBe("true");
-      expect(fill?.style.transform).toBe(`scaleX(${1 / 6})`);
+      expect(fill?.style.transform).toBe(`scaleX(${1 / 5})`);
       act(() => setup.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
-      expect(setup.host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuemax")).toBe("6");
+      expect(setup.host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuemax")).toBe("5");
       expect(setup.host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("2");
-      expect(fill?.style.transform).toBe(`scaleX(${2 / 6})`);
+      expect(fill?.style.transform).toBe(`scaleX(${2 / 5})`);
     } finally {
       setup.unmount();
     }

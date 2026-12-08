@@ -172,21 +172,30 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
 
     const host = mount(createElement(Providers, null, createElement(FirstMealFlow)));
     await settle();
-    expect(host.querySelector('[data-testid="fm-create-account"]')?.textContent).toContain("Create free account");
-    const skipBtn = host.querySelector('[data-testid="fm-skip-account"]');
-    expect(skipBtn?.textContent).toContain("Skip for now");
-    expect(host.textContent).toContain("You don’t need an account to use Mike.");
+    // Onboarding v2: the result's one call to action leads to the account
+    // screen, where skipping is still a choice ("Skip for now" → confirm).
+    expect(host.querySelector('[data-testid="fm-create-account"]')?.textContent).toContain("Save my progress");
+    expect(host.querySelector('[data-testid="fm-skip-account"]')).toBeNull();
     expect(host.querySelector('[data-testid="fm-jump-to-meal"]')).not.toBeNull();
 
+    click(host.querySelector('[data-testid="fm-create-account"]'));
+    await act(async () => { await vi.dynamicImportSettled(); });
+    await settle();
+    const skipBtn = host.querySelector('[data-testid="signin-skip-account"]');
+    expect(skipBtn).not.toBeNull();
     click(skipBtn);
     await settle();
+    click(host.querySelector('[data-testid="signin-skip-continue"]'));
+    await act(async () => { await vi.dynamicImportSettled(); });
+    await settle();
     expect(loadState().state.firstMeal?.onboarding.skippedAccount).toBe(true);
-    // JourneyStartsMoment greets the user before closing the flow cleanly into Today.
-    const journeyBtn = host.querySelector('[data-testid="fm-journey-begin"]');
-    if (journeyBtn) {
-      click(journeyBtn);
-      await settle();
-    }
+
+    // Then "Make the targets yours" and the Day 1 streak + reminder close the run.
+    click(host.querySelector('[data-testid="fm-make-it-yours-skip"]'));
+    await act(async () => { await vi.dynamicImportSettled(); });
+    await settle();
+    click(host.querySelector('[data-testid="fm-reminder-skip"]') ?? host.querySelector('[data-testid="fm-reminder-continue"]'));
+    await settle();
     const saved = loadState().state;
     expect(saved.firstMeal?.onboarding.skippedAccount).toBe(true);
     expect(saved.firstMeal?.onboarding.deferred).toBe(true);

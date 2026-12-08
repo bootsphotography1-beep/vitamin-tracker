@@ -78,14 +78,14 @@ describe("Apple Health in first-run setup", () => {
     installHealth(true);
     const { host } = mount(createElement(NutritionSetup, { initialStep: "weight", onFinish: vi.fn() }));
     await settle();
-    expect(host.textContent).toContain("3 of 7");
+    expect(host.textContent).toContain("3 of 6");
 
     click(host, "ns-weight-skip");
     expect(stepOf(host)).toBe("health");
     await settle();
     const panel = byTestId(host, "apple-health-panel");
     expect(panel?.getAttribute("data-state")).toBe("offer");
-    expect(host.textContent).toContain("4 of 7");
+    expect(host.textContent).toContain("4 of 6");
     expect(panel?.textContent).toContain("estimate how much you burn each day");
     expect(panel?.textContent).toContain("calorie target");
     expect(panel?.textContent).toContain("workouts, weight and sleep where available");
@@ -96,7 +96,7 @@ describe("Apple Health in first-run setup", () => {
 
     click(host, "apple-health-not-now");
     expect(stepOf(host)).toBe("goal");
-    expect(host.textContent).toContain("5 of 7");
+    expect(host.textContent).toContain("5 of 6");
     expect(window.localStorage.getItem(APPLE_HEALTH_ONBOARDING_OFFER_KEY)).toBe("declined");
     expect(window.localStorage.getItem(APPLE_HEALTH_ENABLED_KEY)).toBeNull();
 
@@ -128,7 +128,7 @@ describe("Apple Health in first-run setup", () => {
     // No Capacitor bridge at all: the web.
     const web = mount(createElement(NutritionSetup, { initialStep: "weight", onFinish: vi.fn() }));
     await settle();
-    expect(web.host.textContent).toContain("3 of 6");
+    expect(web.host.textContent).toContain("3 of 5");
     click(web.host, "ns-weight-skip");
     expect(stepOf(web.host)).toBe("goal");
     expect(byTestId(web.host, "apple-health-panel")).toBeNull();
@@ -139,7 +139,7 @@ describe("Apple Health in first-run setup", () => {
     installHealth(false);
     const off = mount(createElement(NutritionSetup, { initialStep: "weight", onFinish: vi.fn() }));
     await settle();
-    expect(off.host.textContent).toContain("3 of 6");
+    expect(off.host.textContent).toContain("3 of 5");
     click(off.host, "ns-weight-skip");
     expect(stepOf(off.host)).toBe("goal");
   });

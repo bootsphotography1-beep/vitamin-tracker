@@ -73,15 +73,12 @@ test("onboarding can take a confirmed code from the native bridge", async ({ pag
     });
   });
   await page.goto("/");
-  // The current first-run route: Welcome, Get started, name (skipped), the journey
-  // moment, the personalisation steps (each skipped), then the first meal.
+  // The current first-run route (onboarding v2, owner-approved 2026-12-08): Welcome, Get started opens the
+  // first meal directly (no name step, no personalisation before it); the meal chip picks lunch and
+  // "Something else? Search" opens the food search.
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await page.getByTestId("fm-get-started").click();
-  await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-journey-begin").click();
-  await page.getByTestId("ns-skip-for-now").click();
-  await page.getByTestId("ns-activity-skip").click();
-  await page.getByTestId("ns-exclusions-none").click();
+  await page.getByTestId("fm-meal-chip").click();
   await page.getByTestId("fm-meal-lunch").click();
   await page.getByTestId("fm-log-a-meal-confirm").click();
   await page.getByTestId("fm-add-another-food").click();

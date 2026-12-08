@@ -17841,3 +17841,254 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-today .mike-today-hero .mike-hero-dots { padding-top: 8px; }
 .mike-today .mike-today-calories { padding: 16px; }
 .mike-today .mike-today-meals { padding-top: 9px; }
+
+/* ---------- Onboarding v2 (owner-approved 2026-12-08, Figma 38:467) ----------
+   First meal preset by the clock with one-tap foods, top vitamins and
+   minerals on the result, "Make the targets yours", and the Day 1 streak +
+   daily reminder. Only existing tokens; press feedback on every control. */
+.fm-preset-note {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mike-accent-text);
+}
+.fm-meal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.fm-meal-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fm-meal-pill {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.fm-meal-pill.is-selected {
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+}
+.fm-scan-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 18px;
+  border: 0;
+  border-radius: var(--mike-radius-24);
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  text-align: left;
+  font: inherit;
+}
+.fm-scan-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-accent);
+  color: var(--mike-on-cta);
+}
+.fm-scan-text { display: flex; flex: 1; flex-direction: column; gap: 2px; }
+.fm-scan-title { font-size: 17px; line-height: 22px; font-weight: 600; }
+.fm-scan-sub { font-size: 12px; line-height: 16px; opacity: 0.72; }
+.fm-quick { display: flex; flex-direction: column; gap: 10px; }
+.fm-quick-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+.fm-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.fm-quick-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 64px;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--mike-radius-18);
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  text-align: left;
+  font: inherit;
+}
+.fm-quick-tile:disabled { opacity: 0.6; }
+.fm-quick-name { font-size: 15px; line-height: 20px; font-weight: 600; }
+.fm-quick-detail { font-size: 12px; line-height: 16px; color: var(--mike-text-2); }
+.fm-search-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-surface);
+  color: var(--mike-text-2);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+}
+.fm-meal-chip:active,
+.fm-meal-pill:active,
+.fm-scan-card:active,
+.fm-quick-tile:active,
+.fm-search-entry:active,
+.fm-question-row:active {
+  transform: scale(0.98);
+  transition: transform var(--mike-duration-press) var(--mike-ease-standard);
+}
+.fm-top-skip {
+  margin-left: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--mike-text-2);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+.fm-question-list { gap: 4px; padding: 6px 18px; }
+.fm-question-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--mike-text);
+  text-align: left;
+  font: inherit;
+}
+.fm-question-icon,
+.fm-streak-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent);
+}
+.fm-streak-icon { width: 44px; height: 44px; }
+.fm-question-text,
+.fm-streak-text,
+.fm-reminder-text,
+.fm-notification-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.fm-question-title,
+.fm-reminder-title { font-size: 15px; line-height: 20px; font-weight: 600; }
+.fm-question-detail,
+.fm-streak-sub,
+.fm-reminder-sub { font-size: 12px; line-height: 16px; color: var(--mike-text-2); }
+.fm-streak-top { display: flex; align-items: center; gap: 12px; }
+.fm-streak-title { font-size: 20px; line-height: 24px; font-weight: 700; }
+.fm-streak-week {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fm-streak-day { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.fm-streak-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-track);
+  color: var(--mike-on-cta);
+}
+.fm-streak-day.is-logged .fm-streak-dot { background: var(--mike-accent); }
+.fm-streak-weekday { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--mike-text-2); }
+.fm-streak-day.is-today .fm-streak-weekday { color: var(--mike-accent-text); }
+.fm-reminder-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fm-time-pill {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent-text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+}
+.fm-notification-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--mike-radius-18);
+  background: var(--mike-sunken);
+}
+.fm-notification-meta { font-size: 11px; line-height: 14px; color: var(--mike-text-2); }
+.fm-notification-body { font-size: 13px; line-height: 18px; color: var(--mike-text); }
+.fm-micro-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.fm-micro { display: flex; flex-direction: column; gap: 6px; }
+.fm-micro-label { display: flex; justify-content: space-between; font-size: 13px; line-height: 18px; color: var(--mike-text); }
+.fm-micro-value { font-weight: 600; }
+.fm-micro-track {
+  display: block;
+  height: 6px;
+  border-radius: var(--mike-radius-pill);
+  background: var(--mike-track);
+  overflow: hidden;
+}
+.fm-micro-fill { display: block; height: 100%; border-radius: inherit; background: var(--mike-accent); }
+.lf-subline {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--mike-text-2);
+  text-align: center;
+  text-wrap: pretty;
+}
+.lf-cta-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mike-text-2);
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fm-meal-chip:active,
+  .fm-meal-pill:active,
+  .fm-scan-card:active,
+  .fm-quick-tile:active,
+  .fm-search-entry:active,
+  .fm-question-row:active { transform: none; }
+}

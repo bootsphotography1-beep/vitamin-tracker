@@ -261,16 +261,30 @@ function pinOldPicture(before: DOMRect | null, selector: string | undefined): vo
  *  focus stays on the live element. */
 let replayUntil = 0;
 
+const REPLAY_TARGETS = "button, a[href], [role='button'], [role='tab'], summary, label, input, select, textarea";
+
+/** Whether a press already landed on a control (the browser delivers it). */
+function onControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(REPLAY_TARGETS) != null;
+}
+
+/** The press may land on the document (Chromium's picture layer) or on the
+ *  step's container: while it is captured, the incoming step itself is not
+ *  hit-testable, so the tap falls through to its parent (onboarding v2: the
+ *  welcome → first meal move). Either way it missed the control under it. */
 function onPointerDown(event: PointerEvent): void {
-  if (!active || event.target !== document.documentElement) return;
+  if (!active || onControl(event.target)) return;
   cancelOnboardingTransition();
   replayUntil = performance.now() + 1_000;
 }
 
-const REPLAY_TARGETS = "button, a[href], [role='button'], [role='tab'], summary, label, input, select, textarea";
-
 function onTapOnDocument(event: MouseEvent): void {
-  if (performance.now() > replayUntil || event.target !== document.documentElement || !event.isTrusted) return;
+  if (performance.now() > replayUntil || !event.isTrusted) return;
+  if (onControl(event.target)) {
+    // The tap reached its control after all: nothing to hand on.
+    replayUntil = 0;
+    return;
+  }
   replayUntil = 0;
   const under = document.elementFromPoint(event.clientX, event.clientY);
   const control = under?.closest<HTMLElement>(REPLAY_TARGETS);

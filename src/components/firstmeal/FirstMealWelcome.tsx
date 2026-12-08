@@ -114,7 +114,14 @@ export function FirstMealWelcome({
       </div>
 
       <footer className="lf-footer">
-        <h1 className="lf-headline">Every vitamin and mineral, measured.</h1>
+        {/* Onboarding v2 (owner-approved 2026-12-08): the first run leads
+            with what one logged meal shows; a replay keeps its own line. */}
+        <h1 className="lf-headline">{fromYou ? "Every vitamin and mineral, measured." : "Log one meal. See what it does for you."}</h1>
+        {fromYou ? null : (
+          <p className="lf-subline">
+            Mike shows the vitamins and minerals in what you eat, with calories and macros built in. No account needed to try.
+          </p>
+        )}
 
         {profileSaved ? <p className="lf-saved-note" role="status">Nutrition profile saved.</p> : null}
 
@@ -141,13 +148,14 @@ export function FirstMealWelcome({
             </>
           ) : (
             <>
+              <p className="lf-cta-note">Takes about 20 seconds</p>
               <button
                 type="button"
                 className="lf-cta-primary"
                 data-testid="fm-get-started"
                 onClick={onGetStarted}
               >
-                Get started
+                Log my first meal
               </button>
               <button
                 type="button"
@@ -155,7 +163,7 @@ export function FirstMealWelcome({
                 data-testid="fm-welcome-signin"
                 onClick={onSignIn}
               >
-                Already have an account? Sign in
+                I already have an account
               </button>
             </>
           )}
