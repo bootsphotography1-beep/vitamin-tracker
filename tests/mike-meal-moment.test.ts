@@ -5,6 +5,7 @@ import { mealMoment, mealMomentTags, remainingKcal, suggestionCalorieCap } from 
 import { classifyNoteLine, resolveNoteFoodLine, sharesFoodWord } from "../src/lib/mikeNotes";
 import { computeTotals } from "../src/lib/nutrition";
 import { setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
+import { suggestionsMeetMoment, type MikeRecipeSuggestion } from "../src/lib/mikeRecipeAssistant";
 
 const at = (hour: number, minute = 0) => new Date(2026, 11, 7, hour, minute);
 
@@ -69,6 +70,33 @@ describe("askMike suggests food that fits the hour and the calories left", () =>
       expect(s.evaluated.recipe.meal).toBe("breakfast");
       expect(s.evaluated.kcal).toBeLessThanOrEqual(400);
     }
+  });
+
+  it("at 9 pm the light-snack lead-in matches the cards it introduces", async () => {
+    const reply = await askMike({ prompt: "what should I eat?", diet: "none", exclusions: [], context: context(140), now: at(21, 5) });
+    expect(reply.reply).toMatch(/^It's 9:05 pm, so I kept it light: a small snack under 300 kcal\./);
+  });
+
+  // Codex P2 on PR #1: when nothing light fits, the search drops the 300 kcal
+  // ceiling and then the clock's snack slot. The lead-in must not still claim them.
+  it("never claims a small snack under 300 kcal when the search had to widen", async () => {
+    const reply = await askMike({ prompt: "something with chicken", diet: "none", exclusions: [], context: context(140), now: at(21, 5) });
+    const curated = reply.suggestions.flatMap((s) => (s.kind === "curated" ? [s] : []));
+    expect(curated.some((s) => s.evaluated.recipe.meal !== "snacks" || s.evaluated.kcal > 300)).toBe(true);
+    expect(reply.reply).not.toMatch(/small snack|under 300 kcal/);
+    expect(reply.reply).toMatch(/^It's 9:05 pm and nothing light matched that, so here are the closest ideas\./);
+  });
+
+  it("checks each card against the meal and ceiling it is introduced with", () => {
+    const online = (estimatedCalories?: number): MikeRecipeSuggestion => ({
+      kind: "online", id: `web-${estimatedCalories ?? "none"}`, title: "Fruit and nut bites", image: "", category: "Snack",
+      ingredients: ["dates", "almonds"], steps: [], sourceName: "Example", estimatedCalories,
+    });
+    expect(suggestionsMeetMoment([online(220)], { mealSlot: "snacks", maxCalories: 300 })).toEqual({ mealSlot: true, maxCalories: true });
+    expect(suggestionsMeetMoment([online(420)], { mealSlot: "snacks", maxCalories: 300 })).toEqual({ mealSlot: true, maxCalories: false });
+    // No calorie number: it can't be shown to be under the ceiling.
+    expect(suggestionsMeetMoment([online()], { mealSlot: "snacks", maxCalories: 300 }).maxCalories).toBe(false);
+    expect(suggestionsMeetMoment([online(220)], { mealSlot: "breakfast", maxCalories: 300 }).mealSlot).toBe(false);
   });
 
   it("a slot the person names wins over the clock", async () => {

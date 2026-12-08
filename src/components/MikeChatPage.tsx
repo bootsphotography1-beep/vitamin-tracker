@@ -48,6 +48,7 @@ import { SpeechCaptureError, startSpeechCapture, type SpeechCaptureSession } fro
 import { computeTotals } from "../lib/nutrition";
 import { resolveEnergyTarget } from "../lib/nutritionTargets";
 import { computeRecommendations } from "../lib/recommendations";
+import { genericDishFollowUp } from "../lib/voiceFoodLog";
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { usePremiumOptional } from "../state/PremiumContext";
@@ -555,6 +556,11 @@ export function MikeChatPage() {
             items,
           });
           commit();
+          // "a sandwich and a coffee": the coffee is logged; the sandwich is asked about, never dropped silently.
+          const missing = resolved.unmatched?.[0];
+          if (missing && live()) {
+            addMikeReply(date, genericDishFollowUp(missing.query) ?? `I couldn’t find “${missing.spoken}”, so I left it out. What was it?`, line.id, [], true);
+          }
           if (kind.question && live()) await answer(kind.question);
         } else if (resolved.kind === "not_food") {
           // Nothing it matched shares a word with the line: it was chat.

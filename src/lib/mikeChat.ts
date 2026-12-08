@@ -30,6 +30,7 @@ import {
   askMikeForRecipes,
   historyForActiveMode,
   parseRecipeIntent,
+  suggestionsMeetMoment,
   textViolatesPreferences,
   UNVERIFIED_NUTRITION,
   type AskMikeRecipesParams,
@@ -755,13 +756,16 @@ export function foodScaleReply(): string {
 /**
  * Says why the ideas look the way they do when the clock and the calories
  * left chose the meal ("It's 9:05 pm, so I kept it light: snacks under 250
- * kcal."). Only when the person named no meal and no calorie budget.
+ * kcal."). Only when the person named no meal and no calorie budget, and
+ * only claiming the meal and ceiling the cards really meet: the search drops
+ * them when nothing fits ("something with salmon" at 9 pm).
  */
 function momentNote(
   prompt: string,
   moment: MealMoment,
   left: number | null,
   cap: number | undefined,
+  suggestions: readonly MikeRecipeSuggestion[],
   basis?: MikeChatContext["energyBasis"],
 ): string | null {
   const said = parseRecipeIntent(prompt);
@@ -773,14 +777,20 @@ function momentNote(
     : left > 0
       ? `You have ${left.toLocaleString("en-US")} kcal left${against || " today"}`
       : basis === "reference" ? "You are at the general 2,000 kcal reference for today" : "You are at your calorie target for today";
-  const capText = cap == null ? "" : ` under ${cap} kcal`;
+  const met = suggestionsMeetMoment(suggestions, { mealSlot: moment.slot, maxCalories: cap });
+  const capText = cap == null || !met.maxCalories ? "" : ` under ${cap} kcal`;
   if (moment.late) {
-    return `It's ${moment.clock}, so I kept it light: a small snack${capText}.${leftText ? ` ${leftText}.` : ""}`;
+    const after = leftText ? ` ${leftText}.` : "";
+    if (!met.mealSlot) return `It's ${moment.clock} and nothing light matched that, so here are the closest ideas.${after}`;
+    if (!met.maxCalories) return `It's ${moment.clock}, so here are snack ideas.${after}`;
+    return `It's ${moment.clock}, so I kept it light: a small snack${capText}.${after}`;
   }
   const meal = moment.slot === "snacks" ? "snack" : moment.slot;
+  const ideas = met.mealSlot ? `${meal} ideas` : "ideas";
+  if (!met.mealSlot && !capText) return leftText ? `${leftText}.` : null;
   return leftText
-    ? `${leftText}, so here are ${meal} ideas${capText}.`
-    : `It's ${moment.clock}, so here are ${meal} ideas${capText}.`;
+    ? `${leftText}, so here are ${ideas}${capText}.`
+    : `It's ${moment.clock}, so here are ${ideas}${capText}.`;
 }
 
 export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesReply> {
@@ -788,7 +798,14 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
   if (rawParams.timeAware === false || reply.suggestions.length === 0 || rawParams.context.weeklyPlanDay) return reply;
   const moment = mealMoment(rawParams.now ?? mikeNow());
   const left = rawParams.context.energyBasis === "none" ? null : remainingKcal(rawParams.context.totals, rawParams.context.targets);
-  const note = momentNote(rawParams.prompt, moment, left, rawParams.defaultMaxCalories ?? suggestionCalorieCap(moment, left), rawParams.context.energyBasis);
+  const note = momentNote(
+    rawParams.prompt,
+    moment,
+    left,
+    rawParams.defaultMaxCalories ?? suggestionCalorieCap(moment, left),
+    reply.suggestions,
+    rawParams.context.energyBasis,
+  );
   return note ? { ...reply, reply: `${note} ${reply.reply}` } : reply;
 }
 

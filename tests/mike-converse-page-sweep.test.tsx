@@ -23,13 +23,16 @@ const CLOUD = "https://proxy.example.test/mike-chat";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let dictated = "";
+/** When set, the recognizer reports this partial transcript as soon as it starts. */
+let partial = "";
+let speechStops = 0;
 vi.mock("../src/lib/nativeSpeech", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/lib/nativeSpeech")>();
   return {
     ...real,
     startSpeechCapture: async (opts: { onPartial?: (t: string) => void }) => {
-      void opts; // no partial: the final transcript arrives on stop (the mic button hides once a partial fills the draft)
-      return { stop: async () => dictated, cancel: async () => undefined };
+      if (partial) opts.onPartial?.(partial);
+      return { stop: async () => { speechStops += 1; return dictated; }, cancel: async () => undefined };
     },
   };
 });
@@ -129,6 +132,8 @@ beforeEach(() => {
   writeStoredSession({ accessToken: "t", refreshToken: "r", expiresAt: Date.now() + 86_400_000, user: { id: "u", email: "tester@example.com" } });
   installCloud();
   dictated = "";
+  partial = "";
+  speechStops = 0;
 });
 afterEach(() => {
   act(() => mounted?.root.unmount());
@@ -254,6 +259,33 @@ describe("zz-tester · chat page 10-turn script", () => {
     await settle(host, before);
     expect(converseCalls[0]!.prompt).toBe(dictated);
   }, 30_000);
+
+  // Codex P2 on PR #1: a partial transcript filled the draft and the mic
+  // button (with its "Stop dictation" action) disappeared mid-capture.
+  it("the Stop dictation control stays while a partial transcript fills the draft", async () => {
+    const host = page();
+    partial = "two eggs and";
+    dictated = "two eggs and toast";
+    const mic = () => host.querySelector<HTMLButtonElement>('[data-testid="mc-mic"]');
+    await act(async () => { mic()!.click(); await sleep(60); });
+    expect(input(host).value).toBe("two eggs and");
+    expect(mic()?.getAttribute("aria-label")).toBe("Stop dictation");
+    expect(host.querySelector<HTMLButtonElement>('[data-testid="mc-send"]')!.disabled).toBe(true);
+    await act(async () => { mic()!.click(); await sleep(80); });
+    expect(speechStops).toBe(1);
+    expect(input(host).value).toBe("two eggs and toast");
+    expect(mic()).toBeNull(); // the draft is ready to send: Send replaces the mic
+    expect(host.querySelector<HTMLButtonElement>('[data-testid="mc-send"]')!.disabled).toBe(false);
+  }, 30_000);
+
+  it("a food Mike can't pin down is asked about, not dropped: 'I had a sandwich and a coffee'", async () => {
+    const host = page();
+    await send(host, "I had a sandwich and a coffee");
+    const logged = diary().map((entry) => entry.name);
+    expect(logged.some((name) => /coffee/i.test(name))).toBe(true);
+    expect(logged.some((name) => /sandwich|steak|cracker/i.test(name))).toBe(false);
+    expect(last(host).textContent).toBe("What kind of sandwich was it?");
+  }, 60_000);
 
   it("food logging still works: '2 eggs' logs; 'I had two eggs, how much protein is that?' logs then answers locally", async () => {
     const host = page();
