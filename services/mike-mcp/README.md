@@ -76,7 +76,7 @@ npx wrangler deploy               # secrets persist between deploys
 Supabase Auth must allow `${PUBLIC_BASE_URL}/callback` as a redirect URL.
 
 `SIGNIN_METHODS` lists the sign-in options the consent page offers. Add one only when Supabase can serve it:
-- `apple` needs web Sign in with Apple: a Services ID and its client secret in Supabase's Apple provider. The iPhone app's native Apple sign-in is not enough.
+- `apple` (on) uses web Sign in with Apple: Services ID `com.bootsphotography.Mike.web` (return URL `https://lunogrxfxqgvblyarchc.supabase.co/auth/v1/callback`), listed first in Supabase's Apple client IDs, before the app's bundle ID `com.bootsphotography.Mike`, which keeps native sign-in working. The client secret is a JWT signed with Sign in with Apple key `2NBCDW26VG` (team `DB7Z964WPV`). Apple caps it at six months; **the current one expires 2027-06-07**, so regenerate it and update Supabase before then.
 - `email` needs custom SMTP (Supabase's built-in sender only mails team members, 2 an hour) and the code `{{ .Token }}` in the magic-link email template.
 
 ## Runs on the Workers Free plan
