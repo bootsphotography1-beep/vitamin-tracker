@@ -331,22 +331,29 @@ describe("3D score ring · spec constants", () => {
     expect(segmentDepth(7)).toBe(14);
   });
 
-  it("colours each segment by coverage: red when missing, amber at half, green when covered", () => {
-    expect(segmentTopColor(0, true)).toBe(0xe5484d);
-    expect(segmentTopColor(0.5, true)).toBe(0xe9a23b);
-    expect(segmentTopColor(1, true)).toBe(0x3dd68c);
-    expect(segmentTopColor(0, false)).toBe(0xd93036);
-    expect(segmentTopColor(0.5, false)).toBe(0xc77a0a);
-    expect(segmentTopColor(1, false)).toBe(0x1f9254);
+  it("colours each segment by coverage: track when missing, accent at 45% at half, accent when covered (Bone Mono)", () => {
+    expect(segmentTopColor(0, true)).toBe(0x2a2622);
+    expect(segmentTopColor(0.5, true)).toBe(0x80614b);
+    expect(segmentTopColor(1, true)).toBe(0xe8a87c);
+    expect(segmentTopColor(0, false)).toBe(0xe6ded2);
+    expect(segmentTopColor(0.5, false)).toBe(0xc8a187);
+    expect(segmentTopColor(1, false)).toBe(0xa4572c);
     expect(mixHex(0x000000, 0xffffff, 0.5)).toBe(0x808080);
-    // In between is a real mix, getting less red as coverage rises.
-    expect(segmentTopColor(0.25, true)).toBe(mixHex(0xe5484d, 0xe9a23b, 0.5));
-    expect(segmentTopColor(0.75, true)).toBe(mixHex(0xe9a23b, 0x3dd68c, 0.5));
+    // The half colour is the accent at 45% over the track, in both modes.
+    expect(0x80614b).toBe(mixHex(0x2a2622, 0xe8a87c, 0.45));
+    expect(0xc8a187).toBe(mixHex(0xe6ded2, 0xa4572c, 0.45));
+    // In between is a real mix, warming toward the accent as coverage rises.
+    expect(segmentTopColor(0.25, true)).toBe(mixHex(0x2a2622, 0x80614b, 0.5));
+    expect(segmentTopColor(0.75, true)).toBe(mixHex(0x80614b, 0xe8a87c, 0.5));
+    // No green or teal anywhere in the ring: red always leads green.
     const red = (hex: number) => (hex >> 16) & 0xff;
     const green = (hex: number) => (hex >> 8) & 0xff;
-    expect(red(segmentTopColor(0, true)) - green(segmentTopColor(0, true))).toBeGreaterThan(
-      red(segmentTopColor(1, true)) - green(segmentTopColor(1, true)),
-    );
+    for (const dark of [true, false]) {
+      for (const coverage of [0, 0.25, 0.5, 0.75, 1]) {
+        const hex = segmentTopColor(coverage, dark);
+        expect(red(hex)).toBeGreaterThanOrEqual(green(hex));
+      }
+    }
   });
 
   it("puts the side walls at 55% of the face brightness", () => {

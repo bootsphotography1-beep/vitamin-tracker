@@ -1,0 +1,438 @@
+/* Bone Mono · Mike tab: chat, recipe cards, composer (round 17, ticket T3).
+ * Figma "A2 · Bone Mono" Mike screen 10:698, food/recipe card 10:496.
+ * Every rule is scoped to :root[data-skin="bone-mono"] so it beats app.css and
+ * mike-chat.css whatever the load order. Colours are tokens only (tokens.css);
+ * motion uses the --bm-* tokens and is switched off for reduced motion. */
+
+:root[data-skin="bone-mono"] {
+  --bm-composer-shadow: 0 -6px 24px rgba(28, 23, 18, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="bone-mono"]:not([data-theme="light"]) {
+    --bm-composer-shadow: 0 -6px 24px rgba(0, 0, 0, 0.4);
+  }
+}
+
+:root[data-skin="bone-mono"][data-theme="dark"] {
+  --bm-composer-shadow: 0 -6px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* ---- Header: kicker over a 32 px title, history + new chat on the right ---- */
+:root[data-skin="bone-mono"] .mc-toolbar {
+  margin-inline: 0;
+  padding-top: 2px;
+}
+
+:root[data-skin="bone-mono"] .mc-kicker {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--mike-ink-3);
+}
+
+:root[data-skin="bone-mono"] .mc-title {
+  font-family: var(--font, Inter, system-ui, sans-serif);
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mc-icon-btn {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 22px;
+  background: var(--mike-surface);
+}
+
+:root[data-skin="bone-mono"] .mc-history {
+  border: 1px solid var(--mike-rule);
+  border-radius: 18px;
+  background: var(--mike-surface);
+}
+
+:root[data-skin="bone-mono"] .mc-history-row.is-current {
+  background: var(--mike-chip);
+}
+
+/* ---- Thread ---- */
+:root[data-skin="bone-mono"] .mc-user-bubble {
+  max-width: 82%;
+  padding: 12px 16px;
+  border-radius: 22px 22px 8px 22px;
+  background: var(--mike-hero);
+  color: var(--mike-hero-ink);
+  font-size: 15px;
+  line-height: 21px;
+}
+
+:root[data-skin="bone-mono"] .mc-mike-text {
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mc-cards {
+  gap: 12px;
+}
+
+:root[data-skin="bone-mono"] .mc-empty-text {
+  color: var(--mike-ink-2);
+}
+
+:root[data-skin="bone-mono"] .mc-starter {
+  min-height: 40px;
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mc-back-today {
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-surface);
+}
+
+/* "Prompt lift": a sent line rises out of the composer. */
+@keyframes bm-lift {
+  from { opacity: 0; transform: translateY(24px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+:root[data-skin="bone-mono"] .mc-user-bubble.is-lifting {
+  transform-origin: right bottom;
+  animation: bm-lift 300ms var(--bm-ease-out) both;
+}
+
+/* ---- Taste-memory pills ---- */
+:root[data-skin="bone-mono"] .mc-taste-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 6px 11px 6px 9px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 14px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink-2);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+:root[data-skin="bone-mono"] .mc-taste-chip svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+:root[data-skin="bone-mono"] .mc-taste-chip.is-liked svg {
+  color: var(--mike-accent);
+}
+
+:root[data-skin="bone-mono"] .mc-taste-chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Recipe card ---- */
+:root[data-skin="bone-mono"] .mike-suggestion-card {
+  overflow: hidden;
+  border: 1px solid var(--mike-rule);
+  border-radius: 22px;
+  background: var(--mike-surface);
+}
+
+:root[data-skin="bone-mono"] .mike-card-inner {
+  min-height: 0;
+  padding: 12px;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-trigger {
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 0;
+  padding: 0;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-thumb {
+  width: 84px;
+  height: 84px;
+  border-radius: 16px;
+  background: var(--mike-chip);
+  color: var(--mike-ink-3);
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-body {
+  align-content: start;
+  gap: 0;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-kicker {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--mike-accent-text);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-kicker .mike-pick {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-card .mike-recipe-name {
+  color: var(--mike-ink);
+  font-size: 16px;
+  line-height: 21px;
+  font-weight: 600;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-card .mike-recipe-macros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 4px 0 0;
+  color: var(--mike-ink-2);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-card .mike-recipe-macros > span + span::before {
+  content: "·";
+  margin-inline: 5px;
+}
+
+:root[data-skin="bone-mono"] .mike-nutrient-badge {
+  justify-self: start;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent-text);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-chevron {
+  display: none;
+}
+
+/* Action row: Like + Not for me on the left, Recipe on the right. */
+:root[data-skin="bone-mono"] .mike-taste-bar {
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 0;
+}
+
+:root[data-skin="bone-mono"] .mike-taste-btn {
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 14px 8px 12px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--mike-chip);
+  color: var(--mike-ink);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-skin="bone-mono"] .mike-taste-btn.is-on {
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent-text);
+}
+
+:root[data-skin="bone-mono"] .mike-recipe-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  margin: 0 0 0 auto;
+  padding: 8px 0 8px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-skin="bone-mono"] .mike-recipe-toggle svg {
+  transition: transform 220ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-card.is-expanded .mike-recipe-toggle svg {
+  transform: rotate(90deg);
+}
+
+:root[data-skin="bone-mono"] .mike-recipe-toggle:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-plan-action {
+  margin-top: 12px;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-card .mike-recipe-details {
+  margin-top: 12px;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--mike-rule);
+}
+
+/* ---- Reaction pop (Like heart, Not for me pill) ---- */
+@keyframes bm-heart {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+
+:root[data-skin="bone-mono"] .mike-taste-btn.is-on.bm-pop svg {
+  animation: bm-heart var(--bm-dur-pop) var(--bm-ease-pop);
+}
+
+/* Not for me: after the pill pops the card collapses (height + opacity + blur),
+   then a small note fades in where it was. */
+@keyframes bm-collapse {
+  from { grid-template-rows: 1fr; opacity: 1; filter: blur(0); }
+  to { grid-template-rows: 0fr; opacity: 0; filter: blur(6px); }
+}
+
+@keyframes bm-collapse-pad {
+  from { padding-block: 12px; }
+  to { padding-block: 0; }
+}
+
+@keyframes bm-note-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-card.is-collapsing {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: bm-collapse 320ms var(--bm-ease-out) 180ms both;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-card.is-collapsing .mike-card-inner {
+  overflow: hidden;
+  animation: bm-collapse-pad 320ms var(--bm-ease-out) 180ms both;
+}
+
+:root[data-skin="bone-mono"] .mike-suggestion-card.is-dismissed {
+  padding: 0;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root[data-skin="bone-mono"] .mike-taste-dismissed {
+  gap: 8px;
+  padding: 2px 2px;
+  color: var(--mike-ink-2);
+  font-size: 14px;
+  line-height: 20px;
+  animation: bm-note-in 240ms var(--bm-ease-out) both;
+}
+
+:root[data-skin="bone-mono"] .mike-taste-dismissed .text-link {
+  color: var(--mike-accent-text);
+  font-weight: 600;
+}
+
+/* ---- Composer ---- */
+/* The shell paints a 28 px canvas fade above the dock; lift the composer clear
+   of it so its lower edge and the send button are never washed out. */
+:root[data-skin="bone-mono"] .mc-composer-wrap {
+  padding-bottom: 24px;
+}
+
+/* With the keyboard up the dock (and its fade) is gone: sit right on it. */
+:root[data-skin="bone-mono"].kb-open .mc-composer-wrap {
+  padding-bottom: 10px;
+}
+
+:root[data-skin="bone-mono"] .mc-composer {
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 28px;
+  background: var(--mike-surface);
+  box-shadow: var(--bm-composer-shadow);
+}
+
+:root[data-skin="bone-mono"] .mc-composer.is-listening {
+  border-color: var(--mike-accent);
+}
+
+:root[data-skin="bone-mono"] .mc-plus,
+:root[data-skin="bone-mono"] .mc-send,
+:root[data-skin="bone-mono"] .mc-mic {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+}
+
+:root[data-skin="bone-mono"] .mc-plus {
+  background: var(--mike-chip);
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mc-mic {
+  color: var(--mike-ink-2);
+}
+
+:root[data-skin="bone-mono"] .mc-mic.is-listening {
+  color: var(--mike-accent-text);
+}
+
+:root[data-skin="bone-mono"] .mc-send {
+  background: var(--mike-hero);
+  color: var(--mike-hero-ink);
+  transition: background-color 160ms var(--bm-ease-out), color 160ms var(--bm-ease-out), transform 90ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .mc-send:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+:root[data-skin="bone-mono"] .mc-send:disabled {
+  background: var(--mike-chip);
+  color: var(--mike-ink-3);
+  opacity: 1;
+}
+
+:root[data-skin="bone-mono"] .mc-grow::after,
+:root[data-skin="bone-mono"] .mc-input {
+  padding: 9px 2px;
+}
+
+:root[data-skin="bone-mono"] .mc-input::placeholder {
+  color: var(--mike-ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="bone-mono"] .mc-user-bubble.is-lifting,
+  :root[data-skin="bone-mono"] .mike-taste-btn.is-on.bm-pop svg,
+  :root[data-skin="bone-mono"] .mike-taste-dismissed {
+    animation: none;
+  }
+
+  :root[data-skin="bone-mono"] .mike-recipe-toggle svg,
+  :root[data-skin="bone-mono"] .mc-send {
+    transition: none;
+  }
+}

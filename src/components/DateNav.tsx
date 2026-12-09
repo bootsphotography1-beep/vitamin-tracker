@@ -3,7 +3,7 @@ import { addDays, formatLong, formatShort, isFuture, relativeLabel, todayKey } f
 import { haptic } from "../lib/haptics";
 import { Icon } from "./ui/Icon";
 
-const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** The last day shown by the strip: today while the selected day is in the
  *  last week, otherwise the week that ends three days after the selection. */
@@ -30,8 +30,8 @@ function StripArrow({ dir, disabled, onClick }: { dir: -1 | 1; disabled?: boolea
   );
 }
 
-/** Today v3 week strip: seven days, each with a mini ring that fills when
- *  food was logged that day. Tapping a day selects it; the arrows step a week. */
+/** Today week strip (Bone Mono): seven days, each a weekday label over a date
+ *  chip, with a clay dot under the days that have food logged. Tapping a day selects it; the arrows step a week. */
 export function WeekStrip() {
   const { state, dispatch } = useAppState();
   const today = todayKey();
@@ -51,31 +51,24 @@ export function WeekStrip() {
           const weekday = new Date(year, month - 1, day).getDay();
           const isSelected = key === state.selectedDate;
           const hasLog = logged.has(key);
+          const isFutureDay = key > today;
           return (
             <button
               key={key}
               type="button"
-              className={`mike-week-day${isSelected ? " is-selected" : ""}`}
+              className={`mike-week-day${isSelected ? " is-selected" : ""}${isFutureDay ? " is-future" : ""}`}
               data-date={key}
               aria-pressed={isSelected}
+              disabled={isFutureDay}
               aria-label={`${formatLong(key)}, ${hasLog ? "food logged" : "no food logged"}`}
               onClick={() => {
                 haptic("selection");
                 dispatch({ type: "setDate", date: key });
               }}
             >
-              <span className="mike-week-letter" aria-hidden="true">{WEEKDAY_LETTERS[weekday]}</span>
-              <svg className="mike-week-ring" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-                <circle className="mike-week-ring-track" cx="14" cy="14" r="11" />
-                <circle
-                  className={`mike-week-ring-fill${hasLog ? " is-logged" : ""}`}
-                  cx="14"
-                  cy="14"
-                  r="11"
-                  pathLength={100}
-                  strokeDasharray={hasLog ? "100 100" : "0 100"}
-                />
-              </svg>
+              <span className="mike-week-letter" aria-hidden="true">{WEEKDAY_SHORT[weekday]}</span>
+              <span className="mike-week-chip" aria-hidden="true">{day}</span>
+              <span className={`mike-week-dot${hasLog ? " is-logged" : ""}`} aria-hidden="true" />
             </button>
           );
         })}

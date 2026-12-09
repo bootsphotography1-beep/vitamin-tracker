@@ -39,11 +39,13 @@ export const SCORE_RING_MAX_PIXEL_RATIO = 2;
  *  after the perspective magnification. */
 export const SCORE_RING_VIEW_MARGIN = 24;
 
-/* Each segment is one nutrient. Missing = red, then less red and more green as
- * the day covers it (owner, 2026-12-03): red → amber → green by coverage. */
+/* Each segment is one nutrient. Bone Mono (owner 2026-12-09): missing = the
+ * ring's track colour, covered = the clay accent, and a partly covered nutrient
+ * sits between them at accent 45%. No green, no red: the same clay the rest of
+ * the app uses (--mike-accent / --mike-track). */
 export const SCORE_RING_PALETTE = {
-  dark: { track: 0x25292d, accent: 0x3dd68c, missing: 0xe5484d, mid: 0xe9a23b },
-  light: { track: 0xeceef0, accent: 0x1f9254, missing: 0xd93036, mid: 0xc77a0a },
+  dark: { track: 0x2a2622, accent: 0xe8a87c, missing: 0x2a2622, mid: 0x80614b },
+  light: { track: 0xe6ded2, accent: 0xa4572c, missing: 0xe6ded2, mid: 0xc8a187 },
 } as const;
 
 const RAD = Math.PI / 180;
@@ -122,7 +124,7 @@ export function scaleHex(hex: number, factor: number): number {
   return (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
-/** Top face colour by coverage: red (missing) → amber (half) → green (covered). */
+/** Top face colour by coverage: track (missing) → accent at 45% (half) → accent (covered). */
 export function segmentTopColor(coverage: number, dark: boolean): number {
   const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
   const k = clamp(coverage, 0, 1);

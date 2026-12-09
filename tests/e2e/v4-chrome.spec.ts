@@ -35,6 +35,10 @@ async function openApp(page: Page) {
         receipt: null,
       },
     }));
+    const claimedAt = new Date().toISOString();
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({
+      variant: "claim", firstShownAt: claimedAt, dismissedAt: claimedAt, claimedAt,
+    }));
   });
   await page.goto("/");
   await expect(page.getByTestId("fm-overlay")).toHaveCount(0);

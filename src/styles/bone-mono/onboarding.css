@@ -1,0 +1,485 @@
+/* The first-run screens share the Today palette and the same inset card edge. */
+:root[data-skin="bone-mono"] :is(.fm-overlay, .pw-sheet, .pw-today-banner, .pw-account-card) {
+  --bm-onboarding-aura: radial-gradient(ellipse 220px 160px at 70px 52px, var(--mike-aura), transparent);
+  --mike-focus: var(--mike-accent);
+  font-family: var(--font);
+}
+
+:root[data-skin="bone-mono"] :is(.fm-overlay, .lf-welcome) {
+  background: var(--bm-onboarding-aura), var(--mike-canvas);
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .lf-footer { background: transparent; }
+:root[data-skin="bone-mono"] .fm-overlay[data-welcome-bleed="true"] { background: var(--mike-canvas); }
+:root[data-skin="bone-mono"] .fm-overlay:focus { outline: none; }
+
+:root[data-skin="bone-mono"] :is(.fm-overlay, .pw-sheet) :is(
+  .fm-title, .fm-food-title, .fm-result-title, .fm-targets-title, .fm2-title, .fm2-journey-title,
+  .ns-title, .pw-f-h, .pw-claimed-h, .fm-result-kcal, .fmr-value, .wnr-num
+) {
+  font-family: var(--font);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .lf-headline {
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(
+  .fm-glyph-picks-label, .fm-result-next, .fm-review-totals-plain .strong,
+  .fm2-wheel-kcal, .wnr-name, .fm2-journey-beat
+),
+:root[data-skin="bone-mono"] .pw-f-sig {
+  font-family: var(--font);
+  font-style: normal;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-review-totals-plain .strong, .fm2-wheel-kcal) {
+  font-weight: 600;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-food-kicker, .fm-chip, .fm2-eyebrow) {
+  color: var(--mike-ink-2);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(
+  .fm-inner .mike-button, .ns-flow .mike-button, .lf-cta-primary,
+  .lf-cta-secondary, .fm2-primary, .fm2-skip, .fm2-journey-btn
+),
+:root[data-skin="bone-mono"] .pw-sheet .pw-cta {
+  min-height: 52px;
+  border-radius: 18px;
+  font: 600 16px/1.25 var(--font);
+  background: var(--mike-hero);
+  color: var(--mike-hero-ink);
+  border: 1px solid var(--mike-rule);
+  box-shadow: none;
+  translate: none;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(
+  .fm-inner .mike-button.mike-button-quiet, .ns-flow .mike-button.mike-button-quiet,
+  .lf-cta-secondary, .fm2-skip, .fm2-primary:not(.is-active)
+) {
+  background: var(--mike-chip);
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm2-journey-btn, .fm2-primary) { width: 100%; }
+:root[data-skin="bone-mono"] .fm-overlay .fm2-primary:not(.is-active) { color: var(--mike-ink-2); }
+
+:root[data-skin="bone-mono"] .fm-overlay :is(
+  .fm-card, .fm-card.fm-card-soft, .fm-food-list, .fm-more-card, .fm-search-pill,
+  .fm-keep-card, .fm-resume, .fm-step-mascot, .fm-result-stage, .fm-targets-micros,
+  .ns-suggestion, .ns-target-preview, .ns-health-card, .ns-mike-bubble,
+  .ns-track-only-note, .ns-pace-orb, .ns-wheel, .ns-pace-summary
+),
+:root[data-skin="bone-mono"] .fm2-journey .fm2-wheel-card {
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+  border-radius: 22px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-more-icon, .fm-search-pill-go, .ns-health-card-icon) {
+  color: var(--mike-accent-text);
+  background: var(--mike-accent-soft);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .fm-glyph-pick {
+  min-width: 0;
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .fm-glyph-pick-name {
+  max-width: 100%;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .ns-target-preview { padding: 12px 14px; }
+
+:root[data-skin="bone-mono"] .fm-overlay .mike-macro[data-nutrient="protein"] .mike-macro-value { color: var(--mike-protein); }
+:root[data-skin="bone-mono"] .fm-overlay .mike-macro[data-nutrient="carbohydrates"] .mike-macro-value { color: var(--mike-carbs); }
+:root[data-skin="bone-mono"] .fm-overlay .mike-macro[data-nutrient="totalFat"] .mike-macro-value { color: var(--mike-fat); }
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm2-back, .lf-replay-close, .ns-wheel-nudge) {
+  background: var(--mike-chip);
+  border: 1px solid var(--mike-rule);
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-progress, .fm2-progress, .ns-progress) { background: var(--mike-track); }
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-progress > span, .fm2-progress > span, .ns-progress-fill) {
+  background: var(--mike-accent);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .fm2-screen .fm2-form input.fm2-input[type="text"],
+:root[data-skin="bone-mono"] .fm-overlay .ns-input:not(.ns-input-invalid) {
+  color: var(--mike-ink);
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+  border-radius: 18px;
+  min-height: 52px;
+  box-shadow: none;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .fm2-screen .fm2-form input.fm2-input[type="text"] {
+  padding-inline: 16px;
+  caret-color: var(--mike-accent-text);
+  font: 600 20px/1.3 var(--font);
+}
+:root[data-skin="bone-mono"] .fm-overlay .fm2-screen .fm2-form input.fm2-input[type="text"]::placeholder {
+  color: var(--mike-ink-2);
+}
+:root[data-skin="bone-mono"] .fm-overlay .fm2-underline { display: none; }
+:root[data-skin="bone-mono"] .fm-overlay .fm2-screen .fm2-form input.fm2-input[type="text"]:focus-visible,
+:root[data-skin="bone-mono"] .fm-overlay .ns-input:focus-visible {
+  outline: 2px solid var(--mike-focus);
+  outline-offset: 2px;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .fm-meal-options {
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-option, .ns-choice-card, .ns-unit-tab) {
+  position: relative;
+  isolation: isolate;
+  min-height: 52px;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+  box-shadow: none;
+  touch-action: manipulation;
+  transition: transform 140ms var(--bm-ease-out), color 140ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .ns-unit-segmented {
+  gap: 6px;
+  background: var(--mike-sunken);
+  border: 1px solid var(--mike-rule);
+}
+:root[data-skin="bone-mono"] .fm-overlay .ns-unit-tab {
+  min-height: 44px;
+  border-radius: 16px;
+}
+:root[data-skin="bone-mono"] .fm-overlay .fm-meal-options .fm-option {
+  padding: 8px 14px;
+  margin: 0;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-option, .ns-choice-card, .ns-unit-tab)::before,
+:root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] .mike-dropdown-option::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--mike-hero);
+  clip-path: circle(0 at var(--bm-tap-x, 50%) var(--bm-tap-y, 50%));
+  transition: clip-path 240ms var(--bm-ease-out);
+  pointer-events: none;
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-option-selected, .ns-choice-card.is-selected, .ns-unit-tab.is-selected) {
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+  color: var(--mike-hero-ink);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-option-selected, .ns-choice-card.is-selected, .ns-unit-tab.is-selected)::before,
+:root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] .mike-dropdown-option.is-selected::before {
+  clip-path: circle(142% at var(--bm-tap-x, 50%) var(--bm-tap-y, 50%));
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .fm-option-selected :is(.fm-option-title, svg),
+:root[data-skin="bone-mono"] .fm-overlay .ns-choice-card.is-selected .ns-choice-title {
+  color: var(--mike-hero-ink);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .fm-option.fm-option-selected .fm-option-sub,
+:root[data-skin="bone-mono"] .fm-overlay .ns-choice-card.is-selected .ns-choice-hint {
+  color: var(--mike-hero-sub);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .ns-choice-card.is-selected .ns-choice-check {
+  color: var(--mike-hero-ink);
+  background: transparent;
+  border-color: var(--mike-hero-sub);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay :is(
+  .fm-option-selected > svg:last-child,
+  .ns-choice-card.is-selected .ns-choice-check
+) path,
+:root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] :is(.mike-dropdown-check.is-visible, .mike-dropdown-box.is-checked) path {
+  stroke-dasharray: 24;
+  animation: bm-onboarding-check 220ms var(--bm-ease-pop) both;
+}
+
+:root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] {
+  background: var(--mike-surface);
+  border: 1px solid var(--mike-rule);
+  border-radius: 22px;
+  box-shadow: none;
+}
+
+:root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] .mike-dropdown-option {
+  position: relative;
+  isolation: isolate;
+  touch-action: manipulation;
+}
+
+:root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] .mike-dropdown-option.is-selected {
+  background: var(--mike-surface);
+  color: var(--mike-hero-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"][aria-multiselectable="true"] .mike-dropdown-option.is-selected {
+  outline: 1.5px solid var(--mike-hero);
+  outline-offset: -1.5px;
+}
+
+:root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] :is(.mike-dropdown-check.is-visible, .mike-dropdown-box.is-checked) {
+  background: none;
+  color: var(--mike-hero-ink);
+}
+
+@keyframes bm-onboarding-check {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* Welcome and meal scoring share the same clay coverage scale. */
+:root[data-skin="bone-mono"] .lf-welcome .wnr {
+  --wnr-lit: var(--mike-accent);
+  --wnr-lit-text: var(--mike-accent-text);
+  --wnr-head: var(--mike-accent);
+  --wnr-idle: var(--mike-track);
+  --wnr-track-opacity: 1;
+  --wnr-head-glow-display: none;
+}
+
+:root[data-skin="bone-mono"] .wnr .wnr-track-seg { stroke: var(--mike-track); }
+
+:root[data-skin="bone-mono"] .fm-overlay .fmr {
+  --fmr-lit: var(--mike-accent);
+  --fmr-trace: color-mix(in srgb, var(--mike-accent) 45%, transparent);
+  --fmr-track: var(--mike-track);
+}
+
+:root[data-skin="bone-mono"] .fm-overlay .fm-result-line strong { color: var(--mike-accent-text); }
+:root[data-skin="bone-mono"] .fm-overlay .mike-figure {
+  --mike-mascot-limb: var(--mike-hero);
+  --mike-mascot-sole: var(--mike-hero-sub);
+}
+:root[data-skin="bone-mono"] .fm-overlay [data-mike-part="body-shape"] {
+  fill: var(--mike-accent);
+}
+:root[data-skin="bone-mono"] .fm-overlay [data-mike-part="sprout"] [fill]:not([fill="none"]) { fill: var(--mike-accent-text); }
+:root[data-skin="bone-mono"] .fm-overlay [data-mike-part="sprout"] [stroke] { stroke: var(--mike-accent-text); }
+
+/* The plan lands in the same inverted treatment as Today's calorie card. */
+:root[data-skin="bone-mono"] .fm-targets .fm-targets-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 18px 20px 16px;
+  margin-top: 14px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 24px;
+  background: var(--mike-hero);
+  color: var(--mike-hero-ink);
+  text-align: start;
+  animation: bm-target-invert 360ms var(--bm-ease-out) both;
+}
+
+:root[data-skin="bone-mono"] .fm-targets :is(.fm-targets-kcal, .fm-targets-kcal-label, .fm-targets-macros) { margin: 0; }
+:root[data-skin="bone-mono"] .fm-targets .fm-targets-kcal {
+  font: 600 clamp(36px, 12vw, 54px)/1.06 var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: inherit;
+}
+:root[data-skin="bone-mono"] .fm-targets .fm-targets-kcal-label,
+:root[data-skin="bone-mono"] .fm-targets .fm-targets-macros {
+  color: var(--mike-hero-sub);
+  animation: bm-target-details 360ms var(--bm-ease-out) both;
+}
+:root[data-skin="bone-mono"] .fm-targets .fm-targets-kcal-label { margin-top: 3px; font-size: 14px; }
+:root[data-skin="bone-mono"] .fm-targets .fm-targets-macros { grid-column: 1 / -1; font-size: 13px; }
+:root[data-skin="bone-mono"] .fm-targets-arc { width: clamp(72px, 26vw, 102px); }
+:root[data-skin="bone-mono"] .fm-targets-arc path { stroke: currentColor; vector-effect: non-scaling-stroke; }
+:root[data-skin="bone-mono"] .fm-targets-arc path:first-child { opacity: 0.14; }
+:root[data-skin="bone-mono"] .fm-targets .fm-targets-micros {
+  width: 100%;
+  max-width: none;
+  padding: 12px 14px;
+  text-align: start;
+}
+
+:root[data-skin="bone-mono"] .fm-target-odometer { display: inline-flex; }
+:root[data-skin="bone-mono"] .fm-target-digit { display: block; height: 1lh; overflow: hidden; }
+:root[data-skin="bone-mono"] .fm-target-reel {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(-75%);
+  animation: bm-target-roll var(--bm-dur-roll) var(--bm-ease-roll) 200ms both;
+}
+
+@keyframes bm-target-invert {
+  from { background: var(--mike-surface); color: var(--mike-ink); }
+  to { background: var(--mike-hero); color: var(--mike-hero-ink); }
+}
+
+@keyframes bm-target-details {
+  from { color: var(--mike-ink-2); opacity: 0; }
+  to { color: var(--mike-hero-sub); opacity: 1; }
+}
+
+@keyframes bm-target-roll {
+  from { transform: translateY(0); }
+  to { transform: translateY(-75%); }
+}
+
+:root[data-skin="bone-mono"] .fm2-journey {
+  --fm2-journey-night: var(--mike-sunken);
+  --fm2-journey-on-night: var(--mike-ink);
+  background: transparent;
+}
+:root[data-skin="bone-mono"] .fm2-journey :is(.fm2-journey-orb, .fm2-journey-glow) { display: none; }
+:root[data-skin="bone-mono"] .fm2-dome-body { fill: var(--mike-surface); stroke: var(--mike-rule); }
+:root[data-skin="bone-mono"] .fm2-dome-stem { stroke: var(--mike-accent); }
+:root[data-skin="bone-mono"] .fm2-dome-leaf { fill: var(--mike-accent); }
+:root[data-skin="bone-mono"] .fm2-dome-face { stroke: var(--mike-ink); transform: translateY(-12px); }
+:root[data-skin="bone-mono"] .fm-overlay .fm2-journey-copy { overflow-wrap: anywhere; }
+
+/* Both pending and claimed passes share the same flat surfaces. */
+:root[data-skin="bone-mono"] :is(.pw-sheet[data-variant], .pw-today-banner, .pw-account-card) {
+  --pw-canvas: var(--mike-canvas);
+  --pw-surface: var(--mike-surface);
+  --pw-ink: var(--mike-ink);
+  --pw-ink-2: var(--mike-ink-2);
+  --pw-ink-3: var(--mike-ink-3);
+  --pw-accent: var(--mike-accent-text);
+  --pw-green: var(--mike-accent-text);
+  --pw-amber: var(--mike-accent-text);
+  --pw-cta: var(--mike-hero);
+  --pw-on-cta: var(--mike-hero-ink);
+  --pw-edge: var(--mike-rule);
+  --pw-hl: transparent;
+  --pw-close-bg: var(--mike-chip);
+  --pw-icon-bg: var(--mike-accent-soft);
+  --pw-pass-bg: var(--mike-surface);
+  --pw-pass-border: var(--mike-rule);
+  --pw-pass-shadow: none;
+  --pw-live-bg: var(--mike-accent-soft);
+  --pw-live-border: var(--mike-rule);
+  --pw-chip-bg: var(--mike-chip);
+  --pw-banner-bg: var(--mike-surface);
+  --pw-banner-border: var(--mike-rule);
+  --pw-banner-shadow: none;
+}
+
+:root[data-skin="bone-mono"] .pw-sheet :is(.pw-aura, .pw-claimed-glow) {
+  inset: 0;
+  width: auto;
+  height: 320px;
+  background: var(--bm-onboarding-aura);
+  border-radius: 0;
+  transform: none;
+}
+
+:root[data-skin="bone-mono"] .pw-sheet .pw-aura-b { display: none; }
+
+:root[data-skin="bone-mono"] .pw-sheet :is(.pw-pass, .pw-mini-pass) {
+  border-radius: 24px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-skin="bone-mono"] .pw-sheet .pw-pass::after { display: none; }
+:root[data-skin="bone-mono"] .pw-sheet .pw-pass {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 14px;
+  height: auto;
+  min-height: 120px;
+}
+:root[data-skin="bone-mono"] .pw-sheet .pw-pass-row { grid-column: 1 / -1; }
+:root[data-skin="bone-mono"] .pw-sheet :is(.pw-pass-meta, .pw-pass-meta2) { position: static; }
+:root[data-skin="bone-mono"] .pw-sheet .pw-pass-meta2 { grid-column: 2; }
+:root[data-skin="bone-mono"] .pw-sheet .pw-pass-value { overflow-wrap: anywhere; }
+:root[data-skin="bone-mono"] .pw-sheet .pw-foot { background: var(--mike-canvas); }
+:root[data-skin="bone-mono"] .pw-sheet .pw-close { width: 44px; height: 44px; }
+:root[data-skin="bone-mono"] .pw-sheet .pw-tl::before { background: var(--mike-accent); }
+:root[data-skin="bone-mono"] .pw-sheet .pw-live-dot { animation: none; }
+:root[data-skin="bone-mono"] .pw-ring-seg { stroke: var(--mike-accent); }
+
+/* The router still owns the step swap. These enter inside the new screen. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-skin="bone-mono"] .fm-overlay.fm-journey :is(
+    .fm-option, .ns-choice-card, .ns-unit-tab, .fm-glyph-pick, .fm-more-card,
+    .fm-search-pill, .lf-cta-primary, .lf-cta-secondary, .fm2-primary, .fm2-skip,
+    .fm2-journey-btn, .fm-actions .mike-button, .ns-actions .mike-button
+  ):active:not(:disabled),
+  :root[data-skin="bone-mono"] .pw-sheet :is(.pw-cta, .pw-close):active:not(:disabled),
+  :root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] .mike-dropdown-option:active {
+    transform: scale(0.97);
+    translate: none;
+  }
+
+  :root[data-skin="bone-mono"] .fm-overlay [data-enter="true"] :is(
+    .fm-step-intro, .fm-food-head, .fm-inner > .fm-title, .fm2-editorial,
+    .fm-inner > .fm-reveal, .ns-form > .fm-reveal, .ns-form > .ns-field, .fm-result-ring,
+    .fm-actions, .ns-actions, .fm2-actions
+  ),
+  :root[data-skin="bone-mono"] .pw-sheet .pw-stagger {
+    animation: bm-reveal var(--bm-dur-reveal) var(--bm-ease-out) both;
+    animation-delay: calc(var(--bm-i, var(--pw-stagger-i, 0)) * var(--bm-stagger));
+  }
+
+  :root[data-skin="bone-mono"] .fm-overlay :is(.fm-inner > .fm-reveal, .ns-form > .ns-field, .fm-targets-note) { --bm-i: 1; }
+  :root[data-skin="bone-mono"] .fm-overlay :is(.fm-reveal-next, .ns-form > .ns-field ~ .ns-field, .fm-targets-micros) { --bm-i: 2; }
+  :root[data-skin="bone-mono"] .fm-overlay :is(.fm-actions, .ns-actions, .fm2-actions) { --bm-i: 3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="bone-mono"] .fm-overlay.fm-journey :is(
+    .fm-option, .ns-choice-card, .ns-unit-tab, .fm-glyph-pick, .fm-more-card,
+    .fm-search-pill, .lf-cta-primary, .lf-cta-secondary, .fm2-primary, .fm2-skip,
+    .fm2-journey-btn, .fm-actions .mike-button, .ns-actions .mike-button
+  ),
+  :root[data-skin="bone-mono"] .pw-sheet :is(.pw-cta, .pw-close),
+  :root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] .mike-dropdown-option {
+    transition: none;
+    transform: none;
+  }
+
+  :root[data-skin="bone-mono"] .fm-overlay :is(.fm-option, .ns-choice-card, .ns-unit-tab)::before,
+  :root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] .mike-dropdown-option::before { transition: none; }
+
+  :root[data-skin="bone-mono"] .fm-overlay :is(
+    .fm-targets .fm-targets-hero, .fm-targets .fm-targets-kcal-label,
+    .fm-targets .fm-targets-macros, .fm-target-reel,
+    .fm-option-selected > svg:last-child path, .ns-choice-card.is-selected .ns-choice-check path
+  ),
+  :root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] :is(.mike-dropdown-check.is-visible, .mike-dropdown-box.is-checked) path { animation: none; }
+}

@@ -369,9 +369,9 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
       {/* Phone only (desktop.css hides .phone-trend-charts): the Charts bento. */}
       <section className="phone-trend-charts" aria-label="Energy and macro trends">
         <div className="chart-bento" data-testid="chart-bento">
+          <div className="chart-bento-glow" aria-hidden="true" />
           {topCards ? (
             <div className="chart-bento-grid chart-bento-grid--today">
-              <div className="chart-bento-glow" aria-hidden="true" />
               {topCards}
             </div>
           ) : null}
@@ -396,7 +396,6 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
           {rangeNotice ? <p className="chart-bento-notice" role="status">{rangeNotice}</p> : null}
 
           <div className="chart-bento-grid">
-            <div className="chart-bento-glow" aria-hidden="true" />
             {BENTO_CARDS.map(({ metric, color, wide, sparkHeight }) => {
               const insight = insights[metric];
               const change = insight.change;

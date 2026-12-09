@@ -6,6 +6,7 @@ import {
   readTaste,
   recordRecipeFeedback,
   recordShownRecipes,
+  tasteChips,
   tasteForSearch,
   tasteWords,
 } from "../src/lib/recipeTaste";
@@ -55,5 +56,38 @@ describe("recipe taste", () => {
     expect(learnFromStatement("what's for dinner?")).toBe(false);
     expect(learnFromStatement("I hate olives")).toBe(true);
     expect(tasteForSearch().dislikes).toContain("olive");
+  });
+});
+
+describe("taste chips", () => {
+  it("shows nothing for someone with no taste history", () => {
+    expect(tasteChips(readTaste(), [])).toEqual([]);
+  });
+
+  it("reports the latest like, the strongest dislike and the hold-out from real data", () => {
+    recordRecipeFeedback(salmon, "like");
+    recordRecipeFeedback(mushroom, "dislike");
+    recordShownRecipes([{ id: "web-9", title: "Old Dish" }]);
+    expect(tasteChips(readTaste(), ["web-1"])).toEqual([
+      { kind: "liked", text: "Liked Honey Garlic Salmon" },
+      { kind: "disliked", text: "No mushroom" },
+      { kind: "held", text: "Not shown this week" },
+    ]);
+  });
+
+  it("does not count the cards on screen as held out, nor shows an expired hold-out", () => {
+    const now = Date.now();
+    recordShownRecipes([{ id: "web-1", title: "Honey Garlic Salmon" }], now);
+    expect(tasteChips(readTaste(), ["web-1"], now)).toEqual([]);
+    recordShownRecipes([{ id: "web-2", title: "Old" }], now - 4 * 24 * 60 * 60 * 1000);
+    expect(tasteChips(readTaste(), [], now + 4 * 24 * 60 * 60 * 1000)).toEqual([]);
+  });
+
+  it("follows the latest like", () => {
+    recordRecipeFeedback(salmon, "like");
+    recordRecipeFeedback(tofu, "like");
+    expect(tasteChips(readTaste())[0]).toEqual({ kind: "liked", text: "Liked Crispy Tofu Bowl" });
+    recordRecipeFeedback(tofu, "dislike");
+    expect(tasteChips(readTaste())[0]).toEqual({ kind: "liked", text: "Liked Honey Garlic Salmon" });
   });
 });

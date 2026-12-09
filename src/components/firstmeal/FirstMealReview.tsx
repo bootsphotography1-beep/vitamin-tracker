@@ -163,7 +163,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
             {REVIEW_NUTRIENTS.map((id) => {
               const total = totals.totals[id];
               return (
-                <div className="mike-macro" key={id}>
+                <div className="mike-macro" key={id} data-nutrient={id}>
                   <p className="mike-macro-value">
                     {total.sum == null ? "—" : `${formatNumber(total.sum, total.unit)} ${total.unit}`}
                   </p>

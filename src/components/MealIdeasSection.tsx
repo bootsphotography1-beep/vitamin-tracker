@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -68,7 +69,7 @@ import { labelMeal, useAppState } from "../state/AppStateContext";
 import { trackEvent } from "../lib/analytics";
 import { firstFoodPhoto } from "../lib/foodPhotos";
 import { haptic } from "../lib/haptics";
-import { recipeVerdict, recordRecipeFeedback, type TasteVerdict } from "../lib/recipeTaste";
+import { readTaste, recipeVerdict, recordRecipeFeedback, type TasteVerdict } from "../lib/recipeTaste";
 import { mikeRecipesEnabled } from "../lib/mikeFeatures";
 import { resolveReference } from "./reference/referenceState";
 import { Button } from "./ui/Button";
@@ -116,6 +117,8 @@ function starterPrompts() {
 }
 
 const CHAT_ANCHOR_GAP = 12;
+/** Pop (~180 ms of it), then the card collapses over 320 ms: see bone-mono/mike.css. */
+const REACTION_COLLAPSE_MS = 500;
 const RECIPE_AMOUNT_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 /** Neutral fallback for a food with no photo. Never a coloured dot. */
@@ -171,6 +174,8 @@ export function RecipeSuggestionCard({
   onLog,
   onFindInDiary,
   planAction,
+  onVerdict,
+  reveal,
 }: {
   suggestion: MikeRecipeSuggestion;
   profile: NutritionProfile;
@@ -181,18 +186,49 @@ export function RecipeSuggestionCard({
   onLog: (item: EvaluatedMealRecipe) => void;
   onFindInDiary: (query: string) => void;
   planAction?: { label: string; onAdd: (item: EvaluatedMealRecipe) => void };
+  /** Called after a Like / Not for me is stored (the chat refreshes its taste chips). */
+  onVerdict?: (verdict: TasteVerdict) => void;
+  /** Reveal order for a card that arrives with a fresh reply; undefined = no entrance. */
+  reveal?: number;
 }) {
+  const reducedMotion = useReducedMotion();
   const curated = suggestion.kind === "curated" ? suggestion.evaluated : undefined;
   const online = suggestion.kind === "online" ? suggestion : undefined;
   const recipe = suggestion.kind === "curated" ? suggestion.evaluated.recipe : suggestion;
   const [verdict, setVerdict] = useState<TasteVerdict | null>(() => recipeVerdict(recipe.id));
+  // "Not for me" plays pill pop -> card collapse -> note. A card that is already
+  // turned down when it mounts (or any reduced-motion run) shows the note at once.
+  const [collapsing, setCollapsing] = useState(false);
+  const [popped, setPopped] = useState<TasteVerdict | null>(null);
+  // "New for you" is judged when the card appears, so liking it does not change its kicker.
+  const [likedBefore] = useState(() => readTaste().likedIds.includes(recipe.id));
+  const collapseTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (collapseTimer.current != null) window.clearTimeout(collapseTimer.current);
+  }, []);
   const giveFeedback = (next: TasteVerdict) => {
     haptic("selection");
     const ingredientsForTaste = suggestion.kind === "curated"
       ? suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display)
       : suggestion.ingredients;
     recordRecipeFeedback({ id: recipe.id, title: recipe.title, ingredients: ingredientsForTaste }, next);
+    if (collapseTimer.current != null) {
+      window.clearTimeout(collapseTimer.current);
+      collapseTimer.current = null;
+    }
+    if (next === "dislike" && !reducedMotion) {
+      setPopped("dislike");
+      setCollapsing(true);
+      collapseTimer.current = window.setTimeout(() => {
+        collapseTimer.current = null;
+        setCollapsing(false);
+      }, REACTION_COLLAPSE_MS);
+    } else {
+      setCollapsing(false);
+      setPopped(next);
+    }
     setVerdict(next);
+    onVerdict?.(next);
   };
   const ingredients = suggestion.kind === "curated"
     ? suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display)
@@ -228,37 +264,55 @@ export function RecipeSuggestionCard({
   const cardKind = curated ? "curated" : online ? "online" : "ai";
   const recipePhoto = curated?.recipe.image || online?.image || firstFoodPhoto([recipe.title, ...ingredients]);
 
-  if (verdict === "dislike") {
+  if (verdict === "dislike" && !collapsing) {
     return (
       <article className="mike-suggestion-card is-dismissed" data-testid={`${cardKind}-recipe-${recipe.id}`}>
         <p className="mike-taste-dismissed">
-          Got it, fewer like {recipe.title}.
+          Got it, fewer like this.
           <button type="button" className="text-link" onClick={() => giveFeedback("like")}>Undo</button>
         </p>
       </article>
     );
   }
 
+  // The kicker names why this card is here; the badge shows its strongest nutrient.
+  const topHighlight = [...micros]
+    .filter((micro) => micro.pctOfReference != null)
+    .sort((a, b) => (b.pctOfReference ?? 0) - (a.pctOfReference ?? 0))[0];
+  const highlightName = topHighlight ? shortNutrientLabel(topHighlight.id) : null;
+  const kicker = featured
+    ? likedBefore ? `Mike’s pick · ${mealLabel}` : "Mike’s pick · New for you"
+    : highlightName && topHighlight?.pctOfReference != null
+      ? `High in ${/^[A-Z][a-z]+$/.test(highlightName) ? highlightName.toLowerCase() : highlightName} · ${topHighlight.pctOfReference}%`
+      : mealLabel;
+  const showBadge = featured && highlightName && topHighlight?.pctOfReference != null;
+  const popClass = (which: TasteVerdict) => (popped === which ? " bm-pop" : "");
+  const revealStyle = reveal == null ? undefined : { "--bm-i": reveal } as CSSProperties;
+
   return (
     <article
-      className={`mike-suggestion-card${featured ? " is-featured" : ""}${expanded ? " is-expanded" : ""}`}
+      className={`mike-suggestion-card${featured ? " is-featured" : ""}${expanded ? " is-expanded" : ""}${collapsing ? " is-collapsing" : ""}${reveal == null ? "" : " bm-reveal"}`}
+      style={revealStyle}
       data-testid={`${cardKind}-recipe-${recipe.id}`}
     >
+      <div className="mike-card-inner">
       <button type="button" className="mike-suggestion-trigger" aria-expanded={expanded} onClick={onToggle}>
         <RecipeThumbnail src={recipePhoto || null} />
         <span className="mike-suggestion-body">
-          <span className="mike-recipe-name">{recipe.title}</span>
-          <span className="mike-suggestion-meta">
-            {featured ? <span className="mike-pick">Mike’s pick · </span> : null}
-            {mealLabel}{recipe.prepMinutes == null ? "" : ` · ${recipe.prepMinutes} min`}
+          <span className="mike-suggestion-kicker">
+            {/* The meal no longer shows in the kicker; keep it for screen readers. */}
+            <span className="sr-only">{mealLabel}. </span>
+            {featured ? <span className="mike-pick">{kicker}</span> : kicker}
           </span>
-          {calories != null || protein != null ? (
-            <span className="mike-recipe-macros">
-              {calories != null ? <span>{calorieLabel}{curated ? "" : " per serving"}</span> : null}
-              {protein != null ? <span>{recipeAmount(protein, "g")} protein</span> : null}
-              {curated ? <><span>{recipeAmount(carbs, "g")} carbs</span><span>{recipeAmount(fiber, "g")} fiber</span></> : null}
-              {calculated ? <span>calculated</span> : null}
-            </span>
+          <span className="mike-recipe-name">{recipe.title}</span>
+          <span className="mike-suggestion-meta mike-recipe-macros">
+            {calories != null ? <span>{calorieLabel}{curated ? "" : " per serving"}</span> : null}
+            {protein != null ? <span>{recipeAmount(protein, "g")} protein</span> : null}
+            {recipe.prepMinutes == null ? null : <span>{recipe.prepMinutes} min</span>}
+            {calculated ? <span>calculated</span> : null}
+          </span>
+          {showBadge ? (
+            <span className="mike-nutrient-badge" data-testid="recipe-nutrient-badge">{highlightName} {topHighlight!.pctOfReference}%</span>
           ) : null}
         </span>
         <span className="mike-suggestion-chevron"><Icon name="arrow" size={16} /></span>
@@ -266,21 +320,34 @@ export function RecipeSuggestionCard({
       <div className="mike-taste-bar" role="group" aria-label={`Your take on ${recipe.title}`}>
         <button
           type="button"
-          className={`mike-taste-btn${verdict === "like" ? " is-on" : ""}`}
+          className={`mike-taste-btn${verdict === "like" ? " is-on" : ""}${popClass("like")}`}
           aria-pressed={verdict === "like"}
           data-testid={`recipe-like-${recipe.id}`}
           onClick={() => giveFeedback("like")}
+          onAnimationEnd={(event) => { if (event.target === event.currentTarget) setPopped(null); }}
         >
-          <Icon name="heart" size={16} />
+          <Icon name="heart" size={16} filled={verdict === "like"} />
           {verdict === "like" ? "Liked" : "Like"}
         </button>
         <button
           type="button"
-          className="mike-taste-btn"
+          className={`mike-taste-btn mike-taste-no${popClass("dislike")}`}
           data-testid={`recipe-dislike-${recipe.id}`}
           onClick={() => giveFeedback("dislike")}
+          onAnimationEnd={(event) => { if (event.target === event.currentTarget && !collapsing) setPopped(null); }}
         >
+          <Icon name="close" size={16} />
           Not for me
+        </button>
+        <button
+          type="button"
+          className="mike-recipe-toggle"
+          aria-expanded={expanded}
+          aria-label={`${expanded ? "Hide" : "Show"} recipe for ${recipe.title}`}
+          data-testid={`recipe-toggle-${recipe.id}`}
+          onClick={onToggle}
+        >
+          Recipe <Icon name="arrow" size={16} />
         </button>
       </div>
       {curated && planAction ? (
@@ -384,6 +451,7 @@ export function RecipeSuggestionCard({
           </div>
         </div>
       ) : null}
+      </div>
     </article>
   );
 }

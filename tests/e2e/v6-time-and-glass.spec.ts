@@ -85,6 +85,10 @@ async function openApp(page: Page) {
       savedPortions: [],
       firstMeal: firstRun,
     }));
+    const claimedAt = new Date().toISOString();
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({
+      variant: "claim", firstShownAt: claimedAt, dismissedAt: claimedAt, claimedAt,
+    }));
   }, FINISHED_FIRST_RUN);
   await page.goto("/");
   await page.addStyleTag({ content: MOTION_FREEZE });
@@ -147,7 +151,7 @@ test("addendum: the dock keeps its own space beside the diary content", async ({
   const dockBox = await dock.boundingBox();
   expect(dockBox).not.toBeNull();
 
-  // The dock keeps its borderless frosted glass.
+  // The dock keeps its frosted surface and a thin outline.
   const dockStyle = await dock.evaluate((el) => {
     const s = getComputedStyle(el);
     return {
@@ -156,7 +160,7 @@ test("addendum: the dock keeps its own space beside the diary content", async ({
       backdrop: s.backdropFilter || s.webkitBackdropFilter || "none",
     };
   });
-  expect(dockStyle.borderWidths).toEqual(["0px", "0px", "0px", "0px"]);
+  expect(dockStyle.borderWidths).toEqual(["1px", "1px", "1px", "1px"]);
   expect(dockStyle.outlineStyle === "none").toBe(true);
   expect(dockStyle.backdrop).toContain("blur");
 
@@ -228,7 +232,7 @@ test("addendum: the same glass in dark mode", async ({ page }) => {
     const s = getComputedStyle(el);
     return { bg: s.backgroundColor, border: s.borderTopWidth, backdrop: s.backdropFilter };
   });
-  expect(dockStyle.border).toBe("0px");
+  expect(dockStyle.border).toBe("1px");
   expect(dockStyle.backdrop).toContain("blur");
   expect(dockStyle.bg).not.toBe("rgba(0, 0, 0, 0)");
 

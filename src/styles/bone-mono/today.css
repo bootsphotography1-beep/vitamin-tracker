@@ -1,0 +1,710 @@
+/* Bone Mono · today layer. Scope every rule to :root[data-skin="bone-mono"]. Owned by one worker ticket; see tokens.css for the palette and motion tokens.
+ *
+ * Match: Figma "A2 · Bone Mono", Today screen 10:497. Flat surfaces with a 1 px
+ * rule, one inverted bone hero card for calories, macro rings, clay accent.
+ * No glass, no glow, no green, no violet. Never `transition: all`.
+ *
+ *   1. header          2. week strip       3. calories hero + arc gauge
+ *   4. macro cards     5. score + body bento (flat)
+ *   6. meals + food rows                  7. motion (reveal, odometer, rings)
+ */
+
+:root[data-skin="bone-mono"] {
+  --bm-font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+
+/* ---------- 1 · Header: date kicker over "Today" ---------- */
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-head {
+  padding: 6px 0 2px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-date {
+  margin: 0 0 2px;
+  font-family: var(--bm-font);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--mike-ink-3);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-head .mike-today-title {
+  margin: 0;
+  font-family: var(--bm-font);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 38px;
+  letter-spacing: -0.02em;
+  color: var(--mike-ink);
+}
+
+/* ---------- 2 · Week strip ---------- */
+
+:root[data-skin="bone-mono"] .mike-today .mike-week {
+  padding: 6px 0 4px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-day {
+  gap: 8px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mike-ink-3);
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-day.is-selected {
+  background: transparent;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-day:disabled {
+  cursor: default;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-letter {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--mike-ink-3);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-day.is-selected .mike-week-letter {
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-chip {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 14px;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition:
+    background-color 260ms var(--bm-ease-out),
+    border-color 260ms var(--bm-ease-out),
+    color 260ms var(--bm-ease-out),
+    transform 160ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-day.is-selected .mike-week-chip {
+  border-color: var(--mike-hero);
+  background: var(--mike-hero);
+  color: var(--mike-hero-ink);
+  font-weight: 600;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-day.is-future .mike-week-chip {
+  border-color: color-mix(in srgb, var(--mike-rule) 60%, transparent);
+  background: transparent;
+  color: color-mix(in srgb, var(--mike-ink) 40%, transparent);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-day:not(:disabled):active .mike-week-chip {
+  transform: scale(0.94);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-dot {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 260ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-dot.is-logged {
+  background: var(--mike-accent);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-week-day:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+  border-radius: 14px;
+}
+
+/* ---------- 3 · Calories hero (inverted bone card) + arc gauge ---------- */
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-calories {
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 20px 20px 20px 22px;
+  border-radius: 26px;
+  background: var(--mike-hero);
+  color: var(--mike-hero-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-hero-label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--mike-hero-sub);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-eaten {
+  margin: 2px 0 4px;
+  font-family: var(--bm-font);
+  font-size: 46px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--mike-hero-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-hero-sub {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mike-hero-sub);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge {
+  position: relative;
+  flex: none;
+  width: 104px;
+  height: 104px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-svg {
+  display: block;
+  width: 104px;
+  height: 104px;
+  /* The 270 degree sweep starts at the bottom left and ends at the bottom right. */
+  transform: rotate(135deg);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-svg circle {
+  fill: none;
+  stroke-width: 10px;
+  stroke-linecap: round;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-track {
+  stroke: color-mix(in srgb, var(--mike-hero-ink) 12%, transparent);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-fill {
+  stroke: var(--mike-hero-ink);
+  transition:
+    stroke-dashoffset 600ms var(--bm-ease-out),
+    opacity 200ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 4px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-number {
+  font-family: var(--bm-font);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--mike-hero-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-unit {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mike-hero-sub);
+}
+
+/* ---------- 4 · Macro cards (ring + value) ---------- */
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 14px 8px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+  background: var(--mike-surface);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--mike-ink-2);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-ring {
+  display: block;
+  width: 54px;
+  height: 54px;
+  /* Progress starts at 12 o'clock. */
+  transform: rotate(-90deg);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-ring circle {
+  fill: none;
+  stroke-width: 6px;
+  stroke-linecap: round;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-ring-track {
+  stroke: var(--mike-track);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-ring-fill {
+  transition:
+    stroke-dashoffset 600ms var(--bm-ease-out),
+    opacity 200ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-value {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  max-width: 100%;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--mike-ink);
+  white-space: nowrap;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-goal {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mike-ink-3);
+  /* The model's " / 107 g" reads "/107g" in the design. */
+  word-spacing: -0.22em;
+  margin-left: 1px;
+}
+
+/* Odometer columns (RollingNumber). The digits are CSS content, so the DOM text
+ * is only the screen-reader value. Each column is one line tall; its strip of
+ * 0-9 translates to the digit. 30 ms stagger per column, indexed from the right. */
+:root[data-skin="bone-mono"] .bm-roll {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+:root[data-skin="bone-mono"] .bm-roll-cols {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+:root[data-skin="bone-mono"] .bm-roll-col {
+  display: inline-block;
+  box-sizing: content-box;
+  width: 1ch;
+  height: 1.15em;
+  line-height: 1.15em;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 0.04em;
+  text-align: center;
+  vertical-align: baseline;
+}
+
+:root[data-skin="bone-mono"] .bm-roll-strip {
+  display: block;
+  transform: translateY(calc(var(--bm-d, 0) * -1.15em));
+  transition: transform var(--bm-dur-roll) var(--bm-ease-roll) calc(var(--bm-n, 0) * 30ms);
+}
+
+:root[data-skin="bone-mono"] .bm-roll-strip::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+  display: block;
+  white-space: pre;
+  line-height: 1.15em;
+}
+
+:root[data-skin="bone-mono"] .bm-roll-sep::before {
+  content: attr(data-ch);
+  white-space: pre;
+}
+
+/* ---------- 5 · Micronutrient score + Sleep / Weight (flat) ---------- */
+
+:root[data-skin="bone-mono"] .mike-today-hero.is-bento {
+  --bento-glass: var(--mike-surface);
+  --bento-sheen: none;
+  --bento-edge: var(--mike-rule);
+  --bento-shadow: none;
+  --bento-highlight: transparent;
+  --bento-glow-teal: transparent;
+  --bento-glow-green: transparent;
+  --bento-track: var(--mike-track);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-hero.is-bento::before {
+  content: none;
+  display: none;
+  background: none;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-hero.is-bento .mike-bento-card {
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+  background-color: var(--mike-surface);
+  background-image: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-hero.is-bento .mike-bento-card::before {
+  content: none;
+  display: none;
+  background: none;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-bento-score .mike-today-section-title,
+:root[data-skin="bone-mono"] .mike-today .mike-bento-tiles .mike-today-kicker {
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-bento-score .mike-today-delta {
+  color: var(--mike-accent-text);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-bento-tiles .mike-tile-value {
+  font-family: var(--bm-font);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-bento-tiles .mike-tile-caption {
+  color: var(--mike-ink-3);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-score-stage.is-3d {
+  --score-ring-shadow: rgba(0, 0, 0, 0.18);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-score-stage .mike-score-number {
+  font-family: var(--bm-font);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-bento-groups strong {
+  font-weight: 600;
+}
+
+/* Sleep stage bar: clay and bone, no teal or green. */
+:root[data-skin="bone-mono"] .mike-today .mike-sleep-bar {
+  background: var(--mike-track);
+}
+
+/* ---------- 6 · Meals and food rows ---------- */
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-meals {
+  padding: 8px 0 0;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-meals > .mike-today-row {
+  align-items: baseline;
+  padding: 0 2px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-meals > .mike-today-row .mike-today-section-title {
+  margin: 0;
+  font-family: var(--bm-font);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-today-meals > .mike-today-row .mike-today-meta {
+  font-size: 13px;
+  color: var(--mike-ink-3);
+}
+
+:root[data-skin="bone-mono"] .mike-today .diary-meals {
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* A meal is a header over its row cards. An empty meal is one quiet card. */
+:root[data-skin="bone-mono"] .mike-today .mike-meal {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal--empty {
+  padding: 0 8px 0 16px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+  background: var(--mike-surface);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal-head {
+  min-height: 44px;
+  padding: 0 2px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal--empty .mike-meal-head {
+  padding: 0;
+  min-height: 56px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal-lead {
+  min-height: 44px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal--empty .mike-meal-lead {
+  min-height: 56px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal-title {
+  font-family: var(--bm-font);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal--empty .mike-meal-title {
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal-subtotal {
+  font-size: 13px;
+  color: var(--mike-ink-3);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal-add,
+:root[data-skin="bone-mono"] .mike-today .mike-meal-more {
+  border: 1px solid var(--mike-rule);
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal--empty .mike-meal-add,
+:root[data-skin="bone-mono"] .mike-today .mike-meal--empty .mike-meal-more {
+  background: var(--mike-chip);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal-rows {
+  padding: 0 0 2px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-meal-rows.is-clearing {
+  padding-bottom: 0;
+}
+
+/* Each logged food is its own card: surface + 1 px rule, radius 20. The gap
+ * lives inside the collapsing row footprint so a delete closes it too. */
+:root[data-skin="bone-mono"] .mike-today .mike-food-swipe-motion-inner {
+  padding-bottom: 8px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-swipe-motion-inner > .mike-rule {
+  display: none;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-swipe {
+  margin: 0;
+  border-radius: 20px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-swipe-tray {
+  inset: 0 0 0 auto;
+  border-radius: 20px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-swipe-delete {
+  border-radius: 20px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-swipe-fg {
+  box-sizing: border-box;
+  padding: 10px 6px 10px 10px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+  background: var(--mike-surface);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-row {
+  gap: 12px;
+  min-height: 48px;
+  padding: 0;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-thumb,
+:root[data-skin="bone-mono"] .mike-today .food-row-icon.mike-food-thumb {
+  --food-row-icon-size: 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--mike-sunken);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-identity {
+  gap: 5px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-name {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--mike-ink);
+}
+
+/* The card shows the name and the P/C/F chips (as in the design). The logged
+ * time and the grams stay in the row's accessible name. */
+:root[data-skin="bone-mono"] .mike-today .mike-food-time {
+  display: none;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-portion-sub {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-portion-sub > span:first-child,
+:root[data-skin="bone-mono"] .mike-today .mike-food-portion-sub > .mike-sub-dot {
+  display: none;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-macros-line {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-compact-macro {
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: var(--mike-chip);
+  line-height: 14px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-key {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-macro-val {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mike-ink-2);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-measures {
+  align-items: flex-end;
+  gap: 2px;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-energy-main {
+  gap: 3px;
+  align-items: baseline;
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-energy-val {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  color: var(--mike-ink);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-energy-unit {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mike-ink-3);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-food-micros {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mike-accent-text);
+}
+
+:root[data-skin="bone-mono"] .mike-today .mike-quick-tag {
+  background: var(--mike-chip);
+  color: var(--mike-ink-2);
+}
+
+:root[data-skin="bone-mono"] .mike-today .food-star {
+  width: 36px;
+  height: 36px;
+}
+
+/* ---------- 7 · Motion ---------- */
+
+/* "Details settle": sections fade, sharpen and rise in, staggered by --bm-i.
+ * DiaryScreen adds the class on first mount and when the day changes. Fill mode
+ * is `backwards` so no `filter` or `transform` is left on a settled section. */
+:root[data-skin="bone-mono"] .mike-today > .bm-reveal {
+  animation-fill-mode: backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="bone-mono"] .mike-today .mike-week-chip,
+  :root[data-skin="bone-mono"] .mike-today .mike-week-dot,
+  :root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-fill,
+  :root[data-skin="bone-mono"] .mike-today .mike-macro-ring-fill,
+  :root[data-skin="bone-mono"] .bm-roll-strip {
+    transition: none;
+  }
+}
