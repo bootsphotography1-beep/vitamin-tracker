@@ -13,9 +13,10 @@
     "ENVIRONMENT": "production",
     "SUPABASE_URL": "https://lunogrxfxqgvblyarchc.supabase.co",
     "PUBLIC_BASE_URL": "https://mike-mcp.bootsphotography1.workers.dev",
-    // Only what Supabase can serve today. Add "apple" once web Sign in with Apple has a Services ID and secret in Supabase,
-    // and "email" once custom SMTP is set and the magic-link template carries {{ .Token }}.
-    "SIGNIN_METHODS": "google"
+    // Only what Supabase can serve today. Apple web sign-in uses Services ID com.bootsphotography.Mike.web; its Supabase
+    // client secret expires 2027-06-07 and must be regenerated before then (README "Deploy").
+    // Add "email" once custom SMTP is set and the magic-link template carries {{ .Token }}.
+    "SIGNIN_METHODS": "apple,google"
   },
 
   // Secrets (set with `wrangler secret put`, never in this file): SUPABASE_ANON_KEY, TOKEN_ENC_KEY
