@@ -9,6 +9,7 @@ import "@fontsource/newsreader/latin-400.css";
 import "@fontsource/newsreader/latin-400-italic.css";
 import "./styles/app.css";
 import "./styles/editorial-type.css";
+import "./styles/nutrient-families.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
 import { installGlobalTapHaptics } from "./lib/haptics";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";

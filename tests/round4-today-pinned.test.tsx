@@ -20,7 +20,9 @@ const read = (path: string) => readFileSync(resolve(__dirname, "..", path), "utf
 describe("Round 4 A1 · pinned Calories summary", () => {
   it("reads the card's top against the scroller's top, not isIntersecting", () => {
     const diary = read("src/components/DiaryScreen.tsx");
-    expect(diary).toMatch(/setPinned\(change\.boundingClientRect\.top < rootTop\)/);
+    // The live card is measured each time (Edit Today remounts it).
+    expect(diary).toMatch(/setPinned\(live \? live\.getBoundingClientRect\(\)\.top < rootTop : false\)/);
+    expect(diary).toMatch(/\}, \[sectionsKey, editing\]\);/);
     expect(diary).not.toMatch(/setPinned\(!change\.isIntersecting\)/);
     expect(diary).toMatch(/rootMargin: "0px 0px -100% 0px"/);
     expect(diary).toMatch(/change\.rootBounds\?\.top/);
