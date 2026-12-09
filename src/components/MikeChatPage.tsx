@@ -347,11 +347,21 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
   const closeButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const node = dialog.current;
+    const back = closeButton.current;
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (node && typeof node.showModal === "function") node.showModal();
     else node?.setAttribute("open", "");
-    closeButton.current?.focus();
+    // The focus moves here for assistive tech, but it is not a keyboard focus:
+    // WebKit still reports it as :focus-visible, so the ring is held back until
+    // the first key press (keyboard users get the ring as usual).
+    const releaseRing = () => back?.removeAttribute("data-programmatic-focus");
+    if (back) {
+      back.setAttribute("data-programmatic-focus", "");
+      back.focus();
+    }
+    window.addEventListener("keydown", releaseRing, { capture: true, once: true });
     return () => {
+      window.removeEventListener("keydown", releaseRing, { capture: true });
       if (node && typeof node.close === "function") node.close();
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };

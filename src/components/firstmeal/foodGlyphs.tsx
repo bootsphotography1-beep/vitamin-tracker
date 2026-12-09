@@ -33,7 +33,7 @@ const GLYPHS: Record<FoodGlyphName, JSX.Element> = {
     <>
       <path d="M8 11c-1 11 3 22 13 27s21 2 25-5c-7 3-15 3-22-2S10 19 8 11z" fill="#F2C230" />
       <path d="M10.5 15c1 7 5 15 13 19s15 3 20 0c-5 1-12 0-18-4S11.5 21 10.5 15z" fill="#FBE17A" />
-      <path d="M7 6.5l1.8 5" stroke="#6B4F2A" strokeWidth="3" strokeLinecap="round" />
+      <path d="M7 6.5l1.8 5" fill="none" stroke="#6B4F2A" strokeWidth="3" strokeLinecap="round" />
       <circle cx="45.6" cy="33.4" r="1.6" fill="#6B4F2A" />
     </>
   ),

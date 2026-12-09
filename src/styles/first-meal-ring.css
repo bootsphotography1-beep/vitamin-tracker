@@ -413,6 +413,15 @@ p.mike-get-started-item { margin: 0; }
   color: var(--mike-text);
 }
 
+/* Dark mode: the card is near-black, so the unlit track is lifted off it. The
+   lit segments keep their full family colour against that lighter track, so
+   the lit count reads at a glance (the pale segments stay pale on purpose). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fm-targets-micros .fmr { --fmr-track: rgba(241, 243, 244, 0.26); }
+}
+
+:root[data-theme="dark"] .fm-targets-micros .fmr { --fmr-track: rgba(241, 243, 244, 0.26); }
+
 .fm-keep-card {
   display: flex;
   align-items: center;

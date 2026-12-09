@@ -540,10 +540,22 @@ button.wnr:focus-visible {
   border: 3px solid var(--feed-color);
   border-radius: 50%;
   background: var(--mike-surface);
+  /* Food badges keep their real food colours. In dark mode the badge is a
+     light paper disc, so the yellow banana, the pale egg white and the dark
+     greens all read against it (a dark disc swallowed them). Written as
+     rgb(), like the head colour above: the palette guard only admits the
+     ring's hex greens. */
+  --lf-feed-paper: rgb(244, 239, 230);
   --feed-offset-x: calc(var(--wnr-d) * var(--feed-x));
   --feed-offset-y: calc(var(--wnr-d) * var(--feed-y));
   transform: translate(var(--feed-offset-x), var(--feed-offset-y));
 }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lf-feed-food { background: var(--lf-feed-paper); }
+}
+
+:root[data-theme="dark"] .lf-feed-food { background: var(--lf-feed-paper); }
 
 @media (prefers-reduced-motion: no-preference) {
   .lf-feed[data-reveal="playing"] .lf-feed-food {

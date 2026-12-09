@@ -187,6 +187,9 @@ html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom { display:
   outline: 2px solid var(--mike-accent);
   outline-offset: 2px;
 }
+/* A dialog's programmatic focus (the recipe's Back button on open) is not a
+   keyboard focus: no ring until the first key press releases the marker. */
+.mc-icon-btn[data-programmatic-focus]:focus-visible { outline: none; }
 
 .mc-composer-wrap { margin-top: 10px; }
 .mc-composer {

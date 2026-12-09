@@ -12,7 +12,7 @@ import { formatShort } from "../../lib/dates";
 import type { Food } from "../../data/foodTypes";
 import type { DraftRow, DraftRowSnapshot, ServingBasis } from "../../lib/firstMeal";
 import { findUniversalUnit } from "../../lib/portionUnits";
-import { deferLabel, draftChip, draftFoodEnergy, mealNoun, mealTitle, portionLabel } from "./firstMealFormat";
+import { deferLabel, draftChip, draftFoodEnergy, mealChipLabel, mealNoun, mealTitle, portionLabel } from "./firstMealFormat";
 import { transitionOnboarding } from "./transitionOnboarding";
 import { MealStepProgress } from "./MealStepProgress";
 import { trackEvent } from "../../lib/analytics";
@@ -161,10 +161,12 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
     "--food-meal-color": familyColor(family),
     "--food-meal-soft": familySoft(family),
   } as CSSProperties;
+  // One white chip for every food view (food step, search, portion): the
+  // family dot, then the singular meal and the date.
   const mealChip = (
     <span className="food-v3-meal-chip">
-      <span aria-hidden="true" />
-      {meal === "snacks" ? `Snack · ${formatShort(draft.date)}` : chip}
+      <span className="food-v3-meal-dot" aria-hidden="true" />
+      <span className="food-v3-meal-chip-text">{mealChipLabel(meal, formatShort(draft.date))}</span>
     </span>
   );
 
@@ -197,13 +199,13 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
 
   if (mode === "search") {
     return (
-      <div ref={panel} className="fm-inner fm-food-view fm-search-view" data-testid="fm-search" data-enter={!!direction} data-direction={direction}>
+      <div ref={panel} className="fm-inner fm-food-view fm-search-view" data-testid="fm-search" data-enter={!!direction} data-direction={direction} style={mealColors}>
         <div className="fm-top">
           <button type="button" className="fm-back" onClick={() => openMode("list")}>
             Back
           </button>
         </div>
-        <span className="fm-chip">{chip}</span>
+        {mealChip}
         <h1 className="fm-title" tabIndex={-1}>{`What's in your ${mealNoun(meal)}?`}</h1>
         <SearchScreen
           startInBarcode={startScan}
