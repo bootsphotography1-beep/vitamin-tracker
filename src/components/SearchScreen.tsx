@@ -1,4 +1,6 @@
 import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { FoodPhotoEstimator } from "./FoodPhotoEstimator";
 import { useAppState, useFoodLogRecovery } from "../state/AppStateContext";
 import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
@@ -18,7 +20,7 @@ import {
   usualStandingsForQuery,
 } from "../lib/usualFoods";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
-import { mealTitle } from "./firstmeal/firstMealFormat";
+import { mealNoun, mealTitle } from "./firstmeal/firstMealFormat";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
 import { formatShort } from "../lib/dates";
@@ -84,6 +86,7 @@ function useKeyboardOpen(): boolean {
 export function SearchScreen({ draft, desktop = false, startInBarcode = false }: { draft?: SearchDraftProps; desktop?: boolean; startInBarcode?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const filterName = useId();
+  const [photoOpen, setPhotoOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine">("results");
   const closeScanner = useCallback(() => setScannerOpen(false), []);
@@ -501,12 +504,39 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
             </button>
           )}
         </div>
+        {!draft && !desktop && query.length === 0 ? (
+          <button
+            type="button"
+            className="barcode-open search-secondary"
+            aria-label="Snap a food photo"
+            data-testid="search-snap-photo"
+            onClick={() => flushSync(() => setPhotoOpen(true))}
+          >
+            <Icon name="camera" size={24} />
+          </button>
+        ) : null}
         {query.length === 0 ? (
           <button type="button" className="barcode-open search-secondary" aria-label="Scan barcode" onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
             <Icon name="barcode" size={24} />
           </button>
         ) : null}
       </div>
+
+      {photoOpen ? (
+        <FoodPhotoEstimator
+          open
+          startWith="camera"
+          mealLabel={mealNoun(destinationMeal)}
+          foods={[...state.customFoods.filter((food) => !food.quickMacro).map(customToFood), ...(catalogFoods ?? FOODS)]}
+          diet={state.preferences.diet}
+          exclusions={state.preferences.exclusions}
+          onClose={() => setPhotoOpen(false)}
+          onApplyEstimate={(food, grams) => {
+            setPhotoOpen(false);
+            selectFood(food, grams);
+          }}
+        />
+      ) : null}
 
       <DeferredScreen>
       {scannerOpen ? (

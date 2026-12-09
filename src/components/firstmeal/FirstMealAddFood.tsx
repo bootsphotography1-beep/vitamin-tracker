@@ -1,5 +1,6 @@
 import { Icon } from "../ui/Icon";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { SearchScreen } from "../SearchScreen";
 import { CustomFoodScreen } from "../CustomFoodScreen";
@@ -13,21 +14,15 @@ import type { DraftRow, DraftRowSnapshot, ServingBasis } from "../../lib/firstMe
 import { findUniversalUnit } from "../../lib/portionUnits";
 import { deferLabel, draftChip, draftFoodEnergy, mealNoun, mealTitle, portionLabel } from "./firstMealFormat";
 import { transitionOnboarding } from "./transitionOnboarding";
-import { quickPicksFor } from "./quickPicks";
 import { MealStepProgress } from "./MealStepProgress";
-import { FoodGlyph } from "./foodGlyphs";
 import { trackEvent } from "../../lib/analytics";
 import { cue } from "../../lib/sfx";
 import { customToFood } from "../../lib/foods";
 import { FOODS } from "../../data/foods";
-import { deferredScreen } from "../DeferredScreen";
-import type { FoodPhotoEstimatorProps } from "../FoodPhotoEstimator";
-
-/** The photo sheet is large (Vision, portion anchors, the food matcher), so
- *  it loads with the food step rather than with the walkthrough. */
-const FoodPhotoEstimator = deferredScreen<FoodPhotoEstimatorProps>(
-  async () => (await import("../FoodPhotoEstimator")).FoodPhotoEstimator,
-);
+import { FoodPhotoEstimator } from "../FoodPhotoEstimator";
+import { haptic } from "../../lib/haptics";
+import { familyColor, familySoft, MEAL_FAMILY } from "../../lib/nutrientFamilies";
+import "../../styles/food-logging-v3.css";
 
 export interface FirstMealAddFoodProps {
   api: FirstMealApi;
@@ -70,9 +65,6 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const [photoOpen, setPhotoOpen] = useState(false);
   /** A photo estimate opened in the portion screen starts at these grams. */
   const [presetGrams, setPresetGrams] = useState<number | null>(null);
-  useEffect(() => {
-    FoodPhotoEstimator.preload();
-  }, []);
   /** What a photo can be matched to: the person's own foods, then the catalogue. */
   const photoFoods = useMemo(
     () => [...state.customFoods.filter((food) => !food.quickMacro).map(customToFood), ...FOODS],
@@ -164,6 +156,17 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
 
   const meal = draft.meal;
   const chip = draftChip(meal, formatShort(draft.date));
+  const family = MEAL_FAMILY[meal];
+  const mealColors = {
+    "--food-meal-color": familyColor(family),
+    "--food-meal-soft": familySoft(family),
+  } as CSSProperties;
+  const mealChip = (
+    <span className="food-v3-meal-chip">
+      <span aria-hidden="true" />
+      {meal === "snacks" ? `Snack · ${formatShort(draft.date)}` : chip}
+    </span>
+  );
 
   if (signinOpen) {
     return (
@@ -243,13 +246,13 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   if (mode === "portion" && selected) {
     const editingRow = draft.rows.find((row) => row.rowId === editingRowId);
     return (
-      <div ref={panel} className="fm-inner fm-food-view" data-testid="fm-portion" data-enter={!!direction} data-direction={direction}>
-        <div className="fm-top">
+      <div ref={panel} className="fm-inner fm-food-view" data-testid="fm-portion" style={mealColors} data-enter={!!direction} data-direction={direction}>
+        <div className="fm-top food-v3-portion-top">
           <button type="button" className="fm-back" onClick={() => openMode("list")}>
             Back
           </button>
+          {mealChip}
         </div>
-        <span className="fm-chip">{chip}</span>
         {error ? <p className="fm-error" role="alert">{error}</p> : null}
         <PortionScreen
           draft={{
@@ -290,26 +293,12 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
       // Sound and haptics are decorative.
     }
   };
-  const quickPicks = quickPicksFor(meal).flatMap((pick) => {
-    const food = getFood(pick.foodId);
-    return food && food.servings[0] ? [{ ...pick, food }] : [];
-  });
-  /** One tap logs the food's first listed serving into the draft. */
-  const addQuickPick = (food: Food) => {
-    const serving = food.servings[0];
-    const outcome = api.addRow({
-      amount: 1,
-      basis: { kind: "serving", label: serving.label, grams: serving.grams },
-      food: { foodId: food.id, name: food.name, qualifier: food.qualifier, per100g: { ...food.per100g } },
-    });
-    setError(outcome.error);
-    if (outcome.ok) trackEvent("onboarding_quick_pick_added", { meal_slot: meal });
-  };
+  const empty = rows.length === 0;
   const removingRow = rows.find((row) => row.rowId === removingRowId) ?? null;
 
   return (
     <>
-    <div ref={panel} className="fm-inner fm-food-view" data-testid="fm-add-food" data-enter={!!direction} data-direction={direction}>
+    <div ref={panel} className={`fm-inner fm-food-view${empty ? " food-v3-empty" : ""}`} data-meal={meal} style={mealColors} data-testid="fm-add-food" data-enter={!!direction} data-direction={direction}>
       <div className="fm-top">
         {/*
          * This is the first step INSIDE a draft: there is no earlier in-draft
@@ -335,7 +324,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         ) : null}
       </div>
       <header className="fm-food-head">
-        <p className="fm-food-kicker">{chip}</p>
+        {empty ? mealChip : <p className="fm-food-kicker">{chip}</p>}
         <h1 className="fm-food-title" tabIndex={-1}>
           {rows.length === 0 ? `What's in your ${mealNoun(meal)}?` : `Your ${mealNoun(meal)}`}
         </h1>
@@ -350,8 +339,9 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             type="button"
             className="fm-search-pill"
             data-testid="fm-add-another-food"
-            data-sfx="advance"
             onClick={() => {
+              haptic("light");
+              cue("advance", { haptics: false });
               trackEvent("onboarding_add_method_tapped", { method: "search", meal_slot: meal });
               openMode("search");
             }}
@@ -363,57 +353,44 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             </span>
           </button>
 
-          <div className="fm-glyph-picks" data-testid="fm-quick-picks">
-            <p className="fm-glyph-picks-label">or tap one</p>
-            <div className="fm-glyph-row">
-              {quickPicks.map(({ food, glyph, name }) => (
-                <button
-                  key={food.id}
-                  type="button"
-                  className="fm-glyph-pick"
-                  data-testid="fm-quick-pick"
-                  data-sfx="pop"
-                  aria-label={`Add ${name}, ${food.servings[0].label}`}
-                  onClick={() => addQuickPick(food)}
-                >
-                  <FoodGlyph glyph={glyph} />
-                  <span className="fm-glyph-pick-name">{name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <p className="fm-food-kicker fm-more-label">More ways</p>
-          <div className="fm-more-grid" data-testid="fm-add-methods">
+          <div className="food-v3-methods" data-testid="fm-add-methods">
             <button
               type="button"
-              className="fm-more-card"
+              className="food-v3-method food-v3-method-photo"
+              data-testid="fm-snap-photo"
+              onClick={() => {
+                haptic("light");
+                trackEvent("onboarding_add_method_tapped", { method: "photo", meal_slot: meal });
+                // Keep the browser file chooser inside the tap's user activation.
+                flushSync(() => setPhotoOpen(true));
+              }}
+            >
+              <span className="food-v3-method-icon" aria-hidden="true">
+                <Icon name="camera" size={24} />
+              </span>
+              <span>
+                <span className="food-v3-method-title">{`Snap your ${mealNoun(meal)}`}</span>
+                <span className="food-v3-method-sub">Opens your camera</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="food-v3-method food-v3-method-barcode"
               data-testid="fm-scan-barcode"
               onClick={() => {
+                haptic("light");
+                cue("tap", { haptics: false });
                 trackEvent("onboarding_add_method_tapped", { method: "barcode", meal_slot: meal });
                 openMode("search", () => setStartScan(true));
               }}
             >
-              <span className="fm-more-icon" aria-hidden="true">
+              <span className="food-v3-method-icon" aria-hidden="true">
                 <Icon name="barcode" size={20} />
               </span>
-              <span className="fm-more-title">Scan a barcode</span>
-              <span className="fm-more-sub">Anything in a package</span>
-            </button>
-            <button
-              type="button"
-              className="fm-more-card"
-              data-testid="fm-snap-photo"
-              onClick={() => {
-                trackEvent("onboarding_add_method_tapped", { method: "photo", meal_slot: meal });
-                setPhotoOpen(true);
-              }}
-            >
-              <span className="fm-more-icon" aria-hidden="true">
-                <Icon name="camera" size={20} />
+              <span>
+                <span className="food-v3-method-title">Scan a barcode</span>
+                <span className="food-v3-method-sub">Anything in a package</span>
               </span>
-              <span className="fm-more-title">{`Snap your ${mealNoun(meal)}`}</span>
-              <span className="fm-more-sub">Read on your iPhone</span>
             </button>
           </div>
         </>
@@ -516,6 +493,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
     {photoOpen ? (
       <FoodPhotoEstimator
         open
+        startWith="camera"
         mealLabel={mealNoun(meal)}
         foods={photoFoods}
         diet={state.preferences.diet}

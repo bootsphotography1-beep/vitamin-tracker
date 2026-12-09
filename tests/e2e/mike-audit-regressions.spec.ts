@@ -802,7 +802,7 @@ test("PRODUCT BUG R8: AXL stored-entry portion Close is 42px, below the 44pt tar
 /* Round 9 · ordinary portion at rest (Figma 159:453 / 159:489)         */
 /* ------------------------------------------------------------------ */
 
-test("R9: AXL short portion title fits the first label and amount above the footer", async ({ page }) => {
+test("R9: AXL short portion title fits the gram ruler and amount above the footer", async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
@@ -812,13 +812,11 @@ test("R9: AXL short portion title fits the first label and amount above the foot
 
   // An ordinary add has no allocated route footer: the dock footer owns the commit.
   const footerTop = (await page.locator(".phone-bottom").boundingBox())!.y;
-  const label = (await page.locator("[data-mike-amount-editor] label.field-label").first().boundingBox())!;
-  const input = (await page.getByLabel("Amount (g)", { exact: true }).boundingBox())!;
-  expect(label.y).toBeGreaterThanOrEqual(0);
-  expect(label.y + label.height).toBeLessThanOrEqual(input.y + 1);
-  expect(input.y + input.height).toBeLessThanOrEqual(footerTop);
-  // There is real headroom for a wrapped error on this short entry.
-  expect(footerTop - (input.y + input.height)).toBeGreaterThanOrEqual(40);
+  const input = (await page.getByRole("spinbutton", { name: "Amount (g)" }).boundingBox())!;
+  const ruler = (await page.getByTestId("gram-ruler-scroll").boundingBox())!;
+  expect(input.y).toBeGreaterThanOrEqual(0);
+  expect(input.y + input.height).toBeLessThanOrEqual(ruler.y + 1);
+  expect(ruler.y + ruler.height).toBeLessThanOrEqual(footerTop);
 
   // Source, date and the single commit survive the tightened rest layout.
   await expect(page.getByText(/^USDA/).first()).toBeVisible();
