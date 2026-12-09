@@ -41,16 +41,21 @@ export function createDiaryDb(cfg: SupabaseConfig, userId: string, session: Sess
     const { accessToken } = await session({ force: retried });
     const url = new URL(root + table);
     for (const [k, v] of Object.entries(init.query ?? {})) url.searchParams.set(k, v);
-    const res = await f(url.toString(), {
-      method: init.method,
-      headers: {
-        apikey: cfg.anonKey,
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
-        ...(init.prefer ? { prefer: init.prefer } : {}),
-      },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    });
+    let res: Response;
+    try {
+      res = await f(url.toString(), {
+        method: init.method,
+        headers: {
+          apikey: cfg.anonKey,
+          authorization: `Bearer ${accessToken}`,
+          "content-type": "application/json",
+          ...(init.prefer ? { prefer: init.prefer } : {}),
+        },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      });
+    } catch {
+      throw new DbError(0, table, "network"); // unreachable: say so, never echo the request
+    }
     if (res.status === 401 && !retried) return call(table, init, true);
     if (!res.ok) {
       let code = "";

@@ -59,7 +59,7 @@ function providerFor(base: string): OAuthProvider<Env> {
       tokenEndpoint: `${base}/token`,
       clientRegistrationEndpoint: `${base}/register`,
       scopesSupported: ["diary:read", "diary:write"],
-      resourceMetadata: { resource: `${base}/mcp`, authorization_servers: [base], resource_name: "Mike food diary" },
+      resourceMetadata: { resource: base, authorization_servers: [base], resource_name: "Mike food diary" },
       accessTokenTTL: 3600,
       refreshTokenIdleTTL: 60 * 60 * 24 * 90,
       tokenExchangeCallback,

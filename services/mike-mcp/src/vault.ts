@@ -37,6 +37,11 @@ export interface VaultInfo {
   lastUsedAt: number | null;
 }
 
+/** Returned (not thrown): an exception thrown across a Durable Object RPC call loses its class. */
+export type SessionResult =
+  | { ok: true; accessToken: string; userId: string }
+  | { ok: false; status: number; code: string; terminal: boolean };
+
 export interface WriteBudget {
   ok: boolean;
   remaining: number;
@@ -44,7 +49,7 @@ export interface WriteBudget {
 }
 
 export class GrantVault extends DurableObject<Env> {
-  private refreshing: Promise<{ accessToken: string; userId: string }> | null = null;
+  private refreshing: Promise<SessionResult> | null = null;
 
   /** Called once, at consent approval, with the session the person just signed in with. */
   async init(args: VaultInit): Promise<void> {
@@ -82,18 +87,18 @@ export class GrantVault extends DurableObject<Env> {
   }
 
   /** A valid access token for the person, refreshing (and persisting the rotated refresh token) when needed. */
-  async getSession(opts: { force?: boolean; now?: number } = {}): Promise<{ accessToken: string; userId: string }> {
+  async getSession(opts: { force?: boolean; now?: number } = {}): Promise<SessionResult> {
     const nowSec = Math.floor((opts.now ?? Date.now()) / 1000);
     const g = await this.ctx.storage.get(["vaultId", "rt", "at", "exp", "userId", "revoked", "fake"]);
     const vaultId = g.get("vaultId") as string | undefined;
     const userId = g.get("userId") as string | undefined;
-    if (!vaultId || !userId || g.get("revoked")) throw new SupabaseAuthError(401, "grant_revoked", true);
+    if (!vaultId || !userId || g.get("revoked")) return { ok: false, status: 401, code: "grant_revoked", terminal: true };
 
-    if (g.get("fake") === true && devFakeUser(this.env)) return { accessToken: "dev-fake-access-token", userId };
+    if (g.get("fake") === true && devFakeUser(this.env)) return { ok: true, accessToken: "dev-fake-access-token", userId };
 
     const exp = Number(g.get("exp") ?? 0);
     if (!opts.force && exp - SKEW_SECONDS > nowSec) {
-      return { accessToken: await decryptString(this.env.TOKEN_ENC_KEY, g.get("at") as string, vaultId), userId };
+      return { ok: true, accessToken: await decryptString(this.env.TOKEN_ENC_KEY, g.get("at") as string, vaultId), userId };
     }
     // Single flight: concurrent tool calls share one refresh, so the rotated token is never raced.
     this.refreshing ??= this.refresh(vaultId, userId, g.get("rt") as string, nowSec).finally(() => {
@@ -102,18 +107,21 @@ export class GrantVault extends DurableObject<Env> {
     return this.refreshing;
   }
 
-  private async refresh(vaultId: string, userId: string, encryptedRefresh: string, nowSec: number) {
+  private async refresh(vaultId: string, userId: string, encryptedRefresh: string, nowSec: number): Promise<SessionResult> {
     const refreshToken = await decryptString(this.env.TOKEN_ENC_KEY, encryptedRefresh, vaultId);
     let session: SupabaseSession;
     try {
       session = await refreshSession({ url: this.env.SUPABASE_URL, anonKey: this.env.SUPABASE_ANON_KEY }, refreshToken, fetch, nowSec);
     } catch (error) {
-      if (error instanceof SupabaseAuthError && error.terminal) await this.ctx.storage.put("revoked", true);
-      throw error;
+      if (error instanceof SupabaseAuthError) {
+        if (error.terminal) await this.ctx.storage.put("revoked", true);
+        return { ok: false, status: error.status, code: error.code, terminal: error.terminal };
+      }
+      return { ok: false, status: 502, code: "auth_unreachable", terminal: false };
     }
     if (session.userId !== userId) {
       await this.ctx.storage.put("revoked", true);
-      throw new SupabaseAuthError(401, "user_mismatch", true);
+      return { ok: false, status: 401, code: "user_mismatch", terminal: true };
     }
     // Persist the ROTATED refresh token before handing anything back.
     await this.ctx.storage.put({
@@ -121,7 +129,7 @@ export class GrantVault extends DurableObject<Env> {
       at: await encryptString(this.env.TOKEN_ENC_KEY, session.accessToken, vaultId),
       exp: session.expiresAt,
     });
-    return { accessToken: session.accessToken, userId };
+    return { ok: true, accessToken: session.accessToken, userId };
   }
 
   /** Sliding-window write limit: at most `limit` writes in any rolling hour. */

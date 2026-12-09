@@ -126,7 +126,7 @@ export class SupabaseMock {
       const batch = Array.isArray(body) ? body : [body];
       const staged: Row[] = [];
       for (const raw of batch) {
-        const row = { id: crypto.randomUUID(), ...structuredClone(raw) };
+        const row: Row = { id: crypto.randomUUID(), ...structuredClone(raw) };
         if (row[ownerCol] !== uid) return json({ code: "42501", message: "RLS" }, 403);
         const bad = this.violation(table, row, [...rows, ...staged]);
         if (bad) return json({ code: bad.code, message: bad.message }, bad.code === "23505" ? 409 : 400);
