@@ -32,6 +32,8 @@ import type { NutritionSetupStep } from "../nutrition-setup/NutritionSetup";
 import { mealSlotForNow } from "./quickPicks";
 import { FirstMealTargetsReveal } from "./FirstMealTargetsReveal";
 import { FirstMealKeepCard } from "./FirstMealKeepCard";
+import { FirstMealConnectAgent } from "./FirstMealConnectAgent";
+import { agentMcpBaseUrl } from "../../lib/agentGrants";
 
 const NutritionSetup = deferredScreen(async () => (await import("../nutrition-setup/NutritionSetup")).NutritionSetup);
 const SigninScreen = deferredScreen<SigninScreenProps>(async () => (await import("../SigninScreen")).SigninScreen);
@@ -90,12 +92,14 @@ type FirstMealScreen =
   | "name"
   | "nutrition"
   | "account"
+  | "connect-agent"
   | "targets"
   | "journey";
 
 /** A screen name a person would understand, for the dialog's label. */
 const SCREEN_DESCRIPTION: Record<string, string> = {
   name: "Your first name",
+  "connect-agent": "Connect your AI",
   journey: "Your journey starts now",
   targets: "Your day, set",
 };
@@ -105,6 +109,7 @@ const SCREEN_DESCRIPTION: Record<string, string> = {
 const SCREEN_RANK: Record<string, number> = {
   name: 0.1,
   targets: 4.6,
+  "connect-agent": 5.5,
   journey: 6,
 };
 
@@ -258,6 +263,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               ? "journey_starts"
               : screen === "targets"
                 ? "targets_reveal"
+              : screen === "connect-agent"
+                ? "connect_agent"
               : screen !== "none"
                 ? null
                 : step === "choose-meal"
@@ -475,6 +482,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     return null;
   };
 
+  /** The "Connect your AI" page is offered only when the MCP server is configured
+   *  (`VITE_AGENT_MCP_URL`) and the walkthrough is a first run, not a replay from You.
+   *  In every other case the run closes exactly as it always did. */
+  const offerConnectAgent = () => !fromYou && agentMcpBaseUrl() !== null;
+
   /** The meal is already durable in `bloom:v1`. Account creation only closes
    *  the walkthrough and lands on the saved date — nothing is cleared. */
   const finishAccount = () => {
@@ -490,6 +502,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       transitionOnboarding("forward", () => setScreen("journey"));
       return;
     }
+    if (offerConnectAgent()) {
+      transitionOnboarding("forward", () => setScreen("connect-agent"));
+      return;
+    }
     completeFirstRun();
   };
 
@@ -502,6 +518,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         auth_mode: "existing_session",
         from_you: false,
       });
+      if (offerConnectAgent()) {
+        transitionOnboarding("forward", () => setScreen("connect-agent"));
+        return;
+      }
       completeFirstRun();
       return;
     }
@@ -692,6 +712,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             continueLabel="Continue"
             onContinue={() => transitionOnboarding("forward", () => finishAfterTargets(true))}
           />
+        ) : screen === "connect-agent" ? (
+          <FirstMealConnectAgent baseUrl={agentMcpBaseUrl() ?? ""} onContinue={completeFirstRun} />
         ) : screen === "account" ? (
           <SigninScreen
             initialMode={accountMode}
