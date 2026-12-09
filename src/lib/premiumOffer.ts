@@ -8,7 +8,7 @@ export const PREMIUM_PAYWALL_STORAGE_KEY = "mike:premium-paywall:v1";
 
 export type PaywallVariant = "subscribe" | "claim";
 export type LegacyPaywallVariant = "pass" | "note";
-export type PaywallTrigger = "launch" | "onboarding" | "banner" | "account";
+export type PaywallTrigger = "launch" | "onboarding" | "banner" | "account" | "reshow";
 
 /** The A/B is now a single CTA-text variable; everything else is identical. */
 export const PAYWALL_CTA_LABELS: Record<PaywallVariant, string> = {
@@ -33,6 +33,8 @@ export const PREMIUM_BENEFITS: readonly PremiumBenefit[] = [
 export interface PremiumPaywallRecord {
   variant: PaywallVariant;
   firstShownAt: string | null;
+  /** The most recent show. A skipped offer comes back once on each later day. */
+  lastShownAt?: string | null;
   dismissedAt: string | null;
   claimedAt: string | null;
   pendingClaimAt?: string | null;
@@ -234,6 +236,9 @@ export function readPaywallRecord(storage?: Storage): PremiumPaywallRecord | nul
     if (typeof parsed.pendingClaimAt === "string" || parsed.pendingClaimAt === null) {
       record.pendingClaimAt = parsed.pendingClaimAt;
     }
+    if (typeof parsed.lastShownAt === "string") {
+      record.lastShownAt = parsed.lastShownAt;
+    }
     if (variant !== parsed.variant) {
       writePaywallRecord(record, target);
     }
@@ -355,10 +360,12 @@ export function markPaywallShown(
     ? {
         ...existing,
         firstShownAt: existing.firstShownAt ?? iso,
+        lastShownAt: iso,
       }
     : {
         variant,
         firstShownAt: iso,
+        lastShownAt: iso,
         dismissedAt: null,
         claimedAt: null,
       };
@@ -424,8 +431,18 @@ export function shouldAutoShowPaywall(params: {
   if (params.hasBlockingOverlay) return false;
   if (params.accountClaimedAt) return false;
   if (params.record?.claimedAt || params.record?.pendingClaimAt) return false;
-  if (params.record?.firstShownAt || params.record?.dismissedAt) return false;
-  return true;
+  const lastShown =
+    params.record?.lastShownAt ?? params.record?.firstShownAt ?? params.record?.dismissedAt ?? null;
+  if (!lastShown) return true;
+  // Reshow (owner, 2026-12-09: "reshow the premium offer if ppl skip"):
+  // someone who skips the offer sees it again, once on each later day, until
+  // they claim it or the offer closes. Never twice in one day.
+  return isEarlierCalendarDay(lastShown, params.now);
+}
+
+/** True when the offer has been shown before, so the next show is a reshow. */
+export function isPaywallReshow(record: PremiumPaywallRecord | null): boolean {
+  return Boolean(record?.lastShownAt ?? record?.firstShownAt ?? record?.dismissedAt);
 }
 
 /** Returns true if `isoTimestamp` falls on an earlier local calendar day than `now`. */

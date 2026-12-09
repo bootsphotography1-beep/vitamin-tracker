@@ -335,11 +335,31 @@ describe("premiumOffer", () => {
         }),
       ).toBe(false);
 
+      // Skipped yesterday: the offer comes back today (owner, 2026-12-09).
       expect(
         shouldAutoShowPaywall({
           now: openNow,
           onboardingFinished: true,
-          record: { ...freshRecord, dismissedAt: "2026-12-09T10:00:00.000Z" },
+          record: { ...freshRecord, firstShownAt: "2026-12-09T10:00:00.000Z", dismissedAt: "2026-12-09T10:00:00.000Z" },
+          hasBlockingOverlay: false,
+        }),
+      ).toBe(true);
+
+      expect(
+        shouldAutoShowPaywall({
+          now: openNow,
+          onboardingFinished: true,
+          record: { ...freshRecord, firstShownAt: "2026-12-09T10:00:00.000Z" },
+          hasBlockingOverlay: false,
+        }),
+      ).toBe(true);
+
+      // Never twice in one day: shown or skipped earlier today stays closed.
+      expect(
+        shouldAutoShowPaywall({
+          now: openNow,
+          onboardingFinished: true,
+          record: { ...freshRecord, firstShownAt: "2026-12-09T10:00:00.000Z", lastShownAt: "2026-12-10T09:00:00.000Z", dismissedAt: "2026-12-10T09:01:00.000Z" },
           hasBlockingOverlay: false,
         }),
       ).toBe(false);
@@ -348,7 +368,7 @@ describe("premiumOffer", () => {
         shouldAutoShowPaywall({
           now: openNow,
           onboardingFinished: true,
-          record: { ...freshRecord, firstShownAt: "2026-12-09T10:00:00.000Z" },
+          record: { ...freshRecord, dismissedAt: "2026-12-10T08:00:00.000Z" },
           hasBlockingOverlay: false,
         }),
       ).toBe(false);
