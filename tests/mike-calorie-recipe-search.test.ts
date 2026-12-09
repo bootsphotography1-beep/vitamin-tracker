@@ -239,6 +239,19 @@ describe("Mike calorie-aware recipe search", () => {
   });
 
   it.each([
+    ["1k cal", 1000],
+    ["1k kcal", 1000],
+    ["1.2k calories", 1200],
+    ["1,000 calorie meal", 1000],
+    ["1000kcal", 1000],
+    ["a thousand calories", 1000],
+    ["around 800 cal", 800],
+    ["800-calorie dinner", 800],
+  ])("parses %s as %i kcal", (prompt, targetCalories) => {
+    expect(parseRecipeIntent(prompt)).toMatchObject({ targetCalories, keywords: [] });
+  });
+
+  it.each([
     `something that is ${breakfastPrompt}`,
     "quick 500 cal breakfast",
     "high protein meal around 600 calories",
@@ -261,7 +274,13 @@ describe("Mike calorie-aware recipe search", () => {
     expect(queries[0]).toMatch(/breakfast/);
     expect(quotedTerms(queries)).not.toContainEqual(expect.stringMatching(/^(while|around|500|cals)$/));
     expect(reply.suggestions.length).toBeGreaterThanOrEqual(2);
-    expect(reply.suggestions.every((suggestion) => suggestion.kind === "curated" && suggestion.evaluated.protein >= 15)).toBe(true);
+    expect(reply.suggestions.some((suggestion) => suggestion.kind === "curated" && suggestion.evaluated.protein >= 15)).toBe(true);
+    for (const suggestion of reply.suggestions) {
+      const calories = suggestion.kind === "curated" ? suggestion.evaluated.kcal :
+        suggestion.kind === "online" ? suggestion.estimatedCalories : undefined;
+      expect(calories).toBeGreaterThanOrEqual(450);
+      expect(calories).toBeLessThanOrEqual(550);
+    }
     const mixed = await askMikeForRecipes({ prompt: "quick and easy breakfast around 500 cals", diet: "none", exclusions: [] });
     expect(mixed.suggestions).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: "online", sourceName: "recipes.example.com", estimatedCalories: 495, prepMinutes: 15 }),
@@ -349,7 +368,7 @@ describe("Mike calorie-aware recipe search", () => {
     expect(reply.suggestions.some((recipe) => recipe.kind === "curated")).toBe(true);
   });
 
-  it("widens a soft target on-device while keeping the meal slot and exclusions", async () => {
+  it("keeps an explicit approximate target within 10% on-device", async () => {
     mockSources([], []);
     vi.stubGlobal("Capacitor", {
       isNativePlatform: () => true,
@@ -365,9 +384,8 @@ describe("Mike calorie-aware recipe search", () => {
       prompt: "quick high protein breakfast around 1000 kcal", diet: "vegan", exclusions: ["dairy"],
     });
     expect(reply.usedAppleIntelligence).toBe(true);
-    expect(reply.suggestions.length).toBeGreaterThan(0);
-    expect(reply.suggestions.every((item) => item.kind === "curated" && item.evaluated.recipe.meal === "breakfast" && !item.evaluated.recipe.tags.includes("dairy"))).toBe(true);
-    expect(reply.thoughts?.some((thought) => /Widening the calorie window/.test(thought))).toBe(true);
+    expect(reply.suggestions).toEqual([]);
+    expect(reply.thoughts?.some((thought) => /Widening the calorie window/.test(thought))).toBe(false);
   });
 
   it("replaces an Apple Intelligence dish claim when that dish is absent from the cards", async () => {

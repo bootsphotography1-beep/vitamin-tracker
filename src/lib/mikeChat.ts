@@ -24,9 +24,10 @@ import {
   mentionsNutritionOrFood,
   MIKE_UNAVAILABLE_REPLY,
 } from "./mikeConversation";
-import { mealMoment, mealMomentTags, mikeNow, remainingKcal, suggestionCalorieCap, type MealMoment } from "./mikeMealMoment";
+import { mealMoment, mealMomentTags, mikeNow, remainingKcal, suggestionCalorieCap } from "./mikeMealMoment";
 import {
   askMikeCloudCoach,
+  CALORIE_AMOUNT_PATTERN,
   askMikeForRecipes,
   historyForActiveMode,
   parseRecipeIntent,
@@ -119,8 +120,10 @@ const CAPABILITY_REQUEST = /\b(?:what can you (?:do|help)|how can you help|what 
 const COOKING_TIP_REQUEST = /\b(?:how (?:do|can|should|to)|tips?|meal prep|prep ahead)\b/i;
 /** A meal request that carries its own calorie budget ("500 cal breakfast",
  *  "breakfast around 600 calories") is still a recipe request. */
-const CALORIE_MEAL_REQUEST =
-  /\b\d{2,4}\s*(?:kcals?|calories|cals?)\b[^.?!]{0,30}\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b|\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\b[^.?!]{0,30}\b\d{2,4}\s*(?:kcals?|calories|cals?)\b/i;
+const RECIPE_MEAL_WORD = "\\b(?:breakfast|lunch|dinner|snacks?|meal|dish|bowl)\\b";
+const CALORIE_MEAL_REQUEST = new RegExp(
+  `${CALORIE_AMOUNT_PATTERN}[^?!]{0,30}${RECIPE_MEAL_WORD}|${RECIPE_MEAL_WORD}[^?!]{0,30}${CALORIE_AMOUNT_PATTERN}`, "i",
+);
 /** An explicit request for FACTS about a nutrient, macro or ingredient. */
 const EDUCATION_REQUEST =
   /\b(?:what (?:is|does|are)|role|benefits?|good sources?|rich in|foods (?:with|high in)|why (?:do|is)|how does|(?:tell|explain|describe)\s+(?:me\s+)?about|learn(?:ing)?\s+about|know\s+about|info(?:rmation)?\s+(?:on|about))\b/i;
@@ -752,59 +755,20 @@ export function foodScaleReply(): string {
   ].join("\n\n");
 }
 
-/**
- * Says why the ideas look the way they do when the clock and the calories
- * left chose the meal ("It's 9:05 pm, so I kept it light: snacks under 250
- * kcal."). Only when the person named no meal and no calorie budget.
- */
-function momentNote(
-  prompt: string,
-  moment: MealMoment,
-  left: number | null,
-  cap: number | undefined,
-  basis?: MikeChatContext["energyBasis"],
-): string | null {
-  const said = parseRecipeIntent(prompt);
-  if (said.mealSlot || said.maxCalories != null || said.minCalories != null || said.targetCalories != null) return null;
-  // A general 2,000 kcal reference is never dressed up as the person's goal.
-  const against = basis === "reference" ? " against the general 2,000 kcal reference" : "";
-  const leftText = left == null || basis === "none"
-    ? ""
-    : left > 0
-      ? `You have ${left.toLocaleString("en-US")} kcal left${against || " today"}`
-      : basis === "reference" ? "You are at the general 2,000 kcal reference for today" : "You are at your calorie target for today";
-  const capText = cap == null ? "" : ` under ${cap} kcal`;
-  if (moment.late) {
-    return `It's ${moment.clock}, so I kept it light: a small snack${capText}.${leftText ? ` ${leftText}.` : ""}`;
-  }
-  const meal = moment.slot === "snacks" ? "snack" : moment.slot;
-  return leftText
-    ? `${leftText}, so here are ${meal} ideas${capText}.`
-    : `It's ${moment.clock}, so here are ${meal} ideas${capText}.`;
-}
-
 export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesReply> {
-  const reply = await askMikeInner(rawParams);
-  if (rawParams.timeAware === false || reply.suggestions.length === 0 || rawParams.context.weeklyPlanDay) return reply;
   const moment = mealMoment(rawParams.now ?? mikeNow());
   const left = rawParams.context.energyBasis === "none" ? null : remainingKcal(rawParams.context.totals, rawParams.context.targets);
-  const note = momentNote(rawParams.prompt, moment, left, rawParams.defaultMaxCalories ?? suggestionCalorieCap(moment, left), rawParams.context.energyBasis);
-  return note ? { ...reply, reply: `${note} ${reply.reply}` } : reply;
-}
-
-async function askMikeInner(rawParams: ChatParams): Promise<AskMikeRecipesReply> {
-  // Meal ideas fit the hour and what is left today unless the person says
-  // otherwise ("a tuna sandwich at 9 pm doesn't seem great", owner 2026-12-07).
-  const moment = mealMoment(rawParams.now ?? mikeNow());
-  const left = rawParams.context.energyBasis === "none" ? null : remainingKcal(rawParams.context.totals, rawParams.context.targets);
-  const timeAware = rawParams.timeAware !== false;
+  const said = parseRecipeIntent(rawParams.prompt);
+  const namesMealOrCalories = said.mealSlot != null || said.maxCalories != null ||
+    said.minCalories != null || said.targetCalories != null;
+  const timeAware = rawParams.timeAware !== false && !namesMealOrCalories;
   const params: ChatParams = {
     ...rawParams,
-    defaultMealSlot: rawParams.defaultMealSlot ?? (timeAware ? moment.slot : undefined),
-    defaultMaxCalories: rawParams.defaultMaxCalories ?? (timeAware ? suggestionCalorieCap(moment, left) : undefined),
+    defaultMealSlot: timeAware ? rawParams.defaultMealSlot ?? moment.slot : undefined,
+    defaultMaxCalories: timeAware ? rawParams.defaultMaxCalories ?? suggestionCalorieCap(moment, left) : undefined,
     context: {
       ...rawParams.context,
-      dayContext: [...(rawParams.context.dayContext ?? []), ...mealMomentTags(moment)],
+      dayContext: [...(rawParams.context.dayContext ?? []), ...(timeAware ? mealMomentTags(moment) : [])],
     },
   };
   const { context, history, signal } = params;
@@ -896,13 +860,13 @@ async function askMikeInner(rawParams: ChatParams): Promise<AskMikeRecipesReply>
     return textReply(MIKE_UNAVAILABLE_REPLY);
   };
   if (conversation && (
-    isGeneralTask(prompt) || isFoodFactQuestion(prompt) ||
+    isGeneralTask(prompt) || (isFoodFactQuestion(prompt) && !CALORIE_MEAL_REQUEST.test(prompt)) ||
     // A line with no food or nutrition word in it, and no recipe thread to
     // follow up, is ordinary conversation ("I just had an idea for an app").
     (!mentionsNutritionOrFood(prompt) && !explicitAppAction(prompt) && !params.lookingFor &&
       !(params.previousSuggestions?.length) && prompt.split(/\s+/).filter(Boolean).length >= 4) ||
     ONLY_GREETING.test(prompt) || ONLY_THANKS.test(prompt) || CAPABILITY_REQUEST.test(prompt) ||
-    (isGeneralThread(history) && !explicitAppAction(prompt))
+    (isGeneralThread(history) && !explicitAppAction(prompt) && !CALORIE_MEAL_REQUEST.test(prompt))
   )) {
     return converse();
   }

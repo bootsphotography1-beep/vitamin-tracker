@@ -8,16 +8,12 @@ import { AUTH_SESSION_KEY, writeStoredSession } from "../src/lib/supabaseAuth";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { MikeChatPage, portionText } from "../src/components/MikeChatPage";
 import { RecommendationsScreen } from "../src/components/RecommendationsScreen";
-import { addDays, todayKey } from "../src/lib/dates";
+import { todayKey } from "../src/lib/dates";
 import { createSession, saveSessions } from "../src/lib/mikeChatHistory";
 import {
-  appendMikeReply,
   appendUserLine,
   clearMikeNotesConversation,
-  emptyStore,
-  formatNoteDateStamp,
   loadNotesStore,
-  saveNotesStore,
 } from "../src/lib/mikeNotes";
 import { defaultState, loadState, STORAGE_KEY } from "../src/lib/storage";
 
@@ -98,9 +94,7 @@ function click(el: Element | null) {
   });
 }
 
-function buttonByText(scope: ParentNode, text: string) {
-  return Array.from(scope.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent?.trim() === text) ?? null;
-}
+
 
 async function logBreakfast(host: HTMLElement) {
   setValue(activeInput(host), "I had 2 scrambled eggs and a banana for breakfast");
@@ -136,14 +130,14 @@ async function send(host: HTMLElement, text: string, wait = 80) {
   await flush(wait);
 }
 
-describe("Mike chat (Round 14 · open thread)", () => {
-  it("opens on an empty chat with starters, a composer, history and new chat", () => {
+describe("Mike notes", () => {
+  it("opens a blank note with one writing area and dictation", () => {
     const host = mount(withProviders(createElement(MikeChatPage)));
     expect(host.querySelector('[data-testid="mc-empty"]')).not.toBeNull();
-    expect(host.querySelectorAll(".mc-starter")).toHaveLength(3);
+    expect(host.querySelectorAll("textarea")).toHaveLength(1);
+    expect(host.querySelector('[data-testid="mc-mic"]')).not.toBeNull();
     expect(activeInput(host).getAttribute("placeholder")).toBe("Message Mike");
-    expect(host.querySelector('[data-testid="mc-history-btn"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="mc-new-chat"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="mc-history-btn"]')).toBeNull();
     expect(host.querySelector('[data-testid="mc-send"]')?.hasAttribute("disabled")).toBe(true);
     expect(host.querySelector('[data-testid="note-day-strip"]')).toBeNull();
   });
@@ -195,7 +189,7 @@ describe("Mike chat (Round 14 · open thread)", () => {
     expect(mike.querySelector(".mc-user-bubble")).toBeNull();
   });
 
-  it("New chat clears today's conversation but keeps the logged food", async () => {
+  it("Clear note clears the writing area and keeps the logged food", async () => {
     const host = mount(withProviders(createElement(MikeChatPage)));
     await send(host, "I had 2 scrambled eggs and a banana for breakfast");
     click(host.querySelector('[data-testid="mc-new-chat"]'));
@@ -206,20 +200,24 @@ describe("Mike chat (Round 14 · open thread)", () => {
     expect(loadNotesStore().days[todayKey()]).toBeUndefined();
   });
 
-  it("lists earlier chats in History and opens one, with a way back to today", async () => {
-    const yesterday = addDays(todayKey(), -1);
-    const store = emptyStore();
-    const line = appendUserLine(store, yesterday, "what is magnesium for?");
-    appendMikeReply(store, yesterday, "Magnesium helps muscles and sleep.", { replyToId: line.id });
-    saveNotesStore(store);
+  it("replaces the latest reply and its cards while retaining context for a follow-up", async () => {
+    askMikeMock.mockResolvedValueOnce({
+      ...reply("First answer."),
+      suggestions: [{
+        kind: "online", id: "first-card", title: "Salmon bowl", image: "", category: "Dinner",
+        ingredients: ["Salmon", "Rice"], steps: [], sourceUrl: "https://recipes.example/salmon",
+        sourceName: "Test recipes", nutritionBasis: "published", estimatedCalories: 990,
+      }],
+    }).mockResolvedValueOnce(reply("Second answer."));
     const host = mount(withProviders(createElement(MikeChatPage)));
-    click(host.querySelector('[data-testid="mc-history-btn"]'));
-    const row = host.querySelector(`[data-testid="mc-history-${yesterday}"]`)!;
-    expect(row.textContent).toContain("what is magnesium for?");
-    click(row);
-    expect(host.querySelector('[data-testid="mc-mike-message"]')?.textContent).toContain("Magnesium helps");
-    click(buttonByText(host, "Back to today’s chat"));
-    expect(host.querySelector('[data-testid="mc-empty"]')).not.toBeNull();
+    await send(host, "Give me a 1k cal meal");
+    expect(host.querySelector('[data-testid="mc-recipe-first-card"]')).not.toBeNull();
+    await send(host, "How many calories do I have left?");
+    expect(host.querySelectorAll('[data-testid="mc-mike-message"]')).toHaveLength(1);
+    expect(host.querySelector('[data-testid="mc-mike-message"]')?.textContent).toBe("Second answer.");
+    expect(host.querySelector('[data-testid="mc-recipe-first-card"]')).toBeNull();
+    expect(host.querySelectorAll('[data-testid="mc-user-message"]')).toHaveLength(1);
+    expect(askMikeMock.mock.calls[1][0].history).toContainEqual({ role: "mike", text: "First answer." });
   });
 
   it("keeps the chat when the page is opened again", async () => {
