@@ -1,0 +1,334 @@
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider } from "../src/state/AuthContext";
+import { AppStateProvider } from "../src/state/AppStateContext";
+import { ReminderProvider } from "../src/state/ReminderContext";
+import { DiaryScreen } from "../src/components/DiaryScreen";
+import { PreferencesScreen } from "../src/components/PreferencesScreen";
+import { ConnectedAgentsScreen } from "../src/components/ConnectedAgentsScreen";
+import { haptic } from "../src/lib/haptics";
+import { AUTH_SESSION_KEY } from "../src/lib/supabaseAuth";
+import { STORAGE_KEY, type DiaryEntry } from "../src/lib/storage";
+
+vi.mock("../src/lib/haptics", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/haptics")>();
+  return { ...actual, haptic: vi.fn() };
+});
+
+const BASE = "http://localhost:8787";
+const USER = "11111111-1111-4111-8111-111111111111";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let mounted: { root: Root; host: HTMLElement } | undefined;
+
+function mount(node: ReactNode): HTMLElement {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => {
+    root.render(node);
+  });
+  mounted = { root, host };
+  return host;
+}
+
+/** Let pending promises (the grants request) and React's updates settle. */
+async function flush(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolveTimer) => setTimeout(resolveTimer, 0));
+  });
+  await act(async () => {
+    await new Promise((resolveTimer) => setTimeout(resolveTimer, 0));
+  });
+}
+
+function click(el: Element | null): void {
+  expect(el).not.toBeNull();
+  act(() => {
+    (el as HTMLElement).click();
+  });
+}
+
+function withProviders(node: ReactNode): ReactNode {
+  return createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(ReminderProvider, null, node)));
+}
+
+function todayKey(): string {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function seedDiary(entries: DiaryEntry[]): void {
+  window.localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      diary: entries,
+      firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
+    }),
+  );
+  window.localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
+}
+
+function seedSession(userId = USER, accessToken = "token-abc"): void {
+  window.localStorage.setItem(
+    AUTH_SESSION_KEY,
+    JSON.stringify({ accessToken, refreshToken: "refresh-test", expiresAt: Date.now() + 3_600_000, user: { id: userId, email: "maya@example.invalid" } }),
+  );
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+interface Route {
+  method: string;
+  path: string;
+  respond: () => Response;
+}
+
+/** Answer only the routes listed; anything else is a 404 so a stray request cannot pass silently. */
+function mockFetch(routes: Route[]) {
+  const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
+    const route = routes.find((r) => r.method === method && url === `${BASE}${r.path}`);
+    return route ? route.respond() : json({ error: "not mocked" }, 404);
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+const HOUR = 3_600_000;
+const GRANTS = {
+  grants: [
+    {
+      id: "grant-1",
+      clientName: "Claude",
+      scopes: ["diary:write"],
+      createdAt: new Date(Date.now() - 6 * 24 * HOUR).toISOString(),
+      lastUsedAt: new Date(Date.now() - 2 * HOUR).toISOString(),
+    },
+    { id: "grant-2", clientName: "ChatGPT", scopes: [], createdAt: new Date(Date.now() - 2 * 24 * HOUR).toISOString(), lastUsedAt: null },
+  ],
+};
+
+beforeEach(() => {
+  vi.stubEnv("VITE_AGENT_MCP_URL", BASE);
+  vi.mocked(haptic).mockClear();
+});
+
+afterEach(() => {
+  if (mounted) {
+    act(() => mounted!.root.unmount());
+    mounted.host.remove();
+    mounted = undefined;
+  }
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("Today: the 'via <agent>' tag", () => {
+  it("tags an entry an agent logged and leaves the entries the person logged untagged", () => {
+    const today = todayKey();
+    seedDiary([
+      { id: "agent-1", date: today, foodId: "usda-173904", grams: 80, name: "Rolled oats, dry", meal: "breakfast", addedAt: 100, agent: { client: "Claude", grantId: "grant-1" } },
+      { id: "plain-1", date: today, foodId: "usda-173904", grams: 40, name: "Banana", meal: "breakfast", addedAt: 200 },
+    ]);
+
+    const host = mount(withProviders(createElement(DiaryScreen)));
+
+    const tag = host.querySelector('[data-testid="diary-agent-tag-agent-1"]');
+    expect(tag?.textContent).toBe("via Claude");
+    expect(host.querySelector('[data-testid="diary-agent-tag-plain-1"]')).toBeNull();
+    expect(host.querySelector('[data-testid="diary-swipe-row-agent-1"]')?.textContent).toContain("via Claude");
+    const row = host.querySelector('button.mike-food-row[aria-label*="Rolled oats"]');
+    expect(row?.getAttribute("aria-label")).toContain("via Claude");
+  });
+
+  it("is styled as 12px secondary text in the app's tokens, with no rule divider", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/styles/connected-agents.css"), "utf8");
+    expect(css).toMatch(/\.mike-food-agent-tag \{[^}]*color: var\(--mike-text-2\);[^}]*font-size: 12px;/);
+    expect(css).not.toContain("--mike-rule");
+    expect(css).toMatch(/\.mike-agents-subpage \.mike-agents-title \{[^}]*font-family: var\(--font-display, "Newsreader", Georgia, serif\);/);
+  });
+});
+
+describe("Connected agents screen", () => {
+  it("lists each connected agent with when it connected and when it was last used", async () => {
+    const fetchMock = mockFetch([{ method: "GET", path: "/api/grants", respond: () => json(GRANTS) }]);
+    seedSession();
+
+    const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
+    await flush();
+
+    expect(host.querySelector("h1")?.textContent).toBe("Connected agents");
+    const claude = host.querySelector('[data-testid="agent-grant-grant-1"]')!;
+    expect(claude.textContent).toContain("Claude");
+    expect(claude.textContent).toContain("Connected ");
+    expect(claude.textContent).toContain("· last used 2 h ago");
+    const chatgpt = host.querySelector('[data-testid="agent-grant-grant-2"]')!;
+    expect(chatgpt.textContent).toContain("ChatGPT");
+    expect(chatgpt.textContent).toContain("never used");
+    expect(host.querySelector('[data-testid="connected-agents-empty"]')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(fetchMock).mock.calls[0][1]).toMatchObject({ method: "GET" });
+
+    const howTo = host.querySelector<HTMLAnchorElement>('[data-testid="connected-agents-howto"]');
+    expect(howTo?.getAttribute("href")).toBe(`${BASE}/`);
+    expect(howTo?.getAttribute("target")).toBe("_blank");
+    expect(howTo?.getAttribute("rel")).toContain("noopener");
+  });
+
+  it("shows 'No agents yet.' when nothing is connected", async () => {
+    mockFetch([{ method: "GET", path: "/api/grants", respond: () => json({ grants: [] }) }]);
+    seedSession();
+
+    const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
+    await flush();
+
+    expect(host.querySelector('[data-testid="connected-agents-empty"]')?.textContent).toContain("No agents yet.");
+    expect(host.querySelector('[data-testid="agent-grant-grant-1"]')).toBeNull();
+  });
+
+  it("asks to sign in again when there is no session, without calling the server", async () => {
+    const fetchMock = mockFetch([{ method: "GET", path: "/api/grants", respond: () => json(GRANTS) }]);
+
+    const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
+    await flush();
+
+    expect(host.querySelector('[data-testid="connected-agents-error"]')?.textContent).toContain("Sign in again");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows an error when the list fails, and Try again loads it", async () => {
+    let attempts = 0;
+    mockFetch([
+      {
+        method: "GET",
+        path: "/api/grants",
+        respond: () => {
+          attempts += 1;
+          return attempts === 1 ? json({ error: "boom" }, 500) : json(GRANTS);
+        },
+      },
+    ]);
+    seedSession();
+
+    const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
+    await flush();
+    expect(host.querySelector('[data-testid="connected-agents-error"]')?.textContent).toContain("Couldn’t load your connected agents");
+
+    click(host.querySelector("button.mike-agent-btn--quiet"));
+    await flush();
+    expect(host.querySelector('[data-testid="agent-grant-grant-1"]')).not.toBeNull();
+    expect(attempts).toBe(2);
+  });
+
+  it("asks before disconnecting, then removes the agent and buzzes with a warning", async () => {
+    const fetchMock = mockFetch([
+      { method: "GET", path: "/api/grants", respond: () => json(GRANTS) },
+      { method: "DELETE", path: "/api/grants/grant-1", respond: () => new Response(null, { status: 204 }) },
+    ]);
+    seedSession();
+
+    const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
+    await flush();
+
+    click(host.querySelector('[data-testid="agent-disconnect-grant-1"]'));
+    expect(host.querySelector('[data-testid="agent-confirm-grant-1"]')?.textContent).toContain("Disconnect Claude?");
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
+
+    click(host.querySelector('[data-testid="agent-confirm-disconnect-grant-1"]'));
+    await flush();
+
+    expect(vi.mocked(haptic)).toHaveBeenCalledWith("warning");
+    const deletes = fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE");
+    expect(deletes).toHaveLength(1);
+    expect(String(deletes[0][0])).toBe(`${BASE}/api/grants/grant-1`);
+    expect(host.querySelector('[data-testid="agent-grant-grant-1"]')).toBeNull();
+    expect(host.querySelector('[data-testid="agent-grant-grant-2"]')).not.toBeNull();
+  });
+
+  it("cancelling the confirmation disconnects nothing", async () => {
+    const fetchMock = mockFetch([{ method: "GET", path: "/api/grants", respond: () => json(GRANTS) }]);
+    seedSession();
+
+    const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
+    await flush();
+    click(host.querySelector('[data-testid="agent-disconnect-grant-1"]'));
+    click(host.querySelector("button.mike-agent-btn--quiet:not([data-testid])"));
+
+    expect(host.querySelector('[data-testid="agent-confirm-grant-1"]')).toBeNull();
+    expect(host.querySelector('[data-testid="agent-grant-grant-1"]')).not.toBeNull();
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
+  });
+
+  it("keeps the agent listed and says so when disconnecting fails", async () => {
+    mockFetch([
+      { method: "GET", path: "/api/grants", respond: () => json(GRANTS) },
+      { method: "DELETE", path: "/api/grants/grant-1", respond: () => json({ error: "boom" }, 500) },
+    ]);
+    seedSession();
+
+    const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
+    await flush();
+    click(host.querySelector('[data-testid="agent-disconnect-grant-1"]'));
+    click(host.querySelector('[data-testid="agent-confirm-disconnect-grant-1"]'));
+    await flush();
+
+    expect(host.querySelector('[data-testid="agent-grant-grant-1"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="agent-confirm-grant-1"]')?.textContent).toContain("Couldn’t disconnect this agent");
+  });
+});
+
+describe("Settings: the Connected agents row", () => {
+  const ROW = '[data-testid="open-connected-agents"]';
+
+  it("shows for a signed-in account when the server is configured", () => {
+    seedSession();
+    const host = mount(withProviders(createElement(PreferencesScreen)));
+    const row = host.querySelector(ROW);
+    expect(row?.textContent).toContain("Connected agents");
+    expect(row?.textContent).toContain("Log food from Claude, ChatGPT and more");
+  });
+
+  it("is hidden when signed out", () => {
+    const host = mount(withProviders(createElement(PreferencesScreen)));
+    expect(host.querySelector(ROW)).toBeNull();
+  });
+
+  it("is hidden when VITE_AGENT_MCP_URL is not set", () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", "");
+    seedSession();
+    const host = mount(withProviders(createElement(PreferencesScreen)));
+    expect(host.querySelector(ROW)).toBeNull();
+  });
+
+  it("is hidden for an on-device account, which has no server identity", () => {
+    seedSession("acct-local-1", "local-token");
+    const host = mount(withProviders(createElement(PreferencesScreen)));
+    // Signed in on this device (no "Sign in" row), but still no agents row.
+    const signIn = Array.from(host.querySelectorAll("button.settings-row")).find((b) => b.textContent?.startsWith("Sign in"));
+    expect(signIn).toBeUndefined();
+    expect(host.querySelector(ROW)).toBeNull();
+  });
+
+  it("opens the Connected agents screen from Settings", async () => {
+    mockFetch([{ method: "GET", path: "/api/grants", respond: () => json({ grants: [] }) }]);
+    seedSession();
+    const host = mount(withProviders(createElement(PreferencesScreen)));
+
+    click(host.querySelector(ROW));
+    await flush();
+
+    expect(host.querySelector('[data-testid="connected-agents-screen"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="connected-agents-empty"]')?.textContent).toContain("No agents yet.");
+  });
+});
