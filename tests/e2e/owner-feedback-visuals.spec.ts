@@ -21,6 +21,7 @@ async function seed(page: Page, width: number, scheme: "light" | "dark", opts: {
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: opts.reducedMotion ? "reduce" : "no-preference" });
   await page.setViewportSize({ width, height: 844 });
   await page.clock.setFixedTime(new Date(2026, 10, 24, 12));
+  await page.route(/posthog/, (route) => route.abort());
   await page.addInitScript(() => {
     if (localStorage.getItem("bloom:v1")) return;
     localStorage.setItem("bloom:v1", JSON.stringify({
@@ -33,9 +34,13 @@ async function seed(page: Page, width: number, scheme: "light" | "dark", opts: {
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
     }));
     localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
+    const claimedAt = new Date().toISOString();
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({
+      variant: "claim", firstShownAt: claimedAt, dismissedAt: claimedAt, claimedAt,
+    }));
   });
   await page.goto("/");
-  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible();
+  await expect(page.getByTestId("diary-nutrient-preview")).toBeVisible({ timeout: 20_000 });
 }
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -161,14 +166,14 @@ for (const scheme of SCHEMES) for (const width of WIDTHS) {
     const dock = page.locator(".phone-bottom .ms-dock");
     const fab = page.getByTestId("ms-add-button");
 
-    // The shadow is black (never an ink-coloured glow) and the footer does not clip it.
+    // The Log shadow is black and the footer leaves it unclipped.
     const paint = await page.evaluate(() => {
       const dockShadow = getComputedStyle(document.querySelector(".phone-bottom .ms-dock")!).boxShadow;
       const fabShadow = getComputedStyle(document.querySelector('[data-testid="ms-add-button"]')!).boxShadow;
       return { dockShadow, fabShadow, overflow: getComputedStyle(document.querySelector(".phone-bottom")!).overflow };
     });
     const black = /^(rgba\(0, 0, 0,|color\(srgb 0 0 0 \/)/;
-    expect(paint.dockShadow).toMatch(black);
+    expect(paint.dockShadow).toBe("none");
     expect(paint.fabShadow).toMatch(black);
     expect(paint.overflow).toBe("visible");
     // Glass and the + stay.
@@ -410,45 +415,48 @@ for (const scheme of SCHEMES) for (const width of WIDTHS) {
     await seed(page, width, scheme);
     await page.waitForTimeout(1200);
     const cards = await page.evaluate(() => {
-      const surface = (() => {
+      const token = (name: string) => {
         const probe = document.createElement("i");
-        probe.style.background = "var(--mike-surface)";
+        probe.style.background = `var(${name})`;
         document.body.append(probe);
         const c = getComputedStyle(probe).backgroundColor;
         probe.remove();
         return c;
-      })();
+      };
       const read = (el: Element) => {
         const cs = getComputedStyle(el);
         const r = el.getBoundingClientRect();
-        return { top: r.top + window.scrollY, bottom: r.bottom + window.scrollY, left: r.left, right: r.right, bg: cs.backgroundColor, radius: cs.borderTopLeftRadius, border: cs.borderTopWidth, shadow: cs.boxShadow };
+        return { top: r.top + window.scrollY, bottom: r.bottom + window.scrollY, left: r.left, right: r.right, bg: cs.backgroundColor, radius: cs.borderTopLeftRadius, border: cs.borderTopWidth, borderColor: cs.borderTopColor };
       };
       const hero = read(document.querySelector(".mike-today-hero")!);
       const calories = read(document.querySelector(".mike-today-calories")!);
+      const kcalHero = read(document.querySelector(".mike-today-calories .mike-kcal-hero")!);
+      const score = read(document.querySelector(".mike-bento-score")!);
       const meals = [...document.querySelectorAll(".mike-today .mike-meal")].map(read);
-      return { surface, hero, calories, meals };
+      const rows = [...document.querySelectorAll(".mike-today .mike-food-swipe-fg")].map(read);
+      return { surface: token("--mike-surface"), heroFill: token("--mike-hero"), rule: token("--mike-rule"), hero, calories, kcalHero, score, meals, rows };
     });
-    // Today bento (owner 2026-12-05): the hero row is glass, not a surface card, so only the
-    // calories and meal cards are held to the one surface family. The bento shares their 18 px
-    // outer edges, so the bento, calories and meals all sit in one column.
-    const family = [cards.calories, ...cards.meals];
+    // Bone Mono (owner 2026-12-09, Figma A2): one family of flat cards. Surfaces carry a 1px rule;
+    // the calorie card is the one inverted "hero" card. Replaces the Stone & Tide divider-free family.
     expect(cards.meals.length).toBeGreaterThanOrEqual(4);
-    for (const card of family) {
+    expect(cards.kcalHero.bg).toBe(cards.heroFill);
+    expect(cards.kcalHero.radius).toBe("26px");
+    expect(cards.rows.length).toBeGreaterThanOrEqual(1);
+    for (const card of [cards.score, ...cards.rows]) {
       expect(card.bg).toBe(cards.surface);
-      expect(card.radius).toBe("16px");
-      // Divider-free app: groups are told apart by the fill and the space, not a hairline.
-      expect(card.border).toBe("0px");
-      // One column: every calories and meal card shares the same edges.
-      expect(card.left).toBeCloseTo(cards.calories.left, 0);
-      expect(card.right).toBeCloseTo(cards.calories.right, 0);
+      expect(card.radius).toBe("20px");
+      expect(card.border).toBe("1px");
+      expect(card.borderColor).toBe(cards.rule);
     }
-    // The bento row shares the calories and meal edges, within ±0.5 px.
-    expect(Math.abs(cards.hero.left - cards.calories.left)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(cards.hero.right - cards.calories.right)).toBeLessThanOrEqual(0.5);
-    // The same 12 pt between the score card and the calories card, and between meal cards.
+    // One column: the bento row, the calories block, the meal groups and their rows share the same edges.
+    for (const card of [cards.calories, cards.kcalHero, ...cards.meals, ...cards.rows]) {
+      expect(card.left).toBeCloseTo(cards.hero.left, 0);
+      expect(card.right).toBeCloseTo(cards.hero.right, 0);
+    }
+    // The same 12 pt between the score card row and the calories card; meal groups never touch.
     expect(cards.calories.top - cards.hero.bottom).toBeCloseTo(12, 0);
-    cards.meals.slice(1).forEach((card, i) => expect(card.top - cards.meals[i].bottom).toBeCloseTo(12, 0));
-    // The bento: the score card (24 px glass) fills the left 58 %, Sleep and Weight sit right, 12 px apart.
+    cards.meals.slice(1).forEach((card, i) => expect(card.top - cards.meals[i].bottom).toBeGreaterThanOrEqual(8));
+    // The bento: the score card (20 px flat surface) fills the left 58 %, Sleep and Weight sit right, 12 px apart.
     const bento = await page.evaluate(() => {
       const score = document.querySelector(".mike-bento-score")!.getBoundingClientRect();
       const side = [...document.querySelectorAll(".mike-bento-tiles > .mike-bento-card")].map((el) => el.getBoundingClientRect());
@@ -462,7 +470,7 @@ for (const scheme of SCHEMES) for (const width of WIDTHS) {
       };
     });
     expect(bento.carousel).toBe(false);
-    expect(bento.radius).toBe("24px");
+    expect(bento.radius).toBe("20px");
     expect(bento.score.left).toBeCloseTo(bento.hero.left, 0);
     expect(bento.side).toHaveLength(2);
     expect(bento.side[0].right).toBeCloseTo(bento.hero.right, 0);

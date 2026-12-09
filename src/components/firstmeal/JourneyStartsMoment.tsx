@@ -303,12 +303,14 @@ export function JourneyStartsMoment({
 
               {/* Mike's dome, rising across the full width. */}
               <path
+                className="fm2-dome-body"
                 d="M0 320 V190 C0 106 87 40 195 40 C303 40 390 106 390 190 V320 Z"
                 fill={`url(#${gradientId})`}
               />
 
               {/* The botanical sprout, cresting over the apex. */}
               <path
+                className="fm2-dome-stem"
                 d="M195 46 C195 28 190 16 180 6"
                 fill="none"
                 stroke={sproutDark}
@@ -316,11 +318,11 @@ export function JourneyStartsMoment({
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <path d="M188 24 C168 22 156 10 158 0 C174 2 190 12 188 24 Z" fill={sproutDark} />
-              <path d="M192 18 C196 4 210 0 226 2 C224 16 210 24 192 18 Z" fill={sproutLight} />
+              <path className="fm2-dome-leaf" d="M188 24 C168 22 156 10 158 0 C174 2 190 12 188 24 Z" fill={sproutDark} />
+              <path className="fm2-dome-leaf" d="M192 18 C196 4 210 0 226 2 C224 16 210 24 192 18 Z" fill={sproutLight} />
 
               {/* Peaceful closed eyes and a serene smile. */}
-              <g fill="none" stroke="#102B3F" strokeWidth="9" strokeLinecap="round">
+              <g className="fm2-dome-face" fill="none" stroke="#102B3F" strokeWidth="9" strokeLinecap="round">
                 <path d="M118 150 Q142 176 166 150" />
                 <path d="M224 150 Q248 176 272 150" />
                 <path d="M160 208 Q195 234 230 208" />

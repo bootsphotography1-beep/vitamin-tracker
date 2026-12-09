@@ -1,0 +1,273 @@
+/* Bone Mono dock and chart surfaces. */
+
+:root[data-skin="bone-mono"] {
+  --bm-log-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="bone-mono"]:not([data-theme="light"]) {
+    --bm-log-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+}
+
+:root[data-skin="bone-mono"][data-theme="dark"] {
+  --bm-log-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-skin="bone-mono"] .phone-bottom::before {
+  background: linear-gradient(to bottom, transparent, var(--mike-canvas) calc(100% - 4px));
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-tabbar {
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: calc(100% - 40px);
+  max-width: 350px;
+  margin-inline: auto;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .bottom-nav.ms-dock {
+  flex: 0 1 auto;
+  align-items: center;
+  height: auto;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--mike-rule);
+  border-radius: 32px;
+  background: var(--mike-glass-fill);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  box-shadow: none;
+  font-family: var(--font);
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item {
+  flex: 0 0 52px;
+  flex-direction: row;
+  gap: 0;
+  height: 52px;
+  min-height: 52px;
+  padding: 0;
+  border-radius: 26px;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item-active {
+  flex-basis: auto;
+  height: auto;
+  padding: 14px 20px 14px 16px;
+  color: var(--mike-hero-ink);
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-icon.field-nav-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--mike-ink-2);
+  transition: color 220ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item-active .nav-icon {
+  color: var(--mike-hero-ink);
+  transition-delay: 90ms;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-icon svg {
+  stroke-width: 2;
+}
+
+/* The hidden text sizes the slot so the pill has its final geometry before
+   the visible label starts to open. */
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-label-slot {
+  position: absolute;
+  inset-inline-start: calc(50% + 20px);
+  display: grid;
+  grid-template-columns: max-content;
+  width: max-content;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-label-slot::before {
+  content: attr(data-label);
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item-active .nav-label-slot {
+  position: static;
+  flex: none;
+  margin-inline-start: 8px;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item .nav-label {
+  grid-area: 1 / 1;
+  width: max-content;
+  max-width: 0%;
+  overflow: hidden;
+  font: inherit;
+  white-space: nowrap;
+  color: var(--mike-hero-ink);
+  opacity: 0;
+  filter: blur(4px);
+  transition:
+    max-width 160ms var(--bm-ease-out),
+    opacity 160ms var(--bm-ease-out),
+    filter 160ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item-active .nav-label {
+  max-width: 100%;
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    max-width 220ms var(--bm-ease-out) 120ms,
+    opacity 220ms var(--bm-ease-out) 120ms,
+    filter 220ms var(--bm-ease-out) 120ms;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill {
+  top: 6px;
+  bottom: 6px;
+  left: var(--mike-rest-x);
+  right: var(--mike-rest-right);
+  border-radius: 26px;
+  background: var(--mike-hero);
+  transform: translateX(0);
+  transition:
+    left var(--bm-dur-tab) var(--bm-ease-out) var(--bm-dock-lag-left, 0ms),
+    right var(--bm-dur-tab) var(--bm-ease-out) var(--bm-dock-lag-right, 0ms),
+    transform var(--bm-dur-tab) var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill[data-travel="right"] {
+  --bm-dock-lag-left: 90ms;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill[data-travel="left"] {
+  --bm-dock-lag-right: 90ms;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill--dragging,
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock:has(.ms-dock-pill--dragging) .nav-label,
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock:has(.ms-dock-pill--dragging) .nav-icon {
+  transition: none;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-add-button {
+  width: 64px;
+  height: 64px;
+  background: var(--mike-hero);
+  color: var(--mike-hero-ink);
+  box-shadow: var(--bm-log-shadow);
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-add-button svg {
+  stroke-width: 2.25;
+}
+
+:root[data-skin="bone-mono"] .mike-header-avatar {
+  border: 1px solid var(--mike-rule);
+}
+
+@media (max-width: 350px) {
+  :root[data-skin="bone-mono"] .phone-bottom .ms-tabbar {
+    width: calc(100% - 24px);
+  }
+
+  :root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item-active {
+    padding-inline: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill,
+  :root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item .nav-icon,
+  :root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item .nav-label {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-skin="bone-mono"] .phone-bottom .bottom-nav.ms-dock {
+    background: var(--mike-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+:root[data-skin="bone-mono"] .phone-shell .chart-bento {
+  position: relative;
+  isolation: isolate;
+}
+
+:root[data-skin="bone-mono"] .phone-shell .tab-panel:has(.chart-bento-glow) {
+  overflow-x: visible;
+}
+
+:root[data-skin="bone-mono"] .phone-shell .chart-bento-glow {
+  inset: -92px auto auto -84px;
+  width: 440px;
+  height: 320px;
+  background: radial-gradient(ellipse, var(--mike-aura), transparent 72%);
+  -webkit-mask-image: none;
+  mask-image: none;
+  filter: blur(44px);
+}
+
+:root[data-skin="bone-mono"] .chart-bento,
+:root[data-skin="bone-mono"] .chart-detail-page {
+  --cb-down: var(--mike-fat);
+}
+
+:root[data-skin="bone-mono"] .sa-screen {
+  --sa-track: var(--mike-track);
+  --sa-grid: var(--mike-rule);
+  --sa-lane: var(--mike-sunken);
+  --sa-step: var(--mike-ink-3);
+  --sa-halo: var(--mike-surface);
+}
+
+:root[data-skin="bone-mono"] .phone-shell .chart-bento-card,
+:root[data-skin="bone-mono"] .phone-shell .phone-trend-charts > .mike-trend,
+:root[data-skin="bone-mono"] .chart-detail-card,
+:root[data-skin="bone-mono"] .mike-trend-insights__card,
+:root[data-skin="bone-mono"] .sa-card {
+  border: 1px solid var(--mike-rule);
+  border-radius: 20px;
+  background: var(--mike-surface);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-skin="bone-mono"] .phone-shell .chart-bento-card::before,
+:root[data-skin="bone-mono"] .chart-detail-card::before,
+:root[data-skin="bone-mono"] .sa-card::before {
+  content: none;
+}
+
+/* Bone Mono type (orchestrator, 2026-12-09): screen titles follow the approved
+ * A2 board, Inter Semi Bold with tight tracking, so Today, Charts, Mike and
+ * sub-pages match. Newsreader stays for editorial hero lines only (the welcome
+ * headline, the empty Mike prompt, the paywall headline). Delete this block to
+ * return every screen title to the editorial serif. */
+:root[data-skin="bone-mono"] :is(
+  .mike-page-title,
+  .screen-head > .heading,
+  .mike-nutrients-title,
+  .estimator-title
+) {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+:root[data-skin="bone-mono"] .mike-charts-title {
+  font-size: 32px;
+  line-height: 38px;
+}

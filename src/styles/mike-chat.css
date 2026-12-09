@@ -35,12 +35,47 @@ html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom {
   margin-inline: -2px;
 }
 
-.mc-toolbar-title {
+.mc-toolbar { align-items: flex-end; }
+
+.mc-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mc-kicker {
   margin: 0;
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
   color: var(--mike-ink-3);
+}
+
+.mc-title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.mc-toolbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Recipe-reply taste memory pills (Bone Mono styles them; plain list otherwise). */
+.mc-taste-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .mc-icon-btn {

@@ -240,20 +240,14 @@ export function TabPanel({ label, animate, children }: { label: string; animate:
   );
 }
 
-/* ---------- the glass dock ----------
- *
- * One dock, one selection pill. The pill is 66 px wide at the 390 px
- * reference, it follows a horizontal finger drag, and it settles into the
- * selected cell over 200 ms when the finger lifts.
- *
- * The centre **Add food** action is NOT a destination. A scrub across it
- * keeps the last real tab selected and never opens search; only a
- * deliberate tap opens it. A tap that moved less than the slop is a tap;
- * anything further is a drag, and the click that follows a drag is never a
- * second activation.
- *
- * The dock and the pill never move for a content change: the dock is
- * anchored to the shell and the pill is its own layer. */
+/* ---------- the dock ---------- */
+
+type DockLayout = {
+  activeId: NavItemId | null;
+  boneMono: boolean;
+  cells: DockCell<NavItemId>[];
+  direction: "left" | "right";
+};
 
 export function BottomNav({ onNavigate, onAdd }: {
   onNavigate?: (view: View, animate: boolean) => void;
@@ -264,39 +258,59 @@ export function BottomNav({ onNavigate, onAdd }: {
   const navRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [cells, setCells] = useState<DockCell<NavItemId>[]>([]);
-  const drag = useRef<{ pointerId: number; startX: number; navLeft: number; grab: number; moved: boolean } | null>(null);
+  const [layout, setLayout] = useState<DockLayout>({
+    activeId: null, boneMono: false, cells: [], direction: "right",
+  });
+  const drag = useRef<{
+    pointerId: number; startX: number; navLeft: number; grab: number; center: number; moved: boolean;
+  } | null>(null);
   const settlingTo = useRef<NavItemId | null>(null);
   /** When the click that follows a drag may no longer open anything. */
   const suppressClick = useRef(0);
   const selected = useRef<NavItemId | null>(activeNavId(state.view));
 
-  // The cells and their label/icon content widths are measured once the dock
-  // lays out, and again on resize, font load, or Dynamic Type changes.
-  useLayoutEffect(() => {
-    const measure = () => {
-      const nav = navRef.current;
-      if (!nav) return;
-      const navRect = nav.getBoundingClientRect();
-      const next: DockCell<NavItemId>[] = [];
-      NAV_ITEMS.forEach((item, index) => {
-        const el = itemRefs.current[index];
-        if (!el) return;
-        const rect = el.getBoundingClientRect();
-        if (rect.width <= 0) return;
+  const activeId = activeNavId(state.view);
+  const measure = useCallback(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const boneMono = document.documentElement.dataset.skin === "bone-mono";
+    const navRect = nav.getBoundingClientRect();
+    const left = navRect.left + nav.clientLeft;
+    const cells: DockCell<NavItemId>[] = [];
+    let measuredActive: NavItemId | null = null;
+    NAV_ITEMS.forEach((item, index) => {
+      const el = itemRefs.current[index];
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      if (el.getAttribute("aria-current") === "page") measuredActive = item.id;
+      const cell: DockCell<NavItemId> = { id: item.id, left: rect.left - left, width: rect.width };
+      if (!boneMono) {
         const labelWidth = el.querySelector<HTMLElement>(".nav-label")?.getBoundingClientRect().width ?? 0;
         const iconWidth = el.querySelector<HTMLElement>(".nav-icon")?.getBoundingClientRect().width ?? 0;
-        const contentWidth = Math.max(labelWidth, iconWidth);
-        next.push({
-          id: item.id,
-          left: rect.left - navRect.left,
-          width: rect.width,
-          ...(contentWidth > 0 ? { contentWidth } : {}),
-        });
-      });
-      setCells(next);
-    };
-    measure();
+        cell.contentWidth = Math.max(labelWidth, iconWidth);
+      }
+      cells.push(cell);
+    });
+    setLayout((previous) => {
+      const activeId = measuredActive;
+      if (previous.activeId === activeId && previous.boneMono === boneMono &&
+        previous.cells.length === cells.length && cells.every((cell, index) => {
+          const other = previous.cells[index];
+          return cell.id === other.id && cell.left === other.left &&
+            cell.width === other.width && cell.contentWidth === other.contentWidth;
+        })
+      ) return previous;
+
+      const from = NAV_ITEMS.findIndex((item) => item.id === previous.activeId);
+      const to = NAV_ITEMS.findIndex((item) => item.id === activeId);
+      const direction = from === to ? previous.direction : to < from ? "left" : "right";
+      return { activeId, boneMono, cells, direction };
+    });
+  }, []);
+
+  useLayoutEffect(measure, [activeId, measure]);
+  useLayoutEffect(() => {
     window.addEventListener("resize", measure);
     const nav = navRef.current;
     const ro = typeof ResizeObserver !== "undefined" && nav ? new ResizeObserver(measure) : null;
@@ -310,9 +324,8 @@ export function BottomNav({ onNavigate, onAdd }: {
       window.removeEventListener("resize", measure);
       ro?.disconnect();
     };
-  }, []);
+  }, [measure]);
 
-  const activeId = activeNavId(state.view);
   useLayoutEffect(() => {
     if (drag.current) return;
     if (!settlingTo.current || settlingTo.current === activeId) {
@@ -322,16 +335,35 @@ export function BottomNav({ onNavigate, onAdd }: {
     }
   }, [activeId]);
 
-  const widthForCell = (cell: DockCell<NavItemId> | null): number =>
-    cell ? pillWidthFor(cell.width, cell.contentWidth) : 0;
-
-  const activeCell = cells.find((cell) => cell.id === activeId) ?? null;
+  const { cells, boneMono } = layout;
+  const widthForCell = (cell: DockCell<NavItemId> | null): number => {
+    if (!cell) return 0;
+    return boneMono ? cell.width : pillWidthFor(cell.width, cell.contentWidth);
+  };
+  const activeCell = cells.find((cell) => cell.id === layout.activeId) ?? null;
   const pillWidth = widthForCell(activeCell);
   const restX = activeCell ? restingPillX(activeCell, pillWidth) : 0;
+  const pillStyle: CSSProperties & { "--mike-rest-x": string; "--mike-rest-right"?: string } = {
+    width: boneMono ? undefined : `${pillWidth}px`,
+    "--mike-rest-x": `${restX}px`,
+    "--mike-rest-right": boneMono ? `calc(100% - ${restX + pillWidth}px)` : undefined,
+  };
   const firstCell = cells[0] ?? null;
   const lastCell = cells[cells.length - 1] ?? null;
-  const minX = firstCell && pillWidth ? restingPillX(firstCell, pillWidth) : 0;
-  const maxX = lastCell && pillWidth ? restingPillX(lastCell, pillWidth) : 0;
+  const minX = firstCell ? boneMono ? firstCell.left : restingPillX(firstCell, pillWidth) : 0;
+  const maxX = lastCell ? boneMono ? lastCell.left + lastCell.width - pillWidth : restingPillX(lastCell, pillWidth) : 0;
+  const paintDrag = useCallback((center: number) => {
+    const x = clampPillX(center - pillWidth / 2, minX, maxX);
+    pillRef.current?.style.setProperty("transform", `translateX(${boneMono ? x - restX : x}px)`);
+  }, [boneMono, maxX, minX, pillWidth, restX]);
+
+  useLayoutEffect(() => {
+    const gesture = drag.current;
+    if (gesture?.moved) {
+      pillRef.current?.classList.add("ms-dock-pill--dragging");
+      paintDrag(gesture.center);
+    }
+  }, [paintDrag]);
 
   const selectTab = useCallback(
     (id: NavItemId, animate: boolean) => {
@@ -352,17 +384,19 @@ export function BottomNav({ onNavigate, onAdd }: {
     if (!nav || drag.current || document.documentElement.hasAttribute("data-mike-voice-over")) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const rect = nav.getBoundingClientRect();
-    const x = event.clientX - rect.left;
+    const navLeft = rect.left + nav.clientLeft;
+    const x = event.clientX - navLeft;
     // Preserve the grab point when starting on the pill. A touch that starts
     // on another tab picks up the centre when it becomes a scrub.
     const paintedPill = pillRef.current?.getBoundingClientRect();
-    const centre = paintedPill ? paintedPill.left - rect.left + pillWidth / 2 : restX + pillWidth / 2;
+    const centre = paintedPill ? paintedPill.left - navLeft + paintedPill.width / 2 : restX + pillWidth / 2;
     const grab = x - centre;
     drag.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
-      navLeft: rect.left,
-      grab: Math.abs(grab) <= pillWidth / 2 ? grab : 0,
+      navLeft,
+      grab: Math.abs(grab) <= (paintedPill?.width ?? pillWidth) / 2 ? grab : 0,
+      center: centre,
       moved: false,
     };
   };
@@ -385,9 +419,8 @@ export function BottomNav({ onNavigate, onAdd }: {
       }
     }
     const x = event.clientX - d.navLeft;
-    const centre = x - d.grab;
-    const xOffset = clampPillX(centre - pillWidth / 2, minX, maxX);
-    pillRef.current?.style.setProperty("transform", `translateX(${xOffset}px)`);
+    d.center = x - d.grab;
+    paintDrag(d.center);
     // The closest tab updates as the drag crosses it.
     const destination = scrubDestination(cells, x);
     if (destination && destination !== selected.current) {
@@ -411,7 +444,8 @@ export function BottomNav({ onNavigate, onAdd }: {
     if (target && selected.current !== activeId) {
       settlingTo.current = selected.current;
       const targetWidth = widthForCell(target);
-      pill?.style.setProperty("transform", `translateX(${restingPillX(target, targetWidth)}px)`);
+      const x = restingPillX(target, targetWidth);
+      pill?.style.setProperty("transform", `translateX(${boneMono ? x - restX : x}px)`);
     } else {
       settlingTo.current = null;
       pill?.style.removeProperty("transform");
@@ -477,8 +511,9 @@ export function BottomNav({ onNavigate, onAdd }: {
           ref={pillRef}
           className="ms-dock-pill"
           data-testid="ms-dock-pill"
+          data-travel={layout.direction}
           aria-hidden="true"
-          style={{ width: `${pillWidth}px`, "--mike-rest-x": `${restX}px` } as CSSProperties}
+          style={pillStyle}
         />
       ) : null}
       {NAV_ITEMS.map((item, index) => (
@@ -545,14 +580,16 @@ function NavTab({
       ref={register}
       type="button"
       className={`nav-item${active ? " nav-item-active" : ""}`}
+      aria-label={item.label}
       aria-current={active ? "page" : undefined}
       onClick={(event) => onActivate(event, item)}
     >
       <span className="nav-icon field-nav-icon" aria-hidden="true">
-        {/* Only the house fills when it is the current tab. */}
         <Icon name={NAV_TAB_ICON[item.id]} />
       </span>
-      <span className="nav-label">{item.label}</span>
+      <span className="nav-label-slot" data-label={item.label} aria-hidden="true">
+        <span className="nav-label">{item.label}</span>
+      </span>
     </button>
   );
 }

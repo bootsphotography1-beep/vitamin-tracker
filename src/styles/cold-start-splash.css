@@ -24,9 +24,9 @@
 .cold-start-splash {
   --cold-start-limb: #102B3F;
   /* The Welcome ring's covered tone (welcome-nutrient-ring.css): the track is it at 12%. */
-  --cold-start-lit: #1F9254;
+  --cold-start-lit: #A4572C;
   /* Light: the track is the tone at 12% and the head is white. Dark (below):
-     the track is solid white and the head is bright Mike green with a glow. */
+     the track is solid white and the head is a light Bone Mono clay with a glow. */
   --cold-start-track: var(--cold-start-lit);
   --cold-start-track-opacity: 0.12;
   --cold-start-head: #FFFFFF;
@@ -42,7 +42,7 @@
   inset: 0;
   z-index: 2147483000;
   overflow: hidden;
-  background: var(--mike-canvas, #F4F5F6);
+  background: var(--mike-canvas, #F4EFE7);
   color: var(--mike-ink, #111417);
   opacity: 1;
   transition: opacity 250ms ease-out;
@@ -54,27 +54,27 @@
 @media (prefers-color-scheme: dark) {
   .cold-start-splash {
     --cold-start-limb: #D8FCE4;
-    --cold-start-lit: #3DD68C;
+    --cold-start-lit: #E8A87C;
     --cold-start-track: #FFFFFF;
     --cold-start-track-opacity: 1;
-    --cold-start-head: #2BEE8F;
+    --cold-start-head: #F4C4A0;
     --cold-start-glow-display: inline;
   }
 }
 
 :root[data-theme="dark"] .cold-start-splash {
   --cold-start-limb: #D8FCE4;
-  --cold-start-lit: #3DD68C;
+  --cold-start-lit: #E8A87C;
   --cold-start-track: #FFFFFF;
   --cold-start-track-opacity: 1;
-  --cold-start-head: #2BEE8F;
+  --cold-start-head: #F4C4A0;
   --cold-start-glow-display: inline;
 }
 
 :root[data-theme="light"] .cold-start-splash {
   --cold-start-limb: #102B3F;
-  --cold-start-lit: #1F9254;
-  --cold-start-track: #1F9254;
+  --cold-start-lit: #A4572C;
+  --cold-start-track: #A4572C;
   --cold-start-track-opacity: 0.12;
   --cold-start-head: #FFFFFF;
   --cold-start-glow-display: none;

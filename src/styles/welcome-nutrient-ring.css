@@ -13,14 +13,14 @@
  *            ([data-wnr-ring]): exactly d x d, centred in the hero box `.wnr`
  *            (1.185 d square, the symbols' room).
  * Colour     the Today ring's covered tone, from the same palette
- *            (SCORE_RING_PALETTE.accent): #1F9254 light, #3DD68C dark. No
+ *            (SCORE_RING_PALETTE.accent): #A4572C light, #E8A87C dark (Bone Mono clay). No
  *            violet. Light: the track is that tone at 12%, the head is white.
  *            Dark: the empty track is solid white (#FFFFFF, opacity 1); each
- *            segment turns from white to #3DD68C over 400 ms (ease-in-out) as
- *            the head passes; the head is bright Mike green (rgb 43 238 143, written as rgb() because
- *            the palette guard in r35 only allows the ring's three hex greens) with a
- *            soft green glow (blur 5 units, opacity .75), so it reads against
- *            the white. Symbols light #3DD68C as before.
+ *            segment turns from white to #E8A87C over 400 ms (ease-in-out) as
+ *            the head passes; the head is a light clay (rgb 244 196 160, written as rgb() because
+ *            the palette guard in r35 only allows the ring's three hex clays) with a
+ *            soft warm glow (blur 5 units, opacity .75), so it reads against
+ *            the white. Symbols light #E8A87C as before.
  * Motion     transform, opacity and filter only. Nothing here changes layout.
  *    0 - 300 ms      the track fades in (28 segments at 12%); after the
  *                    cold-start splash it is already there (see data-from-splash)
@@ -59,8 +59,8 @@
 
 .wnr {
   --wnr-w: calc(var(--wnr-d) * 1.185);
-  --wnr-lit: #1F9254;
-  --wnr-lit-text: #17784A;
+  --wnr-lit: #A4572C;
+  --wnr-lit-text: #9A5228;
   --wnr-head: #FFFFFF;
   --wnr-idle: #FFFFFF;
   /* The empty track and how a segment lights. Light: the tone at 12%, and the
@@ -96,9 +96,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .wnr {
-    --wnr-lit: #3DD68C;
-    --wnr-lit-text: #3DD68C;
-    --wnr-head: rgb(43, 238, 143);
+    --wnr-lit: #E8A87C;
+    --wnr-lit-text: #E8A87C;
+    --wnr-head: rgb(244, 196, 160);
     --wnr-track-opacity: 0;
     --wnr-seg-anim: wnr-seg-tint;
     --wnr-seg-ms: 400ms;
@@ -108,9 +108,9 @@
 }
 
 :root[data-theme="dark"] .wnr {
-  --wnr-lit: #3DD68C;
-  --wnr-lit-text: #3DD68C;
-  --wnr-head: rgb(43, 238, 143);
+  --wnr-lit: #E8A87C;
+  --wnr-lit-text: #E8A87C;
+  --wnr-head: rgb(244, 196, 160);
   --wnr-track-opacity: 0;
   --wnr-seg-anim: wnr-seg-tint;
   --wnr-seg-ms: 400ms;

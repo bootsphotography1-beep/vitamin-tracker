@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
@@ -390,6 +390,26 @@ export function DiaryScreen() {
 
   const glucoseOverview = useGlucoseOverview(healthOn && glucoseOpen);
 
+  /* Bone Mono "Details settle" reveal: on first mount and when the selected day
+   * changes (not on every re-render), the Today sections get `.bm-reveal` with
+   * a `--bm-i` stagger index. The classes are applied to the section elements
+   * directly so no wrapper disturbs the stack's gap or the sections' refs. The
+   * keyframes are skipped under Reduce Motion in tokens.css. */
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const stack = stackRef.current;
+    if (!stack) return;
+    const targets = Array.from(stack.children).filter(
+      (node): node is HTMLElement => node instanceof HTMLElement && node.matches(".mike-today-head, .mike-week, section"),
+    );
+    targets.forEach((node, index) => {
+      node.classList.remove("bm-reveal");
+      node.style.setProperty("--bm-i", String(index));
+    });
+    void stack.offsetWidth; // restart the animation when the day changes
+    targets.forEach((node) => node.classList.add("bm-reveal"));
+  }, [date]);
+
   const viewMeal = (meal: MealSlot) => {
     const heading = document.getElementById(`diary-meal-${meal}`);
     heading?.focus({ preventScroll: true });
@@ -399,7 +419,7 @@ export function DiaryScreen() {
   return (
     <JustLoggedContext.Provider value={justLoggedId}>
     <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
-    <div className="mike-diary-stack mike-today" data-testid="today-screen">
+    <div className="mike-diary-stack mike-today" data-testid="today-screen" ref={stackRef}>
       {logMotionNode}
       <PinnedSummary visible={pinned && !editing} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
@@ -984,7 +1004,7 @@ function FoodList({
                   }
                 }}
               >
-                <FoodRowIcon className="mike-food-thumb" id={e.foodId} name={e.name} size={42} />
+                <FoodRowIcon className="mike-food-thumb" id={e.foodId} name={e.name} size={48} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>

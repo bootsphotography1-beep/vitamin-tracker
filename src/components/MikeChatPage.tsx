@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { trackEvent } from "../lib/analytics";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
@@ -44,6 +44,7 @@ import {
   type NoteUserEntry,
 } from "../lib/mikeNotes";
 import type { MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
+import { readTaste, tasteChips, type TasteChip } from "../lib/recipeTaste";
 import { SpeechCaptureError, startSpeechCapture, type SpeechCaptureSession } from "../lib/nativeSpeech";
 import { computeTotals } from "../lib/nutrition";
 import { resolveEnergyTarget } from "../lib/nutritionTargets";
@@ -148,6 +149,37 @@ function SendGlyph() {
   );
 }
 
+/** What Mike remembers about this person's taste, as up to three small pills
+ *  under a recipe reply. Built from stored taste only; empty for a new person.
+ *  A pill whose text changed since the last render (a fresh Like) pops. */
+function TasteChips({ chips, revealFrom }: { chips: readonly TasteChip[]; revealFrom: number | null }) {
+  const seen = useRef<Map<TasteChip["kind"], string> | null>(null);
+  const popping = new Set<TasteChip["kind"]>();
+  // After the first paint, any pill that is new or reads differently pops in.
+  if (seen.current) {
+    for (const chip of chips) if (seen.current.get(chip.kind) !== chip.text) popping.add(chip.kind);
+  }
+  useEffect(() => {
+    seen.current = new Map(chips.map((chip) => [chip.kind, chip.text]));
+  });
+  if (chips.length === 0) return null;
+  return (
+    <ul className="mc-taste-chips" aria-label="What Mike remembers about your taste" data-testid="mc-taste-chips">
+      {chips.map((chip, index) => (
+        <li
+          key={`${chip.kind}:${chip.text}`}
+          className={`mc-taste-chip is-${chip.kind}${popping.has(chip.kind) ? " bm-pop" : revealFrom == null ? "" : " bm-reveal"}`}
+          style={revealFrom == null ? undefined : { "--bm-i": revealFrom + index } as CSSProperties}
+          data-testid={`mc-taste-chip-${chip.kind}`}
+        >
+          <Icon name={chip.kind === "liked" ? "heart" : chip.kind === "disliked" ? "close" : "spark"} size={16} />
+          <span>{chip.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** One line per logged food: "Grapes · 100 g · 69 kcal". */
 function LoggedReceipt({
   log,
@@ -208,6 +240,13 @@ export function MikeChatPage() {
   const [loggedCards, setLoggedCards] = useState<ReadonlySet<string>>(() => new Set());
   const [listening, setListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
+  // Taste memory changes when a card gets Like / Not for me; bump to re-read it.
+  const [, setTasteTick] = useState(0);
+  // Entrance motion belongs to what arrived while this page was open: a reply's
+  // cards and chips reveal once, and a sent line lifts once. A remount (tab
+  // switch) or a re-render never replays them.
+  const freshReplies = useRef<Set<string>>(new Set());
+  const freshUserLines = useRef<Set<string>>(new Set());
 
   const aliveRef = useRef(true);
   const busyRef = useRef(false);
@@ -410,6 +449,7 @@ export function MikeChatPage() {
 
   const addMikeReply = useCallback((date: string, text: string, replyToId: string, cards: MikeRecipeSuggestion[] = [], isClarification = false) => {
     const reply = appendMikeReply(store, date, text, { replyToId, isClarification });
+    if (cards.length > 0) freshReplies.current.add(reply.id);
     if (cards.length > 0) setSuggestions((current) => ({ ...current, [reply.id]: cards }));
     commit();
     streamReply(reply.id, text);
@@ -432,6 +472,7 @@ export function MikeChatPage() {
     setHistoryOpen(false);
     haptic("light");
     const line = appendUserLine(store, date, text);
+    freshUserLines.current.add(line.id);
     setDraft("");
     commit();
     const controller = new AbortController();
@@ -698,7 +739,7 @@ export function MikeChatPage() {
     if (entry.kind === "user") {
       return (
         <div key={entry.id} className="mc-user" data-testid="mc-user-message">
-          <p className="mc-user-bubble">{entry.text}</p>
+          <p className={`mc-user-bubble${freshUserLines.current.has(entry.id) ? " is-lifting" : ""}`}>{entry.text}</p>
         </div>
       );
     }
@@ -706,9 +747,13 @@ export function MikeChatPage() {
       const text = streaming?.id === entry.id ? streaming.text : entry.text;
       const cards = (suggestions[entry.id] ?? []).filter((card) => suggestionPassesPreferences(card, diet, exclusions));
       const done = streaming?.id !== entry.id;
+      const fresh = freshReplies.current.has(entry.id);
+      const shownIds = cards.map((card) => card.kind === "curated" ? card.evaluated.recipe.id : card.id);
+      const chips = done && cards.length > 0 ? tasteChips(readTaste(), shownIds) : [];
       return (
         <div key={entry.id} className="mc-mike" data-testid="mc-mike-message" aria-busy={!done || undefined}>
           <MikeMessageText text={text} className="mc-mike-text" />
+          {done && cards.length > 0 ? <TasteChips chips={chips} revealFrom={fresh ? 0 : null} /> : null}
           {done && cards.length > 0 ? (
             <div className="mc-cards">
               {cards.map((card, index) => {
@@ -721,9 +766,11 @@ export function MikeChatPage() {
                     expanded={expandedCard === key}
                     justLogged={loggedCards.has(key)}
                     featured={index === 0}
+                    reveal={fresh ? chips.length + index : undefined}
                     onToggle={() => setExpandedCard((open) => open === key ? null : key)}
                     onLog={(item) => logCard(item, key)}
                     onFindInDiary={findInDiary}
+                    onVerdict={() => setTasteTick((value) => value + 1)}
                   />
                 );
               })}
@@ -748,20 +795,25 @@ export function MikeChatPage() {
   return (
     <div ref={pageRef} className="mc-page" data-testid="mike-chat-page">
       <div className="mc-toolbar">
-        <button
-          type="button"
-          className="mc-icon-btn"
-          aria-label="Chat history"
-          aria-expanded={historyOpen}
-          data-testid="mc-history-btn"
-          onClick={() => { haptic("selection"); setHistoryOpen((open) => !open); }}
-        >
-          <Icon name="history" size={20} />
-        </button>
-        <p className="mc-toolbar-title">{isToday ? "Nutrition coach" : dayLabel(selected, today)}</p>
-        <button type="button" className="mc-icon-btn" aria-label="New chat" data-testid="mc-new-chat" onClick={newChat}>
-          <Icon name="edit" size={20} />
-        </button>
+        <div className="mc-head">
+          <p className="mc-kicker">{isToday ? "Your food coach" : "Earlier chat"}</p>
+          <p className="mc-title" data-testid="mc-title">{isToday ? "Mike" : dayLabel(selected, today)}</p>
+        </div>
+        <div className="mc-toolbar-actions">
+          <button
+            type="button"
+            className="mc-icon-btn"
+            aria-label="Chat history"
+            aria-expanded={historyOpen}
+            data-testid="mc-history-btn"
+            onClick={() => { haptic("selection"); setHistoryOpen((open) => !open); }}
+          >
+            <Icon name="history" size={20} />
+          </button>
+          <button type="button" className="mc-icon-btn" aria-label="New chat" data-testid="mc-new-chat" onClick={newChat}>
+            <Icon name="edit" size={20} />
+          </button>
+        </div>
       </div>
 
       {historyOpen ? (

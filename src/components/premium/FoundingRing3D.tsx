@@ -132,6 +132,9 @@ function createEngine(
   } = THREE;
 
   const { canvas, renderer } = createRenderer(THREE, holder);
+  const boneAccent = document.documentElement.dataset.skin === "bone-mono"
+    ? getComputedStyle(holder).getPropertyValue("--mike-accent").trim()
+    : "";
   renderer.setPixelRatio(Math.min(FOUNDING_RING_MAX_PIXEL_RATIO, window.devicePixelRatio || 1));
   renderer.setClearColor(0x000000, 0);
 
@@ -151,7 +154,7 @@ function createEngine(
   scene.add(new AmbientLight(0xffffff, 0.55));
   const key = new DirectionalLight(0xffffff, 1.4);
   key.position.set(-180, 260, 420);
-  const rim = new DirectionalLight(FOUNDING_RING_GREEN, 0.6);
+  const rim = new DirectionalLight(boneAccent || FOUNDING_RING_GREEN, 0.6);
   rim.position.set(260, -200, 120);
   scene.add(key, rim);
 
@@ -184,7 +187,7 @@ function createEngine(
     // The pivot is the tile's own centre, so a tumbler spins in place.
     geometry.translate(-seed.home.x, -seed.home.y, 0);
 
-    const colour = mixHex(FOUNDING_RING_TEAL, FOUNDING_RING_GREEN, index / (FOUNDING_RING_SEGMENTS - 1));
+    const colour = boneAccent || mixHex(FOUNDING_RING_TEAL, FOUNDING_RING_GREEN, index / (FOUNDING_RING_SEGMENTS - 1));
     const material = new MeshStandardMaterial({
       color: colour,
       roughness: 0.42,

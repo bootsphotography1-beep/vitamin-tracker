@@ -1,0 +1,169 @@
+/* Bone Mono · token layer (owner-approved 2026-12-09, Figma board "A2 · Bone Mono").
+ *
+ * Switched on by `data-skin="bone-mono"` on <html> (index.html). Every rule here
+ * is scoped to that attribute, so it outranks the Stone & Tide tokens in app.css
+ * regardless of stylesheet load order, and removing the attribute restores the
+ * old palette.
+ *
+ * Dark is the reference: warm charcoal ground, flat surfaces with a 1px rule,
+ * a bone-cream "hero" colour (calorie card, active tab, Log button, user bubble,
+ * send) and a soft clay accent. Light mode inverts the hero to charcoal on a
+ * bone-paper ground.
+ */
+
+:root[data-skin="bone-mono"] {
+  --mike-canvas: #F4EFE7;
+  --mike-surface: #FFFCF7;
+  --mike-sunken: #ECE5DA;
+  --mike-track: #E6DED2;
+  --mike-ink: #1C1712;
+  --mike-ink-2: #5E554B;
+  --mike-ink-3: #6B6258;
+  --mike-rule: #E3DACD;
+  --mike-cta: #1C1712;
+  --mike-on-cta: #F3EEE7;
+  --mike-accent: #A4572C;
+  --mike-accent-text: #9A5228;
+  --mike-accent-soft: #F5E6DA;
+  --mike-protein: #3D5FC0;
+  --mike-carbs: #9C640B;
+  --mike-fat: #B8503B;
+  --mike-protein-soft: #E6EBF8;
+  --mike-carbs-soft: #F7ECD9;
+  --mike-fat-soft: #F7E4DE;
+
+  /* Bone Mono additions */
+  --mike-hero: var(--mike-cta);
+  --mike-hero-ink: var(--mike-on-cta);
+  --mike-hero-sub: #B9AFA3;
+  --mike-chip: #EFE8DD;
+  --mike-aura: rgba(214, 178, 140, 0.28);
+
+  --mike-glass-fill: rgba(255, 252, 247, 0.94);
+  --mike-quiet-fill: rgba(236, 229, 218, 0.92);
+  --mike-macro-protein: var(--mike-protein);
+  --mike-macro-carbohydrates: var(--mike-carbs);
+  --mike-macro-totalfat: var(--mike-fat);
+
+  /* Flat surfaces: the glass sheen and the green glow are retired. */
+  --bento-glass: var(--mike-surface);
+  --bento-sheen: none;
+  --bento-edge: var(--mike-rule);
+  --bento-shadow: none;
+  --bento-highlight: transparent;
+  --bento-glow-teal: var(--mike-aura);
+  --bento-glow-green: transparent;
+  --bento-track: var(--mike-track);
+  --cb-glass: var(--mike-surface);
+  --cb-sheen: none;
+  --cb-edge: var(--mike-rule);
+  --cb-shadow: none;
+  --cb-highlight: transparent;
+  --cb-glow-teal: var(--mike-aura);
+  --cb-glow-green: transparent;
+  --cb-up: var(--mike-accent-text);
+  --cb-down: var(--mike-fat);
+  --sa-sheen: none;
+
+  /* Motion, distilled from the owner's Marked "Animations" saves. */
+  --bm-ease-out: cubic-bezier(0.22, 1, 0.36, 1);   /* settle: card reveal, pill travel */
+  --bm-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1); /* overshoot: reaction pop, check draw */
+  --bm-ease-roll: cubic-bezier(0.2, 0.8, 0.2, 1);   /* odometer digits */
+  --bm-dur-pop: 380ms;
+  --bm-dur-reveal: 420ms;
+  --bm-dur-roll: 520ms;
+  --bm-dur-tab: 440ms;
+  --bm-stagger: 50ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="bone-mono"]:not([data-theme="light"]) {
+    --mike-canvas: #12100E;
+    --mike-surface: #1B1815;
+    --mike-sunken: #161411;
+    --mike-track: #2A2622;
+    --mike-ink: #F3EEE7;
+    --mike-ink-2: #A69E94;
+    --mike-ink-3: #857D74;
+    --mike-rule: #2E2A25;
+    --mike-cta: #EFE7DA;
+    --mike-on-cta: #1C1712;
+    --mike-accent: #E8A87C;
+    --mike-accent-text: #E8A87C;
+    --mike-accent-soft: #33241A;
+    --mike-protein: #93AEE3;
+    --mike-carbs: #E3B062;
+    --mike-fat: #E2876F;
+    --mike-protein-soft: #1E2436;
+    --mike-carbs-soft: #33281A;
+    --mike-fat-soft: #36211B;
+    --mike-hero-sub: #6A6055;
+    --mike-chip: #24201C;
+    --mike-aura: rgba(90, 59, 36, 0.45);
+    --mike-glass-fill: rgba(27, 24, 21, 0.94);
+    --mike-quiet-fill: rgba(22, 20, 17, 0.9);
+    --mike-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), 0 2px 4px rgba(0, 0, 0, 0.28);
+  }
+}
+
+:root[data-skin="bone-mono"][data-theme="dark"] {
+  --mike-canvas: #12100E;
+  --mike-surface: #1B1815;
+  --mike-sunken: #161411;
+  --mike-track: #2A2622;
+  --mike-ink: #F3EEE7;
+  --mike-ink-2: #A69E94;
+  --mike-ink-3: #857D74;
+  --mike-rule: #2E2A25;
+  --mike-cta: #EFE7DA;
+  --mike-on-cta: #1C1712;
+  --mike-accent: #E8A87C;
+  --mike-accent-text: #E8A87C;
+  --mike-accent-soft: #33241A;
+  --mike-protein: #93AEE3;
+  --mike-carbs: #E3B062;
+  --mike-fat: #E2876F;
+  --mike-protein-soft: #1E2436;
+  --mike-carbs-soft: #33281A;
+  --mike-fat-soft: #36211B;
+  --mike-hero-sub: #6A6055;
+  --mike-chip: #24201C;
+  --mike-aura: rgba(90, 59, 36, 0.45);
+  --mike-glass-fill: rgba(27, 24, 21, 0.94);
+  --mike-quiet-fill: rgba(22, 20, 17, 0.9);
+  --mike-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), 0 2px 4px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-skin="bone-mono"],
+:root[data-skin="bone-mono"] body {
+  background-color: var(--mike-canvas);
+}
+
+/* Shared Bone Mono motion primitives. Components opt in with these classes. */
+@keyframes bm-reveal {
+  from { opacity: 0; filter: blur(8px); transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+@keyframes bm-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.9); }
+  70% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+:root[data-skin="bone-mono"] .bm-reveal {
+  animation: bm-reveal var(--bm-dur-reveal) var(--bm-ease-out) both;
+  animation-delay: calc(var(--bm-i, 0) * var(--bm-stagger));
+}
+
+:root[data-skin="bone-mono"] .bm-pop {
+  animation: bm-pop var(--bm-dur-pop) var(--bm-ease-pop);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="bone-mono"] .bm-reveal,
+  :root[data-skin="bone-mono"] .bm-pop {
+    animation: none;
+  }
+}

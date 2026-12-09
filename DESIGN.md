@@ -1,52 +1,57 @@
-# Design System — Mike (Stone & Tide)
+# Design System — Mike (Bone Mono)
 
-Synthesized from **Impeccable** (Operate Mode + iOS HIG + Craft Floor) and **design-taste-frontend** (anti-slop strict system discipline, zero violet/lavender, real product UI & studio artwork).
+Owner-approved 2026-12-09 (Figma `gcmqaEj9wzhZ5Ljkc4GnqV`, page "Mono Sleek · colour variants", board "A2 · Bone Mono"). Bone Mono replaces the N1 "Stone & Tide" palette. The layout language is **Mono Sleek**: flat graphite surfaces with a 1px rule, one bright "hero" colour for the calorie card, active tab, Log button, user chat bubble and send, and a soft clay accent. No glass gradients, no green or teal glow, no violet or lavender.
 
-## 1. Visual World & Palette — Stone & Tide
+## 1. Visual World & Palette — Bone Mono
 
-**Mode:** Operate (primary app screens: Diary, Nutrients, Search, Portion, Estimator, You) with restrained Expressive moments on Welcome & Meal Saved celebration.
+**How it is switched on:** `data-skin="bone-mono"` on `<html>` (`index.html`). Every Bone Mono rule is scoped to that attribute, so it outranks the legacy Stone & Tide tokens in `src/styles/app.css` regardless of load order. Removing the attribute restores the old palette.
 
-The canonical **Stone & Tide** palette is defined in `src/styles/app.css` §0 (light defaults on `:root`; dark overrides on `@media (prefers-color-scheme: dark) :root:not([data-theme="light"])` and `:root[data-theme="dark"]`).
+| File | Owns |
+|---|---|
+| `src/styles/bone-mono/tokens.css` | Palette (dark + light), motion tokens, `.bm-reveal` / `.bm-pop` |
+| `src/styles/bone-mono/chrome.css` | Tab bar, Log button, Trends/Sleep surfaces, screen-title type |
+| `src/styles/bone-mono/today.css` | Today: week strip, calorie hero, macro rings, score card, food rows |
+| `src/styles/bone-mono/mike.css` | Mike chat: bubbles, taste chips, recipe cards, composer |
+| `src/styles/bone-mono/onboarding.css` | First run, nutrition setup, journey moment, founding paywall |
+
+**Dark is the reference.** Light mode inverts the hero to charcoal on bone paper.
 
 ### Surface, Ink & Rule Tokens
-| Token | Light | Dark | Usage |
+| Token | Dark | Light | Usage |
 |---|---|---|---|
-| `--mike-canvas` | `#F4F5F6` | `#0E1012` | App ground |
-| `--mike-surface` | `#FFFFFF` | `#171A1D` | Grouped cards, rows, sheets (`1px solid var(--mike-rule)`) |
-| `--mike-sunken` | `#ECEEF0` | `#121518` | Secondary fills, inactive segmented controls, inset wells |
-| `--mike-track` | `#ECEEF0` | `#25292D` | Progress & gauge tracks |
-| `--mike-ink` | `#111417` | `#F1F3F4` | Primary ink |
-| `--mike-ink-2` | `#565D63` | `#9AA2A8` | Secondary labels & metadata |
-| `--mike-ink-3` | `#666D73` | `#7C848B` | Tertiary labels, captions, muted placeholders |
-| `--mike-rule` | `#E2E5E8` | `#2A2F34` | Crisp `1px` hairlines & dividers |
+| `--mike-canvas` | `#12100E` | `#F4EFE7` | App ground (warm charcoal / bone paper) |
+| `--mike-surface` | `#1B1815` | `#FFFCF7` | Cards, rows, sheets (`1px solid var(--mike-rule)`) |
+| `--mike-sunken` | `#161411` | `#ECE5DA` | Inset wells, quiet pills |
+| `--mike-track` | `#2A2622` | `#E6DED2` | Ring and gauge tracks |
+| `--mike-chip` | `#24201C` | `#EFE8DD` | Macro chips, secondary pill buttons |
+| `--mike-ink` | `#F3EEE7` | `#1C1712` | Primary ink |
+| `--mike-ink-2` | `#A69E94` | `#5E554B` | Secondary labels |
+| `--mike-ink-3` | `#857D74` | `#6B6258` | Tertiary labels (AA on canvas) |
+| `--mike-rule` | `#2E2A25` | `#E3DACD` | 1px hairline on every surface |
 
-### CTA, Tide Accent & Macro Tokens (STRICT BAN: zero violet / lavender)
-| Token | Light | Dark | Usage |
+### Hero, Accent & Macro Tokens (STRICT BAN: zero violet / lavender)
+| Token | Dark | Light | Usage |
 |---|---|---|---|
-| `--mike-cta` | `#111417` | `#F1F3F4` | Primary CTA fill |
-| `--mike-on-cta` | `#FFFFFF` | `#111417` | High-contrast ink on primary CTA |
-| `--mike-accent` | `#0A6C74` | `#5CC6CC` | Tide accent (active focus, micronutrient sufficiency, verified tags) |
-| `--mike-accent-text` | `#0A6C74` | `#5CC6CC` | Accessible Tide accent text |
-| `--mike-accent-soft` | `#E3F1F2` | `#12292B` | Soft Tide tint (active pills, selection highlight, subtle badges) |
-| `--mike-protein` | `#4169D8` | `#7FA6F0` | Protein macro color |
-| `--mike-protein-soft` | `#E7ECFA` | `#1B2740` | Protein macro soft tint |
-| `--mike-carbs` | `#B8780E` | `#E9A75A` | Carbohydrates macro color |
-| `--mike-carbs-soft` | `#FBF1DF` | `#3B2D18` | Carbohydrates macro soft tint |
-| `--mike-fat` | `#CF5F5F` | `#F28A9C` | Fat macro color |
-| `--mike-fat-soft` | `#FBE9E9` | `#3A2226` | Fat macro soft tint |
-| `--mike-validation` | `#B3261E` | `#F2B8B5` | Validation errors & destructive alerts |
-| `--mike-validation-bg` | `#FCEEEE` | `#3A1F1E` | Validation error surface tint |
+| `--mike-hero` (= `--mike-cta`) | `#EFE7DA` bone | `#1C1712` charcoal | Calorie hero card, active tab pill, Log button, user bubble, send, primary CTA |
+| `--mike-hero-ink` (= `--mike-on-cta`) | `#1C1712` | `#F3EEE7` | Ink on the hero |
+| `--mike-hero-sub` | `#6A6055` | `#B9AFA3` | Secondary text on the hero |
+| `--mike-accent` | `#E8A87C` clay | `#A4572C` | Micronutrient coverage, kickers, logged-day dots, Like state |
+| `--mike-accent-text` | `#E8A87C` | `#9A5228` | Accessible accent text |
+| `--mike-accent-soft` | `#33241A` | `#F5E6DA` | Nutrient badges, liked pill |
+| `--mike-protein` | `#93AEE3` | `#3D5FC0` | Protein |
+| `--mike-carbs` | `#E3B062` | `#9C640B` | Carbohydrates |
+| `--mike-fat` | `#E2876F` | `#B8503B` | Fat |
+| `--mike-aura` | `rgba(90,59,36,.45)` | `rgba(214,178,140,.28)` | The single warm glow (top-left) on Today, Trends, onboarding |
+| `--mike-validation` | `#F2B8B5` | `#B3261E` | Errors and destructive actions (unchanged) |
+
+Retired under Bone Mono: the glass sheens (`--bento-sheen`, `--cb-sheen`, `--sa-sheen` are `none`), the green/teal bento and chart glows, and glass card fills (cards are flat surface + rule). The mascot keeps its own navy/mint limb colours.
 
 ### Legacy CSS Aliases
-Legacy `--mike-coral*`, `--mike-success`, and `--mike-teal` custom properties in `src/styles/app.css` are compatibility aliases resolving to the Stone & Tide tokens (not a separate coral palette):
-- `--mike-coral` → `var(--mike-ink)` (and `var(--mike-cta)` under `html[data-mike-theme]`), `--mike-coral-cta` → `var(--mike-cta)`, `--mike-coral-ink` → `var(--mike-on-cta)`, `--mike-coral-soft` → `var(--mike-sunken)` (and `var(--mike-accent-soft)` under `html[data-mike-theme]`), `--mike-coral-border` → `var(--mike-rule)`, `--mike-coral-lip` → `transparent`.
-- `--mike-success`, `--mike-emerald`, and `--mike-teal` → `var(--mike-accent)`.
-- `--mike-quiet` → `var(--mike-sunken)`, `--mike-glass` → `var(--mike-surface)`, `--mike-text` → `var(--mike-ink)`, `--mike-text-2` → `var(--mike-ink-2)`.
-- `--mike-amber` / `--mike-amber-soft` → `var(--mike-carbs)` / `var(--mike-carbs-soft)`; `--mike-rose` / `--mike-rose-soft` → `var(--mike-fat)` / `var(--mike-fat-soft)`.
+The Stone & Tide aliases in `src/styles/app.css` (`--mike-coral*`, `--mike-success`, `--mike-teal`, `--mike-quiet`, `--mike-glass`, …) still resolve through the core tokens, so under Bone Mono they pick up the Bone Mono values automatically.
 
 ## 2. Typography & Browser Surface Polish
 
-- **Family:** Single native-iOS sans stack (`-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif`) for clean MacroFactor/Hevy scanability.
+- **Family:** Inter for all UI. Screen titles (Today, Charts, Mike and sub-pages) are Inter Semi Bold 32 with -2% tracking under Bone Mono (`bone-mono/chrome.css`). The Newsreader serif is kept only for editorial hero lines: the welcome headline, the empty Mike prompt ("What’s on your plate?") and the paywall headline.
 - **Scale:** Page Title `30px / 700 / -0.03em` (`text-wrap: balance`), Section Heading `18px / 600 / -0.015em`, Body `15–16px / 400 / 1.45` (`text-wrap: pretty`), Metadata/Labels `13px / 500`, Tabular numerals (`font-variant-numeric: tabular-nums`) on ALL calories, grams, milligrams, and percentages.
 - **No kickers/eyebrows** above headings that already name themselves.
 - **Themed surfaces:** `::selection` in soft Tide tint (`var(--mike-selection)` / `var(--mike-accent-soft)`), `caret-color: var(--mike-accent)`, `accent-color: var(--mike-accent)`, `text-underline-offset: 3px`.
@@ -70,6 +75,14 @@ Legacy `--mike-coral*`, `--mike-success`, and `--mike-teal` custom properties in
 ## 4. Motion
 
 - Fast Operate-mode curve: `160–220ms cubic-bezier(.2, .8, .2, 1)`.
+- **Bone Mono motion** (from the owner's Marked "Animations" saves; tokens in `bone-mono/tokens.css`; every one is off under Reduce Motion):
+  - *Stretch to label* (tab bar): the hero pill's leading edge travels first (440 ms, `cubic-bezier(.22,1,.36,1)`), the trailing edge follows 90 ms later, and the new label blurs in.
+  - *Details settle* (`.bm-reveal`): blur 8→0, y 8→0, scale .985→1, 420 ms, 50 ms stagger. Today sections, recipe cards, taste chips, onboarding steps.
+  - *Rolling numbers* (`RollingNumber`, `TargetOdometer`): odometer digits, 520 ms, 30 ms per-digit stagger. Calories, macros, onboarding target.
+  - *Reaction pop* (`.bm-pop`): 380 ms overshoot `cubic-bezier(.34,1.56,.64,1)` on Like / Not for me; Not for me then collapses the card with a blur.
+  - *Controls that react* (onboarding): press .97, selection fill sweeps from the tap point (240 ms), checkmarks draw (220 ms).
+  - *Card dark→light* (onboarding plan card): morphs into the inverted hero card on confirm (360 ms).
+  - *Prompt lift* (Mike): the sent bubble rises out of the composer (300 ms).
 - Tactile press: `scale(0.985)` on active buttons/rows (`90ms`).
 - Welcome hero enters once cleanly; lit-leg aura pulses gently (`3.2s`) and rests calmly under `prefers-reduced-motion: reduce`.
 

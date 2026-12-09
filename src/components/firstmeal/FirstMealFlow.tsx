@@ -25,6 +25,7 @@ import {
 } from "../../lib/appleHealth";
 import { FirstMealNameStep } from "./FirstMealNameStep";
 import { JourneyStartsMoment } from "./JourneyStartsMoment";
+import { setSelectionOrigin } from "./setSelectionOrigin";
 import { useOnboardingSound } from "./useOnboardingSound";
 import { cue } from "../../lib/sfx";
 import { readCustomizationSnapshot, writeJourneySeen } from "./mikeCustomizationStore";
@@ -589,6 +590,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       ref={dialog}
       className="fm-overlay fm-journey"
       data-testid="fm-overlay"
+      onClickCapture={setSelectionOrigin}
       data-step={step}
       data-screen={screen}
       data-welcome-bleed={isWelcomeBleed ? "true" : undefined}

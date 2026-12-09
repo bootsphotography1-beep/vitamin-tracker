@@ -240,9 +240,9 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     // No ScoreRing3D / three.js in the welcome, and no violet.
     expect(mounted.host.querySelector("canvas")).toBeNull();
     const welcomeCss = readFileSync(resolve(process.cwd(), "src/styles/welcome-nutrient-ring.css"), "utf8");
-    // Only the ring's greens, white and the app's own tokens: no violet.
+    // Only the ring's Bone Mono clay, white and the app's own tokens: no violet.
     const hexes = new Set((welcomeCss.match(/#[0-9a-f]{6}\b/gi) ?? []).map((value) => value.toUpperCase()));
-    expect([...hexes].sort()).toEqual(["#17784A", "#1F9254", "#3DD68C", "#FFFFFF"]);
+    expect([...hexes].sort()).toEqual(["#9A5228", "#A4572C", "#E8A87C", "#FFFFFF"]);
   });
 
   it("the ring follows the Today ring's order, geometry and palette", () => {

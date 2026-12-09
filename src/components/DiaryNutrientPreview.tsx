@@ -15,6 +15,7 @@ import {
 import { ScoreRing3D, useScoreRing3D, type ScoreRing3DHandle } from "./ScoreRing3D";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
+import { RollingNumber, useSettled } from "./RollingNumber";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { TodayPremiumBanner } from "./premium/TodayPremiumBanner";
 import "../styles/score-ring-3d.css";
@@ -329,58 +330,147 @@ export function DiaryNutrientPreview({
   );
 }
 
-/** Calories left (or eaten) and the three macro columns. Part of the hero by
- *  default; the configurable Today can place it on its own. */
+/** The whole number at the start of a model string ("1,640 eaten" -> "1,640",
+ *  "150 g" -> "150"), or an em dash when there is none. */
+function leadingNumber(text: string): string {
+  const match = /^\d[\d,]*(?:\.\d+)?/.exec(text.trim());
+  return match ? match[0] : EM_DASH;
+}
+
+/* Arc gauge: 104 px, 10 px stroke, 270 degrees open at the bottom. */
+const GAUGE_SIZE = 104;
+const GAUGE_STROKE = 10;
+const GAUGE_R = (GAUGE_SIZE - GAUGE_STROKE) / 2;
+const GAUGE_C = 2 * Math.PI * GAUGE_R;
+const GAUGE_ARC = GAUGE_C * 0.75;
+
+/* Macro ring: 54 px, 6 px stroke, starts at 12 o'clock. */
+const MACRO_RING_SIZE = 54;
+const MACRO_RING_STROKE = 6;
+const MACRO_RING_R = (MACRO_RING_SIZE - MACRO_RING_STROKE) / 2;
+const MACRO_RING_C = 2 * Math.PI * MACRO_RING_R;
+
+/** The calories gauge. The progress arc keeps a constant dash length and moves
+ *  its dashoffset, so a new value travels from the previous one (CSS, 600 ms
+ *  --bm-ease-out; instant under Reduce Motion). */
+function CalorieGauge({ fill }: { fill: number }) {
+  const settled = useSettled();
+  const shown = settled ? Math.min(1, Math.max(0, fill)) : 0;
+  return (
+    <svg className="mike-kcal-gauge-svg" viewBox={`0 0 ${GAUGE_SIZE} ${GAUGE_SIZE}`} aria-hidden="true" focusable="false">
+      <circle
+        className="mike-kcal-gauge-track"
+        cx={GAUGE_SIZE / 2}
+        cy={GAUGE_SIZE / 2}
+        r={GAUGE_R}
+        strokeDasharray={`${GAUGE_ARC} ${GAUGE_C}`}
+      />
+      <circle
+        className="mike-kcal-gauge-fill"
+        cx={GAUGE_SIZE / 2}
+        cy={GAUGE_SIZE / 2}
+        r={GAUGE_R}
+        strokeDasharray={`${GAUGE_ARC} ${GAUGE_C}`}
+        strokeDashoffset={GAUGE_ARC * (1 - shown)}
+        style={{ opacity: fill > 0 ? 1 : 0 }}
+      />
+    </svg>
+  );
+}
+
+function MacroRing({ fill, color }: { fill: number; color: string }) {
+  const settled = useSettled();
+  const shown = settled ? Math.min(1, Math.max(0, fill)) : 0;
+  return (
+    <svg className="mike-macro-ring" viewBox={`0 0 ${MACRO_RING_SIZE} ${MACRO_RING_SIZE}`} aria-hidden="true" focusable="false">
+      <circle
+        className="mike-macro-ring-track"
+        cx={MACRO_RING_SIZE / 2}
+        cy={MACRO_RING_SIZE / 2}
+        r={MACRO_RING_R}
+      />
+      <circle
+        className="mike-macro-ring-fill"
+        cx={MACRO_RING_SIZE / 2}
+        cy={MACRO_RING_SIZE / 2}
+        r={MACRO_RING_R}
+        strokeDasharray={MACRO_RING_C}
+        strokeDashoffset={MACRO_RING_C * (1 - shown)}
+        style={{ stroke: color, opacity: fill > 0 ? 1 : 0 }}
+      />
+    </svg>
+  );
+}
+
+/** Calories hero (an inverted bone card: eaten kcal on the left, a gauge with
+ *  the kcal left on the right) and the three macro cards under it. Part of the
+ *  hero by default; the configurable Today can place it on its own. */
 export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
   calories: DiaryNutrientPreviewProps["calories"];
   macros: DiaryNutrientPreviewProps["macros"];
   caloriesRef?: DiaryNutrientPreviewProps["caloriesRef"];
 }) {
+  const eaten = leadingNumber(calories.eatenText);
+  const target = leadingNumber(calories.targetText);
   return (
     <section className="mike-today-section mike-today-calories" data-testid="calories-macros" aria-label="Calories and macros" ref={caloriesRef}>
-        <div className="mike-today-row">
-          <span className="mike-today-kicker">
-            {calories.trackOnly ? "Calories today" : calories.isOver ? "Calories over" : "Calories left"}
+      <div
+        className="mike-kcal-hero"
+        data-over={calories.isOver ? "true" : undefined}
+        data-track-only={calories.trackOnly ? "true" : undefined}
+      >
+        <div className="mike-kcal-hero-text">
+          <span className="mike-today-kicker mike-kcal-hero-label">
+            Calories
+            {calories.trackOnly ? <span className="ms-sr-only"> today</span> : calories.isOver ? <span className="ms-sr-only"> over</span> : null}
           </span>
-        </div>
-        <div className="mike-kcal-row">
-          <p className="mike-kcal-left">
-            <span className="mike-kcal-number" data-testid="kcal-left">{calories.leftText}</span>
-            {calories.trackOnly && calories.leftText !== EM_DASH ? (
-              <span className="mike-kcal-today-unit">kcal</span>
-            ) : null}
-          </p>
-          {calories.trackOnly ? null : (
-            <p className="mike-today-meta mike-kcal-meta">
-              <span>{calories.eatenText}</span>
-              <span>{calories.targetText}</span>
-            </p>
+          {calories.trackOnly ? (
+            <>
+              <RollingNumber value={calories.leftText} className="mike-kcal-eaten" data-testid="kcal-left" />
+              <span className="mike-kcal-hero-sub">kcal today</span>
+            </>
+          ) : (
+            <>
+              <RollingNumber value={eaten} className="mike-kcal-eaten" data-testid="kcal-eaten" />
+              <span className="mike-kcal-hero-sub">{target === EM_DASH ? "eaten" : `of ${target} eaten`}</span>
+            </>
           )}
         </div>
         {calories.trackOnly ? null : (
-          <span className="mike-kcal-track" aria-hidden="true">
-            <span className="mike-kcal-fill" style={{ transform: `scaleX(${calories.fill})` }} />
-          </span>
+          <div className="mike-kcal-gauge">
+            <CalorieGauge fill={calories.fill} />
+            <div className="mike-kcal-gauge-center">
+              <RollingNumber value={calories.leftText} className="mike-kcal-number" data-testid="kcal-left" />
+              <span className="mike-kcal-gauge-unit">{calories.isOver ? "over" : "left"}</span>
+            </div>
+          </div>
         )}
-        <div className="mike-macro-columns">
-          {macros.map((macro) => (
-            <div key={macro.id} className="mike-macro" data-macro={macro.id}>
-              <span className="mike-macro-label">{macro.label}</span>
-              {macro.trackOnly || calories.trackOnly ? (
+      </div>
+      <div className="mike-macro-columns">
+        {macros.map((macro) => {
+          const plain = macro.trackOnly || calories.trackOnly;
+          return (
+            <div key={macro.id} className={`mike-macro${plain ? " is-plain" : ""}`} data-macro={macro.id}>
+              <span className="mike-macro-label">
+                <span className="mike-macro-dot" aria-hidden="true" style={{ background: MACRO_COLOR[macro.id] }} />
+                {macro.label}
+              </span>
+              {plain ? null : <MacroRing fill={macro.fill} color={MACRO_COLOR[macro.id]} />}
+              {plain ? (
                 <strong className="mike-macro-value">
-                  {macro.valueText === EM_DASH ? EM_DASH : `${macro.valueText} g`}
+                  <RollingNumber value={leadingNumber(macro.valueText)} />
+                  {macro.valueText === EM_DASH ? null : <span className="mike-macro-goal">{" g"}</span>}
                 </strong>
               ) : (
-                <>
-                  <strong className="mike-macro-value">{macro.valueText} / {macro.targetText}</strong>
-                  <span className="mike-macro-track" aria-hidden="true">
-                    <span className="mike-macro-fill" style={{ transform: `scaleX(${macro.fill})`, background: MACRO_COLOR[macro.id] }} />
-                  </span>
-                </>
+                <strong className="mike-macro-value">
+                  <RollingNumber value={leadingNumber(macro.valueText)} />
+                  <span className="mike-macro-goal">{` / ${macro.targetText}`}</span>
+                </strong>
               )}
             </div>
-          ))}
-        </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

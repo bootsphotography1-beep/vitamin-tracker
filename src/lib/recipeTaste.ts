@@ -229,3 +229,31 @@ export function applyTaste<T extends TasteRecipe>(
     .sort((a, b) => b.score - a.score)
     .map(({ recipe }) => recipe);
 }
+
+export interface TasteChip {
+  kind: "liked" | "disliked" | "held";
+  /** Ready-to-show pill text: "Liked miso salmon", "No mushrooms", "Not shown this week". */
+  text: string;
+}
+
+/** Up to three read-only "what Mike remembers" pills for the chat, built only
+ *  from stored taste: the latest recipe liked, the strongest dislike word, and
+ *  whether recipes shown earlier are being held out (`shownIds` are the cards
+ *  on screen now, which never count as held out). Nothing for a new person. */
+export function tasteChips(
+  taste: RecipeTaste = readTaste(),
+  shownIds: readonly string[] = [],
+  now = Date.now(),
+): TasteChip[] {
+  const chips: TasteChip[] = [];
+  const liked = taste.likedTitles[0];
+  if (liked) chips.push({ kind: "liked", text: `Liked ${liked}` });
+  // Ties (every word of one title) go to the longer word: "mushroom" over "creamy".
+  const dislike = [...taste.dislikeWords]
+    .sort((a, b) => b.weight - a.weight || b.word.length - a.word.length)
+    .find((entry) => entry.weight >= 0.9);
+  if (dislike) chips.push({ kind: "disliked", text: `No ${dislike.word}` });
+  const held = taste.recent.some((r) => now - r.at < RECENT_WINDOW_MS && !shownIds.includes(r.id));
+  if (held) chips.push({ kind: "held", text: "Not shown this week" });
+  return chips;
+}
