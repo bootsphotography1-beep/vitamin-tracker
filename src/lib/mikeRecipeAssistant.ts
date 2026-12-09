@@ -26,16 +26,14 @@ import { searchWebRecipes, webRecipeSourceOverride } from "./webRecipes";
 import { applyTaste, learnFromStatement, readTaste, recordShownRecipes, tasteForSearch, tasteScore } from "./recipeTaste";
 
 /**
- * Interactive "Ask Mike" recipe finder — 100% free ($0/month) by default!
+ * Interactive Ask Mike recipe finder.
  *
  * Works in three layers:
  *   1. Instant on-device natural-language intent parser (meal type, ingredients,
  *      flavor/cuisine, prep speed, protein/vitamin goals) matching our curated
  *      USDA-verified recipes with exact nutrition & 1-tap Diary logging.
- *   2. Live free online recipe discovery via TheMealDB public API
- *      (https://www.themealdb.com — zero API key, $0 cost, real meal photos,
- *      full ingredients & cooking steps) using native CapacitorHttp on iOS so
- *      WKWebView has zero CORS issues, and standard fetch on web.
+ *   2. Google Search through the Mike edge function, with recipe data
+ *      verified against the publisher’s page.
  *   3. Optional cloud LLM proxy (`VITE_RECIPE_AI_URL`) if you later attach a
  *      free-tier Cloudflare Worker / Supabase Edge Function calling Gemini Flash
  *      or Groq — never placing any secret API key in the app bundle.
@@ -78,7 +76,9 @@ export interface DiscoveredOnlineRecipe {
   fatGrams?: number;
   /** Exact grams of dietary fiber the SOURCE published. Never inferred. */
   fiberGrams?: number;
-  /** Vitamins and minerals the SOURCE published, with their own units. */
+  /** Whether the micronutrients were calculated from the ingredient list. */
+  estimatedMicronutrients?: boolean;
+  /** Vitamins and minerals per serving, with their own units. */
   micronutrients?: Array<{
     id: NutrientId;
     label: string;
@@ -175,6 +175,8 @@ export interface AskMikeRecipesParams {
   /** A calorie ceiling from what is left today and the hour, used when the
    *  person states no calorie budget of their own. Dropped once if nothing fits. */
   defaultMaxCalories?: number;
+  /** The Mike notes surface shows verified web recipes first and uses a short reply. */
+  webFirst?: boolean;
 }
 
 interface CapacitorHttpResponse {
@@ -468,6 +470,18 @@ const BARE_NUMBER_RE = /^\d+(?:[.,]\d+)?$/;
  *  "kcal" is never read as "cal" plus "ories". */
 const CALORIE_UNIT = "(?:kcals?|calories?|cals?)";
 
+const CALORIE_AMOUNT = "(?:\\d+(?:\\.\\d+)?\\s*k(?![a-z])|\\d{1,3}(?:,\\d{3})+|\\d+|(?:a|one)\\s+thousand)";
+const CALORIE_QUANTITY = `(${CALORIE_AMOUNT})\\s*[-–—]?\\s*${CALORIE_UNIT}\\b`;
+
+function calorieAmount(value: string): number {
+  if (value.endsWith("thousand")) return 1000;
+  if (value.endsWith("k")) return Math.round(Number.parseFloat(value) * 1000);
+  return Number(value.replaceAll(",", ""));
+}
+
+export const CALORIE_AMOUNT_PATTERN = `\\b${CALORIE_QUANTITY}`;
+
+
 /** The protein unit ("30 g", "30g", "30 grams"). */
 const GRAM_UNIT = "(?:grams?|gm|g)";
 
@@ -560,6 +574,7 @@ const STYLE_WORD_KEEPERS = new Set([
 
 interface NumericClauses {
   targetCalories?: number;
+  approximateCalories?: boolean;
   maxCalories?: number;
   minCalories?: number;
   minProteinGrams?: number;
@@ -617,48 +632,29 @@ function parseNumericClauses(text: string): { clauses: NumericClauses; rest: str
   };
 
   consume(
-    new RegExp(
-      `\\bbetween\\s+(?:of\\s+)?(\\d{1,4})\\s*(?:and|to|-|–)\\s*(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`,
-    ),
+    new RegExp(`\\bbetween\\s+(?:of\\s+)?(${CALORIE_AMOUNT})\\s*(?:and|to|-|–)\\s*${CALORIE_QUANTITY}`),
     (m) => {
-      const low = Number(m[1]);
-      const high = Number(m[2]);
+      const low = calorieAmount(m[1]);
+      const high = calorieAmount(m[2]);
       clauses.minCalories = Math.min(low, high);
       clauses.maxCalories = Math.max(low, high);
     },
   );
-  consume(
-    new RegExp(
-      `\\b(under|below|less\\s+than|at\\s+most|no\\s+more\\s+than|maximum\\s+of|max(?:imum)?)\\s+(?:of\\s+)?(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`,
-    ),
-    (m) => {
-      clauses.maxCalories = Number(m[2]);
-      clauses.maxCaloriesExclusive = /^(?:under|below|less)/.test(m[1]);
-    },
-  );
-  consume(
-    new RegExp(
-      `\\b(over|above|at\\s+least|more\\s+than|minimum\\s+of|min(?:imum)?)\\s+(?:of\\s+)?(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`,
-    ),
-    (m) => {
-      clauses.minCalories = Number(m[2]);
-      clauses.minCaloriesExclusive = /^(?:over|above|more)/.test(m[1]);
-    },
-  );
-  consume(
-    new RegExp(
-      `(?:\\b(?:around|about|approx\\.?|approximately|roughly|nearly|close\\s+to|near|circa)\\s*(?:of\\s+)?|~)(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`,
-    ),
-    (m) => {
-      clauses.targetCalories = Number(m[1]);
-    },
-  );
-  consume(
-    new RegExp(`\\b(\\d{1,4})\\s*(?:${CALORIE_UNIT})\\b`),
-    (m) => {
-      if (clauses.targetCalories == null) clauses.targetCalories = Number(m[1]);
-    },
-  );
+  consume(new RegExp(`\\b(${CAP_QUALIFIER})\\s+(?:of\\s+)?${CALORIE_QUANTITY}`), (m) => {
+    clauses.maxCalories = calorieAmount(m[2]);
+    clauses.maxCaloriesExclusive = /^(?:under|below|less)/.test(m[1]);
+  });
+  consume(new RegExp(`\\b(${FLOOR_QUALIFIER})\\s+(?:of\\s+)?${CALORIE_QUANTITY}`), (m) => {
+    clauses.minCalories = calorieAmount(m[2]);
+    clauses.minCaloriesExclusive = /^(?:over|above|more)/.test(m[1]);
+  });
+  consume(new RegExp(`(?:\\b${TARGET_QUALIFIER}\\s*(?:of\\s+)?|~)${CALORIE_QUANTITY}`), (m) => {
+    clauses.targetCalories = calorieAmount(m[1]);
+    clauses.approximateCalories = true;
+  });
+  consume(new RegExp(CALORIE_AMOUNT_PATTERN), (m) => {
+    clauses.targetCalories ??= calorieAmount(m[1]);
+  });
   consume(
     new RegExp(
       `\\b(?:at\\s+least|over|more\\s+than|minimum\\s+of|min(?:imum)?)?\\s*(?:of\\s+)?(\\d{1,3})\\s*(?:${GRAM_UNIT})\\s*(?:of\\s+)?protein\\b`,
@@ -1369,9 +1365,8 @@ function mergeOnlineRecipes(
   return out;
 }
 
-/** Live recipes: real pages Gemini found with Google Search and Mike's server
- *  verified (4.5★+ from 50+ ratings, published or USDA-calculated nutrition).
- *  Without Mike's cloud there are no live recipes, only the curated ones. */
+/** Publisher pages found through Google Search and verified by Mike’s server.
+ *  The app supplies USDA estimates when the publisher lacks complete nutrition. */
 async function searchLiveRecipes(
   intent: ParsedIntent,
   diet: DietPattern,
@@ -1379,15 +1374,19 @@ async function searchLiveRecipes(
   signal?: AbortSignal,
   termsOverride?: readonly string[],
   avoidIds?: ReadonlySet<string>,
+  requestPrompt?: string,
 ) {
   const override = webRecipeSourceOverride();
   const route = override ? null : cloudRoute();
-  if (!override && !route) return { recipes: [] as DiscoveredOnlineRecipe[], offline: false };
+  if (!override && !route) return { recipes: [] as DiscoveredOnlineRecipe[], offline: Boolean(requestPrompt) };
   const terms = termsOverride ?? intent.searchTerms;
   const taste = readTaste();
   const query = {
-    query: `${describeOnlineQuery(intent, terms)}${describeKcalGoal(intent)}`,
+    query: requestPrompt
+      ? `${describeOnlineQuery(intent, terms)}${describeCalorieGoal(intent)}. Request: ${requestPrompt}`
+      : `${describeOnlineQuery(intent, terms)}${describeKcalGoal(intent)}`,
     ...(intent.mealSlot ? { mealSlot: intent.mealSlot } : {}),
+    ...(requestPrompt ? { withCoverage: true } : {}),
     diet,
     exclusions,
     ...tasteForSearch(taste),
@@ -1398,7 +1397,11 @@ async function searchLiveRecipes(
       !avoidIds?.has(recipe.id) &&
       onlineRecipeMatchesPreferences(recipe.title, recipe.category, recipe.ingredients, diet, exclusions, recipe.steps),
     );
-    return { recipes: mergeOnlineRecipes([], applyTaste(screened, taste)), offline: false };
+    const fresh = applyTaste(screened, taste);
+    // Recent recipes stay eligible when the new meal or nutrition constraints
+    // rule out the rest of the search results.
+    const recent = screened.filter((recipe) => !taste.dislikedIds.includes(recipe.id));
+    return { recipes: mergeOnlineRecipes(fresh, recent), offline: false };
   } catch (error) {
     if (signal?.aborted || isAbortError(error)) throw new DOMException("Aborted", "AbortError");
     return { recipes: [] as DiscoveredOnlineRecipe[], offline: true };
@@ -1468,9 +1471,8 @@ function applyFollowUpContext(
 
 /**
  * Ask Mike for tailored recipes using on-device Apple Intelligence when the
- * device supports it, otherwise our USDA-verified library + live free online
- * recipe lookup (TheMealDB), with an optional free-tier cloud AI proxy
- * (`VITE_RECIPE_AI_URL`) when configured.
+ * device supports it, or using the app’s USDA recipe library and optional
+ * Google Search via the Mike Edge Function.
  */
 const LOOKING_FOR_MEAL: Readonly<Record<string, MealSlot | undefined>> = {
   breakfast: "breakfast", lunch: "lunch", dinner: "dinner", snack: "snacks",
@@ -1698,7 +1700,7 @@ export function recipeMatchesLookingFor(
 function recipeMatchesIntent(
   suggestion: MikeRecipeSuggestion,
   intent: ParsedIntent,
-  options?: { relaxQuickTo20?: boolean; calorieTolerance?: number },
+  options?: { relaxQuickTo20?: boolean; calorieTolerance?: number; requireIngredients?: boolean },
 ): boolean {
   if (intent.mealSlot) {
     const slotKey = intent.mealSlot === "snacks" ? "snack" : intent.mealSlot;
@@ -1779,8 +1781,8 @@ function recipeMatchesIntent(
   ) {
     return false;
   }
-  // A SOFT target narrows the field instead of emptying it: a recipe that
-  // reports no calories cannot be shown to be off-target, so it stays.
+  // An explicit approximate range requires a known calorie amount.
+  if (intent.approximateCalories && calories == null) return false;
   if (
     intent.targetCalories != null &&
     options?.calorieTolerance != null &&
@@ -1798,6 +1800,7 @@ function recipeMatchesIntent(
   const words = `${suggestionTitle(suggestion)} ${descriptor} ${ingredients.join(" ")}`.toLowerCase().split(/[^a-z0-9]+/);
   const matches = (keyword: string) => words.some((word) => word === keyword || word === `${keyword}s` || `${word}s` === keyword);
   if (intent.keywords.length === 0) return true;
+  if (options?.requireIngredients && !intent.alternatives) return intent.keywords.every(matches);
   if (intent.keywords.length === 1) return matches(intent.keywords[0]);
   return intent.keywords.some(matches);
 }
@@ -1827,7 +1830,8 @@ function describeIntentFilter(intent: ParsedIntent, diet: DietPattern, exclusion
 /** The numeric goal in words, so the person can see what was understood. */
 function describeCalorieGoal(intent: ParsedIntent, bracketed = false): string {
   const parts: string[] = [];
-  if (intent.maxCalories != null) parts.push(`${intent.maxCaloriesExclusive ? "under" : "up to"} ${intent.maxCalories} calories`);
+  if (intent.maxCalories != null && intent.minCalories != null) parts.push(`between ${intent.minCalories} and ${intent.maxCalories} calories`);
+  else if (intent.maxCalories != null) parts.push(`${intent.maxCaloriesExclusive ? "under" : "up to"} ${intent.maxCalories} calories`);
   else if (intent.minCalories != null) parts.push(`${intent.minCaloriesExclusive ? "over" : "with at least"} ${intent.minCalories} calories`);
   else if (intent.targetCalories != null) parts.push(`around ${intent.targetCalories} calories`);
   if (intent.minProteinGrams != null) parts.push(`with ${intent.minProteinGrams} g protein or more`);
@@ -2265,10 +2269,11 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
       : applyFollowUpContext(explicit, trimmed, modeHistory);
   const statesCalories =
     requested.maxCalories != null || requested.minCalories != null || requested.targetCalories != null;
-  const timeDefaults = !context?.weeklyPlanDay;
+  const namesFood = requested.keywords.length > 0 || /\b(?:a|one|full|proper) meal\b/i.test(trimmed);
+  const timeDefaults = !context?.weeklyPlanDay && !statesCalories && !requested.mealSlot && !selectedMeal && !namesFood;
   let intent: ParsedIntent = {
     ...requested,
-    ...(timeDefaults && !statesCalories && params.defaultMaxCalories != null
+    ...(timeDefaults && params.defaultMaxCalories != null
       ? { softMaxCalories: params.defaultMaxCalories }
       : {}),
     mealSlot: context?.weeklyPlanDay?.mealSlot ?? explicit.mealSlot ?? selectedMeal ?? requested.mealSlot ??
@@ -2282,19 +2287,20 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
     quickOnly: requested.quickOnly || activeMode === "quick & easy",
     vitaminBoost: activeMode === "vitamin boost",
   };
+  const webIntent = intent;
   report(describeIntentFilter(intent, diet, exclusions));
   // The window around a soft calorie target: strict first, and a softer one
   // only for a broad goal when the strict pass found nothing.
-  const strictTolerance =
-    intent.targetCalories != null ? calorieTolerance(intent.targetCalories, false) : undefined;
-  const relaxedTolerance =
-    intent.targetCalories != null ? calorieTolerance(intent.targetCalories, true) : undefined;
+  const strictTolerance = intent.targetCalories == null ? undefined :
+    intent.approximateCalories || params.webFirst ? intent.targetCalories * 0.1 : calorieTolerance(intent.targetCalories, false);
+  const relaxedTolerance = intent.targetCalories != null && !intent.approximateCalories
+    ? calorieTolerance(intent.targetCalories, true) : undefined;
   const planDay = context?.weeklyPlanDay;
   const planAllowance = planDay ? Math.max(0, planDay.remainingKcal + (planDay.replaceKcal ?? 0)) : Infinity;
   const matches = (
     suggestion: MikeRecipeSuggestion,
     matchIntent = intent,
-    options?: { relaxQuickTo20?: boolean; calorieTolerance?: number; respectSoftAvoid?: boolean },
+    options?: { relaxQuickTo20?: boolean; calorieTolerance?: number; respectSoftAvoid?: boolean; requireIngredients?: boolean },
   ) =>
     isAllowedFreshness(suggestion, options?.respectSoftAvoid ?? true) &&
     (!planDay || (suggestion.kind === "curated" &&
@@ -2365,6 +2371,39 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
         : `${budget} I couldn’t find a verified match. Try a different craving or swap a meal already in your plan.`,
       suggestions: rankedCurated,
       searchedOnline: false,
+    });
+  }
+
+  if (params.webFirst) {
+    report("Looking for recipes…");
+    const live = await searchLiveRecipes(webIntent, diet, exclusions, signal, undefined, seen, trimmed);
+    const options = { calorieTolerance: strictTolerance, requireIngredients: true, respectSoftAvoid: false };
+    const online = orderOnlineRecipes(live.recipes.filter((recipe) =>
+      recipe.sourceUrl && recipe.estimatedCalories != null && recipe.proteinGrams != null &&
+      recipe.carbGrams != null && recipe.fatGrams != null &&
+      matches(recipe, webIntent, options),
+    ), webIntent);
+    const web = distinctRecipes([
+      ...online.filter((recipe) => !softAvoid.has(recipe.id)),
+      ...online.filter((recipe) => softAvoid.has(recipe.id)),
+    ]).slice(0, 3);
+    if (web.length > 0) {
+      return finish({
+        reply: web.length === 1 ? "I found a recipe that fits." : "I found these recipes for you.",
+        suggestions: web,
+        searchedOnline: true,
+      });
+    }
+    const local = curatedPool.filter((evaluated) => matches({ kind: "curated", evaluated }, intent, options));
+    const suggestions = rankCuratedSuggestions(local, intent, () => true, 3);
+    return finish({
+      reply: live.offline
+        ? `I couldn’t reach recipe search.${suggestions.length ? " Here’s what I found in Mike’s recipe library." : " I couldn’t find a match in Mike’s recipes, either."}`
+        : suggestions.length ? "I couldn’t find a match online. Here’s what I found in Mike’s recipe library."
+          : "I couldn’t find a recipe that fits. Want to try a different ingredient?",
+      suggestions,
+      searchedOnline: true,
+      onlineError: live.offline,
     });
   }
 

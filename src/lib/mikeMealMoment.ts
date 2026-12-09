@@ -1,9 +1,8 @@
 import type { MealSlot } from "./nutrition";
 
 /**
- * What time of day it is, in meal terms, so Mike suggests food that fits the
- * moment: breakfast at 8 am, a light snack at 9 pm, never a tuna sandwich
- * right before bed (owner, 2026-12-07).
+ * The clock provides a default meal slot and portion when the request
+ * leaves both open.
  */
 export interface MealMoment {
   slot: MealSlot;
@@ -57,7 +56,7 @@ const LATE_CAP = 300;
 const MIN_CAP = 150;
 
 /**
- * The calorie ceiling for meal ideas when the person did not name one:
+ * The calorie ceiling for requests that give neither a meal nor calories:
  * whatever is smaller of what is left today and what suits the hour.
  */
 export function suggestionCalorieCap(moment: MealMoment, remaining: number | null): number {

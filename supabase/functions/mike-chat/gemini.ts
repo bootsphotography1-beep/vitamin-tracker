@@ -67,10 +67,10 @@ export function buildGeminiBody(request: GeminiRequest): Record<string, unknown>
 
 export function parseGeminiPayload(payload: unknown): GeminiResult {
   const candidate = (payload as { candidates?: unknown[] })?.candidates?.[0] as
-    | { content?: { parts?: { text?: unknown }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: unknown } }[] } }
+    | { content?: { parts?: { text?: unknown; thought?: boolean }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: unknown } }[] } }
     | undefined;
   const text = (candidate?.content?.parts ?? [])
-    .map((part) => (typeof part?.text === "string" ? part.text : ""))
+    .map((part) => (!part?.thought && typeof part?.text === "string" ? part.text : ""))
     .join("")
     .trim();
   const sources = (candidate?.groundingMetadata?.groundingChunks ?? [])

@@ -97,19 +97,18 @@ const input = (host: HTMLElement) => host.querySelector<HTMLTextAreaElement>('[d
 
 /** Type a line, press Enter, and wait until the reply (or reply card) lands. */
 async function send(host: HTMLElement, text: string) {
-  const before = host.querySelectorAll('[data-testid="mc-mike-message"]').length;
   setValue(input(host), text);
   pressEnter(input(host));
   for (let i = 0; i < 120; i += 1) {
     await flush(25);
-    if (host.querySelectorAll('[data-testid="mc-mike-message"]').length > before && !host.querySelector('[aria-busy="true"]')) break;
+    if (!host.querySelector('[data-testid="mc-thinking"]')) break;
   }
   await flush(60);
 }
 const mikeMessages = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>('[data-testid="mc-mike-message"]'));
 const lastMike = (host: HTMLElement) => mikeMessages(host).at(-1)!;
 const diaryCount = () => loadState().state.diary.length;
-const cardCount = (host: HTMLElement) => host.querySelectorAll(".mike-suggestion-card").length;
+const cardCount = (host: HTMLElement) => host.querySelectorAll(".mc-card").length;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -182,7 +181,6 @@ describe("Mike chat page · general conversation", () => {
     await send(host, "dinner ideas");
     expect(cardCount(host)).toBeGreaterThan(0);
     expect(cloudCalls).toHaveLength(callsBeforeApp);
-    const cardsAfterRecipes = cardCount(host);
 
     // 7. Ordinary lines with food words, amounts or "left": no diary entry, no new cards.
     await send(host, "I have 3 days left to finish this");
@@ -193,7 +191,7 @@ describe("Mike chat page · general conversation", () => {
     await send(host, "If 12 people left a room of 40, how many stayed?");
     expect(lastMike(host).textContent).toContain("28 people stayed");
     expect(diaryCount()).toBe(0);
-    expect(cardCount(host)).toBe(cardsAfterRecipes);
+    expect(cardCount(host)).toBe(0);
     expect(host.querySelector('[data-testid="mc-receipt"]')).toBeNull();
     expect(cloudCalls.map((call) => call.prompt).slice(-3)).toEqual([
       "I have 3 days left to finish this",

@@ -3,7 +3,7 @@
  *  1. Gemini, with Google Search, proposes recipe pages for the request.
  *  2. The server fetches each page and reads the schema.org Recipe data the
  *     page itself publishes: rating, ingredients, steps and nutrition.
- *  3. Only crowd-proven recipes survive (4.5★ or better from 50+ ratings).
+ *  3. Recipes with publisher ratings are ranked ahead of unrated pages.
  *  4. Nutrition is the page's own per-serving numbers. When a page publishes
  *     none, Gemini converts the ingredient lines to grams and the app
  *     calculates nutrition from USDA data — labelled as calculated.
@@ -11,10 +11,8 @@
 
 import { callGemini, firstJsonObject, type FetchLike, type GeminiCall } from "./gemini.ts";
 
-export const MIN_RATING = 4.5;
-export const MIN_RATING_COUNT = 50;
 const MAX_CANDIDATE_URLS = 10;
-const MAX_RECIPES = 6;
+const MAX_RECIPES = 10;
 const PAGE_TIMEOUT_MS = 6_000;
 const MAX_PAGE_BYTES = 2.5 * 1024 * 1024;
 const MAX_REDIRECTS = 4;
@@ -28,6 +26,7 @@ export interface RecipeRequest {
   likes: string[];
   dislikes: string[];
   avoidTitles: string[];
+  withCoverage?: boolean;
 }
 
 export interface PublishedNutrition {
@@ -51,12 +50,14 @@ export interface VerifiedRecipe {
   url: string;
   sourceName: string;
   image?: string;
-  servings: number;
+  servings?: number;
+  category?: string;
+  cuisine?: string;
   prepMinutes?: number;
   ingredients: string[];
   steps: string[];
-  rating: number;
-  ratingCount: number;
+  rating?: number;
+  ratingCount?: number;
   /** "published": per-serving numbers from the page. "calculate": the app
    *  computes nutrition from `ingredientGrams` with USDA data. */
   nutritionBasis: "published" | "calculate";
@@ -78,7 +79,7 @@ function cleanText(value: unknown, max: number): string {
 }
 
 export function normalizeRecipeRequest(record: Record<string, unknown>): RecipeRequest | { error: string } {
-  const query = cleanText(record.query ?? record.prompt, 160);
+  const query = cleanText(record.query ?? record.prompt, 400);
   if (!query) return { error: "Say what kind of recipe you want." };
   const list = (value: unknown, max: number, chars: number) =>
     Array.isArray(value)
@@ -92,6 +93,7 @@ export function normalizeRecipeRequest(record: Record<string, unknown>): RecipeR
     likes: list(record.likes, 8, 30),
     dislikes: list(record.dislikes, 8, 30),
     avoidTitles: list(record.avoidTitles, 12, 80),
+    withCoverage: record.withCoverage === true,
   };
 }
 
@@ -201,7 +203,8 @@ export function extractRecipeNodes(html: string): Record<string, unknown>[] {
 export function nutrientAmount(value: unknown): number | undefined {
   if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : undefined;
   if (typeof value !== "string") return undefined;
-  const match = value.replace(",", ".").match(/(\d+(?:\.\d+)?)/);
+  const normalized = value.replace(/(?<=\d),(?=\d{3}(?:\D|$))/g, "").replace(",", ".");
+  const match = normalized.match(/^\s*(\d+(?:\.\d+)?)/);
   if (!match) return undefined;
   const amount = Number(match[1]);
   return Number.isFinite(amount) ? amount : undefined;
@@ -216,7 +219,10 @@ function milligrams(value: unknown): number | undefined {
 export function publishedNutrition(node: Record<string, unknown>): PublishedNutrition | undefined {
   const nutrition = node.nutrition as Record<string, unknown> | undefined;
   if (!nutrition || typeof nutrition !== "object") return undefined;
-  const calories = nutrientAmount(nutrition.calories);
+  if (/^(?:per\s+)?100\s*g(?:rams?)?\b/i.test(String(nutrition.servingSize ?? "").trim())) return undefined;
+  const rawCalories = nutrition.calories;
+  if (typeof rawCalories === "string" && /kj\b/i.test(rawCalories)) return undefined;
+  const calories = nutrientAmount(rawCalories);
   const proteinGrams = nutrientAmount(nutrition.proteinContent);
   const carbGrams = nutrientAmount(nutrition.carbohydrateContent);
   const fatGrams = nutrientAmount(nutrition.fatContent);
@@ -242,10 +248,11 @@ export function ratingOf(node: Record<string, unknown>): { rating: number; count
   return { rating: Math.round((value / best) * 5 * 100) / 100, count: Math.round(count) };
 }
 
-function servingsOf(value: unknown): number {
-  const first = Array.isArray(value) ? value[0] : value;
+function servingsOf(value: unknown): number | undefined {
+  const first = Array.isArray(value) ? value.find((item) => /^\d+(?:\s+servings?)?$/i.test(String(item))) ?? value[0] : value;
+  if (typeof first === "string" && /\b(?:cups?|grams?|ounces?|loaves?)\b/i.test(first)) return undefined;
   const amount = nutrientAmount(first);
-  return amount && amount >= 1 && amount <= 50 ? Math.round(amount) : 1;
+  return amount && amount >= 1 && amount <= 50 ? amount : undefined;
 }
 
 function imageOf(value: unknown): string | undefined {
@@ -289,10 +296,9 @@ function hashId(input: string): string {
   return hash.toString(36);
 }
 
-/** A page's recipe, or null when it misses the taste bar or has no ingredients. */
+/** A page’s recipe, or null when the page does not publish usable ingredients. */
 export function toVerifiedRecipe(node: Record<string, unknown>, pageUrl: string): VerifiedRecipe | null {
   const rating = ratingOf(node);
-  if (!rating || rating.rating < MIN_RATING || rating.count < MIN_RATING_COUNT) return null;
   const title = cleanText(node.name, 120);
   const ingredients = (Array.isArray(node.recipeIngredient) ? node.recipeIngredient : [])
     .map((line) => cleanText(line, 160))
@@ -301,21 +307,23 @@ export function toVerifiedRecipe(node: Record<string, unknown>, pageUrl: string)
   if (!title || ingredients.length === 0) return null;
   const host = new URL(pageUrl).hostname.replace(/^www\./, "");
   const nutrition = publishedNutrition(node);
+  const tags = (value: unknown) => cleanText(Array.isArray(value) ? value.join(", ") : value, 100) || undefined;
   const recipe: VerifiedRecipe = {
     id: `web-${hashId(pageUrl)}`,
     title,
     url: pageUrl,
     sourceName: host,
     servings: servingsOf(node.recipeYield),
+    category: tags(node.recipeCategory),
+    cuisine: tags(node.recipeCuisine),
     ingredients,
     steps: stepsOf(node.recipeInstructions),
-    rating: rating.rating,
-    ratingCount: rating.count,
+    ...(rating ? { rating: rating.rating, ratingCount: rating.count } : {}),
     nutritionBasis: nutrition ? "published" : "calculate",
   };
   const image = imageOf(node.image);
   if (image) recipe.image = image;
-  const minutes = isoMinutes(node.totalTime) ?? isoMinutes(node.cookTime);
+  const minutes = isoMinutes(node.totalTime) ?? ((isoMinutes(node.prepTime) ?? 0) + (isoMinutes(node.cookTime) ?? 0));
   if (minutes) recipe.prepMinutes = minutes;
   if (nutrition) recipe.nutrition = nutrition;
   return recipe;
@@ -326,7 +334,8 @@ export function toVerifiedRecipe(node: Record<string, unknown>, pageUrl: string)
 export const DISCOVERY_SYSTEM_PROMPT = [
   "You find real, popular recipe pages on the web for a nutrition app.",
   "Use Google Search. Prefer well-known recipe sites whose pages show star ratings and nutrition facts.",
-  "Only pick recipes rated 4.5 stars or higher by at least 50 people.",
+  "Match the requested meal, ingredients, and calories per serving. For a request around a calorie target, search within 10% of it.",
+  "Try multiple searches for high or unusual calorie targets. Prefer a page with the matching serving calories in its published nutrition.",
   "Respect the diet and the foods to avoid. Lean toward what they enjoy, away from what they don't, and give fresh recipes rather than ones already shown.",
   'Reply with one JSON object and nothing else: {"urls": ["https://...", ...]} — up to 8 direct recipe page URLs, no search or category pages.',
 ].join("\n");
@@ -418,37 +427,17 @@ export function parseIngredientGrams(text: string, ids: Set<string>): Map<string
   return out;
 }
 
-export const URL_SCHEMA = {
-  type: "OBJECT",
-  properties: { urls: { type: "ARRAY", items: { type: "STRING" } } },
-  required: ["urls"],
-};
-
-/** Grounded search first. When Google Search isn't available on the key
- *  (no billing, quota spent), Gemini names pages it knows instead; every page
- *  is still fetched and verified, so a wrong guess simply drops out. */
+/** Search snippets suggest where to look. Recipe data comes from the page itself. */
 export async function discoverRecipeUrls(call: GeminiCall, request: RecipeRequest): Promise<string[]> {
-  try {
-    const grounded = await callGemini(call, {
-      system: DISCOVERY_SYSTEM_PROMPT,
-      parts: [{ text: buildDiscoveryPrompt(request) }],
-      googleSearch: true,
-      temperature: 0.2,
-      maxOutputTokens: 800,
-    });
-    const urls = discoveryUrls(grounded.text, grounded.sources);
-    if (urls.length > 0) return urls;
-  } catch (error) {
-    if (error instanceof Error && error.name === "GeminiTimeoutError") throw error;
-  }
-  const recalled = await callGemini(call, {
-    system: `${DISCOVERY_SYSTEM_PROMPT}\nYou cannot search right now: name exact recipe page URLs you know exist on large recipe sites (for example allrecipes.com, bbcgoodfood.com, simplyrecipes.com, budgetbytes.com, cookieandkate.com).`,
+  const grounded = await callGemini(call, {
+    system: DISCOVERY_SYSTEM_PROMPT,
     parts: [{ text: buildDiscoveryPrompt(request) }],
-    schema: URL_SCHEMA,
-    temperature: 0.3,
-    maxOutputTokens: 600,
+    googleSearch: true,
+    temperature: 0.2,
+    maxOutputTokens: 3000,
   });
-  return discoveryUrls(recalled.text, []);
+  if (!grounded.sources.length) throw new Error("Google Search returned no grounding");
+  return discoveryUrls(grounded.text, grounded.sources);
 }
 
 export interface RecipeSearchResult {
@@ -476,10 +465,10 @@ export async function searchVerifiedRecipes(
       break; // one recipe per page
     }
   }
-  recipes.sort((a, b) => b.rating - a.rating || b.ratingCount - a.ratingCount);
+  recipes.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0));
   const top = recipes.slice(0, MAX_RECIPES);
 
-  const needGrams = top.filter((recipe) => recipe.nutritionBasis === "calculate");
+  const needGrams = top.filter((recipe) => recipe.servings && (recipe.nutritionBasis === "calculate" || request.withCoverage));
   if (needGrams.length > 0) {
     try {
       const converted = await callGemini(call, {
@@ -491,7 +480,7 @@ export async function searchVerifiedRecipes(
         }],
         schema: INGREDIENT_SCHEMA,
         temperature: 0,
-        maxOutputTokens: 2000,
+        maxOutputTokens: 4500,
       });
       const grams = parseIngredientGrams(converted.text, new Set(needGrams.map((recipe) => recipe.id)));
       for (const recipe of needGrams) {

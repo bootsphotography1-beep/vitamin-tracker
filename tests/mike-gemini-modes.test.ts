@@ -167,11 +167,11 @@ describe("recipe pages", () => {
     });
   });
 
-  it("drops recipes under 4.5 stars or with fewer than 50 ratings", () => {
-    expect(toVerifiedRecipe({ "@type": "Recipe", ...SALMON, aggregateRating: { ratingValue: 4.4, ratingCount: 900 } }, "https://a.com/r")).toBeNull();
-    expect(toVerifiedRecipe({ "@type": "Recipe", ...SALMON, aggregateRating: { ratingValue: 5, ratingCount: 12 } }, "https://a.com/r")).toBeNull();
-    expect(toVerifiedRecipe({ "@type": "Recipe", ...SALMON, aggregateRating: undefined }, "https://a.com/r")).toBeNull();
-    // A 10-point scale is normalised to 5.
+  it("keeps a matching publisher recipe even if ratings are sparse or absent", () => {
+    expect(toVerifiedRecipe({ "@type": "Recipe", ...SALMON, aggregateRating: { ratingValue: 4.4, ratingCount: 9 } }, "https://a.com/r"))
+      .toMatchObject({ rating: 4.4, ratingCount: 9 });
+    expect(toVerifiedRecipe({ "@type": "Recipe", ...SALMON, aggregateRating: undefined }, "https://a.com/r"))
+      .not.toHaveProperty("rating");
     expect(ratingOf({ aggregateRating: { ratingValue: "9.2", bestRating: "10", reviewCount: "80" } })).toEqual({ rating: 4.6, count: 80 });
   });
 
@@ -184,6 +184,7 @@ describe("recipe pages", () => {
 
   it("parses amounts and ISO durations", () => {
     expect(nutrientAmount("12,5 g")).toBe(12.5);
+    expect(nutrientAmount("1,020 kcal")).toBe(1020);
     expect(nutrientAmount("about")).toBeUndefined();
     expect(isoMinutes("PT1H15M")).toBe(75);
     expect(isoMinutes("PT0M")).toBeUndefined();
@@ -214,7 +215,7 @@ describe("recipe pages", () => {
 });
 
 describe("recipe search end to end", () => {
-  it("returns only crowd-proven recipes, with published or gram-converted nutrition", async () => {
+  it("fetches grounded publisher pages and parses published nutrition or ingredient weights", async () => {
     const geminiCalls: Record<string, unknown>[] = [];
     const fetchImpl: FetchLike = async (input, init = {}) => {
       const url = String(input);
@@ -222,7 +223,7 @@ describe("recipe search end to end", () => {
       const body = JSON.parse(String(init.body));
       geminiCalls.push(body);
       if (body.tools) {
-        return geminiReply('{"urls":["https://good.example/salmon","https://low.example/salmon","https://plain.example/stew"]}');
+        return geminiReply('{"urls":["https://good.example/salmon","https://low.example/salmon","https://plain.example/stew"]}', ["https://good.example/salmon"]);
       }
       const request = JSON.parse(body.contents[0].parts[0].text) as { recipes: { id: string }[] };
       return geminiReply(JSON.stringify({
@@ -239,36 +240,41 @@ describe("recipe search end to end", () => {
     expect(response.status).toBe(200);
     const result = await response.json() as { recipes: Record<string, unknown>[]; checkedPages: number };
     expect(result.checkedPages).toBe(3);
-    expect(result.recipes.map((recipe) => recipe.title)).toEqual(["Honey Garlic Salmon", "Beef Stew"]);
+    expect(result.recipes.map((recipe) => recipe.title)).toEqual(["Honey Garlic Salmon", "Beef Stew", "Meh Salmon"]);
     expect(result.recipes[0]).toMatchObject({ nutritionBasis: "published", nutrition: { calories: 412 } });
     expect(result.recipes[1]).toMatchObject({ nutritionBasis: "calculate", ingredientGrams: [{ food: "beef, chuck, raw", grams: 900 }, { food: "carrots, raw", grams: 300 }] });
     expect(geminiCalls[0].tools).toEqual([{ google_search: {} }]);
   });
 
-  it("falls back to recalled pages when Google Search is unavailable, still verifying each page", async () => {
-    const calls: Record<string, unknown>[] = [];
+  it("returns an error when Google Search is unavailable so the app can use its library", async () => {
+    let modelCalls = 0;
     const fetchImpl: FetchLike = async (input, init = {}) => {
       if (String(input).endsWith("/auth/v1/user")) return json({ id: "user-1" });
-      const body = JSON.parse(String(init.body));
-      calls.push(body);
-      if (body.tools) return json({ error: { code: 429, status: "RESOURCE_EXHAUSTED" } }, 429);
-      return geminiReply('{"urls":["https://good.example/salmon","https://made-up.example/nope"]}');
+      modelCalls++;
+      expect(JSON.parse(String(init.body)).tools).toEqual([{ google_search: {} }]);
+      return json({ error: { code: 429, status: "RESOURCE_EXHAUSTED" } }, 429);
     };
-    const pageFetch: FetchLike = async (input) =>
-      String(input).includes("good.example") ? recipePage(SALMON) : new Response("not found", { status: 404 });
+    const pageFetch: FetchLike = async () => { throw new Error("No recipe page should be requested"); };
     const response = await handleRequest(post({ kind: "recipes", query: "salmon" }), { env, fetch: fetchImpl, pageFetch });
-    const result = await response.json() as { recipes: { title: string }[]; checkedPages: number };
-    expect(result.recipes.map((recipe) => recipe.title)).toEqual(["Honey Garlic Salmon"]);
-    expect(result.checkedPages).toBe(1);
-    expect(calls[0]!.tools).toEqual([{ google_search: {} }]);
-    expect((calls[1]!.generationConfig as Record<string, unknown>).responseMimeType).toBe("application/json");
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: "provider_error" });
+    expect(modelCalls).toBe(1);
+  });
+
+  it("rejects links from a response with no search grounding", async () => {
+    const fetchImpl: FetchLike = async (input) =>
+      String(input).endsWith("/auth/v1/user") ? json({ id: "user-1" })
+        : geminiReply('{"urls":["https://made-up.example/stew"]}');
+    const pageFetch: FetchLike = async () => { throw new Error("No recipe page should be requested"); };
+    const response = await handleRequest(post({ kind: "recipes", query: "stew" }), { env, fetch: fetchImpl, pageFetch });
+    expect(response.status).toBe(502);
   });
 
   it("drops a calculate-only recipe when the gram conversion fails", async () => {
     const fetchImpl: FetchLike = async (input, init = {}) => {
       if (String(input).endsWith("/auth/v1/user")) return json({ id: "user-1" });
       const body = JSON.parse(String(init.body));
-      return body.tools ? geminiReply('{"urls":["https://plain.example/stew"]}') : json({}, 500);
+      return body.tools ? geminiReply('{"urls":["https://plain.example/stew"]}', ["https://plain.example/stew"]) : json({}, 500);
     };
     const pageFetch: FetchLike = async () => recipePage({ ...SALMON, nutrition: undefined });
     const response = await handleRequest(post({ kind: "recipes", query: "stew" }), { env, fetch: fetchImpl, pageFetch });
