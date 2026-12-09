@@ -182,6 +182,9 @@ interface Mike {
   call(name: string, args?: Record<string, unknown>): Promise<Call>;
 }
 
+/** Every write-budget check the connector makes, across all grants: lets a step prove that a replay spent none. */
+let writeCalls = 0;
+
 function contextFor(grantId: string): ToolContext {
   let writes = 0;
   const props: GrantProps = {
@@ -197,6 +200,7 @@ function contextFor(grantId: string): ToolContext {
     db: createDiaryDb(cfg, USER, sessionSource, fetch),
     vault: {
       async consumeWrite() {
+        writeCalls += 1;
         writes += 1;
         return { ok: writes <= 60, remaining: Math.max(0, 60 - writes), retryAfterSec: 60 };
       },
@@ -417,8 +421,8 @@ async function runOnce(label: string): Promise<void> {
     const bAfter = (await byIds("diary_entries", [banana.entry_id])).rows[0];
     const sAfter = (await byIds("diary_entries", [soup.entry_id])).rows[0];
     check("6a. soft delete: deleted_at set, edit_version bumped to 2, row kept", !!bAfter?.deleted_at && !!sAfter?.deleted_at && bAfter.edit_version === 2 && sAfter.edit_version === 2);
-    const cAfter = (await byIds("custom_foods", [customRow.id])).rows[0];
-    note(`custom food after undo: ${cAfter?.deleted_at ? "soft-deleted" : "still live (undo does not touch custom foods)"}`);
+    const cAfter = customRow ? (await byIds("custom_foods", [customRow.id])).rows[0] : undefined;
+    check("6b. undo_last also soft-deletes the estimate food that only that meal used", !!cAfter?.deleted_at, cAfter ? (cAfter.deleted_at ? "soft-deleted" : "still live") : "no custom food row");
 
     // ---- 7. delete_entry: one more item, removed by id; cross-grant isolation
     const single = await mike.call("log_meal", { meal: "snacks", date: today, timezone: TZ, items: [{ name: "banana", grams: 118 }] });
@@ -443,10 +447,37 @@ async function runOnce(label: string): Promise<void> {
     const singleRow = (await byIds("diary_entries", [singleId])).rows[0];
     check("7d. delete_entry sets deleted_at and bumps edit_version", !!singleRow?.deleted_at && singleRow.edit_version === 2);
     const delAgain = await mike.call("delete_entry", { entry_id: singleId });
-    note(`second delete_entry on the same id: ${delAgain.isError ? delAgain.data.error : "accepted"} (annotation says idempotent; the tool returns not_found)`);
+    check("7f. a second delete_entry on the same id succeeds with already_deleted (idempotent)", !delAgain.isError && delAgain.data.already_deleted === true, errOf(delAgain));
 
     const day2 = await mike.call("get_day", { date: today, timezone: TZ });
     check("7e. get_day no longer lists the removed entries", !((day2.data.entries ?? []) as any[]).some((e) => [banana.entry_id, soup.entry_id, singleId].includes(e.id)));
+
+    // ---- 9. request_id replay: a retry is answered from the diary, writes nothing and spends no write budget
+    const rid = `live-${randomUUID().slice(0, 8)}-lunch`;
+    const replayItems = [
+      { name: "banana", grams: 118 },
+      { name: "grandma's lentil soup", grams: 300, estimate: { kcal: 210, protein_g: 12, carbs_g: 30, fat_g: 4.5, fiber_g: 8 } },
+    ];
+    const replayCall = { request_id: rid, meal: "snacks", date: today, timezone: TZ, items: replayItems };
+    const first9 = await mike.call("log_meal", replayCall);
+    check("9. log_meal with a request_id succeeds (not a replay)", !first9.isError && first9.data.already_logged === false, errOf(first9));
+    if (first9.isError) throw new Stop("request_id log_meal failed");
+    const firstIds = (first9.data.items as any[]).map((i) => i.entry_id);
+    const budgetBefore = writeCalls;
+    const replay9 = await mike.call("log_meal", replayCall);
+    check(
+      "9a. replay returns the same entries with already_logged true",
+      !replay9.isError && replay9.data.already_logged === true && same((replay9.data.items as any[]).map((i) => i.entry_id), firstIds),
+      errOf(replay9),
+    );
+    check("9b. replay spends no write budget", writeCalls === budgetBefore, `writes before ${budgetBefore}, after ${writeCalls}`);
+    const replayRows = (await rest("diary_entries", { select: "id", client_entry_id: `like.${prefix}${rid}:*`, deleted_at: "is.null" })).rows.length;
+    const replayFoods = (await rest("custom_foods", { select: "id", client_entry_id: `like.${prefix}${rid}:*`, deleted_at: "is.null" })).rows.length;
+    check("9c. the replay wrote no new rows: 2 entries and 1 custom food for the request_id", replayRows === 2 && replayFoods === 1, `entries ${replayRows}, custom foods ${replayFoods}`);
+    const clash = await mike.call("log_meal", { ...replayCall, items: [{ name: "banana", grams: 50 }] });
+    check("9d. the same request_id with different foods is refused", clash.isError && clash.data.error === "request_id_reused", errOf(clash));
+    const fresh = await mike.call("log_meal", { ...replayCall, request_id: `${rid}-b`, items: [{ name: "banana", grams: 118 }] });
+    check("9e. a different request_id logs a new meal", !fresh.isError && fresh.data.already_logged === false && !firstIds.includes(fresh.data.items?.[0]?.entry_id), errOf(fresh));
   } catch (error) {
     if (error instanceof Stop) stopReason = error.message;
     else {

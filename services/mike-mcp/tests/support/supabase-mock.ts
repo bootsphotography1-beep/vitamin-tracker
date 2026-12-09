@@ -98,6 +98,7 @@ export class SupabaseMock {
       [...url.searchParams.entries()].every(([k, v]) => {
         if (["select", "order", "limit"].includes(k)) return true;
         if (v === "is.null") return row[k] == null;
+        if (v.startsWith("in.(")) return v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")).includes(String(row[k]));
         if (v.startsWith("eq.")) return String(row[k]) === v.slice(3);
         if (v.startsWith("like.")) return typeof row[k] === "string" && (row[k] as string).startsWith(v.slice(5).replace(/\*$/, ""));
         throw new Error(`mock does not support filter ${k}=${v}`);

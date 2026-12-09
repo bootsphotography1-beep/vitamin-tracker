@@ -11,11 +11,11 @@ The photo is read by the agent, not by Mike. Mike only receives food names and g
 | Tool | What it does |
 | --- | --- |
 | `search_foods` | Find USDA catalogue entries that match a food name, and return their ids. |
-| `log_meal` | Write one or more matched foods, with grams, to the person's diary in one call. |
+| `log_meal` | Write one or more matched foods, with grams, to the person's diary in one call. Pass a `request_id`, and reuse it when retrying the same call: a replay returns the original result with `already_logged: true` and logs nothing twice. |
 | `get_day` | Read today's logged food and nutrient totals. |
 | `get_targets` | Read the person's daily nutrient targets. |
-| `delete_entry` | Remove one diary entry by id. |
-| `undo_last` | Remove the most recent entry the agent logged. |
+| `delete_entry` | Remove one diary entry by id. Deleting it again succeeds with `already_deleted: true`. |
+| `undo_last` | Remove the most recent `log_meal` call the agent made, as one batch (every food in that meal). |
 
 For the exact instructions an agent should follow, see [docs/agent-instructions.md](./docs/agent-instructions.md).
 

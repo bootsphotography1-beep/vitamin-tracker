@@ -3,6 +3,9 @@
 import type { CustomFoodRow, DayRow, EntryRow } from "../app";
 import type { SupabaseConfig } from "./auth";
 
+/** PostgREST `in.(...)` list of exact values. Keys are built by this service from validated parts (no quotes or commas). */
+const inList = (values: string[]) => `in.(${values.map((v) => `"${v}"`).join(",")})`;
+
 export class DbError extends Error {
   constructor(
     readonly status: number,
@@ -29,6 +32,16 @@ export interface DiaryDb {
   /** Soft delete with compare-and-set on edit_version. Resolves false when someone else changed the row first. */
   softDelete(entry: EntryRow, nowIso: string): Promise<boolean>;
   getProfileDocument(): Promise<unknown | null>;
+  getDayById(id: string): Promise<DayRow | null>;
+  /** Entries with exactly these client_entry_ids, live or soft-deleted. */
+  listEntriesByClientIds(clientIds: string[]): Promise<EntryRow[]>;
+  /** Custom foods with exactly these client_entry_ids, live or soft-deleted. */
+  listCustomFoodsByClientIds(clientIds: string[]): Promise<CustomFoodRow[]>;
+  getCustomFood(id: string): Promise<CustomFoodRow | null>;
+  /** True when one of this person's live (not soft-deleted) entries uses the custom food. */
+  hasLiveEntryUsingFood(customFoodId: string): Promise<boolean>;
+  /** Soft delete of a custom food, compare-and-set on edit_version. Resolves false when it changed first. */
+  softDeleteCustomFood(food: CustomFoodRow, nowIso: string): Promise<boolean>;
 }
 
 const ENTRY_COLUMNS =
@@ -142,6 +155,44 @@ export function createDiaryDb(cfg: SupabaseConfig, userId: string, session: Sess
         query: { select: "body", owner_id: owner, doc_key: "eq.nutrition_profile", limit: "1" },
       })) as { body: unknown }[];
       return rows[0]?.body ?? null;
+    },
+    async getDayById(id) {
+      const rows = (await call("diary_days", { method: "GET", query: { select: "*", owner_id: owner, id: `eq.${id}`, limit: "1" } })) as DayRow[];
+      return rows[0] ?? null;
+    },
+    async listEntriesByClientIds(clientIds) {
+      if (!clientIds.length) return [];
+      return (await call("diary_entries", {
+        method: "GET",
+        query: { select: ENTRY_COLUMNS, owner_id: owner, client_entry_id: inList(clientIds), limit: "500" },
+      })) as EntryRow[];
+    },
+    async listCustomFoodsByClientIds(clientIds) {
+      if (!clientIds.length) return [];
+      return (await call("custom_foods", {
+        method: "GET",
+        query: { select: "*", owner_id: owner, client_entry_id: inList(clientIds), limit: "500" },
+      })) as CustomFoodRow[];
+    },
+    async getCustomFood(id) {
+      const rows = (await call("custom_foods", { method: "GET", query: { select: "*", owner_id: owner, id: `eq.${id}`, limit: "1" } })) as CustomFoodRow[];
+      return rows[0] ?? null;
+    },
+    async hasLiveEntryUsingFood(customFoodId) {
+      const rows = (await call("diary_entries", {
+        method: "GET",
+        query: { select: "id", owner_id: owner, food_ref_id: `eq.${customFoodId}`, deleted_at: "is.null", limit: "1" },
+      })) as { id: string }[];
+      return rows.length > 0;
+    },
+    async softDeleteCustomFood(food, nowIso) {
+      const rows = (await call("custom_foods", {
+        method: "PATCH",
+        query: { id: `eq.${food.id}`, owner_id: owner, edit_version: `eq.${food.edit_version}`, deleted_at: "is.null" },
+        body: { deleted_at: nowIso, updated_at: nowIso, edit_version: food.edit_version + 1 },
+        prefer: "return=representation",
+      })) as unknown[] | null;
+      return Array.isArray(rows) && rows.length > 0;
     },
   };
 }

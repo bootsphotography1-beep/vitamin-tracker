@@ -191,7 +191,7 @@ describe("undo_last and delete_entry touch only this grant's entries", () => {
     expect(gone.edit_version).toBe(2);
   });
 
-  it("delete_entry refuses entries from the app, from another grant, or already deleted", async () => {
+  it("delete_entry refuses entries from the app or from another grant, and deleting twice is harmless", async () => {
     const { mock, a, b } = await setup();
     const bLog = await b.call("log_meal", { timezone: "UTC", items: [{ name: "egg", grams: 50 }] });
     const bId = bLog.data.items[0].entry_id as string;
@@ -204,7 +204,9 @@ describe("undo_last and delete_entry touch only this grant's entries", () => {
 
     const mine = (await a.call("get_day", { timezone: "UTC" })).data.entries.find((e: { by_agent: boolean }) => e.by_agent);
     expect((await a.call("delete_entry", { entry_id: mine.id })).isError).toBe(false);
-    expect((await a.call("delete_entry", { entry_id: mine.id })).data.error).toBe("not_found"); // idempotent-ish: second time it is gone
+    const again = await a.call("delete_entry", { entry_id: mine.id });
+    expect(again.isError).toBe(false);
+    expect(again.data).toMatchObject({ already_deleted: true }); // a retry is the same success, not not_found
     expect((await a.call("delete_entry", { entry_id: "not-a-uuid" })).isError).toBe(true);
   });
 

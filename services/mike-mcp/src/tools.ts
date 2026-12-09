@@ -15,6 +15,7 @@ import {
   round,
   scaleFood,
   type CustomFoodRow,
+  type DayRow,
   type EntryRow,
   type Food,
   type MealSlot,
@@ -44,6 +45,12 @@ const AGENT_QUALIFIER = "agent estimate";
 /** Mirrors SNAP_PREFIX in src/lib/sync/adapter.ts (a test pins it to the app's own isSnapshotFoodId). */
 export const SNAPSHOT_FOOD_PREFIX = "snap-";
 export const MAX_ITEMS = 20;
+/** The caller's own id for one meal. Reusing it on a retry makes the retry a replay (see log_meal). */
+const REQUEST_ID = z
+  .string()
+  .min(8)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
 
 /* ------------------------------------------------------------------ results */
 
@@ -120,6 +127,17 @@ const entryKcal = (e: EntryRow) => Math.round(scaleFood({ per100g: e.per_100g_sn
 function portionsOf(entries: EntryRow[]) {
   return entries.map((e) => ({ per100: e.per_100g_snapshot, grams: Number(e.grams) }));
 }
+
+/** Idempotency key of item `index` of a log_meal call that carries a request_id. Shared by its entry and its custom food. */
+const replayKey = (grantId: string, requestId: string, index: number) => `agent:${grantId}:${requestId}:${index}`;
+
+/** Every key a request_id can own (one per possible item), so a lookup finds the whole meal and any stray rows. */
+const replayKeys = (grantId: string, requestId: string) => Array.from({ length: MAX_ITEMS }, (_, index) => replayKey(grantId, requestId, index));
+
+/** Postgres unique violation (23505), which PostgREST reports as HTTP 409. */
+const isUniqueConflict = (error: unknown) => error instanceof DbError && (error.status === 409 || error.code === "23505");
+
+const reusedRequestId = () => fail("request_id_reused", "This request_id was already used for a different meal. Use a new request_id for this meal.");
 
 /* ------------------------------------------------------------------ schemas */
 
@@ -202,8 +220,9 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Log a meal to the person's Mike diary",
       description:
-        "Log everything in ONE meal in a single call (1–20 foods). Mike resolves each food against its USDA catalogue (use catalogue_id from search_foods when you have it) so all 28 vitamins and minerals are real values; a food with no confident catalogue match is logged from your `estimate` and marked as an agent estimate. Returns what was logged, the day's totals, and how many of the 28 nutrients this meal reached at least 10% of a day.",
+        "Log everything in ONE meal in a single call (1–20 foods). Mike resolves each food against its USDA catalogue (use catalogue_id from search_foods when you have it) so all 28 vitamins and minerals are real values; a food with no confident catalogue match is logged from your `estimate` and marked as an agent estimate. Always pass a request_id, and reuse the same one when you retry this call: a replay returns the original result with already_logged true and logs nothing twice. Returns what was logged, the day's totals, and how many of the 28 nutrients this meal reached at least 10% of a day. Undo removes this whole call at once (see undo_last).",
       inputSchema: {
+        request_id: REQUEST_ID.optional().describe("a unique id for this meal; reuse it when you retry the same call. 8–64 characters: letters, digits, _ or -."),
         meal: z.enum(MEALS).optional().describe("breakfast, lunch, dinner or snacks. Omit to let Mike choose from the person's local time; ask the person first if it is genuinely unclear."),
         date: z.string().optional().describe("Local date eaten, YYYY-MM-DD. Defaults to today in the person's time zone."),
         timezone: z.string().max(64).optional().describe('IANA time zone, e.g. "Europe/London". Defaults to the one on the person\'s diary.'),
@@ -216,11 +235,9 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
       if (denied) return denied;
       const grantId = ctx.props.grantId;
       if (!grantId) return fail("reconnect_required", "This connection is not fully set up. Ask the person to reconnect the Mike connector.");
-      const limited = await needWriteBudget(ctx);
-      if (limited) return limited;
 
       return track(async () => {
-        // 1. resolve every item BEFORE writing anything: a bad id or an unmatched food fails the whole call cleanly.
+        // 1. resolve every item BEFORE writing anything: a bad id or an unmatched food fails the whole call cleanly. No database, no budget.
         const resolved: Resolved[] = [];
         const problems: string[] = [];
         for (const [index, item] of input.items.entries()) {
@@ -232,6 +249,16 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
           return fail("unresolved_items", `Nothing was logged. ${problems.join(" ")}`, { problems });
         }
 
+        // 2. a retry of a meal already in the diary under this request_id is a replay: answer from the diary, spend no write budget.
+        const requestId = input.request_id;
+        if (requestId) {
+          const earlier = await ctx.db.listEntriesByClientIds(replayKeys(grantId, requestId));
+          if (earlier.length) return replayMeal(ctx, grantId, requestId, resolved, earlier);
+        }
+
+        const limited = await needWriteBudget(ctx);
+        if (limited) return limited;
+
         const day = await resolveDay(ctx, input);
         if (!isDayRef(day)) return day;
         const now = ctx.now();
@@ -241,26 +268,34 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         const batch = ctx.uuid();
         const dayRow = await ctx.db.getOrCreateDay(day.date, day.timezone, nowIso, ctx.uuid());
 
-        // 2. build rows: immutable snapshots, idempotency keys, agent provenance inside the packed servings snapshot.
+        // 3. custom foods first (entries reference them). With a request_id their keys are deterministic, so a retry reuses them.
         const owner = ctx.props.userId;
         const client = ctx.props.clientName.slice(0, 80);
         const customRows: CustomFoodRow[] = [];
+        const customClientOf = new Map<number, string>();
+        for (const [index, r] of resolved.entries()) {
+          if (r.kind !== "estimate") continue;
+          const clientId = requestId ? replayKey(grantId, requestId, index) : `agent:${grantId}:${ctx.uuid()}`;
+          customRows.push(customFoodRow(r, owner, ctx.uuid(), clientId, nowIso));
+          customClientOf.set(index, clientId);
+        }
+        const storedIds = await storeCustomFoods(ctx, customRows, requestId !== undefined);
+        if (!storedIds) return reusedRequestId();
+
+        // 4. entries: immutable snapshots, idempotency keys, agent provenance inside the packed servings snapshot.
         const entryRows: EntryRow[] = [];
         const itemsOut: Record<string, unknown>[] = [];
-
-        for (const r of resolved) {
+        for (const [index, r] of resolved.entries()) {
           const entryUuid = ctx.uuid();
-          const clientEntryId = `agent:${grantId}:${entryUuid}`;
+          const clientEntryId = requestId ? replayKey(grantId, requestId, index) : `agent:${grantId}:${entryUuid}`;
           const agent = { client, grantId, batch, ...(r.kind === "estimate" ? { estimate: true } : {}) };
           let foodRefId: string | null = null;
           let servingsSnapshot: unknown;
           if (r.kind === "catalogue") {
             servingsSnapshot = { ...(packServingsSnapshot(r.food.id, r.food.servings) as object), agent };
           } else {
-            const customId = ctx.uuid();
-            const customClientId = `agent:${grantId}:${ctx.uuid()}`;
-            customRows.push(customFoodRow(r, owner, customId, customClientId, nowIso));
-            foodRefId = customId;
+            foodRefId = storedIds.get(customClientOf.get(index) ?? "") ?? null;
+            if (!foodRefId) throw new Error("custom food missing for an estimate item");
             // custom_foods has only 10 nutrient columns; the entry's snapshot has everything. Pack the app's own snapshot-food id
             // (`snap-<clientEntryId>`, see sync/adapter.ts) so the app builds the food from the full snapshot instead of resolving
             // the 10-column row, which would drop carbs, fat and the other micros from its day totals.
@@ -289,46 +324,27 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
             deleted_at: null,
           };
           entryRows.push(row);
-          const m = macrosOf(sumPortions([{ per100, grams: r.grams }]));
-          itemsOut.push({
-            entry_id: entryUuid,
-            requested: r.requestedName,
-            matched: row.food_name + (row.food_qualifier && r.kind === "catalogue" ? `, ${row.food_qualifier}` : ""),
-            source: r.kind === "catalogue" ? "catalogue" : "agent_estimate",
-            ...(r.kind === "catalogue" ? { match: r.how, confidence: r.confidence } : { note: "No confident catalogue match: logged from your estimate (only the nutrients you gave are known)." }),
-            grams: r.grams,
-            kcal: m.kcal,
-            protein_g: m.protein_g,
-            carbs_g: m.carbs_g,
-            fat_g: m.fat_g,
-          });
+          itemsOut.push(itemOut(r, row));
         }
 
-        // 3. write: custom foods first (entries reference them), then the entries in one request.
-        await ctx.db.insertCustomFoods(customRows);
-        await ctx.db.insertEntries(entryRows);
+        // 5. write the entries in one request. If a parallel call with the same request_id wrote them first, this is a replay.
+        try {
+          await ctx.db.insertEntries(entryRows);
+        } catch (error) {
+          if (!requestId || !isUniqueConflict(error)) throw error;
+          const raced = await ctx.db.listEntriesByClientIds(replayKeys(grantId, requestId));
+          if (!raced.length) throw error;
+          return replayMeal(ctx, grantId, requestId, resolved, raced);
+        }
 
-        // 4. report.
-        const profile = await loadProfile(ctx);
-        const dayEntries = await ctx.db.listEntries(dayRow.id);
-        const dayTotals = sumPortions(portionsOf(dayEntries.length ? dayEntries : entryRows));
-        const mealTotals = sumPortions(portionsOf(entryRows));
-        const coverage = coverageOf(mealTotals, profile);
-        return ok({
-          logged: itemsOut.length,
-          date: day.date,
+        // 6. report.
+        return mealReport(ctx, {
+          dayRow,
           meal,
-          meal_chosen_by: input.meal ? "agent" : `mike from local time (${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")} ${day.timezone})`,
+          mealChosenBy: input.meal ? "agent" : `mike from local time (${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")} ${day.timezone})`,
           items: itemsOut,
-          meal_totals: macrosOf(mealTotals),
-          day_totals: macrosOf(dayTotals),
-          micronutrient_coverage: {
-            nutrients_reaching_10_percent_of_a_day: coverage.lit_count,
-            out_of: coverage.of,
-            basis: coverage.basis,
-            ...(coverage.top ? { strongest: coverage.top } : {}),
-          },
-          undo: "Call undo_last to remove this meal, or delete_entry with an entry_id.",
+          mealRows: entryRows,
+          alreadyLogged: false,
         });
       });
     },
@@ -391,7 +407,8 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     "delete_entry",
     {
       title: "Remove one entry this connection logged",
-      description: "Soft-deletes a single diary entry by id. Only entries created through THIS connection can be removed; anything else must be removed by the person in the Mike app.",
+      description:
+        "Soft-deletes a single diary entry by id. Only entries created through THIS connection can be removed; anything else must be removed by the person in the Mike app. Deleting an entry that is already removed succeeds with already_deleted true. An agent estimate food that no other entry uses is removed with it.",
       inputSchema: { entry_id: z.uuid().describe("An entry_id returned by log_meal or get_day.") },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -404,12 +421,20 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
       if (limited) return limited;
       return track(async () => {
         const entry = await ctx.db.getEntry(entry_id);
-        if (!entry || !entry.client_entry_id.startsWith(`agent:${grantId}:`) || entry.deleted_at) {
+        if (!entry || !entry.client_entry_id.startsWith(`agent:${grantId}:`)) {
           return fail("not_found", "No such entry that this connection created. Entries added in the Mike app (or by another connection) can only be removed in the app.");
         }
-        const done = await ctx.db.softDelete(entry, ctx.now().toISOString());
+        const nowIso = ctx.now().toISOString();
+        const deleted = [{ entry_id, name: entry.food_name, grams: Number(entry.grams) }];
+        if (entry.deleted_at) {
+          // already removed (a retry): the same success, and it sweeps up any estimate food an earlier removal left behind.
+          await removeOrphanedFoods(ctx, grantId, [entry], nowIso);
+          return ok({ deleted, already_deleted: true });
+        }
+        const done = await ctx.db.softDelete(entry, nowIso);
         if (!done) return fail("conflict", "That entry changed on another device just now. Call get_day and try again.");
-        return ok({ deleted: [{ entry_id, name: entry.food_name, grams: Number(entry.grams) }] });
+        await removeOrphanedFoods(ctx, grantId, [entry], nowIso);
+        return ok({ deleted, already_deleted: false });
       });
     },
   );
@@ -419,7 +444,8 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     "undo_last",
     {
       title: "Undo the last meal this connection logged",
-      description: "Removes every entry from the most recent log_meal call made through THIS connection. It never touches entries the person added in the app or that other connections added.",
+      description:
+        "Removes the most recent log_meal call made through THIS connection, as one batch: one log_meal call is one undo, so every food in that meal is removed together, never a single food (use delete_entry for one food). Agent estimate foods that only that meal used are removed too. It never touches entries the person added in the app or that other connections added.",
       inputSchema: {},
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -438,10 +464,15 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         const group = batch ? mine.filter((e) => agentMeta(e).batch === batch) : [last];
         const nowIso = ctx.now().toISOString();
         const deleted: Record<string, unknown>[] = [];
+        const removed: EntryRow[] = [];
         for (const entry of group) {
-          if (await ctx.db.softDelete(entry, nowIso)) deleted.push({ entry_id: entry.id, name: entry.food_name, grams: Number(entry.grams) });
+          if (await ctx.db.softDelete(entry, nowIso)) {
+            deleted.push({ entry_id: entry.id, name: entry.food_name, grams: Number(entry.grams) });
+            removed.push(entry);
+          }
         }
-        return ok({ deleted, count: deleted.length });
+        const customFoodsRemoved = await removeOrphanedFoods(ctx, grantId, removed, nowIso);
+        return ok({ deleted, count: deleted.length, custom_foods_removed: customFoodsRemoved });
       });
     },
   );
@@ -461,6 +492,122 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
       messages: [{ role: "user", content: { type: "text", text: LOG_FOOD_PHOTO_PROMPT({ meal, note }) } }],
     }),
   );
+}
+
+/* ------------------------------------------------------------------ log_meal helpers */
+
+/** The report log_meal returns. A first write and a replay share this shape; only `already_logged` differs. */
+async function mealReport(
+  ctx: ToolContext,
+  report: { dayRow: DayRow; meal: MealSlot; mealChosenBy: string; items: Record<string, unknown>[]; mealRows: EntryRow[]; alreadyLogged: boolean },
+): Promise<CallToolResult> {
+  const profile = await loadProfile(ctx);
+  const dayEntries = await ctx.db.listEntries(report.dayRow.id);
+  const dayTotals = sumPortions(portionsOf(dayEntries.length ? dayEntries : report.mealRows));
+  const mealTotals = sumPortions(portionsOf(report.mealRows));
+  const coverage = coverageOf(mealTotals, profile);
+  return ok({
+    logged: report.items.length,
+    date: report.dayRow.local_date,
+    meal: report.meal,
+    meal_chosen_by: report.mealChosenBy,
+    already_logged: report.alreadyLogged,
+    items: report.items,
+    meal_totals: macrosOf(mealTotals),
+    day_totals: macrosOf(dayTotals),
+    micronutrient_coverage: {
+      nutrients_reaching_10_percent_of_a_day: coverage.lit_count,
+      out_of: coverage.of,
+      basis: coverage.basis,
+      ...(coverage.top ? { strongest: coverage.top } : {}),
+    },
+    undo: "Call undo_last to remove this meal, or delete_entry with an entry_id.",
+  });
+}
+
+/** One item of a log_meal report, read from the entry that holds it, so a replay reports exactly what is stored. */
+function itemOut(r: Resolved, row: EntryRow): Record<string, unknown> {
+  const m = macrosOf(sumPortions([{ per100: row.per_100g_snapshot, grams: Number(row.grams) }]));
+  return {
+    entry_id: row.id,
+    requested: r.requestedName,
+    matched: row.food_name + (row.food_qualifier && r.kind === "catalogue" ? `, ${row.food_qualifier}` : ""),
+    source: r.kind === "catalogue" ? "catalogue" : "agent_estimate",
+    ...(r.kind === "catalogue" ? { match: r.how, confidence: r.confidence } : { note: "No confident catalogue match: logged from your estimate (only the nutrients you gave are known)." }),
+    grams: r.grams,
+    kcal: m.kcal,
+    protein_g: m.protein_g,
+    carbs_g: m.carbs_g,
+    fat_g: m.fat_g,
+  };
+}
+
+/**
+ * A retry of a meal the diary already holds under this request_id. Writes nothing and spends no write budget: it answers with the
+ * stored rows. A request_id reused for different foods is refused, and so is one whose meal has since been removed.
+ */
+async function replayMeal(ctx: ToolContext, grantId: string, requestId: string, resolved: Resolved[], earlier: EntryRow[]): Promise<CallToolResult> {
+  const byKey = new Map(earlier.map((row) => [row.client_entry_id, row] as const));
+  const rowsInOrder = resolved.map((_, index) => byKey.get(replayKey(grantId, requestId, index)));
+  const sameFoods = resolved.every((r, index) => {
+    const row = rowsInOrder[index];
+    return !!row && Number(row.grams) === r.grams && row.food_name === (r.kind === "catalogue" ? r.food.name : r.name);
+  });
+  if (earlier.length !== resolved.length || !sameFoods) return reusedRequestId();
+  if (earlier.some((row) => row.deleted_at)) {
+    return fail("request_id_removed", "This meal was already logged with this request_id and has since been removed. Use a new request_id to log it again.");
+  }
+  const rows = rowsInOrder as EntryRow[];
+  const dayRow = await ctx.db.getDayById(rows[0].diary_day_id);
+  if (!dayRow) return fail("storage_error", "Mike could not read the diary day for this meal just now. Nothing was changed; try again shortly.");
+  return mealReport(ctx, {
+    dayRow,
+    meal: rows[0].meal,
+    mealChosenBy: "as first logged",
+    items: resolved.map((r, index) => itemOut(r, rows[index])),
+    mealRows: rows,
+    alreadyLogged: true,
+  });
+}
+
+/**
+ * Stores this call's custom foods. A row whose key is already stored (an earlier attempt of the same request_id) is reused rather
+ * than duplicated, but only if it describes the same food. Returns the stored id per key, or null when the reused food differs.
+ */
+async function storeCustomFoods(ctx: ToolContext, rows: CustomFoodRow[], replayable: boolean): Promise<Map<string, string> | null> {
+  const keyOf = (row: { client_entry_id: string | null }) => row.client_entry_id ?? "";
+  try {
+    await ctx.db.insertCustomFoods(rows);
+    return new Map(rows.map((row) => [keyOf(row), row.id as string]));
+  } catch (error) {
+    if (!replayable || !isUniqueConflict(error)) throw error;
+  }
+  const have = new Map<string, string>();
+  for (const food of await ctx.db.listCustomFoodsByClientIds(rows.map(keyOf))) {
+    const row = rows.find((r) => keyOf(r) === keyOf(food));
+    if (!row || food.name !== row.name || Number(food.serving_grams) !== row.serving_grams) return null;
+    have.set(keyOf(food), food.id as string);
+  }
+  const missing = rows.filter((row) => !have.has(keyOf(row)));
+  if (missing.length) await ctx.db.insertCustomFoods(missing);
+  for (const row of missing) have.set(keyOf(row), row.id as string);
+  return have;
+}
+
+/**
+ * After entries are soft-deleted: soft-delete the agent-created custom foods they used, but only those that no live entry of this
+ * person still uses. RLS has no hard delete, so a soft delete is the cleanup. Returns how many custom foods were removed.
+ */
+async function removeOrphanedFoods(ctx: ToolContext, grantId: string, entries: EntryRow[], nowIso: string): Promise<number> {
+  const ids = [...new Set(entries.filter((e) => e.food_ref_type === "custom" && e.food_ref_id).map((e) => e.food_ref_id as string))];
+  let removed = 0;
+  for (const id of ids) {
+    const food = await ctx.db.getCustomFood(id);
+    if (!food || food.deleted_at || !(food.client_entry_id ?? "").startsWith(`agent:${grantId}:`)) continue;
+    if (await ctx.db.hasLiveEntryUsingFood(id)) continue;
+    if (await ctx.db.softDeleteCustomFood(food, nowIso)) removed += 1;
+  }
+  return removed;
 }
 
 /* ------------------------------------------------------------------ item resolution */
