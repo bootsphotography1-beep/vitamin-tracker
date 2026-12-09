@@ -77,6 +77,12 @@ async function shot(page: Page, name: string) {
   }
 }
 
+// Recipe suggestions are switched off in the app (logging only, owner 2026-12-09:
+// "remove meal suggestion for now until we get paying users"). The flow below
+// needs them, so it waits for src/lib/mikeFeatures.ts to turn them back on.
+// tests/e2e/mike-log-only.spec.ts covers the Mike tab meanwhile.
+test.skip(true, "Mike's recipe suggestions are off (logging only, 2026-12-09)");
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`Mike notes flow · ${colorScheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });

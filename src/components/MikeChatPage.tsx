@@ -8,7 +8,8 @@ import { getDayContextTags } from "../lib/bodyMetrics";
 import { getDayCutoffHour, todayKey } from "../lib/dates";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
-import { askMike, type MikeChatContext } from "../lib/mikeChat";
+import { askMike, mikeLogOnlyReply, type MikeChatContext } from "../lib/mikeChat";
+import { mikeAnswersEnabled } from "../lib/mikeFeatures";
 import { rehydrateSuggestions, serializeSuggestions, suggestionPassesPreferences } from "../lib/mikeChatHistory";
 import { isGeneralThread } from "../lib/mikeConversation";
 import {
@@ -65,7 +66,8 @@ import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
 import { Icon } from "./ui/Icon";
 import "../styles/mike-chat.css";
 
-const PLACEHOLDER = "Message Mike";
+/** The composer prompt: while Mike only logs food it asks for food. */
+const placeholder = () => (mikeAnswersEnabled() ? "Message Mike" : "What did you eat?");
 
 /** Builds today's context for Mike: what was eaten, the targets, what is low. */
 export function useMikeChatContext(weeklyPlanDay?: MikeChatContext["weeklyPlanDay"]): (justLogged?: readonly DiaryEntry[]) => MikeChatContext {
@@ -627,6 +629,12 @@ export function MikeChatPage() {
     const current = stateRef.current;
     let justLogged: DiaryEntry[] = [];
     const answer = async (questionText: string) => {
+      // Logging only (owner, 2026-12-09): no AI answer, so no Premium gate and
+      // no usage count, just Mike's local logging-only reply.
+      if (!mikeAnswersEnabled()) {
+        if (live()) addMikeReply(date, mikeLogOnlyReply(questionText), line.id, [], true);
+        return;
+      }
       // Only the AI answer path is gated; logging food by text stays free.
       const gate = premium
         ? await premium.checkFeatureAccess("ask_mike")
@@ -736,7 +744,8 @@ export function MikeChatPage() {
             items,
           });
           commit();
-          if (kind.question && live()) await answer(kind.question);
+          // A question riding on a logged line only gets an answer while Mike answers.
+          if (kind.question && live() && mikeAnswersEnabled()) await answer(kind.question);
         } else if (resolved.kind === "not_food") {
           // Nothing it matched shares a word with the line: it was chat.
           await answer(text);
@@ -909,13 +918,13 @@ export function MikeChatPage() {
       </header>
       <form className="mc-composer-wrap" onSubmit={(event) => { event.preventDefault(); if (canSend) void submitLine(draft); }}>
         <div className={`mc-composer${listening ? " is-listening" : ""}`}>
-          <div className="mc-grow" data-value={`${draft || PLACEHOLDER} `}>
+          <div className="mc-grow" data-value={`${draft || placeholder()} `}>
             <textarea
               ref={inputRef}
               className="mc-input"
               rows={1}
               value={draft}
-              placeholder={PLACEHOLDER}
+              placeholder={placeholder()}
               aria-label="Message Mike"
               enterKeyHint="send"
               autoComplete="off"
@@ -947,7 +956,7 @@ export function MikeChatPage() {
             <RecipeArt recipe={fadingReply.cards[0]} />
           </div> : null}
         </div> : null}
-        {!latestUser && !latestReply && !receipt ? <p className="mc-empty" data-testid="mc-empty">Tell me what you ate, or ask me what to cook.</p> : null}
+        {!latestUser && !latestReply && !receipt ? <p className="mc-empty" data-testid="mc-empty">{mikeAnswersEnabled() ? "Tell me what you ate, or ask me what to cook." : "Tell me what you ate and I’ll add it to your diary."}</p> : null}
         {latestUser ? <p className="mc-last-prompt" data-testid="mc-user-message">{latestUser.text}</p> : null}
         {busy ? (
           <div className="mc-thinking" role="status" data-testid="mc-thinking">

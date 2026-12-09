@@ -39,6 +39,16 @@ import { todayKey } from "../src/lib/dates";
 import type { ExclusionTag, Food } from "../src/data/foodTypes";
 import { installLegacyRecipeBridge, removeLegacyRecipeBridge } from "./legacyRecipeBridge";
 
+import { afterEach as __logOnlyAfterEach, beforeEach as __logOnlyBeforeEach } from "vitest";
+import { setMikeAnswersEnabled as __setMikeAnswers, setMikeRecipesEnabled as __setMikeRecipes } from "../src/lib/mikeFeatures";
+
+// Mike's AI answers and recipe ideas are switched off in the app (logging only,
+// owner 2026-12-09). This suite covers that dormant capability, so it turns
+// both on for its own tests and back off afterwards.
+__logOnlyBeforeEach(() => { __setMikeAnswers(true); __setMikeRecipes(true); });
+__logOnlyAfterEach(() => { __setMikeAnswers(false); __setMikeRecipes(false); });
+
+
 /** The Mike tab is now the notes page; the recipe chat that used to sit on it
  *  (still behind the weekly-plan chat) is mounted directly here. */
 function AskMikeRecipesPanel() {

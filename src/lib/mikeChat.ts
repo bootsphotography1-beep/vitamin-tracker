@@ -1,7 +1,7 @@
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { FOOD_SCALE_GUIDE } from "../data/measuringGuides";
 import { recordMeasuringGuideOpened } from "./gettingStartedModel";
-import { mikeRecipesEnabled } from "./mikeFeatures";
+import { mikeAnswersEnabled, mikeRecipesEnabled } from "./mikeFeatures";
 import { FOODS } from "../data/foods";
 import { MICRONUTRIENT_EDUCATION } from "../data/micronutrientEducation";
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
@@ -755,6 +755,20 @@ export function foodScaleReply(): string {
   ].join("\n\n");
 }
 
+/** While Mike's answers are off he only logs food (owner, 2026-12-09). */
+export const MIKE_LOG_ONLY_REPLY =
+  "For now I log food. Tell me what you ate, like “2 eggs and toast” or “a banana at lunch”, and I’ll add it to your diary.";
+
+/** The reply for a line that is not food while Mike's answers are off: the
+ *  caring red-flag reply and the food scale guide stay (both local), anything
+ *  else gets the logging-only line. Never reaches a model. */
+export function mikeLogOnlyReply(prompt: string): string {
+  const care = redFlagReply(prompt.trim());
+  if (care) return care;
+  if (isFoodScaleQuestion(prompt)) return foodScaleReply();
+  return MIKE_LOG_ONLY_REPLY;
+}
+
 export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesReply> {
   const moment = mealMoment(rawParams.now ?? mikeNow());
   const left = rawParams.context.energyBasis === "none" ? null : remainingKcal(rawParams.context.totals, rawParams.context.targets);
@@ -793,6 +807,8 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
     recordMeasuringGuideOpened();
     return textReply(foodScaleReply());
   }
+  // Logging only: no conversation, coaching or recipes, and no model calls.
+  if (!mikeAnswersEnabled()) return textReply(MIKE_LOG_ONLY_REPLY);
   if (!conversation && ONLY_GREETING.test(prompt)) {
     return textReply(recipesOn
       ? "Hi! Want to check your diary, talk nutrition, or find something to cook? Tell me one thing you ate today and I’ll take it from there."

@@ -19,6 +19,16 @@ import { defaultState, loadState, STORAGE_KEY } from "../src/lib/storage";
 import { MIKE_CHAT_IDLE_MS } from "../src/lib/mikeChatSession";
 import { PROFILE_STORAGE_KEY } from "../src/lib/nutrientReference";
 
+import { afterEach as __logOnlyAfterEach, beforeEach as __logOnlyBeforeEach } from "vitest";
+import { setMikeAnswersEnabled as __setMikeAnswers, setMikeRecipesEnabled as __setMikeRecipes } from "../src/lib/mikeFeatures";
+
+// Mike's AI answers and recipe ideas are switched off in the app (logging only,
+// owner 2026-12-09). This suite covers that dormant capability, so it turns
+// both on for its own tests and back off afterwards.
+__logOnlyBeforeEach(() => { __setMikeAnswers(true); __setMikeRecipes(true); });
+__logOnlyAfterEach(() => { __setMikeAnswers(false); __setMikeRecipes(false); });
+
+
 const CLOUD = "https://proxy.example.test/mike-chat";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
