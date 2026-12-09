@@ -926,8 +926,14 @@ body,
   overscroll-behavior: none;
 }
 
-body {
+/* The canvas colour lives on <html>; <body> is transparent so the depth layer (body::before and
+   body::after, styles/app-depth.css), which paints between the two, shows through. */
+html {
   background: var(--color-canvas);
+}
+
+body {
+  background: transparent;
   color: var(--color-text);
   font-family: var(--font);
   font-size: 14px;
