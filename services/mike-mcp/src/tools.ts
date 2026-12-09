@@ -22,7 +22,7 @@ import {
   type NutrientId,
   type NutritionProfile,
 } from "./app";
-import { catalogueFoods, getFoodById, matchByName, per100gOf, searchFoods, type MatchConfidence } from "./catalogue";
+import { catalogueSize, getFoodById, matchByName, per100gOf, searchFoods, type MatchConfidence } from "./catalogue";
 import type { GrantProps, Scope } from "./env";
 import { LOG_FOOD_PHOTO_PROMPT } from "./instructions";
 import { biggestGaps, coverageOf, macrosOf, profileFromDocument, sumPortions, targetsFor, type Totals } from "./nutrition";
@@ -624,7 +624,7 @@ function resolveItem(item: Item): Resolved | { problem: string } {
     if (!food) return { problem: `catalogue_id "${item.catalogue_id.slice(0, 40)}" does not exist. Call search_foods and use an id it returned, or omit catalogue_id.` };
     return { kind: "catalogue", food, grams, requestedName, how: "catalogue_id", confidence: "given" };
   }
-  const match = catalogueFoods().length ? matchByName(item.name) : null;
+  const match = catalogueSize() > 0 ? matchByName(item.name) : null;
   if (match && match.confidence !== "low") {
     return { kind: "catalogue", food: match.food, grams, requestedName, how: "name_match", confidence: match.confidence };
   }
