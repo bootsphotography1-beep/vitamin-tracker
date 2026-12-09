@@ -19,6 +19,17 @@ The photo is read by the agent, not by Mike. Mike only receives food names and g
 
 For the exact instructions an agent should follow, see [docs/agent-instructions.md](./docs/agent-instructions.md).
 
+## Rules for agents
+
+Mike sends these rules to every agent when it connects. They are short on purpose, so any MCP client can follow them.
+
+1. **Log a whole meal in one `log_meal` call**, with every food in `items`. Do not search first: `log_meal` matches food names itself. Use `search_foods` only if `log_meal` returns `unresolved_items`.
+2. **Always send a `request_id`.** After a network error, retry **once** with the **same** `request_id`. Never change it for the same meal.
+3. **Do not read the diary after every log.** `log_meal` returns the day's totals. Call `get_targets` at most once per conversation.
+4. **Keep calls few.** About 5 tool calls per message at most. No polling and no loops.
+5. **Respect limits.** On a `rate_limited` result, stop, tell the person, and wait `retry_after` seconds.
+6. **Photos stay with the agent.** The agent names the foods and estimates grams. Send names and grams only, never the image.
+
 ## Authentication
 
 - **OAuth 2.1** with **PKCE** (S256) for every client. Clients do not need a pre-shared key.

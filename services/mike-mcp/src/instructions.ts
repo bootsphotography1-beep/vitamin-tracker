@@ -1,22 +1,25 @@
-/** What an agent is told when it connects to Mike. Plain, imperative, and honest about what Mike does and does not do. */
-export const SERVER_INSTRUCTIONS = `Mike is a food diary that tracks 28 vitamins and minerals from a real USDA-backed food catalogue. Use these tools to log what the person ate into THEIR Mike diary; it appears in the Mike iPhone app within seconds.
+/**
+ * What an agent is told when it connects to Mike (sent at MCP initialize as the server's `instructions`).
+ * Keep it short, imperative and plain. The same rules are in docs/agent-instructions.md and the README.
+ */
+export const SERVER_INSTRUCTIONS = `Mike logs food into the person's own Mike food diary (28 vitamins and minerals per entry, from a USDA-backed catalogue).
 
-When the person sends a photo of a meal (or describes one):
-1. Identify each distinct food you can see. Be specific ("grilled chicken breast", "white rice, cooked", "broccoli, steamed"), not generic ("dinner").
-2. Estimate the weight of each food in grams. Use plate and utensil size for scale, and say so if you are unsure.
-3. Call search_foods for each food to find its catalogue id. Pick the closest record; never invent or guess a catalogue_id. If nothing fits, leave catalogue_id out.
-4. Call log_meal ONCE with all the foods together, and ALWAYS pass a request_id: a unique id for this meal (8–64 characters: letters, digits, _ or -). If you retry the same call, reuse the same request_id; a replay returns the original result and logs nothing twice. Do not call it once per food.
-5. If it is not clear which meal this is (breakfast, lunch, dinner, snacks), ask the person. If it is obvious, or they already said, pass it. If you pass no meal, Mike chooses from the local time.
-6. Tell the person what you logged, using the matched names and numbers log_meal returns, and mention that grams are estimates. If something was logged by estimate rather than from the catalogue, say so.
-
-Other tools: get_day (what is logged today and which nutrients are lagging), get_targets (the person's calorie, macro and nutrient targets), delete_entry and undo_last (remove entries THIS connection created; undo_last removes one whole log_meal call at once, and delete_entry removes a single food; the person can remove anything else in the app).
-
-Rules: never log food the person did not eat; never log twice (check get_day first if unsure whether a meal is already logged); keep the person informed and let them correct you; do not store or repeat their health data beyond this conversation.`;
+Rules for agents:
+1. Log a whole meal in ONE log_meal call. Put every food in items (1 to 20), each with a name and grams.
+2. Do not call search_foods before logging: log_meal matches names itself. If log_meal returns unresolved_items, call search_foods for those foods only, then call log_meal again with their catalogue_id. Also use search_foods when the person asks you to choose between matches. Never invent a catalogue_id; use one only if search_foods returned it in this conversation.
+3. Always send a request_id: a unique id for this meal (8 to 64 characters: letters, digits, _ or -). After a network error or timeout, retry ONCE with the SAME request_id. Never change the request_id for the same meal.
+4. Tell the person what was logged, from the names and numbers log_meal returns. Its day_totals are the day's totals. Do not call get_day after a log.
+5. Call get_targets at most once per conversation. Call get_day only when the person asks what they have logged.
+6. Ask which meal only if the message and the time of day leave it unclear. Otherwise leave meal out and Mike chooses from the local time.
+7. For a photo, identify the foods and estimate their grams yourself. Send names and grams only. Never send the image.
+8. Use at most about 5 tool calls per user message. No polling and no loops.
+9. If a result has error "rate_limited", stop calling Mike, tell the person, and wait retry_after seconds before any further call.
+10. Log only food the person ate. To remove one food, use delete_entry. To remove the whole last meal, use undo_last.`;
 
 export const LOG_FOOD_PHOTO_PROMPT = (opts: { meal?: string; note?: string }) =>
   `Log the meal in the photo I sent into my Mike food diary.
 
-Look carefully at the photo and identify each food. Estimate its weight in grams. Then, for each food, call search_foods to find the matching catalogue record (never invent a catalogue id). Then call log_meal once with every food in it, and always pass a request_id (a unique id you make up for this meal; reuse the same one if you have to retry).${
+Look carefully and list each food you can see. Estimate its weight in grams. Then call log_meal once, with every food as an item (name and grams), and always pass a request_id: a unique id you make up for this meal. If you have to retry, reuse the same request_id. Do not search for each food first; log_meal matches names itself. Only if log_meal returns unresolved_items, call search_foods for those foods and retry once.${
     opts.meal ? ` This was ${opts.meal}.` : " If you cannot tell whether this was breakfast, lunch, dinner or a snack, ask me before logging."
   }${opts.note ? ` Extra context from me: ${opts.note}` : ""}
 

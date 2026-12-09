@@ -182,7 +182,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Search Mike's food catalogue",
       description:
-        "Find foods in Mike's USDA-backed catalogue. Call this for EACH food you want to log, then pass the best record's id as catalogue_id to log_meal. Returns id, name, qualifier, calories/protein/carbs/fat per 100 g, and common serving sizes in grams.",
+        "Find catalogue records for one food name, with their ids. Use it ONLY when log_meal returns unresolved_items for a food, or when the person asks you to choose a match; then pass the chosen id as catalogue_id to log_meal. Returns id, name, calories, protein, carbs and fat per 100 g, and serving sizes in grams.",
       inputSchema: {
         query: z.string().trim().min(1).max(100).describe('Food name, e.g. "salmon fillet baked" or "oatmeal cooked".'),
         limit: z.number().int().min(1).max(20).default(5).describe("How many matches to return (default 5)."),
@@ -220,7 +220,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Log a meal to the person's Mike diary",
       description:
-        "Log everything in ONE meal in a single call (1–20 foods). Mike resolves each food against its USDA catalogue (use catalogue_id from search_foods when you have it) so all 28 vitamins and minerals are real values; a food with no confident catalogue match is logged from your `estimate` and marked as an agent estimate. Always pass a request_id, and reuse the same one when you retry this call: a replay returns the original result with already_logged true and logs nothing twice. Returns what was logged, the day's totals, and how many of the 28 nutrients this meal reached at least 10% of a day. Undo removes this whole call at once (see undo_last).",
+        "Log a WHOLE meal in one call: every food in items (1 to 20), each with a name and grams. Mike matches names to its USDA catalogue itself, so do not search first. Always pass a request_id; after a network error, retry ONCE with the SAME request_id (a replay returns the original result with already_logged true and logs nothing twice). Returns each item as logged, the meal and day totals, and how many of the 28 nutrients the meal reached 10% of a day. If an item has no confident match the call logs nothing and returns unresolved_items: search_foods for that item, or add its estimate. Undo the whole call with undo_last.",
       inputSchema: {
         request_id: REQUEST_ID.optional().describe("a unique id for this meal; reuse it when you retry the same call. 8–64 characters: letters, digits, _ or -."),
         meal: z.enum(MEALS).optional().describe("breakfast, lunch, dinner or snacks. Omit to let Mike choose from the person's local time; ask the person first if it is genuinely unclear."),
@@ -356,7 +356,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "See what is logged for a day",
       description:
-        "The person's diary for one day: each entry (id, name, grams, meal, kcal), the day's totals, their targets, and the 5 micronutrients they are furthest from. Call this before logging if you are unsure a meal is already there.",
+        "Read one day of the person's diary: entries (with entry_id), totals, targets and the 5 nutrients furthest from target. Call it only when the person asks what they have logged, or to check for a duplicate before logging a meal you are unsure of. Do not call it after each log.",
       inputSchema: {
         date: z.string().optional().describe("Local date, YYYY-MM-DD. Defaults to today."),
         timezone: z.string().max(64).optional().describe("IANA time zone. Defaults to the one on the person's diary."),
@@ -391,7 +391,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     "get_targets",
     {
       title: "The person's nutrition targets",
-      description: "Daily calorie and macro targets plus the 28 vitamin and mineral targets, from the person's synced Mike profile. If none is synced, general FDA Daily Values are returned and the response says so.",
+      description: "The person's daily calorie, macro and 28 vitamin and mineral targets. Call at most once per conversation. If no profile is synced, general FDA Daily Values are returned and the response says so.",
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -408,7 +408,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Remove one entry this connection logged",
       description:
-        "Soft-deletes a single diary entry by id. Only entries created through THIS connection can be removed; anything else must be removed by the person in the Mike app. Deleting an entry that is already removed succeeds with already_deleted true. An agent estimate food that no other entry uses is removed with it.",
+        "Remove ONE food this connection logged, by its entry_id (from log_meal or get_day). Use it only when the person asks to remove a food; to remove a whole meal, use undo_last. Entries made in the Mike app or by other connections cannot be removed here. Removing an entry that is already removed succeeds with already_deleted true.",
       inputSchema: { entry_id: z.uuid().describe("An entry_id returned by log_meal or get_day.") },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -445,7 +445,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Undo the last meal this connection logged",
       description:
-        "Removes the most recent log_meal call made through THIS connection, as one batch: one log_meal call is one undo, so every food in that meal is removed together, never a single food (use delete_entry for one food). Agent estimate foods that only that meal used are removed too. It never touches entries the person added in the app or that other connections added.",
+        "Remove the whole most recent log_meal this connection made, every food in it, in one step. Use it only when the person asks to undo or correct the last meal. It never removes entries the person added in the app or that other connections added. To remove one food, use delete_entry.",
       inputSchema: {},
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },

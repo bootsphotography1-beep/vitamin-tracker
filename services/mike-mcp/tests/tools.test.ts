@@ -11,12 +11,12 @@ describe("tool listing and agent instructions", () => {
     const prompts = (await h.client.listPrompts()).prompts.map((p) => p.name);
     expect(prompts).toContain("log_food_photo");
     const instructions = h.client.getInstructions() ?? "";
-    for (const must of ["search_foods", "log_meal", "ONCE", "never invent", "grams", "which meal"]) expect(instructions.toLowerCase()).toContain(must.toLowerCase());
+    for (const must of ["search_foods", "log_meal", "ONE log_meal call", "never invent", "grams", "request_id"]) expect(instructions.toLowerCase()).toContain(must.toLowerCase());
     const prompt = await h.client.getPrompt({ name: "log_food_photo", arguments: { meal: "lunch" } });
     const text = (prompt.messages[0].content as { text: string }).text;
-    expect(text).toMatch(/search_foods/);
     expect(text).toMatch(/log_meal once/i);
-    expect(text).toMatch(/never invent a catalogue id/i);
+    expect(text).toMatch(/request_id/);
+    expect(text).toMatch(/do not search for each food first/i);
   });
 
   it("every tool describes itself and its arguments for an agent", async () => {

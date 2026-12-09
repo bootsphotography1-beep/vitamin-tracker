@@ -1,26 +1,33 @@
 # Agent instructions for logging meals with Mike
 
-This is the guidance an AI agent should follow when a person sends a meal photo
-and Mike is connected as an MCP server. Mike exposes the tools `search_foods`,
-`log_meal`, `get_day`, `get_targets`, `delete_entry` and `undo_last`.
+This is the guidance an AI agent should follow when a person sends a meal photo (or describes a meal) and Mike is connected as an MCP server. The same rules are sent to the agent when it connects, as the server's instructions.
 
-Follow these steps in order.
+Mike exposes the tools `log_meal`, `search_foods`, `get_day`, `get_targets`, `delete_entry` and `undo_last`.
 
-1. **Identify each food in the photo.** List every distinct food or drink you can see. Use plain names such as "cooked white rice" or "grilled chicken breast". Do not guess at foods you cannot see.
+## Rules
 
-2. **Estimate grams for each food.** Use the visible portion, the plate size and typical serving sizes. Give one number in grams per item. If a portion is genuinely unclear, use a sensible typical serving and say so in your reply to the person.
+1. **Log a whole meal in ONE `log_meal` call.** Put every food in `items` (1 to 20), each with a `name` and `grams`.
+2. **Do not call `search_foods` before logging.** `log_meal` matches names itself. If it returns `unresolved_items`, call `search_foods` for those foods only, then call `log_meal` again with their `catalogue_id`. Also use `search_foods` when the person asks you to choose between matches. Never invent a `catalogue_id`; use one only if `search_foods` returned it in this conversation.
+3. **Always send a `request_id`**: a unique id for this meal (8 to 64 characters: letters, digits, `_` or `-`). After a network error or timeout, retry **once** with the **same** `request_id`. Never change the `request_id` for the same meal. A replay returns the original result with `already_logged: true`.
+4. **Report from the result.** Tell the person what was logged, from the names and numbers `log_meal` returns. Its `day_totals` are the day's totals. Do not call `get_day` after a log.
+5. **Read targets rarely.** Call `get_targets` at most once per conversation. Call `get_day` only when the person asks what they have logged, or to check for a duplicate before logging a meal you are unsure of.
+6. **Ask about the meal only when it is unclear.** If the message and the time of day leave breakfast, lunch, dinner or a snack unclear, ask once. Otherwise leave `meal` out and Mike chooses from the local time.
+7. **Photos stay with the agent.** Identify the foods and estimate their grams yourself. Send names and grams only. Never send the image.
+8. **Keep calls few.** Use at most about 5 tool calls per user message. No polling and no loops.
+9. **Respect limits.** If a result has the error `rate_limited`, stop calling Mike, tell the person, and wait `retry_after` seconds before any further call.
+10. **Log only what was eaten.** To remove one food, use `delete_entry`. To remove the whole last meal, use `undo_last`.
 
-3. **Call `search_foods` once per item.** Search with the plain food name from step 1. Use the result that best matches the food as it appears in the photo. Note its catalogue id.
+## Example
 
-4. **Call `log_meal` once, with all items.** Send every matched item and its grams in a single call. Do not log items one at a time. Always send a `request_id`: a unique id for this meal (8–64 characters: letters, digits, `_` or `-`). If you retry the same call, reuse the same `request_id`; the retry returns the original result with `already_logged: true`.
+A photo of grilled chicken, rice and broccoli:
 
-5. **Ask which meal only if it is unclear.** If the photo or the person's message does not show whether this is breakfast, lunch, dinner or a snack, ask once. If the time of day or the context makes it obvious, do not ask.
+1. Identify: "grilled chicken breast" 150 g, "white rice, cooked" 180 g, "broccoli, steamed" 90 g.
+2. Call `log_meal` once with those three items and a new `request_id`, such as `lunch-2026-12-09-a1`.
+3. If the result has `unresolved_items` for one food, call `search_foods` for that food, then `log_meal` again with the same `request_id` and its `catalogue_id`.
+4. Tell the person what was logged, the grams are estimates, and how many of the 28 nutrients the meal covered.
 
-6. **Never invent catalogue ids.** Only use an id that `search_foods` returned in this conversation. If nothing matches well, say which food you could not match and ask the person, rather than guessing an id.
+## Notes
 
-## Notes for the agent
-
-- The person's photo stays with the agent. Send Mike only the food names, grams and any meal name, never the image.
-- If `log_meal` returns an error, tell the person what failed. To retry the same meal, reuse its `request_id`; `request_id_reused` means that id already holds a different meal, so use a new one.
-- To check what has been logged today, call `get_day`. To check targets, call `get_targets`.
-- To fix a mistake, call `undo_last` to remove the whole most recent `log_meal` call, or `delete_entry` to remove a single food.
+- If `log_meal` returns an error, tell the person what failed. `request_id_reused` means that id already holds a different meal, so use a new one.
+- `undo_last` removes the whole most recent `log_meal` this connection made. `delete_entry` removes one food by `entry_id`.
+- Mike never removes entries the person added in the app or that other connections added.
