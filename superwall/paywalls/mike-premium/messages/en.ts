@@ -2,7 +2,7 @@ export default {
   paywall: {
     close: "Close",
     title: "Keep Mike in your pocket, unlimited",
-    subtitle: "Ask anything about food and snap any meal, as often as you like.",
+    subtitle: "Log by text, voice and photo, and connect your own AI, as often as you like.",
   },
   context: {
     askMike: "You've used today's {count} free Mike answers",
@@ -12,7 +12,8 @@ export default {
   },
   benefits: {
     listLabel: "Premium benefits",
-    askMike: "Unlimited Ask Mike",
+    askMike: "Log by text, voice and photo",
+    mcp: "Connect your AI (MCP)",
     aiFoodScan: "Unlimited AI food scanning",
     futureFeatures: "Every future Premium feature",
   },

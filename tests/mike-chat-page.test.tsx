@@ -148,7 +148,9 @@ describe("Mike notes", () => {
     expect(host.querySelector('[data-testid="mc-mic"]')).not.toBeNull();
     expect(activeInput(host).getAttribute("placeholder")).toBe("Message Mike");
     expect(host.querySelector('[data-testid="mc-history-btn"]')).toBeNull();
-    expect(host.querySelector('[data-testid="mc-send"]')?.hasAttribute("disabled")).toBe(true);
+    // A notes page (owner, 2026-12-09): no type bar and no send button; return files the line.
+    expect(host.querySelector('[data-testid="mc-send"]')).toBeNull();
+    expect(host.querySelector(".mc-composer")).toBeNull();
     expect(host.querySelector('[data-testid="note-day-strip"]')).toBeNull();
   });
 

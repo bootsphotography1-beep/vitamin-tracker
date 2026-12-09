@@ -156,7 +156,8 @@ for (const theme of ["dark", "light"] as const) {
 
     const passBox = await dialog.locator(".pw-pass").boundingBox();
     expect(passBox).not.toBeNull();
-    expect(Math.round(passBox!.height)).toBe(150);
+    // Bone Mono founding pass (2026-12-09): flat card, 133 px tall at this width.
+    expect(Math.round(passBox!.height)).toBe(133);
     await expect(dialog.locator(".pw-pass-meta .pw-pass-value")).toHaveText("Fin");
     await expect(dialog.locator(".pw-pass-meta2 .pw-pass-value")).toHaveText("Free forever");
     await expect(dialog.locator(".pw-pass svg path")).toHaveCount(14);
@@ -179,10 +180,12 @@ for (const theme of ["dark", "light"] as const) {
     await expect(live).toContainText(/left$/);
 
     const chips = dialog.locator(".pw-chips");
-    await expect(chips).toContainText("Unlimited Ask Mike");
-    await expect(chips).toContainText("AI food scanning");
+    await expect(chips).toContainText("Log by text, voice & photo");
+    await expect(chips).toContainText("Connect your AI (MCP)");
+    await expect(chips).toContainText("AI scanning");
     await expect(chips).toContainText("Future features");
-    await expect(dialog.locator(".pw-chip")).toHaveCount(3);
+    // Log, AI scanning, MCP (a paid feature, owner 2026-12-09) and Future features.
+    await expect(dialog.locator(".pw-chip")).toHaveCount(4);
     await expect(dialog.locator(".pw-timer")).toHaveCount(0);
     await expect(dialog.locator(".pw-plans")).toHaveCount(0);
 

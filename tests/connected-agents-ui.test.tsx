@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
+import { PremiumProvider } from "../src/state/PremiumContext";
 import { DiaryScreen } from "../src/components/DiaryScreen";
 import { PreferencesScreen } from "../src/components/PreferencesScreen";
 import { ConnectedAgentsScreen } from "../src/components/ConnectedAgentsScreen";
@@ -54,7 +55,8 @@ function click(el: Element | null): void {
 }
 
 function withProviders(node: ReactNode): ReactNode {
-  return createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(ReminderProvider, null, node)));
+  return createElement(AuthProvider, null, createElement(AppStateProvider, null,
+    createElement(PremiumProvider, null, createElement(ReminderProvider, null, node))));
 }
 
 function todayKey(): string {
@@ -76,10 +78,15 @@ function seedDiary(entries: DiaryEntry[]): void {
   window.localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
 }
 
-function seedSession(userId = USER, accessToken = "token-abc"): void {
+/** A signed-in account. Connected agents are Premium-only (owner, 2026-12-09), so by
+ *  default the account is a founding member; pass `premium: false` for a free one. */
+function seedSession(userId = USER, accessToken = "token-abc", premium = true): void {
   window.localStorage.setItem(
     AUTH_SESSION_KEY,
-    JSON.stringify({ accessToken, refreshToken: "refresh-test", expiresAt: Date.now() + 3_600_000, user: { id: userId, email: "maya@example.invalid" } }),
+    JSON.stringify({
+      accessToken, refreshToken: "refresh-test", expiresAt: Date.now() + 3_600_000,
+      user: { id: userId, email: "maya@example.invalid", ...(premium ? { foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" } : {}) },
+    }),
   );
 }
 
@@ -297,6 +304,12 @@ describe("Settings: the Connected agents row", () => {
     const row = host.querySelector(ROW);
     expect(row?.textContent).toContain("Connected agents");
     expect(row?.textContent).toContain("Log food from Claude, ChatGPT and more");
+  });
+
+  it("is hidden for a signed-in account without Premium (MCP is a paid feature)", () => {
+    seedSession(USER, "token-abc", false);
+    const host = mount(withProviders(createElement(PreferencesScreen)));
+    expect(host.querySelector(ROW)).toBeNull();
   });
 
   it("is hidden when signed out", () => {

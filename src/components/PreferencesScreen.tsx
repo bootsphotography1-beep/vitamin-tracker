@@ -185,8 +185,10 @@ export function PreferencesScreen() {
     setShowAgents(false);
   };
   // Connected agents exist for a signed-in account with a real identity (not an on-device one) and only
-  // where the MCP server is configured for this build.
-  const showAgentsRow = auth.status === "authenticated" && isUuid(auth.user?.id) && agentMcpBaseUrl() !== null;
+  // where the MCP server is configured for this build. Connecting your own AI over MCP is a Premium
+  // feature (owner, 2026-12-09); founding members count as Premium.
+  const showAgentsRow = auth.status === "authenticated" && isUuid(auth.user?.id) && agentMcpBaseUrl() !== null &&
+    premium?.isPremium === true;
 
   return (
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>

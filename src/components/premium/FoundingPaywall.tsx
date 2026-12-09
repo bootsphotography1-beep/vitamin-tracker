@@ -43,7 +43,7 @@ export function FoundingPaywall({
   const timelineRef = useRef<HTMLDivElement>(null);
   const lastNodeRef = useRef<HTMLDivElement>(null);
   const trimmedName = firstName?.trim() || null;
-  const chipBenefits = PREMIUM_BENEFITS.slice(0, 3);
+  const chipBenefits = PREMIUM_BENEFITS.slice(0, 4);
 
   // Stop the gradient at the centre of the final 28px dot, never past the node.
   useLayoutEffect(() => {
