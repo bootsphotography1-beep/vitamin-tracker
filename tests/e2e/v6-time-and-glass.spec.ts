@@ -380,7 +380,7 @@ test("P1: focusing a numeric field keeps the in-app top visible and the action r
   await page.getByRole("button", { name: "Rolled oats, dry" }).first().click();
   await expect(page.getByTestId("portion")).toBeVisible();
 
-  const amount = page.locator(".portion-stepper-field input").first();
+  const amount = page.getByRole("spinbutton", { name: "Amount (g)" });
   await amount.click();
   await amount.fill("45");
   await settle(page);

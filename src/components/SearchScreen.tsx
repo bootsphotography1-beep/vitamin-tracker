@@ -1,4 +1,6 @@
 import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { FoodPhotoEstimator } from "./FoodPhotoEstimator";
 import { useAppState, useFoodLogRecovery } from "../state/AppStateContext";
 import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
@@ -18,7 +20,7 @@ import {
   usualStandingsForQuery,
 } from "../lib/usualFoods";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
-import { mealTitle } from "./firstmeal/firstMealFormat";
+import { mealNoun, mealTitle } from "./firstmeal/firstMealFormat";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
 import { formatShort } from "../lib/dates";
@@ -61,6 +63,13 @@ const SEARCH_FOCUSED_CLASS = "mike-search-focused";
 const REVEAL_EVENT = "mike:reveal-focused";
 const TOUCH_CLICK_TIMEOUT_MS = 500;
 
+/** A result's subtitle line: its source, then "per 100 g". The spaces between
+ *  a number and its unit are non-breaking, so "100 g" never splits across two
+ *  lines and leaves the "g" alone. */
+export function searchSubtitleText(sourceLine: string): string {
+  return `${sourceLine} · per\u00A0100\u00A0g`;
+}
+
 /** Mirrors the shell's `kb-open` class into React state. The class is owned by
  *  App.tsx's one visual-viewport measurement; observing it here keeps a single
  *  source of truth instead of a second keyboard detector. */
@@ -84,6 +93,7 @@ function useKeyboardOpen(): boolean {
 export function SearchScreen({ draft, desktop = false, startInBarcode = false }: { draft?: SearchDraftProps; desktop?: boolean; startInBarcode?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const filterName = useId();
+  const [photoOpen, setPhotoOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine">("results");
   const closeScanner = useCallback(() => setScannerOpen(false), []);
@@ -501,12 +511,39 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
             </button>
           )}
         </div>
+        {!draft && !desktop && query.length === 0 ? (
+          <button
+            type="button"
+            className="barcode-open search-secondary"
+            aria-label="Snap a food photo"
+            data-testid="search-snap-photo"
+            onClick={() => flushSync(() => setPhotoOpen(true))}
+          >
+            <Icon name="camera" size={24} />
+          </button>
+        ) : null}
         {query.length === 0 ? (
           <button type="button" className="barcode-open search-secondary" aria-label="Scan barcode" onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
             <Icon name="barcode" size={24} />
           </button>
         ) : null}
       </div>
+
+      {photoOpen ? (
+        <FoodPhotoEstimator
+          open
+          startWith="camera"
+          mealLabel={mealNoun(destinationMeal)}
+          foods={[...state.customFoods.filter((food) => !food.quickMacro).map(customToFood), ...(catalogFoods ?? FOODS)]}
+          diet={state.preferences.diet}
+          exclusions={state.preferences.exclusions}
+          onClose={() => setPhotoOpen(false)}
+          onApplyEstimate={(food, grams) => {
+            setPhotoOpen(false);
+            selectFood(food, grams);
+          }}
+        />
+      ) : null}
 
       <DeferredScreen>
       {scannerOpen ? (
@@ -615,7 +652,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
                   <span className="food-allergen-pill">Contains {matchingExclusions(f).join(", ")}</span>
                 ) : null}
                 <span className="food-sub">
-                  <span>{sourceLineFor(f)} · per 100 g</span>
+                  <span>{searchSubtitleText(sourceLineFor(f))}</span>
                   <span className="mike-sub-dot" aria-hidden="true">·</span>
                   <CompactMacros per100g={f.per100g} grams={100} />
                 </span>
@@ -626,7 +663,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               <span className="food-kcal">
                 <span>{knownEnergy ? String(Math.round(energy)) : "—"}</span>
                 {knownEnergy ? (
-                  <span className="food-kcal-unit">kcal<span aria-hidden="true"> / </span><span className="sr-only"> per </span>100 g</span>
+                  <span className="food-kcal-unit">kcal<span aria-hidden="true"> / </span><span className="sr-only"> per </span>100&nbsp;g</span>
                 ) : null}
               </span>
             </button>

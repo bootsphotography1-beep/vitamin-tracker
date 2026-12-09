@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Food } from "../src/data/foodTypes";
 import { FOODS } from "../src/data/foods";
@@ -95,6 +95,34 @@ describe("Gemini photo scan lines", () => {
     expect(log.textContent).toMatch(/^Log 1 item to Lunch · \d+ kcal$/);
     act(() => log.click());
     expect(onLog).toHaveBeenCalledWith([expect.objectContaining({ grams: 118 })]);
+    act(() => root.unmount());
+  });
+
+  it("shows each recognized food's estimated grams as text, with no amount editor", () => {
+    const initial = matchPhotoItems([
+      { name: "banana, raw", grams: 118, preparation: "", confidence: 0.95 },
+      { name: "spinach, raw", grams: 30, preparation: "", confidence: 0.95 },
+    ], foods);
+    const onLog = vi.fn();
+    function Review() {
+      const [lines, setLines] = useState(initial);
+      return createElement(PhotoMealReview, {
+        lines, mealLabel: "Lunch", photoUrl: null, onChange: setLines, onLog, onPickManually: vi.fn(),
+      });
+    }
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(createElement(Review)));
+    // No ruler or slider: each row states its estimate as text.
+    expect(host.querySelector('input[role="spinbutton"]')).toBeNull();
+    const grams = [...host.querySelectorAll<HTMLElement>('[data-testid="photo-review-grams"]')];
+    expect(grams.map((node) => node.textContent)).toEqual(["~118 g", "~30 g"]);
+    act(() => host.querySelector<HTMLButtonElement>(".photo-review-log")!.click());
+    expect(onLog).toHaveBeenCalledWith([
+      expect.objectContaining({ grams: 118 }),
+      expect.objectContaining({ grams: 30 }),
+    ]);
     act(() => root.unmount());
   });
 });

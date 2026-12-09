@@ -12,6 +12,7 @@ import { loadCatalog } from "../data/catalogAccess";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { MealSlot } from "./nutrition";
 import { scaleFood } from "./nutrition";
+import { RING_NUTRIENT_ORDER } from "../components/micronutrientRingGeometry";
 import { filterFoods } from "./search";
 import { fetchJson, type CloudRoute, type DiscoveredOnlineRecipe } from "./mikeRecipeAssistant";
 
@@ -21,12 +22,14 @@ export interface VerifiedRecipePayload {
   url: string;
   sourceName: string;
   image?: string;
-  servings: number;
+  servings?: number;
+  category?: string;
+  cuisine?: string;
   prepMinutes?: number;
   ingredients: string[];
   steps: string[];
-  rating: number;
-  ratingCount: number;
+  rating?: number;
+  ratingCount?: number;
   nutritionBasis: "published" | "calculate";
   nutrition?: {
     calories: number;
@@ -41,11 +44,6 @@ export interface VerifiedRecipePayload {
 
 /** Ingredients lighter than this (a pinch of spice) may go unmatched. */
 const NEGLIGIBLE_GRAMS = 5;
-const MICROS_SHOWN: NutrientId[] = [
-  "vitaminA", "vitaminC", "vitaminD", "vitaminK", "folateDfe", "vitaminB12",
-  "calcium", "iron", "magnesium", "potassium", "zinc", "selenium",
-];
-
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
@@ -57,6 +55,7 @@ export function calculateRecipeNutrition(
   servings: number,
   foods: Food[],
 ): Record<NutrientId, number> | null {
+  if (!Number.isFinite(servings) || servings <= 0) return null;
   const totals: Partial<Record<NutrientId, number>> = {};
   for (const item of ingredientGrams) {
     if (item.grams <= 0) continue;
@@ -73,7 +72,7 @@ export function calculateRecipeNutrition(
   }
   if (totals.energy == null) return null;
   const perServing = {} as Record<NutrientId, number>;
-  const divisor = Math.max(1, servings);
+  const divisor = servings;
   for (const [id, value] of Object.entries(totals) as [NutrientId, number][]) perServing[id] = value / divisor;
   return perServing;
 }
@@ -83,13 +82,46 @@ export function toOnlineRecipe(
   mealSlot: MealSlot | undefined,
   foods: Food[] | null,
 ): DiscoveredOnlineRecipe | null {
-  const base: DiscoveredOnlineRecipe = {
+  if (!payload.url?.startsWith("https://") || !payload.title || !Array.isArray(payload.ingredients) || !payload.ingredients.length) return null;
+  const category = payload.category ?? "";
+  const publisherSlots = (Object.entries({
+    breakfast: /\b(?:breakfast|brunch)\b/i,
+    lunch: /\blunch\b/i,
+    dinner: /\b(?:dinner|supper)\b/i,
+    snacks: /\b(?:snacks?|appetizers?|desserts?|side dishes?)\b/i,
+  }) as [MealSlot, RegExp][]).filter(([, cue]) => cue.test(category)).map(([slot]) => slot);
+  // Main-course recipes are suitable for lunch or dinner when the publisher gives no slot.
+  if (!publisherSlots.length && /\b(?:main (?:course|dish)|entree|entrée)\b/i.test(category)) publisherSlots.push("lunch", "dinner");
+  const slots = mealSlot && (!publisherSlots.length || publisherSlots.includes(mealSlot))
+    ? [mealSlot, ...publisherSlots.filter((slot) => slot !== mealSlot)]
+    : publisherSlots.length ? publisherSlots : undefined;
+  const per = payload.ingredientGrams && payload.servings && foods
+    ? calculateRecipeNutrition(payload.ingredientGrams, payload.servings, foods) : null;
+  const published = payload.nutritionBasis === "published" ? payload.nutrition : undefined;
+  const calories = published?.calories ?? per?.energy;
+  const protein = published?.proteinGrams ?? per?.protein;
+  const carbs = published?.carbGrams ?? per?.carbohydrates;
+  const fat = published?.fatGrams ?? per?.totalFat;
+  const fiber = published?.fiberGrams ?? per?.fiber;
+  const hasAmount = (value: number | undefined): value is number => value != null && Number.isFinite(value) && value >= 0;
+  if (!hasAmount(calories) || calories === 0 || !hasAmount(protein) || !hasAmount(carbs) || !hasAmount(fat)) return null;
+  const micronutrients = per ? RING_NUTRIENT_ORDER.flatMap((id) => {
+    const amount = per[id];
+    if (amount == null || amount <= 0) return [];
+    const def = NUTRIENT_MAP[id];
+    return [{
+      id, label: def.label, amount: Math.round(amount * 1000) / 1000, unit: def.unit,
+      ...(def.dailyValue ? { pctOfReference: Math.round((amount / def.dailyValue) * 100) } : {}),
+    }];
+  }) : [];
+  return {
     kind: "online",
     id: payload.id,
     title: payload.title,
-    image: payload.image ?? "",
-    category: mealSlot === "snacks" ? "Snack" : mealSlot ? mealSlot[0].toUpperCase() + mealSlot.slice(1) : "Recipe",
-    ...(mealSlot ? { mealSlots: [mealSlot] } : {}),
+    image: payload.image?.startsWith("https://") ? payload.image : "",
+    category: category || (mealSlot === "snacks" ? "Snack" : mealSlot ?? "Recipe"),
+    area: payload.cuisine,
+    mealSlots: slots,
     ingredients: payload.ingredients,
     steps: payload.steps,
     sourceUrl: payload.url,
@@ -97,44 +129,14 @@ export function toOnlineRecipe(
     rating: payload.rating,
     ratingCount: payload.ratingCount,
     servings: payload.servings,
-    ...(payload.prepMinutes ? { prepMinutes: payload.prepMinutes } : {}),
-  };
-  if (payload.nutritionBasis === "published" && payload.nutrition) {
-    const n = payload.nutrition;
-    return {
-      ...base,
-      nutritionBasis: "published",
-      estimatedCalories: Math.round(n.calories),
-      proteinGrams: round1(n.proteinGrams),
-      carbGrams: round1(n.carbGrams),
-      fatGrams: round1(n.fatGrams),
-      ...(n.fiberGrams != null ? { fiberGrams: round1(n.fiberGrams) } : {}),
-    };
-  }
-  if (!payload.ingredientGrams || !foods) return null;
-  const per = calculateRecipeNutrition(payload.ingredientGrams, payload.servings, foods);
-  if (!per) return null;
-  const micronutrients = MICROS_SHOWN.flatMap((id) => {
-    const amount = per[id];
-    if (amount == null || amount <= 0) return [];
-    const def = NUTRIENT_MAP[id];
-    return [{
-      id,
-      label: def.label,
-      amount: round1(amount),
-      unit: def.unit,
-      ...(def.dailyValue ? { pctOfReference: Math.round((amount / def.dailyValue) * 100) } : {}),
-    }];
-  });
-  return {
-    ...base,
-    nutritionBasis: "calculated",
-    estimatedCalories: Math.round(per.energy),
-    ...(per.protein != null ? { proteinGrams: round1(per.protein) } : {}),
-    ...(per.carbohydrates != null ? { carbGrams: round1(per.carbohydrates) } : {}),
-    ...(per.totalFat != null ? { fatGrams: round1(per.totalFat) } : {}),
-    ...(per.fiber != null ? { fiberGrams: round1(per.fiber) } : {}),
-    ...(micronutrients.length ? { micronutrients } : {}),
+    prepMinutes: payload.prepMinutes,
+    nutritionBasis: published ? "published" : "calculated",
+    estimatedCalories: Math.round(calories),
+    proteinGrams: round1(protein),
+    carbGrams: round1(carbs),
+    fatGrams: round1(fat),
+    ...(hasAmount(fiber) ? { fiberGrams: round1(fiber) } : {}),
+    ...(micronutrients.length ? { micronutrients, estimatedMicronutrients: true } : {}),
   };
 }
 
@@ -143,6 +145,7 @@ export interface WebRecipeQuery {
   mealSlot?: MealSlot;
   diet: string;
   exclusions: readonly string[];
+  withCoverage?: boolean;
   /** Taste learned from feedback; steers Gemini's search. */
   likes?: readonly string[];
   dislikes?: readonly string[];
@@ -181,6 +184,7 @@ export async function searchWebRecipes(
       likes: request.likes ?? [],
       dislikes: request.dislikes ?? [],
       avoidTitles: request.avoidTitles ?? [],
+      ...(request.withCoverage ? { withCoverage: true } : {}),
     },
     ...(route.headers ? { headers: route.headers } : {}),
     redirect: "error",
@@ -188,7 +192,7 @@ export async function searchWebRecipes(
     ...(signal ? { signal } : {}),
   });
   const recipes = Array.isArray(payload.recipes) ? payload.recipes : [];
-  const needsCatalog = recipes.some((recipe) => recipe.nutritionBasis === "calculate");
+  const needsCatalog = recipes.some((recipe) => recipe.ingredientGrams?.length);
   const foods = needsCatalog ? await loadCatalog().catch(() => null) : null;
   return recipes.flatMap((recipe) => {
     const online = toOnlineRecipe(recipe, request.mealSlot, foods);

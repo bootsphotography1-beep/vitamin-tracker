@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FOOD_MAP } from "../src/data/foods";
 import { askMike, buildHelpfulFallbackReply, type MikeChatContext } from "../src/lib/mikeChat";
 import { mealMoment, mealMomentTags, remainingKcal, suggestionCalorieCap } from "../src/lib/mikeMealMoment";
 import { classifyNoteLine, resolveNoteFoodLine, sharesFoodWord } from "../src/lib/mikeNotes";
 import { computeTotals } from "../src/lib/nutrition";
 import { setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
+import { setWebRecipeSource } from "../src/lib/webRecipes";
+import type { DiscoveredOnlineRecipe } from "../src/lib/mikeRecipeAssistant";
 
 const at = (hour: number, minute = 0) => new Date(2026, 11, 7, hour, minute);
 
@@ -42,7 +44,10 @@ describe("meal moment: Mike knows the time of day", () => {
 });
 
 describe("askMike suggests food that fits the hour and the calories left", () => {
-  afterEach(() => setMikeRecipesEnabled(true));
+  afterEach(() => {
+    setMikeRecipesEnabled(true);
+    setWebRecipeSource(null);
+  });
   const oats = FOOD_MAP["oats"] ?? Object.values(FOOD_MAP)[0];
   const context = (eatenKcal: number): MikeChatContext => ({
     foodNames: [oats.name],
@@ -71,6 +76,52 @@ describe("askMike suggests food that fits the hour and the calories left", () =>
     }
   });
 
+  const online = (calories: number, title = "Salmon with rice", ingredients = ["salmon", "rice"]): DiscoveredOnlineRecipe => ({
+    kind: "online", id: `test-${calories}`, title, image: "", category: "Dinner", mealSlots: ["dinner"],
+    ingredients, steps: [], sourceUrl: `https://example.com/recipe-${calories}`,
+    sourceName: "Example", estimatedCalories: calories, nutritionBasis: "published",
+    proteinGrams: 50, carbGrams: 70, fatGrams: 20,
+  });
+
+  it("searches for the requested 1k calorie meal at 9:37 pm without a snack cap", async () => {
+    setWebRecipeSource(async (query) => {
+      expect(query.query).toContain("around 1000 calories");
+      expect(query.mealSlot).toBeUndefined();
+      return [online(1000), online(1040, "Grilled salmon and rice"), online(275, "Small snack")];
+    });
+    const reply = await askMike({
+      prompt: "Give me a 1k cal meal", diet: "none", exclusions: [], context: context(1950),
+      now: at(21, 37), webFirst: true, conversation: true,
+    });
+    expect(reply.suggestions).toMatchObject([{ estimatedCalories: 1000 }, { estimatedCalories: 1040 }]);
+    expect(reply.reply).not.toMatch(/light|snack|heavy|left|pm/i);
+  });
+
+  it("keeps a named meal and every requested ingredient within the 10% window", async () => {
+    setWebRecipeSource(async (query) => {
+      expect(query.mealSlot).toBe("dinner");
+      return [online(720), online(880, "Grilled salmon and rice"), online(719), online(881),
+        online(800, "Salmon and potatoes", ["salmon", "potatoes"]),
+        { ...online(790, "Salmon and rice snack"), mealSlots: ["snacks"] }];
+    });
+    const reply = await askMike({
+      prompt: "Give me a dinner with salmon and rice around 800 cal", diet: "none", exclusions: [],
+      context: context(1950), now: at(21, 37), webFirst: true,
+    });
+    expect(reply.suggestions).toHaveLength(2);
+    expect(reply.suggestions.map((item) => item.kind === "online" ? item.estimatedCalories : null).sort()).toEqual([720, 880]);
+  });
+
+  it("uses its own recipe data after a failed search", async () => {
+    setWebRecipeSource(async () => { throw new Error("search unavailable"); });
+    const reply = await askMike({
+      prompt: "dinner ideas", diet: "none", exclusions: [], context: context(1950), now: at(21, 37), webFirst: true,
+    });
+    expect(reply.reply).toContain("I couldn’t reach recipe search.");
+    expect(reply.suggestions.length).toBeGreaterThanOrEqual(2);
+    expect(reply.suggestions.every((item) => item.kind === "curated" && item.evaluated.recipe.meal === "dinner")).toBe(true);
+  });
+
   it("a slot the person names wins over the clock", async () => {
     const reply = await askMike({ prompt: "dinner ideas", diet: "none", exclusions: [], context: context(140), now: at(8, 0) });
     for (const s of reply.suggestions) {
@@ -93,8 +144,13 @@ describe("chat is never logged as food", () => {
     expect(sharesFoodWord("tho", "Grapes, red or green (European type, such as Thompson seedless), raw")).toBe(false);
     expect(sharesFoodWord("grapes", "Grapes, red or green, raw")).toBe(true);
     expect(sharesFoodWord("strawb", "Strawberries, raw")).toBe(true);
-    expect((await resolveNoteFoodLine("that wasn't a question tho", {})).kind).toBe("not_food");
-    expect((await resolveNoteFoodLine("100 g grapes", {})).kind).toBe("logged");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"foods":[]}', { status: 200 })));
+    try {
+      expect((await resolveNoteFoodLine("that wasn't a question tho", {})).kind).toBe("not_food");
+      expect((await resolveNoteFoodLine("100 g grapes", {})).kind).toBe("logged");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

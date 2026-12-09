@@ -211,7 +211,7 @@ describe("Welcome ring, dark appearance", () => {
     expect(css).toMatch(/\.wnr \{[^}]*--wnr-head-glow-display: none/);
   });
 
-  it("turns each segment from white to the Mike green over 400 ms, hides the old tint track and glows the green head", () => {
+  it("turns each segment from white to its family colour over 400 ms, hides the old tint track and glows the green head", () => {
     expect(css).toMatch(dark("--wnr-track-opacity: 0;"));
     expect(css).toMatch(dark("--wnr-seg-anim: wnr-seg-tint;"));
     expect(css).toMatch(dark("--wnr-seg-ms: 400ms;"));

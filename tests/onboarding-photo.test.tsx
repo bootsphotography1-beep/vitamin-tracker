@@ -83,16 +83,17 @@ afterEach(() => {
 });
 
 describe("Onboarding food step: Snap your meal", () => {
-  it("leads with the photo tile and opens the on-device photo sheet for this meal", async () => {
+  it("requests the camera directly for this meal", async () => {
     const host = await openFoodStep();
     const tile = host.querySelector('[data-testid="fm-snap-photo"]');
     expect(tile?.textContent).toContain("Snap your dinner");
-    expect(tile?.textContent).toContain("on your iPhone");
+    expect(tile?.textContent).toContain("Opens your camera");
 
     click(host, "fm-snap-photo");
     await settle();
     expect(host.querySelector('[data-testid="food-photo-estimator"]')).not.toBeNull();
     const props = seen[seen.length - 1];
+    expect(props.startWith).toBe("camera");
     expect(props.mealLabel).toBe("dinner");
     // No multi-item callback: the cloud (Gemini) plate reader stays off, so
     // the meal photo is only ever read on the device.
@@ -136,6 +137,16 @@ describe("Onboarding food step: Snap your meal", () => {
     expect(amount?.value).toBe("180");
     const commit = host.querySelector('[data-testid="portion-commit-lane"] button');
     expect(commit?.textContent).toContain("Add to dinner");
+    const originalLabel = commit?.textContent;
+    // The amount is typed, not dragged: the figure and the calories follow the keys.
+    expect(host.querySelector('[data-testid="gram-ruler-scroll"]')).toBeNull();
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+      setter.call(amount!, "200");
+      amount!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(amount?.value).toBe("200");
+    expect(commit?.textContent).not.toBe(originalLabel);
   });
 });
 

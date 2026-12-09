@@ -12,7 +12,10 @@ export function MealStepProgress({ step, total, label }: { step: number; total: 
       aria-valuenow={step}
       aria-valuetext={`Step ${step} of ${total}: ${label}`}
     >
-      <span style={{ transform: `scaleX(${step / total})` }} />
+      <span style={{
+        background: "var(--fm-meal-color, var(--fam-sun))",
+        transform: `scaleX(${step / total})`,
+      }} />
     </div>
   );
 }

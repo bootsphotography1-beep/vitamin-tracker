@@ -120,20 +120,8 @@ const CARD = {
 
 const replyWithCard = (text: string) => ({ ...reply(text), suggestions: [CARD] });
 
-function earlierSection(host: HTMLElement) {
-  return host.querySelector('[data-testid="mc-earlier"]');
-}
-
-/** Deliberate access: History > Today, earlier. */
-function openEarlier(host: HTMLElement) {
-  click(host.querySelector('[data-testid="mc-history-btn"]'));
-  click(host.querySelector('[data-testid="mc-history-earlier"]'));
-  return earlierSection(host)!;
-}
-
 /** What a returning person sees: no old message or card on screen. */
 function expectFreshScreen(host: HTMLElement) {
-  expect(earlierSection(host)).toBeNull();
   expect(host.querySelectorAll('[data-testid="mc-user-message"]')).toHaveLength(0);
   expect(host.querySelectorAll('[data-testid="mc-mike-message"]')).toHaveLength(0);
   expect(host.querySelectorAll(".mc-cards")).toHaveLength(0);
@@ -176,7 +164,6 @@ describe("Mike chat idle reset (30 minutes)", () => {
 
     // 29:59.999 after the last message: still the same thread.
     await advance(MIKE_CHAT_IDLE_MS - 1);
-    expect(earlierSection(host)).toBeNull();
     expect(host.querySelectorAll('[data-testid="mc-user-message"]')).toHaveLength(1);
 
     await send(host, "And for dinner?");
@@ -187,7 +174,6 @@ describe("Mike chat idle reset (30 minutes)", () => {
       { role: "mike", text: "Greek yogurt with berries." },
     ]);
     // Nothing moved to the finished conversation: it is still one live thread.
-    expect(earlierSection(host)).toBeNull();
   });
 
   it("ends the thread at exactly 30:00 on an open page and shows a fresh conversation", async () => {
@@ -196,7 +182,6 @@ describe("Mike chat idle reset (30 minutes)", () => {
     await send(host, "What should I eat?");
     await advance(2_000);
     expect(host.querySelectorAll('[data-testid="mc-mike-message"]')).toHaveLength(1);
-    expect(earlierSection(host)).toBeNull();
 
     await advance(MIKE_CHAT_IDLE_MS);
 
@@ -204,18 +189,10 @@ describe("Mike chat idle reset (30 minutes)", () => {
     expectFreshScreen(host);
     expect(host.textContent).not.toContain("Greek yogurt with berries.");
 
-    click(host.querySelector('[data-testid="mc-history-btn"]'));
-    const previews = [...host.querySelectorAll(".mc-history-preview")].map((row) => row.textContent);
-    expect(previews.slice(0, 2)).toEqual(["New chat", "What should I eat?"]);
-    click(host.querySelector('[data-testid="mc-history-earlier"]'));
-    const earlier = earlierSection(host)!;
-    expect(earlier).not.toBeNull();
-    expect(earlier.getAttribute("aria-label")).toBe("Earlier conversation");
-    expect(earlier.querySelectorAll('[data-testid="mc-user-message"]')).toHaveLength(1);
-    expect(earlier.querySelector('[data-testid="mc-mike-message"]')?.textContent).toContain("Greek yogurt with berries.");
-    // It can be hidden again.
-    click(host.querySelector('[data-testid="mc-earlier-hide"]'));
-    expectFreshScreen(host);
+    expect(getDayNote(loadNotesStore(), todayKey()).entries).toMatchObject([
+      { kind: "user", text: "What should I eat?" },
+      { kind: "mike", text: "Greek yogurt with berries." },
+    ]);
   });
 
   it("resets when the page is reopened (visibilitychange) after 31 minutes", async () => {
@@ -233,7 +210,7 @@ describe("Mike chat idle reset (30 minutes)", () => {
     await settle();
 
     expectFreshScreen(host);
-    expect(openEarlier(host).querySelectorAll('[data-testid="mc-user-message"]')).toHaveLength(1);
+    expect(getDayNote(loadNotesStore(), todayKey()).entries.filter((entry) => entry.kind === "user").length).toBeGreaterThan(0);
   });
 
   it("passes no old messages and no old recipe cards to the next send", async () => {
@@ -256,10 +233,9 @@ describe("Mike chat idle reset (30 minutes)", () => {
     // The old thread's cards and messages are not on screen any more; only the
     // new thread's own question shows.
     expect(host.querySelectorAll(".mc-cards")).toHaveLength(0);
-    expect(earlierSection(host)).toBeNull();
     expect(host.textContent).not.toContain("Here is one idea.");
     expect(host.querySelectorAll('[data-testid="mc-user-message"]')).toHaveLength(1);
-    expect(openEarlier(host).querySelectorAll('[data-testid="mc-mike-message"]')).toHaveLength(1);
+    expect(getDayNote(loadNotesStore(), todayKey()).entries.filter((entry) => entry.kind === "mike")).toHaveLength(2);
     expect(host.querySelector('[data-testid="mc-empty"]')).toBeNull();
   });
 
@@ -296,7 +272,7 @@ describe("Mike chat idle reset (30 minutes)", () => {
     await advance(2_000);
     expect(host.querySelector('[data-testid="mc-mike-message"]')?.textContent).toContain("Fresh answer.");
     expect(host.textContent).not.toContain("Stale answer.");
-    expect(openEarlier(host).querySelectorAll('[data-testid="mc-user-message"]')).toHaveLength(1);
+    expect(getDayNote(loadNotesStore(), todayKey()).entries.filter((entry) => entry.kind === "user").length).toBeGreaterThan(0);
   });
 
   it("never deletes diary entries, day notes or saved history", async () => {
@@ -314,15 +290,9 @@ describe("Mike chat idle reset (30 minutes)", () => {
     expect(getDayNote(loadNotesStore(), todayKey()).entries).toHaveLength(before);
     expectFreshScreen(host);
 
-    // Saved history still lists the conversation and opens it on request.
-    click(host.querySelector('[data-testid="mc-history-btn"]'));
-    const today = host.querySelector(".mc-history-row.is-current")!;
-    expect(today.textContent).toContain("New chat");
-    expect(host.querySelector('[data-testid="mc-history-earlier"]')?.textContent).toContain("I had 2 scrambled eggs");
-    click(host.querySelector('[data-testid="mc-history-earlier"]'));
-    const earlier = earlierSection(host)!;
-    expect(earlier.querySelectorAll('[data-testid="mc-user-message"]')).toHaveLength(1);
-    expect(earlier.querySelector('[data-testid="mc-receipt"]')?.textContent).toContain("Logged to Breakfast");
+    expect(getDayNote(loadNotesStore(), todayKey()).entries).toContainEqual(expect.objectContaining({
+      kind: "log", log: expect.objectContaining({ meal: "breakfast" }),
+    }));
   });
 
   it("resets at exactly 30:00.000 after the last message even when the reply was slow", async () => {
@@ -370,18 +340,16 @@ describe("Mike chat idle reset (30 minutes)", () => {
     expect(askMikeMock).toHaveBeenCalledTimes(1);
   });
 
-  it("hides the earlier conversation again when a message is sent", async () => {
+  it("shows only the current reply after an idle reset and another send", async () => {
+    askMikeMock.mockResolvedValueOnce(reply("Earlier answer."))
+      .mockResolvedValueOnce(reply("Second answer.")).mockResolvedValueOnce(reply("Third answer."));
     const host = mount(withProviders(createElement(MikeChatPage)));
     await send(host, "What should I eat?");
-    await advance(2_000);
     await advance(MIKE_CHAT_IDLE_MS);
     await send(host, "Second question?");
-    await advance(2_000);
-    openEarlier(host);
-    expect(earlierSection(host)).not.toBeNull();
-
     await send(host, "Third question?");
-    await advance(2_000);
-    expect(earlierSection(host)).toBeNull();
+    expect(host.querySelectorAll('[data-testid="mc-mike-message"]')).toHaveLength(1);
+    expect(host.querySelector('[data-testid="mc-mike-message"]')?.textContent).toContain("Third answer.");
+    expect(getDayNote(loadNotesStore(), todayKey()).entries.filter((entry) => entry.kind === "mike")).toHaveLength(3);
   });
 });

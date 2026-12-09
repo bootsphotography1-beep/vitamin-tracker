@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { trackEvent } from "../lib/analytics";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
-import type { EvaluatedMealRecipe } from "../lib/mealRecipes";
+import { FOOD_MAP } from "../data/foods";
+import { NUTRIENT_MAP } from "../data/nutrients";
 import { getDayContextTags } from "../lib/bodyMetrics";
 import { getDayCutoffHour, todayKey } from "../lib/dates";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
 import { askMike, type MikeChatContext } from "../lib/mikeChat";
-import { suggestionPassesPreferences } from "../lib/mikeChatHistory";
+import { rehydrateSuggestions, serializeSuggestions, suggestionPassesPreferences } from "../lib/mikeChatHistory";
 import { isGeneralThread } from "../lib/mikeConversation";
 import {
   contextMessages,
@@ -29,29 +30,34 @@ import {
   clearDayNote,
   formatNoteDateStamp,
   getDayNote,
-  hasNoteContent,
   lastNoteEntryAt,
-  lastSevenDays,
   loadNotesStore,
   markLogUndone,
   MIKE_NOTES_CLEARED_EVENT,
   resolveNoteFoodLine,
   saveNotesStore,
   type MikeNotesStore,
-  type NoteEntry,
   type NoteLogEntry,
   type NoteLoggedItem,
   type NoteUserEntry,
 } from "../lib/mikeNotes";
 import type { MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
 import { SpeechCaptureError, startSpeechCapture, type SpeechCaptureSession } from "../lib/nativeSpeech";
-import { computeTotals } from "../lib/nutrition";
+import { computeTotals, type MealSlot } from "../lib/nutrition";
+import { familyColor, familyOf, familySoft, MEAL_FAMILY, type NutrientFamily } from "../lib/nutrientFamilies";
+import type { NutritionProfile } from "../lib/nutrientReference";
+import { mealMoment, mikeNow } from "../lib/mikeMealMoment";
+import { recipeVerdict, toggleRecipeLike } from "../lib/recipeTaste";
+import { cue } from "../lib/sfx";
 import { resolveEnergyTarget } from "../lib/nutritionTargets";
 import { computeRecommendations } from "../lib/recommendations";
-import type { DiaryEntry } from "../lib/storage";
+import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { usePremiumOptional } from "../state/PremiumContext";
-import { RecipeSuggestionCard, useLogRecipe } from "./MealIdeasSection";
+import { useLogRecipe } from "./MealIdeasSection";
+import { LIT_PERCENT, mealCoverage } from "./firstmeal/mealCoverage";
+import { FoodGlyph, type FoodGlyphName } from "./firstmeal/foodGlyphs";
+import { RING_NUTRIENT_ORDER, RING_SIZE, segmentPath } from "./micronutrientRingGeometry";
 import { MikeMessageText } from "./MikeMessageText";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
@@ -59,14 +65,7 @@ import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
 import { Icon } from "./ui/Icon";
 import "../styles/mike-chat.css";
 
-/** About 30 words a second. */
-const STREAM_WORD_MS = 33;
 const PLACEHOLDER = "Message Mike";
-const STARTERS = [
-  "What should I eat now?",
-  "How many calories do I have left?",
-  "What am I low on today?",
-] as const;
 
 /** Builds today's context for Mike: what was eaten, the targets, what is low. */
 export function useMikeChatContext(weeklyPlanDay?: MikeChatContext["weeklyPlanDay"]): (justLogged?: readonly DiaryEntry[]) => MikeChatContext {
@@ -130,16 +129,6 @@ function sumKcal(values: readonly (number | null)[]): number | null {
   return Math.round(values.reduce<number>((sum, value) => sum + (value ?? 0), 0));
 }
 
-function dayLabel(dateKey: string, today: string): string {
-  return dateKey === today ? "Today" : formatNoteDateStamp(dateKey);
-}
-
-function historyPreview(entries: readonly NoteEntry[]): string {
-  if (entries.length === 0) return "New chat";
-  const first = entries.find((entry): entry is NoteUserEntry => entry.kind === "user");
-  return first?.text ?? "Logged food";
-}
-
 function SendGlyph() {
   return (
     <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -178,6 +167,272 @@ function LoggedReceipt({
   );
 }
 
+type NotesRecipe = {
+  suggestion: MikeRecipeSuggestion;
+  id: string;
+  title: string;
+  image?: string;
+  ingredients: string[];
+  steps: readonly string[];
+  meal: MealSlot;
+  time?: number;
+  calories?: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  source?: { name: string; url: string };
+  estimated: boolean;
+  estimatedCoverage: boolean;
+  coverage: ReturnType<typeof mealCoverage>;
+  family: NutrientFamily;
+};
+
+function describeCard(suggestion: MikeRecipeSuggestion, profile: NutritionProfile): NotesRecipe {
+  const curated = suggestion.kind === "curated" ? suggestion.evaluated : undefined;
+  const online = suggestion.kind === "online" ? suggestion : undefined;
+  const recipe = suggestion.kind === "curated" ? suggestion.evaluated.recipe : suggestion;
+  const totals = curated
+    ? computeTotals(curated.recipe.ingredients.map((ingredient) => ({ ...ingredient, meal: curated.recipe.meal })),
+      (id) => FOOD_MAP[id]).totals
+    : Object.fromEntries((online?.micronutrients ?? []).map(({ id, amount }) => [id, { sum: amount }]));
+  const coverage = mealCoverage(totals, profile);
+  const meal = curated?.recipe.meal ?? online?.mealSlots?.[0] ??
+    (suggestion.kind === "ai" ? suggestion.mealSlot : undefined) ??
+    (online && (online.estimatedCalories ?? 0) >= 600 ? "dinner" : mealMoment(mikeNow()).slot);
+  const familyCounts = new Map<NutrientFamily, number>();
+  coverage.percents.forEach((percent, index) => {
+    if (percent == null || percent < LIT_PERCENT) return;
+    const family = familyOf(RING_NUTRIENT_ORDER[index]);
+    familyCounts.set(family, (familyCounts.get(family) ?? 0) + 1);
+  });
+  const family = [...familyCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? MEAL_FAMILY[meal];
+  return {
+    suggestion,
+    id: recipe.id,
+    title: recipe.title,
+    image: curated?.recipe.image || online?.image,
+    ingredients: suggestion.kind === "curated"
+      ? [...suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display), ...suggestion.evaluated.recipe.seasonings]
+      : suggestion.ingredients,
+    steps: recipe.steps,
+    meal,
+    time: recipe.prepMinutes,
+    calories: curated?.kcal ?? online?.estimatedCalories,
+    protein: curated?.protein ?? online?.proteinGrams,
+    carbs: curated?.carbohydrates ?? online?.carbGrams,
+    fat: curated?.totalFat ?? online?.fatGrams,
+    fiber: curated?.fiber ?? online?.fiberGrams,
+    source: online?.sourceUrl ? { name: online.sourceName, url: online.sourceUrl } : undefined,
+    estimated: online?.nutritionBasis === "calculated",
+    estimatedCoverage: online?.estimatedMicronutrients === true,
+    coverage,
+    family,
+  };
+}
+
+const FOOD_DRAWINGS: [RegExp, FoodGlyphName][] = [
+  [/strawberr/i, "strawberry"], [/almond/i, "almonds"], [/avocado/i, "avocado"], [/egg/i, "egg"],
+  [/sweet potato/i, "sweetPotato"], [/broccoli/i, "broccoli"], [/banana/i, "banana"], [/orange/i, "orange"],
+];
+
+function RecipeArt({ recipe }: { recipe: NotesRecipe }) {
+  const [failed, setFailed] = useState(false);
+  const ingredients = `${recipe.title} ${recipe.ingredients.join(" ")}`;
+  const drawings = FOOD_DRAWINGS.filter(([pattern]) => pattern.test(ingredients)).slice(0, 3);
+  return recipe.image && !failed
+    ? <img className="mc-recipe-photo" src={recipe.image} alt="" onError={() => setFailed(true)} />
+    : <div className="mc-recipe-plate" aria-hidden="true">
+      {drawings.length ? drawings.map(([, glyph]) => <FoodGlyph key={glyph} glyph={glyph} size={44} />)
+        : <Icon name={recipe.meal} size={24} />}
+    </div>;
+}
+
+function Coverage({ recipe }: { recipe: NotesRecipe }) {
+  const { percents, lit } = recipe.coverage;
+  return (
+    <div className="mc-coverage">
+      <svg viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} width="27" height="27" aria-hidden="true">
+        {percents.map((value, index) => (
+          <path key={index} d={segmentPath(index, percents.length)} fill="none" strokeWidth="9"
+            stroke={value != null && value >= LIT_PERCENT ? familyColor(familyOf(RING_NUTRIENT_ORDER[index])) : "currentColor"}
+            opacity={value != null && value >= LIT_PERCENT ? 1 : 0.2} />
+        ))}
+      </svg>
+      {percents.some((value) => value != null) ? `Lights ${lit} of your 28` : "Nutrient coverage unavailable"}
+    </div>
+  );
+}
+
+function RecipeHeart({ recipe, liked, onLike }: { recipe: NotesRecipe; liked: boolean; onLike: (recipe: NotesRecipe) => void }) {
+  return <button type="button" className="mc-icon-btn mc-heart" aria-label={`Like ${recipe.title}`} aria-pressed={liked}
+    onClick={() => onLike(recipe)}>
+    <Icon name="heart" size={20} />
+  </button>;
+}
+
+function RecipeCarousel({ cards, isLiked, onLike, onOpen }: {
+  cards: NotesRecipe[];
+  isLiked: (id: string) => boolean;
+  onLike: (recipe: NotesRecipe) => void;
+  onOpen: (recipe: NotesRecipe) => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const rail = useRef<HTMLDivElement>(null);
+  const snapTimer = useRef<number>();
+  const reduced = useReducedMotion();
+  useEffect(() => () => window.clearTimeout(snapTimer.current), []);
+  return (
+    <div className="mc-carousel">
+      <div className="mc-cards" ref={rail} role="region" aria-label="Recipe suggestions"
+        onScroll={({ currentTarget }) => {
+          window.clearTimeout(snapTimer.current);
+          snapTimer.current = window.setTimeout(() => {
+            const first = currentTarget.firstElementChild as HTMLElement | null;
+            const distance = Math.abs(currentTarget.scrollLeft);
+            const next = Array.from(currentTarget.children).reduce((nearest, card, i, siblings) => {
+              const offset = (element: Element) => Math.abs((element as HTMLElement).offsetLeft - (first?.offsetLeft ?? 0));
+              return Math.abs(offset(card) - distance) < Math.abs(offset(siblings[nearest]) - distance) ? i : nearest;
+            }, 0);
+            if (next !== index) {
+              setIndex(next);
+              cue("tick");
+            }
+          }, 90);
+        }}>
+        {cards.map((recipe) => (
+          <article key={recipe.id} className="mc-card" style={{ "--mc-recipe-wash": familySoft(recipe.family) } as CSSProperties}
+            data-testid={`mc-recipe-${recipe.id}`}>
+            <button type="button" className="mc-card-open" aria-label={`Open ${recipe.title}`} onClick={() => onOpen(recipe)}>
+              <div className="mc-card-art"><RecipeArt recipe={recipe} /></div>
+              <div className="mc-card-copy">
+                <h3>{recipe.title}</h3>
+                <div className="mc-card-chips">
+                  {recipe.calories != null ? <span style={{ background: familySoft("coral") }}>{recipe.estimated ? "≈ " : ""}{recipe.calories} kcal</span> : null}
+                  {recipe.protein != null ? <span style={{ background: familySoft("sky") }}>{recipe.protein} g protein</span> : null}
+                  {recipe.time != null ? <span style={{ background: familySoft("sun") }}>{recipe.time} min</span> : null}
+                </div>
+                <Coverage recipe={recipe} />
+              </div>
+              <span className="mc-open-glyph" aria-hidden="true"><Icon name="external" size={16} /></span>
+            </button>
+            <RecipeHeart recipe={recipe} liked={isLiked(recipe.id)} onLike={onLike} />
+          </article>
+        ))}
+      </div>
+      {cards.length > 1 ? <div className="mc-card-dots">
+        {cards.map((recipe, i) => <button key={recipe.id} type="button" aria-label={`Show ${recipe.title}`}
+          aria-current={index === i ? "true" : undefined} onClick={() => {
+            const track = rail.current;
+            const card = track?.children[i] as HTMLElement | undefined;
+            const first = track?.firstElementChild as HTMLElement | null;
+            if (card && first) track?.scrollTo({ left: card.offsetLeft - first.offsetLeft, behavior: reduced ? "instant" : "smooth" });
+          }} />)}
+      </div> : null}
+    </div>
+  );
+}
+
+function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, error }: {
+  recipe: NotesRecipe;
+  liked: boolean;
+  onLike: (recipe: NotesRecipe) => void;
+  onClose: () => void;
+  onLog: () => void;
+  logged: boolean;
+  pending: boolean;
+  error: string | null;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    const back = closeButton.current;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (node && typeof node.showModal === "function") node.showModal();
+    else node?.setAttribute("open", "");
+    // The focus moves here for assistive tech, but it is not a keyboard focus:
+    // WebKit still reports it as :focus-visible, so the ring is held back until
+    // the first key press (keyboard users get the ring as usual).
+    const releaseRing = () => back?.removeAttribute("data-programmatic-focus");
+    if (back) {
+      back.setAttribute("data-programmatic-focus", "");
+      back.focus();
+    }
+    window.addEventListener("keydown", releaseRing, { capture: true, once: true });
+    return () => {
+      window.removeEventListener("keydown", releaseRing, { capture: true });
+      if (node && typeof node.close === "function") node.close();
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  const callouts = RING_NUTRIENT_ORDER.flatMap((id, index) => {
+    const percent = recipe.coverage.percents[index];
+    return percent != null && percent >= LIT_PERCENT ? [{ id, percent, label: NUTRIENT_MAP[id].label }] : [];
+  }).sort((a, b) => b.percent - a.percent).slice(0, 3);
+  const stats = [
+    { label: "Calories", value: recipe.calories, unit: "kcal", family: "coral" },
+    { label: "Protein", value: recipe.protein, unit: "g", family: "sky" },
+    { label: "Carbs", value: recipe.carbs, unit: "g", family: "sun" },
+    { label: "Fiber", value: recipe.fiber, unit: "g", family: "leaf" },
+  ] as const;
+  const meal = recipe.meal === "snacks" ? "snack" : recipe.meal;
+  return (
+    <dialog ref={dialog} className="mc-detail" aria-labelledby="mc-detail-title" data-testid="mc-recipe-detail"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}>
+      <div className="mc-detail-scroll">
+        <header className="mc-detail-hero" style={{ "--mc-recipe-wash": familySoft(recipe.family) } as CSSProperties}>
+          <RecipeArt recipe={recipe} />
+          <button ref={closeButton} className="mc-icon-btn mc-back" type="button" aria-label="Back to Mike" onClick={onClose}>
+            <Icon name="chevronLeft" size={24} />
+          </button>
+          <RecipeHeart recipe={recipe} liked={liked} onLike={onLike} />
+          {callouts.map(({ id, label, percent }, index) => (
+            <span className={`mc-callout mc-callout-${index}`} key={id}
+              style={{ "--mc-stat-color": familyColor(familyOf(id)) } as CSSProperties}>
+              {label} {Math.round(percent)}%
+            </span>
+          ))}
+        </header>
+        <div className="mc-detail-copy">
+          <h2 id="mc-detail-title">{recipe.title}</h2>
+          <p className="mc-detail-meta">{recipe.source?.name ?? "Mike’s recipes"}{recipe.time != null ? ` · ${recipe.time} min` : ""} · Per serving</p>
+          <dl className="mc-stats">
+            {stats.map((stat) => (
+              <div key={stat.label} style={{ background: familySoft(stat.family), "--mc-stat-color": familyColor(stat.family) } as CSSProperties}>
+                <dt>{stat.label}</dt>
+                <dd>{stat.value == null ? "—" : `${stat.value} ${stat.unit}`}</dd>
+              </div>
+            ))}
+          </dl>
+          {recipe.fat != null ? <p className="mc-detail-meta">{recipe.fat} g fat per serving</p> : null}
+          {recipe.estimated || recipe.estimatedCoverage ? (
+            <p className="mc-detail-meta">{recipe.estimated ? "Nutrition estimated from ingredients" : "Nutrient coverage estimated from ingredients"}</p>
+          ) : null}
+          <div className="mc-detail-coverage"><Coverage recipe={recipe} /></div>
+          <h3>Ingredients</h3>
+          <ul>{recipe.ingredients.map((ingredient, index) => <li key={index}>{ingredient}</li>)}</ul>
+          {recipe.source ? (
+            <a className="mc-source" href={recipe.source.url} target="_blank" rel="noreferrer">
+              Open recipe on {recipe.source.name} <Icon name="external" size={16} />
+            </a>
+          ) : recipe.steps.length > 0 ? (
+            <details><summary>How to make it</summary>
+              <ol>{recipe.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
+            </details>
+          ) : null}
+        </div>
+      </div>
+      {recipe.calories != null ? <footer className="mc-detail-footer">
+        {error ? <p role="status">{error}</p> : null}
+        <button type="button" className="mc-log-recipe" disabled={logged || pending} onClick={onLog}>
+          {logged ? `Logged to ${meal}` : `Log to ${meal} · ${recipe.calories} kcal`}
+        </button>
+      </footer> : null}
+    </dialog>
+  );
+}
+
 export function MikeChatPage() {
   const { state, dispatch } = useAppState();
   // Null outside a PremiumProvider (standalone tests): the free fallback below
@@ -194,18 +449,15 @@ export function MikeChatPage() {
   // Read at render time by the idle helpers; refreshed on mount, on resume and
   // when the boundary timer fires so the thread split follows the clock.
   const [now, setNow] = useState(() => Date.now());
-  const [viewing, setViewing] = useState<string | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  // The finished conversation is hidden after an idle reset; it opens only when
-  // someone asks for it in History > Today.
-  const [showEarlier, setShowEarlier] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [thought, setThought] = useState<string | null>(null);
-  const [streaming, setStreaming] = useState<{ id: string; text: string } | null>(null);
-  const [suggestions, setSuggestions] = useState<Record<string, MikeRecipeSuggestion[]>>({});
+  const [fadingReply, setFadingReply] = useState<{ id: string; text: string; cards: NotesRecipe[] } | null>(null);
+  const [, setTasteRevision] = useState(0);
   const [expandedCard, setExpandedCard] = useState<string | null>(null);
-  const [loggedCards, setLoggedCards] = useState<ReadonlySet<string>>(() => new Set());
+  const [recipeLogs, setRecipeLogs] = useState<Record<string, string[]>>({});
+  const [pendingLog, setPendingLog] = useState<{ id: string; entries: string[] } | null>(null);
+  const [logError, setLogError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
 
@@ -213,35 +465,28 @@ export function MikeChatPage() {
   const busyRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const speechRef = useRef<SpeechCaptureSession | null>(null);
-  const streamTimer = useRef<number | null>(null);
   const idleTimer = useRef<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
-  const pageRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
   const today = todayKey(getDayCutoffHour());
-  const days = useMemo(() => lastSevenDays(today), [today]);
-  const selected = viewing && viewing !== today && days.includes(viewing) ? viewing : today;
-  const isToday = selected === today;
-  const day = getDayNote(store, selected);
+  const day = getDayNote(store, today);
   const diaryIds = useMemo(() => new Set(state.diary.map((entry) => entry.id)), [state.diary]);
-  const pastDays = days.filter((key) => key !== today && hasNoteContent(store.days[key])).reverse();
   const { diet, exclusions } = state.preferences;
-
-  // Earlier messages remain available through History after the active thread expires.
-  const dayEntries = day.entries;
-  const liveThread = isToday ? contextMessages(dayEntries, { now }) : [];
-  const firstLiveIndex = liveThread.length > 0
-    ? dayEntries.findIndex((entry) => entry.id === liveThread[0]!.id)
-    : dayEntries.length;
-  const splitAt = !isToday ? 0 : firstLiveIndex < 0 ? dayEntries.length : firstLiveIndex;
-  const visibleOf = (entries: readonly NoteEntry[]) => entries.filter((entry) =>
-    entry.kind !== "log" || (!entry.log.undone && entry.log.items.some((item) => diaryIds.has(item.entryId))));
-  const earlierEntries = visibleOf(dayEntries.slice(0, splitAt));
-  const activeEntries = visibleOf(dayEntries.slice(splitAt));
-  const empty = activeEntries.length === 0;
+  const active = contextMessages(day.entries, { now });
+  const latestUser = [...active].reverse().find((entry) => entry.kind === "user");
+  const latestOutput = active.slice(latestUser ? active.indexOf(latestUser) + 1 : 0);
+  const latestReply = [...latestOutput].reverse().find((entry) => entry.kind === "mike");
+  const receipt = latestOutput.find((entry): entry is NoteLogEntry =>
+    entry.kind === "log" && !entry.log.undone && entry.log.items.some((item) => diaryIds.has(item.entryId)));
+  const savedRecipes = day.latestRecipes;
+  const suggestions = useMemo(() => rehydrateSuggestions(savedRecipes?.cards, profile, diet, exclusions),
+    [diet, exclusions, profile, savedRecipes]);
+  const cards = useMemo(() => savedRecipes?.replyId === latestReply?.id
+    ? suggestions.map((item) => describeCard(item, profile)) : [], [latestReply?.id, profile, savedRecipes, suggestions]);
+  const detail = cards.find((card) => card.id === expandedCard);
+  const detailLogged = detail ? recipeLogs[detail.id]?.some((id) => diaryIds.has(id)) ?? false : false;
 
   const commit = useCallback(() => {
     if (store !== storeRef.current) return;
@@ -258,15 +503,9 @@ export function MikeChatPage() {
     abortRef.current = null;
     busyRef.current = false;
     setBusy(false);
-    setSuggestions({});
+    setFadingReply(null);
     setExpandedCard(null);
-    setShowEarlier(false);
-    setStreaming(null);
     setThought(null);
-    if (streamTimer.current != null) {
-      window.clearInterval(streamTimer.current);
-      streamTimer.current = null;
-    }
     if (idleTimer.current != null) {
       window.clearTimeout(idleTimer.current);
       idleTimer.current = null;
@@ -298,7 +537,6 @@ export function MikeChatPage() {
       window.removeEventListener("focus", refresh);
       abortRef.current?.abort();
       abortRef.current = null;
-      if (streamTimer.current != null) window.clearInterval(streamTimer.current);
       if (idleTimer.current != null) window.clearTimeout(idleTimer.current);
       idleTimer.current = null;
       void speechRef.current?.cancel();
@@ -309,25 +547,18 @@ export function MikeChatPage() {
   // Account deletion / sign-out wipes the notes store: drop the in-memory copy.
   useEffect(() => {
     const onCleared = () => {
-      abortRef.current?.abort();
-      abortRef.current = null;
-      busyRef.current = false;
-      if (idleTimer.current != null) {
-        window.clearTimeout(idleTimer.current);
-        idleTimer.current = null;
-      }
-      nextChatEpoch();
+      resetChatThread();
+      void speechRef.current?.cancel();
+      speechRef.current = null;
       storeRef.current = { version: 1, migratedChatHistory: true, days: {} };
-      setSuggestions({});
-      setStreaming(null);
-      setBusy(false);
-      setThought(null);
-      setViewing(null);
+      setDraft("");
+      setListening(false);
+      setSpeechError(null);
       setRevision((value) => value + 1);
     };
     window.addEventListener(MIKE_NOTES_CLEARED_EVENT, onCleared);
     return () => window.removeEventListener(MIKE_NOTES_CLEARED_EVENT, onCleared);
-  }, []);
+  }, [resetChatThread]);
 
   // Re-arm on every new message (revision changes the day's last timestamp)
   // and on every clock refresh. At the inclusive boundary the thread ends.
@@ -361,59 +592,10 @@ export function MikeChatPage() {
     };
   }, [lastChatAt, resetChatThread, revisionTick]);
 
-  // The chat fills the scroller, so the composer rests at the bottom of the
-  // screen even when the thread is short (and follows the keyboard).
-  useLayoutEffect(() => {
-    const page = pageRef.current;
-    const viewport = page?.closest<HTMLElement>(".scroll-viewport");
-    if (!page || !viewport) return;
-    const fit = () => {
-      const top = page.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
-      page.style.setProperty("--mc-fill", `${Math.max(0, viewport.clientHeight - top)}px`);
-    };
-    fit();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(fit);
-    observer.observe(viewport);
-    return () => observer.disconnect();
-  }, []);
-
-  const scrollToEnd = useCallback(() => {
-    requestAnimationFrame(() => endRef.current?.scrollIntoView?.({ block: "end", behavior: reduced ? "auto" : "smooth" }));
-  }, [reduced]);
-
-  useEffect(() => {
-    if (isToday) scrollToEnd();
-  }, [day.entries.length, busy, isToday, scrollToEnd]);
-
-  const streamReply = useCallback((entryId: string, text: string) => {
-    if (streamTimer.current != null) window.clearInterval(streamTimer.current);
-    const words = text.match(/\S+\s*/g) ?? [];
-    if (reduced || words.length <= 1) {
-      setStreaming(null);
-      return;
-    }
-    let shown = 0;
-    setStreaming({ id: entryId, text: "" });
-    streamTimer.current = window.setInterval(() => {
-      shown += 1;
-      if (!aliveRef.current) return;
-      if (shown >= words.length) {
-        if (streamTimer.current != null) window.clearInterval(streamTimer.current);
-        streamTimer.current = null;
-        setStreaming(null);
-        return;
-      }
-      setStreaming({ id: entryId, text: words.slice(0, shown).join("") });
-    }, STREAM_WORD_MS);
-  }, [reduced]);
-
   const addMikeReply = useCallback((date: string, text: string, replyToId: string, cards: MikeRecipeSuggestion[] = [], isClarification = false) => {
-    const reply = appendMikeReply(store, date, text, { replyToId, isClarification });
-    if (cards.length > 0) setSuggestions((current) => ({ ...current, [reply.id]: cards }));
+    appendMikeReply(store, date, text, { replyToId, isClarification, suggestions: serializeSuggestions(cards) });
     commit();
-    streamReply(reply.id, text);
-  }, [commit, store, streamReply]);
+  }, [commit, store]);
 
   const submitLine = useCallback(async (raw: string) => {
     const text = raw.trim();
@@ -423,16 +605,18 @@ export function MikeChatPage() {
     setNow(sentAt);
     // Last check before writing: at the inclusive boundary the previous
     // conversation is over, so end it before this line joins the store.
-    if (isChatExpired(lastNoteEntryAt(store, date), sentAt)) resetChatThread();
-    setShowEarlier(false);
+    const expired = isChatExpired(lastNoteEntryAt(store, date), sentAt);
+    if (expired) resetChatThread();
     const epoch = currentChatEpoch();
     busyRef.current = true;
+    setFadingReply(!expired && !reduced && latestReply ? { ...latestReply, cards } : null);
     setBusy(true);
-    setViewing(null);
-    setHistoryOpen(false);
+    setExpandedCard(null);
+    setLogError(null);
     haptic("light");
     const line = appendUserLine(store, date, text);
     setDraft("");
+    inputRef.current?.blur();
     commit();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -466,9 +650,7 @@ export function MikeChatPage() {
           role: entry.kind === "user" ? "user" as const : "mike" as const,
           text: (entry as NoteUserEntry).text,
         }));
-      const previous = [...thread].reverse()
-        .find((entry) => entry.kind === "mike" && suggestions[entry.id]?.length);
-      const previousSuggestions = previous ? suggestions[previous.id] ?? [] : [];
+      const previousSuggestions = thread.some((entry) => entry.id === savedRecipes?.replyId) ? suggestions : [];
       const reply = await askMike({
         prompt: questionText,
         diet: current.preferences.diet,
@@ -481,6 +663,7 @@ export function MikeChatPage() {
         previousSuggestions,
         signal: controller.signal,
         conversation: true,
+        webFirst: true,
         context,
         onThought: (next) => { if (aliveRef.current && live()) setThought(next); },
       });
@@ -512,9 +695,7 @@ export function MikeChatPage() {
       // The route only: never the typed text.
       trackEvent("mike_message_sent", {
         route: kind.kind,
-        has_question: kind.kind === "food" && Boolean(kind.question),
         characters_bucket: text.length < 20 ? "short" : text.length < 120 ? "medium" : "long",
-        layout: "phone",
       });
       if (kind.kind === "food") {
         setThought("Looking that up…");
@@ -583,7 +764,7 @@ export function MikeChatPage() {
         }
       }
     }
-  }, [addMikeReply, commit, dispatch, getChatContext, premium, profile, store, suggestions]);
+  }, [addMikeReply, cards, commit, dispatch, getChatContext, latestReply, premium, profile, reduced, resetChatThread, savedRecipes, store, suggestions]);
 
   // A question handed over from elsewhere (Help's "Ask Mike", Quick Log).
   const pendingPrompt = state.mikeChatPrompt;
@@ -598,23 +779,13 @@ export function MikeChatPage() {
     void submitLine(pendingPrompt);
   }, [dispatch, pendingPrompt, state.mikeChatOpen, submitLine]);
 
-  const newChat = useCallback(() => {
+  const clearNote = useCallback(() => {
     haptic("selection");
-    abortRef.current?.abort();
-    setViewing(null);
-    setHistoryOpen(false);
-    setShowEarlier(false);
-    setSuggestions({});
-    setExpandedCard(null);
+    resetChatThread();
     if (clearDayNote(store, today)) commit();
+    setDraft("");
     inputRef.current?.focus();
-  }, [commit, store, today]);
-
-  const openDay = useCallback((dateKey: string) => {
-    haptic("selection");
-    setViewing(dateKey === today ? null : dateKey);
-    setHistoryOpen(false);
-  }, [today]);
+  }, [commit, resetChatThread, store, today]);
 
   const undoLog = useCallback((log: NoteLogEntry) => {
     haptic("light");
@@ -622,26 +793,56 @@ export function MikeChatPage() {
       dispatch({ type: "toast", toast: { kind: "info", message: "", undoIds: [...log.log.entryIds] } });
       dispatch({ type: "undoToast" });
     }
-    markLogUndone(store, selected, log.id);
+    markLogUndone(store, today, log.id);
     commit();
-  }, [commit, dispatch, selected, store]);
+  }, [commit, dispatch, store, today]);
 
   const editPortion = useCallback((log: NoteLogEntry, item: NoteLoggedItem) => {
     dispatch({ type: "openPortion", target: { entryId: item.entryId, foodId: item.foodId, meal: log.log.meal } });
   }, [dispatch]);
 
-  const logCard = useCallback((item: EvaluatedMealRecipe, key: string) => {
-    const ids = logRecipe(item, today);
-    if (ids.length > 0) {
-      haptic("success");
-      setLoggedCards((current) => new Set(current).add(key));
-    }
-  }, [logRecipe, today]);
+  const isLiked = (id: string) => recipeVerdict(id) === "like";
+  const likeCard = (recipe: NotesRecipe) => {
+    haptic("light");
+    toggleRecipeLike(recipe);
+    setTasteRevision((value) => value + 1);
+  };
 
-  const findInDiary = useCallback((query: string) => {
-    dispatch({ type: "openSearch" });
-    dispatch({ type: "setSearchQuery", query });
-  }, [dispatch]);
+  const logCard = (recipe: NotesRecipe) => {
+    if (pendingLog || detailLogged || recipe.calories == null ||
+        !suggestionPassesPreferences(recipe.suggestion, diet, exclusions)) return;
+    setLogError(null);
+    if (recipe.suggestion.kind === "curated") {
+      const entries = logRecipe(recipe.suggestion.evaluated, today);
+      if (entries.length) setPendingLog({ id: recipe.id, entries });
+      return;
+    }
+    // The Diary’s quick-macro entry stores a whole serving with its source
+    // nutrition and saves the food and diary entry in one write.
+    const addedAt = Date.now();
+    const foodId = `quick-${newEntryId(0)}`;
+    const food: CustomFood = {
+      id: foodId, name: recipe.title, servingGrams: 100, servingLabel: "1 serving", quickMacro: true, createdAt: addedAt,
+      perServing: { energy: recipe.calories, protein: recipe.protein, carbohydrates: recipe.carbs, totalFat: recipe.fat, fiber: recipe.fiber },
+    };
+    const entry: DiaryEntry = {
+      id: newEntryId(1), date: today, meal: recipe.meal, foodId, name: recipe.title, addedAt, grams: food.servingGrams,
+    };
+    setPendingLog({ id: recipe.id, entries: [entry.id] });
+    dispatch({ type: "saveQuickMacroEntry", food, entry });
+  };
+
+  useEffect(() => {
+    if (!pendingLog) return;
+    if (pendingLog.entries.every((id) => diaryIds.has(id))) {
+      haptic("success");
+      setRecipeLogs((logged) => ({ ...logged, [pendingLog.id]: pendingLog.entries }));
+      setPendingLog(null);
+    } else if (state.storageError) {
+      setLogError("I couldn’t save that serving. Try again.");
+      setPendingLog(null);
+    }
+  }, [diaryIds, pendingLog, state.storageError]);
 
   const startDictation = useCallback(async () => {
     if (listening) return;
@@ -690,206 +891,91 @@ export function MikeChatPage() {
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      if (!listening) void submitLine(draft);
+      if (draft.trim() && !listening) void submitLine(draft);
     }
   };
 
-  const renderEntry = (entry: NoteEntry) => {
-    if (entry.kind === "user") {
-      return (
-        <div key={entry.id} className="mc-user" data-testid="mc-user-message">
-          <p className="mc-user-bubble">{entry.text}</p>
-        </div>
-      );
-    }
-    if (entry.kind === "mike") {
-      const text = streaming?.id === entry.id ? streaming.text : entry.text;
-      const cards = (suggestions[entry.id] ?? []).filter((card) => suggestionPassesPreferences(card, diet, exclusions));
-      const done = streaming?.id !== entry.id;
-      return (
-        <div key={entry.id} className="mc-mike" data-testid="mc-mike-message" aria-busy={!done || undefined}>
-          <MikeMessageText text={text} className="mc-mike-text" />
-          {done && cards.length > 0 ? (
-            <div className="mc-cards">
-              {cards.map((card, index) => {
-                const key = `${entry.id}:${card.kind === "curated" ? card.evaluated.recipe.id : card.id}`;
-                return (
-                  <RecipeSuggestionCard
-                    key={key}
-                    suggestion={card}
-                    profile={profile}
-                    expanded={expandedCard === key}
-                    justLogged={loggedCards.has(key)}
-                    featured={index === 0}
-                    onToggle={() => setExpandedCard((open) => open === key ? null : key)}
-                    onLog={(item) => logCard(item, key)}
-                    onFindInDiary={findInDiary}
-                  />
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-      );
-    }
-    const items = entry.log.items.filter((item) => diaryIds.has(item.entryId));
-    return (
-      <LoggedReceipt
-        key={entry.id}
-        log={entry}
-        items={items}
-        onEdit={(item) => editPortion(entry, item)}
-        onUndo={() => undoLog(entry)}
-      />
-    );
-  };
   const canSend = draft.trim().length > 0 && !busy && !listening;
 
   return (
-    <div ref={pageRef} className="mc-page" data-testid="mike-chat-page">
-      <div className="mc-toolbar">
-        <button
-          type="button"
-          className="mc-icon-btn"
-          aria-label="Chat history"
-          aria-expanded={historyOpen}
-          data-testid="mc-history-btn"
-          onClick={() => { haptic("selection"); setHistoryOpen((open) => !open); }}
-        >
-          <Icon name="history" size={20} />
-        </button>
-        <p className="mc-toolbar-title">{isToday ? "Nutrition coach" : dayLabel(selected, today)}</p>
-        <button type="button" className="mc-icon-btn" aria-label="New chat" data-testid="mc-new-chat" onClick={newChat}>
-          <Icon name="edit" size={20} />
-        </button>
-      </div>
-
-      {historyOpen ? (
-        <nav className="mc-history" aria-label="Recent chats" data-testid="mc-history">
-          <button type="button" className={`mc-history-row${isToday ? " is-current" : ""}`} onClick={() => openDay(today)}>
-            <span className="mc-history-day">Today</span>
-            <span className="mc-history-preview">{historyPreview(isToday ? activeEntries : visibleOf(contextMessages(getDayNote(store, today).entries, { now })))}</span>
+    <div className="mc-page" data-testid="mike-chat-page">
+      <header className="mc-note-header">
+        <p className="mc-date">{formatNoteDateStamp(today)}</p>
+        {latestUser || draft ? (
+          <button type="button" className="mc-icon-btn" aria-label="Clear note" data-testid="mc-new-chat" onClick={clearNote}>
+            <Icon name="edit" size={20} />
           </button>
-          {isToday && earlierEntries.length > 0 ? (
-            <button
-              type="button"
-              className="mc-history-row"
-              data-testid="mc-history-earlier"
-              onClick={() => { haptic("selection"); setShowEarlier(true); setHistoryOpen(false); }}
-            >
-              <span className="mc-history-day">Today, earlier</span>
-              <span className="mc-history-preview">{historyPreview(earlierEntries)}</span>
-            </button>
-          ) : null}
-          {pastDays.map((key) => (
-            <button
-              key={key}
-              type="button"
-              className={`mc-history-row${selected === key ? " is-current" : ""}`}
-              data-testid={`mc-history-${key}`}
-              onClick={() => openDay(key)}
-            >
-              <span className="mc-history-day">{dayLabel(key, today)}</span>
-              <span className="mc-history-preview">{historyPreview(getDayNote(store, key).entries)}</span>
-            </button>
-          ))}
-          {pastDays.length === 0 ? <p className="mc-history-empty">Chats from the last 7 days show here.</p> : null}
-        </nav>
-      ) : null}
-
-
-      <div className="mc-thread" data-testid="mc-thread" aria-live="polite">
-        {/* After an idle reset the finished conversation is not shown: the thread
-            starts fresh. It stays saved and opens from History > Today. */}
-        {showEarlier && earlierEntries.length > 0 ? (
-          <section className="mike-chat-earlier" aria-label="Earlier conversation" data-testid="mc-earlier">
-            <button
-              type="button"
-              className="mc-earlier-back"
-              data-testid="mc-earlier-hide"
-              onClick={() => { haptic("selection"); setShowEarlier(false); }}
-            >
-              Hide earlier conversation
-            </button>
-            {earlierEntries.map(renderEntry)}
-          </section>
         ) : null}
-
-        {empty && isToday ? (
-          <div className="mc-empty" data-testid="mc-empty">
-            <p className="mc-empty-title">What’s on your plate?</p>
-            <p className="mc-empty-text">Ask me anything, or tell me what you ate and I’ll log it.</p>
-            <div className="mc-starters">
-              {STARTERS.map((starter) => (
-                <button key={starter} type="button" className="mc-starter" onClick={() => void submitLine(starter)}>{starter}</button>
-              ))}
-            </div>
+      </header>
+      <form className="mc-composer-wrap" onSubmit={(event) => { event.preventDefault(); if (canSend) void submitLine(draft); }}>
+        <div className={`mc-composer${listening ? " is-listening" : ""}`}>
+          <div className="mc-grow" data-value={`${draft || PLACEHOLDER} `}>
+            <textarea
+              ref={inputRef}
+              className="mc-input"
+              rows={1}
+              value={draft}
+              placeholder={PLACEHOLDER}
+              aria-label="Message Mike"
+              enterKeyHint="send"
+              autoComplete="off"
+              autoCorrect="on"
+              data-testid="mc-input"
+              onChange={(event) => {
+                setDraft(event.target.value);
+                if (speechError) setSpeechError(null);
+              }}
+              onKeyDown={onKeyDown}
+            />
           </div>
-        ) : null}
+          <button type="button" className={`mc-icon-btn mc-mic${listening ? " is-listening" : ""}`}
+            aria-label={listening ? "Stop dictation" : "Dictate"} aria-pressed={listening}
+            data-testid="mc-mic" onClick={() => { void (listening ? stopDictation() : startDictation()); }}>
+            <Icon name="mic" size={20} />
+          </button>
+          <button type="submit" className="mc-icon-btn mc-send" aria-label="Send" disabled={!canSend} data-testid="mc-send">
+            <SendGlyph />
+          </button>
+        </div>
+        {speechError ? <p className="mc-hint" role="status">{speechError}</p> : null}
+      </form>
 
-        {activeEntries.map(renderEntry)}
-
-        {busy && isToday ? (
+      <div className="mc-note-output" data-testid="mc-thread" aria-live="polite">
+        {fadingReply ? <div key={fadingReply.id} className="mc-outgoing mc-mike" aria-hidden="true" onAnimationEnd={() => setFadingReply(null)}>
+          <MikeMessageText text={fadingReply.text} className="mc-mike-text" />
+          {fadingReply.cards[0] ? <div className="mc-outgoing-art" style={{ "--mc-recipe-wash": familySoft(fadingReply.cards[0].family) } as CSSProperties}>
+            <RecipeArt recipe={fadingReply.cards[0]} />
+          </div> : null}
+        </div> : null}
+        {!latestUser && !latestReply && !receipt ? <p className="mc-empty" data-testid="mc-empty">Tell me what you ate, or ask me what to cook.</p> : null}
+        {latestUser ? <p className="mc-last-prompt" data-testid="mc-user-message">{latestUser.text}</p> : null}
+        {busy ? (
           <div className="mc-thinking" role="status" data-testid="mc-thinking">
             <span className="mc-thinking-dots" aria-hidden="true"><span /><span /><span /></span>
             <span>{thought ?? "Thinking…"}</span>
           </div>
         ) : null}
-        <div ref={endRef} className="mc-end" />
-      </div>
-
-        <div className="mc-composer-wrap">
-          {!isToday ? (
-            <button type="button" className="mc-back-today" onClick={() => openDay(today)}>Back to today’s chat</button>
-          ) : null}
-          {speechError ? <p className="mc-hint" role="status">{speechError}</p> : null}
-          <div className={`mc-composer${listening ? " is-listening" : ""}`}>
-            <button type="button" className="mc-plus" aria-label="Add food" data-testid="mc-add-food" onClick={() => dispatch({ type: "openQuickLog" })}>
-              <Icon name="plus" size={20} />
-            </button>
-            <div className="mc-grow" data-value={`${draft || PLACEHOLDER} `}>
-              <textarea
-                ref={inputRef}
-                className="mc-input"
-                rows={1}
-                value={draft}
-                placeholder={PLACEHOLDER}
-                aria-label="Message Mike"
-                enterKeyHint="send"
-                autoComplete="off"
-                autoCorrect="on"
-                data-testid="mc-input"
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  if (speechError) setSpeechError(null);
-                }}
-                onKeyDown={onKeyDown}
-              />
-            </div>
-            {draft.trim() && !listening ? null : (
-              <button
-                type="button"
-                className={`mc-mic${listening ? " is-listening" : ""}`}
-                aria-label={listening ? "Stop dictation" : "Dictate"}
-                aria-pressed={listening}
-                data-testid="mc-mic"
-                onClick={() => { void (listening ? stopDictation() : startDictation()); }}
-              >
-                <Icon name="mic" size={20} />
-              </button>
-            )}
-            <button
-              type="button"
-              className="mc-send"
-              aria-label="Send"
-              disabled={!canSend}
-              data-testid="mc-send"
-              onClick={() => void submitLine(draft)}
-            >
-              <SendGlyph />
-            </button>
+        {receipt ? (
+          <LoggedReceipt key={receipt.id} log={receipt}
+            items={receipt.log.items.filter((item) => diaryIds.has(item.entryId))}
+            onEdit={(item) => editPortion(receipt, item)} onUndo={() => undoLog(receipt)} />
+        ) : null}
+        {latestReply ? (
+          <div className="mc-mike" key={latestReply.id} data-testid="mc-mike-message">
+            <MikeMessageText text={latestReply.text} className="mc-mike-text" />
+            {cards.length ? <RecipeCarousel cards={cards} isLiked={isLiked} onLike={likeCard} onOpen={(recipe) => {
+              haptic("light");
+              setLogError(null);
+              setExpandedCard(recipe.id);
+            }} /> : null}
           </div>
-        </div>
+        ) : null}
+      </div>
+      {detail ? <RecipeDetail key={detail.id} recipe={detail} liked={isLiked(detail.id)} onLike={likeCard} onClose={() => {
+        haptic("light");
+        setExpandedCard(null);
+      }} onLog={() => logCard(detail)} logged={detailLogged}
+        pending={pendingLog?.id === detail.id} error={logError} /> : null}
     </div>
   );
 }

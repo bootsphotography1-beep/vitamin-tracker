@@ -263,10 +263,9 @@ describe("R67 · Req 4–6: Dynamic Exclusions CTA & FirstMealFlow Back Fix (no 
       await vi.dynamicImportSettled();
     });
 
-    // Jump through 6-step setup cleanly to choose-meal
+    // Jump through the four first-run questions (about, height and weight on one screen, goal, activity) to choose-meal
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-about-continue"]')!.click());
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-height-continue"]')!.click());
-    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-weight-continue"]')!.click());
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-goal-continue"]')!.click());
     act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="ns-activity-continue"]')!.click());
     // First runs leave "Foods to leave out" for Preferences.

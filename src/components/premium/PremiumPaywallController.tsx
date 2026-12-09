@@ -15,6 +15,7 @@ import {
   markPaywallShown,
   readPaywallRecord,
   registerPaywallVariantSuperProperty,
+  isPaywallReshow,
   shouldAutoShowPaywall,
   shouldShowTodayPremiumBanner,
   syncPaywallRecordWithAccount,
@@ -192,11 +193,14 @@ export function PremiumPaywallProvider({
 
   const autoShowPending =
     mode === "closed" &&
-    offerOpen &&
-    resolvedOnboardingFinished &&
     !isClaimed &&
-    !record?.firstShownAt &&
-    !record?.dismissedAt;
+    shouldAutoShowPaywall({
+      now: nowOverride,
+      onboardingFinished: resolvedOnboardingFinished,
+      record,
+      accountClaimedAt,
+      hasBlockingOverlay: false,
+    });
 
   // Watch DOM overlays only while an auto-show is pending so the paywall opens promptly on close.
   useEffect(() => {
@@ -236,7 +240,11 @@ export function PremiumPaywallProvider({
     if (!canAutoShow) return;
 
     const variant = resolvedVariant ?? getOrAssignPaywallVariant({ accountVariant });
-    const trigger: PaywallTrigger = onboardingJustFinishedRef.current ? "onboarding" : "launch";
+    const trigger: PaywallTrigger = onboardingJustFinishedRef.current
+      ? "onboarding"
+      : isPaywallReshow(record)
+        ? "reshow"
+        : "launch";
     onboardingJustFinishedRef.current = false;
 
     const updated = markPaywallShown(variant, toDate(nowOverride));

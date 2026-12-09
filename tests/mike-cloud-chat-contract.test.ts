@@ -854,11 +854,12 @@ describe("Round 14 · the coach knows the hour and the calories left", () => {
     },
   };
 
-  it("puts the local time and calories left in the DATA block and the rules", () => {
+  it("makes time and calorie balance available without overruling the requested meal", () => {
     const message = buildUserMessage(normalizeRequestBody(raw));
     expect(message).toContain("Local time: 9:05 pm (late evening)");
     expect(message).toContain("Calories left today: 1860");
-    expect(SYSTEM_PROMPT).toMatch(/Late evening or late night means a small, light snack/);
+    expect(SYSTEM_PROMPT).toMatch(/Follow the requested meal and calorie amount/);
+    expect(SYSTEM_PROMPT).toMatch(/Mention calories left only if asked/);
   });
 
   it("lets the reply state the calories left without being stripped", () => {

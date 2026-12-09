@@ -413,6 +413,15 @@ p.mike-get-started-item { margin: 0; }
   color: var(--mike-text);
 }
 
+/* Dark mode: the card is near-black, so the unlit track is lifted off it. The
+   lit segments keep their full family colour against that lighter track, so
+   the lit count reads at a glance (the pale segments stay pale on purpose). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fm-targets-micros .fmr { --fmr-track: rgba(241, 243, 244, 0.26); }
+}
+
+:root[data-theme="dark"] .fm-targets-micros .fmr { --fmr-track: rgba(241, 243, 244, 0.26); }
+
 .fm-keep-card {
   display: flex;
   align-items: center;
@@ -439,56 +448,6 @@ p.mike-get-started-item { margin: 0; }
 .ns-body-strong {
   font-weight: 700;
   color: var(--mike-text);
-}
-
-.ns-target-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.ns-target-preview p { margin: 0; }
-
-.ns-target-preview-title {
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--mike-text-2);
-}
-
-.ns-target-preview-line {
-  font-size: 16px;
-  line-height: 23px;
-  color: var(--mike-text-2);
-}
-
-.ns-target-preview-item strong {
-  font-weight: 700;
-  color: var(--mike-text);
-  font-variant-numeric: tabular-nums;
-}
-
-.ns-target-preview-item[data-filled="true"] strong { color: var(--mike-accent-text); }
-
-.ns-target-preview-hint {
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--mike-text-2);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ns-target-preview-item[data-filled="true"] strong {
-    display: inline-block;
-    animation: ns-value-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-}
-
-@keyframes ns-value-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -679,4 +638,3 @@ p.mike-get-started-item { margin: 0; }
   letter-spacing: -0.01em;
 }
 
-.ns-target-preview-item { white-space: nowrap; }

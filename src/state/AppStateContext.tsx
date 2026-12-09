@@ -2,6 +2,7 @@ import { createContext, startTransition, useCallback, useContext, useEffect, use
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
 import { STORAGE_KEY, commitState, defaultState, hasDinnerLog, loadStateWithStamp, mergeById, readCompletedDays, readFoodLogDrafts, readRawState, readSnapshot, revOfStamp, sanitizePersistedState, saveState, withFoodLogDrafts } from "../lib/storage";
 import { isValidKey, todayKey } from "../lib/dates";
+import { mealMoment, mikeNow } from "../lib/mikeMealMoment";
 import type { MealSlot } from "../lib/nutrition";
 import type { NutrientId } from "../data/nutrients";
 import { sanitizeFirstMeal, shouldShowFirstRun, type FirstMealState } from "../lib/firstMeal";
@@ -61,11 +62,15 @@ export interface QuickLogState {
   open: boolean;
   tab: QuickLogTab;
   date: string;
-  /** The explicit destination meal. Never inferred from the clock. */
+  /** The destination meal. Set when the sheet opens, from the clock by the same
+   *  rule Mike logs by (mealMoment), and never moved while it is open. */
   meal: MealSlot;
   /** True once the user has chosen the meal by hand. An explicit choice
-   *  wins over any later clock inference. */
+   *  wins over the clock while the clock still points at the same meal. */
   mealExplicit: boolean;
+  /** The clock's meal when the hand pick was made. Once the clock moves on
+   *  (lunch to dinner), the pick expires and + follows the clock again. */
+  pickedDuring?: MealSlot;
   /** The explicit batch: empty on open, grown one + tap at a time, in any tab.
    *  Stored by reference so a removed food can never be resurrected. */
   selection: QuickLogSelection;
@@ -247,7 +252,7 @@ export const initialAppState = (): AppState => {
     search: { open: false, query: "", tab: "all" },
     customOpen: false,
     customDraft: null,
-    quickLog: { open: false, tab: "recent", date: today, meal: "breakfast", mealExplicit: false, selection: NO_SELECTION },
+    quickLog: { open: false, tab: "recent", date: today, meal: mealMoment(mikeNow()).slot, mealExplicit: false, selection: NO_SELECTION },
     lastLog: null,
     // Transient: a reward never survives a reload.
     logReward: null,
@@ -1268,12 +1273,15 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "closeMealIdea":
       return { ...state, view: "dailyPlan", mealIdeaKey: null };
     case "openQuickLog": {
-      // The destination is FROZEN at open time. A hand-picked meal wins over
-      // the inferred one; otherwise the clock suggestion is used. A minute
-      // tick, a foreground refresh or a schedule change never moves it.
-      const meal = state.quickLog.mealExplicit
-        ? state.quickLog.meal
-        : (action.meal ?? state.quickLog.meal);
+      // The destination is FROZEN at open time. It follows Mike (owner,
+      // 2026-12-09: "the plus should follow Mike"): the clock picks the meal by
+      // the same rule Mike logs by, so + at 9:37 pm opens Snacks, not
+      // Breakfast. A hand pick wins while the clock still points at the meal
+      // it was made in. A minute tick, a foreground refresh or a schedule
+      // change never moves it while the sheet is open.
+      const clockSlot = mealMoment(mikeNow()).slot;
+      const keepPick = state.quickLog.mealExplicit && state.quickLog.pickedDuring === clockSlot;
+      const meal = keepPick ? state.quickLog.meal : (action.meal ?? clockSlot);
       // The sheet opens OVER the current tab (no view change), so + from Trends
       // keeps Trends behind it. A saved log still returns to Today on commit.
       return {
@@ -1287,7 +1295,8 @@ function reduceCore(state: AppState, action: Action): AppState {
           tab: "recent",
           date: state.selectedDate,
           meal,
-          mealExplicit: state.quickLog.mealExplicit,
+          mealExplicit: keepPick,
+          pickedDuring: keepPick ? state.quickLog.pickedDuring : undefined,
           // Nothing is preselected: the batch starts empty and only holds
           // what the user explicitly added.
           selection: NO_SELECTION,
@@ -1320,7 +1329,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       // A hand-picked meal is an explicit choice: it wins over inference
       // until the user picks another one.
       const selection = dropDestinationMealPicks(state.quickLog.selection, state.quickLog.date, action.meal);
-      return { ...state, quickLog: { ...state.quickLog, meal: action.meal, selection, mealExplicit: true, reviewingMeal: false } };
+      return { ...state, quickLog: { ...state.quickLog, meal: action.meal, selection, mealExplicit: true, pickedDuring: mealMoment(mikeNow()).slot, reviewingMeal: false } };
     }
     case "selectQuickLog":
       return { ...state, quickLog: { ...state.quickLog, selection: action.selection, reviewingMeal: false } };

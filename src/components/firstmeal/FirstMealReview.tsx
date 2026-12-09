@@ -1,11 +1,13 @@
 import { MealStepProgress } from "./MealStepProgress";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
 import { computeDraftNutrientTotals } from "../../lib/firstMeal";
 import { formatNumber } from "../../lib/format";
 import type { NutrientId } from "../../data/nutrients";
-import { draftChip, draftFoodEnergy, gramsLabel, mealTitle, portionLabel, reviewNutrientLabel, mealNoun } from "./firstMealFormat";
+import { draftFoodEnergy, gramsLabel, mealChipLabel, mealTitle, portionLabel, reviewNutrientLabel, mealNoun } from "./firstMealFormat";
+import { familyColor, familySoft, MEAL_FAMILY } from "../../lib/nutrientFamilies";
+import "../../styles/food-logging-v3.css";
 import { trackEvent } from "../../lib/analytics";
 
 /** The five headline nutrients, in the review's fixed order. */
@@ -28,13 +30,15 @@ export interface FirstMealReviewProps {
   exitLabel: string;
   /** First run: the meal progress drawn in this step's top row. */
   progress?: { step: number; total: number };
+  fromApp?: boolean;
+  onSaved?: () => void;
 }
 
 /** The review (design: Review your lunch).
  *
  *  "Save only from Review." The meal is not written anywhere until the
  *  save succeeds; a failed write keeps every food and offers a retry. */
-export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel, progress }: FirstMealReviewProps) {
+export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel, progress, fromApp, onSaved }: FirstMealReviewProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // An exact repeat is a CONFIRMATION, never a block: the person either
@@ -50,7 +54,11 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
 
   const meal = draft.meal;
   const rows = draft.rows;
-  const chip = draftChip(meal, formatShort(draft.date));
+  // The same white meal chip as the food views: family dot + "Snack · Tue, Dec 8".
+  const chipStyle = {
+    "--food-meal-color": familyColor(MEAL_FAMILY[meal]),
+    "--food-meal-soft": familySoft(MEAL_FAMILY[meal]),
+  } as CSSProperties;
   // Same aggregation, coverage and formatting as the saved result — but
   // computed from the in-progress draft before anything is written.
   const totals = computeDraftNutrientTotals(draft);
@@ -71,7 +79,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
   const save = () => {
     if (busy) return;
     setBusy(true);
-    const outcome = api.commit();
+    const outcome = api.commit({ fromApp });
     setBusy(false);
     if (outcome.ok) {
       setError(null);
@@ -79,6 +87,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
         meal_slot: meal,
         food_count: rows.length,
       });
+      onSaved?.();
       return;
     }
     // A stale draft is never shifted silently: it asks for a date choice.
@@ -108,7 +117,10 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
         ) : null}
       </div>
       <header className="fm-food-head">
-        <p className="fm-food-kicker">{chip}</p>
+        <span className="food-v3-meal-chip" style={chipStyle} data-testid="fm-review-chip">
+          <span className="food-v3-meal-dot" aria-hidden="true" />
+          <span className="food-v3-meal-chip-text">{mealChipLabel(meal, formatShort(draft.date))}</span>
+        </span>
         <h1 className="fm-food-title" tabIndex={-1}>{`Review your ${mealNoun(meal)}`}</h1>
         <p className="fm-food-sub">
           {rows.length} food{rows.length === 1 ? "" : "s"} · {formatShort(draft.date)}
