@@ -1,18 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.OWNER/mike-mcp",
+  "name": "io.github.bootsphotography1-beep/mike-mcp",
   "title": "Mike",
   "description": "Log meals to your Mike nutrition diary from any MCP-capable AI agent.",
   "repository": {
-    "url": "https://github.com/OWNER/vitamin-tracker",
-    "source": "github",
-    "subfolder": "services/mike-mcp"
+    "url": "https://github.com/bootsphotography1-beep/mike-MCP",
+    "source": "github"
   },
   "version": "0.1.0",
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://mcp.mike.app/mcp"
+      "url": "https://mike-mcp.bootsphotography1.workers.dev/mcp"
     }
   ]
 }

@@ -13,8 +13,10 @@ import type { Env } from "./env";
 import { devFakeUser } from "./env";
 import { decryptString, encryptString } from "./util/crypto";
 import { refreshSession, SupabaseAuthError, type SupabaseSession } from "./supabase/auth";
+import { READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR, type Budget } from "./limits";
 
-export const WRITE_LIMIT_PER_HOUR = 60;
+export { READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR, type Budget } from "./limits";
+
 const HOUR_MS = 3_600_000;
 const SKEW_SECONDS = 60;
 
@@ -43,18 +45,6 @@ export type SessionResult =
   | { ok: true; accessToken: string; userId: string }
   | { ok: false; status: number; code: string; terminal: boolean };
 
-/** The answer to a budget check. `retryAfterSec` is 0 when the call may go ahead. */
-export interface Budget {
-  ok: boolean;
-  remaining: number;
-  retryAfterSec: number;
-}
-
-/**
- * Reads per connection per UTC day. A read is a tool call that looks at the diary or the catalogue (search_foods, get_day,
- * get_targets) or a log_meal's replay check. Writes have their own, hourly, limit below.
- */
-export const READ_LIMIT_PER_DAY = 300;
 
 export class GrantVault extends DurableObject<Env> {
   private refreshing: Promise<SessionResult> | null = null;

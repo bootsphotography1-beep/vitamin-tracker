@@ -88,6 +88,7 @@ function pageFor(env: Env, request: Request, id: string, p: Pending, step: Step,
     csrf: p.csrf,
     state: id,
     providers: { apple: `${base}/authorize/provider/apple`, google: `${base}/authorize/provider/google` },
+    methods: [...signinMethods(env)],
     emailStartAction: `${base}/authorize/email/start`,
     emailVerifyAction: `${base}/authorize/email/verify`,
     step,
@@ -95,6 +96,17 @@ function pageFor(env: Env, request: Request, id: string, p: Pending, step: Step,
   });
   return html(body, extra.error ? 400 : 200, { "set-cookie": cookie(id, request) });
 }
+
+export type SigninMethod = "apple" | "google" | "email";
+
+/** The sign-in options this deployment offers (SIGNIN_METHODS). Unset or empty after parsing means all three. */
+export function signinMethods(env: Pick<Env, "SIGNIN_METHODS">): Set<SigninMethod> {
+  const all: SigninMethod[] = ["apple", "google", "email"];
+  const wanted = (env.SIGNIN_METHODS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s): s is SigninMethod => (all as string[]).includes(s));
+  return new Set(wanted.length ? wanted : all);
+}
+
+const METHOD_OFF = "That sign-in option isn't available yet. Go back and choose another.";
 
 function errorPage(message: string, status = 400): Response {
   return html(renderErrorPage({ message }), status);
@@ -145,6 +157,7 @@ export async function handleAuthorizeGet(request: Request, env: Env): Promise<Re
 /* ------------------------------------------------------------------ GET /authorize/provider/:name */
 export async function handleProviderStart(request: Request, env: Env, provider: string): Promise<Response> {
   if (provider !== "apple" && provider !== "google") return errorPage("Unknown sign-in method.", 404);
+  if (!signinMethods(env).has(provider)) return errorPage(METHOD_OFF, 404);
   const id = readCookie(request);
   const pending = await loadPending(env, id);
   if (!id || !pending) return errorPage("This sign-in expired. Go back to your AI app and try connecting again.");
@@ -243,6 +256,7 @@ export async function handleAuthorizePost(request: Request, env: Env, deps: Auth
 
   /* email: send code */
   const path = new URL(request.url).pathname;
+  if ((form.has("code") || form.has("email")) && !signinMethods(env).has("email")) return errorPage(METHOD_OFF, 404);
   if (!form.has("code") && form.has("email") && !path.endsWith("/verify")) {
     const email = field("email").trim().toLowerCase();
     if (!/^[^\s@]{1,64}@[^\s@]{1,255}$/.test(email) || email.length > 320) return pageFor(env, request, id, pending, "choose", { error: "Enter a valid email address." });

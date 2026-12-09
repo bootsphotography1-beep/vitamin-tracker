@@ -1,5 +1,5 @@
 {
-  // Mike Agent Connector (MCP server). Not deployed from this repo: run `wrangler deploy` after the steps in README "Deploy".
+  // Mike Agent Connector (MCP server), live at https://mike-mcp.bootsphotography1.workers.dev/mcp. Deploy: README "Deploy".
   // Runs on the Workers Free plan; see README "Runs on the Workers Free plan" for the budget.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mike-mcp",
@@ -11,15 +11,21 @@
   // which can only be set through the git-ignored .dev.vars file used by `wrangler dev`.
   "vars": {
     "ENVIRONMENT": "production",
-    "SUPABASE_URL": "https://REPLACE_WITH_PROJECT_REF.supabase.co",
-    "PUBLIC_BASE_URL": "https://REPLACE_WITH_MCP_HOST"
+    "SUPABASE_URL": "https://lunogrxfxqgvblyarchc.supabase.co",
+    "PUBLIC_BASE_URL": "https://mike-mcp.bootsphotography1.workers.dev",
+    // Only what Supabase can serve today. Add "apple" once web Sign in with Apple has a Services ID and secret in Supabase,
+    // and "email" once custom SMTP is set and the magic-link template carries {{ .Token }}.
+    "SIGNIN_METHODS": "google"
   },
 
   // Secrets (set with `wrangler secret put`, never in this file): SUPABASE_ANON_KEY, TOKEN_ENC_KEY
 
+  // The public setup page (public/index.html) is served at "/". Every other path falls through to the Worker.
+  "assets": { "directory": "./public" },
+
   "kv_namespaces": [
     // OAuth provider storage: clients, grants, tokens, and short-lived consent state.
-    { "binding": "OAUTH_KV", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
+    { "binding": "OAUTH_KV", "id": "60e0d1a82e524d9d9755a41448de0f45" }
   ],
 
   "durable_objects": {
