@@ -1,6 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppState, useFoodLogRecovery, labelMeal } from "../state/AppStateContext";
+import { GramRuler } from "./GramRuler";
+import { cue } from "../lib/sfx";
 import { useRouteFooterTarget } from "./AppShell";
 import { useFoodResolver } from "../lib/foods";
 import { computeTotals, scaleFood, type DiaryEntryLike, type MealSlot } from "../lib/nutrition";
@@ -33,6 +35,7 @@ import {
 import { ConfirmRemoveDialog } from "./FoodLogDraft";
 import { MeasureGuideSheet } from "./MeasureGuideSheet";
 import { setPendingHelpAnchor } from "../data/measuringGuides";
+import "../styles/food-logging-v3.css";
 
 const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
   { id: "breakfast", label: "Breakfast" },
@@ -283,8 +286,10 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   // full-page it has no sheet and stays on body.
   const summaryAnchor = useRef<HTMLSpanElement>(null);
   const [summaryHost, setSummaryHost] = useState<HTMLElement | null>(null);
+  const [draftFooterHost, setDraftFooterHost] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     setSummaryHost(summaryAnchor.current?.closest<HTMLElement>(".mike-add-sheet") ?? null);
+    if (draft) setDraftFooterHost(summaryAnchor.current?.closest<HTMLElement>(".fm-overlay") ?? null);
   });
   const initialPortion = useRef({ amount: initialAmount, mode: initialMode, servingLabel: initialServingLabel, meal });
   const isNewPortion = !draft && !target?.entryId;
@@ -389,19 +394,18 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     return n;
   };
 
-  const onAmount = (raw: string) => {
+  const onAmount = (raw: string, settled = true) => {
     const nextGrams = recomputeGrams(raw, mode, selectedServing);
     setAmount(raw);
     setGrams(nextGrams);
-    checkpointPortion({ amount: raw, mode, servingLabel, grams: nextGrams, meal });
+    if (settled) checkpointPortion({ amount: raw, mode, servingLabel, grams: nextGrams, meal });
   };
 
-  /** The +/- controls step the amount: 10 g in grams, one serving otherwise. */
+  /** Secondary serving units step by one serving. */
   const stepAmount = (direction: 1 | -1) => {
     const current = Number(amount);
     const base = Number.isFinite(current) ? current : 0;
-    const step = mode === "grams" ? 10 : 1;
-    const next = Math.round((base + direction * step) * 100) / 100;
+    const next = Math.round((base + direction) * 100) / 100;
     if (next <= 0) return;
     haptic("selection");
     onAmount(String(next));
@@ -463,7 +467,10 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     // A NEW log has no celebration step: the app goes straight back to Today and
     // the log-to-ring motion (LogToRingMotion) fires the success haptic at 0 ms,
     // so it is not fired twice. An edit and a draft row keep their own tick.
-    if (!isNewPortion) haptic("success");
+    if (!isNewPortion) {
+      haptic("success");
+      cue("success", { haptics: false });
+    }
     if (draft) {
       const basis: ServingBasis = mode === "servings" && selectedServing
         ? { kind: "serving", label: selectedServing.label, grams: selectedServing.grams }
@@ -516,11 +523,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const activeMeasureUnit = mode === "grams"
     ? GRAMS_UNIT_VALUE
     : (activeUniversal?.id ?? selectedServing?.label ?? GRAMS_UNIT_VALUE);
-  const amountFieldLabel = mode === "grams"
-    ? "Amount (g)"
-    : activeUniversal
-      ? `Amount (${activeUniversal.shortLabel})`
-      : "Number of servings";
+  const amountFieldLabel = activeUniversal ? `Amount (${activeUniversal.shortLabel})` : "Number of servings";
   const portionBasisSummary = error
     ? "—"
     : mode === "servings" && activeUniversal
@@ -570,10 +573,11 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     ? "Update portion"
     : existing
       ? "Save changes"
-      : `Add to ${labelMeal(meal).toLowerCase()} · ${energyText} kcal`;
+      : `Add to ${draft && meal === "snacks" ? "snack" : labelMeal(meal).toLowerCase()} · ${energyText} kcal`;
 
+  const commitHost = draftFooterHost ?? footerTarget;
   const commitLane = (
-    <div className="portion-commit-lane" data-testid="portion-commit-lane">
+    <div className={`portion-commit-lane${draft ? " food-v3-draft-commit" : ""}`} data-testid="portion-commit-lane">
       <Button className="btn-dominant" disabled={!!error} onClick={save}>
         {logLabel}
       </Button>
@@ -608,7 +612,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   }));
 
   return (
-    <div className={`food-detail${desktop ? " desktop-portion" : ""}`}>
+    <div className={`food-detail food-v3-portion${draft ? " food-v3-portion-draft" : ""}${desktop ? " desktop-portion" : ""}`}>
       {/* 1 · Photo, or the neutral glyph when no photo is on record. */}
       <div className="food-detail-photo">
         {photo ? (
@@ -666,37 +670,41 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         ) : null}
       </div>
 
-      {/* 3 · Portion controls: stepper, serving unit and (for a new log) meal. */}
+      {/* 3 · Grams, alternate units and (for a new log) meal. */}
       <div className="portion-form-rows" data-mike-amount-editor>
         <div className="portion-form-row">
-          <div className="portion-stepper">
-            <button
-              type="button"
-              className="portion-step"
-              aria-label={mode === "grams" ? "Less, 10 g" : "Less, one serving"}
-              onClick={() => stepAmount(-1)}
-            >
-              −
-            </button>
-            <div className="portion-stepper-field">
-              <InputField
-                label={amountFieldLabel}
-                inputMode="decimal"
-                value={amount}
-                error={error}
-                onChange={(e) => onAmount(e.target.value)}
-                autoComplete="off"
-              />
+          {mode === "grams" ? (
+            <GramRuler label="Amount (g)" value={amount} error={error} onChange={onAmount} max={MAX_PLAUSIBLE_GRAMS} />
+          ) : (
+            <div className="portion-stepper">
+              <button
+                type="button"
+                className="portion-step"
+                aria-label="Less, one serving"
+                onClick={() => stepAmount(-1)}
+              >
+                −
+              </button>
+              <div className="portion-stepper-field">
+                <InputField
+                  label={amountFieldLabel}
+                  inputMode="decimal"
+                  value={amount}
+                  error={error}
+                  onChange={(e) => onAmount(e.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+              <button
+                type="button"
+                className="portion-step"
+                aria-label="More, one serving"
+                onClick={() => stepAmount(1)}
+              >
+                +
+              </button>
             </div>
-            <button
-              type="button"
-              className="portion-step"
-              aria-label={mode === "grams" ? "More, 10 g" : "More, one serving"}
-              onClick={() => stepAmount(1)}
-            >
-              +
-            </button>
-          </div>
+          )}
         </div>
 
         <div className="portion-form-row">
@@ -877,8 +885,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         ) : null}
       </section>
 
-      {draft ? commitLane : null}
-      {!draft ? (footerTarget ? createPortal(commitLane, footerTarget) : commitLane) : null}
+      {commitHost ? createPortal(commitLane, commitHost) : commitLane}
 
       {/* The pinned summary: solid, not glass. Name, kcal and the macro split. */}
       <span ref={summaryAnchor} hidden aria-hidden="true" />
@@ -920,10 +927,6 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           />
         </>
       ) : null}
-      {draft ? (
-        <p className="micro-note">This food joins the meal you are building. Nothing is logged until you save it.</p>
-      ) : null}
-
       {measureGuideOpen ? (
         <MeasureGuideSheet
           unit={activeMeasureUnit}

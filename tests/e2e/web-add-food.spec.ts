@@ -5,6 +5,8 @@ async function prepareDesktop(page: import("@playwright/test").Page, width = 128
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme });
   await page.addInitScript(() => {
+    const claimed = "2026-12-01T10:00:00.000Z";
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
     if (localStorage.getItem("bloom:v1") != null) return;
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1,
@@ -94,6 +96,17 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 const MODES = ["Search", "Barcode", "Photo", "Voice", "Quick log", "Custom"] as const;
+const FOOD_PHOTO = "public/recipe-images/berry-almond-yogurt-cup.jpg";
+
+async function activateMode(page: import("@playwright/test").Page, mode: (typeof MODES)[number], activate: () => Promise<void>) {
+  const chooser = mode === "Photo" ? page.waitForEvent("filechooser") : undefined;
+  await activate();
+  if (chooser) {
+    const files = await chooser;
+    await expect(page.getByTestId("food-photo-estimator")).toHaveCount(0);
+    await files.setFiles(FOOD_PHOTO);
+  }
+}
 
 async function openAddFood(page: import("@playwright/test").Page) {
   await page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" }).click();
@@ -193,7 +206,7 @@ test("each Add food method is selectable with the mouse at 1440px", async ({ pag
   const trigger = dialog.getByTestId("desktop-add-mode-trigger");
   for (const mode of MODES) {
     await trigger.click();
-    await dialog.getByRole("menu", { name: "Add food method" }).getByRole("menuitemradio", { name: mode, exact: true }).click();
+    await activateMode(page, mode, () => dialog.getByRole("menu", { name: "Add food method" }).getByRole("menuitemradio", { name: mode, exact: true }).click());
     await expect(dialog.getByRole("menu", { name: "Add food method" })).toBeHidden();
     await settleMode(page, dialog, trigger, mode);
   }
@@ -224,7 +237,7 @@ test("each Add food method is selectable with the keyboard at 1440px, and arrows
     await page.keyboard.press("Home");
     for (let step = 0; step < index; step += 1) await page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitemradio", { name: mode, exact: true })).toBeFocused();
-    await page.keyboard.press("Enter");
+    await activateMode(page, mode, () => page.keyboard.press("Enter"));
     await expect(menu).toBeHidden();
     await settleMode(page, dialog, trigger, mode);
   }
@@ -275,7 +288,7 @@ for (const mode of ["Barcode", "Photo"] as const) {
     const dialog = await openAddFood(page);
     const trigger = dialog.getByTestId("desktop-add-mode-trigger");
     await trigger.click();
-    await dialog.getByRole("menu", { name: "Add food method" }).getByRole("menuitemradio", { name: mode, exact: true }).click();
+    await activateMode(page, mode, () => dialog.getByRole("menu", { name: "Add food method" }).getByRole("menuitemradio", { name: mode, exact: true }).click());
     await expect(trigger).toHaveText(mode);
     // Wait for the nested modal itself: focus can sit on the mode trigger for a moment before it opens.
     await expect(page.locator(".barcode-dialog[open], [data-testid=food-photo-estimator][open]")).toHaveCount(1);
@@ -286,3 +299,18 @@ for (const mode of ["Barcode", "Photo"] as const) {
     await expect(trigger).toBeFocused();
   });
 }
+
+test("cancelling the Photo file chooser restores the Search mode and focus without opening a sheet", async ({ page }) => {
+  await prepareDesktop(page, 1440, "light");
+  const dialog = await openAddFood(page);
+  const trigger = dialog.getByTestId("desktop-add-mode-trigger");
+  await trigger.click();
+  const opened = page.waitForEvent("filechooser");
+  await dialog.getByRole("menuitemradio", { name: "Photo", exact: true }).click();
+  const chooser = await opened;
+  await expect(page.getByTestId("food-photo-estimator")).toHaveCount(0);
+  await chooser.element().evaluate((input) => input.dispatchEvent(new Event("cancel", { bubbles: true })));
+  await expect(trigger).toHaveText("Search");
+  await expect(trigger).toBeFocused();
+  await expect(dialog).toBeVisible();
+});

@@ -1,4 +1,5 @@
 import { startTransition, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { useAppState } from "../../state/AppStateContext";
 import { SearchScreen } from "../SearchScreen";
 import { PortionScreen } from "../PortionScreen";
@@ -303,16 +304,25 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
 
   const selectMode = (next: DesktopAddFoodMode) => {
     if (next === activeMode) return;
-    // Close and open in one transition: a sync close would briefly drop `open` and close/reopen the dialog.
-    startTransition(() => {
+    const switchInput = () => {
       if (state.quickLog.open) dispatch({ type: "closeQuickLog" });
       if (state.customOpen) dispatch({ type: "closeCustom" });
       if (next === "Quick log") dispatch({ type: "openQuickLog", meal: state.search.meal });
       else if (next === "Custom") dispatch({ type: "openCustom" });
       else if (!state.search.open) dispatch({ type: "openSearch", meal: state.search.meal });
-    });
+    };
     modeFocusPending.current = next !== "Barcode" && next !== "Photo";
     nestedModeArmed.current = next === "Barcode" || next === "Photo";
+    if (next === "Photo") {
+      // Clear the previous input and mount the chooser within the user's tap.
+      flushSync(() => {
+        switchInput();
+        setMode("Photo");
+      });
+      return;
+    }
+    // Batch route changes so the Add food dialog stays open.
+    startTransition(switchInput);
     setMode(next === "Quick log" || next === "Custom" ? "Search" : next);
   };
 
@@ -366,7 +376,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
           <section className="desktop-add-results" aria-label="Search and results"><SearchScreen key={activeMode === "Barcode" ? "barcode" : "search"} desktop startInBarcode={activeMode === "Barcode"} /></section>
           <aside className="desktop-add-context" role="complementary" aria-label="Portion details" tabIndex={0}>{state.portion ? <PortionScreen desktop /> : <div className="desktop-add-empty"><h2>Choose a food</h2><p>Its portion and day total will appear here.</p></div>}</aside>
         </div> : null}
-        {activeMode === "Photo" ? <FoodPhotoEstimator open desktop mealLabel={state.quickLog.open ? state.quickLog.meal : "today"} foods={[...customFoods, ...foods]} diet={state.preferences.diet} exclusions={state.preferences.exclusions} onClose={() => setMode("Search")} onApplyEstimate={(food, grams) => { dispatch({ type: "openPortion", target: { foodId: food.id, meal: state.search.meal ?? "breakfast", presetGrams: grams } }); setMode("Search"); }} onDirectLog={(food, grams) => dispatch({ type: "saveEntry", entry: { id: `entry-${Date.now().toString(36)}`, date: state.selectedDate ?? todayKey(), foodId: food.id, grams, name: food.name, qualifier: food.qualifier, meal: state.search.meal ?? "breakfast", addedAt: Date.now() } })} /> : null}
+        {activeMode === "Photo" ? <FoodPhotoEstimator open desktop startWith="camera" mealLabel={state.quickLog.open ? state.quickLog.meal : "today"} foods={[...customFoods, ...foods]} diet={state.preferences.diet} exclusions={state.preferences.exclusions} onClose={() => setMode("Search")} onApplyEstimate={(food, grams) => { dispatch({ type: "openPortion", target: { foodId: food.id, meal: state.search.meal ?? "breakfast", presetGrams: grams } }); setMode("Search"); }} onDirectLog={(food, grams) => dispatch({ type: "saveEntry", entry: { id: `entry-${Date.now().toString(36)}`, date: state.selectedDate ?? todayKey(), foodId: food.id, grams, name: food.name, qualifier: food.qualifier, meal: state.search.meal ?? "breakfast", addedAt: Date.now() } })} /> : null}
         {activeMode === "Voice" ? <section className="desktop-add-mode-panel"><h2>Voice entry</h2><p>Say a food and amount. We’ll put the words into Search so you can choose the matching food and check its portion.</p><button className="mike-button" type="button" onClick={beginVoice}>Start voice entry</button>{voiceText ? <p role="status">Heard: {voiceText}</p> : null}{voiceError ? <p role="alert">{voiceError}</p> : null}</section> : null}
         {activeMode === "Quick log" ? <section className="desktop-add-mode-panel"><QuickLogScreen />{state.quickLog.open && !state.quickLog.reviewingMeal ? <DesktopQuickLogActions /> : null}</section> : null}
         {activeMode === "Custom" ? <section className="desktop-add-mode-panel"><CustomFoodScreen /></section> : null}

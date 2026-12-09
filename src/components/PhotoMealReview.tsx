@@ -1,9 +1,7 @@
 import { useId } from "react";
 import { haptic } from "../lib/haptics";
 import { lineCalories, type PhotoMealLine } from "../lib/geminiVision";
-import { Icon } from "./ui/Icon";
-
-const STEP_GRAMS = 10;
+import { GramRuler } from "./GramRuler";
 
 export interface PhotoMealReviewProps {
   lines: PhotoMealLine[];
@@ -60,33 +58,15 @@ export function PhotoMealReview({ lines, mealLabel, photoUrl, onChange, onLog, o
               </label>
               {line.food ? (
                 <div className="photo-review-amount">
-                  <button
-                    type="button"
-                    className="photo-review-step"
-                    aria-label={`Less ${line.food.name}`}
-                    onClick={() => update(index, { grams: Math.max(STEP_GRAMS, line.grams - STEP_GRAMS) })}
-                  >
-                    <Icon name="minus" size={16} />
-                  </button>
-                  <input
-                    className="photo-review-grams"
-                    inputMode="numeric"
-                    aria-label={`${line.food.name} grams`}
-                    value={line.grams}
-                    onChange={(event) => {
-                      const grams = Number(event.target.value.replace(/[^\d]/g, ""));
-                      update(index, { grams: Number.isFinite(grams) ? Math.min(3000, grams) : 0 });
+                  <GramRuler
+                    label={`${line.food.name} grams`}
+                    value={String(line.grams)}
+                    max={3000}
+                    onChange={(value) => {
+                      const grams = Number(value);
+                      if (grams > 0 && grams <= 3000) update(index, { grams });
                     }}
                   />
-                  <span className="photo-review-unit">g</span>
-                  <button
-                    type="button"
-                    className="photo-review-step"
-                    aria-label={`More ${line.food.name}`}
-                    onClick={() => update(index, { grams: Math.min(3000, line.grams + STEP_GRAMS) })}
-                  >
-                    <Icon name="plus" size={16} />
-                  </button>
                   <span className="photo-review-kcal">{kcal == null ? "—" : `${Math.round(kcal)} kcal`}</span>
                 </div>
               ) : null}

@@ -236,17 +236,24 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     }
   });
 
-  it("logs a common food in one tap from the quick picks", async () => {
+  it("shows search, camera and barcode actions in order and lets search add a food", async () => {
     const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
     await settle();
     await reachAddFood(host);
 
-    const picks = host.querySelectorAll<HTMLButtonElement>('[data-testid="fm-quick-pick"]');
-    expect(picks.length).toBe(4);
-    act(() => picks[0].click());
-    expect(host.querySelectorAll('[data-testid="fm-draft-row"]').length).toBe(1);
-    // The picks give way once the meal has a food.
+    const actions = Array.from(host.querySelectorAll(".fm-search-pill, .food-v3-method"));
+    expect(actions.map((action) => action.getAttribute("data-testid"))).toEqual([
+      "fm-add-another-food", "fm-snap-photo", "fm-scan-barcode",
+    ]);
     expect(host.querySelector('[data-testid="fm-quick-picks"]')).toBeNull();
+    expect(host.querySelector('[data-testid="fm-save-meal"]')).toBeNull();
+
+    click(host, "fm-add-another-food");
+    setInputValue(host.querySelector<HTMLInputElement>('input[placeholder="Search foods"]')!, "oat");
+    await settle();
+    act(() => host.querySelector<HTMLButtonElement>(".food-row.search-result")!.click());
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button')!.click());
+    expect(host.querySelectorAll('[data-testid="fm-draft-row"]')).toHaveLength(1);
     expect(host.querySelector<HTMLButtonElement>('[data-testid="fm-save-meal"]')?.disabled).toBe(false);
     expect(host.querySelector('[data-testid="fm-save-meal"]')?.textContent).toBe("Save dinner");
   });

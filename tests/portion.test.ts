@@ -81,7 +81,7 @@ function mountPortion(target: PortionTarget): Mounted {
     });
   };
   const input = (): HTMLInputElement => {
-    const found = container.querySelector<HTMLInputElement>("input.field-input");
+    const found = container.querySelector<HTMLInputElement>('[data-mike-amount-editor] :is(input[role="spinbutton"], input.field-input)');
     if (!found) throw new Error("amount input not found");
     return found;
   };
