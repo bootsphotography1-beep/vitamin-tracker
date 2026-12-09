@@ -1,0 +1,40 @@
+/**
+ * The ONLY file that reaches into the iPhone app's source (`../../../src`).
+ *
+ * Mike's catalogue, search ranking, nutrient registry, DRI tables, targets maths and sync wire shapes are the app's own
+ * modules, bundled into the Worker as they are. Nothing is copied or re-derived, so an agent-logged meal and an
+ * app-logged meal can never disagree about a nutrient value, a target or a wire shape.
+ *
+ * Every module imported here is pure (no React, no DOM at import time). `loadProfile`/`saveProfile` in
+ * nutrientReference touch localStorage, but are never called here.
+ */
+export { NUTRIENTS, NUTRIENT_MAP, type NutrientId, type NutrientDef } from "../../../src/data/nutrients";
+export type { Food, Serving } from "../../../src/data/foodTypes";
+export { CATALOG_FOODS, CATALOG_MAP } from "../../../src/data/catalog";
+export { filterFoods, parseQuery, scoreFood } from "../../../src/lib/search";
+export { scaleFood, round } from "../../../src/lib/nutrition";
+export type { MealSlot } from "../../../src/lib/nutrition";
+export {
+  getNutrientReference,
+  percentOfDri,
+  percentOfFdaDv,
+  cleanProfile,
+  type NutritionProfile,
+} from "../../../src/lib/nutrientReference";
+export {
+  ageBandForAge,
+  resolveEnergyTarget,
+  GENERAL_REFERENCE_KCAL,
+  type EnergyTargetResolution,
+} from "../../../src/lib/nutritionTargets";
+export { mealCoverage, LIT_PERCENT } from "../../../src/components/firstmeal/mealCoverage";
+export { RING_NUTRIENT_ORDER } from "../../../src/components/micronutrientRingGeometry";
+export { mealMoment } from "../../../src/lib/mikeMealMoment";
+export {
+  packServingsSnapshot,
+  CUSTOM_FOOD_COLUMNS,
+  type EntryRow,
+  type CustomFoodRow,
+  type DayRow,
+  type CustomNutrientKey,
+} from "../../../src/lib/sync/types";
