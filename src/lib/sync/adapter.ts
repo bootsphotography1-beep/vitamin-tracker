@@ -42,6 +42,7 @@
  *  store BEFORE the shadow records it (the cursor has not moved, so the pull replays). */
 
 import type { CustomFood, DiaryEntry } from "../storage";
+import { agentMarkerFromSnapshot } from "../agentSource";
 import type { Food } from "../../data/foodTypes";
 import { clearDocumentsDeviceState, clearDocumentsSession, retainDocumentsBaseline } from "./documents";
 import { mergeCustomFood, mergeEntry, type Overridden } from "./merge";
@@ -1247,6 +1248,8 @@ export function applyRemoteBatch(shadow: ShadowState, local: LocalSnapshot, batc
     shadow.entries[cid] = remoteToShadow(remote, localId, foodId);
     if (!(remote.grams > 0) || !Number.isFinite(remote.grams)) continue; // the local store cannot hold it; the shadow still knows it
     const added = parseTime(remote.addedAt);
+    // The connected-agent marker lives in the servings snapshot; keep it on the local entry so Today can say who logged it.
+    const agent = agentMarkerFromSnapshot(remote.servingsSnapshot);
     const next: DiaryEntry = {
       id: localId,
       date: remote.date,
@@ -1256,6 +1259,7 @@ export function applyRemoteBatch(shadow: ShadowState, local: LocalSnapshot, batc
       ...(remote.qualifier ? { qualifier: remote.qualifier } : {}),
       meal: remote.meal,
       addedAt: Number.isFinite(added) ? added : ctx.now,
+      ...(agent ? { agent } : {}),
     };
     const current = diary.get(localId);
     if (!current || !sameJson(current, next)) {

@@ -13,14 +13,14 @@
  *            ([data-wnr-ring]): exactly d x d, centred in the hero box `.wnr`
  *            (1.185 d square, the symbols' room).
  * Colour     the Today ring's covered tone, from the same palette
- *            (SCORE_RING_PALETTE.accent): #A4572C light, #E8A87C dark (Bone Mono clay). No
+ *            (SCORE_RING_PALETTE.accent): #1F9254 light, #3DD68C dark. No
  *            violet. Light: the track is that tone at 12%, the head is white.
  *            Dark: the empty track is solid white (#FFFFFF, opacity 1); each
- *            segment turns from white to #E8A87C over 400 ms (ease-in-out) as
- *            the head passes; the head is a light clay (rgb 244 196 160, written as rgb() because
- *            the palette guard in r35 only allows the ring's three hex clays) with a
- *            soft warm glow (blur 5 units, opacity .75), so it reads against
- *            the white. Symbols light #E8A87C as before.
+ *            segment turns from white to #3DD68C over 400 ms (ease-in-out) as
+ *            the head passes; the head is bright Mike green (rgb 43 238 143, written as rgb() because
+ *            the palette guard in r35 only allows the ring's three hex greens) with a
+ *            soft green glow (blur 5 units, opacity .75), so it reads against
+ *            the white. Symbols light #3DD68C as before.
  * Motion     transform, opacity and filter only. Nothing here changes layout.
  *    0 - 300 ms      the track fades in (28 segments at 12%); after the
  *                    cold-start splash it is already there (see data-from-splash)
@@ -59,8 +59,8 @@
 
 .wnr {
   --wnr-w: calc(var(--wnr-d) * 1.185);
-  --wnr-lit: #A4572C;
-  --wnr-lit-text: #9A5228;
+  --wnr-lit: #1F9254;
+  --wnr-lit-text: #17784A;
   --wnr-head: #FFFFFF;
   --wnr-idle: #FFFFFF;
   /* The empty track and how a segment lights. Light: the tone at 12%, and the
@@ -96,9 +96,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .wnr {
-    --wnr-lit: #E8A87C;
-    --wnr-lit-text: #E8A87C;
-    --wnr-head: rgb(244, 196, 160);
+    --wnr-lit: #3DD68C;
+    --wnr-lit-text: #3DD68C;
+    --wnr-head: rgb(43, 238, 143);
     --wnr-track-opacity: 0;
     --wnr-seg-anim: wnr-seg-tint;
     --wnr-seg-ms: 400ms;
@@ -108,9 +108,9 @@
 }
 
 :root[data-theme="dark"] .wnr {
-  --wnr-lit: #E8A87C;
-  --wnr-lit-text: #E8A87C;
-  --wnr-head: rgb(244, 196, 160);
+  --wnr-lit: #3DD68C;
+  --wnr-lit-text: #3DD68C;
+  --wnr-head: rgb(43, 238, 143);
   --wnr-track-opacity: 0;
   --wnr-seg-anim: wnr-seg-tint;
   --wnr-seg-ms: 400ms;
@@ -155,7 +155,7 @@ button.wnr:focus-visible {
 }
 
 .wnr-seg {
-  stroke: var(--wnr-lit);
+  stroke: var(--wnr-family);
 }
 
 .wnr-head,
@@ -436,10 +436,6 @@ button.wnr:focus-visible {
     animation: wnr-blur-in 480ms var(--wnr-ease-out) calc(var(--wnr-headline-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
   }
 
-  .lf-welcome[data-arrival="playing"] .lf-subline {
-    animation: wnr-blur-in 480ms var(--wnr-ease-out) calc(var(--wnr-headline-at) + 120ms - var(--wnr-arrival-elapsed, 0ms)) backwards;
-  }
-
   .lf-welcome[data-arrival="playing"] .lf-actions {
     animation: wnr-blur-in 420ms var(--wnr-ease-out) calc(var(--wnr-actions-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
   }
@@ -537,32 +533,55 @@ button.wnr:focus-visible {
 
 .lf-feed-food {
   grid-area: 1 / 1;
-  opacity: 0;
-  will-change: transform, opacity;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 3px solid var(--feed-color);
+  border-radius: 50%;
+  background: var(--mike-surface);
+  /* Food badges keep their real food colours. In dark mode the badge is a
+     light paper disc, so the yellow banana, the pale egg white and the dark
+     greens all read against it (a dark disc swallowed them). Written as
+     rgb(), like the head colour above: the palette guard only admits the
+     ring's hex greens. */
+  --lf-feed-paper: rgb(244, 239, 230);
+  --feed-offset-x: calc(var(--wnr-d) * var(--feed-x));
+  --feed-offset-y: calc(var(--wnr-d) * var(--feed-y));
+  transform: translate(var(--feed-offset-x), var(--feed-offset-y));
 }
 
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lf-feed-food { background: var(--lf-feed-paper); }
+}
+
+:root[data-theme="dark"] .lf-feed-food { background: var(--lf-feed-paper); }
+
 @media (prefers-reduced-motion: no-preference) {
-  .lf-welcome[data-arrival="playing"] .lf-feed-food {
+  .lf-feed[data-reveal="playing"] .lf-feed-food {
     animation: lf-feed-in var(--feed-ms, 620ms) cubic-bezier(0.32, 0, 0.18, 1)
-      calc(var(--feed-at, 0ms) - var(--wnr-arrival-elapsed, 0ms)) both;
+      calc(var(--feed-at, 0ms) - var(--feed-elapsed, 0ms)) both;
   }
 }
 
 @keyframes lf-feed-in {
   0% {
-    opacity: 0;
-    transform: translate(var(--feed-x), var(--feed-y)) rotate(var(--feed-turn)) scale(0.9);
+    transform: translate(var(--feed-offset-x), var(--feed-offset-y)) rotate(var(--feed-turn));
   }
-  22% {
+  52% {
     opacity: 1;
   }
-  78% {
-    opacity: 1;
-    transform: translate(calc(var(--feed-x) * 0.12), calc(var(--feed-y) * 0.12)) rotate(0deg) scale(0.7);
-  }
-  100% {
+  72% {
     opacity: 0;
     transform: translate(0, 0) scale(0.2);
+  }
+  73% {
+    opacity: 0;
+    transform: translate(var(--feed-offset-x), var(--feed-offset-y)) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(var(--feed-offset-x), var(--feed-offset-y));
   }
 }
 

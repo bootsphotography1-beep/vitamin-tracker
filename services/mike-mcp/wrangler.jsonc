@@ -1,0 +1,44 @@
+{
+  // Mike Agent Connector (MCP server), live at https://mike-mcp.bootsphotography1.workers.dev/mcp. Deploy: README "Deploy".
+  // Runs on the Workers Free plan; see README "Runs on the Workers Free plan" for the budget.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mike-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Production config. ENVIRONMENT must stay "production": the dev-only fake user is honoured only when it is "dev",
+  // which can only be set through the git-ignored .dev.vars file used by `wrangler dev`.
+  "vars": {
+    "ENVIRONMENT": "production",
+    "SUPABASE_URL": "https://lunogrxfxqgvblyarchc.supabase.co",
+    "PUBLIC_BASE_URL": "https://mike-mcp.bootsphotography1.workers.dev",
+    // Only what Supabase can serve today. Apple web sign-in uses Services ID com.bootsphotography.Mike.web; its Supabase
+    // client secret expires 2027-06-07 and must be regenerated before then (README "Deploy").
+    // Add "email" once custom SMTP is set and the magic-link template carries {{ .Token }}.
+    "SIGNIN_METHODS": "apple,google"
+  },
+
+  // Secrets (set with `wrangler secret put`, never in this file): SUPABASE_ANON_KEY, TOKEN_ENC_KEY
+
+  // The public setup page (public/index.html) is served at "/". Every other path falls through to the Worker.
+  "assets": { "directory": "./public" },
+
+  "kv_namespaces": [
+    // OAuth provider storage: clients, grants, tokens, and short-lived consent state.
+    { "binding": "OAUTH_KV", "id": "60e0d1a82e524d9d9755a41448de0f45" }
+  ],
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "MCP_OBJECT", "class_name": "MikeMcpAgent" },
+      { "name": "GRANT_VAULT", "class_name": "GrantVault" }
+    ]
+  },
+
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["MikeMcpAgent", "GrantVault"] }
+  ],
+
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 }
+}

@@ -11,6 +11,7 @@ import { NutrientsScreen } from "../src/components/NutrientsScreen";
 import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup";
 import { FirstMealWelcome } from "../src/components/firstmeal/FirstMealWelcome";
 import {
+  FAMILY_LIGHT_TIMES,
   REVEAL_MS,
   RING_SEGMENTS,
   SWEEP_END_MS,
@@ -19,7 +20,8 @@ import {
 import { RING_NUTRIENT_ORDER, segmentPath } from "../src/components/micronutrientRingGeometry";
 import { segmentPath as todaySegmentPath } from "../src/components/DiaryNutrientPreview";
 import { MICRONUTRIENT_RING_SEGMENTS, SCORE_NUTRIENT_IDS } from "../src/components/diaryNutrientPreviewModel";
-import { SCORE_RING_PALETTE } from "../src/components/ScoreRing3D";
+import { familyColor, familyOfRingIndex } from "../src/lib/nutrientFamilies";
+import * as feedback from "../src/lib/haptics";
 import { ReferenceSettings } from "../src/components/reference/ReferenceSettings";
 import { STORAGE_KEY } from "../src/lib/storage";
 import { loadProfile, saveProfile } from "../src/lib/nutrientReference";
@@ -216,7 +218,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       }),
     );
     const text = mounted.host.textContent ?? "";
-    expect(mounted.host.querySelector("h1")?.textContent).toBe("Every vitamin and mineral, measured.");
+    expect(mounted.host.querySelector("h1")?.textContent).toBe("Mike tracks all 28 vitamins and minerals.");
     expect(text).not.toContain("Other apps count macros");
     expect(text).toContain("Log your first meal");
     expect(text).toContain("Already have an account? Sign in");
@@ -240,9 +242,9 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     // No ScoreRing3D / three.js in the welcome, and no violet.
     expect(mounted.host.querySelector("canvas")).toBeNull();
     const welcomeCss = readFileSync(resolve(process.cwd(), "src/styles/welcome-nutrient-ring.css"), "utf8");
-    // Only the ring's Bone Mono clay, white and the app's own tokens: no violet.
+    // Only the ring's greens, white and the app's own tokens: no violet.
     const hexes = new Set((welcomeCss.match(/#[0-9a-f]{6}\b/gi) ?? []).map((value) => value.toUpperCase()));
-    expect([...hexes].sort()).toEqual(["#9A5228", "#A4572C", "#E8A87C", "#FFFFFF"]);
+    expect([...hexes].sort()).toEqual(["#17784A", "#1F9254", "#3DD68C", "#FFFFFF"]);
   });
 
   it("the ring follows the Today ring's order, geometry and palette", () => {
@@ -254,10 +256,8 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     // The very function Today draws its segments with.
     expect(segmentPath(0, 28)).toBe(todaySegmentPath(0, 28));
     expect(segmentPath(27, 28)).toBe(todaySegmentPath(27, 28));
-    const ringCss = readFileSync(resolve(process.cwd(), "src/styles/welcome-nutrient-ring.css"), "utf8");
-    const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`.toUpperCase();
-    expect(ringCss).toContain(`--wnr-lit: ${hex(SCORE_RING_PALETTE.light.accent)};`);
-    expect(ringCss).toContain(`--wnr-lit: ${hex(SCORE_RING_PALETTE.dark.accent)};`);
+    expect(FAMILY_LIGHT_TIMES.size).toBe(5);
+    expect([...FAMILY_LIGHT_TIMES.values()]).toEqual([0, 5, 14, 17, 23].map((index) => RING_SEGMENTS[index].litAt));
   });
 
   it("the first launch's static import graph (entry and welcome) has no ScoreRing3D, three.js or diary model", () => {
@@ -313,6 +313,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
 
   it("R41 P0-1 regression: the reveal plays once per arrival, replays only on a tap, and never loops unattended", () => {
     vi.useFakeTimers();
+    const haptic = vi.spyOn(feedback, "haptic").mockImplementation(() => {});
     try {
       mounted = mount(
         createElement(FirstMealWelcome, {
@@ -332,11 +333,19 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       expect(ring.getAttribute("data-reveal")).toBe("playing");
       expect(mounted.host.querySelector('[data-testid="fm-welcome"]')?.getAttribute("data-arrival")).toBe("playing");
 
+      const segments = Array.from(ring.querySelectorAll<SVGPathElement>(".wnr-seg"));
+      expect(segments.map((path) => path.style.getPropertyValue("--wnr-family")))
+        .toEqual(RING_SEGMENTS.map((_, index) => familyColor(familyOfRingIndex(index))));
+      expect(new Set(segments.map((path) => path.style.getPropertyValue("--at"))).size).toBe(5);
+
       // The two actions are real and clickable from the first frame.
       expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-get-started"]')!.disabled).toBe(false);
       expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-welcome-signin"]')!.disabled).toBe(false);
 
       act(() => { vi.advanceTimersByTime(REVEAL_MS - 50); });
+      expect(haptic.mock.calls).toEqual([
+        ["selection"], ["selection"], ["selection"], ["selection"], ["selection"], ["light"],
+      ]);
       expect(ring.getAttribute("data-reveal")).toBe("playing");
       act(() => { vi.advanceTimersByTime(100); });
       expect(ring.getAttribute("data-reveal")).toBe("static");
@@ -355,6 +364,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       act(() => { vi.advanceTimersByTime(30_000); });
       expect(ring.getAttribute("data-reveal")).toBe("static");
     } finally {
+      haptic.mockRestore();
       vi.useRealTimers();
     }
   });

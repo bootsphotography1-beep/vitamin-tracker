@@ -167,3 +167,114 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Bone Mono over later main-branch layers (merged 2026-12-09).
+ * 1. App depth (app-depth.css): the mint/lime/teal glow field and glass
+ *    refraction become one soft warm glow and flat Bone Mono chrome.
+ * 2. Nutrient families (nutrient-families.css, onboarding v3): the five family
+ *    colours keep their meaning but take warm, Bone Mono tints (no violet).
+ * 3. Cold-start splash ring: clay instead of Mike green.
+ * --------------------------------------------------------------------------- */
+
+:root[data-skin="bone-mono"] {
+  --depth-mint: 214 178 140;
+  --depth-green: 214 178 140;
+  --depth-lime: 214 178 140;
+  --depth-teal: 18 16 14;
+  --depth-rgb-b: var(--depth-lime);
+  --depth-a-mint: 0.26;
+  --depth-a-lime: 0;
+  --depth-a-green: 0;
+  --depth-a-teal: 0;
+  --glass-fill: var(--mike-glass-fill);
+  --glass-fill-strong: var(--mike-surface);
+  --glass-specular: transparent;
+  --glass-rim: var(--mike-rule);
+  --glass-inner-shadow: transparent;
+  --glass-drop: 0 6px 18px rgba(28, 23, 18, 0.08);
+  --glass-refract-opacity: 0;
+  --glass-card-glow: 0;
+  --glass-saturate: 100%;
+
+  --fam-sun: #A8740F;
+  --fam-sun-soft: #F7ECD5;
+  --fam-leaf: #4F7F58;
+  --fam-leaf-soft: #E3EEE3;
+  --fam-sky: #3F6E92;
+  --fam-sky-soft: #E1EBF3;
+  --fam-berry: #A8485A;
+  --fam-berry-soft: #F6E1E3;
+  --fam-coral: #A4572C;
+  --fam-coral-soft: #F5E6DA;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="bone-mono"]:not([data-theme="light"]) {
+    --depth-mint: 90 59 36;
+    --depth-green: 90 59 36;
+    --depth-lime: 90 59 36;
+    --depth-a-mint: 0.5;
+    --depth-a-lime: 0;
+    --depth-a-green: 0;
+    --depth-a-teal: 0;
+    --glass-drop: 0 8px 24px rgba(0, 0, 0, 0.35);
+    --fam-sun: #E8C26A;
+    --fam-sun-soft: #33291A;
+    --fam-leaf: #9CC9A5;
+    --fam-leaf-soft: #1C2A20;
+    --fam-sky: #8FB8D8;
+    --fam-sky-soft: #1A2630;
+    --fam-berry: #D98C9A;
+    --fam-berry-soft: #33201F;
+    --fam-coral: #E8A87C;
+    --fam-coral-soft: #33241A;
+  }
+}
+
+:root[data-skin="bone-mono"][data-theme="dark"] {
+  --depth-mint: 90 59 36;
+  --depth-green: 90 59 36;
+  --depth-lime: 90 59 36;
+  --depth-a-mint: 0.5;
+  --depth-a-lime: 0;
+  --depth-a-green: 0;
+  --depth-a-teal: 0;
+  --glass-drop: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --fam-sun: #E8C26A;
+  --fam-sun-soft: #33291A;
+  --fam-leaf: #9CC9A5;
+  --fam-leaf-soft: #1C2A20;
+  --fam-sky: #8FB8D8;
+  --fam-sky-soft: #1A2630;
+  --fam-berry: #D98C9A;
+  --fam-berry-soft: #33201F;
+  --fam-coral: #E8A87C;
+  --fam-coral-soft: #33241A;
+}
+
+:root[data-skin="bone-mono"] .cold-start-splash {
+  --cold-start-lit: #A4572C;
+  --cold-start-track: #A4572C;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="bone-mono"]:not([data-theme="light"]) .cold-start-splash {
+    --cold-start-lit: #E8A87C;
+    --cold-start-track: #FFFFFF;
+    --cold-start-head: #F4C4A0;
+  }
+  :root[data-skin="bone-mono"]:not([data-theme="light"]) .wnr {
+    --wnr-head: #F4C4A0;
+  }
+}
+
+:root[data-skin="bone-mono"][data-theme="dark"] .cold-start-splash {
+  --cold-start-lit: #E8A87C;
+  --cold-start-track: #FFFFFF;
+  --cold-start-head: #F4C4A0;
+}
+
+:root[data-skin="bone-mono"][data-theme="dark"] .wnr {
+  --wnr-head: #F4C4A0;
+}

@@ -16,6 +16,9 @@ export interface DiaryEntry {
   qualifier?: string;
   meal: MealSlot;
   addedAt: number;
+  /** Set when a connected AI agent logged this entry. Carried from the synced servings snapshot
+   *  (`agentMarkerFromSnapshot`); display only. Absent for everything the person logged in the app. */
+  agent?: { client: string; grantId: string };
 }
 
 export interface CustomFood {

@@ -1,0 +1,196 @@
+/* Connected agents: the "via <agent>" tag on Today and the Settings screen.
+   Colours come from the app's --mike-* tokens, so light and dark mode follow the app theme.
+   The one local colour is the disconnect red: it is darker in light mode so white text on it
+   reads, and lighter in dark mode so it reads on the dark surface. */
+
+.mike-food-agent-tag {
+  color: var(--mike-text-2);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.mike-agents-subpage {
+  --mike-agent-danger: #B3413F;
+  --mike-agent-danger-ink: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-agents-subpage {
+    --mike-agent-danger: #F28A9C;
+    --mike-agent-danger-ink: #111417;
+  }
+}
+
+:root[data-theme="dark"] .mike-agents-subpage {
+  --mike-agent-danger: #F28A9C;
+  --mike-agent-danger-ink: #111417;
+}
+
+.mike-agents-subpage .mike-agents-title {
+  margin: 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--mike-text);
+}
+
+.mike-agents-intro {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mike-text-2);
+}
+
+.mike-agents-status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--mike-text-2);
+}
+
+.mike-agents-error,
+.mike-agents-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 16px;
+  border-radius: 16px;
+  background: var(--mike-surface);
+}
+
+.mike-agents-error p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--mike-text);
+}
+
+.mike-agents-empty {
+  text-align: center;
+  align-items: center;
+}
+
+.mike-agents-empty .mike-agents-empty-title {
+  margin: 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: 22px;
+  line-height: 1.2;
+  color: var(--mike-text);
+}
+
+.mike-agents-empty .mike-agents-empty-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mike-text-2);
+}
+
+.mike-agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mike-agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--mike-surface);
+}
+
+.mike-agent-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mike-agent-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.mike-agent-meta {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+.mike-agent-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mike-agent-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--mike-radius-pill);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mike-agent-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mike-agent-btn--quiet {
+  background: var(--mike-sunken);
+  color: var(--mike-text);
+}
+
+.mike-agent-btn--danger {
+  background: var(--mike-agent-danger);
+  color: var(--mike-agent-danger-ink);
+}
+
+.mike-agent-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+}
+
+.mike-agent-confirm p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mike-text);
+}
+
+/* The panel is already sunken, so its Cancel pill sits on the surface colour to read as a button. */
+.mike-agent-confirm .mike-agent-btn--quiet {
+  background: var(--mike-surface);
+}
+
+.mike-agent-error {
+  font-weight: 500;
+}
+
+.mike-agents-howto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mike-accent-text);
+  text-decoration: none;
+}

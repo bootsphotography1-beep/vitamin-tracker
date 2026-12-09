@@ -99,3 +99,40 @@ test("keyboard: move buttons reorder, Escape finishes", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("today-edit-bar")).toHaveCount(0);
 });
+
+// Owner report on build 123 (2026-12-08): "the top bar gets bugged whenever I
+// move items around". Leaving edit mode remounted the calorie card and the pin
+// effect kept measuring the detached one, so the summary bar latched on.
+test("the pinned summary never latches on at the top after leaving edit mode", async ({ page }) => {
+  await seed(page);
+  const pin = page.getByTestId("pinned-summary");
+  const scrollTo = (top: number) =>
+    page.evaluate((y) => { document.querySelector<HTMLElement>(".scroll-viewport")!.scrollTop = y; }, top);
+
+  await expect(page.getByTestId("today-edit-layout")).toBeVisible();
+  await scrollTo(0);
+  await expect(pin).not.toHaveClass(/is-visible/);
+
+  await page.getByTestId("today-edit-layout").click();
+  await expect(page.getByTestId("today-edit-bar")).toBeVisible();
+  await page.getByRole("button", { name: "Move Day summary up" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByTestId("today-edit-done").click();
+  await expect(page.getByTestId("today-edit-bar")).toHaveCount(0);
+
+  await scrollTo(3);
+  await expect(pin).not.toHaveClass(/is-visible/);
+  await scrollTo(0);
+  await expect(pin).not.toHaveClass(/is-visible/);
+
+  // It still pins once the card really leaves the top edge.
+  await page.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.style.cssText = "height:2000px;flex:none";
+    document.querySelector(".page-content")!.appendChild(spacer);
+  });
+  await scrollTo(900);
+  await expect(pin).toHaveClass(/is-visible/);
+  await scrollTo(0);
+  await expect(pin).not.toHaveClass(/is-visible/);
+});

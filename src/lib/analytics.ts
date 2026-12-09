@@ -33,7 +33,8 @@ export type OnboardingStepName =
   | "review"
   | "result"
   | "targets_reveal"
-  | "account";
+  | "account"
+  | "connect_agent";
 
 export type AnalyticsEventName =
   | "onboarding_started"

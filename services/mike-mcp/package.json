@@ -1,0 +1,31 @@
+{
+  "name": "mike-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mike Agent Connector: an MCP server that lets a person's own AI agent log food into their Mike diary.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "bundle-size": "node scripts/bundle-size.mjs",
+    "build:catalog-index": "esbuild scripts/build-catalog-index.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.tmp/build-catalog-index.mjs && node .tmp/build-catalog-index.mjs",
+    "bench:search": "node scripts/bench-search.mjs",
+    "check": "tsc --noEmit -p tsconfig.json && vitest run"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.3.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.9.1",
+    "@cloudflare/workers-types": "5.20261123.1",
+    "esbuild": "^0.28.2",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.167.0"
+  }
+}

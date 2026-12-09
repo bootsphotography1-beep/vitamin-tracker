@@ -143,6 +143,21 @@ export function recordRecipeFeedback(recipe: TasteRecipe, verdict: TasteVerdict)
   return next;
 }
 
+export function toggleRecipeLike(recipe: TasteRecipe): boolean {
+  const taste = readTaste();
+  if (!taste.likedIds.includes(recipe.id)) {
+    recordRecipeFeedback(recipe, "like");
+    return true;
+  }
+  writeTaste({
+    ...taste,
+    likeWords: bump(taste.likeWords, recipeWords(recipe), -1),
+    likedIds: taste.likedIds.filter((id) => id !== recipe.id),
+    likedTitles: taste.likedTitles.filter((title) => title !== recipe.title),
+  });
+  return false;
+}
+
 export function recipeVerdict(id: string, taste: RecipeTaste = readTaste()): TasteVerdict | null {
   if (taste.likedIds.includes(id)) return "like";
   if (taste.dislikedIds.includes(id)) return "dislike";

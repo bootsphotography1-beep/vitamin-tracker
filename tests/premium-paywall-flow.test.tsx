@@ -383,7 +383,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     expect(dismissed[0].properties).toMatchObject({ variant: "claim", method: "escape" });
   });
 
-  it("5. shows Today banner on earlier-day dismiss (not same-day) and tapping fires premium_banner_tapped + reopens assigned variant", async () => {
+  it("5. a skipped offer comes back on a later day by itself (reshow), once per day", async () => {
     writePaywallRecord({
       variant: "claim",
       firstShownAt: SAME_DAY_ISO,
@@ -392,6 +392,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     });
     const sameDay = mountFlow({ onboardingFinished: true });
     await flushMicrotasks();
+    expect(queryDialog("Free Founding Member Premium")).toBeNull();
     expect(document.body.querySelector('[data-testid="today-premium-banner"]')).toBeNull();
     sameDay.unmount();
 
@@ -401,9 +402,30 @@ describe("PremiumPaywallController end-to-end flow", () => {
       dismissedAt: EARLIER_DAY_ISO,
       claimedAt: null,
     });
-
     mountFlow({ onboardingFinished: true });
     await flushMicrotasks();
+
+    const dialog = queryDialog("Free Founding Member Premium")!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.getAttribute("data-variant")).toBe("claim");
+    const viewed = events.filter((e) => e.event === "premium_paywall_viewed");
+    expect(viewed).toHaveLength(1);
+    expect(viewed[0].properties).toMatchObject({ variant: "claim", trigger: "reshow" });
+    expect(readPaywallRecord()?.lastShownAt).toBeTruthy();
+  });
+
+  it("5b. the Today banner reopens the offer after an earlier-day skip when today's reshow already ran", async () => {
+    writePaywallRecord({
+      variant: "claim",
+      firstShownAt: EARLIER_DAY_ISO,
+      lastShownAt: SAME_DAY_ISO,
+      dismissedAt: EARLIER_DAY_ISO,
+      claimedAt: null,
+    });
+    mountFlow({ onboardingFinished: true });
+    await flushMicrotasks();
+    expect(queryDialog("Free Founding Member Premium")).toBeNull();
+
     const banner = document.body.querySelector<HTMLButtonElement>('[data-testid="today-premium-banner"]')!;
     expect(banner).not.toBeNull();
     act(() => banner.click());

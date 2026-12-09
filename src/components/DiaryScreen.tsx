@@ -28,7 +28,9 @@ import {
 import { TodayEditBar, TodayEditSections } from "./TodayLayoutEditor";
 import { GlucoseDetailPage, TodayGlucoseCard, useGlucoseOverview } from "./GlucoseCharts";
 import { GetStartedCard } from "./GetStartedCard";
+import { agentSourceOf } from "../lib/agentSource";
 import "../styles/today-layout.css";
+import "../styles/connected-agents.css";
 import {
   averageScore,
   buildCaloriesLeft,
@@ -257,17 +259,25 @@ export function DiaryScreen() {
     // card's position, not from isIntersecting, which is also false below the
     // fold. A jump that clears the card between two frames never intersects the
     // line at all, so a passive scroll listener re-reads the same position.
-    const node = caloriesRef.current ?? heroRef.current;
+    // Today swaps its normal stack for the edit-mode frames and back, which
+    // remounts the card without changing the section list. Always measure the
+    // card that is mounted right now: a detached one reports a 0 rect, reads as
+    // "above the top edge" and latched the bar on at the top of the page.
+    const observed = () => caloriesRef.current ?? heroRef.current;
+    const node = observed();
     if (!node || typeof IntersectionObserver === "undefined") {
       setPinned(false);
       return;
     }
     const scroller = node.closest<HTMLElement>(".scroll-viewport");
+    const measure = (rootTop: number) => {
+      const live = observed();
+      setPinned(live ? live.getBoundingClientRect().top < rootTop : false);
+    };
     const observer = new IntersectionObserver((changes) => {
       const change = changes[changes.length - 1];
       if (!change) return;
-      const rootTop = change.rootBounds?.top ?? scroller?.getBoundingClientRect().top ?? 0;
-      setPinned(change.boundingClientRect.top < rootTop);
+      measure(change.rootBounds?.top ?? scroller?.getBoundingClientRect().top ?? 0);
     }, {
       root: scroller,
       threshold: 0,
@@ -277,8 +287,7 @@ export function DiaryScreen() {
     let frame = 0;
     const reconcile = () => {
       frame = 0;
-      const rootTop = scroller?.getBoundingClientRect().top ?? 0;
-      setPinned(node.getBoundingClientRect().top < rootTop);
+      measure(scroller?.getBoundingClientRect().top ?? 0);
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(reconcile);
@@ -289,8 +298,9 @@ export function DiaryScreen() {
       scroller?.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-    // Re-attach when the layout adds, removes or moves the card it watches.
-  }, [sectionsKey]);
+    // Re-attach when the layout adds, removes or moves the card it watches, and
+    // when Today switches into or out of edit mode (that remounts the card).
+  }, [sectionsKey, editing]);
 
   // The large title scrolls under the top edge and is replaced by the compact
   // title in the minimal header. "Scrolled" means its top has reached the
@@ -965,6 +975,7 @@ function FoodList({
         const micros = nutrients ? countReportedMicros(nutrients) : 0;
         const energyId = `${rowPrefix}-${e.id}-energy`;
         const timeLabel = formatLogTime(e.addedAt);
+        const agent = agentSourceOf(e);
         return (
           <div key={e.id} data-just-logged={justLoggedId === e.id ? "true" : undefined}>
             <SwipeableFoodRow
@@ -994,7 +1005,7 @@ function FoodList({
                 type="button"
                 className="mike-food-row"
                 tabIndex={tabHidden ? -1 : undefined}
-                aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}, ${portionText(e)}`}
+                aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}${agent ? `, via ${agent}` : ""}, ${portionText(e)}`}
                 aria-describedby={energyId}
                 onClick={() => {
                   if (isQuick && rawCustom && onEditQuick) {
@@ -1013,6 +1024,12 @@ function FoodList({
                   </span>
                   <span className="mike-food-portion-sub">
                     <span>{isQuick ? "Quick macros" : portionText(e)}</span>
+                    {agent ? (
+                      <>
+                        <span className="mike-sub-dot" aria-hidden="true">·</span>
+                        <span className="mike-food-agent-tag" data-testid={`diary-agent-tag-${e.id}`}>{`via ${agent}`}</span>
+                      </>
+                    ) : null}
                     <span className="mike-sub-dot" aria-hidden="true">·</span>
                     <CompactMacros per100g={food?.per100g} grams={e.grams} />
                   </span>

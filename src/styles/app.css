@@ -926,8 +926,14 @@ body,
   overscroll-behavior: none;
 }
 
-body {
+/* The canvas colour lives on <html>; <body> is transparent so the depth layer (body::before and
+   body::after, styles/app-depth.css), which paints between the two, shows through. */
+html {
   background: var(--color-canvas);
+}
+
+body {
+  background: transparent;
   color: var(--color-text);
   font-family: var(--font);
   font-size: 14px;
@@ -15440,22 +15446,30 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.34));
 }
 
+/* One row when the label and the actions fit side by side. On a narrow photo
+   the actions wrap to a row of their own (right-aligned) and the label keeps
+   its full width, so the two never overlap and the food name is never lost. */
 .food-particle-hud {
   position: absolute;
   inset-inline: 10px;
   bottom: 10px;
   z-index: 4;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
+/* The status takes whatever width the Replay and Retake actions leave, so
+   the label never runs under them. Its text ellipsizes (the food name's start
+   stays visible) instead of overlapping the buttons. */
 .food-particle-status {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  max-width: 65%;
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 7px 11px;
   border-radius: 999px;
   background: rgba(15, 25, 31, 0.78);
@@ -15464,6 +15478,13 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   line-height: 1.25;
   font-weight: 600;
   letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.food-particle-status > span:last-child {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -15497,7 +15518,9 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex: none;
+  flex: 0 0 auto;
+  min-width: max-content;
+  margin-left: auto;
 }
 
 .food-particle-pill {

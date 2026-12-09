@@ -1,0 +1,37 @@
+/* Nutrient families (onboarding v3, owner-approved 2026-12-09).
+ * Mike's ring has 28 segments; each family of nutrients owns one colour:
+ * sun = vitamins A, C, D, E, K; leaf = B vitamins + choline;
+ * sky = calcium, phosphorus, magnesium; berry = iron, zinc, potassium,
+ * copper, manganese, selenium; coral = iodine, fluoride, chloride,
+ * molybdenum, chromium. `-soft` is the screen wash and tile fill.
+ * Map a nutrient to its family with src/lib/nutrientFamilies.ts. */
+:root {
+  --fam-sun: #ffae1f;
+  --fam-sun-soft: #ffefcf;
+  --fam-leaf: #4cc24a;
+  --fam-leaf-soft: #ddf5d6;
+  --fam-sky: #2e9bf0;
+  --fam-sky-soft: #d8ecff;
+  --fam-berry: #8b5cf6;
+  --fam-berry-soft: #eae1ff;
+  --fam-coral: #ff6b57;
+  --fam-coral-soft: #ffe2dc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fam-sun-soft: #3a2a0c;
+    --fam-leaf-soft: #15301a;
+    --fam-sky-soft: #0e2740;
+    --fam-berry-soft: #261c47;
+    --fam-coral-soft: #3a1b16;
+  }
+}
+
+:root[data-theme="dark"] {
+  --fam-sun-soft: #3a2a0c;
+  --fam-leaf-soft: #15301a;
+  --fam-sky-soft: #0e2740;
+  --fam-berry-soft: #261c47;
+  --fam-coral-soft: #3a1b16;
+}

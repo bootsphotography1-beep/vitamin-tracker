@@ -47,6 +47,7 @@ export interface PersistedOnlineSuggestion {
   fatGrams?: number;
   fiberGrams?: number;
   micronutrients?: PersistedOnlineMicro[];
+  estimatedMicronutrients?: boolean;
   /** Older saves may hold "usda-myplate" or "source-estimate"; they load as
    *  "published" and as no basis respectively. */
   nutritionBasis?: "published" | "calculated" | "source-estimate" | "usda-myplate";
@@ -153,7 +154,7 @@ function isOptionalAmount(value: unknown): boolean {
   return value === undefined || (typeof value === "number" && Number.isFinite(value) && value >= 0);
 }
 
-function isPersistedSuggestion(value: unknown): value is PersistedSuggestion {
+export function isPersistedSuggestion(value: unknown): value is PersistedSuggestion {
   if (!isRecord(value)) return false;
   if (value.kind === "curated") return typeof value.recipeId === "string";
   if (typeof value.id !== "string" || typeof value.title !== "string" ||
@@ -186,6 +187,7 @@ function isPersistedSuggestion(value: unknown): value is PersistedSuggestion {
     (value.area === undefined || typeof value.area === "string") &&
     (value.sourceName === undefined || typeof value.sourceName === "string") &&
     (value.mealSlots === undefined || (Array.isArray(value.mealSlots) && value.mealSlots.every(isMealSlot))) &&
+    (value.estimatedMicronutrients === undefined || typeof value.estimatedMicronutrients === "boolean") &&
     macrosOk && microsOk && basisOk;
 }
 
@@ -420,7 +422,7 @@ export function suggestionPassesPreferences(
  * table. EVERY suggestion is re-checked fail-closed, so a chat saved before
  * an allergy was added can never replay an unsafe recipe.
  */
-function rehydrateSuggestions(
+export function rehydrateSuggestions(
   suggestions: readonly PersistedSuggestion[] | undefined,
   profile: NutritionProfile,
   diet: DietPattern,
@@ -462,6 +464,7 @@ function rehydrateSuggestions(
         fatGrams: s.fatGrams,
         fiberGrams: s.fiberGrams,
         micronutrients: s.micronutrients ? s.micronutrients.map((m) => ({ ...m })) : undefined,
+        ...(s.estimatedMicronutrients ? { estimatedMicronutrients: true } : {}),
         ...(s.nutritionBasis === "published" || s.nutritionBasis === "usda-myplate"
           ? { nutritionBasis: "published" as const }
           : s.nutritionBasis === "calculated" ? { nutritionBasis: "calculated" as const } : {}),
@@ -516,6 +519,7 @@ export function serializeSuggestion(suggestion: MikeRecipeSuggestion): Persisted
       fatGrams: suggestion.fatGrams,
       fiberGrams: suggestion.fiberGrams,
       micronutrients: suggestion.micronutrients?.map((micro) => ({ ...micro })),
+      ...(suggestion.estimatedMicronutrients ? { estimatedMicronutrients: true } : {}),
       nutritionBasis: suggestion.nutritionBasis,
       rating: suggestion.rating,
       ratingCount: suggestion.ratingCount,

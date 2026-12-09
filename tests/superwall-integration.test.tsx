@@ -728,21 +728,22 @@ describe("MikeChatPage — ask_mike gating", () => {
 // =================================================================
 
 describe("FoodPhotoEstimator — ai_food_scan gating", () => {
-  function mountEstimator(): HTMLDivElement {
+  function mountEstimator(onClose = vi.fn()): HTMLDivElement {
     return mount(
       <PremiumProvider nowOverride={AFTER_DEADLINE}>
         <FoodPhotoEstimator
           open={true}
+          startWith="camera"
           mealLabel="Breakfast"
           foods={[]}
-          onClose={() => {}}
+          onClose={onClose}
           onApplyEstimate={() => {}}
         />
       </PremiumProvider>,
     );
   }
 
-  it("native, after deadline, 3 used scans: tapping \"Take photo\" registers the ai_food_scan placement; declined means no capture", async () => {
+  it("native, after deadline, 3 used scans: opening the camera registers the ai_food_scan placement; declined means no capture", async () => {
     const env = installNativeEnv({
       withVision: true,
       registerResult: { result: "paywall_declined" },
@@ -750,7 +751,6 @@ describe("FoodPhotoEstimator — ai_food_scan gating", () => {
     seedUses("ai_food_scan", 3, AFTER_DEADLINE);
     mountEstimator();
     await flush();
-    click(document.body.querySelector('[data-testid="estimator-photo-trigger"]'));
     await flush(150);
     expect(env.superwall.register).toHaveBeenCalledTimes(1);
     expect(env.superwall.register).toHaveBeenCalledWith({ placement: "ai_food_scan", params: { feature: "ai_food_scan", daily_limit: 3 } });
@@ -775,7 +775,6 @@ describe("FoodPhotoEstimator — ai_food_scan gating", () => {
     seedUses("ai_food_scan", 3, AFTER_DEADLINE);
     mountEstimator();
     await flush();
-    click(document.body.querySelector('[data-testid="estimator-photo-trigger"]'));
     await flush(250);
     expect(env.superwall.register).toHaveBeenCalledWith({ placement: "ai_food_scan", params: { feature: "ai_food_scan", daily_limit: 3 } });
     expect(env.vision.captureAndEstimate).toHaveBeenCalledWith({ source: "camera" });
@@ -794,7 +793,6 @@ describe("FoodPhotoEstimator — ai_food_scan gating", () => {
       seedUses("ai_food_scan", 3, AFTER_DEADLINE);
       mountEstimator();
       await flush();
-      click(document.body.querySelector('[data-testid="estimator-photo-trigger"]'));
       await flush(250);
       expect(getDailyFeatureUsage("ai_food_scan", { now: AFTER_DEADLINE })).toBe(3);
     }
@@ -803,24 +801,56 @@ describe("FoodPhotoEstimator — ai_food_scan gating", () => {
   it("web past allowance shows the exact web fallback message", async () => {
     removeNativeWindow();
     seedUses("ai_food_scan", 3, AFTER_DEADLINE);
-    mountEstimator();
-    await flush();
-    click(document.body.querySelector('[data-testid="estimator-photo-trigger"]'));
+    const openFile = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    const host = mountEstimator();
+    expect(openFile).toHaveBeenCalledOnce();
+    openFile.mockRestore();
+    const input = host.querySelector<HTMLInputElement>('[data-testid="estimator-photo-input"]')!;
+    expect(input.getAttribute("capture")).toBe("environment");
+    expect(document.querySelector('[data-testid="food-photo-estimator"]')).toBeNull();
+    Object.defineProperty(input, "files", { value: [new File(["photo"], "meal.png", { type: "image/png" })] });
+    act(() => input.dispatchEvent(new Event("change", { bubbles: true })));
     await flush(150);
     const notice = document.body.querySelector('[data-testid="estimator-status-notice"]');
     expect(notice).not.toBeNull();
     expect(notice!.textContent).toContain("Unlimited AI food scanning is part of Premium in the iOS app.");
   });
 
-  it("\"Pick a food without a photo\" opens the manual picker freely (no paywall)", async () => {
-    const env = installNativeEnv({ withVision: true, registerResult: { result: "paywall_declined" } });
-    seedUses("ai_food_scan", 3, AFTER_DEADLINE);
+  it("lets the person pick food manually after a capture error without opening a paywall", async () => {
+    const env = installNativeEnv({
+      withVision: true,
+      captureResult: { status: "error", message: "unreadable" },
+    });
     mountEstimator();
     await flush();
+    seedUses("ai_food_scan", 3, AFTER_DEADLINE);
     click(document.body.querySelector('[data-testid="estimator-manual-toggle"]'));
     await flush();
     expect(document.body.querySelector('[data-testid="estimator-food-search"]')).not.toBeNull();
     expect(env.superwall.register).not.toHaveBeenCalled();
+  });
+
+  it("closes on native camera cancellation without opening a sheet", async () => {
+    const env = installNativeEnv({
+      withVision: true,
+      captureResult: { status: "cancelled" },
+    });
+    const onClose = vi.fn();
+    mountEstimator(onClose);
+    await flush();
+    expect(env.vision.captureAndEstimate).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(document.querySelector('[data-testid="food-photo-estimator"]')).toBeNull();
+  });
+
+  it("closes when the browser file chooser is cancelled", () => {
+    removeNativeWindow();
+    const onClose = vi.fn();
+    const host = mountEstimator(onClose);
+    const input = host.querySelector('[data-testid="estimator-photo-input"]')!;
+    act(() => input.dispatchEvent(new Event("cancel", { bubbles: true })));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(document.querySelector('[data-testid="food-photo-estimator"]')).toBeNull();
   });
 });
 

@@ -24,6 +24,8 @@ async function prepareDesktop(page: Page, colorScheme: "light" | "dark" = "light
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme });
   await page.addInitScript(() => {
+    const claimed = "2026-12-01T10:00:00.000Z";
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
     if (localStorage.getItem("bloom:v1") != null) return;
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1, diary: [], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
@@ -44,7 +46,12 @@ async function openAddFood(page: Page): Promise<Locator> {
 async function chooseMode(dialog: Locator, mode: string) {
   const trigger = dialog.getByTestId("desktop-add-mode-trigger");
   await trigger.click();
+  const chooser = mode === "Photo" ? dialog.page().waitForEvent("filechooser") : undefined;
   await dialog.getByRole("menu", { name: "Add food method" }).getByRole("menuitemradio", { name: mode, exact: true }).click();
+  if (chooser) {
+    await chooser;
+    await expect(dialog.page().locator(PHOTO_OPEN)).toHaveCount(0);
+  }
 }
 
 async function triggerText(page: Page): Promise<string> {
@@ -55,7 +62,7 @@ async function triggerText(page: Page): Promise<string> {
 async function snapshot(page: Page) {
   const trigger = await triggerText(page);
   const barcodeOpen = (await page.locator(BARCODE_OPEN).count()) === 1;
-  const photoOpen = (await page.locator(PHOTO_OPEN).count()) === 1;
+  const photoOpen = (await page.locator(`${PHOTO_OPEN}, input[data-testid="estimator-photo-input"]`).count()) >= 1;
   const addFoodOpen = (await page.getByRole("dialog", { name: "Add food" }).count()) === 1;
   return { trigger, barcodeOpen, photoOpen, addFoodOpen };
 }

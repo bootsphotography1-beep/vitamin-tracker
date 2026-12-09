@@ -14,7 +14,6 @@ import {
   matchAppleVisionLabelsToFoods,
   PREP_DENSITY_FACTORS,
   QUICK_ESTIMATE_FOOD_IDS,
-  VISUAL_PORTION_ANCHORS,
   type AnchorId,
   type PrepId,
   type VisionEstimateContext,
@@ -38,9 +37,12 @@ import { rememberBarcodeFood } from "../lib/barcodeLookup";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import { gatePremiumFeature, recordSuccessfulFeatureUse } from "../lib/premiumGate";
 import { usePremiumOptional } from "../state/PremiumContext";
+import { haptic } from "../lib/haptics";
+import { cue } from "../lib/sfx";
 
 export interface FoodPhotoEstimatorProps {
   open: boolean;
+  startWith?: "camera";
   mealLabel: string;
   foods: readonly Food[];
   diet?: DietPattern;
@@ -78,11 +80,13 @@ function formatCompact(value: number | null | undefined, unit: string, decimals 
  * Step 1: Snap a meal photo (requests iOS Camera permission on demand) or pick
  *         from Photos. Apple Vision classifies the food and segments its
  *         foreground portion area strictly on-device.
- * Step 2: Shows a clean, scannable macro & gram card with 1-tap "Log to <meal>"
- *         plus lightweight inline +/- portion steppers and optional refinement.
+ * Step 2: Shows a clean, scannable macro & gram card with 1-tap "Log to <meal>",
+ *         the estimated grams as text, and optional preparation refinement.
+ *         Exact weights are typed on the portion screen, not here.
  */
 export function FoodPhotoEstimator({
   open,
+  startWith = "camera",
   mealLabel,
   foods,
   diet = "none",
@@ -93,13 +97,13 @@ export function FoodPhotoEstimator({
   onLogMany,
   desktop = false,
 }: FoodPhotoEstimatorProps) {
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [photoLines, setPhotoLines] = useState<PhotoMealLine[] | null>(null);
   const [selectedFood, setSelectedFood] = useState<Food | null>(null);
   const [query, setQuery] = useState("");
   const [anchorId, setAnchorId] = useState<AnchorId>("cupped-hand");
   const [prepId, setPrepId] = useState<PrepId>("fresh");
   const [fineTunePercent, setFineTunePercent] = useState(0);
-  const [manualGrams, setManualGrams] = useState<number | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
@@ -120,9 +124,6 @@ export function FoodPhotoEstimator({
     if (premium) premium.recordFeatureUse("ai_food_scan");
     else recordSuccessfulFeatureUse("ai_food_scan");
   };
-  /** A single scan unlocked through the paywall at button-click time; consumed
-   *  by the next chooseWebPhoto so one purchase never charges twice. */
-  const scanUnlockedForNextFileRef = useRef(false);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -149,7 +150,8 @@ export function FoodPhotoEstimator({
   const title = useRef<HTMLHeadingElement>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const libraryFileInput = useRef<HTMLInputElement>(null);
+  const autoStarted = useRef(false);
+  const active = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const reducedMotion = useReducedMotion();
@@ -171,23 +173,31 @@ export function FoodPhotoEstimator({
 
   const nativePlugin = nativeFoodVisionPlugin();
 
+  useLayoutEffect(() => {
+    active.current = open;
+    if (!open) {
+      autoStarted.current = false;
+      setReviewOpen(false);
+      setPhotoLines(null);
+      setSelectedFood(null);
+      setQuery("");
+      setAnchorId("cupped-hand");
+      setPrepId("fresh");
+      setFineTunePercent(0);
+      setPhotoUrl(null);
+      setAnalyzing(false);
+      setPermissionDenied(false);
+      setStatusNotice(null);
+      setVisionResult(null);
+      setVisionMatches([]);
+      setPickerOpen(false);
+      setRefineOpen(false);
+    }
+    return () => { active.current = false; };
+  }, [open]);
+
   useEffect(() => {
-    if (!open) return;
-    // Start fresh on the camera/capture stage each time the sheet opens.
-    setSelectedFood(null);
-    setQuery("");
-    setAnchorId("cupped-hand");
-    setPrepId("fresh");
-    setFineTunePercent(0);
-    setManualGrams(null);
-    setPhotoUrl(null);
-    setAnalyzing(false);
-    setPermissionDenied(false);
-    setStatusNotice(null);
-    setVisionResult(null);
-    setVisionMatches([]);
-    setPickerOpen(false);
-    setRefineOpen(false);
+    if (!open || !reviewOpen) return;
     const node = dialog.current;
     if (node && typeof node.showModal === "function" && !node.open) node.showModal();
     title.current?.focus({ preventScroll: true });
@@ -202,7 +212,7 @@ export function FoodPhotoEstimator({
       document.removeEventListener("keydown", onKeyDown);
       if (node && typeof node.close === "function" && node.open) node.close();
     };
-  }, [open]);
+  }, [open, reviewOpen]);
 
   useEffect(() => () => {
     if (photoUrl?.startsWith("blob:") && typeof URL.revokeObjectURL === "function") {
@@ -247,14 +257,12 @@ export function FoodPhotoEstimator({
     [selectedFood, anchorId, prepId, fineTunePercent, visionContext],
   );
 
-  const effectiveGrams = manualGrams ?? estimate?.grams ?? 0;
+  const effectiveGrams = estimate?.grams ?? 0;
 
   const nutrients = useMemo(
     () => (selectedFood && estimate ? estimateNutrientsForFood(selectedFood, effectiveGrams) : null),
     [selectedFood, estimate, effectiveGrams],
   );
-
-  if (!open) return null;
 
   useLayoutEffect(() => {
     if (!open || !pickerOpen) return;
@@ -269,7 +277,6 @@ export function FoodPhotoEstimator({
       rememberBarcodeFood(food);
     }
     setSelectedFood(food);
-    setManualGrams(null);
     setStatusNotice(null);
     setPickerOpen(false);
     setQuery("");
@@ -278,15 +285,6 @@ export function FoodPhotoEstimator({
     });
   };
 
-  const nudgeGrams = (delta: number) => {
-    setManualGrams((current) => {
-      const base = current ?? estimate?.grams ?? 0;
-      return Math.max(5, Math.min(2500, base + delta));
-    });
-  };
-
-  /** Gemini reads the whole plate when Mike's cloud is set up. Returns false
-   *  (so the on-device scan runs instead) when it can't help. */
   const tryGeminiScan = async (source: string | Blob): Promise<boolean> => {
     if (!onLogMany || !cloudVisionAvailable()) return false;
     try {
@@ -332,24 +330,16 @@ export function FoodPhotoEstimator({
     }
   };
 
-  /** Web / desktop entry: gate the AI scan before any file picker opens. */
-  const openWebPhotoPicker = async (source: "camera" | "library") => {
-    const gate = await checkScanAccess();
-    if (!gate.allowed) {
-      if (gate.webMessage) setStatusNotice(gate.webMessage);
-      return;
-    }
-    if (gate.reason === "unlocked") scanUnlockedForNextFileRef.current = true;
-    if (source === "camera") {
-      fileInput.current?.click();
-    } else {
-      libraryFileInput.current?.click();
-    }
+  const openWebPhotoPicker = () => {
+    haptic("medium");
+    cue("tap", { haptics: false });
+    // Open synchronously while the launch tap still has browser activation.
+    fileInput.current?.click();
   };
 
   const captureWithNativeVision = async (source: "camera" | "library") => {
     if (!nativePlugin) {
-      await openWebPhotoPicker(source);
+      openWebPhotoPicker();
       return;
     }
 
@@ -358,12 +348,25 @@ export function FoodPhotoEstimator({
     setStatusNotice(null);
     try {
       const gate = await checkScanAccess();
+      if (!active.current) return;
       if (!gate.allowed) {
-        if (gate.webMessage) setStatusNotice(gate.webMessage);
+        if (gate.webMessage) {
+          setStatusNotice(gate.webMessage);
+          setReviewOpen(true);
+        } else {
+          onCloseRef.current();
+        }
         return;
       }
-      if (gate.reason === "unlocked") scanUnlockedForNextFileRef.current = true;
+      haptic("medium");
+      cue("tap", { haptics: false });
       const outcome = await nativePlugin.captureAndEstimate({ source });
+      if (!active.current) return;
+      if (outcome.status === "cancelled") {
+        onCloseRef.current();
+        return;
+      }
+      setReviewOpen(true);
       if (outcome.status === "analyzed") {
         if (outcome.previewDataUrl && await tryGeminiScan(outcome.previewDataUrl)) {
           setPhotoUrl(outcome.previewDataUrl);
@@ -374,40 +377,47 @@ export function FoodPhotoEstimator({
         recordScanSuccess();
       } else if (outcome.status === "permission_denied") {
         setPermissionDenied(true);
-        setStatusNotice(
-          outcome.message
-          ?? "Camera access is off for Mike. Enable Camera in iOS Settings or choose a photo from Photos.",
-        );
+        setStatusNotice(outcome.message ?? "Camera access is off for Mike.");
       } else if (outcome.status === "camera_unavailable") {
-        setStatusNotice(
-          outcome.message
-          ?? "Live camera isn’t available on this simulator. Tap Choose from Photos to test Apple Vision here, or use your iPhone in TestFlight.",
-        );
-      } else if (outcome.status === "error") {
-        setStatusNotice(outcome.message ?? "Could not read that photo. Try another photo or pick a food below.");
+        setStatusNotice(outcome.message ?? "The camera is unavailable.");
+      } else {
+        setStatusNotice(outcome.message ?? "Could not read that photo.");
       }
     } catch {
-      setStatusNotice("Could not open the camera right now. Try Choose from Photos or pick a food below.");
+      if (!active.current) return;
+      setStatusNotice("Could not open the camera.");
+      setReviewOpen(true);
     } finally {
-      setAnalyzing(false);
+      if (active.current) setAnalyzing(false);
     }
   };
 
+  // A file chooser and the native camera can both end without a photo.
+  // The auto-start guard also covers React Strict Mode's effect replay.
+  useLayoutEffect(() => {
+    if (!open || startWith !== "camera") return;
+    const input = fileInput.current;
+    const cancel = () => onCloseRef.current();
+    input?.addEventListener("cancel", cancel);
+    if (!autoStarted.current) {
+      autoStarted.current = true;
+      if (desktop) openWebPhotoPicker();
+      else void captureWithNativeVision("camera");
+    }
+    return () => input?.removeEventListener("cancel", cancel);
+  }, [open, startWith, desktop]);
+
   const chooseWebPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
     if (!file) return;
-    // A test (or a bypassed button) can fire `change` directly on the file
-    // input: gate here too. A scan just unlocked at button-click time is
-    // consumed once so the user is never asked to pay twice for one scan.
-    if (!scanUnlockedForNextFileRef.current) {
-      const gate = await checkScanAccess();
-      if (!gate.allowed) {
-        setStatusNotice(gate.webMessage ?? null);
-        event.target.value = "";
-        return;
-      }
-    } else {
-      scanUnlockedForNextFileRef.current = false;
+    const gate = await checkScanAccess();
+    if (!active.current) return;
+    setReviewOpen(true);
+    if (!gate.allowed) {
+      setStatusNotice(gate.webMessage ?? null);
+      if (!gate.webMessage) onCloseRef.current();
+      return;
     }
     setStatusNotice(null);
     setPermissionDenied(false);
@@ -417,6 +427,7 @@ export function FoodPhotoEstimator({
     if (onLogMany && cloudVisionAvailable()) {
       setAnalyzing(true);
       void tryGeminiScan(file).then((scanned) => {
+        if (!active.current) return;
         setAnalyzing(false);
         if (scanned) recordScanSuccess();
         else runOnDeviceScan(file);
@@ -446,7 +457,8 @@ export function FoodPhotoEstimator({
       };
       reader.onerror = () => setAnalyzing(false);
       reader.readAsDataURL(file);
-    } else if (!selectedFood) {
+    } else {
+      setSelectedFood(null);
       setPickerOpen(true);
     }
   };
@@ -457,6 +469,8 @@ export function FoodPhotoEstimator({
 
   const logDirectly = () => {
     if (!selectedFood || !estimate) return;
+    haptic("light");
+    cue("tap", { haptics: false });
     if (onDirectLog) {
       onDirectLog(selectedFood, effectiveGrams);
     } else {
@@ -473,7 +487,9 @@ export function FoodPhotoEstimator({
   const searchingManual = pickerOpen && query.trim().length > 0;
   const kcalDisplay = nutrients?.energy != null ? `${Math.round(nutrients.energy)}` : "—";
 
-  return createPortal(
+  if (!open) return null;
+
+  const review = reviewOpen ? createPortal(
     <dialog
       ref={dialog}
       className="estimator-sheet calai-sheet"
@@ -488,7 +504,7 @@ export function FoodPhotoEstimator({
         <header className="estimator-header">
           <div className="estimator-header-copy">
             <h2 id="estimator-title" className="estimator-title" ref={title} tabIndex={-1}>
-              {showResultView ? "Meal estimate" : "Snap your meal"}
+              {showResultView || photoLines ? "Meal estimate" : pickerOpen ? "Identify food" : "Food photo"}
             </h2>
             <p className="estimator-meal">Logging to {mealLabel}</p>
           </div>
@@ -502,26 +518,6 @@ export function FoodPhotoEstimator({
           </button>
         </header>
         <div ref={scrollArea} className="estimator-scroll">
-
-        <input
-          ref={fileInput}
-          className="estimator-file-input"
-          type="file"
-          accept="image/*"
-          {...(desktop ? {} : { capture: "environment" })}
-          data-testid="estimator-photo-input"
-          onChange={chooseWebPhoto}
-          style={{ display: "none" }}
-        />
-        <input
-          ref={libraryFileInput}
-          className="estimator-file-input"
-          type="file"
-          accept="image/*"
-          data-testid="estimator-library-input"
-          onChange={chooseWebPhoto}
-          style={{ display: "none" }}
-        />
 
         {photoLines ? (
           <PhotoMealReview
@@ -539,53 +535,7 @@ export function FoodPhotoEstimator({
           />
         ) : null}
 
-        {/* STAGE 1: Clean Cal AI camera-first capture stage (collapses while manual picker is open so results have generous room at AXL) */}
-        {!photoUrl && !showResultView && !pickerOpen ? (
-          <section className="calai-stage" aria-label={desktop ? "Choose a food photo" : "Meal camera"}>
-            <div className="calai-viewfinder" aria-hidden="true">
-              <span className="calai-corner calai-corner-tl" />
-              <span className="calai-corner calai-corner-tr" />
-              <span className="calai-corner calai-corner-bl" />
-              <span className="calai-corner calai-corner-br" />
-              <div className="calai-viewfinder-icon">
-                <Icon name="camera" size={24} />
-              </div>
-              <p className="calai-viewfinder-title">
-                {analyzing ? "Reading your plate…" : desktop ? "Choose a clear food photo" : "Point at your plate or snack"}
-              </p>
-              <p className="calai-viewfinder-sub">
-                {desktop ? "Choose a photo from your files. Review the food match and portion before adding it." : "Identifies your food and estimates grams, calories and macros on your iPhone."}
-              </p>
-            </div>
-
-            <div className="calai-capture-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-full calai-camera-btn"
-                style={{ minHeight: 48 }}
-                data-testid="estimator-photo-trigger"
-                disabled={analyzing}
-                onClick={() => desktop ? void openWebPhotoPicker("camera") : void captureWithNativeVision("camera")}
-              >
-                <Icon name="camera" size={20} />
-                {analyzing ? "Analyzing…" : desktop ? "Choose food photo" : "Take photo"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-full calai-library-btn"
-                style={{ minHeight: 44 }}
-                data-testid="estimator-library-trigger"
-                disabled={analyzing}
-                onClick={() => void captureWithNativeVision("library")}
-              >
-                Choose from Photos
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-        {/* PHOTO PREVIEW HERO WITH ON-DEVICE PARTICLE DISPERSION REVEAL */}
-        {photoUrl ? (
+        {photoUrl && (visionResult || analyzing) ? (
           <FoodParticleReveal
             photoUrl={photoUrl}
             cutoutUrl={visionResult?.subjectCutoutDataUrl ?? null}
@@ -593,8 +543,20 @@ export function FoodPhotoEstimator({
             subjectBounds={visionResult?.subjectBounds ?? null}
             analyzing={analyzing}
             matchedName={selectedFood?.name ?? null}
-            onRetake={() => void captureWithNativeVision("camera")}
+            onRetake={() => desktop ? openWebPhotoPicker() : void captureWithNativeVision("camera")}
           />
+        ) : photoUrl && !photoLines ? (
+          <div className="food-v3-local-preview">
+            <img src={photoUrl} alt="Selected food photo" />
+            <button
+              type="button"
+              className="mike-button mike-button-quiet"
+              data-testid="estimator-photo-trigger"
+              onClick={openWebPhotoPicker}
+            >
+              Retake
+            </button>
+          </div>
         ) : null}
 
         {/* PERMISSION OR STATUS NOTICE */}
@@ -659,38 +621,12 @@ export function FoodPhotoEstimator({
               </div>
             ) : null}
 
-            {/* Cal AI Hero: Big Kcal + Inline Gram Stepper */}
-            <div className="calai-hero-stats">
+            <div className="food-v3-photo-amount">
               <div className="calai-kcal-block">
                 <strong className="calai-kcal-value">{kcalDisplay}</strong>
                 <span className="calai-kcal-unit">kcal</span>
               </div>
-              <div className="calai-gram-controls">
-                <button
-                  type="button"
-                  className="calai-step-btn"
-                  aria-label="Decrease portion by 5 grams"
-                  onClick={() => nudgeGrams(-5)}
-                >
-                  −
-                </button>
-                <div className="calai-gram-readout">
-                  <strong data-testid="estimator-grams">~{effectiveGrams} g</strong>
-                  <span data-testid="estimator-range">
-                    {manualGrams != null
-                      ? `${Math.max(5, Math.round(Number((effectiveGrams * 0.85).toFixed(4))))}–${Math.round(Number((effectiveGrams * 1.15).toFixed(4)))} g`
-                      : `${estimate.minGrams}–${estimate.maxGrams} g`}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="calai-step-btn"
-                  aria-label="Increase portion by 5 grams"
-                  onClick={() => nudgeGrams(5)}
-                >
-                  +
-                </button>
-              </div>
+              <p className="calai-grams-estimate" data-testid="estimator-grams">~{effectiveGrams} g</p>
             </div>
 
             {/* Cal AI 3-Column Macro Cards */}
@@ -728,28 +664,12 @@ export function FoodPhotoEstimator({
               aria-expanded={refineOpen}
               onClick={() => setRefineOpen((prev) => !prev)}
             >
-              <span>{refineOpen ? "Hide portion details" : "Refine size or preparation"}</span>
+              <span>{refineOpen ? "Hide portion details" : "Change preparation"}</span>
               <Icon name={refineOpen ? "chevronUp" : "chevronDown"} size={16} />
             </button>
 
             {refineOpen ? (
               <div className="calai-refine-panel">
-                <div className="estimator-anchors" role="radiogroup" aria-label="Visual portion size">
-                  {VISUAL_PORTION_ANCHORS.map((anchor) => (
-                    <button
-                      type="button"
-                      key={anchor.id}
-                      role="radio"
-                      aria-checked={anchorId === anchor.id}
-                      className={`chip estimator-anchor${anchorId === anchor.id ? " chip-selected" : ""}`}
-                      style={{ minHeight: 44 }}
-                      data-testid={`estimator-anchor-${anchor.id}`}
-                      onClick={() => { setAnchorId(anchor.id); setManualGrams(null); }}
-                    >
-                      {anchor.label}
-                    </button>
-                  ))}
-                </div>
                 <div className="estimator-prep" role="radiogroup" aria-label="Preparation and density">
                   {PREP_DENSITY_FACTORS.map((prep) => (
                     <button
@@ -760,31 +680,18 @@ export function FoodPhotoEstimator({
                       className={`chip estimator-prep${prepId === prep.id ? " chip-selected" : ""}`}
                       style={{ minHeight: 44 }}
                       data-testid={`estimator-prep-${prep.id}`}
-                      onClick={() => { setPrepId(prep.id); setManualGrams(null); }}
+                      onClick={() => setPrepId(prep.id)}
                     >
                       {prep.label}
                     </button>
                   ))}
-                </div>
-                <div className="estimator-finetune">
-                  <label htmlFor="estimator-finetune">Fine-tune portion ({fineTunePercent > 0 ? "+" : ""}{fineTunePercent}%)</label>
-                  <input
-                    id="estimator-finetune"
-                    type="range"
-                    min={-40}
-                    max={60}
-                    step={1}
-                    value={fineTunePercent}
-                    data-testid="estimator-finetune"
-                    onChange={(event) => { setFineTunePercent(Number(event.target.value)); setManualGrams(null); }}
-                  />
                 </div>
                 <p className="estimator-basis">{estimate.basisSummary}</p>
               </div>
             ) : null}
 
             <p className="estimator-photo-note">
-              On-device estimate (±15% range) — adjust grams anytime before or after logging.
+              On-device estimate, about ±15%. To weigh it exactly, adjust the portion.
             </p>
           </section>
         ) : null}
@@ -792,24 +699,11 @@ export function FoodPhotoEstimator({
         {/* MANUAL PICKER (only shown when user asks to change food, picks without photo, or photo wasn't recognized) */}
         {pickerOpen ? (
           <section className="estimator-matcher" aria-label="Select food">
-            <div className="estimator-matcher-head">
-              <label className="estimator-search-label" htmlFor="estimator-food-search">
-                Identify food
-              </label>
-              {!photoUrl && !showResultView ? (
-                <button
-                  type="button"
-                  className="text-link estimator-camera-back"
-                  onClick={() => setPickerOpen(false)}
-                >
-                  Use camera
-                </button>
-              ) : null}
-            </div>
             <input
               id="estimator-food-search"
               className="field-input estimator-search"
               type="search"
+              aria-label="Identify food"
               value={query}
               placeholder="Search foods"
               data-testid="estimator-food-search"
@@ -859,16 +753,23 @@ export function FoodPhotoEstimator({
               </div>
             )}
           </section>
-        ) : !showResultView ? (
-          <button
-            type="button"
-            className="text-link calai-manual-link"
-            style={{ minHeight: 44 }}
-            data-testid="estimator-manual-toggle"
-            onClick={() => setPickerOpen(true)}
-          >
-            Pick a food without a photo
-          </button>
+        ) : statusNotice && !photoUrl && !showResultView ? (
+          <div className="calai-capture-actions">
+            <button type="button" className="btn btn-secondary" disabled={analyzing}
+              onClick={() => desktop ? openWebPhotoPicker() : void captureWithNativeVision("camera")}>
+              {desktop ? "Choose a photo" : "Try again"}
+            </button>
+            {nativePlugin && !desktop ? (
+              <button type="button" className="btn btn-secondary" disabled={analyzing}
+                onClick={() => void captureWithNativeVision("library")}>
+                Choose from Photos
+              </button>
+            ) : null}
+            <button type="button" className="text-link calai-manual-link"
+              data-testid="estimator-manual-toggle" onClick={() => setPickerOpen(true)}>
+              Pick a food
+            </button>
+          </div>
         ) : null}
         </div>
 
@@ -882,21 +783,38 @@ export function FoodPhotoEstimator({
               data-testid="estimator-direct-log"
               onClick={logDirectly}
             >
-              Log to {mealLabel} (~{effectiveGrams} g)
+              {onDirectLog ? `Log to ${mealLabel} (~${effectiveGrams} g)` : "Adjust portion"}
             </button>
-            <button
-              type="button"
-              className="text-link calai-adjust-link"
-              style={{ minHeight: 44 }}
-              data-testid="estimator-apply"
-              onClick={adjustInPortion}
-            >
-              Adjust exact portion
-            </button>
+            {onDirectLog ? (
+              <button
+                type="button"
+                className="text-link calai-adjust-link"
+                style={{ minHeight: 44 }}
+                data-testid="estimator-apply"
+                onClick={adjustInPortion}
+              >
+                Adjust exact portion
+              </button>
+            ) : null}
           </footer>
         ) : null}
       </div>
     </dialog>,
-    document.body
+    document.body,
+  ) : null;
+
+  return (
+    <>
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/*"
+        {...(desktop ? {} : { capture: "environment" })}
+        data-testid="estimator-photo-input"
+        onChange={chooseWebPhoto}
+        hidden
+      />
+      {review}
+    </>
   );
 }

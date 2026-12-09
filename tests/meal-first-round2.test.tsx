@@ -6,7 +6,6 @@ import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { mealCoverage, LIT_PERCENT } from "../src/components/firstmeal/mealCoverage";
 import { RING_NUTRIENT_ORDER } from "../src/components/micronutrientRingGeometry";
-import { TargetPreview } from "../src/components/nutrition-setup/TargetPreview";
 import { GetStartedCard } from "../src/components/GetStartedCard";
 import { consumeGoalsEditorRequest } from "../src/lib/goalsEditorRequest";
 import { saveProfile } from "../src/lib/nutrientReference";
@@ -58,22 +57,9 @@ describe("mealCoverage", () => {
   });
 });
 
-describe("TargetPreview (Make it yours)", () => {
-  it("waits for an age, then shows the person's own targets and updates with gender", () => {
-    const first = mount(createElement(TargetPreview, { age: "", sex: "" }));
-    expect(first.host.textContent).toContain("Add your age to see them.");
-    first.unmount();
-
-    const female = mount(createElement(TargetPreview, { age: "30", sex: "female" }));
-    expect(female.host.textContent).toContain("18 mg");
-    female.unmount();
-
-    const male = mount(createElement(TargetPreview, { age: "30", sex: "male" }));
-    expect(male.host.textContent).toContain("8 mg");
-    // Once age and gender are in, the hint goes and only the targets remain.
-    expect(male.host.querySelector(".ns-target-preview-hint")).toBeNull();
-  });
-});
+/* The "Your daily targets" preview on Make it yours is gone (onboarding v3: a
+ * title, one control and a button). Its DRI lookups stay covered by the
+ * mealCoverage tests above, which read the same tables. */
 
 function ViewProbe() {
   const { state } = useAppState();

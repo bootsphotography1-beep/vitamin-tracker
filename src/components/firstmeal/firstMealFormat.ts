@@ -129,3 +129,10 @@ export function savedCountLabel(count: number): string {
 export function draftChip(meal: MealSlot, dateLabel: string): string {
   return `${mealTitle(meal)} · ${dateLabel}`;
 }
+
+/** The white meal chip in the food views: the meal as one thing you ate, so
+ *  "Snack · Tue, Dec 8" (never the plural "Snacks"). */
+export function mealChipLabel(meal: MealSlot, dateLabel: string): string {
+  const noun = mealNoun(meal);
+  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} · ${dateLabel}`;
+}

@@ -11,9 +11,11 @@ import type { NutritionProfile } from "./nutrientReference";
  *  and the published DRI table stay independent of the energy profile.
  *
  *  Two rules shape the whole module:
- *   1. Unknown is null, never zero. A suggestion needs ALL FIVE inputs
- *      (age, height, weight, activity, sex); anything missing or out of
- *      range produces `null`, not a guess.
+ *   1. Unknown is null, never zero. A suggestion needs age, height, weight
+ *      and activity; anything missing or out of range produces `null`, not
+ *      a guess. Sex is the one exception: when it is not given (or "Prefer
+ *      not to say") the energy uses the average of both published equations,
+ *      so the person still gets a number.
  *   2. A share is only shown when the split is COMPLETE. A partial macro
  *      split is blank, because a third of a number is not a share. */
 
@@ -118,6 +120,13 @@ export const GAIN_SURPLUS_MAX_KCAL = 400;
 /** The daily energy a cut never falls under, by the published sex table. */
 export const CALORIE_FLOOR_FEMALE = 1200;
 export const CALORIE_FLOOR_MALE = 1500;
+/** When sex is unknown the floor is the average of the two (1,350 kcal), the
+ *  same way the energy equation averages its two constants. */
+export const CALORIE_FLOOR_UNKNOWN_SEX = (CALORIE_FLOOR_MALE + CALORIE_FLOOR_FEMALE) / 2;
+
+/** The sex a person can give the energy equations: "female" or "male". Null
+ *  means the person did not say (blank, or "Prefer not to say"). */
+export type EnergySex = "female" | "male";
 
 /** The macro split each goal uses, as a share of the suggested energy. */
 export interface MacroSplit {
@@ -137,6 +146,30 @@ export const MACRO_SPLITS: Record<WeightGoal, MacroSplit> = {
   gain: { protein: 0.25, carbohydrates: 0.5, totalFat: 0.25 },
 };
 
+/** Each macro keeps at least this share of the energy when the person sets
+ *  their own split (onboarding reveal): 5% of the day. */
+export const MACRO_SPLIT_MIN = 0.05;
+
+/** A person's own macro split, as shares of the energy (0–1, summing to 1),
+ *  or null when it is absent or not a usable split. A usable split has every
+ *  share inside 5–90% and adds up to 100% (±1%); it is then normalised to
+ *  exactly 1. Stored on the profile as `macroSplit`, and read by
+ *  `estimateNutritionTargets`, so every surface that shows macro targets
+ *  (Today, My Goals, Mike) follows it. */
+export function customMacroSplit(value: unknown): MacroSplit | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const protein = v.protein;
+  const carbohydrates = v.carbohydrates;
+  const totalFat = v.totalFat;
+  if (typeof protein !== "number" || typeof carbohydrates !== "number" || typeof totalFat !== "number") return null;
+  const parts = [protein, carbohydrates, totalFat];
+  if (!parts.every((part) => Number.isFinite(part) && part >= MACRO_SPLIT_MIN && part <= 0.9)) return null;
+  const sum = protein + carbohydrates + totalFat;
+  if (Math.abs(sum - 1) > 0.01) return null;
+  return { protein: protein / sum, carbohydrates: carbohydrates / sum, totalFat: totalFat / sum };
+}
+
 /** Clamp a signed goal change into the supported range. */
 export function clampGoalDeltaKg(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -152,9 +185,11 @@ export function goalDeltaKg(goal: WeightGoal, magnitudeKg: number): number {
   return 0;
 }
 
-/** The daily energy floor a cut may not go under. */
-export function calorieFloorFor(sex: "female" | "male"): number {
-  return sex === "male" ? CALORIE_FLOOR_MALE : CALORIE_FLOOR_FEMALE;
+/** The daily energy floor a cut may not go under. Unknown sex gets the midpoint. */
+export function calorieFloorFor(sex?: EnergySex | null): number {
+  if (sex === "male") return CALORIE_FLOOR_MALE;
+  if (sex === "female") return CALORIE_FLOOR_FEMALE;
+  return CALORIE_FLOOR_UNKNOWN_SEX;
 }
 
 /** Smoothstep: a continuous, monotonic ease between 0 and 1. */
@@ -279,21 +314,45 @@ export interface NutritionTargets {
   manual?: true;
 }
 
+/** The sex constant of Mifflin–St Jeor: +5 for men, −161 for women. */
+export const MIFFLIN_SEX_OFFSET = { male: 5, female: -161 } as const;
+
+/** When sex is unknown (or "Prefer not to say") the constant is the average of
+ *  the two equations: (5 + −161) / 2 = −78 kcal. */
+export const MIFFLIN_UNKNOWN_SEX_OFFSET = (MIFFLIN_SEX_OFFSET.male + MIFFLIN_SEX_OFFSET.female) / 2;
+
 /** The Mifflin–St Jeor resting estimate, before the activity multiplier. */
 export function basalEnergy(profile: {
   age: number;
   heightCm: number;
   weightKg: number;
-  sex: "female" | "male";
+  sex?: EnergySex | null;
 }): number {
   const { age, heightCm, weightKg, sex } = profile;
-  return 10 * weightKg + 6.25 * heightCm - 5 * age + (sex === "male" ? 5 : -161);
+  const sexOffset = sex === "male"
+    ? MIFFLIN_SEX_OFFSET.male
+    : sex === "female"
+      ? MIFFLIN_SEX_OFFSET.female
+      : MIFFLIN_UNKNOWN_SEX_OFFSET;
+  return 10 * weightKg + 6.25 * heightCm - 5 * age + sexOffset;
+}
+
+/** The sex the energy equations use. "female" and "male" are themselves; a
+ *  blank value, or no answer ("Prefer not to say" is stored as absent), is
+ *  null, which means the average of both equations. Anything else is not a
+ *  usable profile, so it is undefined. */
+function energySexFor(value: unknown): EnergySex | null | undefined {
+  if (value === "female" || value === "male") return value;
+  if (value == null || value === "") return null;
+  return undefined;
 }
 
 /** The maintenance suggestion for a profile, or null.
  *
- *  All five inputs are required: an exact adult age, a height, a weight,
- *  an activity level and the published sex table. The result is only
+ *  Age, height, weight and activity are required: an exact adult age, a
+ *  height, a weight and an activity level. Sex is optional: when it is not
+ *  given, the equation uses the average of the published male and female
+ *  constants (see `MIFFLIN_UNKNOWN_SEX_OFFSET`). The result is only
  *  returned when every input is inside its bounds and every derived number
  *  is positive and finite — otherwise the honest answer is "no suggestion". */
 export function estimateNutritionTargets(profile: NutritionProfile): NutritionTargets | null {
@@ -304,7 +363,7 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
   // activity. Only the macro split policy of the chosen goal still applies.
   const manual = manualCalorieGoal(profile);
   if (manual != null) {
-    const manualSplit = MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain;
+    const manualSplit = customMacroSplit(profile.macroSplit) ?? MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain;
     return {
       energy: manual,
       protein: (manual * manualSplit.protein) / 4,
@@ -313,7 +372,8 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
       manual: true,
     };
   }
-  const { age, heightCm, weightKg, activity, sex } = profile;
+  const { age, heightCm, weightKg, activity } = profile;
+  const sex = energySexFor(profile.sex);
 
   if (typeof age !== "number" || !Number.isInteger(age) || age < AGE_MIN || age > AGE_MAX) return null;
   if (typeof heightCm !== "number" || !Number.isFinite(heightCm) || heightCm < HEIGHT_MIN_CM || heightCm > HEIGHT_MAX_CM) {
@@ -323,7 +383,8 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
     return null;
   }
   if (!activity || !ACTIVITY_OPTIONS.some((option) => option.id === activity)) return null;
-  if (sex !== "female" && sex !== "male") return null;
+  // Unknown sex is fine (null); only a value that is neither male, female nor blank is refused.
+  if (sex === undefined) return null;
 
   const basal = basalEnergy({ age, heightCm, weightKg, sex });
   if (!Number.isFinite(basal) || basal <= 0) return null;
@@ -334,7 +395,7 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
   // The goal moves the maintenance estimate in one direction only. Without
   // a goal the published estimate stays exactly as it was.
   const goal: WeightGoal = profile.goal ?? "maintain";
-  const split = MACRO_SPLITS[goal] ?? MACRO_SPLITS.maintain;
+  const split = customMacroSplit(profile.macroSplit) ?? MACRO_SPLITS[goal] ?? MACRO_SPLITS.maintain;
 
   let energy = maintenance;
   if (goal !== "maintain" && profile.goalPaceKgPerWeek != null) {

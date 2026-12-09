@@ -169,12 +169,18 @@ test("compact Log sheet search keeps the first match above the keyboard", async 
 test("desktop Add food Photo mode scrolls the estimator and reveals manual food search", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    const claimed = "2026-12-01T10:00:00.000Z";
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
+  });
   await seedReturningDiary(page, false);
   await expect(page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" })).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" }).click();
   const dialog = page.getByRole("dialog", { name: "Add food" });
   await expect(dialog).toBeVisible();
 
+  // Photo opens the file picker directly. Set a local image to enter the review.
+  const opened = page.waitForEvent("filechooser");
   // Photo is picked from the one mode menu button (the mode tabs are gone); a tab row is accepted too.
   const photoTab = dialog.getByRole("tab", { name: "Photo", exact: true });
   if (await photoTab.count()) {
@@ -185,16 +191,19 @@ test("desktop Add food Photo mode scrolls the estimator and reveals manual food 
   }
 
   const estimator = page.getByTestId("food-photo-estimator");
+  await expect(estimator).toHaveCount(0);
+  await (await opened).setFiles("public/recipe-images/berry-almond-yogurt-cup.jpg");
   await expect(estimator).toBeVisible();
   const scroll = estimator.locator(".estimator-scroll");
   const metrics = await scroll.evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
   expect(metrics.scrollHeight).toBeGreaterThanOrEqual(metrics.clientHeight);
   await scroll.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  const manual = estimator.getByTestId("estimator-manual-toggle");
-  await expect(manual).toBeVisible();
-  await manual.click();
   await expect(page.getByTestId("estimator-food-search")).toBeVisible();
   await expect(page.getByText("Identify food")).toBeVisible();
+  const retake = page.waitForEvent("filechooser");
+  await estimator.getByRole("button", { name: "Retake" }).click();
+  await (await retake).setFiles("public/recipe-images/berry-almond-yogurt-cup.jpg");
+  await expect(page.getByTestId("estimator-food-search")).toBeVisible();
 });
 
 test("R47: Breakfast expands/collapses, no header streak, Profile bubble stays clear, and Nutrients tutorial cycles vibrant themes", async ({ page }) => {

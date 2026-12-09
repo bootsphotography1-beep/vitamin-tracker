@@ -185,14 +185,14 @@ describe("cold-start splash styles", () => {
   });
 
   it("uses the Welcome's track tone at 12% and the spec's sizes", () => {
-    expect(css).toContain("--cold-start-lit: #A4572C");
-    expect(css).toContain("--cold-start-lit: #E8A87C");
+    expect(css).toContain("--cold-start-lit: #1F9254");
+    expect(css).toContain("--cold-start-lit: #3DD68C");
     // Light: the tone at 12% and a white head.
     expect(css).toMatch(/\.cold-start-splash__seg \{[^}]*stroke: var\(--cold-start-track\)[^}]*opacity: var\(--cold-start-track-opacity\)/);
     expect(css).toContain("--cold-start-track-opacity: 0.12;");
     expect(css).toMatch(/:root\[data-theme="light"\] \.cold-start-splash \{[^}]*--cold-start-head: #FFFFFF/);
-    // Dark: a solid white track (opacity 1, never lit) and a light Bone Mono clay head with a glow.
-    expect(css).toMatch(/:root\[data-theme="dark"\] \.cold-start-splash \{[^}]*--cold-start-track: #FFFFFF;[^}]*--cold-start-track-opacity: 1;[^}]*--cold-start-head: #F4C4A0;[^}]*--cold-start-glow-display: inline/);
+    // Dark: a solid white track (opacity 1, never lit) and a bright Mike green head with a glow.
+    expect(css).toMatch(/:root\[data-theme="dark"\] \.cold-start-splash \{[^}]*--cold-start-track: #FFFFFF;[^}]*--cold-start-track-opacity: 1;[^}]*--cold-start-head: #2BEE8F;[^}]*--cold-start-glow-display: inline/);
     expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*\.cold-start-splash \{[^}]*--cold-start-track: #FFFFFF;[^}]*--cold-start-track-opacity: 1/);
     expect(css).toContain("--cold-start-ring: 176px");
     expect(css).toContain("--cold-start-mark: 104px");
@@ -211,11 +211,11 @@ describe("Welcome ring, dark appearance", () => {
     expect(css).toMatch(/\.wnr \{[^}]*--wnr-head-glow-display: none/);
   });
 
-  it("turns each segment from white to the Bone Mono clay over 400 ms, hides the old tint track and glows the clay head", () => {
+  it("turns each segment from white to its family colour over 400 ms, hides the old tint track and glows the green head", () => {
     expect(css).toMatch(dark("--wnr-track-opacity: 0;"));
     expect(css).toMatch(dark("--wnr-seg-anim: wnr-seg-tint;"));
     expect(css).toMatch(dark("--wnr-seg-ms: 400ms;"));
-    expect(css).toMatch(dark("--wnr-head: rgb\\(244, 196, 160\\);"));
+    expect(css).toMatch(dark("--wnr-head: rgb\\(43, 238, 143\\);"));
     expect(css).toMatch(dark("--wnr-head-glow-display: inline;"));
     expect(css).toMatch(/@keyframes wnr-seg-tint \{\s*from \{ stroke: #FFFFFF; \}/);
   });

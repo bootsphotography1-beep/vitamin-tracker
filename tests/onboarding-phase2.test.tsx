@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement, Fragment, useEffect, type ReactNode } from "react";
+import { act, createElement, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
@@ -12,7 +12,7 @@ import { FirstMealNameStep, cleanFirstName } from "../src/components/firstmeal/F
 import { JOURNEY_TIMING, JourneyStartsMoment, journeyBeats } from "../src/components/firstmeal/JourneyStartsMoment";
 import { MIKE_THEMES } from "../src/lib/mikeCustomization";
 import { loadProfile, saveProfile } from "../src/lib/nutrientReference";
-import { defaultState, saveState, STORAGE_KEY } from "../src/lib/storage";
+import { defaultState, loadState, saveState, STORAGE_KEY } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
 import { cssSection } from "./cssSection";
 
@@ -53,12 +53,14 @@ function withProviders(node: ReactNode, withCustomization = false) {
 }
 
 /** Puts the app on the You tab, so the walkthrough is a replay. */
-function NavigateToPreferences() {
-  const { dispatch } = useAppState();
+function ReplayFlow() {
+  const { state, dispatch } = useAppState();
   useEffect(() => {
     dispatch({ type: "navigate", view: "preferences" });
   }, [dispatch]);
-  return null;
+  return state.view === "preferences"
+    ? createElement(FirstMealFlow)
+    : createElement("div", { "data-testid": "phase2-today" });
 }
 
 /** Let the lazily loaded screens finish arriving. */
@@ -408,7 +410,7 @@ describe("Phase 2 · the first-run route", () => {
     await settle();
     expect(host.querySelector('[data-testid="fm-result"]')).not.toBeNull();
 
-    act(() => buttonWithText(host, "Open Today").click());
+    act(() => buttonWithText(host, "Skip for now").click());
     await settle();
     expect(host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
   });
@@ -418,20 +420,12 @@ describe("Phase 2 · the first-run route", () => {
     seedSavedMeal();
 
     const { host } = mount(
-      withProviders(
-        createElement(
-          Fragment,
-          null,
-          createElement(NavigateToPreferences, null),
-          createElement(FirstMealFlow, {}),
-        ),
-      ),
+      withProviders(createElement(ReplayFlow)),
     );
     await settle();
-    expect(host.querySelector('[data-testid="fm-result"]')).not.toBeNull();
-
-    act(() => buttonWithText(host, "Open Today").click());
-    expect(host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
+    expect(host.querySelector('[data-testid="fm-result"]')).toBeNull();
+    expect(host.querySelector('[data-testid="phase2-today"]')).not.toBeNull();
+    expect(loadState().state.firstMeal?.onboarding.deferred).toBe(true);
   });
 });
 

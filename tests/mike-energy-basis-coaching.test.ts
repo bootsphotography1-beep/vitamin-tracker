@@ -81,18 +81,11 @@ describe("local preamble", () => {
   const ask = (context: MikeChatContext, prompt = "something quick") =>
     askMike({ prompt, context, diet: "none", exclusions: [], now: NOW });
 
-  it("labels remaining calories against the general reference", async () => {
-    const reply = await ask(base("reference"));
-    expect(reply.suggestions.length).toBeGreaterThan(0);
-    expect(reply.reply).toMatch(/against the general 2,000 kcal reference/);
-    expect(reply.reply).not.toMatch(/left today/);
-  });
-
-  it("keeps the personal wording for a personalized target and for older contexts", async () => {
-    for (const context of [base("personalized"), base()]) {
+  it("keeps calorie-balance commentary out of unprompted recipe replies", async () => {
+    for (const context of [base("reference"), base("personalized"), base()]) {
       const reply = await ask(context);
-      expect(reply.reply).toMatch(/kcal left today/);
-      expect(reply.reply).not.toMatch(/general 2,000/);
+      expect(reply.suggestions.length).toBeGreaterThan(0);
+      expect(reply.reply).not.toMatch(/left today|general 2,000|calorie target/);
     }
   });
 

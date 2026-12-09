@@ -1,0 +1,342 @@
+/* App depth: the Mike logo's gradient (mint #31DEB6 -> green #6FE998 -> lime #AFF36A, with deep
+ * teal #0B3B33) as soft light behind the whole app, and glass that bends it.
+ *
+ * Layers, back to front
+ *   1. body::before / body::after   fixed, full viewport, behind #root (z-index -1, above the canvas
+ *      colour). ::before is the static wash (dark: the teal vignette), ::after the glows, which
+ *      drift on transform + opacity only (28 s, ease-in-out, alternate). No filter is animated.
+ *   2. Flat page backgrounds (shell, header, footer, Today stack) are transparent so it shows.
+ *   3. Glass surfaces keep their backdrop-filter (blur + saturate: WebKit can blur the glows behind
+ *      them) and add a refraction layer: a pseudo-element painting the same glow field scaled
+ *      ~6% and nudged, masked toward the rim, so the light looks bent at the edges, plus a
+ *      specular top edge and a soft inner shadow.
+ *        - Fixed chrome (dock, +, avatar, edit pills) is aligned to the field by --gr-* vars that
+ *          src/lib/useGlassRefraction.ts publishes (rAF-throttled, resize/viewport only).
+ *        - Cards stay CSS-only: a static rim-light version, no JS, no layout reads.
+ *
+ * `backdrop-filter: url(#svg)` is not used: WebKit (iOS WKWebView) does not support it.
+ *
+ * Colours: every glow alpha is a token below. Light peaks 0.20 / 0.19 / 0.12 and dark peaks
+ * 0.22 / 0.20 keep body text at WCAG AA (tests/app-depth.test.ts recomputes the worst case). */
+
+/* ---------- tokens ---------- */
+
+:root {
+  --depth-mint: 49 222 182;
+  --depth-green: 111 233 152;
+  --depth-lime: 175 243 106;
+  --depth-teal: 11 59 51;
+
+  /* Light: mint and lime glows on the canvas (peak alpha at the glow centre). */
+  --depth-a-mint: 0.2;
+  --depth-a-lime: 0.19;
+  --depth-a-green: 0.12;
+  --depth-a-teal: 0;
+  --depth-drift: 28s;
+  /* The second glow's colour: lime on the light canvas, green on the dark one. */
+  --depth-rgb-b: var(--depth-lime);
+
+  /* The glow field, in fractions of the viewport. Shared by the page layer and every refraction layer. */
+  --depth-field:
+    radial-gradient(ellipse 74% 34% at 94% 2%,
+      rgb(var(--depth-mint) / calc(var(--depth-a-mint) * 1.0)) 0%,
+      rgb(var(--depth-mint) / calc(var(--depth-a-mint) * 0.7)) 22%,
+      rgb(var(--depth-mint) / calc(var(--depth-a-mint) * 0.36)) 45%,
+      rgb(var(--depth-mint) / calc(var(--depth-a-mint) * 0.1)) 70%,
+      rgb(var(--depth-mint) / 0) 100%),
+    radial-gradient(ellipse 84% 32% at 2% 98%,
+      rgb(var(--depth-rgb-b) / calc(var(--depth-a-lime) * 1.0)) 0%,
+      rgb(var(--depth-rgb-b) / calc(var(--depth-a-lime) * 0.7)) 22%,
+      rgb(var(--depth-rgb-b) / calc(var(--depth-a-lime) * 0.36)) 45%,
+      rgb(var(--depth-rgb-b) / calc(var(--depth-a-lime) * 0.1)) 70%,
+      rgb(var(--depth-rgb-b) / 0) 100%),
+    radial-gradient(ellipse 58% 24% at 104% 56%,
+      rgb(var(--depth-green) / calc(var(--depth-a-green) * 1.0)) 0%,
+      rgb(var(--depth-green) / calc(var(--depth-a-green) * 0.7)) 22%,
+      rgb(var(--depth-green) / calc(var(--depth-a-green) * 0.36)) 45%,
+      rgb(var(--depth-green) / calc(var(--depth-a-green) * 0.1)) 70%,
+      rgb(var(--depth-green) / 0) 100%);
+
+  /* The static wash: dark teal vignette (alpha 0 on the light canvas). Two tight bands behind the
+     status area / header and the dock, and a faint wash that carries the teal inward without going
+     near secondary text (dark tertiary text #7C848B needs the page behind it no lighter than about
+     #0D1C1C, so the wash stays under ~6% teal). */
+  --depth-wash:
+    radial-gradient(ellipse 110% 72px at 50% 0%, rgb(var(--depth-teal) / var(--depth-a-teal)), rgb(var(--depth-teal) / calc(var(--depth-a-teal) * 0.55)) 45%, rgb(var(--depth-teal) / 0) 100%),
+    radial-gradient(ellipse 110% 96px at 50% 100%, rgb(var(--depth-teal) / var(--depth-a-teal)), rgb(var(--depth-teal) / calc(var(--depth-a-teal) * 0.55)) 45%, rgb(var(--depth-teal) / 0) 100%),
+    radial-gradient(ellipse 140% 50% at 50% 0%, rgb(var(--depth-teal) / calc(var(--depth-a-teal) * 0.06)), rgb(var(--depth-teal) / 0) 100%),
+    radial-gradient(ellipse 140% 40% at 50% 100%, rgb(var(--depth-teal) / calc(var(--depth-a-teal) * 0.06)), rgb(var(--depth-teal) / 0) 100%);
+
+  /* Glass materials (light). */
+  --glass-fill: rgba(255, 255, 255, 0.58);
+  --glass-fill-strong: rgba(255, 255, 255, 0.7);
+  --glass-specular: rgba(255, 255, 255, 0.85);
+  --glass-rim: rgba(255, 255, 255, 0.55);
+  --glass-inner-shadow: rgba(17, 20, 23, 0.07);
+  --glass-drop: 0 6px 20px rgba(17, 20, 23, 0.09);
+  --glass-refract-opacity: 0.75;
+  --glass-card-glow: 0.8;
+  --glass-blur: 20px;
+  --glass-saturate: 165%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --depth-a-mint: 0.2;
+    --depth-a-lime: 0.2;
+    --depth-a-green: 0.07;
+    --depth-rgb-b: var(--depth-green);
+    --depth-a-teal: 0.9;
+    --glass-fill: rgba(23, 26, 29, 0.74);
+    --glass-fill-strong: rgba(23, 26, 29, 0.8);
+    --glass-specular: rgba(255, 255, 255, 0.2);
+    --glass-rim: rgba(255, 255, 255, 0.1);
+    --glass-inner-shadow: rgba(0, 0, 0, 0.35);
+    --glass-drop: 0 8px 26px rgba(0, 0, 0, 0.4);
+    --glass-refract-opacity: 0.9;
+    --glass-card-glow: 0.5;
+  }
+}
+
+:root[data-theme="dark"] {
+  --depth-a-mint: 0.2;
+  --depth-a-lime: 0.2;
+  --depth-a-green: 0.07;
+  --depth-rgb-b: var(--depth-green);
+  --depth-a-teal: 0.9;
+  --glass-fill: rgba(23, 26, 29, 0.74);
+  --glass-fill-strong: rgba(23, 26, 29, 0.8);
+  --glass-specular: rgba(255, 255, 255, 0.2);
+  --glass-rim: rgba(255, 255, 255, 0.1);
+  --glass-inner-shadow: rgba(0, 0, 0, 0.35);
+  --glass-drop: 0 8px 26px rgba(0, 0, 0, 0.4);
+  --glass-refract-opacity: 0.9;
+  --glass-card-glow: 0.5;
+}
+
+/* ---------- 1. the depth layer ---------- */
+
+/* Static wash. Light: nothing (the canvas is the wash). Dark: the deep teal vignette, strongest at
+   the top and bottom edges, so the glass chrome sits on teal and the middle stays near-black. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--depth-wash);
+}
+
+/* The glows. Oversized by scaling (never by layout) so the drift never exposes an edge; the only
+   things that move are transform and opacity. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--depth-field);
+  transform: translate3d(0, 0, 0) scale(1.06);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  animation: depth-drift var(--depth-drift) ease-in-out infinite alternate;
+}
+
+@keyframes depth-drift {
+  0% { transform: translate3d(-1.2%, 0.8%, 0) scale(1.06); opacity: 0.86; }
+  100% { transform: translate3d(1.6%, -1.4%, 0) scale(1.1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::after {
+    animation: none;
+    will-change: auto;
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+/* ---------- 2. flat page backgrounds let the layer through ---------- */
+
+.phone-shell,
+:root .phone-shell .ms-header.app-header,
+.phone-shell .phone-bottom,
+.mike-section,
+.mike-today {
+  background: transparent;
+}
+
+/* Content used to fade into an opaque canvas strip above the dock. The strip would hide the glows,
+   so the scroller itself fades out under the dock and in under the header instead (a static mask:
+   it does not change while scrolling). */
+.phone-bottom::before {
+  display: none;
+}
+
+.mike-refresh-surface > .scroll-viewport {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 26px), transparent 100%);
+}
+
+/* The Add food sheet is a full-screen opaque sheet (no backdrop blur on purpose: it slides every
+   frame). It paints its own static copy of the glow field so it reads as the same room as the page. */
+.mike-add-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--depth-field), var(--depth-wash);
+  transform: scale(1.06);
+}
+
+.mike-add-sheet .mike-add-sheet-footer {
+  background: transparent;
+}
+
+/* ---------- 3. glass: refraction, specular edge, inner shadow ---------- */
+
+/* 3a. Fixed chrome, aligned to the page glows. --gr-px/--gr-py/--gr-bw/--gr-bh come from
+   useGlassRefraction; before it has measured (and when it never runs) the field is simply
+   painted at the viewport size from the element's top-left, which still reads as a soft tint. */
+.phone-bottom .bottom-nav.ms-dock,
+.phone-bottom .ms-add-button,
+.phone-shell .mike-header-avatar,
+:root .tle-pill {
+  isolation: isolate;
+}
+
+.phone-bottom .bottom-nav.ms-dock::before,
+.phone-bottom .ms-add-button::before,
+.phone-shell .mike-header-avatar::before,
+:root .tle-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: var(--depth-field);
+  background-repeat: no-repeat;
+  background-size: var(--gr-bw, 112vw) var(--gr-bh, 112vh);
+  background-position: var(--gr-px, 0) var(--gr-py, 0);
+  opacity: var(--glass-refract-opacity);
+  /* Strongest at the rim, clear in the middle: the light is bent where the glass curves. */
+  -webkit-mask-image: radial-gradient(closest-side, transparent 48%, #000 100%);
+  mask-image: radial-gradient(closest-side, transparent 48%, #000 100%);
+}
+
+.phone-bottom .bottom-nav.ms-dock {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow:
+    var(--glass-drop),
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 0 0 1px var(--glass-rim),
+    inset 0 -10px 18px -12px var(--glass-inner-shadow);
+}
+
+/* The "+": still the ink circle (the icon keeps its AA contrast), made translucent enough that the
+   glows read through, with the same specular edge and rim. */
+.phone-bottom .ms-add-button {
+  background: color-mix(in srgb, var(--mike-cta) 93%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow:
+    0 6px 18px color-mix(in srgb, var(--mike-ink) 22%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -6px 12px -6px rgba(0, 0, 0, 0.35);
+}
+
+.phone-bottom .ms-add-button {
+  position: relative;
+}
+
+.phone-bottom .ms-add-button > * {
+  position: relative;
+}
+
+.phone-shell .mike-header-avatar {
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: blur(14px) saturate(var(--glass-saturate));
+  backdrop-filter: blur(14px) saturate(var(--glass-saturate));
+  box-shadow:
+    0 2px 10px rgba(17, 20, 23, 0.08),
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 0 0 1px var(--glass-rim);
+}
+
+:root .tle-pill {
+  background: var(--glass-fill-strong);
+  box-shadow:
+    var(--glass-drop),
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 -6px 10px -6px var(--glass-inner-shadow);
+}
+
+/* 3b. Cards: CSS only. A rim light from the two glow directions (mint top-right, lime bottom-left),
+   masked to the edge, so the blurred glows behind read as bent at the glass edge. No scroll
+   dependence and no per-card measurement. */
+.mike-today .mike-today-hero.is-bento .mike-bento-card,
+.phone-shell .chart-bento-card,
+.chart-detail-card,
+.sa-card {
+  isolation: isolate;
+}
+
+.mike-today .mike-today-hero.is-bento .mike-bento-card::after,
+.phone-shell .chart-bento-card::after,
+.chart-detail-card::after,
+.sa-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse 70% 60% at 100% 0%, rgb(var(--depth-mint) / calc(var(--depth-a-mint) * var(--glass-card-glow))), rgb(var(--depth-mint) / 0) 100%),
+    radial-gradient(ellipse 80% 60% at 0% 100%, rgb(var(--depth-rgb-b) / calc((var(--depth-a-lime) + var(--depth-a-green) * 0.6) * var(--glass-card-glow))), rgb(var(--depth-rgb-b) / 0) 100%);
+  background-size: 112% 112%;
+  background-position: 62% 58%;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 -10px 18px -14px var(--glass-inner-shadow);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 52%, #000 100%);
+  mask-image: radial-gradient(closest-side, transparent 52%, #000 100%);
+}
+
+/* ---------- Reduce Transparency / engines without backdrop-filter ---------- */
+
+@media (prefers-reduced-transparency: reduce) {
+  .phone-bottom .bottom-nav.ms-dock,
+  .phone-shell .mike-header-avatar,
+  :root .tle-pill {
+    background: var(--mike-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .phone-bottom .ms-add-button {
+    background: var(--mike-cta);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .phone-bottom .bottom-nav.ms-dock::before,
+  .phone-bottom .ms-add-button::before,
+  .phone-shell .mike-header-avatar::before,
+  :root .tle-pill::before,
+  .mike-today .mike-today-hero.is-bento .mike-bento-card::after,
+  .phone-shell .chart-bento-card::after,
+  .chart-detail-card::after,
+  .sa-card::after {
+    display: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .phone-bottom .bottom-nav.ms-dock,
+  .phone-shell .mike-header-avatar,
+  :root .tle-pill {
+    background: var(--mike-surface);
+  }
+}

@@ -1,0 +1,448 @@
+import { act, createElement, useEffect, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider } from "../src/state/AuthContext";
+import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
+import { ReminderProvider } from "../src/state/ReminderContext";
+import { FirstMealFlow } from "../src/components/firstmeal/FirstMealFlow";
+import { FirstMealConnectAgent } from "../src/components/firstmeal/FirstMealConnectAgent";
+import { haptic } from "../src/lib/haptics";
+import { onAnalyticsEvent, resetAnalyticsForTests, type AnalyticsRecord } from "../src/lib/analytics";
+import { AUTH_SESSION_KEY } from "../src/lib/supabaseAuth";
+import { STORAGE_KEY } from "../src/lib/storage";
+
+vi.mock("../src/lib/haptics", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/haptics")>();
+  return { ...actual, haptic: vi.fn() };
+});
+
+/* "Log food from your own AI": the page after the account step. It is offered only when
+ * VITE_AGENT_MCP_URL is set and the walkthrough is a first run (not a replay from You). Every
+ * other way out of the walkthrough (guest, deferred, unset URL) must behave as it always did. */
+
+const MCP_BASE = "https://mike-mcp.example.workers.dev";
+const MCP_LINK = `${MCP_BASE}/mcp`;
+const EMAIL = "fin@example.com";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let mounted: { host: HTMLElement; unmount: () => void } | undefined;
+
+function mount(node: ReactNode): { host: HTMLElement; unmount: () => void } {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root: Root = createRoot(host);
+  act(() => root.render(node));
+  const handle = {
+    host,
+    unmount: () => {
+      act(() => root.unmount());
+      host.remove();
+    },
+  };
+  mounted = handle;
+  return handle;
+}
+
+function withProviders(node: ReactNode) {
+  return createElement(
+    AuthProvider,
+    null,
+    createElement(AppStateProvider, null, createElement(ReminderProvider, null, node)),
+  );
+}
+
+/** Shows the view the app is on, so a test can see where the run landed. */
+function ViewProbe() {
+  const { state } = useAppState();
+  return createElement("output", { "data-testid": "view-probe" }, state.view);
+}
+
+/** Puts the app on the You tab before the walkthrough mounts, so it is a replay. */
+function ReplayFlow({ initialWelcomeAction }: { initialWelcomeAction?: "sign-in" }) {
+  const { state, dispatch } = useAppState();
+  useEffect(() => {
+    dispatch({ type: "navigate", view: "preferences" });
+  }, [dispatch]);
+  return state.view === "preferences"
+    ? createElement(FirstMealFlow, { initialWelcomeAction: initialWelcomeAction ?? null })
+    : createElement("div", { "data-testid": "not-yet" });
+}
+
+function firstRun(): ReactNode {
+  return withProviders(createElement("div", null, createElement(FirstMealFlow, {}), createElement(ViewProbe, {})));
+}
+
+async function settle(): Promise<void> {
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+}
+
+function setInputValue(el: HTMLInputElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+function click(host: HTMLElement, testId: string): void {
+  const node = host.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  expect(node, `missing ${testId}`).not.toBeNull();
+  act(() => node!.click());
+}
+
+function fakeJwt(sub: string, email: string): string {
+  const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" })).replace(/=/g, "");
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const payload = btoa(JSON.stringify({ sub, email, exp })).replace(/=/g, "");
+  return `${header}.${payload}.sig`;
+}
+
+/** Stubs the Supabase password sign-in so the account step succeeds. */
+function stubSignIn(): void {
+  const jwt = fakeJwt("user-agent", EMAIL);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes("/auth/v1/token")) {
+      return {
+        ok: true,
+        json: async () => ({
+          access_token: jwt,
+          refresh_token: "refresh-agent",
+          expires_in: 3600,
+          user: { id: "user-agent", email: EMAIL },
+        }),
+      } as Response;
+    }
+    return { ok: false, status: 400, json: async () => ({ msg: "Unexpected" }) } as Response;
+  });
+}
+
+/** Fills and submits the account card. The sign-in card can start folded behind "Use email". */
+async function signInWithEmail(host: HTMLElement): Promise<void> {
+  const card = host.querySelector<HTMLElement>('[data-testid="signin-account-card"]');
+  if (card?.hidden) click(host, "signin-use-email");
+  const form = host.querySelector<HTMLFormElement>('[data-testid="signin-account-card"] form');
+  expect(form, "sign-in form").not.toBeNull();
+  setInputValue(form!.querySelector<HTMLInputElement>('input[type="email"]')!, EMAIL);
+  setInputValue(form!.querySelector<HTMLInputElement>('input[type="password"]')!, "strongpass123");
+  await act(async () => {
+    form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  await settle();
+}
+
+/** Welcome → "Already have an account? Sign in" → the account step → success. */
+async function signInFromWelcome(host: HTMLElement): Promise<void> {
+  await settle();
+  click(host, "fm-welcome-signin");
+  await settle();
+  await signInWithEmail(host);
+}
+
+/** Welcome → "Log your first meal" → add one food → save → result. */
+async function logFirstMealToResult(host: HTMLElement): Promise<void> {
+  click(host, "fm-get-started");
+  await settle();
+  expect(host.querySelector('[data-testid="fm-add-food"]')).not.toBeNull();
+  click(host, "fm-add-another-food");
+  const search = host.querySelector<HTMLInputElement>('input[placeholder="Search foods"]');
+  expect(search).not.toBeNull();
+  setInputValue(search!, "oat");
+  await settle();
+  act(() => host.querySelector<HTMLButtonElement>(".food-row.search-result")!.click());
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button')!.click());
+  click(host, "fm-save-meal");
+  await settle();
+  expect(host.querySelector('[data-testid="fm-result"]')).not.toBeNull();
+}
+
+/** Whether the walkthrough has closed (`deferred`, the same write the Continue exits make). The
+ *  app unmounts the flow then; this harness keeps it mounted, so the run's stored state is the check. */
+function runIsClosed(): boolean {
+  const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
+  return stored.firstMeal?.onboarding?.deferred === true;
+}
+
+function connectAgentPage(host: HTMLElement): Element | null {
+  return host.querySelector('[data-testid="fm-connect-agent"]');
+}
+
+function currentView(host: HTMLElement): string | null {
+  return host.querySelector('[data-testid="view-probe"]')?.textContent ?? null;
+}
+
+let records: AnalyticsRecord[] = [];
+let unsubscribe: (() => void) | undefined;
+let originalClipboard: PropertyDescriptor | undefined;
+
+function stubClipboard(writeText: (text: string) => Promise<void>): ReturnType<typeof vi.fn> {
+  const spy = vi.fn(writeText);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: spy } });
+  return spy;
+}
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  window.localStorage.clear();
+  resetAnalyticsForTests();
+  records = [];
+  unsubscribe = onAnalyticsEvent((record) => records.push(record));
+  originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  vi.stubEnv("VITE_SUPABASE_URL", "https://mock-project.supabase.co");
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_testkey123456");
+  vi.mocked(haptic).mockClear();
+});
+
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+  unsubscribe?.();
+  window.localStorage.clear();
+  resetAnalyticsForTests();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+  else delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+});
+
+describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
+  it("does not show the page when the URL is unset, and finishing the account completes the run as before", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", "");
+    stubSignIn();
+    mounted = mount(firstRun());
+    const { host } = mounted;
+
+    await signInFromWelcome(host);
+
+    expect(connectAgentPage(host)).toBeNull();
+    expect(host.textContent).not.toContain("Log food from your own AI");
+    expect(currentView(host)).toBe("diary");
+    expect(runIsClosed()).toBe(true);
+    expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(false);
+  });
+
+  it("shows the page after the account step, with the link, the steps and the setup guide", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
+    stubSignIn();
+    mounted = mount(firstRun());
+    const { host } = mounted;
+
+    await signInFromWelcome(host);
+
+    const page = connectAgentPage(host);
+    expect(page).not.toBeNull();
+    expect(page?.querySelector("h1")?.textContent).toBe("Log food from your own AI");
+    expect(page?.textContent).toContain("Send a meal photo to Claude or ChatGPT. It logs the meal to Mike for you.");
+    expect(host.querySelector('[data-testid="fm-connect-agent-steps"]')?.textContent).toBe(
+      "Copy your Mike linkIn Claude or ChatGPT, add it as a connectorSign in to Mike when asked",
+    );
+    const link = host.querySelector<HTMLInputElement>('[data-testid="fm-connect-agent-link"]');
+    expect(link?.value).toBe(MCP_LINK);
+    expect(link?.getAttribute("aria-label")).toBe(MCP_LINK);
+    const guide = host.querySelector<HTMLAnchorElement>('[data-testid="fm-connect-agent-guide"]');
+    expect(guide?.textContent).toBe("Full setup steps");
+    expect(guide?.getAttribute("href")).toBe(`${MCP_BASE}/`);
+    expect(guide?.getAttribute("target")).toBe("_blank");
+    expect(guide?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(host.textContent).toContain("You can do this later in More › Connected agents.");
+    expect(host.querySelector('[data-testid="fm-connect-agent-continue"]')?.textContent).toBe("Continue");
+    expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(true);
+  });
+
+  it("copies the link, shows Copied with a light haptic, and Continue lands on the diary", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
+    stubSignIn();
+    const writeText = stubClipboard(async () => undefined);
+    mounted = mount(firstRun());
+    const { host } = mounted;
+    await signInFromWelcome(host);
+
+    click(host, "fm-connect-agent-copy");
+    await settle();
+
+    expect(writeText).toHaveBeenCalledWith(MCP_LINK);
+    expect(host.querySelector('[data-testid="fm-connect-agent-copy"]')?.textContent).toBe("Copied");
+    expect(haptic).toHaveBeenCalledWith("light");
+    expect(host.querySelector('[data-testid="fm-connect-agent-copy"]')?.getAttribute("data-copied")).toBe("true");
+    expect(host.querySelector('[data-testid="fm-connect-agent"]')?.getAttribute("data-copy")).toBe("copied");
+
+    click(host, "fm-connect-agent-continue");
+    await settle();
+
+    expect(currentView(host)).toBe("diary");
+    expect(runIsClosed()).toBe(true);
+    const done = records.find((r) => r.event === "onboarding_step_completed" && r.properties.step === "connect_agent");
+    expect(done?.properties).toMatchObject({ step: "connect_agent", copied: true, opened_steps: false });
+    expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(true);
+  });
+
+  it("records that the setup guide was opened when Continue is tapped", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
+    stubSignIn();
+    mounted = mount(firstRun());
+    const { host } = mounted;
+    await signInFromWelcome(host);
+
+    // A link that opens in a new tab: the click is recorded, the navigation itself is not followed here.
+    const guide = host.querySelector<HTMLAnchorElement>('[data-testid="fm-connect-agent-guide"]')!;
+    guide.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    act(() => guide.click());
+    click(host, "fm-connect-agent-continue");
+    await settle();
+
+    const done = records.find((r) => r.event === "onboarding_step_completed" && r.properties.step === "connect_agent");
+    expect(done?.properties).toMatchObject({ step: "connect_agent", copied: false, opened_steps: true });
+  });
+
+  it("shows the fallback message when the clipboard rejects, and keeps the link selectable", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
+    stubSignIn();
+    stubClipboard(() => Promise.reject(new Error("denied")));
+    mounted = mount(firstRun());
+    const { host } = mounted;
+    await signInFromWelcome(host);
+
+    vi.mocked(haptic).mockClear();
+    click(host, "fm-connect-agent-copy");
+    await settle();
+
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn’t copy. Press and hold the link to copy it.");
+    expect(host.querySelector('[data-testid="fm-connect-agent-copy"]')?.textContent).toBe("Copy link");
+    expect(host.querySelector('[data-testid="fm-connect-agent"]')?.getAttribute("data-copy")).toBe("failed");
+    expect(haptic).not.toHaveBeenCalledWith("light");
+  });
+
+  it("shows the fallback message when the browser has no clipboard API", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
+    stubSignIn();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    mounted = mount(firstRun());
+    const { host } = mounted;
+    await signInFromWelcome(host);
+
+    click(host, "fm-connect-agent-copy");
+    await settle();
+
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn’t copy. Press and hold the link to copy it.");
+  });
+
+  it("resets Copied back to Copy link after two seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      stubClipboard(async () => undefined);
+      mounted = mount(createElement(FirstMealConnectAgent, { baseUrl: MCP_BASE, onContinue: () => undefined }));
+      const { host } = mounted;
+
+      click(host, "fm-connect-agent-copy");
+      // Let the clipboard promise settle before reading the label.
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(host.querySelector('[data-testid="fm-connect-agent-copy"]')?.textContent).toBe("Copied");
+
+      act(() => {
+        vi.advanceTimersByTime(1999);
+      });
+      expect(host.querySelector('[data-testid="fm-connect-agent-copy"]')?.textContent).toBe("Copied");
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(host.querySelector('[data-testid="fm-connect-agent-copy"]')?.textContent).toBe("Copy link");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /** A signed-in person who has just logged a meal: skipping targets takes the already-signed-in path. */
+  function seedSignedIn(): void {
+    window.localStorage.setItem(
+      AUTH_SESSION_KEY,
+      JSON.stringify({
+        accessToken: "token-agent",
+        refreshToken: "refresh-agent",
+        expiresAt: Date.now() + 3_600_000,
+        user: { id: "user-agent", email: EMAIL },
+      }),
+    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => ({ ok: false, status: 400, json: async () => ({}) }) as Response,
+    );
+  }
+
+  it("signed in: skipping targets shows the page, and Continue closes the run", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
+    seedSignedIn();
+    mounted = mount(firstRun());
+    const { host } = mounted;
+    await settle();
+    await logFirstMealToResult(host);
+
+    click(host, "fm-skip-account");
+    await settle();
+
+    expect(connectAgentPage(host)).not.toBeNull();
+    expect(host.querySelector('[data-testid="fm-connect-agent-link"]')?.getAttribute("value")).toBe(MCP_LINK);
+    expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(true);
+
+    click(host, "fm-connect-agent-continue");
+    await settle();
+
+    expect(currentView(host)).toBe("diary");
+    expect(runIsClosed()).toBe(true);
+  });
+
+  it("signed in with the URL unset: skipping targets closes the run straight away", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", "");
+    seedSignedIn();
+    mounted = mount(firstRun());
+    const { host } = mounted;
+    await settle();
+    await logFirstMealToResult(host);
+
+    click(host, "fm-skip-account");
+    await settle();
+
+    expect(connectAgentPage(host)).toBeNull();
+    expect(currentView(host)).toBe("diary");
+    expect(runIsClosed()).toBe(true);
+  });
+
+  it("never shows the page after 'Continue as guest' from the account step", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
+    mounted = mount(firstRun());
+    const { host } = mounted;
+    await settle();
+    await logFirstMealToResult(host);
+
+    click(host, "fm-skip-account");
+    await settle();
+    expect(host.querySelector("h1")?.textContent).toBe("Keep your dinner");
+    // In onboarding, "Skip for now" continues as a guest straight away.
+    click(host, "signin-skip-account");
+    await settle();
+
+    expect(connectAgentPage(host)).toBeNull();
+    expect(host.textContent).not.toContain("Log food from your own AI");
+    expect(currentView(host)).toBe("diary");
+  });
+
+  it("never shows the page for a replay opened from You, even with the URL set", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
+    stubSignIn();
+    // A replay from You hides the welcome's sign-in link, so open the account step directly.
+    mounted = mount(withProviders(createElement(ReplayFlow, { initialWelcomeAction: "sign-in" })));
+    const { host } = mounted;
+    await settle();
+    expect(host.querySelector("form")).not.toBeNull();
+
+    await signInWithEmail(host);
+
+    expect(connectAgentPage(host)).toBeNull();
+    expect(host.textContent).not.toContain("Log food from your own AI");
+  });
+});

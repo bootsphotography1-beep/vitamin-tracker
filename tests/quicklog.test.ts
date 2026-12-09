@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setMikeClockForTests } from "../src/lib/mikeMealMoment";
 import { FOODS, FOOD_MAP } from "../src/data/foods";
 import { CONSENT_VERSION } from "../src/data/planVersions";
 import { computeVersions, type PlanInput } from "../src/lib/mealPlan";
@@ -753,5 +754,35 @@ describe("Quick Log is an explicit multi-add flow", () => {
 
     state = reducer(state, { type: "openQuickLog", meal: "breakfast" });
     expect(state.quickLog.meal).toBe("dinner");
+  });
+
+  describe("+ follows Mike's clock (owner, 2026-12-09)", () => {
+    const at = (h: number, m: number) => setMikeClockForTests(() => new Date(2026, 11, 8, h, m));
+    afterEach(() => setMikeClockForTests(() => new Date(2026, 11, 7, 17, 30)));
+
+    it("opens Snacks at 9:37 pm, the meal Mike logs to, not Breakfast", () => {
+      at(21, 37);
+      const state = reducer(initialAppState(), { type: "openQuickLog" });
+      expect(state.quickLog.meal).toBe("snacks");
+      at(8, 0);
+      expect(reducer(initialAppState(), { type: "openQuickLog" }).quickLog.meal).toBe("breakfast");
+      at(12, 30);
+      expect(reducer(initialAppState(), { type: "openQuickLog" }).quickLog.meal).toBe("lunch");
+    });
+
+    it("a hand pick holds until the clock moves to the next meal", () => {
+      at(12, 30);
+      let state = reducer(initialAppState(), { type: "openQuickLog" });
+      state = reducer(state, { type: "setQuickLogMeal", meal: "breakfast" });
+      state = reducer(state, { type: "closeQuickLog" });
+      at(13, 15);
+      state = reducer(state, { type: "openQuickLog" });
+      expect(state.quickLog.meal).toBe("breakfast");
+      state = reducer(state, { type: "closeQuickLog" });
+      at(18, 45);
+      state = reducer(state, { type: "openQuickLog" });
+      expect(state.quickLog.meal).toBe("dinner");
+      expect(state.quickLog.mealExplicit).toBe(false);
+    });
   });
 });

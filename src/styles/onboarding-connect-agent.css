@@ -1,0 +1,158 @@
+/* First run: "Log food from your own AI" (the page after the account step).
+   Built from the v3 onboarding classes (.fm-inner, .fm-title, .fm-body, .fm-actions); this
+   file only adds the layout of the link row, the numbered steps and the guide link. Colours
+   are the app's --mike-* tokens, so light and dark mode follow the app theme. */
+
+.fm-connect-agent {
+  min-height: calc(var(--vv-visible, 100dvh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 46px);
+  min-width: 0;
+  width: 100%;
+  padding-top: 18px;
+  gap: 20px;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.fm-connect-agent .fm-connect-agent-title {
+  margin: 6px 0 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(2rem, 9vw, 2.4rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.fm-connect-agent .fm-connect-agent-body {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--mike-text-2);
+  text-wrap: pretty;
+}
+
+.fm-connect-agent-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: fm-connect-step;
+}
+
+.fm-connect-agent-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  counter-increment: fm-connect-step;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--mike-text);
+}
+
+.fm-connect-agent-steps li::before {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--mike-selection);
+  color: var(--mike-selection-ink);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  content: counter(fm-connect-step);
+}
+
+.fm-connect-agent-link-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.fm-connect-agent .fm-connect-agent-link {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 16px; /* 16px stops iOS zooming the page when the field is tapped */
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.fm-connect-agent .fm-connect-agent-copy {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font-size: 15px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.fm-connect-agent .fm-connect-agent-copy[data-copied="true"] {
+  background: var(--mike-surface);
+  color: var(--mike-text);
+}
+
+.fm-connect-agent[data-motion="animated"] .fm-connect-agent-copy {
+  transition: transform 120ms var(--mike-ease), background-color 160ms ease, color 160ms ease;
+}
+
+.fm-connect-agent[data-motion="still"] .fm-connect-agent-copy {
+  transition: none;
+}
+
+.fm-connect-agent[data-copy="failed"] .fm-connect-agent-link {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.fm-connect-agent .fm-connect-agent-error {
+  margin: -8px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.fm-connect-agent .fm-connect-agent-guide {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  color: var(--mike-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+
+.fm-connect-agent .fm-connect-agent-note {
+  margin: -8px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+.fm-connect-agent .fm-connect-agent-actions {
+  margin-top: auto;
+  padding-top: 24px;
+}

@@ -204,22 +204,7 @@ describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
     render(withProviders(createElement(SigninScreen, { onboarding: true, onContinueAsGuest: onSkip })));
     expect(mounted!.host.textContent).toContain("Signing up is optional.");
     click(mounted!.host, '[data-testid="signin-skip-account"]');
-    // Skipping asks first and spells out what a guest gives up (owner, 2026-12-04).
-    expect(onSkip).not.toHaveBeenCalled();
-    const confirm = mounted!.host.querySelector('[data-testid="signin-skip-confirm"]');
-    expect(confirm).not.toBeNull();
-    expect(mounted!.host.textContent).toContain("Are you sure?");
-    expect(confirm!.textContent).toMatch(/saved only on this device/i);
-    expect(confirm!.textContent).toMatch(/won't sync across your devices/i);
-    expect(confirm!.textContent).toMatch(/can't talk to Mike/i);
-    // Create account goes back to the form without skipping.
-    click(mounted!.host, '[data-testid="signin-skip-create-account"]');
     expect(mounted!.host.querySelector('[data-testid="signin-skip-confirm"]')).toBeNull();
-    expect(mounted!.host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
-    expect(onSkip).not.toHaveBeenCalled();
-    // Continue as guest skips.
-    click(mounted!.host, '[data-testid="signin-skip-account"]');
-    click(mounted!.host, '[data-testid="signin-skip-continue"]');
     expect(onSkip).toHaveBeenCalledTimes(1);
   });
 
@@ -239,19 +224,27 @@ describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
     expect(mounted!.host.querySelector<HTMLInputElement>('input[type="password"]')!.placeholder).toBe("At least 8 characters");
   });
 
-  it("reserves the subtitle line in onboarding when there is no subtitle text, so sign-up and sign-in share a layout", () => {
-    render(withProviders(createElement(SigninScreen, { onboarding: true, subtitle: "" })));
-    expect(mounted!.host.querySelector(".signin-sub-slot")).not.toBeNull();
-    expect(mounted!.host.querySelector(".screen-sub")).toBeNull();
+  it("shows Apple and Google above a collapsed email form and expands it in place", () => {
+    render(withProviders(createElement(SigninScreen, { onboarding: true, subtitle: "A free account keeps today's log and your targets." })));
+    const host = mounted!.host;
+    const email = host.querySelector<HTMLElement>('[data-testid="signin-account-card"]')!;
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="signin-use-email"]')!;
+    expect(email.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBe(email.id);
+    expect(buttonByText(host, "Continue with Apple").disabled).toBe(true);
+    expect(buttonByText(host, "Continue with Google").disabled).toBe(true);
+    expect(host.querySelector(".signin-providers")?.nextElementSibling).toBe(toggle);
+    expect(toggle.nextElementSibling).toBe(email);
 
-    act(() => buttonByText(mounted!.host, "Sign in").click());
-    expect(mounted!.host.querySelector(".signin-sub-slot")).not.toBeNull();
-    expect(mounted!.host.querySelector(".screen-sub")).toBeNull();
-
-    mounted!.unmount();
-    render(withProviders(createElement(SigninScreen, { onboarding: true, subtitle: "Sign in to pick up where you left off." })));
-    expect(mounted!.host.querySelector(".signin-sub-slot")).toBeNull();
-    expect(mounted!.host.querySelector(".screen-sub")?.textContent).toBe("Sign in to pick up where you left off.");
+    act(() => toggle.click());
+    expect(email.hidden).toBe(false);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    act(() => buttonByText(host, "Sign in").click());
+    expect(host.querySelector("h1")?.textContent).toBe("Sign in");
+    expect(email.hidden).toBe(false);
+    act(() => toggle.click());
+    expect(email.hidden).toBe(true);
   });
 
   it("stylesheet holds the stable-header rules (Back never wraps; title and subtitle reserve their lines)", () => {

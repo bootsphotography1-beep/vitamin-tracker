@@ -301,8 +301,8 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, `food-detail-scrolled-${scheme}`);
     });
 
-    test("Onboarding integrated breakfast: Get started -> Breakfast pre-selected -> log -> sign-up keeps breakfast, axe", async ({ page }) => {
-      await page.clock.setFixedTime(MIDDAY);
+    test("Onboarding logs breakfast before showing the optional account, axe", async ({ page }) => {
+      await page.clock.setFixedTime(new Date("2026-11-30T15:00:00.000Z"));
       await page.goto("/");
       await page.evaluate(() => window.localStorage.clear());
       await page.reload();
@@ -310,44 +310,25 @@ for (const scheme of ["light", "dark"] as const) {
 
       await expect(page.getByTestId("fm-welcome")).toBeVisible();
       await expect(page.getByTestId("fm-welcome-try")).toHaveCount(0);
-      await expect(page.getByRole("button", { name: /Try it/i })).toHaveCount(0);
       await page.getByTestId("fm-get-started").click();
-
-      await expect(page.getByTestId("fm-name-step")).toBeVisible();
-      await page.getByTestId("fm-name-skip").click();
-      // The "Your journey starts now." beat sits between the name step and profile setup.
-      await page.getByTestId("fm-journey-begin").click();
-      await page.getByTestId("ns-skip-for-now").click();
-      await page.getByTestId("ns-activity-skip").click();
-      await page.getByTestId("ns-exclusions-none").click();
-
-      await expect(page.getByTestId("fm-choose-meal")).toBeVisible();
-      await expect(page.getByTestId("fm-meal-breakfast")).toHaveAttribute("aria-checked", "true");
-      await shot(page, `onboarding-choose-meal-${scheme}`);
-      await axeCheck(page, `Onboarding Choose Meal ${scheme}`);
-      await page.getByTestId("fm-log-a-meal-confirm").click();
-
-      await expect(page.getByTestId("fm-add-food")).toBeVisible();
       await page.getByTestId("fm-add-another-food").click();
       await page.getByPlaceholder("Search foods").fill("spinach");
       await page.locator(".food-row.search-result").first().click();
-      await page.getByRole("button", { name: /^Add to breakfast/ }).click();
-      await page.getByTestId("fm-review-meal").click();
+      await page.getByTestId("portion-commit-lane").getByRole("button").click();
       await page.getByTestId("fm-save-meal").click();
 
-      await expect(page.getByTestId("fm-result")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Breakfast logged." })).toBeVisible();
       await shot(page, `onboarding-result-${scheme}`);
-      await page.getByTestId("fm-create-account").click();
+      await page.getByTestId("fm-skip-account").click();
 
       await expect(page.getByRole("heading", { name: "Keep your breakfast" })).toBeVisible();
-      // This path skips profile setup, so the sign-up subcopy promises only the log (no targets were saved).
-      await expect(page.getByText("Create your account to keep today’s log.")).toBeVisible();
-      await expect(page.getByText("Breakfast · 1 food saved for today.")).toBeVisible();
-      await expect(page.getByRole("tab", { name: "Sign in" })).toBeVisible();
-      await page.waitForTimeout(200);
+      await expect(page.getByText("A free account keeps today's log and your targets.")).toBeVisible();
+      await expect(page.getByText("Breakfast · 1 food saved")).toBeVisible();
+      await expect(page.getByRole("tab", { name: "Sign in" })).toBeHidden();
       await shot(page, `signup-${scheme}`);
       await axeCheck(page, `Sign-up ${scheme}`);
+      await page.getByTestId("signin-use-email").click();
+      await expect(page.getByRole("tab", { name: "Sign in" })).toBeVisible();
     });
 
     test("Mike chat tab: suggestion cards and photos render", async ({ page }) => {

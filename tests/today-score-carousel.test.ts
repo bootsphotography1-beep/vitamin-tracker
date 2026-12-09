@@ -71,10 +71,10 @@ describe("Today bento: score card left, Sleep and Weight stacked right (owner 20
 describe("Today scroll: pinned summary (G4) and compact title (G5)", () => {
   it("the pinned summary watches the Calories card, inside the scroller, clear of the bar", () => {
     const diary = read("src/components/DiaryScreen.tsx");
-    expect(diary).toMatch(/const node = caloriesRef\.current \?\? heroRef\.current;/);
+    expect(diary).toMatch(/const observed = \(\) => caloriesRef\.current \?\? heroRef\.current;/);
     expect(diary).toMatch(/closest<HTMLElement>\(".scroll-viewport"\)/);
     expect(diary).toMatch(/root: scroller,/);
-    expect(diary).toMatch(/setPinned\(change\.boundingClientRect\.top < rootTop\)/);
+    expect(diary).toMatch(/setPinned\(live \? live\.getBoundingClientRect\(\)\.top < rootTop : false\)/);
     expect(read("src/components/DiaryNutrientPreview.tsx")).toMatch(/aria-label="Calories and macros" ref=\{caloriesRef\}/);
   });
 
