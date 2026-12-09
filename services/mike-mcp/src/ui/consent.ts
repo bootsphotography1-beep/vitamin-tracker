@@ -13,6 +13,8 @@ export interface ConsentPageProps {
   csrf: string;
   state: string;
   providers: { apple: string; google: string };
+  /** Sign-in options to show. Omitted means all three. */
+  methods?: Array<"apple" | "google" | "email">;
   emailStartAction: string;
   emailVerifyAction: string;
   email?: string;
@@ -34,13 +36,13 @@ export function renderConsentPage(p: ConsentPageProps): string {
       const sentTo = p.email ? ` to ${escapeHtml(p.email)}` : "";
       body = `${mikeMascotSvg()}
 <h1>Check your email</h1>
-<p class="lede">Enter the 6-digit code we sent${sentTo}.</p>
+<p class="lede">Enter the code we sent${sentTo}.</p>
 ${alert}<form class="stack" method="post" action="${escapeHtml(p.emailVerifyAction)}">
 <input type="hidden" name="csrf" value="${csrf}">
 <input type="hidden" name="state" value="${state}">
 <input type="hidden" name="email" value="${escapeHtml(p.email ?? "")}">
-<label class="sr-only" for="code">6-digit code</label>
-<input id="code" class="field field-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" required autofocus>
+<label class="sr-only" for="code">Sign-in code</label>
+<input id="code" class="field field-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" placeholder="Code" required autofocus>
 <button class="btn btn-primary" type="submit">Verify</button>
 </form>`;
       break;
@@ -68,21 +70,27 @@ ${scopeItems}
     }
     case "choose":
     default: {
+      const on = new Set(p.methods ?? ["apple", "google", "email"]);
+      const emailOn = on.has("email");
+      const buttons = [
+        on.has("apple") ? `<a class="btn btn-apple" href="${safeHref(p.providers.apple)}">Continue with Apple</a>` : "",
+        on.has("google") ? `<a class="btn btn-google" href="${safeHref(p.providers.google)}">Continue with Google</a>` : "",
+      ].filter(Boolean);
+      const providerButtons = buttons.length ? `<div class="stack">
+${buttons.join("\n")}
+</div>
+` : "";
       body = `${mikeMascotSvg()}
 <h1>Connect ${client} to Mike</h1>
 <p class="lede">Sign in to Mike to continue.</p>
-${alert}<div class="stack">
-<a class="btn btn-apple" href="${safeHref(p.providers.apple)}">Continue with Apple</a>
-<a class="btn btn-google" href="${safeHref(p.providers.google)}">Continue with Google</a>
-</div>
-<div class="divider">or</div>
-<form class="stack" method="post" action="${escapeHtml(p.emailStartAction)}">
+${alert}${providerButtons}${providerButtons && emailOn ? `<div class="divider">or</div>
+` : ""}${emailOn ? `<form class="stack" method="post" action="${escapeHtml(p.emailStartAction)}">
 <input type="hidden" name="csrf" value="${csrf}">
 <input type="hidden" name="state" value="${state}">
 <label class="sr-only" for="email">Email</label>
 <input id="email" class="field" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" value="${escapeHtml(p.email ?? "")}" required>
 <button class="btn btn-primary" type="submit">Continue with email</button>
-</form>`;
+</form>` : ""}`;
       break;
     }
   }
@@ -95,7 +103,7 @@ export function renderDonePage(p: { clientName: string }): string {
   const body = `${mikeMascotSvg()}
 <h1>You're connected</h1>
 <p class="lede">${escapeHtml(p.clientName)} can now log food to Mike. You can close this page.</p>
-<p class="meta">Disconnect any time in Mike → Settings → Connected agents.</p>`;
+<p class="meta">To disconnect, remove Mike from your AI app’s connectors.</p>`;
   return documentShell({ title: "Connected to Mike", body });
 }
 

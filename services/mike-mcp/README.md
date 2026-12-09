@@ -38,7 +38,7 @@ Mike sends these rules to every agent when it connects. They are short on purpos
 - **Scopes**:
   - `diary:write`: log food to the person's Mike diary.
   - `diary:read`: see today's food and the person's targets.
-- People can see and revoke connected agents at any time in **Mike → Settings → Connected agents**.
+- People can see and revoke connected agents in **Mike → More → Connected agents** (in app builds that set `VITE_AGENT_MCP_URL`), or remove the connector in their AI app.
 
 ## Local development
 
@@ -62,14 +62,22 @@ Local secrets go in `.dev.vars`, which is git-ignored. Never commit it.
 
 ## Deploy
 
+Live at **https://mike-mcp.bootsphotography1.workers.dev/mcp** (Workers Free plan). `wrangler.jsonc` holds the public settings: `SUPABASE_URL`, `PUBLIC_BASE_URL`, `SIGNIN_METHODS` and the KV namespace id.
+
 ```bash
 cd services/mike-mcp
-npx wrangler secret put SUPABASE_URL      # TODO: list the real secret names from wrangler.jsonc
-npx wrangler secret put SUPABASE_ANON_KEY # TODO: confirm
-npx wrangler deploy
+# Needs a Cloudflare API token with the "Edit Cloudflare Workers" template.
+export CLOUDFLARE_API_TOKEN=...   # never commit it
+npx wrangler deploy               # secrets persist between deploys
+# First deploy only: pass the two secrets in a git-ignored JSON file, then delete it.
+#   npx wrangler deploy --secrets-file secrets.json   # {"SUPABASE_ANON_KEY": "<publishable key>", "TOKEN_ENC_KEY": "<openssl rand -base64 32>"}
 ```
 
-The production endpoint is `https://mcp.mike.app/mcp` <!-- TODO: placeholder, confirm the custom domain before launch -->.
+Supabase Auth must allow `${PUBLIC_BASE_URL}/callback` as a redirect URL.
+
+`SIGNIN_METHODS` lists the sign-in options the consent page offers. Add one only when Supabase can serve it:
+- `apple` needs web Sign in with Apple: a Services ID and its client secret in Supabase's Apple provider. The iPhone app's native Apple sign-in is not enough.
+- `email` needs custom SMTP (Supabase's built-in sender only mails team members, 2 an hour) and the code `{{ .Token }}` in the magic-link email template.
 
 ## Runs on the Workers Free plan
 

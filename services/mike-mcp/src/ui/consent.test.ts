@@ -77,7 +77,8 @@ describe("renderConsentPage", () => {
     const html = renderConsentPage({ ...base, step: "code", email: "a@b.co" });
     expect(html).toContain('action="/auth/email/verify"');
     expect(html).toContain('name="code"');
-    expect(html).toContain('pattern="[0-9]{6}"');
+    // Supabase sends 6 to 10 digits (this project: 8), so the field takes any of them.
+    expect(html).toContain('pattern="[0-9]{6,10}"');
     expect(html).toContain("a@b.co");
   });
 

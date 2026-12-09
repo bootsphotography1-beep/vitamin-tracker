@@ -29,7 +29,7 @@ import { biggestGaps, coverageOf, macrosOf, profileFromDocument, sumPortions, ta
 import { SupabaseAuthError } from "./supabase/auth";
 import { DbError, type DiaryDb } from "./supabase/rest";
 import { daysBetween, isValidDateKey, isValidTimezone, localParts, mealSlotAt } from "./time";
-import { READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR, type Budget } from "./vault";
+import { READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR, type Budget } from "./limits";
 
 export interface ToolContext {
   props: GrantProps;
@@ -63,7 +63,7 @@ function fail(error: string, message: string, extra: Record<string, unknown> = {
 
 function describeFailure(error: unknown): CallToolResult {
   if (error instanceof SupabaseAuthError) {
-    return fail("reconnect_required", "Mike's sign-in for this connection has expired or was revoked. Ask the person to reconnect the Mike connector (or turn it back on in Mike → Settings → Connected agents).");
+    return fail("reconnect_required", "Mike's sign-in for this connection has expired or was revoked. Ask the person to reconnect the Mike connector in their AI app.");
   }
   if (error instanceof DbError) {
     if (error.status === 401 || error.status === 403) return fail("reconnect_required", "Mike refused this connection's access. Ask the person to reconnect the Mike connector.");

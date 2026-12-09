@@ -13,6 +13,10 @@ export interface Env {
   ENVIRONMENT: string;
   SUPABASE_URL: string;
   PUBLIC_BASE_URL?: string;
+  /** Sign-in options on the consent page, comma-separated from apple, google, email. Unset means all three.
+   *  Turn one on only once Supabase can serve it: Apple needs web Sign in with Apple (a Services ID and secret);
+   *  email needs custom SMTP and a code ({{ .Token }}) in the magic-link template. */
+  SIGNIN_METHODS?: string;
   // secrets
   SUPABASE_ANON_KEY: string;
   /** 32 random bytes, base64. Encrypts the stored Supabase refresh tokens (AES-GCM). */

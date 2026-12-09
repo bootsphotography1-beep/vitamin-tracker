@@ -12,6 +12,8 @@ export default defineConfig({
           SUPABASE_URL: "https://supabase.test",
           SUPABASE_ANON_KEY: "anon-key-for-tests",
           PUBLIC_BASE_URL: "https://mike-mcp.test",
+          // Production offers only what Supabase can serve (wrangler.jsonc); tests cover every sign-in path.
+          SIGNIN_METHODS: "apple,google,email",
           // 32 zero bytes, base64: test-only key.
           TOKEN_ENC_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         },
