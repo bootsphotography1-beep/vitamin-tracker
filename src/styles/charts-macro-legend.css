@@ -1,0 +1,76 @@
+/* The Macros ring card's legend (owner request 2026-12-08: "have the percentage
+ * of macros makeup on the macros card beside each of the colors").
+ *
+ * One row per macro under the donut: the dot carries the SAME token the arc is
+ * stroked with in phone-trends.css (--mike-protein / --mike-carbs / --mike-fat),
+ * the name sits in the secondary ink and the whole-number share in the primary
+ * ink, tabular so the three rows line up. Scoped to the phone shell, like the
+ * rest of the Charts bento; desktop never renders these cards. */
+
+.phone-shell .charts-macro-legend {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  max-width: 122px;
+  margin: 0 auto;
+  font-size: 11px;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-text-2);
+}
+
+.phone-shell .charts-macro-legend-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.phone-shell .charts-macro-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* The arc colours, read straight off the ring code. */
+.phone-shell .charts-macro-legend-dot.is-protein { background: var(--mike-protein); }
+.phone-shell .charts-macro-legend-dot.is-carbohydrates { background: var(--mike-carbs); }
+.phone-shell .charts-macro-legend-dot.is-total-fat { background: var(--mike-fat); }
+
+.phone-shell .charts-macro-legend-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--mike-text-2);
+}
+
+.phone-shell .charts-macro-legend-value {
+  color: var(--mike-text);
+  font-weight: 600;
+}
+
+/* The legend makes the Macros card taller than the Micros card it sits beside;
+ * the two share the grid row, so the art and the caption take the space back
+ * instead of leaving a gap under the shorter card. */
+.phone-shell .charts-ring-card--macros {
+  min-height: 236px;
+}
+
+.phone-shell .charts-ring-card--macros .charts-ring-art {
+  padding: 8px 0 8px;
+}
+
+.phone-shell .charts-ring-card--macros .charts-ring {
+  width: 120px;
+  height: 120px;
+}
+
+.phone-shell .charts-ring-card .chart-bento-foot {
+  margin-top: auto;
+}
+
+/* The caption is not a fourth legend row: it keeps its own distance. */
+.phone-shell .charts-ring-card--macros .chart-bento-foot {
+  margin-top: 10px;
+}

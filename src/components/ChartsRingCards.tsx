@@ -10,9 +10,18 @@ import {
   SECTOR_GAP,
   ringSectors,
 } from "./macroRingLayout";
-import { macroSlug, normalizedShares, type MacroSplitModel } from "./macroTotalsModel";
+import {
+  EM_DASH,
+  MACRO_IDS,
+  macroLabel,
+  macroSlug,
+  normalizedShares,
+  type MacroId,
+  type MacroSplitModel,
+} from "./macroTotalsModel";
 import type { MicronutrientScore } from "./diaryNutrientPreviewModel";
 import "../styles/phone-trends.css";
+import "../styles/charts-macro-legend.css";
 
 /** The two "today" cards of the unified Charts page (owner request 2026-12-07:
  *  "get rid of the overview and make it all into one page that is just labeled
@@ -26,6 +35,71 @@ import "../styles/phone-trends.css";
  *  scaled to the card. No new geometry, colours or fonts. */
 
 const CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+/** One legend row of the Macros card. */
+export interface MacroLegendRow {
+  id: MacroId;
+  /** The CSS-safe macro name the donut arc and the legend dot share. */
+  slug: "protein" | "carbohydrates" | "total-fat";
+  label: string;
+  /** Whole-number share of macro calories; null = not computable. */
+  percent: number | null;
+  /** "22%", or an em dash when nothing is logged. */
+  text: string;
+}
+
+/** The three macro shares as WHOLE percentages that add up to exactly 100.
+ *
+ *  Shares are the exact 4/4/9 calorie split the donut is drawn from
+ *  (normalizedShares), rounded with the largest-remainder method so the
+ *  legend never reads 33 + 33 + 33. When the split is not computable every
+ *  row keeps an em dash — a guess is never shown. */
+export function macroLegendRows(model: MacroSplitModel): MacroLegendRow[] {
+  const shares = normalizedShares(model);
+  let whole: number[] | null = null;
+  if (shares) {
+    const exact = MACRO_IDS.map((id) => Math.max(shares[id] ?? 0, 0));
+    const total = exact.reduce((sum, value) => sum + value, 0);
+    if (Number.isFinite(total) && total > 0) {
+      const scaled = exact.map((value) => (value / total) * 100);
+      whole = scaled.map((value) => Math.floor(value + 1e-9));
+      let left = 100 - whole.reduce((sum, value) => sum + value, 0);
+      // Hand the leftover points to the largest fractions, in macro order.
+      const order = scaled
+        .map((value, index) => ({ index, fraction: value - Math.floor(value + 1e-9) }))
+        .sort((a, b) => b.fraction - a.fraction || a.index - b.index);
+      for (let step = 0; left > 0 && step < order.length; step += 1, left -= 1) {
+        whole[order[step].index] += 1;
+      }
+    }
+  }
+  return MACRO_IDS.map((id, index) => {
+    const percent = whole ? whole[index] : null;
+    return {
+      id,
+      slug: macroSlug(id),
+      label: model.rows.find((row) => row.id === id)?.label ?? macroLabel(id),
+      percent,
+      text: percent == null ? EM_DASH : `${percent}%`,
+    };
+  });
+}
+
+/** The percentages beside the donut, one row per macro, each dot the same
+ *  colour as that macro's arc (the --mike-protein/carbs/fat tokens). */
+function MacroLegend({ model }: { model: MacroSplitModel }) {
+  return (
+    <span className="charts-macro-legend" data-testid="charts-macro-legend" aria-hidden="true">
+      {macroLegendRows(model).map((row) => (
+        <span key={row.id} className="charts-macro-legend-row" data-macro={row.slug}>
+          <i className={`charts-macro-legend-dot is-${row.slug}`} />
+          <span className="charts-macro-legend-label">{row.label}</span>
+          <span className="charts-macro-legend-value">{row.text}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /** One arc per macro, exactly as the Macro split card draws its ring, with the
  *  hairline gap the board uses between sectors. */
@@ -64,7 +138,7 @@ function MacroRing({ model }: { model: MacroSplitModel }) {
 }
 
 function ringAria(model: MacroSplitModel): string {
-  const parts = model.rows.filter((row) => row.sharePercent != null).map((row) => `${row.label} ${row.shareText}`);
+  const parts = macroLegendRows(model).filter((row) => row.percent != null).map((row) => `${row.label} ${row.text}`);
   if (parts.length === 0) return "Share of macro calories: nothing logged yet";
   return `Share of macro calories: ${parts.join(", ")}`;
 }
@@ -83,7 +157,7 @@ export function MacrosRingCard({ split, hasEntries, onOpen }: RingCardProps & {
   return (
     <button
       type="button"
-      className="chart-bento-card charts-ring-card"
+      className="chart-bento-card charts-ring-card charts-ring-card--macros"
       data-testid="charts-card-macros"
       aria-haspopup="dialog"
       onClick={(event) => onOpen(event.currentTarget)}
@@ -95,6 +169,7 @@ export function MacrosRingCard({ split, hasEntries, onOpen }: RingCardProps & {
       <span className="charts-ring-art">
         <MacroRing model={split} />
       </span>
+      <MacroLegend model={split} />
       <span className="chart-bento-foot">
         <span className="chart-bento-foot-target">{caption}</span>
       </span>
@@ -105,9 +180,9 @@ export function MacrosRingCard({ split, hasEntries, onOpen }: RingCardProps & {
 
 function srSummary(split: MacroSplitModel, hasData: boolean): string {
   if (!hasData) return "No macros logged today.";
-  const parts = split.rows
-    .filter((row) => row.sharePercent != null)
-    .map((row) => `${row.label} ${row.shareText}`);
+  const parts = macroLegendRows(split)
+    .filter((row) => row.percent != null)
+    .map((row) => `${row.label} ${row.text}`);
   return `Today: ${split.energyLoggedText} kcal${parts.length ? `, ${parts.join(", ")}` : ""}.`;
 }
 
