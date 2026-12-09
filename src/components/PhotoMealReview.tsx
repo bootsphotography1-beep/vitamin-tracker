@@ -1,7 +1,6 @@
 import { useId } from "react";
 import { haptic } from "../lib/haptics";
 import { lineCalories, type PhotoMealLine } from "../lib/geminiVision";
-import { GramRuler } from "./GramRuler";
 
 export interface PhotoMealReviewProps {
   lines: PhotoMealLine[];
@@ -30,7 +29,7 @@ export function PhotoMealReview({ lines, mealLabel, photoUrl, onChange, onLog, o
         {photoUrl ? <img className="photo-review-thumb" src={photoUrl} alt="" /> : null}
         <div>
           <h3 id={`${idPrefix}-title`} className="photo-review-title">Here’s what I see</h3>
-          <p className="photo-review-sub">Photo estimate · check the grams</p>
+          <p className="photo-review-sub">Photo estimate · grams are approximate</p>
         </div>
       </header>
 
@@ -58,15 +57,7 @@ export function PhotoMealReview({ lines, mealLabel, photoUrl, onChange, onLog, o
               </label>
               {line.food ? (
                 <div className="photo-review-amount">
-                  <GramRuler
-                    label={`${line.food.name} grams`}
-                    value={String(line.grams)}
-                    max={3000}
-                    onChange={(value) => {
-                      const grams = Number(value);
-                      if (grams > 0 && grams <= 3000) update(index, { grams });
-                    }}
-                  />
+                  <span className="photo-review-est-grams" data-testid="photo-review-grams">{`~${Math.round(line.grams)} g`}</span>
                   <span className="photo-review-kcal">{kcal == null ? "—" : `${Math.round(kcal)} kcal`}</span>
                 </div>
               ) : null}

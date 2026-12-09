@@ -569,6 +569,24 @@ describe("FirstMealTargetsReveal", () => {
     expect(onContinue).toHaveBeenCalledOnce();
   });
 
+  it("still shows a calorie number when sex is not given ('prefer not to say')", () => {
+    reduceMotion();
+    vi.useFakeTimers();
+    const body = { age: 30, heightCm: 180, weightKg: 80, activity: "moderate" as const };
+    saveProfile(body);
+    const handle = mount(createElement(FirstMealTargetsReveal, { result, onContinue: vi.fn(), continueLabel: "Continue" }));
+    act(() => { vi.advanceTimersByTime(BUILD_REDUCED_MS + 10); });
+    const kcal = byTestId(handle.host, "fm-targets-kcal")?.textContent ?? "";
+    expect(kcal).toMatch(/^\d[\d,]*$/);
+    // Between the female and male results for the same body.
+    const female = estimateNutritionTargets({ ...body, sex: "female" })!.energy;
+    const male = estimateNutritionTargets({ ...body, sex: "male" })!.energy;
+    const shown = Number(kcal.replace(/,/g, ""));
+    expect(shown).toBe(estimateNutritionTargets(loadProfile().profile)!.energy);
+    expect(shown).toBeGreaterThanOrEqual(female);
+    expect(shown).toBeLessThanOrEqual(male);
+  });
+
   it("edits percent with the steppers, keeps 100%, and saves it on the profile", () => {
     const { host } = reveal();
     click(host, "fm-macro-protein-more");

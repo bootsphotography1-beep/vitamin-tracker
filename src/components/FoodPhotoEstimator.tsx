@@ -37,7 +37,6 @@ import { rememberBarcodeFood } from "../lib/barcodeLookup";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import { gatePremiumFeature, recordSuccessfulFeatureUse } from "../lib/premiumGate";
 import { usePremiumOptional } from "../state/PremiumContext";
-import { GramRuler } from "./GramRuler";
 import { haptic } from "../lib/haptics";
 import { cue } from "../lib/sfx";
 
@@ -81,8 +80,9 @@ function formatCompact(value: number | null | undefined, unit: string, decimals 
  * Step 1: Snap a meal photo (requests iOS Camera permission on demand) or pick
  *         from Photos. Apple Vision classifies the food and segments its
  *         foreground portion area strictly on-device.
- * Step 2: Shows a clean, scannable macro & gram card with 1-tap "Log to <meal>"
- *         plus a gram ruler and optional preparation refinement.
+ * Step 2: Shows a clean, scannable macro & gram card with 1-tap "Log to <meal>",
+ *         the estimated grams as text, and optional preparation refinement.
+ *         Exact weights are typed on the portion screen, not here.
  */
 export function FoodPhotoEstimator({
   open,
@@ -104,7 +104,6 @@ export function FoodPhotoEstimator({
   const [anchorId, setAnchorId] = useState<AnchorId>("cupped-hand");
   const [prepId, setPrepId] = useState<PrepId>("fresh");
   const [fineTunePercent, setFineTunePercent] = useState(0);
-  const [manualGrams, setManualGrams] = useState<number | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
@@ -185,7 +184,6 @@ export function FoodPhotoEstimator({
       setAnchorId("cupped-hand");
       setPrepId("fresh");
       setFineTunePercent(0);
-      setManualGrams(null);
       setPhotoUrl(null);
       setAnalyzing(false);
       setPermissionDenied(false);
@@ -259,7 +257,7 @@ export function FoodPhotoEstimator({
     [selectedFood, anchorId, prepId, fineTunePercent, visionContext],
   );
 
-  const effectiveGrams = manualGrams ?? estimate?.grams ?? 0;
+  const effectiveGrams = estimate?.grams ?? 0;
 
   const nutrients = useMemo(
     () => (selectedFood && estimate ? estimateNutrientsForFood(selectedFood, effectiveGrams) : null),
@@ -279,7 +277,6 @@ export function FoodPhotoEstimator({
       rememberBarcodeFood(food);
     }
     setSelectedFood(food);
-    setManualGrams(null);
     setStatusNotice(null);
     setPickerOpen(false);
     setQuery("");
@@ -371,7 +368,6 @@ export function FoodPhotoEstimator({
       }
       setReviewOpen(true);
       if (outcome.status === "analyzed") {
-        setManualGrams(null);
         if (outcome.previewDataUrl && await tryGeminiScan(outcome.previewDataUrl)) {
           setPhotoUrl(outcome.previewDataUrl);
           recordScanSuccess();
@@ -425,7 +421,6 @@ export function FoodPhotoEstimator({
     }
     setStatusNotice(null);
     setPermissionDenied(false);
-    setManualGrams(null);
     const preview = typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
     if (preview) setPhotoUrl(preview);
 
@@ -631,20 +626,7 @@ export function FoodPhotoEstimator({
                 <strong className="calai-kcal-value">{kcalDisplay}</strong>
                 <span className="calai-kcal-unit">kcal</span>
               </div>
-              <GramRuler
-                label="Estimated amount (g)"
-                value={String(effectiveGrams)}
-                max={2500}
-                onChange={(value) => {
-                  const amount = Number(value);
-                  if (amount > 0 && amount <= 2500) setManualGrams(amount);
-                }}
-              />
-              <p className="calai-gram-range" data-testid="estimator-range">
-                {manualGrams != null
-                  ? `${Math.max(1, Math.round(effectiveGrams * 0.85))}–${Math.round(effectiveGrams * 1.15)} g`
-                  : `${estimate.minGrams}–${estimate.maxGrams} g`}
-              </p>
+              <p className="calai-grams-estimate" data-testid="estimator-grams">~{effectiveGrams} g</p>
             </div>
 
             {/* Cal AI 3-Column Macro Cards */}
@@ -698,7 +680,7 @@ export function FoodPhotoEstimator({
                       className={`chip estimator-prep${prepId === prep.id ? " chip-selected" : ""}`}
                       style={{ minHeight: 44 }}
                       data-testid={`estimator-prep-${prep.id}`}
-                      onClick={() => { setPrepId(prep.id); setManualGrams(null); }}
+                      onClick={() => setPrepId(prep.id)}
                     >
                       {prep.label}
                     </button>
@@ -709,7 +691,7 @@ export function FoodPhotoEstimator({
             ) : null}
 
             <p className="estimator-photo-note">
-              On-device estimate (±15% range) — adjust grams anytime before or after logging.
+              On-device estimate, about ±15%. To weigh it exactly, adjust the portion.
             </p>
           </section>
         ) : null}

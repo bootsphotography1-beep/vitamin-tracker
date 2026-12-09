@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppState, useFoodLogRecovery, labelMeal } from "../state/AppStateContext";
-import { GramRuler } from "./GramRuler";
+import { GramsAmountInput } from "./GramsAmountInput";
 import { cue } from "../lib/sfx";
 import { useRouteFooterTarget } from "./AppShell";
 import { useFoodResolver } from "../lib/foods";
@@ -55,8 +55,12 @@ const PINNED_SUMMARY_HEIGHT = 60;
  *  limit is inclusive: exactly 10 kg is still accepted. */
 const MAX_PLAUSIBLE_GRAMS = 10_000;
 
-function portionError(grams: number): string | null {
+/** A typed gram amount is capped at 3 kg. A serving count may reach the 10 kg limit. */
+const MAX_TYPED_GRAMS = 3000;
+
+function portionError(grams: number, mode: "grams" | "servings"): string | null {
   if (!Number.isFinite(grams) || grams <= 0) return "Enter an amount greater than 0.";
+  if (mode === "grams" && grams > MAX_TYPED_GRAMS) return "Enter up to 3,000 g.";
   if (grams > MAX_PLAUSIBLE_GRAMS) return "Portions over 10 kg aren't plausible. Enter a smaller amount.";
   return null;
 }
@@ -442,7 +446,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     checkpointPortion({ amount: nextAmount, mode: "servings", servingLabel: sv.label, grams: nextGrams, meal });
   };
 
-  const error = portionError(grams);
+  const error = portionError(grams, mode);
   const scaled = scaleFood(food, error ? NaN : grams);
   const listedNutrientCount = NUTRIENTS.filter((n) => food.per100g[n.id] != null).length;
 
@@ -674,7 +678,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       <div className="portion-form-rows" data-mike-amount-editor>
         <div className="portion-form-row">
           {mode === "grams" ? (
-            <GramRuler label="Amount (g)" value={amount} error={error} onChange={onAmount} max={MAX_PLAUSIBLE_GRAMS} />
+            <GramsAmountInput label="Amount (g)" value={amount} error={error} onChange={onAmount} max={MAX_TYPED_GRAMS} />
           ) : (
             <div className="portion-stepper">
               <button

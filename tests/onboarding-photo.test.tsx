@@ -138,10 +138,12 @@ describe("Onboarding food step: Snap your meal", () => {
     const commit = host.querySelector('[data-testid="portion-commit-lane"] button');
     expect(commit?.textContent).toContain("Add to dinner");
     const originalLabel = commit?.textContent;
-    const ruler = host.querySelector<HTMLElement>('[data-testid="gram-ruler-scroll"]')!;
+    // The amount is typed, not dragged: the figure and the calories follow the keys.
+    expect(host.querySelector('[data-testid="gram-ruler-scroll"]')).toBeNull();
     act(() => {
-      ruler.scrollLeft += 20 * 8;
-      ruler.dispatchEvent(new Event("scroll"));
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+      setter.call(amount!, "200");
+      amount!.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(amount?.value).toBe("200");
     expect(commit?.textContent).not.toBe(originalLabel);

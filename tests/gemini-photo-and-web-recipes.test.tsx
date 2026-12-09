@@ -98,7 +98,7 @@ describe("Gemini photo scan lines", () => {
     act(() => root.unmount());
   });
 
-  it("sets the grams for each recognized food independently", () => {
+  it("shows each recognized food's estimated grams as text, with no amount editor", () => {
     const initial = matchPhotoItems([
       { name: "banana, raw", grams: 118, preparation: "", confidence: 0.95 },
       { name: "spinach, raw", grams: 30, preparation: "", confidence: 0.95 },
@@ -114,15 +114,13 @@ describe("Gemini photo scan lines", () => {
     document.body.appendChild(host);
     const root = createRoot(host);
     act(() => root.render(createElement(Review)));
-    const inputs = host.querySelectorAll<HTMLInputElement>('input[role="spinbutton"]');
-    expect(inputs).toHaveLength(2);
-    act(() => {
-      inputs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
-    });
-    expect([...inputs].map((input) => input.value)).toEqual(["119", "30"]);
+    // No ruler or slider: each row states its estimate as text.
+    expect(host.querySelector('input[role="spinbutton"]')).toBeNull();
+    const grams = [...host.querySelectorAll<HTMLElement>('[data-testid="photo-review-grams"]')];
+    expect(grams.map((node) => node.textContent)).toEqual(["~118 g", "~30 g"]);
     act(() => host.querySelector<HTMLButtonElement>(".photo-review-log")!.click());
     expect(onLog).toHaveBeenCalledWith([
-      expect.objectContaining({ grams: 119 }),
+      expect.objectContaining({ grams: 118 }),
       expect.objectContaining({ grams: 30 }),
     ]);
     act(() => root.unmount());

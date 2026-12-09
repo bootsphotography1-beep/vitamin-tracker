@@ -95,114 +95,63 @@
 .food-v3-method-photo .food-v3-method-title { font-size: 1.125rem; }
 .food-v3-method-sub { margin-top: 2px; color: var(--mike-text-2); font-size: 0.875rem; line-height: 1.3; }
 
-.gram-ruler { min-width: 0; text-align: center; }
+/* Typed grams: one large serif figure with its unit, edited in place. */
+.grams-amount { min-width: 0; text-align: center; }
 
-.gram-ruler-value {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: min(100%, 13rem);
-  min-height: 54px;
-  margin-inline: auto;
-  color: var(--mike-text);
-  font: 400 2.65rem/1.15 var(--font-display, "Newsreader", Georgia, serif);
-  font-variant-numeric: tabular-nums;
-}
-
-.gram-ruler-readout {
+.grams-amount-field {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  cursor: text;
+}
+
+.grams-amount-caption {
+  color: var(--mike-text-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.grams-amount-row {
+  display: inline-flex;
   align-items: baseline;
-  gap: 0.15em;
+  justify-content: center;
+  gap: 0.2em;
   max-width: 100%;
-  overflow: hidden;
-  pointer-events: none;
 }
 
-.gram-ruler-unit { color: var(--mike-text-2); font-size: 0.65em; }
-.gram-ruler-digits { overflow: hidden; text-overflow: ellipsis; }
-.gram-ruler-digits[data-roll="up"] { animation: gram-ruler-roll-up 115ms ease-out; }
-.gram-ruler-digits[data-roll="down"] { animation: gram-ruler-roll-down 115ms ease-out; }
-
-@keyframes gram-ruler-roll-up {
-  from { transform: translateY(0.22em); opacity: 0.55; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-@keyframes gram-ruler-roll-down {
-  from { transform: translateY(-0.22em); opacity: 0.55; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-.gram-ruler-value input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  padding: 0 0.25em;
+/* 16px+ on the field so iOS never zooms; the figure itself is large. The
+   selector outranks the global `input:not([type]…)` font rule, which would
+   otherwise pin the figure to 16px. */
+label.grams-amount-field .grams-amount-row input.grams-amount-input {
+  width: 5ch;
+  min-width: 0;
+  margin: 0;
+  padding: 0 4px;
   border: 0;
   border-radius: 12px;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  font-variant-numeric: inherit;
+  color: var(--mike-text);
+  font: 400 3rem/1.1 var(--font-display, "Newsreader", Georgia, serif);
+  font-variant-numeric: lining-nums tabular-nums;
   text-align: center;
-  opacity: 0;
+  caret-color: var(--mike-text);
+  -webkit-appearance: none;
+  appearance: none;
 }
 
-.gram-ruler-value:focus-within .gram-ruler-readout { visibility: hidden; }
-.gram-ruler-value input:focus { opacity: 1; outline: 2px solid var(--mike-focus); outline-offset: -2px; }
+label.grams-amount-field .grams-amount-row input.grams-amount-input:focus { outline: none; }
+/* The focus ring frames the figure and its unit together. */
+label.grams-amount-field:focus-within .grams-amount-row { outline: 2px solid var(--mike-focus); outline-offset: 8px; border-radius: 12px; }
+label.grams-amount-field .grams-amount-row input.grams-amount-input[aria-invalid="true"] { color: var(--color-accent); }
 
-.gram-ruler-track {
-  position: relative;
-  margin-block: 2px 8px;
+.grams-amount-unit {
+  color: var(--mike-text-2);
+  font: 400 1.5rem/1 var(--font-display, "Newsreader", Georgia, serif);
 }
 
-.gram-ruler-scroll {
-  display: flex;
-  height: 44px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  -webkit-mask-image: linear-gradient(to right, transparent, black 18% 82%, transparent);
-  mask-image: linear-gradient(to right, transparent, black 18% 82%, transparent);
-  direction: ltr;
-  cursor: grab;
-  user-select: none;
-}
-
-.gram-ruler-scroll::-webkit-scrollbar { display: none; }
-.gram-ruler-scroll:active { cursor: grabbing; }
-.gram-ruler-spacer { flex: 0 0 calc(50% - var(--gram-tick) / 2); }
-
-.gram-ruler-ticks {
-  --gram-ink: color-mix(in srgb, var(--mike-text) 28%, transparent);
-  --gram-major-ink: color-mix(in srgb, var(--mike-text) 55%, transparent);
-  --gram-half: calc(var(--gram-tick) / 2);
-  --gram-major: calc(var(--gram-tick) * 10);
-  flex: 0 0 calc(var(--gram-tick) * var(--gram-count));
-  height: 28px;
-  margin-top: 8px;
-  background:
-    linear-gradient(90deg, transparent calc(var(--gram-half) - 1px), var(--gram-major-ink) 0 calc(var(--gram-half) + 1px), transparent 0)
-      calc(var(--gram-tick) * -1) bottom / var(--gram-major) 27px repeat-x,
-    linear-gradient(90deg, transparent calc(var(--gram-half) - 0.5px), var(--gram-ink) 0 calc(var(--gram-half) + 0.5px), transparent 0)
-      left bottom / var(--gram-tick) 15px repeat-x;
-}
-
-.gram-ruler-indicator {
-  position: absolute;
-  top: 3px;
-  bottom: 4px;
-  left: 50%;
-  width: 2px;
-  border-radius: 999px;
-  background: var(--food-meal-color, var(--mike-cta));
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
-.gram-ruler-error { margin: 0; }
+.grams-amount-error { margin: 8px 0 0; }
 
 .food-v3-portion-top { justify-content: space-between; }
 
@@ -281,15 +230,20 @@ html.kb-open .phone-shell[data-route="portion"] > .phone-bottom:has(.portion-com
   background: linear-gradient(to top, var(--mike-canvas) 58%, transparent);
 }
 .food-v3-photo-amount .calai-kcal-block { justify-content: center; }
-.calai-gram-range { margin: 0; color: var(--mike-text-2); text-align: center; font-size: 0.875rem; }
-.photo-review-amount:has(.gram-ruler) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+.calai-grams-estimate {
+  margin: 0;
+  color: var(--mike-text);
+  font: 400 2.25rem/1.1 var(--font-display, "Newsreader", Georgia, serif);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
-.photo-review-amount .gram-ruler-value { font-size: 1.875rem; }
+.photo-review-est-grams {
+  font-size: 15px;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .food-v3-method { transition: none; }
   .food-v3-method:active { transform: none; }
-  .gram-ruler-digits { animation: none; }
 }
