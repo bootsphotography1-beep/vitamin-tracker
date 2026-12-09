@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { trackEvent } from "../lib/analytics";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
@@ -131,31 +131,26 @@ function sumKcal(values: readonly (number | null)[]): number | null {
   return Math.round(values.reduce<number>((sum, value) => sum + (value ?? 0), 0));
 }
 
-function SendGlyph() {
-  return (
-    <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 19V5M6 11l6-6 6 6" />
-    </svg>
-  );
-}
-
 /** One line per logged food: "Grapes · 100 g · 69 kcal". */
 function LoggedReceipt({
   log,
   items,
   onEdit,
   onUndo,
+  testId = "mc-receipt",
 }: {
   log: NoteLogEntry;
   items: readonly NoteLoggedItem[];
   onEdit: (item: NoteLoggedItem) => void;
   onUndo: () => void;
+  /** Only the newest receipt keeps the "mc-receipt" id. */
+  testId?: string;
 }) {
   const summary = items
     .map((item) => [item.name.split(",")[0], item.portion, item.kcal == null ? null : `${item.kcal} kcal`].filter(Boolean).join(" · "))
     .join(", ");
   return (
-    <div className="mc-receipt" data-testid="mc-receipt">
+    <div className="mc-receipt" data-testid={testId}>
       <span className="mc-receipt-check" aria-hidden="true"><Icon name="check" size={16} /></span>
       <div className="mc-receipt-body">
         <p className="mc-receipt-title">Logged to {labelMeal(log.log.meal)}</p>
@@ -454,7 +449,6 @@ export function MikeChatPage() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [thought, setThought] = useState<string | null>(null);
-  const [fadingReply, setFadingReply] = useState<{ id: string; text: string; cards: NotesRecipe[] } | null>(null);
   const [, setTasteRevision] = useState(0);
   const [expandedCard, setExpandedCard] = useState<string | null>(null);
   const [recipeLogs, setRecipeLogs] = useState<Record<string, string[]>>({});
@@ -505,7 +499,6 @@ export function MikeChatPage() {
     abortRef.current = null;
     busyRef.current = false;
     setBusy(false);
-    setFadingReply(null);
     setExpandedCard(null);
     setThought(null);
     if (idleTimer.current != null) {
@@ -594,6 +587,12 @@ export function MikeChatPage() {
     };
   }, [lastChatAt, resetChatThread, revisionTick]);
 
+  // A notes page: as lines and replies are added, keep the writing line in view.
+  useEffect(() => {
+    const line = inputRef.current;
+    if (line && typeof line.scrollIntoView === "function") line.scrollIntoView({ block: "nearest" });
+  }, [revisionTick, busy]);
+
   const addMikeReply = useCallback((date: string, text: string, replyToId: string, cards: MikeRecipeSuggestion[] = [], isClarification = false) => {
     appendMikeReply(store, date, text, { replyToId, isClarification, suggestions: serializeSuggestions(cards) });
     commit();
@@ -611,14 +610,12 @@ export function MikeChatPage() {
     if (expired) resetChatThread();
     const epoch = currentChatEpoch();
     busyRef.current = true;
-    setFadingReply(!expired && !reduced && latestReply ? { ...latestReply, cards } : null);
     setBusy(true);
     setExpandedCard(null);
     setLogError(null);
     haptic("light");
     const line = appendUserLine(store, date, text);
     setDraft("");
-    inputRef.current?.blur();
     commit();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -904,81 +901,86 @@ export function MikeChatPage() {
     }
   };
 
-  const canSend = draft.trim().length > 0 && !busy && !listening;
+  // Tapping blank page puts the caret on the writing line, like Notes.
+  const focusLine = (event: MouseEvent<HTMLElement>) => {
+    if (event.target === event.currentTarget) inputRef.current?.focus();
+  };
+  const latestReceiptId = receipt?.id;
 
   return (
-    <div className="mc-page" data-testid="mike-chat-page">
+    <div className="mc-page mc-notes-page" data-testid="mike-chat-page" onClick={focusLine}>
       <header className="mc-note-header">
         <p className="mc-date">{formatNoteDateStamp(today)}</p>
-        {latestUser || draft ? (
-          <button type="button" className="mc-icon-btn" aria-label="Clear note" data-testid="mc-new-chat" onClick={clearNote}>
-            <Icon name="edit" size={20} />
-          </button>
-        ) : null}
-      </header>
-      <form className="mc-composer-wrap" onSubmit={(event) => { event.preventDefault(); if (canSend) void submitLine(draft); }}>
-        <div className={`mc-composer${listening ? " is-listening" : ""}`}>
-          <div className="mc-grow" data-value={`${draft || placeholder()} `}>
-            <textarea
-              ref={inputRef}
-              className="mc-input"
-              rows={1}
-              value={draft}
-              placeholder={placeholder()}
-              aria-label="Message Mike"
-              enterKeyHint="send"
-              autoComplete="off"
-              autoCorrect="on"
-              data-testid="mc-input"
-              onChange={(event) => {
-                setDraft(event.target.value);
-                if (speechError) setSpeechError(null);
-              }}
-              onKeyDown={onKeyDown}
-            />
-          </div>
+        <div className="mc-note-tools">
           <button type="button" className={`mc-icon-btn mc-mic${listening ? " is-listening" : ""}`}
             aria-label={listening ? "Stop dictation" : "Dictate"} aria-pressed={listening}
             data-testid="mc-mic" onClick={() => { void (listening ? stopDictation() : startDictation()); }}>
             <Icon name="mic" size={20} />
           </button>
-          <button type="submit" className="mc-icon-btn mc-send" aria-label="Send" disabled={!canSend} data-testid="mc-send">
-            <SendGlyph />
-          </button>
+          {active.length > 0 || draft ? (
+            <button type="button" className="mc-icon-btn" aria-label="Clear note" data-testid="mc-new-chat" onClick={clearNote}>
+              <Icon name="edit" size={20} />
+            </button>
+          ) : null}
         </div>
-        {speechError ? <p className="mc-hint" role="status">{speechError}</p> : null}
-      </form>
+      </header>
 
-      <div className="mc-note-output" data-testid="mc-thread" aria-live="polite">
-        {fadingReply ? <div key={fadingReply.id} className="mc-outgoing mc-mike" aria-hidden="true" onAnimationEnd={() => setFadingReply(null)}>
-          <MikeMessageText text={fadingReply.text} className="mc-mike-text" />
-          {fadingReply.cards[0] ? <div className="mc-outgoing-art" style={{ "--mc-recipe-wash": familySoft(fadingReply.cards[0].family) } as CSSProperties}>
-            <RecipeArt recipe={fadingReply.cards[0]} />
-          </div> : null}
-        </div> : null}
-        {!latestUser && !latestReply && !receipt ? <p className="mc-empty" data-testid="mc-empty">{mikeAnswersEnabled() ? "Tell me what you ate, or ask me what to cook." : "Tell me what you ate and I’ll add it to your diary."}</p> : null}
-        {latestUser ? <p className="mc-last-prompt" data-testid="mc-user-message">{latestUser.text}</p> : null}
+      <div className="mc-notes" data-testid="mc-thread" aria-live="polite" onClick={focusLine}>
+        {active.length === 0 && !busy ? (
+          <p className="mc-empty" data-testid="mc-empty">{mikeAnswersEnabled() ? "Tell me what you ate, or ask me what to cook." : "Tell me what you ate and I’ll add it to your diary."}</p>
+        ) : null}
+        {/* The open thread: after 30 idle minutes the page starts fresh (the day's notes stay saved). */}
+        {active.map((entry) => {
+          if (entry.kind === "user") {
+            return <p key={entry.id} className="mc-line mc-line-user" data-testid={entry.id === latestUser?.id ? "mc-user-message" : undefined}>{entry.text}</p>;
+          }
+          if (entry.kind === "log") {
+            const items = entry.log.items.filter((item) => diaryIds.has(item.entryId));
+            if (entry.log.undone || items.length === 0) return null;
+            return (
+              <LoggedReceipt key={entry.id} log={entry} items={items}
+                testId={entry.id === latestReceiptId ? "mc-receipt" : "mc-receipt-earlier"}
+                onEdit={(item) => editPortion(entry, item)} onUndo={() => undoLog(entry)} />
+            );
+          }
+          const isLatest = entry.id === latestReply?.id;
+          return (
+            <div key={entry.id} className="mc-line mc-line-mike mc-mike" data-testid={isLatest ? "mc-mike-message" : undefined}>
+              <MikeMessageText text={entry.text} className="mc-mike-text" />
+              {isLatest && cards.length ? <RecipeCarousel cards={cards} isLiked={isLiked} onLike={likeCard} onOpen={(recipe) => {
+                haptic("light");
+                setLogError(null);
+                setExpandedCard(recipe.id);
+              }} /> : null}
+            </div>
+          );
+        })}
         {busy ? (
-          <div className="mc-thinking" role="status" data-testid="mc-thinking">
+          <div className="mc-line mc-thinking" role="status" data-testid="mc-thinking">
             <span className="mc-thinking-dots" aria-hidden="true"><span /><span /><span /></span>
             <span>{thought ?? "Thinking…"}</span>
           </div>
         ) : null}
-        {receipt ? (
-          <LoggedReceipt key={receipt.id} log={receipt}
-            items={receipt.log.items.filter((item) => diaryIds.has(item.entryId))}
-            onEdit={(item) => editPortion(receipt, item)} onUndo={() => undoLog(receipt)} />
-        ) : null}
-        {latestReply ? (
-          <div className="mc-mike" key={latestReply.id} data-testid="mc-mike-message">
-            <MikeMessageText text={latestReply.text} className="mc-mike-text" />
-            {cards.length ? <RecipeCarousel cards={cards} isLiked={isLiked} onLike={likeCard} onOpen={(recipe) => {
-              haptic("light");
-              setLogError(null);
-              setExpandedCard(recipe.id);
-            }} /> : null}
-          </div>
-        ) : null}
+        <div className="mc-grow mc-line-input" data-value={`${draft || placeholder()} `}>
+          <textarea
+            ref={inputRef}
+            className="mc-input"
+            rows={1}
+            value={draft}
+            placeholder={placeholder()}
+            aria-label="Write to Mike"
+            enterKeyHint="send"
+            autoComplete="off"
+            autoCorrect="on"
+            data-testid="mc-input"
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (speechError) setSpeechError(null);
+            }}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+        {speechError ? <p className="mc-hint" role="status">{speechError}</p> : null}
       </div>
       {detail ? <RecipeDetail key={detail.id} recipe={detail} liked={isLiked(detail.id)} onLike={likeCard} onClose={() => {
         haptic("light");

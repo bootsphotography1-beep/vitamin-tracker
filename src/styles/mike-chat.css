@@ -498,3 +498,58 @@ html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom { display:
   .mc-outgoing { display: none; }
 }
 .mc-recipe-plate > svg:only-child { width: 48px; height: 48px; }
+
+/* ---- Notes page (owner, 2026-12-09) ----
+ * No type bar: Mike is a blank page. You write a line, press return, and Mike
+ * answers on the line below yours; the writing line moves down with you. */
+.mc-notes-page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 240px);
+}
+.mc-note-tools { display: flex; gap: 8px; }
+.mc-notes {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 18px;
+  cursor: text;
+}
+.mc-line { margin: 0; }
+.mc-line-user {
+  margin-top: 14px;
+  color: var(--mike-text);
+  font-size: 18px;
+  line-height: 27px;
+  font-weight: 500;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mc-notes > .mc-line-user:first-child { margin-top: 0; }
+.mc-line-mike {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--mike-accent);
+  color: var(--mike-text-2);
+}
+.mc-line-mike .mc-mike-text { font-size: 16px; line-height: 24px; }
+.mc-notes .mc-receipt {
+  gap: 8px;
+  padding: 2px 0;
+  border-radius: 0;
+  background: transparent;
+}
+.mc-notes .mc-receipt-action { min-height: 32px; padding: 0 6px; }
+.mc-notes .mc-thinking { padding-inline-start: 14px; color: var(--mike-text-2); font-size: 15px; }
+.mc-line-input { margin-top: 14px; }
+.mc-line-input::after,
+.mc-line-input .mc-input {
+  padding: 0;
+  border-radius: 0;
+  font-size: 18px;
+  line-height: 27px;
+  font-weight: 500;
+}
+.mc-line-input .mc-input:focus-visible { outline: none; }
+.mc-notes .mc-hint { margin: 4px 0 0; }
