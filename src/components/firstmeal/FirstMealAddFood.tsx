@@ -12,7 +12,7 @@ import { formatShort } from "../../lib/dates";
 import type { Food } from "../../data/foodTypes";
 import type { DraftRow, DraftRowSnapshot, ServingBasis } from "../../lib/firstMeal";
 import { findUniversalUnit } from "../../lib/portionUnits";
-import { deferLabel, draftChip, draftFoodEnergy, mealChipLabel, mealNoun, mealTitle, portionLabel } from "./firstMealFormat";
+import { deferLabel, draftFoodEnergy, mealChipLabel, mealNoun, mealTitle, portionLabel } from "./firstMealFormat";
 import { transitionOnboarding } from "./transitionOnboarding";
 import { MealStepProgress } from "./MealStepProgress";
 import { trackEvent } from "../../lib/analytics";
@@ -155,7 +155,6 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   }
 
   const meal = draft.meal;
-  const chip = draftChip(meal, formatShort(draft.date));
   const family = MEAL_FAMILY[meal];
   const mealColors = {
     "--food-meal-color": familyColor(family),
@@ -164,7 +163,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   // One white chip for every food view (food step, search, portion): the
   // family dot, then the singular meal and the date.
   const mealChip = (
-    <span className="food-v3-meal-chip">
+    <span className="food-v3-meal-chip" style={mealColors}>
       <span className="food-v3-meal-dot" aria-hidden="true" />
       <span className="food-v3-meal-chip-text">{mealChipLabel(meal, formatShort(draft.date))}</span>
     </span>
@@ -173,7 +172,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   if (signinOpen) {
     return (
       <div ref={panel} className="fm-inner">
-        <span className="fm-chip">{chip}</span>
+        {mealChip}
         <SigninScreen
           onBack={() => setSigninOpen(false)}
           onContinueAsGuest={() => setSigninOpen(false)}
@@ -185,7 +184,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   if (mode === "search" && state.customOpen) {
     return (
       <div ref={panel} className="fm-inner">
-        <span className="fm-chip">{chip}</span>
+        {mealChip}
         <CustomFoodScreen
           fromFirstMeal
           onSignIn={() => {
@@ -326,7 +325,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         ) : null}
       </div>
       <header className="fm-food-head">
-        {empty ? mealChip : <p className="fm-food-kicker">{chip}</p>}
+        {mealChip}
         <h1 className="fm-food-title" tabIndex={-1}>
           {rows.length === 0 ? `What's in your ${mealNoun(meal)}?` : `Your ${mealNoun(meal)}`}
         </h1>
