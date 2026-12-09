@@ -1,5 +1,6 @@
 {
-  // Mike Agent Connector (MCP server). NOT deployed: the owner runs `wrangler deploy` after the checklist in docs.
+  // Mike Agent Connector (MCP server). Not deployed from this repo: run `wrangler deploy` after the steps in README "Deploy".
+  // Runs on the Workers Free plan; see README "Runs on the Workers Free plan" for the budget.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mike-mcp",
   "main": "src/index.ts",

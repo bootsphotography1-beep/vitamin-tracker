@@ -71,6 +71,54 @@ npx wrangler deploy
 
 The production endpoint is `https://mcp.mike.app/mcp` <!-- TODO: placeholder, confirm the custom domain before launch -->.
 
+## Runs on the Workers Free plan
+
+Mike's server runs on the Workers Free plan: no paid product is required. It uses only the Workers, Durable Objects (SQLite) and KV features that the Free plan includes. Upgrade to Workers Paid ($5 a month) only when a trigger below is reached.
+
+### Budget
+
+An **active user** is a person who uses their agent on a given day. The estimates assume 3 meals logged a day (3 `log_meal` calls), about 14 tool calls, about 21 MCP HTTP requests (tool calls plus session setup), about 70 Durable Object requests (each budget check, vault call and MCP request is one), 2 KV reads per MCP request, and one access-token refresh a day (2 KV writes). These are estimates, not measurements: check them against the first week of real usage.
+
+| Free-plan limit | Limit per day | Our cost per active user per day | Active users that fit |
+| --- | --- | --- | --- |
+| KV writes | 1,000 | 2 (one refresh: grant and token) | **about 500** (first to hit) |
+| Durable Object requests | 100,000 | about 70 | about 1,400 |
+| KV reads | 100,000 | about 42 (21 requests, 2 reads each) | about 2,400 |
+| Durable Object rows written | 100,000 | about 40 (estimate, not measured) | about 2,500 |
+| Workers requests | 100,000 | about 21 | about 4,700 |
+| Durable Object duration | 13,000 GB-s | about 2 GB-s (14 calls of about 1 s wall time, 128 MB) | about 6,500 |
+| Durable Object rows read | 5 million | about 30 (estimate, not measured) | not binding |
+| KV deletes and list | 1,000 each | 0 unless a person revokes a connection | not binding |
+| Durable Object storage | 5 GB total | a few KB per person (estimate) | not binding |
+
+Per-invocation limits do not add up across users, so they are not in the table: Workers CPU is 10 ms per HTTP request, subrequests 50 per request, Worker size 64 MiB uncompressed, and startup 1 second. Our Worker is 6.3 MiB uncompressed and 1.4 MiB gzipped (`npm run bundle-size`). Each Supabase call is one subrequest.
+
+**Which limit hits first:** KV writes. Access tokens last one day (see `src/index.ts`), so each active user costs about two writes a day. At about 500 active users, the daily KV write allowance is used up. Durable Object requests come next, at about 1,400 users.
+
+**The per-connection caps are per agent connection, not per person.** Each connection (grant) has 60 writes an hour and 300 reads a day. A person with three connected agents has three allowances. We did not add a per-person counter, because it would cost a second Durable Object request on every call and bring the request limit forward. One runaway connection can use at most about 1,740 tool calls a day under the caps (300 reads, and 60 writes an hour for 24 hours), which is a few thousand Durable Object requests, about 5% of the daily allowance.
+
+### When to upgrade to Workers Paid ($5 a month)
+
+Upgrade when any of these is true:
+
+- You expect more than about 400 active users a day (80% of the KV writes allowance).
+- A normal day shows Error 1027 (daily request limit) or any "limit exceeded" error in the dashboard.
+- The Durable Object CPU question below is answered "10 ms", and workerd measurements of a cold first tool call are above 10 ms.
+
+Paid includes 1 million Durable Object requests and 400,000 GB-s of duration a month, and it removes the daily KV write and read caps. Its daily KV limits are unlimited on the [KV limits page](https://developers.cloudflare.com/kv/platform/limits/).
+
+### Open question: Durable Object CPU on the Free plan
+
+The [Workers limits page](https://developers.cloudflare.com/workers/platform/limits/) lists CPU time per HTTP request as 10 ms on Free and 5 minutes (30 seconds by default) on Paid. The [Durable Objects limits page](https://developers.cloudflare.com/durable-objects/platform/limits/) lists CPU per request as 30 seconds by default, configurable to 5 minutes, and does not give a Free-plan figure. Its FAQ says Durable Objects "have the same per invocation CPU limits as any Workers do". So the docs do not say which limit applies to a Durable Object request on Free.
+
+The tools run inside the `MikeMcpAgent` and `GrantVault` Durable Objects. The Worker entry only routes requests and checks the bearer token. Until this is confirmed, treat 10 ms as the bound for a cold first tool call. Our Node measurement of a cold first search is about 6.8 ms, and it has not been measured in workerd.
+
+### Other Free-plan facts we rely on
+
+- Durable Objects with SQLite storage are on the Free plan. The key-value storage backend is not used.
+- The Durable Objects limits page says 5 GB of storage in total on Free. Its FAQ says 1 GB per object. Each person's data is a few KB, so this does not matter at our size.
+- The standing GET stream is refused (405), so a connection does not hold a Durable Object open for hours.
+
 ## Architecture
 
 ```mermaid
@@ -108,7 +156,7 @@ MIT. See [LICENSE](./LICENSE).
 | `src/index.ts` | Worker entry: `OAuthProvider` (`/token`, `/register`, `/.well-known/*`), `/mcp` + `/sse` → `MikeMcpAgent` |
 | `src/tools.ts` | The six tools, the prompt, scope + rate-limit enforcement (transport independent) |
 | `src/app.ts` | The only file importing the iPhone app's own modules (catalogue, search ranking, nutrients, DRI tables, targets, sync wire types) |
-| `src/vault.ts` | `GrantVault` Durable Object: encrypted Supabase refresh token (single-flight rotation), 60 writes/hour limit |
+| `src/vault.ts` | `GrantVault` Durable Object: encrypted Supabase refresh token (single-flight rotation), per-connection budgets (60 writes/hour, 300 reads/day) |
 | `src/oauth/authorize.ts` | `/authorize`, `/callback`, email-code sign-in, approval; `src/oauth/grants-api.ts` is `/api/grants` |
 | `src/supabase/` | Auth (Apple/Google PKCE, email OTP, refresh, `/user`) and PostgREST **as the user** (anon key + user JWT; RLS enforces ownership) |
 | `src/ui/` | Consent pages. `consent.stub.ts` is a placeholder; the UI agent's `consent.ts` replaces it |
