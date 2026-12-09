@@ -87,7 +87,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
   const [scannerOpen, setScannerOpen] = useState(false);
   const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine">("results");
   const closeScanner = useCallback(() => setScannerOpen(false), []);
-  useEffect(() => { if (desktop && startInBarcode) setScannerOpen(true); }, [desktop, startInBarcode]);
+  // Desktop and the first-meal draft can open straight on the scanner.
+  const scanFromDraft = Boolean(draft) && startInBarcode;
+  useEffect(() => { if ((desktop || scanFromDraft) && startInBarcode) setScannerOpen(true); }, [desktop, scanFromDraft, startInBarcode]);
   const autoScan = !draft && state.search.open && state.search.autoScan;
   useEffect(() => {
     if (!autoScan) return;

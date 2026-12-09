@@ -27,6 +27,7 @@ import {
 } from "../lib/todayLayout";
 import { TodayEditBar, TodayEditSections } from "./TodayLayoutEditor";
 import { GlucoseDetailPage, TodayGlucoseCard, useGlucoseOverview } from "./GlucoseCharts";
+import { GetStartedCard } from "./GetStartedCard";
 import "../styles/today-layout.css";
 import {
   averageScore,
@@ -419,6 +420,7 @@ export function DiaryScreen() {
           <TodayLead key="lead">
             <FoodLogResumeCard />
             <ResumeCard />
+            <GetStartedCard />
             {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}
           </TodayLead>
         ),

@@ -14,6 +14,13 @@ export function mealTitleLower(meal: MealSlot): string {
   return mealTitle(meal).toLowerCase();
 }
 
+/** The meal as one thing you ate, for sentences: "your breakfast", "your
+ *  snack" (never "your snacks"). The first meal is named after the time of
+ *  day, so late at night and mid-afternoon it reads as a snack. */
+export function mealNoun(meal: MealSlot): string {
+  return meal === "snacks" ? "snack" : meal;
+}
+
 /** "85 g" for a gram basis, a serving count otherwise. A serving label often
  *  already carries the gram weight ("1 bowl (350 g)"); don't print it twice.
  *

@@ -90,6 +90,9 @@ export interface FirstMealApi {
   chooseMealScreen(): WriteOutcome;
   /** Selecting a meal slot starts the draft (date frozen to today). */
   chooseMeal(meal: MealSlot): WriteOutcome;
+  /** Skip the meal picker: open (or reopen) the draft on `meal` straight from
+   *  the welcome. Starts the walkthrough first when there is none. */
+  startMealNow(meal: MealSlot): WriteOutcome;
   setStep(step: "add-food" | "review"): WriteOutcome;
   /** "Do this later" — diary; a remaining draft stays resumable. */
   defer(): WriteOutcome;
@@ -225,6 +228,14 @@ export function useFirstMeal(): FirstMealApi {
           return setDraftMeal({ ...fm, onboarding: { ...fm.onboarding, step: "add-food", deferred: false } }, meal, Date.now());
         }
         return startDraft(fm, { meal, today: todayKey(), draftId: newDraftId(), now: Date.now() });
+      }),
+    startMealNow: (meal) =>
+      apply((fm) => {
+        const base = fm ?? beginWalkthrough(null, Date.now());
+        if (base.draft) {
+          return { ...base, onboarding: { ...base.onboarding, step: "add-food", deferred: false } };
+        }
+        return startDraft(base, { meal, today: todayKey(), draftId: newDraftId(), now: Date.now() });
       }),
     setStep: (step) => apply((fm) => (fm ? setDraftStep(fm, step) : null)),
     defer: () => apply((fm) => {

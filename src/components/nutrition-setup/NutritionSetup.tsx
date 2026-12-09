@@ -37,7 +37,6 @@ import {
 import { useAppState } from "../../state/AppStateContext";
 import { cue } from "../../lib/sfx";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
-import { MikeWordmark } from "../motion/MikeWordmark";
 import { MikeMascot } from "../motion/MikeMascot";
 import { Icon } from "../ui/Icon";
 import { MikeSelect } from "../ui/MikeSelect";
@@ -58,6 +57,7 @@ import {
 } from "./units";
 import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import { CalorieGoalField } from "./CalorieGoalField";
+import { TargetPreview } from "./TargetPreview";
 
 export type NutritionSetupStep =
   | "profile"
@@ -76,6 +76,13 @@ export interface NutritionSetupProps {
   onBack?: () => void;
   /** Open straight on a step (the wearable step can be opened on its own). */
   initialStep?: NutritionSetupStep;
+  /** First run: leave out "Foods to leave out" (asked later in Preferences),
+   *  so the setup ends on the goal or activity step. */
+  skipExclusions?: boolean;
+  /** First run: leave the Automatic/Manual calorie choice out of the goal
+   *  step (it stays Automatic; My Goals can change it), and the running
+   *  calorie estimate too, since "Your day, set." reveals it next. */
+  hideCalorieMode?: boolean;
 }
 
 const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
@@ -181,7 +188,7 @@ function activityLabel(level: ActivityLevel | null): string {
  * The goal is optional too: an absent goal is "maintain", which keeps the
  * published maintenance estimate exactly as it was.
  */
-export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: NutritionSetupProps) {
+export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skipExclusions = false, hideCalorieMode = false }: NutritionSetupProps) {
   const { state, dispatch } = useAppState();
   const {
     profile,
@@ -288,7 +295,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
     ...(offersHealth ? (["health"] as const) : []),
     "goal",
     ...(skipsActivity ? [] : (["activity"] as const)),
-    "exclusions",
+    ...(skipExclusions ? [] : (["exclusions"] as const)),
   ];
   const totalSteps = sequence.length;
   const sequenceIndex = sequence.indexOf(step === "reminders" ? "exclusions" : step);
@@ -563,6 +570,16 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       skipped: false,
       did_save_profile: profileSaved,
     });
+    goPastActivity();
+  };
+
+  /** After the activity step: the exclusions step, or the end of the setup
+   *  when this run leaves exclusions out. */
+  const goPastActivity = () => {
+    if (skipExclusions) {
+      transitionOnboarding("forward", () => finish());
+      return;
+    }
     goTo("exclusions", "forward");
   };
 
@@ -595,7 +612,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
       activity_level: chosen ?? null,
       did_save_profile: hasAnyValue,
     });
-    goTo("exclusions", "forward");
+    goPastActivity();
   };
   /** The latest Continue, for the timed move-on after an Apple Health sync. */
   const advanceFromActivity = useRef(persistAndGoExclusions);
@@ -839,7 +856,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
         >
           Back
         </button>
-        <MikeWordmark className="ns-wordmark" size={26} />
         <p className="ns-header-label">{stepNum === 0 ? "Setup" : `${stepNum} of ${totalSteps}`}</p>
       </div>
 
@@ -871,7 +887,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
             <div className="fm-step-intro">
               <div>
                 <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Make it yours</h1>
-                <p className="ns-body">Start with your age and gender for daily vitamin targets.</p>
+                <p className="ns-body"><strong className="ns-body-strong">Your age and gender</strong> set your daily vitamin and mineral targets.</p>
               </div>
               <div className="fm-step-mascot" aria-hidden="true">
                 <MikeMascot size={62} variant="stage" pose="smile" attentive />
@@ -935,6 +951,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
                 })}
               </div>
             </div>
+
+            <TargetPreview age={age} sex={sex} />
 
             <div className="ns-actions">
               <button type="submit" className="mike-button mike-button-full" data-testid="ns-about-continue">
@@ -1159,7 +1177,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               ) : null}
             </div>
 
-            {preview ? (
+            {preview && !hideCalorieMode ? (
               <section
                 className="ns-suggestion"
                 aria-label={manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
@@ -1285,7 +1303,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </div>
             )}
 
-            {goal !== "track-only" ? (
+            {goal !== "track-only" && !hideCalorieMode ? (
               <CalorieGoalField
                 idPrefix="ns-goal"
                 mode={calorieMode}
@@ -1480,7 +1498,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile" }: Nu
               </p>
             ) : null}
 
-            {preview ? (
+            {preview && !hideCalorieMode ? (
               <section
                 className="ns-suggestion"
                 aria-label={manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}

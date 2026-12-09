@@ -12,10 +12,17 @@
   const analytics = window.mikeAnalytics || { capture() {}, register() {} };
 
   const joinLink = document.getElementById("testflight-join-link");
+  const heroJoinLink = document.getElementById("hero-testflight-link");
   const appStoreLink = document.getElementById("testflight-appstore-link");
 
   if (joinLink && config.testflightPublicUrl) {
     joinLink.href = config.testflightPublicUrl;
+  }
+  if (heroJoinLink && config.testflightPublicUrl) {
+    heroJoinLink.href = config.testflightPublicUrl;
+    heroJoinLink.addEventListener("click", () =>
+      analytics.capture("beta_testflight_join_clicked", { placement: "hero" }, { instant: true, beacon: true }),
+    );
   }
   if (appStoreLink && config.testflightAppStoreUrl) {
     appStoreLink.href = config.testflightAppStoreUrl;

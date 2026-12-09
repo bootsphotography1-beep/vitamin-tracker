@@ -4,9 +4,12 @@ import { rewardMatches, useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatNumber } from "../../lib/format";
 import { MikeStage } from "../motion/MikeStage";
-import { MikeWordmark } from "../motion/MikeWordmark";
+import { MikeMascot } from "../motion/MikeMascot";
 import { UndoSavedMeal } from "../UndoSavedMeal";
 import { fromThisMealLabel, mealTitle, savedCountLabel, undoRemovalAnnouncement } from "./firstMealFormat";
+import { loadProfile } from "../../lib/nutrientReference";
+import { mealCoverage } from "./mealCoverage";
+import { MealNutrientRing, useCountUp } from "./MealNutrientRing";
 
 export interface FirstMealResultProps {
   api: FirstMealApi;
@@ -22,6 +25,13 @@ export interface FirstMealResultProps {
   onCreateAccount?: () => void;
   /** Skip optional onboarding sign-up and go straight to Today. */
   onSkipAccount?: () => string | null;
+  /** First run before targets: one line saying what comes next. */
+  nextHint?: string;
+  /** First run before targets: the one way forward (the account is asked
+   *  once, after the targets). */
+  onSetTargets?: () => void;
+  /** First run before targets: leave setup for later and open Today. */
+  onSkipSetup?: () => string | null;
 }
 
 /** The saved result (design: Lunch logged).
@@ -32,11 +42,14 @@ export interface FirstMealResultProps {
  *
  *  The celebration belongs to the save that just happened: Mike bounces
  *  once and the paper flecks burst. */
-export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onCreateAccount, onSkipAccount }: FirstMealResultProps) {
+export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onCreateAccount, onSkipAccount, nextHint, onSetTargets, onSkipSetup }: FirstMealResultProps) {
   const { state, dispatch } = useAppState();
   const auth = useAuth();
   const result = api.result();
   const [error, setError] = useState<string | null>(null);
+  const [profile] = useState(() => loadProfile().profile);
+  const energyTarget = result?.totals.energy.sum ?? null;
+  const energyShown = useCountUp(energyTarget == null ? null : Math.round(energyTarget));
   const receipt = api.firstMeal?.receipt ?? null;
   const offerAccount = auth.status !== "authenticated" && Boolean(onCreateAccount || onSkipAccount);
   const celebrates = (
@@ -57,7 +70,6 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
   if (!result) {
     return (
       <div className="fm-inner" data-testid="fm-result">
-        <MikeWordmark className="fm-wordmark" size={28} pose={celebrates ? "thumbs-up" : "smile"} />
         <div className="fm-result-stage">
           <MikeStage size="success" pose={celebrates ? "celebrate" : "rest"} />
         </div>
@@ -103,6 +115,7 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
   const protein = result.totals.protein.sum;
   const fiber = result.totals.fiber.sum;
   const partial = Object.values(result.totals).some((t) => t.coverage === "partial");
+  const coverage = mealCoverage(result.totals, profile);
 
   const undo = () => {
     // Snapshot the real current rows before the scoped removal, so that the
@@ -132,35 +145,42 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
   };
 
   return (
-    <div className="fm-inner" data-testid="fm-result">
-      <MikeWordmark className="fm-wordmark" size={28} pose={celebrates ? "thumbs-up" : "smile"} />
-      <div className="fm-result-stage">
-        <MikeStage size="success" pose={celebrates ? "celebrate" : "rest"} />
-      </div>
-      <h1 className="fm-title">{mealTitle(result.meal)} logged.</h1>
-      <p className="fm-body">{savedCountLabel(result.savedCount)}</p>
+    <div className="fm-inner fm-result-editorial" data-testid="fm-result">
+      <p className="ms-sr-only">{`${fromThisMealLabel(result.meal)}: ${energy == null ? "energy unknown" : `${Math.round(energy)} kcal`}.`}</p>
+      {/* Mike stands inside his own ring: the meal's lit segments around him,
+          the calories counting up under his feet. */}
+      <MealNutrientRing
+        percents={coverage.percents}
+        size={232}
+        label={`Lit ${coverage.lit} of 28 vitamins and minerals`}
+        className="fm-result-ring"
+        testId="fm-meal-ring"
+      >
+        <MikeMascot size={86} variant="stage" pose={celebrates ? "thumbs-up" : "smile"} />
+        <span className="fm-result-kcal" aria-hidden="true">
+          {energyShown == null ? "—" : Math.round(energyShown)}
+          <span> kcal</span>
+        </span>
+      </MealNutrientRing>
 
-      <div className="fm-card fm-meal-receipt fm-reveal">
-        <p className="strong">{fromThisMealLabel(result.meal)}</p>
-        <div className="mike-macros">
-          <div className="mike-macro">
-            <p className="mike-macro-value">{energy == null ? "—" : `${Math.round(energy)} kcal`}</p>
-            <p className="mike-macro-label">Energy</p>
-          </div>
-          <div className="mike-macro">
-            <p className="mike-macro-value">
-              {protein == null ? "—" : `${formatNumber(protein, "g")} g`}
-            </p>
-            <p className="mike-macro-label">Protein</p>
-          </div>
-          <div className="mike-macro">
-            <p className="mike-macro-value">
-              {fiber == null ? "—" : `${formatNumber(fiber, "g")} g`}
-            </p>
-            <p className="mike-macro-label">Fiber</p>
-          </div>
-        </div>
-      </div>
+      <p className="fm-food-kicker fm-result-kicker">{savedCountLabel(result.savedCount).replace(/\.$/, "")}</p>
+      <h1 className="fm-result-title">{mealTitle(result.meal)} logged.</h1>
+      <p className="fm-result-line" data-testid="fm-meal-lit">
+        It lit <strong>{coverage.lit}</strong> of your 28 vitamins and minerals.
+      </p>
+      <p className="fm-result-facts">
+        {[
+          protein == null ? null : `${formatNumber(protein, "g")} g protein`,
+          fiber == null ? null : `${formatNumber(fiber, "g")} g fiber`,
+          coverage.top && coverage.top.percent >= 10
+            ? `most ${coverage.top.label.replace(/^Vitamin /, "vitamin ").replace(/^(?!vitamin )\w/, (c) => c.toLowerCase())}, ${Math.round(coverage.top.percent)}%`
+            : null,
+        ].filter(Boolean).join(" · ")}
+      </p>
+
+      {nextHint ? (
+        <p className="fm-result-next" data-testid="fm-next-hint">{nextHint}</p>
+      ) : null}
 
       {result.anyNutrientKnown ? null : (
         <div className="fm-card fm-card-soft" data-testid="fm-no-nutrients">
@@ -183,7 +203,28 @@ export function FirstMealResult({ api, onExit, onSeeNutrients, onJumpToMeal, onC
       ) : null}
 
       <div className="fm-actions fm-result-account-actions">
-        {offerAccount ? (
+        {onSetTargets ? (
+          <>
+            <button
+              type="button"
+              className="mike-button mike-button-full"
+              data-testid="fm-set-targets"
+              onClick={onSetTargets}
+            >
+              Set my targets
+            </button>
+            {onSkipSetup ? (
+              <button
+                type="button"
+                className="mike-button mike-button-full mike-button-quiet fm-skip-account"
+                data-testid="fm-skip-account"
+                onClick={() => setError(onSkipSetup())}
+              >
+                Skip for now
+              </button>
+            ) : null}
+          </>
+        ) : offerAccount ? (
           <>
             <button
               type="button"

@@ -26,6 +26,7 @@ import {
 import { ACTIVITY_OPTIONS } from "../lib/nutritionTargets";
 import { DataExportPanel } from "./DataExportPanel";
 import { NutritionProfileEditor } from "./nutrition-setup/NutritionProfileEditor";
+import { consumeGoalsEditorRequest } from "../lib/goalsEditorRequest";
 import { AppleHealthPanel } from "./nutrition-setup/AppleHealthPanel";
 import { DAY_CUTOFF_EVENT, getDayCutoffHour, normalizeCutoffHour, setDayCutoffHour } from "../lib/dates";
 import { formatHeight, formatWeight, loadUnitSystem } from "./nutrition-setup/units";
@@ -68,7 +69,7 @@ export function PreferencesScreen() {
   const firstMeal = useFirstMeal();
   const { profile, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
   const [showReference, setShowReference] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
+  const [showProfile, setShowProfile] = useState(consumeGoalsEditorRequest);
   const [showHealth, setShowHealth] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());

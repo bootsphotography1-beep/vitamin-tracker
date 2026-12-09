@@ -1,0 +1,60 @@
+/* Editorial type, app-wide (owner, 2026-12-08: "all pages matching the new
+ * style"). Screen titles speak in the Newsreader serif, as the first run
+ * does; body copy, controls and tile numbers stay in the system sans.
+ * `:root` lifts each rule over the single-class rules in lazily loaded
+ * sheets (paywall, charts, first run), so load order doesn't matter. */
+:root {
+  --mike-serif: var(--font-display, "Newsreader", Georgia, serif);
+}
+
+:root :is(
+  .mike-page-title,
+  .screen-head > .heading,
+  .fm-title,
+  .ns-title,
+  .mike-today-title,
+  .mike-nutrients-title,
+  .lf-headline,
+  .pw-f-h,
+  .estimator-title,
+  .mc-empty-title
+) {
+  font-family: var(--mike-serif);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+/* A regular-weight serif reads smaller than the bold sans it replaces. */
+:root .mike-today-title { font-size: 38px; line-height: 1.05; }
+:root .pw-f-h { font-size: 30px; line-height: 1.1; }
+:root .lf-headline { font-size: clamp(34px, 9.4vw, 42px); line-height: 1.04; }
+:root .mc-empty-title { font-size: 32px; line-height: 1.1; }
+
+/* First run food views (search, scan, portion): the food step's title size,
+ * still shrinking while the keyboard is up. */
+:root .fm-overlay .fm-food-view .fm-title { font-size: clamp(1.75rem, 7.5vw, 2rem); line-height: 1.2; }
+:root.kb-open .fm-overlay .fm-search-view .fm-title { font-size: 26px; }
+
+/* First run: the meal-and-date line is a quiet kicker, not a tinted pill,
+ * matching the food step. */
+:root .fm-overlay .fm-chip {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--mike-text-2);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* First run: no Mike tile beside the targets questions (owner: "remove the
+ * mike in the top right"). Settings keeps it. */
+:root .fm-overlay .ns-form .fm-step-mascot { display: none; }
+
+/* First run account: the form sits on the page, not in a card. */
+:root .signin-onboarding .signin-account {
+  padding: 0;
+  background: none;
+}

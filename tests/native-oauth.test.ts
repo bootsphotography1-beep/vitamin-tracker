@@ -480,6 +480,7 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
       "auth_oauth_started",
       "auth_oauth_failed",
     ]);
+    expect(events.find((e) => e.event === "auth_oauth_failed")?.properties.reason).toBe("native_error");
     unsubscribe();
   });
 

@@ -238,6 +238,8 @@
     if (p === last) return;
     last = p;
     story.dataset.p = p.toFixed(4);
+    // The hero's beta button is only tappable while the first beat shows.
+    story.classList.toggle("is-hero", p < 0.04);
     captions(p);
     if (!api) return;
     tileFrame(p);

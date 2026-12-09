@@ -1,12 +1,11 @@
-import { Icon } from "../ui/Icon";
+import { MealStepProgress } from "./MealStepProgress";
 import { useState } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
-import { MikeWordmark } from "../motion/MikeWordmark";
 import { computeDraftNutrientTotals } from "../../lib/firstMeal";
 import { formatNumber } from "../../lib/format";
 import type { NutrientId } from "../../data/nutrients";
-import { draftChip, draftFoodEnergy, gramsLabel, mealTitle, portionLabel, reviewNutrientLabel } from "./firstMealFormat";
+import { draftChip, draftFoodEnergy, gramsLabel, mealTitle, portionLabel, reviewNutrientLabel, mealNoun } from "./firstMealFormat";
 import { trackEvent } from "../../lib/analytics";
 
 /** The five headline nutrients, in the review's fixed order. */
@@ -27,13 +26,15 @@ export interface FirstMealReviewProps {
   onDiscard: () => void;
   /** "Save for later" when there is a draft to keep, else "Do this later". */
   exitLabel: string;
+  /** First run: the meal progress drawn in this step's top row. */
+  progress?: { step: number; total: number };
 }
 
 /** The review (design: Review your lunch).
  *
  *  "Save only from Review." The meal is not written anywhere until the
  *  save succeeds; a failed write keeps every food and offers a retry. */
-export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel }: FirstMealReviewProps) {
+export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel, progress }: FirstMealReviewProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // An exact repeat is a CONFIRMATION, never a block: the person either
@@ -99,18 +100,20 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
         <button type="button" className="fm-back" onClick={() => onEdit()}>
           Back
         </button>
-        <MikeWordmark className="fm-wordmark" size={28} />
+        {progress ? (
+          <>
+            <MealStepProgress step={progress.step} total={progress.total} label="Review" />
+            <span className="fm-top-balance" aria-hidden="true" />
+          </>
+        ) : null}
       </div>
-      <div className="fm-step-intro fm-step-intro-meal">
-        <div>
-          <span className="fm-chip">{chip}</span>
-          <h1 className="fm-title" tabIndex={-1}>{`Review your ${mealTitle(meal).toLowerCase()}`}</h1>
-          <p className="fm-body">
-            {rows.length} food{rows.length === 1 ? "" : "s"} · {formatShort(draft.date)}
-          </p>
-        </div>
-        <Icon name={meal} size={24} />
-      </div>
+      <header className="fm-food-head">
+        <p className="fm-food-kicker">{chip}</p>
+        <h1 className="fm-food-title" tabIndex={-1}>{`Review your ${mealNoun(meal)}`}</h1>
+        <p className="fm-food-sub">
+          {rows.length} food{rows.length === 1 ? "" : "s"} · {formatShort(draft.date)}
+        </p>
+      </header>
 
       {rows.length === 0 ? (
         <div className="fm-card fm-card-soft">
@@ -142,7 +145,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
       )}
 
       {totals.anyNutrientKnown ? (
-        <div className="fm-card fm-meal-receipt fm-reveal fm-reveal-next" data-testid="fm-review-totals">
+        <div className="fm-meal-receipt fm-review-totals-plain fm-reveal fm-reveal-next" data-testid="fm-review-totals">
           <p className="strong">Nutrients so far</p>
           <div className="mike-macros">
             {REVIEW_NUTRIENTS.map((id) => {

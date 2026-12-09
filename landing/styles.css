@@ -640,3 +640,8 @@ body > main { transition: padding-top 450ms var(--ease-tile); }
   .offer-banner { transform: none; }
   .offer-banner, .offer-banner.is-in { transition: none; }
 }
+
+/* Hero beta button: the first beat carries the main action (2026-12-08). */
+.beat-cta { margin-top: 20px; min-height: 48px; padding-inline: 22px; font-size: 15px; }
+.story-on .beat-cta { pointer-events: none; }
+.story-on .story.is-hero .beat-cta { pointer-events: auto; }

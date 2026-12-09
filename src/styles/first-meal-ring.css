@@ -1,0 +1,682 @@
+/* Meal-first onboarding, round 2 (2026-12-08): the meal ring, the targets
+   reveal, the "keep this" card, the add-method tiles and the welcome food
+   tags. One visual idea runs through all of them: Mike's 28-segment ring.
+   Colours come from the app tokens; the lit green is the welcome ring's. */
+
+.fmr {
+  --fmr-lit: #1F9254;
+  --fmr-trace: rgba(31, 146, 84, 0.42);
+  --fmr-track: var(--mike-track);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--fmr-size);
+  height: var(--fmr-size);
+  flex: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fmr {
+    --fmr-lit: #3DD68C;
+    --fmr-trace: rgba(61, 214, 140, 0.42);
+  }
+}
+
+:root[data-theme="dark"] .fmr {
+  --fmr-lit: #3DD68C;
+  --fmr-trace: rgba(61, 214, 140, 0.42);
+}
+
+.fmr-svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.fmr-track path,
+.fmr-seg {
+  fill: none;
+  stroke-width: 13;
+  stroke-linecap: butt;
+}
+
+.fmr-track path { stroke: var(--fmr-track); }
+.fmr-seg-lit { stroke: var(--fmr-lit); }
+.fmr-seg-trace { stroke: var(--fmr-trace); }
+
+.fmr[data-motion="animated"] .fmr-seg {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fmr-draw 260ms cubic-bezier(0.22, 1, 0.36, 1) var(--fmr-delay, 0ms) forwards;
+}
+
+@keyframes fmr-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.fmr-center {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.fmr-value {
+  font-family: var(--mike-display);
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fmr-unit {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+
+/* ---------- Today: get started ---------- */
+
+.mike-get-started {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  align-items: start;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--mike-surface);
+}
+
+.mike-get-started-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 21px;
+  font-weight: 700;
+  color: var(--mike-text);
+}
+
+.mike-get-started-sub {
+  margin: 2px 0 10px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+.mike-get-started-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mike-get-started-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--mike-text);
+  text-align: left;
+}
+
+button.mike-get-started-item { cursor: pointer; }
+
+.mike-get-started-item[data-done="true"] {
+  color: var(--mike-text-2);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.mike-get-started-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 2px solid var(--mike-track);
+  border-radius: 999px;
+  color: var(--mike-on-cta);
+}
+
+.mike-get-started-item[data-done="true"] .mike-get-started-check {
+  border-color: var(--mike-accent);
+  background: var(--mike-accent);
+}
+
+.mike-get-started-go {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mike-accent-text);
+}
+
+.mike-get-started-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px 0 0;
+  border: 0;
+  background: none;
+  color: var(--mike-text-2);
+  cursor: pointer;
+}
+
+
+.mike-get-started-ring path {
+  stroke: var(--mike-track);
+  transition: stroke 300ms ease-out;
+}
+
+.mike-get-started-ring path.is-done { stroke: var(--mike-accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-get-started-ring path { transition: none; }
+}
+
+
+* + .mike-get-started { margin-top: 12px; }
+p.mike-get-started-item { margin: 0; }
+
+
+/* ---------- Food step, editorial (round 3, 2026-12-08) ----------
+   Back to the original voice: a small meal line, a centred serif question,
+   one hero (a viewfinder drawn as four corners on the page), a quiet text
+   row of other ways in, and Mike's own food drawings as the one-tap picks.
+   No tiles, no cards. */
+
+.fm-food-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 4px;
+  text-align: center;
+}
+
+.fm-food-kicker {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mike-text-2);
+}
+
+.fm-food-title {
+  margin: 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(1.75rem, 7.5vw, 2rem);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--mike-text);
+}
+
+.fm-glyph-picks {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.fm-glyph-picks-label {
+  margin: 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-style: italic;
+  font-size: 16px;
+  line-height: 20px;
+  color: var(--mike-text-2);
+}
+
+.fm-glyph-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.fm-glyph-pick {
+  display: flex;
+  flex: 1 1 0;
+  max-width: 84px;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 76px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  font-family: inherit;
+  color: var(--mike-text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fm-glyph-pick:active { transform: scale(0.92); }
+
+.fm-glyph-pick-name {
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-search-pill,
+  .fm-more-card,
+  .fm-glyph-pick { transition: none; }
+  .fm-search-pill:active,
+  .fm-more-card:active,
+  .fm-glyph-pick:active { transform: none; }
+}
+
+/* ---------- Result, reveal, account, Make it yours: editorial (round 3) ----------
+   No cards. Type and the ring sit straight on the page. Serif for the
+   headline and the hero number, sans for the facts. */
+
+.fm-result-editorial,
+.fm-targets {
+  align-items: center;
+  text-align: center;
+}
+
+.fm-result-ring { margin: 8px auto 4px; }
+
+.fm-result-kcal {
+  margin-top: 2px;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: 30px;
+  line-height: 32px;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-result-kcal span {
+  font-family: var(--mike-font, inherit);
+  font-size: 13px;
+  color: var(--mike-text-2);
+}
+
+.fm-result-kicker { margin-top: 14px; }
+
+.fm-result-title,
+.fm-targets-title {
+  margin: 6px 0 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(2rem, 9vw, 2.4rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--mike-text);
+}
+
+.fm-result-line {
+  margin: 10px 0 0;
+  font-size: 17px;
+  line-height: 24px;
+  color: var(--mike-text);
+}
+
+.fm-result-line strong { color: var(--fmr-lit-text, #17784A); }
+
+.fm-result-facts {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mike-text-2);
+}
+
+.fm-result-next {
+  max-width: 19rem;
+  margin: 18px auto 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-style: italic;
+  font-size: 17px;
+  line-height: 24px;
+  color: var(--mike-accent-text);
+}
+
+.fm-targets-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 22px;
+}
+
+.fm-targets-kcal {
+  margin: 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: 84px;
+  line-height: 88px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-targets-kcal-label {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--mike-text-2);
+}
+
+.fm-targets-macros {
+  margin: 14px 0 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--mike-text);
+}
+
+.fm-targets-note {
+  max-width: 19rem;
+  margin: 18px auto 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mike-text-2);
+}
+
+.fm-targets-micros {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 20rem;
+  margin: 26px auto 0;
+  text-align: left;
+}
+
+.fm-targets-micros p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--mike-text);
+}
+
+.fm-keep-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 18px;
+}
+
+.fm-keep-card p { margin: 0; }
+
+.fm-keep-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--mike-text);
+}
+
+.fm-keep-body {
+  margin-top: 2px !important;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+.ns-body-strong {
+  font-weight: 700;
+  color: var(--mike-text);
+}
+
+.ns-target-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.ns-target-preview p { margin: 0; }
+
+.ns-target-preview-title {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mike-text-2);
+}
+
+.ns-target-preview-line {
+  font-size: 16px;
+  line-height: 23px;
+  color: var(--mike-text-2);
+}
+
+.ns-target-preview-item strong {
+  font-weight: 700;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-target-preview-item[data-filled="true"] strong { color: var(--mike-accent-text); }
+
+.ns-target-preview-hint {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ns-target-preview-item[data-filled="true"] strong {
+    display: inline-block;
+    animation: ns-value-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes ns-value-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fm-result-line strong { color: #3DD68C; }
+}
+
+:root[data-theme="dark"] .fm-result-line strong { color: #3DD68C; }
+
+/* First-run step header: exit on the left, the original hairline centred,
+   a balancing spacer on the right. */
+.fm-top-balance {
+  flex: none;
+  width: 92px;
+  height: 44px;
+}
+
+.fm-step-progress { margin: 0 auto; }
+
+.fm-food-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--mike-text-2);
+}
+
+.fm-resume-actions-quiet {
+  justify-content: center;
+  margin-top: 18px;
+}
+
+.fm-resume-actions-quiet .fm-resume-action {
+  font-weight: 500;
+  color: var(--mike-text-2);
+  text-decoration: none;
+}
+
+.fm-targets-actions {
+  width: 100%;
+  margin-top: 32px;
+}
+
+/* The step header as a true three-column row, so the hairline sits in the
+   middle whatever the exit's label is. */
+.fm-top:has(.fm-step-progress) {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+
+.fm-top:has(.fm-step-progress) > :first-child {
+  justify-self: start;
+  white-space: nowrap;
+}
+
+.fm-top:has(.fm-step-progress) .fm-top-balance { width: auto; }
+
+/* Review: the running totals sit on the page, not in a box. */
+.fm-inner .fm-meal-receipt.fm-review-totals-plain {
+  margin-top: 8px;
+  padding: 4px 4px 0;
+  background: none;
+  box-shadow: none;
+}
+
+.fm-review-totals-plain .strong {
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: 20px;
+  font-weight: 400;
+}
+
+/* ---------- Food step, round 4 (2026-12-08): log first ----------
+   The search field is the main action, the one-tap drawings next, and the
+   other ways in (barcode, photo) side by side as two soft cards. Cards in
+   moderation: these two are the only surfaces on the screen. */
+
+.fm-search-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  margin-top: 20px;
+  padding: 0 8px 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mike-surface);
+  box-shadow: 0 1px 2px rgba(17, 20, 23, 0.04), 0 10px 28px -16px rgba(17, 20, 23, 0.28);
+  color: var(--mike-text-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fm-search-pill:active { transform: scale(0.98); }
+
+.fm-search-pill-text {
+  flex: 1;
+  font-size: 17px;
+  line-height: 22px;
+  color: var(--mike-text-2);
+}
+
+.fm-search-pill-go {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+}
+
+.fm-more-label {
+  margin-top: 24px;
+  text-align: left;
+  align-self: flex-start;
+}
+
+.fm-more-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.fm-more-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 112px;
+  padding: 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fm-more-card:active { transform: scale(0.97); }
+
+.fm-more-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent-text);
+}
+
+.fm-more-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.fm-more-sub {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fm-search-pill { box-shadow: none; }
+}
+
+:root[data-theme="dark"] .fm-search-pill { box-shadow: none; }
+
+/* Targets steps inside the first run: the serif question voice of the
+   name step (and of the owner's Squint onboarding reference). Settings keeps
+   its own titles. */
+.fm-overlay .ns-title,
+.signin-onboarding .screen-head .fm-title {
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(2rem, 9vw, 2.4rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.ns-target-preview-item { white-space: nowrap; }
