@@ -10,6 +10,16 @@ import { askMike, type MikeChatContext } from "../src/lib/mikeChat";
 import { guardConversationReply, MIKE_PREFERENCE_HOLD_REPLY } from "../src/lib/mikeConversation";
 import { computeTotals } from "../src/lib/nutrition";
 
+import { afterEach as __logOnlyAfterEach, beforeEach as __logOnlyBeforeEach } from "vitest";
+import { setMikeAnswersEnabled as __setMikeAnswers, setMikeRecipesEnabled as __setMikeRecipes } from "../src/lib/mikeFeatures";
+
+// Mike's AI answers and recipe ideas are switched off in the app (logging only,
+// owner 2026-12-09). This suite covers that dormant capability, so it turns
+// both on for its own tests and back off afterwards.
+__logOnlyBeforeEach(() => { __setMikeAnswers(true); __setMikeRecipes(true); });
+__logOnlyAfterEach(() => { __setMikeAnswers(false); __setMikeRecipes(false); });
+
+
 const ctx = (over: Partial<MikeChatContext> = {}): MikeChatContext => ({
   foodNames: [], totals: computeTotals([], () => undefined).totals, targets: null, lowNutrients: [], ...over,
 });

@@ -8,6 +8,16 @@ import { setMikeRecipesEnabled } from "../src/lib/mikeFeatures";
 import { setWebRecipeSource } from "../src/lib/webRecipes";
 import type { DiscoveredOnlineRecipe } from "../src/lib/mikeRecipeAssistant";
 
+import { afterEach as __logOnlyAfterEach, beforeEach as __logOnlyBeforeEach } from "vitest";
+import { setMikeAnswersEnabled as __setMikeAnswers, setMikeRecipesEnabled as __setMikeRecipes } from "../src/lib/mikeFeatures";
+
+// Mike's AI answers and recipe ideas are switched off in the app (logging only,
+// owner 2026-12-09). This suite covers that dormant capability, so it turns
+// both on for its own tests and back off afterwards.
+__logOnlyBeforeEach(() => { __setMikeAnswers(true); __setMikeRecipes(true); });
+__logOnlyAfterEach(() => { __setMikeAnswers(false); __setMikeRecipes(false); });
+
+
 const at = (hour: number, minute = 0) => new Date(2026, 11, 7, hour, minute);
 
 describe("meal moment: Mike knows the time of day", () => {

@@ -14,6 +14,16 @@ import { MIKE_CHAT_IDLE_MS } from "../src/lib/mikeChatSession";
 import { defaultState, loadState, STORAGE_KEY } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
 
+import { afterEach as __logOnlyAfterEach, beforeEach as __logOnlyBeforeEach } from "vitest";
+import { setMikeAnswersEnabled as __setMikeAnswers, setMikeRecipesEnabled as __setMikeRecipes } from "../src/lib/mikeFeatures";
+
+// Mike's AI answers and recipe ideas are switched off in the app (logging only,
+// owner 2026-12-09). This suite covers that dormant capability, so it turns
+// both on for its own tests and back off afterwards.
+__logOnlyBeforeEach(() => { __setMikeAnswers(true); __setMikeRecipes(true); });
+__logOnlyAfterEach(() => { __setMikeAnswers(false); __setMikeRecipes(false); });
+
+
 /**
  * The REAL chat page and desktop panel (real askMike, real note classifier)
  * against a fixture cloud whose replies differ from the prompts: Mike must
