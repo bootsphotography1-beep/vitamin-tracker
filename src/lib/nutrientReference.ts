@@ -21,6 +21,7 @@ import {
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
   ageBandForAge,
+  customMacroSplit,
   parseManualCalories,
   type ActivityLevel,
   type CalorieMode,
@@ -83,6 +84,10 @@ export interface NutritionProfile {
   /** The person's own daily calories in whole kcal. Only kept while
    *  `calorieMode` is "manual"; it is their number, not a calculated one. */
   manualCalories?: number;
+  /** Opt-in own macro split, as shares of the daily energy (0–1, adding up
+   *  to 1). Absent = the goal's published split. Set from the first-run
+   *  reveal; `estimateNutritionTargets` reads it for every macro target. */
+  macroSplit?: { protein: number; carbohydrates: number; totalFat: number };
   /** Opt-in source of the activity level: "sync" when Apple Health derives
    *  it, "manual" when the person picked it themselves. */
   activitySource?: "sync" | "manual";
@@ -318,6 +323,20 @@ export function cleanProfile(raw: unknown): NutritionProfile {
     if (manualCalories != null) {
       profile.calorieMode = "manual";
       profile.manualCalories = manualCalories;
+    }
+  }
+
+  // A custom macro split is kept only when it is a complete, usable split
+  // (each share 5–90%, adding up to 100%); otherwise the goal's own split
+  // stays in charge. Track-only has no macro targets.
+  if (profile.goal !== "track-only") {
+    const split = customMacroSplit(v.macroSplit);
+    if (split) {
+      profile.macroSplit = {
+        protein: round(split.protein, 4),
+        carbohydrates: round(split.carbohydrates, 4),
+        totalFat: round(split.totalFat, 4),
+      };
     }
   }
 

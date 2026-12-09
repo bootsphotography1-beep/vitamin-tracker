@@ -12,6 +12,8 @@ import {
   findDuplicateRows,
   isStaleDraft,
   replayOnboarding,
+  resumeOnboarding,
+  resumeView,
   setDraftMeal,
   startDraft,
   type DraftRowSnapshot,
@@ -57,6 +59,24 @@ beforeEach(() => {
 });
 
 describe("replay reopens the durable draft", () => {
+  it.each([
+    ["Intro Tour", () => replayOnboarding(draftWithRows(), NOW)],
+    ["Today resume card", () => resumeOnboarding(deferOnboarding(draftWithRows(), NOW))],
+  ])("commits a reloaded draft from %s directly to the diary with its undo receipt", (_origin, openDraft) => {
+    expect(saveState(persisted(openDraft()))).toBeNull();
+    const reloaded = loadState().state;
+    const result = buildFirstMealCommit(reloaded, { today: TODAY, now: NOW });
+    if (!result.ok || result.plan.kind !== "write") throw new Error("expected commit write");
+
+    const { next, receipt } = result.plan;
+    expect(next.firstMeal?.onboarding.deferred).toBe(true);
+    expect(resumeView(next.firstMeal ?? null, TODAY)).toEqual({ kind: "diary" });
+    expect(next.diary.map((row) => row.id)).toEqual(receipt.entryIds);
+    const undo = buildFirstMealUndo(next, NOW + 1);
+    if (!undo.ok || undo.plan.kind !== "write") throw new Error("expected undo write");
+    expect(undo.plan.next.diary).toEqual([]);
+  });
+
   it("reopens a deferred, non-empty draft at its natural step with all input intact", () => {
     const deferred = deferOnboarding(draftWithRows(), NOW);
     expect(deferred.onboarding.deferred).toBe(true);

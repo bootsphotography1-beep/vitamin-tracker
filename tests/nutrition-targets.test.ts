@@ -8,10 +8,12 @@ import {
   GENERAL_REFERENCE_KCAL,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
+  MIFFLIN_UNKNOWN_SEX_OFFSET,
   NUTRITION_ESTIMATE_NOTICE,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
   ageBandForAge,
+  basalEnergy,
   calorieFloorFor,
   estimateNutritionTargets,
   macroEnergyShares,
@@ -125,14 +127,57 @@ describe("the maintenance estimate", () => {
     expect(targets.protein * 4 + targets.carbohydrates * 4 + targets.totalFat * 9).toBeCloseTo(targets.energy, 6);
   });
 
-  it("needs all five inputs", () => {
+  it("needs age, height, weight and activity", () => {
     const complete = estimateNutritionTargets(MALE);
     expect(complete).not.toBeNull();
-    for (const key of ["sex", "age", "heightCm", "weightKg", "activity"] as const) {
+    for (const key of ["age", "heightCm", "weightKg", "activity"] as const) {
       const partial: NutritionProfile = { ...MALE };
       delete partial[key];
       expect(estimateNutritionTargets(partial), `without ${key}`).toBeNull();
     }
+  });
+
+  it("still gives a calorie number when sex is missing or 'prefer not to say'", () => {
+    // Same body as MALE and FEMALE above: the average of the two equations.
+    const { sex: _ignored, ...withoutSex } = MALE;
+    const unknown = estimateNutritionTargets(withoutSex);
+    const blank = estimateNutritionTargets({ ...MALE, sex: "" as never });
+    expect(unknown).not.toBeNull();
+    expect(unknown!.energy).toBeGreaterThan(0);
+    expect(blank).toEqual(unknown);
+  });
+
+  it("puts missing sex between the female and male results", () => {
+    const male = estimateNutritionTargets(MALE)!.energy;
+    const female = estimateNutritionTargets({ ...MALE, sex: "female" })!.energy;
+    const { sex: _ignored, ...withoutSex } = MALE;
+    const unknown = estimateNutritionTargets(withoutSex)!.energy;
+    expect(unknown).toBeGreaterThan(female);
+    expect(unknown).toBeLessThan(male);
+    // (5 + −161) / 2 = −78: 10×80 + 6.25×180 − 5×35 − 78 = 1672, ×1.55 = 2591.6 → 2600.
+    expect(unknown).toBe(2600);
+  });
+
+  it("averages the two Mifflin–St Jeor constants when sex is unknown", () => {
+    const { sex: _ignored, ...withoutSex } = MALE;
+    expect(basalEnergy({ age: 35, heightCm: 180, weightKg: 80 })).toBe(1672);
+    expect(basalEnergy({ age: 35, heightCm: 180, weightKg: 80, sex: "male" })).toBe(1755);
+    expect(basalEnergy({ age: 35, heightCm: 180, weightKg: 80, sex: "female" })).toBe(1589);
+    expect(MIFFLIN_UNKNOWN_SEX_OFFSET).toBe(-78);
+    expect(estimateNutritionTargets(withoutSex)!.energy).toBe(2600);
+  });
+
+  it("keeps refusing a sex value that is neither male, female nor blank", () => {
+    expect(estimateNutritionTargets({ ...MALE, sex: "other" as never })).toBeNull();
+  });
+
+  it("uses the midpoint calorie floor for a cut when sex is unknown", () => {
+    expect(calorieFloorFor(undefined)).toBe(1350);
+    expect(calorieFloorFor("female")).toBe(1200);
+    expect(calorieFloorFor("male")).toBe(1500);
+    const { sex: _ignored, ...tiny } = { ...MALE, age: 30, heightCm: 80, weightKg: 25, activity: "sedentary" as const };
+    const floored = estimateNutritionTargets({ ...tiny, goal: "cut", goalDeltaKg: 90 });
+    expect(floored!.energy).toBe(1350);
   });
 
   it("refuses an input outside its published bounds", () => {

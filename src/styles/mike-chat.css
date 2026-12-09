@@ -1,168 +1,3 @@
-/* Mike tab · Round 14 "Open thread" chat (owner pick A, 2026-12-07).
-   Figma LlY9AmqpCMzoMBgnSPF6ZS · 04 Mike · node 32:124.
-   Mike answers as plain text on the canvas (no bubble, no avatar); the
-   person's messages are quiet sunken pills; a food log is a one-line
-   accent-soft receipt. Tokens come from app.css §0. */
-
-/* The composer rides the bottom of the scroller, so the page itself needs no
-   dock clearance below it. */
-.page-content:has(.mc-page) {
-  padding-bottom: 0;
-}
-
-/* While typing, the tab dock steps aside and the composer sits right on the
-   keyboard (the dock used to float above the keyboard). */
-html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom {
-  display: none;
-}
-
-.mc-page {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  /* Set from the scroller's height (MikeChatPage), so the composer rests at
-     the bottom of the screen even with a short thread. */
-  min-height: var(--mc-fill, auto);
-  color: var(--mike-ink);
-}
-
-/* ---- Toolbar: history · subtitle · new chat ---- */
-.mc-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-inline: -2px;
-}
-
-.mc-toolbar-title {
-  margin: 0;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  color: var(--mike-ink-3);
-}
-
-.mc-icon-btn {
-  appearance: none;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 20px;
-  background: var(--mike-surface);
-  color: var(--mike-ink);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 90ms cubic-bezier(.2, .8, .2, 1);
-}
-
-.mc-icon-btn:active { transform: scale(0.94); }
-.mc-icon-btn:focus-visible,
-.mc-starter:focus-visible,
-.mc-receipt-action:focus-visible,
-.mc-history-row:focus-visible,
-.mc-send:focus-visible,
-.mc-mic:focus-visible,
-.mc-plus:focus-visible {
-  outline: 2px solid var(--mike-accent);
-  outline-offset: 2px;
-}
-
-/* ---- History list ---- */
-.mc-history {
-  display: flex;
-  flex-direction: column;
-  margin-top: 10px;
-  padding: 6px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--mike-surface);
-}
-
-.mc-history-row {
-  appearance: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--mike-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mc-history-row.is-current { background: var(--mike-sunken); }
-
-.mc-history-day {
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 600;
-}
-
-.mc-history-preview {
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--mike-ink-3);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.mc-history-empty {
-  margin: 0;
-  padding: 8px 12px 10px;
-  font-size: 13px;
-  color: var(--mike-ink-3);
-}
-
-/* ---- Thread ---- */
-.mc-thread {
-  flex: 1 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 18px 0 16px;
-}
-
-.mc-user {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.mc-user-bubble {
-  margin: 0;
-  max-width: 78%;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 20px;
-  background: var(--mike-surface);
-  font-size: 16px;
-  line-height: 22px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.mc-mike {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-
-.mc-mike-text {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.5;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
-
 /* Rich replies (lists, code, paragraphs) from MikeMessageText. */
 .mike-rich {
   display: grid;
@@ -216,12 +51,6 @@ html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom {
   }
 }
 
-.mc-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 /* ---- Logged receipt ---- */
 .mc-receipt {
   display: flex;
@@ -254,7 +83,7 @@ html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom {
   margin: 0;
   font-size: 12px;
   line-height: 16px;
-  color: var(--mike-ink-2);
+  color: var(--mike-text-2);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -280,7 +109,7 @@ html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom {
   align-items: center;
   gap: 10px;
   font-size: 14px;
-  color: var(--mike-ink-3);
+  color: var(--mike-text-2);
 }
 
 .mc-thinking-dots {
@@ -308,175 +137,364 @@ html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom {
   .mc-thinking-dots span { animation: none; opacity: 0.7; }
 }
 
-.mc-end { height: 1px; }
+/* Mike’s writing area sits above the current answer on the canvas. */
+html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom { display: none; }
 
-/* ---- Empty state ---- */
-.mc-empty {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 18px;
+.mc-page {
+  --mc-display: var(--font-display, "Newsreader", Georgia, serif);
+  --mc-ease: cubic-bezier(.22, 1, .36, 1);
+  color: var(--mike-text);
+  min-width: 0;
+  padding-bottom: 18px;
 }
 
-.mc-empty-title {
+.mc-note-header {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mc-date {
   margin: 0;
-  font-size: 24px;
-  line-height: 30px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.mc-empty-text {
-  margin: 0 0 12px;
-  font-size: 15px;
-  line-height: 1.45;
-  color: var(--mike-ink-2);
-}
-
-.mc-starters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mc-starter {
-  appearance: none;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 20px;
-  background: var(--mike-surface);
-  color: var(--mike-ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-/* ---- Composer ---- */
-.mc-composer-wrap {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-inline: calc(-1 * var(--mike-space-18, 18px));
-  padding: 8px var(--mike-space-18, 18px) 10px;
-  background: linear-gradient(to bottom, transparent, var(--mike-canvas) 14px);
-}
-
-.mc-back-today,
-.mc-hint {
-  align-self: center;
-  margin: 0;
-  font-size: 13px;
-  color: var(--mike-ink-2);
-}
-
-.mc-back-today {
-  appearance: none;
-  min-height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--mike-sunken);
-  font: inherit;
+  color: var(--mike-text-2);
   font-size: 13px;
   font-weight: 600;
-  color: var(--mike-ink);
-  cursor: pointer;
 }
 
-.mc-composer {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 7px;
-  border: 0;
-  border-radius: 26px;
-  background: var(--mike-surface);
-}
-
-.mc-composer.is-listening { border-color: var(--mike-accent); }
-
-.mc-plus,
-.mc-send,
-.mc-mic {
+.mc-icon-btn {
   appearance: none;
-  flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 0;
-  border-radius: 18px;
-  font: inherit;
+  border-radius: 50%;
+  background: var(--mike-surface);
+  color: var(--mike-text);
   cursor: pointer;
+  transition: scale 120ms var(--mc-ease);
   -webkit-tap-highlight-color: transparent;
 }
 
-.mc-plus { background: var(--mike-sunken); color: var(--mike-ink); }
-.mc-mic { background: transparent; color: var(--mike-ink-2); }
-.mc-mic.is-listening { color: var(--mike-accent); }
-.mc-send { background: var(--mike-cta); color: var(--mike-on-cta); transition: opacity 160ms ease; }
-.mc-send:disabled { opacity: 0.35; cursor: default; }
+.mc-icon-btn:active, .mc-log-recipe:active { scale: .95; }
+.mc-icon-btn:disabled { opacity: .45; cursor: default; }
+.mc-icon-btn:focus-visible, .mc-input:focus-visible, .mc-card-open:focus-visible,
+.mc-card-dots button:focus-visible, .mc-log-recipe:focus-visible, .mc-source:focus-visible,
+.mc-receipt-action:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+}
+/* A dialog's programmatic focus (the recipe's Back button on open) is not a
+   keyboard focus: no ring until the first key press releases the marker. */
+.mc-icon-btn[data-programmatic-focus]:focus-visible { outline: none; }
 
-/* Auto-growing textarea: the hidden copy sizes the grid cell. */
-.mc-grow {
-  flex: 1;
+.mc-composer-wrap { margin-top: 10px; }
+.mc-composer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
-  display: grid;
-  align-self: center;
+  border-radius: 22px;
+  padding: 7px;
+  background: var(--mike-surface);
+  box-shadow: var(--mike-shadow);
 }
 
-.mc-grow::after {
-  content: attr(data-value);
-  visibility: hidden;
+.mc-grow {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  color: var(--mike-text);
+}
+
+.mc-grow::after, .mc-input {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  padding: 9px 9px 9px 11px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  font: inherit;
+  font-size: 17px;
+  line-height: 25px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.mc-grow::after,
-.mc-input {
-  grid-area: 1 / 1 / 2 / 2;
-  max-height: 132px;
-  padding: 7px 2px;
-  font: inherit;
-  font-size: 16px;
-  line-height: 22px;
+.mc-grow::after { content: attr(data-value); visibility: hidden; pointer-events: none; max-height: 123px; }
+.mc-input { color: inherit; caret-color: var(--mike-accent); resize: none; max-height: 123px; }
+.mc-input::placeholder { color: var(--mike-text-2); opacity: 1; }
+.mc-send, .mc-mic.is-listening { background: var(--mike-cta); color: var(--mike-on-cta); }
+.mc-hint { color: var(--mike-text-2); font-size: 13px; margin: 10px 8px 0; }
+
+.mc-note-output { position: relative; margin-top: 24px; min-width: 0; }
+.mc-empty {
+  max-width: 26ch;
+  margin: 8px 0 0;
+  color: var(--mike-text-2);
+  font: 400 25px/1.16 var(--mc-display);
 }
-
-.mc-input {
-  appearance: none;
-  resize: none;
-  overflow-y: auto;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--mike-ink);
-  caret-color: var(--mike-accent);
+.mc-last-prompt {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 13px;
+  color: var(--mike-text-2);
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 550;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
+.mc-mike-text, .mc-thinking {
+  margin: 0;
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.mc-mike, .mc-thinking, .mc-receipt { animation: mc-appear 250ms var(--mc-ease) both; }
+.mc-receipt + .mc-mike { margin-top: 14px; }
+.mc-outgoing {
+  position: absolute;
+  inset: 32px 0 auto;
+  pointer-events: none;
+  animation: mc-fade-out 170ms ease both;
+}
+.mc-outgoing-art {
+  position: relative;
+  width: min(80%, 330px);
+  height: 160px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--mc-recipe-wash);
+}
+@keyframes mc-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mc-fade-out { to { opacity: 0; visibility: hidden; } }
 
-.mc-input::placeholder { color: var(--mike-ink-3); }
-
-/* ---- Idle reset (30 min): the finished conversation is hidden; History >
-   Today opens it, undimmed, above the fresh thread. Nothing is deleted. ---- */
-.mike-chat-earlier {
+.mc-carousel { min-width: 0; margin-top: 15px; animation: mc-cards-in 340ms var(--mc-ease) both; }
+@keyframes mc-cards-in {
+  from { transform: translateY(18px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.mc-cards {
+  position: relative;
+  display: flex;
+  gap: 11px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  padding: 4px 0 11px;
+}
+.mc-cards::-webkit-scrollbar { display: none; }
+.mc-card {
+  position: relative;
+  flex: 0 0 min(78%, 330px);
+  min-width: 0;
+  overflow: hidden;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  border-radius: 23px;
+  background: var(--mike-surface);
+  box-shadow: var(--mike-shadow);
+}
+.mc-card:last-child { scroll-snap-align: end; }
+.mc-card:only-child { scroll-snap-align: start; }
+.mc-card-open {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  min-width: 0;
-}
-
-.mc-earlier-back {
-  align-self: flex-start;
-  padding: 6px 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
   border: 0;
   background: transparent;
+  color: inherit;
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--mike-accent);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mc-card-open:focus-visible { outline-offset: -3px; border-radius: inherit; }
+.mc-card-art, .mc-detail-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  isolation: isolate;
+  background: var(--mc-recipe-wash);
+}
+.mc-card-art { height: 155px; }
+.mc-card-art .mc-recipe-photo { inset: 7px; width: calc(100% - 14px); height: calc(100% - 14px); border-radius: 17px; }
+.mc-recipe-photo {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+.mc-recipe-plate {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  place-content: center;
+  place-items: center;
+  width: 122px;
+  height: 122px;
+  padding: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fbf7ee 0 55%, #fff 57% 100%);
+  color: #775837;
+  box-shadow: 0 11px 20px #32231214;
+}
+.mc-recipe-plate > :only-child,
+.mc-recipe-plate > :nth-child(3) { grid-column: 1 / -1; }
+.mc-recipe-plate > :nth-child(3) { margin-top: -12px; }
+.mc-card .mc-heart, .mc-open-glyph {
+  position: absolute;
+  inset-block-start: 8px;
+  box-shadow: 0 3px 9px #0002;
+}
+.mc-card .mc-heart { inset-inline-start: 8px; }
+.mc-heart[aria-pressed="true"] { color: var(--fam-coral); }
+.mc-heart[aria-pressed="true"] svg { fill: currentColor; }
+.mc-open-glyph {
+  display: grid;
+  place-items: center;
+  inset-inline-end: 8px;
+  width: 37px;
+  height: 37px;
+  border-radius: 50%;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+}
+.mc-card-copy { padding: 13px 14px 11px; }
+.mc-card-copy h3 { margin: 0; font: 400 24px/1.04 var(--mc-display); text-wrap: balance; }
+.mc-card-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 9px; }
+.mc-card-chips span {
+  padding: 4px 7px;
+  border-radius: 20px;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.mc-coverage { display: flex; align-items: center; gap: 7px; color: var(--mike-text-2); font-size: 12px; }
+.mc-coverage svg { flex: none; }
+.mc-card-dots { display: flex; justify-content: center; }
+.mc-card-dots button {
+  position: relative;
+  width: 34px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--mike-text);
+  background: transparent;
   cursor: pointer;
 }
+.mc-card-dots button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .25;
+}
+.mc-card-dots button[aria-current="true"]::after { opacity: 1; }
+
+.mc-detail {
+  display: none;
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(100%, 480px);
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: var(--mike-canvas);
+  color: var(--mike-text);
+  overflow: hidden;
+}
+.mc-detail[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; animation: mc-cards-in 300ms var(--mc-ease); }
+.mc-detail::backdrop { background: rgb(0 0 0 / 55%); }
+.mc-detail-scroll { overflow-y: auto; overscroll-behavior: contain; }
+.mc-detail-hero { height: clamp(209px, 30dvh, 280px); }
+.mc-detail-hero .mc-recipe-photo { mask-image: linear-gradient(#000 74%, transparent); }
+.mc-detail-hero .mc-recipe-plate { width: 156px; height: 156px; }
+.mc-detail-hero .mc-icon-btn { position: absolute; inset-block-start: max(12px, env(safe-area-inset-top)); }
+.mc-back { inset-inline-start: 14px; }
+.mc-detail-hero .mc-heart { inset-inline-end: 14px; }
+.mc-callout {
+  position: absolute;
+  max-width: calc(50% - 8px);
+  border-radius: 20px;
+  background: var(--mike-surface);
+  color: var(--mike-text);
+  box-shadow: 0 3px 12px #0002;
+  padding: 5px 8px;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 650;
+}
+.mc-callout::before, .mc-stats dd::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-inline-end: 4px;
+  vertical-align: 1px;
+  background: var(--mc-stat-color);
+}
+.mc-callout-0 { inset: 29% auto auto 13px; }
+.mc-callout-1 { inset: auto 13px 25% auto; }
+.mc-callout-2 { inset: auto auto 12% 15px; }
+.mc-detail-copy { padding: 13px 17px 22px; }
+.mc-detail-copy h2 { margin: 0 0 6px; font: 400 34px/1.01 var(--mc-display); text-align: center; text-wrap: balance; }
+.mc-detail-meta { margin: 4px 0; color: var(--mike-text-2); font-size: 12px; line-height: 1.4; text-align: center; }
+.mc-stats { margin: 14px 0 7px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mc-stats div { display: flex; flex-direction: column-reverse; gap: 2px; padding: 10px 3px; border-radius: 14px; text-align: center; }
+.mc-stats dt { color: var(--mike-text-2); font-size: 11px; }
+.mc-stats dd { margin: 0; font-size: 13px; font-weight: 740; }
+.mc-detail-coverage { margin: 14px 0 12px; padding: 10px 12px; border-radius: 17px; background: var(--mike-surface); }
+.mc-detail-coverage .mc-coverage { font-size: 13px; }
+.mc-detail-copy h3 { margin: 13px 0 5px; font: 400 24px/1.1 var(--mc-display); }
+.mc-detail-copy :is(ul, ol) { display: grid; gap: 8px; margin: 8px 0 14px; padding-inline-start: 20px; font-size: 14px; line-height: 1.35; }
+.mc-detail-copy ul li::marker { color: var(--mike-text-2); }
+.mc-source { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--mike-text); font-weight: 650; font-size: 13px; }
+.mc-detail-footer { padding: 9px 16px max(13px, env(safe-area-inset-bottom)); background: var(--mike-canvas); }
+.mc-detail-footer p { margin: 0 0 7px; font-size: 13px; text-align: center; }
+.mc-log-recipe {
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  box-shadow: var(--mike-shadow);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: scale 120ms var(--mc-ease);
+}
+.mc-log-recipe:disabled { opacity: .65; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-page *, .mc-detail[open] { animation: none; transition: none; }
+  .mc-outgoing { display: none; }
+}
+.mc-recipe-plate > svg:only-child { width: 48px; height: 48px; }

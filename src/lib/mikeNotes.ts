@@ -11,7 +11,7 @@ import type { Food } from "../data/foodTypes";
 import { addDays, formatLong, getDayCutoffHour, isValidKey, localDateKey, todayKey } from "./dates";
 import { isFoodScaleQuestion, isMikeRecipeRequest, isRedFlagPrompt, isStatedRestriction } from "./mikeChat";
 import { isGeneralTask, leadsWithTaskVerb } from "./mikeConversation";
-import { loadSessions } from "./mikeChatHistory";
+import { isPersistedSuggestion, loadSessions, type PersistedSuggestion } from "./mikeChatHistory";
 import type { MealSlot } from "./nutrition";
 import type { CustomFood } from "./storage";
 import {
@@ -73,6 +73,7 @@ export type NoteEntry = NoteUserEntry | NoteMikeEntry | NoteLogEntry;
 export interface NoteDayDocument {
   date: string;
   entries: NoteEntry[];
+  latestRecipes?: { replyId: string; cards: PersistedSuggestion[] };
   updatedAt: number;
 }
 
@@ -89,6 +90,7 @@ export interface AppendUserLineOptions {
 
 export interface AppendMikeReplyOptions extends AppendUserLineOptions {
   replyToId?: string;
+  suggestions?: PersistedSuggestion[];
   isClarification?: boolean;
   needsAccount?: boolean;
 }
@@ -242,9 +244,13 @@ function readEntry(value: unknown): NoteEntry | null {
 
 function readDay(value: unknown, key: string): NoteDayDocument | null {
   if (!isRecord(value) || !Array.isArray(value.entries)) return null;
+  const saved = value.latestRecipes;
+  const latestRecipes = isRecord(saved) && typeof saved.replyId === "string" && Array.isArray(saved.cards)
+    ? { replyId: saved.replyId, cards: saved.cards.filter(isPersistedSuggestion).slice(0, 3) } : undefined;
   return {
     date: typeof value.date === "string" && isValidKey(value.date) ? value.date : key,
     entries: value.entries.map(readEntry).filter((entry): entry is NoteEntry => entry !== null),
+    ...(latestRecipes?.cards.length ? { latestRecipes } : {}),
     updatedAt: finiteOrNull(value.updatedAt) ?? 0,
   };
 }
@@ -339,7 +345,7 @@ export function lastNoteEntryAt(store: MikeNotesStore, dateKey?: string): number
 }
 
 function withDay(store: MikeNotesStore, dateKey: string, entries: NoteEntry[]): NoteDayDocument {
-  const day: NoteDayDocument = { date: dateKey, entries, updatedAt: Date.now() };
+  const day: NoteDayDocument = { ...store.days[dateKey], date: dateKey, entries, updatedAt: Date.now() };
   store.days[dateKey] = day;
   return day;
 }
@@ -398,7 +404,9 @@ export function appendMikeReply(
     ...(options.isClarification ? { isClarification: true } : {}),
     ...(options.needsAccount ? { needsAccount: true } : {}),
   };
-  withDay(store, dateKey, [...getDayNote(store, dateKey).entries, entry]);
+  const day = withDay(store, dateKey, [...getDayNote(store, dateKey).entries, entry]);
+  if (options.suggestions?.length) day.latestRecipes = { replyId: entry.id, cards: options.suggestions.slice(0, 3) };
+  else delete day.latestRecipes;
   return entry;
 }
 

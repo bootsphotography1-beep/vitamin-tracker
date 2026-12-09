@@ -8,6 +8,8 @@ import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
 import { isNativeIOS } from "../lib/nativeAuth";
 
+import "../styles/onboarding-v3-shell.css";
+
 type Mode = "signup" | "signin";
 
 function AppleBrandMark() {
@@ -69,6 +71,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const { dispatch } = useAppState();
   const auth = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
+  const [emailExpanded, setEmailExpanded] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -95,7 +98,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   }, [confirmSkip]);
 
   const complete = () => {
-    if (mode === "signup") haptic("medium");
+    if (mode === "signup") haptic(onboarding ? "success" : "medium");
     if (onboarding) trackEvent("onboarding_account_submitted", { mode, status: "succeeded" });
     if (onSuccess) onSuccess();
     else dispatch({ type: "navigate", view: "diary" });
@@ -156,6 +159,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const shownError = localError ?? auth.error;
 
   const chooseMode = (next: Mode) => {
+    if (onboarding) haptic("light");
     setMode(next);
     onModeChange?.(next);
     setLocalError(null);
@@ -186,8 +190,35 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     if (outcome.ok) setVerifyFeedback(outcome.message);
   };
 
+  const providers = auth.configured || onboarding ? (
+    <div className="signin-providers">
+      <Button
+        variant="secondary"
+        className="oauth-btn signin-apple"
+        disabled={auth.busy || !auth.configured}
+        hapticKind={onboarding ? "light" : undefined}
+        data-sfx={onboarding ? "none" : undefined}
+        onClick={() => void startOAuth("apple")}
+      >
+        <AppleBrandMark />
+        Continue with Apple
+      </Button>
+      <Button
+        variant="secondary"
+        className="oauth-btn signin-google"
+        disabled={auth.busy || !auth.configured}
+        hapticKind={onboarding ? "light" : undefined}
+        data-sfx={onboarding ? "none" : undefined}
+        onClick={() => void startOAuth("google")}
+      >
+        <GoogleBrandMark />
+        Continue with Google
+      </Button>
+    </div>
+  ) : null;
+
   return (
-    <div className={onboarding ? "signin fm-inner signin-onboarding" : "signin"}>
+    <div className={onboarding ? "signin fm-inner signin-onboarding fm-shell-account" : "signin"}>
       {onboarding ? (
         <div className="fm-top">
           <button type="button" className="fm-back" onClick={back}>Back</button>
@@ -199,7 +230,10 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             <h1 ref={verifyHeading} className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>Verify your email</h1>
           </div>
           <section className="signin-account" data-testid="signin-verify-email">
-            <p className="card-body">We sent a link to <strong>{verifyEmail}</strong>. Open the link or enter the code from your email.</p>
+            <p className="card-body">
+              {onboarding ? <>Code sent to <strong>{verifyEmail}</strong>.</>
+                : <>We sent a link to <strong>{verifyEmail}</strong>. Open the link or enter the code from your email.</>}
+            </p>
             <form onSubmit={verify}>
               <InputField
                 label="Verification code"
@@ -269,9 +303,6 @@ export function SigninScreen(props: SigninScreenProps = {}) {
           </div>
           {(mode === "signin" || onboarding) && subtitle ? (
             <p className="screen-sub">{subtitle}</p>
-          ) : onboarding ? (
-            // Keeps the card's top edge still when the subtitle is absent in sign-up.
-            <p className="signin-sub-slot" aria-hidden="true" />
           ) : null}
           {summary ? summary : summaryNote ? (
             <p className="signin-receipt">
@@ -280,7 +311,33 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             </p>
           ) : null}
 
-          <section className="signin-account" data-testid="signin-account-card">
+          {onboarding ? (
+            <>
+              {providers}
+              <button
+                type="button"
+                className="text-link signin-email-toggle"
+                data-testid="signin-use-email"
+                data-sfx="none"
+                aria-expanded={emailExpanded}
+                aria-controls={`${id}-email`}
+                onClick={() => {
+                  haptic("light");
+                  setEmailExpanded(!emailExpanded);
+                }}
+              >
+                Use email instead
+              </button>
+              {!emailExpanded && shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
+            </>
+          ) : null}
+
+          <section
+            id={onboarding ? `${id}-email` : undefined}
+            className="signin-account"
+            data-testid="signin-account-card"
+            hidden={onboarding && !emailExpanded}
+          >
             <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
               {(["signup", "signin"] as const).map((option) => (
                 <button
@@ -293,6 +350,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                   aria-controls={`${id}-panel`}
                   tabIndex={mode === option ? 0 : -1}
                   className={`mike-segmented-btn${mode === option ? " is-selected" : ""}`}
+                  data-sfx={onboarding ? "none" : undefined}
                   onClick={() => chooseMode(option)}
                   onKeyDown={(event) => {
                     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -336,18 +394,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             </form>
           </section>
 
-          {auth.configured ? (
-            <div className="signin-providers">
-                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => void startOAuth("apple")}>
-                  <AppleBrandMark />
-                  Continue with Apple
-                </Button>
-                <Button variant="secondary" className="oauth-btn" disabled={auth.busy} onClick={() => void startOAuth("google")}>
-                  <GoogleBrandMark />
-                  Continue with Google
-                </Button>
-            </div>
-          ) : null}
+          {onboarding ? null : providers}
 
           {onContinueAsGuest ? (
             <div className="signin-skip-wrap">
@@ -355,12 +402,20 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet signin-skip-btn"
                 data-testid="signin-skip-account"
-                onClick={() => setConfirmSkip(true)}
+                data-sfx={onboarding ? "none" : undefined}
+                onClick={() => {
+                  if (onboarding) {
+                    haptic("light");
+                    onContinueAsGuest();
+                  } else setConfirmSkip(true);
+                }}
               >
                 Skip for now
               </button>
               <p className="signin-skip-note">
-                Signing up is optional. You can use Mike privately on this device and create an account anytime in Settings.
+                {onboarding
+                  ? "Signing up is optional."
+                  : "Signing up is optional. You can use Mike privately on this device and create an account anytime in Settings."}
               </p>
             </div>
           ) : null}

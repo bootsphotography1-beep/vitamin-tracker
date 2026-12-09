@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { NUTRIENT_MAP, type NutrientId } from "../../data/nutrients";
+import { familyColor, familyOfRingIndex, NUTRIENT_FAMILIES } from "../../lib/nutrientFamilies";
 import {
   arcPath,
   polar,
@@ -152,6 +153,11 @@ export const RING_SEGMENTS: readonly RingSegmentSpec[] = RING_NUTRIENT_ORDER.map
     originY: mid.y,
   };
 });
+
+export const FAMILY_LIGHT_TIMES = new Map(NUTRIENT_FAMILIES.map((family) => {
+  const first = RING_SEGMENTS.findIndex((_, index) => familyOfRingIndex(index) === family);
+  return [family, RING_SEGMENTS[first].litAt];
+}));
 
 const pct = (value: number) => `${(value * 100).toFixed(3)}%`;
 const ms = (value: number) => `${Math.round(value)}ms`;
@@ -394,7 +400,8 @@ export function WelcomeNutrientRing({ reveal, reduced }: WelcomeNutrientRingProp
               className="wnr-seg"
               d={segmentPath(index, COUNT)}
               style={{
-                "--at": ms(segment.litAt),
+                "--at": ms(FAMILY_LIGHT_TIMES.get(familyOfRingIndex(index)) ?? segment.litAt),
+                "--wnr-family": familyColor(familyOfRingIndex(index)),
                 "--ox": `${segment.originX.toFixed(2)}px`,
                 "--oy": `${segment.originY.toFixed(2)}px`,
               } as CSSProperties}

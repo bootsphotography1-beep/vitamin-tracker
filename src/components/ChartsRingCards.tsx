@@ -10,9 +10,10 @@ import {
   SECTOR_GAP,
   ringSectors,
 } from "./macroRingLayout";
-import { macroSlug, normalizedShares, type MacroSplitModel } from "./macroTotalsModel";
+import { MACRO_IDS, macroSlug, normalizedShares, type MacroId, type MacroSplitModel } from "./macroTotalsModel";
 import type { MicronutrientScore } from "./diaryNutrientPreviewModel";
 import "../styles/phone-trends.css";
+import "../styles/charts-macro-legend.css";
 
 /** The two "today" cards of the unified Charts page (owner request 2026-12-07:
  *  "get rid of the overview and make it all into one page that is just labeled
@@ -26,6 +27,57 @@ import "../styles/phone-trends.css";
  *  scaled to the card. No new geometry, colours or fonts. */
 
 const CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+/** Each macro's share of calories as a whole percent, for the Macros card legend
+ *  and its accessible label. The exact shares are normalized to 100 and rounded
+ *  by largest remainder, so the three whole numbers always add up to 100.
+ *  null for a macro whose share is unknown (the legend shows an em dash). */
+export function macroLegendPercents(model: MacroSplitModel): Record<MacroId, number | null> {
+  const out = { protein: null, carbohydrates: null, totalFat: null } as Record<MacroId, number | null>;
+  const exact = normalizedShares(model);
+  if (!exact) return out;
+  const floors = MACRO_IDS.map((id) => Math.floor(exact[id]));
+  let remaining = 100 - floors.reduce((sum, n) => sum + n, 0);
+  const byRemainder = MACRO_IDS
+    .map((id, i) => ({ id, i, fraction: exact[id] - floors[i] }))
+    .sort((a, b) => b.fraction - a.fraction || a.i - b.i);
+  const whole = [...floors];
+  for (const { i } of byRemainder) {
+    if (remaining <= 0) break;
+    whole[i] += 1;
+    remaining -= 1;
+  }
+  MACRO_IDS.forEach((id, i) => {
+    const row = model.rows.find((r) => r.id === id);
+    out[id] = row?.sharePercent != null ? whole[i] : null;
+  });
+  return out;
+}
+
+const LEGEND_CLASS: Record<MacroId, string> = {
+  protein: "is-protein",
+  carbohydrates: "is-carbohydrates",
+  totalFat: "is-total-fat",
+};
+
+/** The three macros with their donut colour dot and whole-number share. */
+function MacroLegend({ model }: { model: MacroSplitModel }) {
+  const percents = macroLegendPercents(model);
+  return (
+    <span className="charts-macro-legend">
+      {model.rows.map((row) => {
+        const pct = percents[row.id];
+        return (
+          <span key={row.id} className="charts-macro-legend-row" data-macro={macroSlug(row.id)}>
+            <span className={`charts-macro-dot ${LEGEND_CLASS[row.id]}`} aria-hidden="true" />
+            <span className="charts-macro-name">{row.label}</span>
+            <span className="charts-macro-pct">{pct == null ? "—" : `${pct}%`}</span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
 
 /** One arc per macro, exactly as the Macro split card draws its ring, with the
  *  hairline gap the board uses between sectors. */
@@ -64,7 +116,10 @@ function MacroRing({ model }: { model: MacroSplitModel }) {
 }
 
 function ringAria(model: MacroSplitModel): string {
-  const parts = model.rows.filter((row) => row.sharePercent != null).map((row) => `${row.label} ${row.shareText}`);
+  const percents = macroLegendPercents(model);
+  const parts = model.rows
+    .filter((row) => percents[row.id] != null)
+    .map((row) => `${row.label} ${percents[row.id]}%`);
   if (parts.length === 0) return "Share of macro calories: nothing logged yet";
   return `Share of macro calories: ${parts.join(", ")}`;
 }
@@ -95,6 +150,7 @@ export function MacrosRingCard({ split, hasEntries, onOpen }: RingCardProps & {
       <span className="charts-ring-art">
         <MacroRing model={split} />
       </span>
+      <MacroLegend model={split} />
       <span className="chart-bento-foot">
         <span className="chart-bento-foot-target">{caption}</span>
       </span>
@@ -105,9 +161,10 @@ export function MacrosRingCard({ split, hasEntries, onOpen }: RingCardProps & {
 
 function srSummary(split: MacroSplitModel, hasData: boolean): string {
   if (!hasData) return "No macros logged today.";
+  const percents = macroLegendPercents(split);
   const parts = split.rows
-    .filter((row) => row.sharePercent != null)
-    .map((row) => `${row.label} ${row.shareText}`);
+    .filter((row) => percents[row.id] != null)
+    .map((row) => `${row.label} ${percents[row.id]}%`);
   return `Today: ${split.energyLoggedText} kcal${parts.length ? `, ${parts.join(", ")}` : ""}.`;
 }
 

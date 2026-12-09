@@ -1,0 +1,773 @@
+/* Onboarding v3: the targets steps (first run).
+ *
+ * Make it yours (sky) -> Your height and weight (leaf) -> What's your goal?
+ * (berry) -> How active are you? (coral) -> Building your day -> the reveal.
+ * A title, one control and a button per step. Titles are Newsreader (the
+ * `.ns-title` rule in editorial-type.css); everything else is the system sans.
+ * Colours come from the nutrient families (nutrient-families.css) and Mike's
+ * tokens, so light and dark need no extra rules here, except where noted. */
+
+/* ---------- the step background: a family tint that crossfades ---------- */
+
+@property --tv3-tint {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+.fm-overlay:has([data-tv3-fam]) {
+  background-color: var(--mike-canvas);
+  background-image: linear-gradient(var(--tv3-tint) 0%, var(--mike-canvas) 60%);
+  transition: --tv3-tint 300ms ease;
+}
+
+.fm-overlay:has([data-tv3-fam="sun"]) { --tv3-tint: var(--fam-sun-soft); }
+.fm-overlay:has([data-tv3-fam="leaf"]) { --tv3-tint: var(--fam-leaf-soft); }
+.fm-overlay:has([data-tv3-fam="sky"]) { --tv3-tint: var(--fam-sky-soft); }
+.fm-overlay:has([data-tv3-fam="berry"]) { --tv3-tint: var(--fam-berry-soft); }
+.fm-overlay:has([data-tv3-fam="coral"]) { --tv3-tint: var(--fam-coral-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-overlay:has([data-tv3-fam]) { transition-duration: 1ms; }
+}
+
+/* ---------- header: Back, and four bars with "N of 4" ---------- */
+
+.ns-flow[data-tv3] { gap: 18px; }
+
+.ns-flow[data-tv3] .ns-top { align-items: flex-start; }
+
+.tv3-progress {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  padding-top: 14px;
+}
+
+.tv3-progress-bars { display: flex; gap: 6px; }
+
+.tv3-progress-bar {
+  width: 38px;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--mike-text) 12%, transparent);
+  overflow: hidden;
+}
+
+.tv3-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tv3-progress-fill[data-filled="true"] { transform: scaleX(1); }
+
+.tv3-progress-label {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The step itself: title, control, button. */
+.tv3-form { gap: 20px; }
+.tv3-form .ns-title { margin-top: 2px; }
+
+.tv3-actions { margin-top: 12px; }
+
+/* ---------- 1 · Make it yours: the age wheel ---------- */
+
+.tv3-wheel {
+  --tv3-row: 44px;
+  position: relative;
+  border-radius: 24px;
+  background: var(--mike-surface);
+  overflow: hidden;
+}
+
+.tv3-wheel-band {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: calc(50% - var(--tv3-row) / 2);
+  height: var(--tv3-row);
+  border-radius: 14px;
+  background: var(--fam-sky-soft);
+  pointer-events: none;
+}
+
+.tv3-wheel-unit {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 34px);
+  transform: translateY(-46%);
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+.tv3-wheel-scroller {
+  position: relative;
+  height: 100%;
+  padding: calc(var(--tv3-row) * 2) 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  touch-action: pan-y;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
+  outline: none;
+}
+
+.tv3-wheel-scroller::-webkit-scrollbar { display: none; }
+
+.tv3-wheel-scroller:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--mike-focus, var(--fam-sky));
+  border-radius: 24px;
+}
+
+.tv3-wheel-row {
+  height: var(--tv3-row);
+  display: grid;
+  place-items: center;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  font-size: 22px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--mike-text);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 160ms ease, font-size 160ms ease, font-weight 160ms ease;
+}
+
+.tv3-wheel-row[data-distance="0"] { font-size: 34px; font-weight: 700; opacity: 1; }
+.tv3-wheel-row[data-distance="1"] { opacity: 0.55; }
+.tv3-wheel-row[data-distance="2"] { opacity: 0.25; }
+
+/* ---------- 1 · Make it yours: the three-position switch ---------- */
+
+.tv3-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--mike-surface);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--mike-text) 6%, transparent);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tv3-switch-knob {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  border-radius: 999px;
+  background: var(--fam-sky);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--fam-sky) 40%, transparent);
+  /* A spring with a little overshoot: the owner asked for "jumpy". */
+  transition: transform 520ms cubic-bezier(0.34, 1.7, 0.5, 1);
+  will-change: transform;
+}
+
+.tv3-switch[data-dragging="true"] .tv3-switch-knob { transition: none; }
+
+.tv3-switch-option {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.15;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--mike-text);
+  cursor: pointer;
+  transition: color 200ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tv3-switch-option[data-selected="true"] { color: #fff; }
+
+.tv3-switch-option:focus-visible {
+  outline: 2px solid var(--mike-text);
+  outline-offset: -4px;
+  border-radius: 999px;
+}
+
+/* ---------- 2 · Your height and weight ---------- */
+
+.tv3-units {
+  align-self: flex-start;
+  width: auto;
+  display: inline-grid;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--mike-text) 8%, transparent);
+}
+
+.tv3-units .ns-unit-tab { min-height: 36px; padding: 6px 14px; border-radius: 11px; }
+
+.tv3-body-card {
+  padding: 16px 0 8px;
+  border-radius: 24px;
+  background: var(--mike-surface);
+  overflow: hidden;
+}
+
+.tv3-body-label {
+  margin: 0;
+  padding: 0 20px;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+}
+
+.tv3-body-value {
+  margin: 2px 0 6px;
+  text-align: center;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-weight: 400;
+  font-size: 44px;
+  line-height: 50px;
+  letter-spacing: -0.01em;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tv3-ruler {
+  --tv3-tick: 10px;
+  position: relative;
+  height: 64px;
+}
+
+.tv3-ruler-needle {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 3px;
+  height: 46px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--fam-leaf);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.tv3-ruler-scroller {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 0 calc(50% - var(--tv3-tick) / 2) 8px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 16%, #000 84%, transparent 100%);
+  outline: none;
+}
+
+.tv3-ruler-scroller::-webkit-scrollbar { display: none; }
+
+.tv3-ruler-scroller:focus-visible .tv3-ruler-tick { background: var(--mike-text); }
+
+.tv3-ruler-tick {
+  flex: none;
+  width: var(--tv3-tick);
+  height: 18px;
+  position: relative;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.tv3-ruler-tick::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1.5px;
+  height: 100%;
+  margin-left: -0.75px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--mike-text) 28%, transparent);
+}
+
+.tv3-ruler-tick[data-major="true"] { height: 34px; }
+.tv3-ruler-tick[data-major="true"]::after { width: 2px; margin-left: -1px; background: color-mix(in srgb, var(--mike-text) 55%, transparent); }
+
+/* ---------- 3 · What's your goal? ---------- */
+
+.tv3-goal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.tv3-goal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 150px;
+  padding: 16px;
+  border: 0;
+  border-radius: 24px;
+  color: #fff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 0 0 0 transparent;
+  opacity: 1;
+  transform: scale(1);
+  /* Cards rise in with a 40 ms stagger; choosing one springs it up. */
+  animation: tv3-card-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition:
+    transform 460ms cubic-bezier(0.34, 1.5, 0.5, 1),
+    opacity 240ms ease,
+    box-shadow 240ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tv3-goal-card[data-selected="true"] {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 3px var(--mike-text);
+  z-index: 1;
+}
+
+.tv3-goal-card[data-dimmed="true"] { opacity: 0.7; }
+
+.tv3-goal-card:active { transform: scale(0.98); }
+.tv3-goal-card[data-selected="true"]:active { transform: scale(1.02); }
+
+.tv3-goal-card:focus-visible { outline: 3px solid var(--mike-text); outline-offset: 3px; }
+
+@keyframes tv3-card-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.tv3-goal-trend { display: block; }
+
+.tv3-goal-copy { display: flex; flex-direction: column; gap: 2px; }
+
+.tv3-goal-label { font-size: 18px; line-height: 22px; font-weight: 700; text-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+
+.tv3-goal-hint { font-size: 12.5px; line-height: 16px; font-weight: 500; opacity: 0.88; }
+
+.tv3-goal-check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mike-text);
+  color: var(--mike-canvas);
+  transform: scale(0);
+  transition: transform 360ms cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+
+.tv3-goal-card[data-selected="true"] .tv3-goal-check { transform: scale(1); }
+
+/* ---------- 4 · How active are you? ---------- */
+
+.tv3-act { display: flex; flex-direction: column; gap: 22px; }
+
+.tv3-act-card {
+  min-height: 132px;
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--mike-surface);
+}
+
+.tv3-act-card-in { animation: tv3-fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes tv3-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.tv3-act-name {
+  margin: 0 0 6px;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 400;
+  color: var(--mike-text);
+}
+
+.tv3-act-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--mike-text-2);
+}
+
+.tv3-act-rail { padding: 0 46px; }
+
+.tv3-act-hit {
+  --tv3-thumb: 30px;
+  position: relative;
+  height: 44px;
+  touch-action: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.tv3-act-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--fam-leaf), var(--fam-sun), var(--fam-coral), var(--fam-berry));
+}
+
+.tv3-act-notch {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--tv3-i) / 3 * 100%);
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.85);
+}
+
+.tv3-act-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--tv3-pos) / 3 * 100%);
+  width: var(--tv3-thumb);
+  height: var(--tv3-thumb);
+  margin: calc(var(--tv3-thumb) / -2) 0 0 calc(var(--tv3-thumb) / -2);
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--fam-coral);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.2);
+  /* Released: it springs to the notch. Dragging: it follows the finger. */
+  transition: left 480ms cubic-bezier(0.34, 1.6, 0.5, 1);
+}
+
+.tv3-act-hit[data-dragging="true"] .tv3-act-thumb { transition: none; }
+
+.tv3-act-hit:focus-visible .tv3-act-thumb { outline: 3px solid var(--mike-text); outline-offset: 2px; }
+
+.tv3-act-labels { position: relative; height: 40px; margin-top: 4px; }
+
+.tv3-act-label {
+  position: absolute;
+  top: 0;
+  left: calc(var(--tv3-i) / 3 * 100%);
+  width: 80px;
+  margin-left: -40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 15px;
+  font-weight: 500;
+  text-align: center;
+  color: var(--mike-text-2);
+  cursor: pointer;
+  transition: color 200ms ease;
+}
+
+.tv3-act-label[data-selected="true"] { color: var(--mike-text); font-weight: 700; }
+
+/* Apple Health is reading the workouts. */
+.tv3-reading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 180px;
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  color: var(--mike-text-2);
+}
+
+.tv3-reading-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--fam-coral);
+  animation: tv3-pulse 1100ms ease-in-out infinite;
+}
+
+.tv3-reading-level {
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: 30px;
+  line-height: 34px;
+  color: var(--mike-text);
+}
+
+@keyframes tv3-pulse {
+  0%, 100% { transform: scale(0.8); opacity: 0.6; }
+  50% { transform: scale(1.25); opacity: 1; }
+}
+
+/* ---------- Building your day ---------- */
+
+.tv3-build {
+  align-items: center;
+  text-align: center;
+  gap: 0;
+  padding-top: 8vh;
+}
+
+.tv3-build-ring {
+  position: relative;
+  width: min(264px, 70vw);
+  aspect-ratio: 1;
+}
+
+.tv3-build-svg { width: 100%; height: 100%; overflow: visible; display: block; }
+
+.tv3-build-track path,
+.tv3-build-seg {
+  fill: none;
+  stroke-width: 13;
+  stroke-linecap: butt;
+}
+
+.tv3-build-track path { stroke: color-mix(in srgb, var(--mike-text) 10%, transparent); }
+
+.tv3-build-seg { opacity: 0; transition: opacity 140ms ease; }
+.tv3-build-seg[data-on="true"] { opacity: 1; }
+
+.tv3-build-percent {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 400;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tv3-build-num { display: inline-block; }
+.tv3-build-num small { font-size: 0.5em; margin-left: 2px; vertical-align: top; position: relative; top: 0.25em; }
+
+.tv3-build-title {
+  margin: 28px 0 22px;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(2rem, 9vw, 2.4rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--mike-text);
+}
+
+.tv3-build-list {
+  width: 100%;
+  margin: 0;
+  padding: 8px 18px;
+  list-style: none;
+  border-radius: 20px;
+  background: var(--mike-surface);
+  text-align: left;
+}
+
+.tv3-build-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--mike-text-2);
+  transition: color 240ms ease;
+}
+
+.tv3-build-row[data-ticked="true"] { color: var(--mike-text); }
+
+.tv3-build-tick {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--mike-text) 18%, transparent);
+  color: #fff;
+  transition: background-color 240ms ease, border-color 240ms ease, transform 420ms cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+
+.tv3-build-row[data-ticked="true"] .tv3-build-tick { transform: scale(1.08); }
+.tv3-build-row:nth-child(1)[data-ticked="true"] .tv3-build-tick { background: var(--fam-leaf); border-color: var(--fam-leaf); }
+.tv3-build-row:nth-child(2)[data-ticked="true"] .tv3-build-tick { background: var(--fam-sun); border-color: var(--fam-sun); }
+.tv3-build-row:nth-child(3)[data-ticked="true"] .tv3-build-tick { background: var(--fam-berry); border-color: var(--fam-berry); }
+
+/* ---------- the reveal ---------- */
+
+.tv3-reveal { gap: 0; }
+
+.tv3-reveal .tv3-reveal-hero { margin-top: 28px; }
+.tv3-reveal .fm-targets-kcal-label { margin-top: 8px; }
+
+.tv3-macros {
+  width: 100%;
+  margin-top: 26px;
+  padding: 14px 16px 6px;
+  border-radius: 24px;
+  background: var(--mike-surface);
+  text-align: left;
+}
+
+.tv3-macros-head { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+
+.tv3-seg {
+  display: inline-grid;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mike-text) 8%, transparent);
+}
+
+.tv3-seg-tab {
+  min-width: 48px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--mike-text-2);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.tv3-seg-tab[aria-pressed="true"] {
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+}
+
+.tv3-macro-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+}
+
+.tv3-macro-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+.tv3-macro-name { font-size: 16px; line-height: 20px; font-weight: 600; color: var(--mike-text); }
+
+.tv3-macro-secondary {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tv3-macro-edit { display: inline-flex; align-items: center; gap: 4px; }
+
+.tv3-macro-step {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mike-text) 8%, transparent);
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--mike-text);
+  cursor: pointer;
+}
+
+.tv3-macro-step:active { transform: scale(0.92); }
+
+.tv3-macro-value,
+.tv3-macro-input {
+  min-width: 68px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--mike-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tv3-macro-value { cursor: text; }
+
+.tv3-macro-input {
+  width: 72px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--mike-text) 8%, transparent);
+  outline: 2px solid var(--mike-text);
+}
+
+.tv3-reveal-micros {
+  width: 100%;
+  max-width: none;
+  margin: 18px 0 0;
+  padding: 12px 16px;
+  border-radius: 20px;
+  background: var(--mike-surface);
+  gap: 12px;
+}
+
+.tv3-reveal .fm-targets-actions { margin-top: 24px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tv3-switch-knob,
+  .tv3-act-thumb,
+  .tv3-goal-card,
+  .tv3-goal-check,
+  .tv3-progress-fill,
+  .tv3-build-tick { transition-duration: 1ms; }
+  .tv3-goal-card,
+  .tv3-act-card-in { animation: none; }
+  .tv3-reading-dot { animation: none; }
+  .tv3-goal-card[data-selected="true"] { transform: none; }
+}

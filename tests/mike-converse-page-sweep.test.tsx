@@ -99,22 +99,21 @@ function pressEnter(el: HTMLElement) {
 }
 const input = (host: HTMLElement) => host.querySelector<HTMLTextAreaElement>('[data-testid="mc-input"]')!;
 const mikeMsgs = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>('[data-testid="mc-mike-message"]'));
-async function settle(host: HTMLElement, before: number) {
+async function settle(host: HTMLElement) {
   for (let i = 0; i < 160; i += 1) {
     await flush(25);
-    if (mikeMsgs(host).length > before && !host.querySelector('[aria-busy="true"]')) break;
+    if (!host.querySelector('[data-testid="mc-thinking"]')) break;
   }
   await flush(60);
 }
 async function send(host: HTMLElement, text: string) {
-  const before = mikeMsgs(host).length;
   setValue(input(host), text);
   pressEnter(input(host));
-  await settle(host, before);
+  await settle(host);
 }
 const last = (host: HTMLElement) => mikeMsgs(host).at(-1)!;
 const diary = () => loadState().state.diary;
-const cards = (host: HTMLElement) => host.querySelectorAll(".mike-suggestion-card").length;
+const cards = (host: HTMLElement) => host.querySelectorAll(".mc-card").length;
 
 function seed(mutate?: (s: ReturnType<typeof defaultState>) => void) {
   const s = defaultState();
@@ -185,14 +184,13 @@ describe("zz-tester · chat page 10-turn script", () => {
     await send(host, "dinner ideas");
     expect(cards(host)).toBeGreaterThan(0);
     expect(converseCalls).toHaveLength(converseBeforeApp);
-    const cardsNow = cards(host);
 
     // 8 ordinary lines with food words / "left": converse, no cards, no diary
     await send(host, "I have 2 days left to finish my essay");
     expect(last(host).textContent).toBe("Break it into 3 chunks of about 15 minutes each.");
     await send(host, "lunch break is over, remind me how to write a SQL join");
     expect(last(host).querySelector("pre code")?.textContent).toContain("SELECT * FROM a JOIN b");
-    expect(cards(host)).toBe(cardsNow);
+    expect(cards(host)).toBe(0);
     expect(diary()).toHaveLength(0);
 
     // 9 back to the earlier email: the provider gets the email draft in history, roles right, <=16
@@ -222,24 +220,20 @@ describe("zz-tester · chat page 10-turn script", () => {
     expect(hist.some((h) => h.text === EMAIL)).toBe(false);
   }, 120_000);
 
-  it("starter chips: 'What should I eat now?' -> cards; 'How many calories do I have left?' -> local; no converse call", async () => {
+  it("finds recipes from the writing area without a coaching call", async () => {
     const host = page();
-    const chips = Array.from(host.querySelectorAll<HTMLButtonElement>(".mc-starter"));
-    expect(chips.map((c) => c.textContent)).toEqual(["What should I eat now?", "How many calories do I have left?", "What am I low on today?"]);
-    act(() => chips[0]!.click());
-    await settle(host, 0);
+    await send(host, "What should I eat now?");
     expect(cards(host)).toBeGreaterThan(0);
     expect(converseCalls).toHaveLength(0);
     expect(diary()).toHaveLength(0);
-  }, 30_000);
+  });
 
-  it("starter chip 'How many calories do I have left?' stays local", async () => {
+  it("answers a calorie-balance question locally", async () => {
     const host = page();
-    act(() => Array.from(host.querySelectorAll<HTMLButtonElement>(".mc-starter"))[1]!.click());
-    await settle(host, 0);
+    await send(host, "How many calories do I have left?");
     expect(converseCalls).toHaveLength(0);
     expect(last(host).textContent).toMatch(/Nothing logged today yet|left|target/i);
-  }, 30_000);
+  });
 
   it("dictation fills the composer draft, nothing is sent until Enter, then the line converses", async () => {
     const host = page();
@@ -249,9 +243,8 @@ describe("zz-tester · chat page 10-turn script", () => {
     await act(async () => { mic.click(); await sleep(80); });
     expect(input(host).value).toBe(dictated);
     expect(converseCalls).toHaveLength(0);
-    const before = mikeMsgs(host).length;
-    pressEnter(input(host));
-    await settle(host, before);
+      pressEnter(input(host));
+    await settle(host);
     expect(converseCalls[0]!.prompt).toBe(dictated);
   }, 30_000);
 
@@ -362,7 +355,7 @@ describe("zz-tester · diet / exclusion safety through the page", () => {
     seed((s) => { s.preferences = { ...s.preferences, diet: "vegan", exclusions: ["dairy", "eggs", "treeNuts"] } as any; });
     const host = page();
     await send(host, "dinner ideas");
-    const text = Array.from(host.querySelectorAll(".mike-suggestion-card")).map((c) => c.textContent ?? "").join("\n").toLowerCase();
+    const text = Array.from(host.querySelectorAll(".mc-card")).map((c) => c.textContent ?? "").join("\n").toLowerCase();
     expect(cards(host)).toBeGreaterThan(0);
     expect(text).not.toMatch(/\b(chicken|beef|pork|bacon|egg|eggs|cheese|cheddar|milk|butter|yogurt|almond|walnut|cashew|tuna|salmon|shrimp)\b/);
   }, 30_000);
@@ -420,7 +413,7 @@ describe("zz-tester · desktop Mike panel", () => {
     await ask("I have 3 eggs worth of complaints");
     expect(bubbles(host).at(-1)!.textContent).toContain("Which complaint comes first?");
     expect(loadState().state.diary).toHaveLength(0);
-    expect(host.querySelectorAll(".mike-suggestion-card")).toHaveLength(0);
+    expect(host.querySelectorAll(".mc-card")).toHaveLength(0);
   }, 90_000);
 
   // FIXED-DEFECT D6 (desktop twin): diary read for an ordinary line

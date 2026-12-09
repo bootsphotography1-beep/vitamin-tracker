@@ -72,8 +72,6 @@ async function fillProfileSteps(page: Page, { age, sex, feet, inches, lb }: { ag
 async function finishFirstRunToToday(page: Page): Promise<void> {
   await page.getByTestId("fm-not-eaten-yet").click();
   await page.getByTestId("signin-skip-account").click();
-  // Skipping now asks first ("Are you sure?", guest-mike-signup): continue as a guest.
-  await page.getByTestId("signin-skip-continue").click();
   // The journey moment shows here when the name step was skipped; it is not always shown.
   const begin = page.getByTestId("fm-journey-begin");
   if (await begin.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false)) await begin.click();
@@ -123,8 +121,6 @@ test("optional nutrition onboarding updates the daily suggestions and references
 
   await page.getByTestId("fm-not-eaten-yet").click();
   await page.getByTestId("signin-skip-account").click();
-  // Skipping now asks first ("Are you sure?", guest-mike-signup): continue as a guest.
-  await page.getByTestId("signin-skip-continue").click();
   await dismissTour(page);
 
   await openTrends(page);
@@ -1451,7 +1447,7 @@ test.describe("welcome nutrient ring: full motion", () => {
     await openFreshOnboarding(page);
     const ring = page.locator(RING);
     await expect(ring).toHaveAttribute("data-reveal", "playing");
-    await expect(page.locator(".lf-headline")).toHaveText("Every vitamin and mineral, measured.");
+    await expect(page.locator(".lf-headline")).toHaveText("Mike tracks all 28 vitamins and minerals.");
     // One hero width, from the spec for this 390 x 844 viewport (not a fixed number).
     expect((await ring.boundingBox())!.width).toBeCloseTo(specHeroSize(390, 844), 0);
 

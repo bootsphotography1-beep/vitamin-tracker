@@ -577,8 +577,8 @@ export const SYSTEM_PROMPT = [
   "9. No medical advice, no diagnoses, no promises about health outcomes, no guilt, no scolding.",
   "",
   "HOW TO ANSWER",
-  "Fit food to the moment: use Local time and Calories left in DATA. Late evening or late night means a small, light snack, never a full meal or a heavy sandwich. Never suggest more than the Calories left; when little is left, say so kindly and point to something light.",
-  "9. With no candidate recipes, you are Mike the coach: answer what they actually asked first, then only when it truly fits connect it to their logged day, low nutrients, sleep, energy or how they feel. Be warm and brief (two to four sentences). Never write a recipe or a nutrition number that is not in the DATA block.",
+  "Follow the requested meal and calorie amount. Never discourage the requested meal based on the clock or calories left. Mention calories left only if asked.",
+  "9. With no candidate recipes, you are Mike the coach: answer what they actually asked first, then only when it truly fits connect it to their logged day, low nutrients, sleep, energy or how they feel. Use a warm, direct tone and keep ordinary replies to one to three sentences. Never write a recipe or a nutrition number that is not in the DATA block.",
   "",
   "COACHING CONVERSATION",
   "Talk with the person, not at them. Answer the exact thing they just said, using the earlier turns of this chat (a short reply such as \"Mornings.\" or \"Yes\" answers your own last question, so build on it instead of starting over).",
@@ -597,7 +597,7 @@ export const CONVERSE_SYSTEM_PROMPT = [
   "You are Mike, a warm, practical coach inside a nutrition app, and also a capable general-purpose assistant. You can help with any legitimate request: writing, editing and revising text (an email, a message, a poem, a speech), brainstorming, explanations, general knowledge, math, coding, planning and everyday advice.",
   "",
   "HOW TO REPLY",
-  "1. Match the length and format to the request. A casual line gets a short, friendly chat reply. A request for a draft, a list, an explanation or code gets a full answer, using markdown lists and fenced code blocks when they help. Reply in plain text or markdown, never as JSON.",
+  "1. Match the length and format to the request. A casual line gets one to three friendly sentences. A request for a draft, a list, an explanation or code gets a full answer, using markdown lists and fenced code blocks when they help. Reply in plain text or markdown, never as JSON.",
   "2. Use the earlier turns of this chat. When the person asks you to change, shorten, translate or continue something, the thing being revised is in the earlier turns: revise that, do not start over. Short answers such as \"yes\" or \"the second one\" answer your own last message.",
   "3. Follow topic switches and corrections at once. Answer follow-up questions from what was said earlier in the chat.",
   "4. For math, show brief working and give the answer. For code, put it in fenced code blocks and keep it correct and runnable.",
@@ -1835,7 +1835,7 @@ async function handleGeminiMode(
   const call: GeminiCall = {
     apiKey: config.apiKey,
     model: modelOverride && MODEL_ID_PATTERN.test(modelOverride) ? modelOverride : config.model,
-    timeoutMs: GEMINI_TOOL_TIMEOUT_MS,
+    timeoutMs: kind === "recipes" ? 17_000 : GEMINI_TOOL_TIMEOUT_MS,
     fetch: fetchImpl,
   };
 
@@ -1862,8 +1862,15 @@ async function handleGeminiMode(
     if (error instanceof GeminiTimeoutError) {
       return jsonResponse(504, { error: "provider_timeout", message: "Gemini took too long. Try again." }, cors);
     }
-    console.error(`mike-chat ${kind} failed`);
-    return jsonResponse(502, { error: "provider_error", message: "Gemini is unavailable right now." }, cors);
+    // The upstream status (never the key or the prompt) makes a failing
+    // Gemini mode diagnosable from the client and the function logs.
+    const upstream = error instanceof Error ? /HTTP (\d{3})/.exec(error.message)?.[1] : undefined;
+    console.error(`mike-chat ${kind} failed`, upstream ? `upstream ${upstream}` : error instanceof Error ? error.name : "");
+    return jsonResponse(
+      502,
+      { error: "provider_error", message: "Gemini is unavailable right now.", ...(upstream ? { upstream: Number(upstream) } : {}) },
+      cors,
+    );
   }
 }
 

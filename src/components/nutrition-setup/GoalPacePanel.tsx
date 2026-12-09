@@ -7,6 +7,7 @@ import {
   GOAL_PACE_MAX_KG,
   GOAL_PACE_MIN_KG,
   GOAL_PACE_STEP_KG,
+  calorieFloorFor,
   goalPaceBand,
   estimateGoalTimeline,
   type GoalPaceBand as GoalPaceBandType,
@@ -131,7 +132,7 @@ export function GoalPacePanel({
         <p id="ns-goal-pace-how-body" className="ns-pace-how-body">
           Mike estimates your maintenance energy with Mifflin–St Jeor, then applies
           ~7,700 kcal per kg of pace across the week. A cut never falls below{" "}
-          {sex === "male" ? 1500 : 1200} kcal (1,200 kcal female / 1,500 kcal male minimum).
+          {groupThousands(calorieFloorFor(sex))} kcal (1,200 kcal female / 1,500 kcal male minimum; 1,350 kcal if sex is not given).
         </p>
       ) : null}
 
