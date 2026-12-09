@@ -86,7 +86,7 @@ describe("rate limit and failures", () => {
     expect((await h.call("log_meal", { timezone: "UTC", items: [{ name: "apple", grams: 100 }] })).isError).toBe(false);
     const third = await h.call("log_meal", { timezone: "UTC", items: [{ name: "tofu", grams: 100 }] });
     expect(third.isError).toBe(true);
-    expect(third.data).toMatchObject({ error: "rate_limited", retry_after_seconds: 90 });
+    expect(third.data).toMatchObject({ error: "rate_limited", scope: "writes", retry_after: 90 });
     expect(h.mock.tables.diary_entries).toHaveLength(2);
     // reads are not rate limited
     expect((await h.call("get_day", { timezone: "UTC" })).isError).toBe(false);
@@ -223,5 +223,36 @@ describe("undo_last and delete_entry touch only this grant's entries", () => {
     const r = await bob.call("delete_entry", { entry_id: logged.data.items[0].entry_id });
     expect(r.data.error).toBe("not_found");
     expect(mock.tables.diary_entries[0].deleted_at).toBeNull();
+  });
+});
+
+describe("daily read cap and the structured rate_limited result", () => {
+  it("search_foods, get_day and get_targets stop at the cap, with retry_after in seconds and no database call", async () => {
+    const h = await harness({ readLimit: 2, readRetryAfterSec: 1234 });
+    expect((await h.call("search_foods", { query: "banana" })).isError).toBe(false);
+    expect((await h.call("get_targets")).isError).toBe(false);
+    const requestsBefore = h.mock.requests.length;
+    for (const [name, args] of [["search_foods", { query: "banana" }], ["get_day", { timezone: "UTC" }], ["get_targets", {}]] as const) {
+      const r = await h.call(name, args as never);
+      expect(r.isError, name).toBe(true);
+      expect(r.data, name).toEqual({ error: "rate_limited", scope: "reads", retry_after: 1234, message: expect.stringContaining("tell the person") });
+      expect(r.text, name).toMatch(/Stop, tell the person/);
+    }
+    expect(h.mock.requests.length).toBe(requestsBefore); // a refused read never reaches Supabase
+  });
+
+  it("a log_meal with a request_id spends one read for its replay check, so a runaway retry loop stops too", async () => {
+    const h = await harness({ readLimit: 1, readRetryAfterSec: 60 });
+    expect((await h.call("log_meal", { request_id: "lunch-2026-12-08-a", timezone: "UTC", items: [{ name: "banana", grams: 100 }] })).isError).toBe(false);
+    const again = await h.call("log_meal", { request_id: "lunch-2026-12-08-b", timezone: "UTC", items: [{ name: "apple", grams: 100 }] });
+    expect(again.data).toMatchObject({ error: "rate_limited", scope: "reads", retry_after: 60 });
+    expect(h.mock.tables.diary_entries).toHaveLength(1);
+  });
+
+  it("a write refusal is structured too: scope writes, retry_after in seconds", async () => {
+    const h = await harness({ limit: 0 });
+    const r = await h.call("log_meal", { timezone: "UTC", items: [{ name: "banana", grams: 100 }] });
+    expect(r.isError).toBe(true);
+    expect(r.data).toEqual({ error: "rate_limited", scope: "writes", retry_after: 90, message: expect.stringContaining("limit 60 per hour") });
   });
 });

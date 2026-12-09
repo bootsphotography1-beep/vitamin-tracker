@@ -29,12 +29,12 @@ import { biggestGaps, coverageOf, macrosOf, profileFromDocument, sumPortions, ta
 import { SupabaseAuthError } from "./supabase/auth";
 import { DbError, type DiaryDb } from "./supabase/rest";
 import { daysBetween, isValidDateKey, isValidTimezone, localParts, mealSlotAt } from "./time";
-import type { WriteBudget } from "./vault";
+import { READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR, type Budget } from "./vault";
 
 export interface ToolContext {
   props: GrantProps;
   db: DiaryDb;
-  vault: { consumeWrite(): Promise<WriteBudget>; touch(): Promise<void> };
+  vault: { consumeWrite(): Promise<Budget>; consumeRead(): Promise<Budget> };
   now(): Date;
   uuid(): string;
 }
@@ -79,11 +79,30 @@ function needScope(ctx: ToolContext, scope: Scope): CallToolResult | null {
     : fail("insufficient_scope", `This connection was not granted "${scope}". The person must reconnect Mike and allow it.`, { required_scope: scope });
 }
 
+/** How long to wait, in words an agent can pass on to the person. */
+const waitInWords = (seconds: number) => (seconds < 120 ? `${seconds} second(s)` : `${Math.ceil(seconds / 60)} minute(s)`);
+
+/**
+ * The structured rate-limit result. `retry_after` is in seconds; `scope` says which limit was reached. The agent must stop
+ * and tell the person, then wait `retry_after` seconds before any further call (see the server instructions, rule 9).
+ */
+function rateLimited(scope: "writes" | "reads", budget: Budget, message: string): CallToolResult {
+  return fail("rate_limited", message, { scope, retry_after: budget.retryAfterSec });
+}
+
 async function needWriteBudget(ctx: ToolContext): Promise<CallToolResult | null> {
   const budget = await ctx.vault.consumeWrite();
   return budget.ok
     ? null
-    : fail("rate_limited", `Too many changes from this connection (limit 60 per hour). Try again in about ${Math.ceil(budget.retryAfterSec / 60)} minute(s).`, { retry_after_seconds: budget.retryAfterSec });
+    : rateLimited("writes", budget, `Too many changes from this connection (limit ${WRITE_LIMIT_PER_HOUR} per hour). Stop, tell the person, and try again in about ${waitInWords(budget.retryAfterSec)}.`);
+}
+
+/** Every tool that reads the diary or the catalogue spends a read. Resets at 00:00 UTC. */
+async function needReadBudget(ctx: ToolContext): Promise<CallToolResult | null> {
+  const budget = await ctx.vault.consumeRead();
+  return budget.ok
+    ? null
+    : rateLimited("reads", budget, `Too many reads from this connection today (limit ${READ_LIMIT_PER_DAY}). Stop, tell the person, and try again in about ${waitInWords(budget.retryAfterSec)}.`);
 }
 
 /* ------------------------------------------------------------------ shared helpers */
@@ -168,9 +187,7 @@ type Item = z.infer<typeof itemSchema>;
 export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
   const track = async <T>(fn: () => Promise<T>): Promise<T | CallToolResult> => {
     try {
-      const r = await fn();
-      void ctx.vault.touch().catch(() => undefined);
-      return r;
+      return await fn();
     } catch (error) {
       return describeFailure(error);
     }
@@ -192,8 +209,9 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     async ({ query, limit }) => {
       const denied = needScope(ctx, "diary:read");
       if (denied) return denied;
+      const limited = await needReadBudget(ctx);
+      if (limited) return limited;
       const foods = searchFoods(query, limit);
-      void ctx.vault.touch().catch(() => undefined);
       return ok({
         query,
         count: foods.length,
@@ -252,6 +270,9 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         // 2. a retry of a meal already in the diary under this request_id is a replay: answer from the diary, spend no write budget.
         const requestId = input.request_id;
         if (requestId) {
+          // the replay lookup is a read: a runaway agent resending one request_id is stopped by the same daily cap
+          const readLimited = await needReadBudget(ctx);
+          if (readLimited) return readLimited;
           const earlier = await ctx.db.listEntriesByClientIds(replayKeys(grantId, requestId));
           if (earlier.length) return replayMeal(ctx, grantId, requestId, resolved, earlier);
         }
@@ -366,6 +387,8 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     async (input) => {
       const denied = needScope(ctx, "diary:read");
       if (denied) return denied;
+      const limited = await needReadBudget(ctx);
+      if (limited) return limited;
       return track(async () => {
         const day = await resolveDay(ctx, input);
         if (!isDayRef(day)) return day;
@@ -398,6 +421,8 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     async () => {
       const denied = needScope(ctx, "diary:read");
       if (denied) return denied;
+      const limited = await needReadBudget(ctx);
+      if (limited) return limited;
       return track(async () => ok({ ...targetsFor(await loadProfile(ctx)) }));
     },
   );

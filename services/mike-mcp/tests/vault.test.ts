@@ -1,6 +1,6 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GrantVault, WRITE_LIMIT_PER_HOUR } from "../src/vault";
+import { GrantVault, READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR } from "../src/vault";
 import { SupabaseMock } from "./support/supabase-mock";
 
 let mock: SupabaseMock;
@@ -75,6 +75,28 @@ describe("GrantVault: the refresh token, encrypted, rotated and persisted", () =
     await stub.bindGrant("grant-xyz");
     await stub.touch(1_700_000_000_000);
     expect(await stub.info()).toEqual({ clientName: "Claude", grantId: "grant-xyz", createdAt: 1, lastUsedAt: 1_700_000_000_000 });
+  });
+});
+
+describe("read cap: 300 per UTC day per grant", () => {
+  it("allows exactly the daily limit, refuses until 00:00 UTC with the wait, then resets", async () => {
+    expect(READ_LIMIT_PER_DAY).toBe(300);
+    const { stub } = await newVault("reads");
+    const t0 = Date.parse("2026-12-09T12:00:00Z");
+    for (let i = 0; i < 300; i++) expect((await stub.consumeRead({ now: t0 + i })).ok, `read ${i + 1}`).toBe(true);
+    const denied = await stub.consumeRead({ now: t0 + 400 });
+    expect(denied).toMatchObject({ ok: false, remaining: 0 });
+    expect(denied.retryAfterSec).toBe(Math.ceil((Date.parse("2026-12-10T00:00:00Z") - (t0 + 400)) / 1000));
+    expect((await stub.consumeRead({ now: Date.parse("2026-12-10T00:00:00Z") })).ok).toBe(true); // a new day, a new allowance
+  });
+
+  it("is separate from the write limit, and a read stamps last-used", async () => {
+    const { stub } = await newVault("reads-sep");
+    const t0 = Date.parse("2026-12-09T12:00:00Z");
+    for (let i = 0; i < 60; i++) await stub.consumeWrite({ now: t0 + i });
+    expect((await stub.consumeWrite({ now: t0 + 100 })).ok).toBe(false);
+    expect((await stub.consumeRead({ now: t0 + 200 })).ok).toBe(true);
+    expect((await stub.info())?.lastUsedAt).toBe(t0 + 200);
   });
 });
 

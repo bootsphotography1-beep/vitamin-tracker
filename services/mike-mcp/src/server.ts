@@ -16,7 +16,7 @@ export function toolContextFor(env: Env, props: GrantProps): ToolContext {
   return {
     props,
     db,
-    vault: { consumeWrite: () => vault.consumeWrite(), touch: () => vault.touch() },
+    vault: { consumeWrite: () => vault.consumeWrite(), consumeRead: () => vault.consumeRead() },
     now: () => new Date(),
     uuid: () => crypto.randomUUID(),
   };

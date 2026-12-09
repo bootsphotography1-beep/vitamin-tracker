@@ -4,7 +4,7 @@ import type { GrantProps } from "../../src/env";
 import { createMikeServer } from "../../src/server";
 import { createDiaryDb } from "../../src/supabase/rest";
 import { registerMikeTools, type ToolContext } from "../../src/tools";
-import type { WriteBudget } from "../../src/vault";
+import type { Budget } from "../../src/vault";
 import { SupabaseMock, type MockUser } from "./supabase-mock";
 
 let uuidCounter = 0; // shared across harnesses so two connections never mint the same id
@@ -16,17 +16,19 @@ export interface Harness {
   ctx: ToolContext;
   props: GrantProps;
   budget: { calls: number; limit: number };
+  reads: { calls: number; limit: number; retryAfterSec: number };
   setNow(iso: string): void;
   call(name: string, args?: Record<string, unknown>): Promise<{ isError: boolean; data: any; text: string }>;
 }
 
 /** The real MCP server + tools + REST layer wired to the Supabase mock, talking over an in-memory MCP transport. */
-export async function harness(opts: { scopes?: GrantProps["scopes"]; grantId?: string; now?: string; user?: MockUser; mock?: SupabaseMock; limit?: number } = {}): Promise<Harness> {
+export async function harness(opts: { scopes?: GrantProps["scopes"]; grantId?: string; now?: string; user?: MockUser; mock?: SupabaseMock; limit?: number; readLimit?: number; readRetryAfterSec?: number } = {}): Promise<Harness> {
   const mock = opts.mock ?? new SupabaseMock();
   const user = opts.user ?? mock.addUser("sam@example.test");
   const session = mock.session(user);
   let now = new Date(opts.now ?? "2026-12-08T12:30:00Z");
   const budget = { calls: 0, limit: opts.limit ?? 60 };
+  const reads = { calls: 0, limit: opts.readLimit ?? 100_000, retryAfterSec: opts.readRetryAfterSec ?? 3600 };
   const props: GrantProps = {
     userId: user.id,
     email: user.email,
@@ -39,11 +41,14 @@ export async function harness(opts: { scopes?: GrantProps["scopes"]; grantId?: s
     props,
     db: createDiaryDb({ url: "https://supabase.test", anonKey: "anon" }, user.id, async () => ({ accessToken: session.access_token }), mock.fetch as typeof fetch),
     vault: {
-      async consumeWrite(): Promise<WriteBudget> {
+      async consumeWrite(): Promise<Budget> {
         budget.calls += 1;
         return budget.calls > budget.limit ? { ok: false, remaining: 0, retryAfterSec: 90 } : { ok: true, remaining: budget.limit - budget.calls, retryAfterSec: 0 };
       },
-      async touch() {},
+      async consumeRead(): Promise<Budget> {
+        reads.calls += 1;
+        return reads.calls > reads.limit ? { ok: false, remaining: 0, retryAfterSec: reads.retryAfterSec } : { ok: true, remaining: reads.limit - reads.calls, retryAfterSec: 0 };
+      },
     },
     now: () => now,
     uuid: () => `00000000-0000-4000-8000-${String(++uuidCounter).padStart(12, "0")}`,
@@ -60,6 +65,7 @@ export async function harness(opts: { scopes?: GrantProps["scopes"]; grantId?: s
     ctx,
     props,
     budget,
+    reads,
     setNow: (iso) => {
       now = new Date(iso);
     },

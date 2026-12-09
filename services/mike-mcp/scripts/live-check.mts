@@ -204,7 +204,9 @@ function contextFor(grantId: string): ToolContext {
         writes += 1;
         return { ok: writes <= 60, remaining: Math.max(0, 60 - writes), retryAfterSec: 60 };
       },
-      async touch() {},
+      async consumeRead() {
+        return { ok: true, remaining: 1000, retryAfterSec: 0 };
+      },
     },
     now: () => new Date(),
     uuid: () => randomUUID(),

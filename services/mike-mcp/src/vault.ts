@@ -5,7 +5,8 @@
  *  - Supabase rotates the refresh token on every use, so refreshing happens HERE, single-flight, and the rotated token is
  *    persisted before anything is returned. (The OAuth provider's encrypted props cannot be rewritten after the grant is
  *    issued, which is why props alone are not enough.)
- *  - It also holds the per-grant write rate limit and the "last used" time shown in the app's connected-agents list.
+ *  - It also holds the per-grant budgets (60 writes an hour, 300 reads a day) and the "last used" time shown in the app's
+ *    connected-agents list. Every budget check stamps "last used", so a tool call makes one budget call, not two.
  */
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./env";
@@ -42,11 +43,18 @@ export type SessionResult =
   | { ok: true; accessToken: string; userId: string }
   | { ok: false; status: number; code: string; terminal: boolean };
 
-export interface WriteBudget {
+/** The answer to a budget check. `retryAfterSec` is 0 when the call may go ahead. */
+export interface Budget {
   ok: boolean;
   remaining: number;
   retryAfterSec: number;
 }
+
+/**
+ * Reads per connection per UTC day. A read is a tool call that looks at the diary or the catalogue (search_foods, get_day,
+ * get_targets) or a log_meal's replay check. Writes have their own, hourly, limit below.
+ */
+export const READ_LIMIT_PER_DAY = 300;
 
 export class GrantVault extends DurableObject<Env> {
   private refreshing: Promise<SessionResult> | null = null;
@@ -132,17 +140,40 @@ export class GrantVault extends DurableObject<Env> {
     return { ok: true, accessToken: session.accessToken, userId };
   }
 
-  /** Sliding-window write limit: at most `limit` writes in any rolling hour. */
-  async consumeWrite(opts: { limit?: number; now?: number } = {}): Promise<WriteBudget> {
+  /**
+   * Sliding-window write limit: at most `limit` writes in any rolling hour. Every call also stamps "last used", so the tools
+   * need no separate touch call (one Durable Object request fewer per tool call).
+   */
+  async consumeWrite(opts: { limit?: number; now?: number } = {}): Promise<Budget> {
     const limit = opts.limit ?? WRITE_LIMIT_PER_HOUR;
     const now = opts.now ?? Date.now();
     const stamps = ((await this.ctx.storage.get<number[]>("writes")) ?? []).filter((t) => now - t < HOUR_MS);
     if (stamps.length >= limit) {
+      await this.ctx.storage.put("lastUsedAt", now);
       return { ok: false, remaining: 0, retryAfterSec: Math.max(1, Math.ceil((stamps[0] + HOUR_MS - now) / 1000)) };
     }
     stamps.push(now);
-    await this.ctx.storage.put("writes", stamps);
+    await this.ctx.storage.put({ writes: stamps, lastUsedAt: now });
     return { ok: true, remaining: limit - stamps.length, retryAfterSec: 0 };
+  }
+
+  /**
+   * Daily read cap: at most `limit` reads per UTC day. When it is spent, `retryAfterSec` is the time until the day resets.
+   * Stamps "last used" too.
+   */
+  async consumeRead(opts: { limit?: number; now?: number } = {}): Promise<Budget> {
+    const limit = opts.limit ?? READ_LIMIT_PER_DAY;
+    const now = opts.now ?? Date.now();
+    const day = new Date(now).toISOString().slice(0, 10);
+    const stored = await this.ctx.storage.get<{ day: string; count: number }>("reads");
+    const used = stored?.day === day ? stored.count : 0;
+    if (used >= limit) {
+      await this.ctx.storage.put("lastUsedAt", now);
+      const nextDay = Date.parse(`${day}T00:00:00.000Z`) + 86_400_000;
+      return { ok: false, remaining: 0, retryAfterSec: Math.max(1, Math.ceil((nextDay - now) / 1000)) };
+    }
+    await this.ctx.storage.put({ reads: { day, count: used + 1 }, lastUsedAt: now });
+    return { ok: true, remaining: limit - used - 1, retryAfterSec: 0 };
   }
 
   /** Revoke: forget the tokens for good. */
