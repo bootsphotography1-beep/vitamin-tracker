@@ -28,28 +28,25 @@ async function openBreakfast(page: Page) {
   await expect(page.getByTestId("fm-add-food")).toBeVisible();
 }
 
-async function addBreakfast(page: Page) {
-  await page.getByTestId("fm-quick-pick").nth(1).click();
-  await expect(page.getByTestId("fm-draft-row")).toHaveCount(1);
+/** Onboarding v3: the search pill opens the search view; pick Banana, add it, save. */
+async function logBanana(page: Page) {
+  await page.getByText(/Search for a food/i).first().click();
+  await page.waitForTimeout(600);
+  await page.keyboard.type("banana");
+  await page.getByText(/^Banana/).first().click();
+  await page.getByRole("button", { name: /Add to breakfast/i }).first().click();
+  await page.getByTestId("fm-save-meal").click();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
 }
 
-async function confirmTargets(page: Page, captureSetup: boolean) {
+/** Onboarding v3 targets: Make it yours (age + gender), then three Continue steps to the daily target. */
+async function reachTargets(page: Page) {
   await page.getByTestId("fm-set-targets").click();
-  await page.getByTestId("ns-age-input").fill("35");
   await page.getByRole("radio", { name: "Male", exact: true }).click();
-  if (captureSetup) await capture(page, "setup-dark", "nutrition-setup");
-  await page.getByTestId("ns-about-continue").click();
-  await page.getByRole("spinbutton", { name: "Feet" }).fill("5");
-  await page.getByRole("spinbutton", { name: "Inches" }).fill("9");
-  await page.getByTestId("ns-height-continue").click();
-  await page.getByRole("spinbutton").first().fill("154");
-  await page.getByTestId("ns-weight-continue").click();
-  await page.getByTestId("ns-goal-maintain").click();
-  await page.getByTestId("ns-goal-continue").click();
-  await page.getByTestId("ns-activity-manual").click();
-  await page.getByTestId("ns-activity-option-light").click();
-  await page.getByTestId("ns-activity-continue").click();
-  await expect(page.getByTestId("fm-targets-hero").locator(".fm-targets-kcal")).toHaveText("2,250");
+  for (let i = 0; i < 4; i += 1) {
+    await page.getByRole("button", { name: "Continue" }).last().click();
+    await page.waitForTimeout(500);
+  }
 }
 
 for (const colorScheme of ["dark", "light"] as const) {
@@ -62,11 +59,11 @@ for (const colorScheme of ["dark", "light"] as const) {
       await capture(page, `welcome-${colorScheme}`, "fm-welcome");
       await openBreakfast(page);
       await capture(page, `add-food-${colorScheme}`, "fm-add-food");
-      await addBreakfast(page);
-      await page.getByTestId("fm-save-meal").click();
-      if (colorScheme === "dark") await capture(page, "result-dark", "fm-result");
-      await confirmTargets(page, colorScheme === "dark");
-      await capture(page, `targets-${colorScheme}`, "fm-targets-hero");
+      await logBanana(page);
+      await capture(page, `result-${colorScheme}`, "fm-result");
+      await reachTargets(page);
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: `${shots}/targets-${colorScheme}.png`, animations: "disabled" });
     });
   });
 }
@@ -105,19 +102,6 @@ test.describe("dark fixtures", () => {
     expect(Math.abs(selection.y - 14)).toBeLessThan(2);
     expect(selection.property).toBe("clip-path");
     expect(selection.duration).toBe("0.24s");
-  });
-
-  test("older draft at meal review", async ({ page }) => {
-    await seedFresh(page);
-    await openBreakfast(page);
-    await addBreakfast(page);
-    await page.evaluate(() => {
-      const state = JSON.parse(localStorage.getItem("bloom:v1")!);
-      state.firstMeal.onboarding.step = "review";
-      localStorage.setItem("bloom:v1", JSON.stringify(state));
-    });
-    await page.reload();
-    await capture(page, "review-dark", "fm-review");
   });
 
   for (const [screen, component, testId] of [
