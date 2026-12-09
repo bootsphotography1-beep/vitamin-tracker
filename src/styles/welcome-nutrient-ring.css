@@ -155,7 +155,7 @@ button.wnr:focus-visible {
 }
 
 .wnr-seg {
-  stroke: var(--wnr-lit);
+  stroke: var(--wnr-family);
 }
 
 .wnr-head,
@@ -436,10 +436,6 @@ button.wnr:focus-visible {
     animation: wnr-blur-in 480ms var(--wnr-ease-out) calc(var(--wnr-headline-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
   }
 
-  .lf-welcome[data-arrival="playing"] .lf-subline {
-    animation: wnr-blur-in 480ms var(--wnr-ease-out) calc(var(--wnr-headline-at) + 120ms - var(--wnr-arrival-elapsed, 0ms)) backwards;
-  }
-
   .lf-welcome[data-arrival="playing"] .lf-actions {
     animation: wnr-blur-in 420ms var(--wnr-ease-out) calc(var(--wnr-actions-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
   }
@@ -537,32 +533,43 @@ button.wnr:focus-visible {
 
 .lf-feed-food {
   grid-area: 1 / 1;
-  opacity: 0;
-  will-change: transform, opacity;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 3px solid var(--feed-color);
+  border-radius: 50%;
+  background: var(--mike-surface);
+  --feed-offset-x: calc(var(--wnr-d) * var(--feed-x));
+  --feed-offset-y: calc(var(--wnr-d) * var(--feed-y));
+  transform: translate(var(--feed-offset-x), var(--feed-offset-y));
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .lf-welcome[data-arrival="playing"] .lf-feed-food {
+  .lf-feed[data-reveal="playing"] .lf-feed-food {
     animation: lf-feed-in var(--feed-ms, 620ms) cubic-bezier(0.32, 0, 0.18, 1)
-      calc(var(--feed-at, 0ms) - var(--wnr-arrival-elapsed, 0ms)) both;
+      calc(var(--feed-at, 0ms) - var(--feed-elapsed, 0ms)) both;
   }
 }
 
 @keyframes lf-feed-in {
   0% {
-    opacity: 0;
-    transform: translate(var(--feed-x), var(--feed-y)) rotate(var(--feed-turn)) scale(0.9);
+    transform: translate(var(--feed-offset-x), var(--feed-offset-y)) rotate(var(--feed-turn));
   }
-  22% {
+  52% {
     opacity: 1;
   }
-  78% {
-    opacity: 1;
-    transform: translate(calc(var(--feed-x) * 0.12), calc(var(--feed-y) * 0.12)) rotate(0deg) scale(0.7);
-  }
-  100% {
+  72% {
     opacity: 0;
     transform: translate(0, 0) scale(0.2);
+  }
+  73% {
+    opacity: 0;
+    transform: translate(var(--feed-offset-x), var(--feed-offset-y)) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(var(--feed-offset-x), var(--feed-offset-y));
   }
 }
 

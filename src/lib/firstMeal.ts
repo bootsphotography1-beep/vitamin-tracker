@@ -110,6 +110,8 @@ export interface FirstMealOnboarding {
   startedAt: number;
   /** User explicitly skipped optional sign-up during onboarding. */
   skippedAccount?: boolean;
+  /** Walkthrough opened from the app, including from the diary's resume card. */
+  fromApp?: true;
 }
 
 export interface FirstMealReceiptRow {
@@ -277,7 +279,7 @@ export function markSkippedAccount(fm: FirstMealState): FirstMealState {
 export function resumeOnboarding(fm: FirstMealState): FirstMealState {
   if (!fm.onboarding.deferred) return fm;
   const step: OnboardStep = fm.draft ? (fm.draft.rows.length > 0 ? "review" : "add-food") : fm.onboarding.step === "result" ? "result" : "welcome";
-  return { ...fm, onboarding: { ...fm.onboarding, deferred: false, step } };
+  return { ...fm, onboarding: { ...fm.onboarding, deferred: false, step, fromApp: true } };
 }
 
 /** Discard only the draft and return to the app. Any previous receipt and
@@ -301,12 +303,9 @@ export function discardDraft(fm: FirstMealState): FirstMealState {
  *  reopen the same draft instead of leaving the flow dismissed). The draft,
  *  its date, rows and any previous save marker are all preserved. */
 export function replayOnboarding(fm: FirstMealState | null, now: number): FirstMealState {
-  if (!fm) return beginWalkthrough(null, now);
-  if (fm.draft) {
-    const step: OnboardStep = fm.draft.rows.length > 0 ? "review" : "add-food";
-    return { ...fm, onboarding: { ...fm.onboarding, deferred: false, step } };
-  }
-  return beginWalkthrough(fm, now);
+  const next = fm?.draft ? fm : beginWalkthrough(fm, now);
+  const step = next.draft ? (next.draft.rows.length > 0 ? "review" : "add-food") : "welcome";
+  return { ...next, onboarding: { ...next.onboarding, deferred: false, step, fromApp: true } };
 }
 
 /* ------------------------------------------------------------------ */
@@ -479,6 +478,7 @@ export function firstMealEntryId(draftId: string, rowId: string): string {
 export interface CommitOptions {
   today: string;
   now: number;
+  fromApp?: boolean;
 }
 
 export type CommitPlan =
@@ -576,7 +576,12 @@ export function buildFirstMealCommit(current: PersistedState, opts: CommitOption
   };
 
   const nextFirstMeal: FirstMealState = {
-    onboarding: { ...fm!.onboarding, step: "result", finished: true, deferred: false },
+    onboarding: {
+      ...fm!.onboarding,
+      step: "result",
+      finished: true,
+      deferred: Boolean(fm!.onboarding.fromApp || opts.fromApp),
+    },
     draft: null,
     receipt,
   };
@@ -879,6 +884,7 @@ function sanitizeOnboarding(raw: unknown): FirstMealOnboarding | null {
     finished: Boolean(o.finished),
     startedAt: typeof o.startedAt === "number" && Number.isFinite(o.startedAt) ? o.startedAt : 0,
     ...(o.skippedAccount === true ? { skippedAccount: true } : {}),
+    ...(o.fromApp === true ? { fromApp: true } : {}),
   };
 }
 

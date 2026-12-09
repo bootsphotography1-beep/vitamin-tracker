@@ -224,8 +224,6 @@ test("skipping the walkthrough takes effect at once and the walkthrough records 
   await page.getByTestId("fm-not-eaten-yet").click();
   // Skipping the meal goes on to the optional account step; continuing as a guest leaves the walkthrough.
   await page.getByTestId("signin-skip-account").click();
-  // Skipping now asks first ("Are you sure?", guest-mike-signup): continue as a guest.
-  await page.getByTestId("signin-skip-continue").click();
   await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
   const stored = await page.evaluate(() => window.localStorage.getItem("bloom:v1"));
   expect(stored === null || JSON.parse(stored).diary.length === 0).toBe(true);
@@ -488,7 +486,7 @@ test("reduced motion keeps Mike still and the copy instant", async ({ page }) =>
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
 
   // The title and both controls are there at once: nothing waits.
-  await expect(page.getByRole("heading", { name: "Every vitamin and mineral, measured." })).toBeVisible(); // Phase A Welcome headline (was "Mike counts what makes you feel good.")
+  await expect(page.getByRole("heading", { name: "Mike tracks all 28 vitamins and minerals." })).toBeVisible(); // Phase A Welcome headline (was "Mike counts what makes you feel good.")
   await expect(page.getByTestId("fm-get-started")).toBeVisible();
   await expect(page.getByTestId("fm-welcome-signin")).toBeVisible();
   await page.screenshot({ path: `${VER}/06-reduced-motion-welcome.png`, fullPage: true });

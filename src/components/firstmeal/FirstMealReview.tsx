@@ -28,13 +28,15 @@ export interface FirstMealReviewProps {
   exitLabel: string;
   /** First run: the meal progress drawn in this step's top row. */
   progress?: { step: number; total: number };
+  fromApp?: boolean;
+  onSaved?: () => void;
 }
 
 /** The review (design: Review your lunch).
  *
  *  "Save only from Review." The meal is not written anywhere until the
  *  save succeeds; a failed write keeps every food and offers a retry. */
-export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel, progress }: FirstMealReviewProps) {
+export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel, progress, fromApp, onSaved }: FirstMealReviewProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // An exact repeat is a CONFIRMATION, never a block: the person either
@@ -71,7 +73,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
   const save = () => {
     if (busy) return;
     setBusy(true);
-    const outcome = api.commit();
+    const outcome = api.commit({ fromApp });
     setBusy(false);
     if (outcome.ok) {
       setError(null);
@@ -79,6 +81,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
         meal_slot: meal,
         food_count: rows.length,
       });
+      onSaved?.();
       return;
     }
     // A stale draft is never shifted silently: it asks for a date choice.

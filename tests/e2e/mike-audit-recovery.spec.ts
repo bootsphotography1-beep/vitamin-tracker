@@ -399,7 +399,8 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
   await expect(page.getByTestId("fm-result")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("fm-result").locator(".mike-fleck")).toHaveCount(0);
-  await page.getByTestId("fm-create-account").click();
+  await page.getByTestId("fm-skip-account").click();
+  await page.getByTestId("signin-use-email").click();
   await expect(page.getByTestId("signin-continue-guest")).toHaveCount(0);
   await page.getByLabel("Email address").fill("alex@example.com");
   await page.getByLabel("Password").fill("mikeapp123");
