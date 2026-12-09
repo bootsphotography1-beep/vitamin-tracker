@@ -22,6 +22,15 @@ async function tokenExchangeCallback(options: TokenExchangeCallbackOptions<Env>)
   }
 }
 
+/**
+ * Access tokens last one day, not the library's one hour. Each refresh writes two KV keys (the grant and the new token), and the
+ * Free plan allows 1,000 KV writes a day for the whole account. At one hour, an agent in use through the day refreshes about
+ * hourly, so a few dozen daily users would use up the writes; at one day, a user refreshes about once a day (about 2 writes).
+ * The trade-off: a token that is not revoked stays usable for up to a day. Revoking in the app deletes its token keys and marks
+ * the vault revoked, and the vault refuses the grant's calls, so the next call after revoking is refused.
+ */
+const ACCESS_TOKEN_TTL_SECONDS = 60 * 60 * 24;
+
 const defaultHandler = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -60,7 +69,7 @@ function providerFor(base: string): OAuthProvider<Env> {
       clientRegistrationEndpoint: `${base}/register`,
       scopesSupported: ["diary:read", "diary:write"],
       resourceMetadata: { resource: base, authorization_servers: [base], resource_name: "Mike food diary" },
-      accessTokenTTL: 3600,
+      accessTokenTTL: ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenIdleTTL: 60 * 60 * 24 * 90,
       tokenExchangeCallback,
     });
@@ -71,6 +80,13 @@ function providerFor(base: string): OAuthProvider<Env> {
 
 export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    // The SDK would hold a standing SSE stream open on GET /mcp: a connection that lasts for hours and keeps its Durable Object
+    // awake. Clients only need POST (and DELETE, to end a session), so an authorised GET gets 405 with the Allow header, which the
+    // MCP spec allows. An unauthenticated GET still goes to the provider, so the 401 discovery challenge is unchanged.
+    if (request.method === "GET" && url.pathname === "/mcp" && request.headers.has("authorization")) {
+      return Promise.resolve(new Response("Method Not Allowed", { status: 405, headers: { allow: "POST, DELETE" } }));
+    }
     return providerFor(baseUrl(env, request)).fetch(request, env, ctx);
   },
 };

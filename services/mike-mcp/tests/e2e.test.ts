@@ -64,7 +64,7 @@ async function connect(scope = "diary:read diary:write", email = "sam@example.te
     body: form({ grant_type: "authorization_code", code, redirect_uri: REDIRECT, client_id, code_verifier: verifier, resource: BASE }),
   });
   expect(tok.status).toBe(200);
-  const token = (await tok.json()) as { access_token: string; refresh_token: string; scope: string };
+  const token = (await tok.json()) as { access_token: string; refresh_token: string; scope: string; expires_in: number };
   return { user, client_id, token, fields, cookie };
 }
 
@@ -196,3 +196,23 @@ async function connectReadOnly() {
   const { token } = await connect("diary:read", "ro@example.test");
   return token;
 }
+
+describe("token lifetime and the standing GET stream", () => {
+  it("issues access tokens for one day, the Free-plan KV trade-off in src/index.ts", async () => {
+    const { token } = await connect();
+    expect(token.expires_in).toBe(60 * 60 * 24);
+  });
+
+  it("an authorised GET /mcp is 405 with Allow: POST, DELETE, and never reaches the Durable Object", async () => {
+    const { token } = await connect();
+    const res = await worker("/mcp", { method: "GET", headers: { authorization: `Bearer ${token.access_token}`, accept: "text/event-stream" } });
+    expect(res.status).toBe(405);
+    expect(res.headers.get("allow")).toBe("POST, DELETE");
+  });
+
+  it("an unauthenticated GET /mcp still gets the 401 discovery challenge", async () => {
+    const res = await worker("/mcp", { method: "GET" });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toMatch(/resource_metadata/);
+  });
+});
