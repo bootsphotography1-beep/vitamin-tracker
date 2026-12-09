@@ -14,6 +14,7 @@ import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
 import { Icon } from "./ui/Icon";
 import { TrackingStreaks } from "./TrackingStreaks";
+import { AppDepthLayer } from "./AppDepthLayer";
 import {
   STREAKS_VISIBLE_KEY,
   STREAK_PREFS_EVENT,
@@ -456,6 +457,7 @@ export function BottomNav({ onNavigate, onAdd }: {
 
   return (
     <div className="ms-tabbar">
+    <AppDepthLayer />
     <nav
       ref={navRef}
       className="bottom-nav ms-dock"
