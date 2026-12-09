@@ -436,6 +436,10 @@ button.wnr:focus-visible {
     animation: wnr-blur-in 480ms var(--wnr-ease-out) calc(var(--wnr-headline-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
   }
 
+  .lf-welcome[data-arrival="playing"] .lf-subline {
+    animation: wnr-blur-in 480ms var(--wnr-ease-out) calc(var(--wnr-headline-at) + 120ms - var(--wnr-arrival-elapsed, 0ms)) backwards;
+  }
+
   .lf-welcome[data-arrival="playing"] .lf-actions {
     animation: wnr-blur-in 420ms var(--wnr-ease-out) calc(var(--wnr-actions-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
   }
@@ -509,4 +513,72 @@ button.wnr:focus-visible {
     filter: blur(8px);
     transform: translateY(8px) scale(0.985);
   }
+}
+
+/* -- round 3 (2026-12-08): Mike's food drawings fly into the ring while it
+      lights, one after another, each shrinking into the centre as it lands.
+      Held under the native veil with everything else; absent under Reduce
+      Motion and on replays opened from You. -- */
+
+.lf-ring-anchor {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.lf-feed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.lf-feed-food {
+  grid-area: 1 / 1;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lf-welcome[data-arrival="playing"] .lf-feed-food {
+    animation: lf-feed-in var(--feed-ms, 620ms) cubic-bezier(0.32, 0, 0.18, 1)
+      calc(var(--feed-at, 0ms) - var(--wnr-arrival-elapsed, 0ms)) both;
+  }
+}
+
+@keyframes lf-feed-in {
+  0% {
+    opacity: 0;
+    transform: translate(var(--feed-x), var(--feed-y)) rotate(var(--feed-turn)) scale(0.9);
+  }
+  22% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+    transform: translate(calc(var(--feed-x) * 0.12), calc(var(--feed-y) * 0.12)) rotate(0deg) scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.2);
+  }
+}
+
+/* -- flow-through: the lit ring becomes the first meal's row of foods.
+      Both carry the same view-transition name, so the step change morphs one
+      into the other instead of cutting. -- */
+.lf-welcome .wnr { view-transition-name: fm-hero; }
+.fm-glyph-row { view-transition-name: fm-hero; }
+
+::view-transition-group(fm-hero) {
+  animation-duration: 560ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(fm-hero),
+::view-transition-new(fm-hero) {
+  height: 100%;
+  animation-duration: 560ms;
 }

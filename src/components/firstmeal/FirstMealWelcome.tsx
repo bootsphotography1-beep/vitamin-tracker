@@ -2,6 +2,7 @@ import { useEffect, type CSSProperties, type Ref } from "react";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Icon } from "../ui/Icon";
 import {
+  HEADLINE_IN_MS,
   SPLASH_LANDED_EVENT,
   useWelcomeReveal,
   WELCOME_ENTRANCE_STYLE,
@@ -9,6 +10,20 @@ import {
   type WelcomeHandoffState,
 } from "./WelcomeNutrientRing";
 import "../../styles/onboarding-motion.css";
+import { haptic } from "../../lib/haptics";
+import { FoodGlyph, type FoodGlyphName } from "./foodGlyphs";
+
+/** Four of Mike's own food drawings fly into the ring while it lights: food
+ *  is what fills the ring. Each lands in the centre at `landAt` (ms into the
+ *  reveal) from a point off to one side of the ring, and lands with a tick. */
+const FEED: readonly { glyph: FoodGlyphName; landAt: number; x: number; y: number; turn: number }[] = [
+  { glyph: "banana", landAt: 640, x: -150, y: -200, turn: -24 },
+  { glyph: "egg", landAt: 1040, x: 158, y: -186, turn: 18 },
+  { glyph: "avocado", landAt: 1440, x: 164, y: 178, turn: -14 },
+  { glyph: "strawberry", landAt: 1840, x: -158, y: 190, turn: 22 },
+];
+/** How long one food takes to fly in. */
+const FEED_FLIGHT_MS = 620;
 
 export type { WelcomeHandoffState };
 
@@ -50,6 +65,24 @@ export function FirstMealWelcome({
 }: FirstMealWelcomeProps) {
   const reduced = useReducedMotion();
   const reveal = useWelcomeReveal(reduced, settled, handoff);
+
+  // The reveal is felt as well as seen: a selection tick as each food lands
+  // in the ring, and a light tap as the headline lands. A replay (tap the
+  // ring) plays it again; the held first frame and Reduce Motion stay silent.
+  useEffect(() => {
+    if (reveal.mode !== "playing" || reveal.held) return;
+    const timers: number[] = [];
+    for (const food of fromYou ? [] : FEED) {
+      const wait = food.landAt - reveal.elapsed;
+      if (wait >= 0) timers.push(window.setTimeout(() => haptic("selection"), wait));
+    }
+    // A light tap as the headline lands, to close the reveal.
+    const headlineAt = HEADLINE_IN_MS - reveal.elapsed;
+    if (headlineAt >= 0) timers.push(window.setTimeout(() => haptic("light"), headlineAt));
+    return () => timers.forEach((id) => window.clearTimeout(id));
+    // Re-armed by a replay (`run`) or when the veil lifts (`held`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal.mode, reveal.held, reveal.run]);
 
   // Notify native iOS launch veil immediately once the Welcome DOM paints.
   // On a first native launch the cold-start splash is up over this Welcome and
@@ -110,11 +143,35 @@ export function FirstMealWelcome({
       ) : null}
 
       <div className="lf-stage" data-testid="lf-stage">
-        <WelcomeNutrientRing reveal={reveal} reduced={reduced} />
+        <div className="lf-ring-anchor">
+          <WelcomeNutrientRing reveal={reveal} reduced={reduced} />
+          {!fromYou && reveal.mode === "playing" ? (
+            <div className="lf-feed" aria-hidden="true" key={reveal.run}>
+              {FEED.map((food) => (
+                <span
+                  key={food.glyph}
+                  className="lf-feed-food"
+                  style={{
+                    "--feed-x": `${food.x}px`,
+                    "--feed-y": `${food.y}px`,
+                    "--feed-turn": `${food.turn}deg`,
+                    "--feed-at": `${food.landAt - FEED_FLIGHT_MS}ms`,
+                    "--feed-ms": `${FEED_FLIGHT_MS}ms`,
+                  } as CSSProperties}
+                >
+                  <FoodGlyph glyph={food.glyph} size={52} />
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <footer className="lf-footer">
         <h1 className="lf-headline">Every vitamin and mineral, measured.</h1>
+        {fromYou ? null : (
+          <p className="lf-subline">Log one meal and watch all 28 light up. It takes about 30 seconds.</p>
+        )}
 
         {profileSaved ? <p className="lf-saved-note" role="status">Nutrition profile saved.</p> : null}
 
@@ -147,7 +204,7 @@ export function FirstMealWelcome({
                 data-testid="fm-get-started"
                 onClick={onGetStarted}
               >
-                Get started
+                Log your first meal
               </button>
               <button
                 type="button"

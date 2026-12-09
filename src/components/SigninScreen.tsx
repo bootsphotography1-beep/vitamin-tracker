@@ -1,10 +1,9 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
 import { Icon } from "./ui/Icon";
-import { MikeWordmark } from "./motion/MikeWordmark";
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
 import { isNativeIOS } from "../lib/nativeAuth";
@@ -41,6 +40,9 @@ export interface SigninScreenProps {
   hideBack?: boolean;
   /** Quiet context line, e.g. the meal already waiting in the diary. */
   summaryNote?: string;
+  /** Richer context than `summaryNote` (shown in its place), e.g. the
+   *  onboarding's own first meal drawn as its ring. */
+  summary?: ReactNode;
   onboarding?: boolean;
   /** Optional skip-for-now path during onboarding. */
   onContinueAsGuest?: () => void;
@@ -61,6 +63,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     subtitle,
     hideBack,
     summaryNote,
+    summary,
     onboarding,
   } = props;
   const { dispatch } = useAppState();
@@ -188,7 +191,6 @@ export function SigninScreen(props: SigninScreenProps = {}) {
       {onboarding ? (
         <div className="fm-top">
           <button type="button" className="fm-back" onClick={back}>Back</button>
-          <MikeWordmark size={28} />
         </div>
       ) : null}
       {verifyEmail ? (
@@ -271,7 +273,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             // Keeps the card's top edge still when the subtitle is absent in sign-up.
             <p className="signin-sub-slot" aria-hidden="true" />
           ) : null}
-          {summaryNote ? (
+          {summary ? summary : summaryNote ? (
             <p className="signin-receipt">
               <Icon name="check" size={20} />
               <span>{summaryNote}</span>

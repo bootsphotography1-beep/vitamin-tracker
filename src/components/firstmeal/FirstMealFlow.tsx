@@ -29,6 +29,9 @@ import { useOnboardingSound } from "./useOnboardingSound";
 import { cue } from "../../lib/sfx";
 import { readCustomizationSnapshot, writeJourneySeen } from "./mikeCustomizationStore";
 import type { NutritionSetupStep } from "../nutrition-setup/NutritionSetup";
+import { mealSlotForNow } from "./quickPicks";
+import { FirstMealTargetsReveal } from "./FirstMealTargetsReveal";
+import { FirstMealKeepCard } from "./FirstMealKeepCard";
 
 const NutritionSetup = deferredScreen(async () => (await import("../nutrition-setup/NutritionSetup")).NutritionSetup);
 const SigninScreen = deferredScreen<SigninScreenProps>(async () => (await import("../SigninScreen")).SigninScreen);
@@ -87,18 +90,21 @@ type FirstMealScreen =
   | "name"
   | "nutrition"
   | "account"
+  | "targets"
   | "journey";
 
 /** A screen name a person would understand, for the dialog's label. */
 const SCREEN_DESCRIPTION: Record<string, string> = {
   name: "Your first name",
   journey: "Your journey starts now",
+  targets: "Your day, set",
 };
 
 /** Where each Phase 2 screen sits in the walkthrough, so Back really goes
  *  back and Forward really goes forward. */
 const SCREEN_RANK: Record<string, number> = {
   name: 0.1,
+  targets: 4.6,
   journey: 6,
 };
 
@@ -123,7 +129,9 @@ export async function preloadQueuedScreen(action: "get-started" | "sign-in"): Pr
       NutritionSetup.preload();
       await import("../nutrition-setup/NutritionSetup");
     } else {
-      return;
+      // First run opens straight on the food step (meal first, targets after).
+      FirstMealAddFood.preload();
+      await import("./FirstMealAddFood");
     }
     // The wrapper records the loaded component a few microtasks after the
     // import settles; one task later it is certain to have.
@@ -154,7 +162,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const [screen, setScreen] = useState<FirstMealScreen>(
     () => {
       if (api.view.kind === "draft-resume" && api.view.stale) return "stale";
-      if (initialWelcomeAction === "get-started") return hadSavedProfile ? "nutrition" : "name";
+      if (initialWelcomeAction === "get-started") return hadSavedProfile ? "nutrition" : "none";
       if (initialWelcomeAction === "sign-in") return "account";
       return "none";
     },
@@ -172,6 +180,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
    *  back to it shows the finished ring and never replays the reveal. */
   const [welcomeSettled, setWelcomeSettled] = useState(() => initialWelcomeAction != null);
   const [profileSaved, setProfileSaved] = useState(false);
+  /** The person tapped "Skip" on the result: after targets, go to the diary
+   *  instead of the account. */
+  const [skipAccountAfterTargets, setSkipAccountAfterTargets] = useState(false);
   const [editRowId, setEditRowId] = useState<string>();
   const [exitError, setExitError] = useState<string | null>(null);
   const step = api.step ?? "welcome";
@@ -206,7 +217,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const content = useRef<HTMLDivElement>(null);
   const returningToWelcome = step === "welcome" && screen === "none" && welcomeSettled;
   const isWelcomeBleed = step === "welcome" && screen === "none";
-  const progress = screen === "none" && rank >= 1 && rank <= 3 ? rank : 0;
+  /** A first run skips the meal picker, so its meal steps are food and review. */
+  const mealSteps = fromYou ? 3 : 2;
+  const rawProgress = screen === "none" && rank >= 1 && rank <= 3 ? rank : 0;
+  const progress = fromYou ? rawProgress : Math.max(0, rawProgress - 1);
 
   // A step change that is still waiting on its exit must not fire after the
   // walkthrough has gone. (React's development double-mount runs this cleanup
@@ -220,6 +234,16 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         if (mountedFlows === 0) cancelOnboardingTransition();
       }, 0);
     };
+  }, []);
+
+  // A "Get started" tapped on the fast launch shell lands on the food step:
+  // the first run logs a meal before it asks anything else.
+  useEffect(() => {
+    if (initialWelcomeAction === "get-started" && !hadSavedProfile && !fromYou) {
+      api.startMealNow(mealSlotForNow());
+    }
+    // Once per mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // PostHog onboarding funnel tracking: started once per mount + each viewed step.
@@ -241,6 +265,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           ? "name"
           : screen === "journey"
               ? "journey_starts"
+              : screen === "targets"
+                ? "targets_reveal"
               : screen !== "none"
                 ? null
                 : step === "choose-meal"
@@ -393,7 +419,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
 
   /** The journey moment belongs to the first run only: never on a replay
    *  opened from You, and never twice. */
-  const shouldShowJourney = !fromYou && !journeySeen;
+  // The meal-first run ends on "Your day, set." (or Today): the journey
+  // moment is no longer a step of its own. Kept wired for older drafts.
+  const shouldShowJourney = false && !fromYou && !journeySeen;
 
   /** What is already true by the time the journey moment plays, in the
    *  person's words. Only real outcomes are listed: a saved first meal,
@@ -484,6 +512,78 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     completeFirstRun();
   };
 
+  /** After the targets (and their reveal): the account, or straight through
+   *  when the person is signed in or chose "Skip" on the result. Runs inside
+   *  the caller's transition, so it only swaps screens. */
+  const finishAfterTargets = (hasProfileNow: boolean) => {
+    if (auth.status === "authenticated" || skipAccountAfterTargets) {
+      const guest = auth.status !== "authenticated";
+      if (guest) {
+        const skipped = api.skipAccount();
+        if (!skipped.ok) {
+          setExitError(skipped.error);
+          return;
+        }
+      }
+      markPostOnboardingHelpPending();
+      trackEvent("onboarding_completed", {
+        had_first_meal: true,
+        did_save_profile: hasProfileNow,
+        auth_mode: guest ? "guest_skipped" : "existing_session",
+        from_you: false,
+      });
+      if (shouldShowJourney) {
+        setScreen("journey");
+        return;
+      }
+      completeFirstRun();
+      return;
+    }
+    setAccountMode("signup");
+    setExitError(null);
+    setScreen("account");
+  };
+
+  /** First run: save straight from the food step (no separate review page).
+   *  The review page is still used when it has something to say: a possible
+   *  duplicate, or a draft that belongs to an earlier day. */
+  const saveFromFoodStep = () => {
+    const rows = api.draft?.rows ?? [];
+    trackEvent("onboarding_step_completed", {
+      step: "add_food",
+      food_count: rows.length,
+      meal_slot: api.draft?.meal ?? null,
+      skipped: false,
+    });
+    if (api.duplicates.length > 0) {
+      transitionOnboarding("forward", () => { api.setStep("review"); });
+      return;
+    }
+    const outcome = api.commit();
+    if (outcome.ok) {
+      setExitError(null);
+      trackEvent("onboarding_first_meal_logged", { meal_slot: api.draft?.meal ?? null, food_count: rows.length });
+      return;
+    }
+    if (/previous day/i.test(outcome.error ?? "")) {
+      setScreen("stale");
+      return;
+    }
+    setExitError(outcome.error ?? "Your meal couldn't be saved. Your foods are still here.");
+  };
+
+  /** Meal first, then targets: a first run with a logged meal but no saved
+   *  profile sets its targets before the account. True when it went there. */
+  const goToTargetsFirst = (thenSkipAccount: boolean): boolean => {
+    if (fromYou || hasTargetsProfile) return false;
+    transitionOnboarding("forward", () => {
+      setSkipAccountAfterTargets(thenSkipAccount);
+      setNutritionStep("profile");
+      setScreen("nutrition");
+    });
+    return true;
+  };
+
   return (
     <div
       ref={dialog}
@@ -505,19 +605,19 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           {stepDescription}. {api.draft.rows.length} food{api.draft.rows.length === 1 ? "" : "s"} in your draft for {formatShort(api.draft.date)}.
         </p>
       ) : null}
-      {progress > 0 ? (
+      {progress > 0 && fromYou ? (
         <div className="fm-progress-group">
-          <p className="fm-progress-step" aria-hidden="true">Meal step {progress} of 3</p>
+          <p className="fm-progress-step" aria-hidden="true">Meal step {progress} of {mealSteps}</p>
           <div
             className="fm-progress"
             role="progressbar"
             aria-label="First meal progress"
             aria-valuemin={0}
-            aria-valuemax={3}
+            aria-valuemax={mealSteps}
             aria-valuenow={progress}
-            aria-valuetext={`Step ${progress} of 3: ${STEP_PROGRESS_LABEL[step]}`}
+            aria-valuetext={`Step ${progress} of ${mealSteps}: ${STEP_PROGRESS_LABEL[step]}`}
           >
-            <span style={{ transform: `scaleX(${progress / 3})` }} />
+            <span style={{ transform: `scaleX(${progress / mealSteps})` }} />
           </div>
         </div>
       ) : null}
@@ -583,6 +683,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         ) : screen === "nutrition" ? (
           <NutritionSetup
             initialStep={nutritionStep}
+            skipExclusions={!fromYou}
+            hideCalorieMode={!fromYou}
             onBack={() => transitionOnboarding("back", () => {
               if (!fromYou && api.step === "choose-meal") api.begin();
               setScreen("none");
@@ -607,11 +709,33 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
                 dispatch({ type: "navigate", view: "diary" });
                 return;
               }
+              // First run, meal already logged: targets were the last question,
+              // so finish into the account (or straight through when signed in).
+              if (api.result()) {
+                // Read the stored profile: the setup's own "saved" flag can lag
+                // when it finishes on the same tap that saved the last step.
+                const hasProfileNow = Object.keys(loadProfile().profile).some((key) => key !== "firstName");
+                setProfileSaved(hasProfileNow);
+                // Anything saved: show the person their day before moving on.
+                if (hasProfileNow) {
+                  setExitError(null);
+                  setScreen("targets");
+                  return;
+                }
+                finishAfterTargets(false);
+                return;
+              }
               setScreen("none");
               // First run: setup flows straight into the gentle meal lead-in.
               const outcome = api.chooseMealScreen();
               if (!outcome.ok) setExitError(outcome.error ?? null);
             })}
+          />
+        ) : screen === "targets" ? (
+          <FirstMealTargetsReveal
+            result={api.result()}
+            continueLabel="Continue"
+            onContinue={() => transitionOnboarding("forward", () => finishAfterTargets(true))}
           />
         ) : screen === "account" ? (
           <SigninScreen
@@ -620,6 +744,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             heading={accountMode === "signup" ? signupHeading : "Sign in"}
             subtitle={accountMode === "signin" ? "Sign in to pick up where you left off." : signupSubtitle}
             summaryNote={accountSummary}
+            summary={saved ? <FirstMealKeepCard result={saved} withTargets={hasTargetsProfile} /> : undefined}
             onboarding
             onBack={() => transitionOnboarding("back", () => setScreen("none"))}
             onSuccess={finishAccount}
@@ -639,8 +764,15 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               // of the welcome that leaves is taken before it settles.
               transitionOnboarding("forward", () => {
                 setWelcomeSettled(true);
-                setNutritionStep("profile");
-                setScreen(hadSavedProfile ? "nutrition" : "name");
+                if (hadSavedProfile) {
+                  setNutritionStep("profile");
+                  setScreen("nutrition");
+                  return;
+                }
+                // Meal first: skip the name question and the meal picker and
+                // open the food step on the meal that fits the time of day.
+                const outcome = api.startMealNow(mealSlotForNow());
+                if (!outcome.ok) setExitError(outcome.error ?? null);
               });
             }}
             onSignIn={() => {
@@ -668,7 +800,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         ) : api.step === "choose-meal" ? (
           <FirstMealChooseMeal
             onBack={() => transitionOnboarding("back", () => {
-              setNutritionStep("exclusions");
+              // The first run's setup ends on activity (no exclusions step).
+              setNutritionStep(fromYou ? "exclusions" : "activity");
               setScreen("nutrition");
             })}
             onChoose={(meal) => {
@@ -684,6 +817,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <FirstMealResult
             api={api}
             onExit={() => {
+              if (goToTargetsFirst(false)) return null;
               if (auth.status === "authenticated" || fromYou) {
                 if (!fromYou) markPostOnboardingHelpPending();
                 trackEvent("onboarding_completed", {
@@ -703,8 +837,13 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             }}
             onSeeNutrients={() => leaveResult("nutrients")}
             onJumpToMeal={() => leaveResult("diary", true)}
-            onCreateAccount={fromYou ? undefined : () => openAccount("signup")}
-            onSkipAccount={fromYou ? undefined : skipAccountToDiary}
+            nextHint={!fromYou && !hasTargetsProfile ? "Next: your targets, so Mike can score your whole day. About a minute." : undefined}
+            onCreateAccount={fromYou ? undefined : () => {
+              if (!goToTargetsFirst(false)) openAccount("signup");
+            }}
+            onSkipAccount={fromYou ? undefined : () => (goToTargetsFirst(true) ? null : skipAccountToDiary())}
+            onSetTargets={!fromYou && !hasTargetsProfile ? () => { goToTargetsFirst(false); } : undefined}
+            onSkipSetup={!fromYou && !hasTargetsProfile ? skipAccountToDiary : undefined}
           />
         ) : api.step === "review" ? (
           <FirstMealReview
@@ -718,6 +857,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             }}
             onDiscard={() => setScreen("discard")}
             exitLabel={exitLabel}
+            progress={fromYou ? undefined : { step: 2, total: 2 }}
           />
         ) : (
           <FirstMealAddFood
@@ -735,6 +875,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               transitionOnboarding("forward", () => { api.setStep("review"); });
             }}
             initialEditRowId={editRowId}
+            onSave={fromYou ? undefined : saveFromFoodStep}
           />
         )}
       </div>

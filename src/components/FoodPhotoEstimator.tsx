@@ -554,7 +554,7 @@ export function FoodPhotoEstimator({
                 {analyzing ? "Reading your plate…" : desktop ? "Choose a clear food photo" : "Point at your plate or snack"}
               </p>
               <p className="calai-viewfinder-sub">
-                {desktop ? "Choose a photo from your files. Review the food match and portion before adding it." : "Identifies your food &amp; estimates grams, calories, and macros on-device."}
+                {desktop ? "Choose a photo from your files. Review the food match and portion before adding it." : "Identifies your food and estimates grams, calories and macros on your iPhone."}
               </p>
             </div>
 

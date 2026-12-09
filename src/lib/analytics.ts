@@ -32,6 +32,7 @@ export type OnboardingStepName =
   | "add_food"
   | "review"
   | "result"
+  | "targets_reveal"
   | "account";
 
 export type AnalyticsEventName =
@@ -42,6 +43,12 @@ export type AnalyticsEventName =
   | "onboarding_activity_inspected"
   | "onboarding_step_completed"
   | "onboarding_first_meal_logged"
+  | "onboarding_quick_pick_added"
+  | "onboarding_add_method_tapped"
+  | "onboarding_photo_logged"
+  | "get_started_viewed"
+  | "get_started_tapped"
+  | "get_started_dismissed"
   | "onboarding_account_submitted"
   | "onboarding_completed"
   | "onboarding_deferred"

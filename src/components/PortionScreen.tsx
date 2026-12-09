@@ -62,6 +62,8 @@ export interface PortionDraftProps {
   food: Food;
   meal: MealSlot;
   portion?: { amount: number; basis: ServingBasis };
+  /** A new food's starting weight, e.g. a photo estimate (grams mode). */
+  presetGrams?: number;
   onDone: (row: { amount: number; basis: ServingBasis; food: DraftRowSnapshot }) => void;
 }
 
@@ -223,7 +225,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
   const restored = target?.restored;
   const startingBasis = draft?.portion?.basis;
-  const startingGrams = existing?.grams ?? target?.presetGrams ?? food?.servings[0]?.grams ?? 100;
+  const startingGrams = existing?.grams ?? target?.presetGrams ?? draft?.presetGrams ?? food?.servings[0]?.grams ?? 100;
   const initialMode: "grams" | "servings" = restored?.mode ?? (startingBasis?.kind === "serving" ? "servings" : "grams");
   const initialServingLabel = restored?.servingLabel ??
     (startingBasis?.kind === "serving" ? startingBasis.label : food?.servings[0]?.label ?? "");

@@ -5632,6 +5632,14 @@ html[data-mike-large-text] .lf-stage {
   min-height: 250px;
 }
 
+.lf-subline {
+  margin: -4px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--mike-text-2);
+  text-wrap: pretty;
+}
+
 html[data-mike-large-text] .lf-headline {
   font-size: clamp(23px, 6.4vw, 28px);
   line-height: 1.12;
@@ -17841,3 +17849,4 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-today .mike-today-hero .mike-hero-dots { padding-top: 8px; }
 .mike-today .mike-today-calories { padding: 16px; }
 .mike-today .mike-today-meals { padding-top: 9px; }
+

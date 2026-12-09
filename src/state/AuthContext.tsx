@@ -97,6 +97,18 @@ export interface AuthState {
   error: string | null;
 }
 
+/** Coarse sign-in failure category sent with `auth_oauth_failed` (never error text). */
+type OAuthFailureReason =
+  | "not_configured"
+  | "no_native_plugin"
+  | "no_auth_url"
+  | "no_identity_token"
+  | "no_callback"
+  | "bad_callback"
+  | "token_exchange_failed"
+  | "apple_account_unavailable"
+  | "native_error";
+
 interface AuthContextValue extends AuthState {
   signUpWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
   signInWithEmail: (email: string, password: string) => Promise<AuthOutcome>;
@@ -426,8 +438,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signInWithOAuth = useCallback(async (provider: "apple" | "google"): Promise<OAuthOutcome> => {
-    const fail = (platform: "ios" | "web", message = OAUTH_FAILURE_MESSAGE[provider]): OAuthOutcome => {
-      trackEvent("auth_oauth_failed", { provider, platform });
+    // `reason` is a coarse failure category (no error text), so the dashboard can
+    // split real failures from Apple review devices with no Apple Account.
+    const fail = (
+      platform: "ios" | "web",
+      reason: OAuthFailureReason,
+      message = OAUTH_FAILURE_MESSAGE[provider],
+    ): OAuthOutcome => {
+      trackEvent("auth_oauth_failed", { provider, platform, reason });
       setError(message);
       return { ok: false, canceled: false, message, session: null, needsConfirmation: false };
     };
@@ -440,7 +458,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!isNativeIOS()) {
       const url = configured ? buildOAuthUrl(provider) : null;
-      if (!url) return fail("web");
+      if (!url) return fail("web", configured ? "no_auth_url" : "not_configured");
       trackEvent("auth_oauth_started", { provider, platform: "web" });
       window.location.assign(url);
       return { ok: true, canceled: false, message: "", session: null, needsConfirmation: false };
@@ -452,7 +470,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     trackEvent("auth_oauth_started", { provider, platform: "ios" });
     try {
       const plugin = nativeAuthPlugin();
-      if (!configured || !plugin) return fail("ios");
+      if (!configured || !plugin) return fail("ios", configured ? "no_native_plugin" : "not_configured");
 
       let outcome: AuthOutcome | null = null;
       if (provider === "apple") {
@@ -464,33 +482,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
         }
         const idToken = "identityToken" in nativeResult ? nativeResult.identityToken : "";
-        if (typeof idToken !== "string" || !idToken.trim()) return fail("ios");
+        if (typeof idToken !== "string" || !idToken.trim()) return fail("ios", "no_identity_token");
         outcome = await signInWithAppleIdToken(idToken, rawNonce);
       } else {
         const codeVerifier = createCodeVerifier();
         const codeChallenge = await codeChallengeS256(codeVerifier);
         const authUrl = nativeOAuthUrl("google", codeChallenge);
-        if (!authUrl) return fail("ios");
+        if (!authUrl) return fail("ios", "no_auth_url");
         const webResult = await plugin.startWebAuth({ url: authUrl, callbackScheme: NATIVE_OAUTH_CALLBACK_SCHEME });
         if ("canceled" in webResult && webResult.canceled === true) {
           trackEvent("auth_oauth_canceled", { provider, platform: "ios" });
           return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
         }
         const callbackUrl = "callbackUrl" in webResult ? webResult.callbackUrl : "";
-        if (typeof callbackUrl !== "string" || !callbackUrl) return fail("ios");
+        if (typeof callbackUrl !== "string" || !callbackUrl) return fail("ios", "no_callback");
         const parsed = parseNativeOAuthCallback(callbackUrl);
-        if (!parsed.ok) return fail("ios");
+        if (!parsed.ok) return fail("ios", "bad_callback");
         outcome = await exchangePkceCode(parsed.code, codeVerifier);
       }
 
-      if (!outcome.ok || !outcome.session) return fail("ios");
+      if (!outcome.ok || !outcome.session) return fail("ios", "token_exchange_failed");
       setSession(outcome.session);
       trackEvent("auth_oauth_succeeded", { provider, platform: "ios" });
       return { ...outcome, canceled: false };
     } catch (error) {
       return nativeErrorCode(error) === "APPLE_ACCOUNT_UNAVAILABLE"
-        ? fail("ios", APPLE_ACCOUNT_UNAVAILABLE_MESSAGE)
-        : fail("ios");
+        ? fail("ios", "apple_account_unavailable", APPLE_ACCOUNT_UNAVAILABLE_MESSAGE)
+        : fail("ios", "native_error");
     } finally {
       oauthInFlight.current = false;
       setBusy(false);
