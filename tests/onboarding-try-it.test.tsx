@@ -76,13 +76,50 @@ async function reachAddFood(host: HTMLElement): Promise<void> {
   expect(host.querySelector('[data-testid="fm-add-food"]')).not.toBeNull();
 }
 
-/** Targets come after the meal and end on activity (no exclusions step). */
-async function skipTargets(host: HTMLElement): Promise<void> {
+/** Reduce Motion: "Building your day" shows finished and hands over after 600 ms. */
+function reduceMotion(): void {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes("prefers-reduced-motion"),
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList,
+  );
+}
+
+async function wait(ms: number): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
+
+/** Targets come after the meal: four questions (about; height and weight on
+ *  one screen; goal; activity, ending with the slider), then "Building your
+ *  day" and the reveal. There is no exclusions step and no skip. */
+async function answerTargets(host: HTMLElement, options: { gender?: "female" | "male" } = {}): Promise<void> {
   expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
-  click(host, "ns-skip-for-now");
-  click(host, "ns-activity-skip");
+  if (options.gender) click(host, `ns-gender-${options.gender}`);
+  click(host, "ns-about-continue");
+  expect(host.querySelector('[data-testid="nutrition-setup"]')?.getAttribute("data-step")).toBe("height");
+  click(host, "ns-height-continue");
+  click(host, "ns-goal-continue");
+  click(host, "ns-activity-option-moderate");
+  click(host, "ns-activity-continue");
   await settle();
   expect(host.querySelector('[data-testid="ns-exclusions-none"]')).toBeNull();
+}
+
+/** Wait out "Building your day" (finished at once under Reduce Motion). */
+async function waitForReveal(host: HTMLElement): Promise<void> {
+  expect(host.querySelector('[data-testid="fm-targets-building"]')).not.toBeNull();
+  await wait(750);
+  expect(host.querySelector('[data-testid="fm-targets-reveal"]')).not.toBeNull();
 }
 
 /** Add one oat breakfast/lunch food from Search -> Portion -> Review -> Save -> Result. */
@@ -124,6 +161,7 @@ afterEach(() => {
   mounted = undefined;
   window.localStorage.clear();
   resetAnalyticsForTests();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -198,6 +236,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
   it("flows Log your first meal -> dinner preset -> log -> result -> targets -> Keep your dinner sign-up", async () => {
     const events: AnalyticsRecord[] = [];
     const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+    reduceMotion();
 
     try {
       const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
@@ -212,11 +251,17 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
       expect(host.querySelector('[data-testid="fm-create-account"]')).toBeNull();
       click(host, "fm-set-targets");
       await settle();
-      await skipTargets(host);
+      await answerTargets(host);
+      await waitForReveal(host);
+      click(host, "fm-targets-continue");
+      await settle();
 
       expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
       expect(host.querySelector("h1")?.textContent).toBe("Keep your dinner");
-      expect(host.querySelector(".screen-sub")?.textContent).toBe("Create your account to keep today’s log.");
+      // The four questions always save a profile, so the account keeps the targets too.
+      expect(host.querySelector(".screen-sub")?.textContent).toBe(
+        "Create your account to keep today’s log and your targets.",
+      );
       expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("Dinner · 1 food saved for today.");
 
       // Sign-in tab for existing users remains available and toggles cleanly.
@@ -265,6 +310,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
   });
 
   it("includes targets in sign-up subcopy when the targets step saved a profile", async () => {
+    reduceMotion();
     const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
     await settle();
     await reachAddFood(host);
@@ -272,26 +318,16 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     click(host, "fm-set-targets");
     await settle();
 
-    setInputValue(host.querySelector<HTMLInputElement>('[data-testid="ns-age-input"]')!, "30");
-    const maleRadio = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
-      .find((el) => el.textContent?.includes("Male"))!;
-    act(() => maleRadio.click());
-    click(host, "ns-about-continue");
-    setInputValue(host.querySelector<HTMLInputElement>("#ns-height-ft")!, "5");
-    setInputValue(host.querySelector<HTMLInputElement>("#ns-height-in")!, "10");
-    click(host, "ns-height-continue");
-    setInputValue(host.querySelector<HTMLInputElement>("#ns-weight")!, "170");
-    click(host, "ns-weight-continue");
-    click(host, "ns-goal-continue");
-    click(host, "ns-activity-manual");
-    click(host, "ns-activity-option-moderate");
-    click(host, "ns-activity-continue");
-    await settle();
+    await answerTargets(host, { gender: "male" });
 
     // A saved profile ends on the person's own day before the account.
+    await waitForReveal(host);
     const reveal = host.querySelector('[data-testid="fm-targets-reveal"]');
     expect(reveal).not.toBeNull();
-    expect(reveal?.querySelector("h1")?.textContent).toBe("Your day, set.");
+    // No title and no note: the calories, the macro split, and the meal's ring.
+    expect(reveal?.textContent).not.toContain("Your day, set.");
+    expect(reveal?.querySelector('[data-testid="fm-targets-kcal"]')?.textContent).toMatch(/^\d[\d,]*$/);
+    expect(reveal?.querySelector('[data-testid="fm-targets-macros"]')).not.toBeNull();
     expect(reveal?.querySelector('[data-testid="fm-targets-micros"]')).not.toBeNull();
     click(host, "fm-targets-continue");
     await settle();

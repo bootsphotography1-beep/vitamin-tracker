@@ -137,6 +137,30 @@ export const MACRO_SPLITS: Record<WeightGoal, MacroSplit> = {
   gain: { protein: 0.25, carbohydrates: 0.5, totalFat: 0.25 },
 };
 
+/** Each macro keeps at least this share of the energy when the person sets
+ *  their own split (onboarding reveal): 5% of the day. */
+export const MACRO_SPLIT_MIN = 0.05;
+
+/** A person's own macro split, as shares of the energy (0–1, summing to 1),
+ *  or null when it is absent or not a usable split. A usable split has every
+ *  share inside 5–90% and adds up to 100% (±1%); it is then normalised to
+ *  exactly 1. Stored on the profile as `macroSplit`, and read by
+ *  `estimateNutritionTargets`, so every surface that shows macro targets
+ *  (Today, My Goals, Mike) follows it. */
+export function customMacroSplit(value: unknown): MacroSplit | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const protein = v.protein;
+  const carbohydrates = v.carbohydrates;
+  const totalFat = v.totalFat;
+  if (typeof protein !== "number" || typeof carbohydrates !== "number" || typeof totalFat !== "number") return null;
+  const parts = [protein, carbohydrates, totalFat];
+  if (!parts.every((part) => Number.isFinite(part) && part >= MACRO_SPLIT_MIN && part <= 0.9)) return null;
+  const sum = protein + carbohydrates + totalFat;
+  if (Math.abs(sum - 1) > 0.01) return null;
+  return { protein: protein / sum, carbohydrates: carbohydrates / sum, totalFat: totalFat / sum };
+}
+
 /** Clamp a signed goal change into the supported range. */
 export function clampGoalDeltaKg(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -304,7 +328,7 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
   // activity. Only the macro split policy of the chosen goal still applies.
   const manual = manualCalorieGoal(profile);
   if (manual != null) {
-    const manualSplit = MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain;
+    const manualSplit = customMacroSplit(profile.macroSplit) ?? MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain;
     return {
       energy: manual,
       protein: (manual * manualSplit.protein) / 4,
@@ -334,7 +358,7 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
   // The goal moves the maintenance estimate in one direction only. Without
   // a goal the published estimate stays exactly as it was.
   const goal: WeightGoal = profile.goal ?? "maintain";
-  const split = MACRO_SPLITS[goal] ?? MACRO_SPLITS.maintain;
+  const split = customMacroSplit(profile.macroSplit) ?? MACRO_SPLITS[goal] ?? MACRO_SPLITS.maintain;
 
   let energy = maintenance;
   if (goal !== "maintain" && profile.goalPaceKgPerWeek != null) {

@@ -57,7 +57,14 @@ import {
 } from "./units";
 import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import { CalorieGoalField } from "./CalorieGoalField";
-import { TargetPreview } from "./TargetPreview";
+import { AgeWheel } from "./AgeWheel";
+import { GenderSwitch } from "./GenderSwitch";
+import { BodyRuler } from "./BodyRuler";
+import { GoalCardsV3 } from "./GoalCardsV3";
+import { ActivitySlider } from "./ActivitySlider";
+import { TargetsProgress } from "./TargetsProgress";
+import { TARGETS_STEP_FAMILIES } from "../../lib/nutrientFamilies";
+import "../../styles/targets-v3.css";
 
 export type NutritionSetupStep =
   | "profile"
@@ -90,6 +97,22 @@ const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
   { id: "male", label: "Male" },
   { id: "", label: "Prefer not to say" },
 ];
+
+/** First run: where each of the four questions starts, so every control has
+ *  a value to turn from. 30 years, 5′ 6″, 140 lb, moderately active. */
+const FIRST_RUN_AGE = 30;
+const FIRST_RUN_HEIGHT_IN = 66;
+const FIRST_RUN_WEIGHT_LB = 140;
+const FIRST_RUN_ACTIVITY: ActivityLevel = "moderate";
+/** The wheel and the rulers cover the span the profile accepts. */
+const AGE_WHEEL_MAX = 100;
+const HEIGHT_IN_RANGE = [48, 94] as const; // 4′ 0″ – 7′ 10″
+const HEIGHT_CM_RANGE = [120, 240] as const;
+const WEIGHT_LB_RANGE = [70, 500] as const;
+const WEIGHT_KG_RANGE = [30, 230] as const;
+/** After Apple Health sets the level on the first-run activity step, how long
+ *  the result shows before the setup moves on by itself. */
+const FIRST_RUN_HEALTH_ADVANCE_MS = 650;
 
 /** The native iOS shell with the health bridge registered, known without
  *  waiting for the bridge's async availability answer. This mirrors the
@@ -189,6 +212,10 @@ function activityLabel(level: ActivityLevel | null): string {
  * published maintenance estimate exactly as it was.
  */
 export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skipExclusions = false, hideCalorieMode = false }: NutritionSetupProps) {
+  /** The first run (onboarding v3) shows four questions, each with one
+   *  control: the two first-run signals together mean "first run"; Settings
+   *  and My Goals set neither and keep their own steps. */
+  const firstRun = skipExclusions && hideCalorieMode;
   const { state, dispatch } = useAppState();
   const {
     profile,
@@ -201,15 +228,34 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   const [units, setUnits] = useState<UnitSystem>(() => loadUnitSystem());
 
   // Local draft across the calm profile micro-steps
-  const [age, setAge] = useState<string>(() => (profile.age == null ? "" : String(profile.age)));
+  const [age, setAge] = useState<string>(() => (profile.age == null ? (firstRun ? String(FIRST_RUN_AGE) : "") : String(profile.age)));
   const [sex, setSex] = useState<"" | "female" | "male">(() => profile.sex ?? "");
-  const initialFtIn = profile.heightCm != null ? cmToFeetInches(profile.heightCm) : null;
+  const initialFtIn =
+    profile.heightCm != null
+      ? cmToFeetInches(profile.heightCm)
+      : firstRun
+        ? { feet: Math.floor(FIRST_RUN_HEIGHT_IN / 12), inches: FIRST_RUN_HEIGHT_IN % 12 }
+        : null;
   const [heightFeet, setHeightFeet] = useState<string>(() => (initialFtIn ? String(initialFtIn.feet) : ""));
   const [heightInches, setHeightInches] = useState<string>(() => (initialFtIn ? String(initialFtIn.inches) : ""));
-  const [heightCmText, setHeightCmText] = useState<string>(() => (profile.heightCm == null ? "" : String(round(profile.heightCm, 1))));
-  const [weightLbText, setWeightLbText] = useState<string>(() => (profile.weightKg == null ? "" : String(kgToLb(profile.weightKg))));
-  const [weightKgText, setWeightKgText] = useState<string>(() => (profile.weightKg == null ? "" : String(round(profile.weightKg, 1))));
-  const [activity, setActivity] = useState<string>(() => profile.activity ?? "");
+  const [heightCmText, setHeightCmText] = useState<string>(() =>
+    profile.heightCm != null
+      ? String(round(profile.heightCm, 1))
+      : firstRun
+        ? String(round(FIRST_RUN_HEIGHT_IN * 2.54, 1))
+        : "",
+  );
+  const [weightLbText, setWeightLbText] = useState<string>(() =>
+    profile.weightKg != null ? String(kgToLb(profile.weightKg)) : firstRun ? String(FIRST_RUN_WEIGHT_LB) : "",
+  );
+  const [weightKgText, setWeightKgText] = useState<string>(() =>
+    profile.weightKg != null
+      ? String(round(profile.weightKg, 1))
+      : firstRun
+        ? String(round(FIRST_RUN_WEIGHT_LB * 0.45359237, 1))
+        : "",
+  );
+  const [activity, setActivity] = useState<string>(() => profile.activity ?? (firstRun ? FIRST_RUN_ACTIVITY : ""));
   const [spokenActivity, setSpokenActivity] = useState<ActivityLevel | null>(null);
   const [speechKey, setSpeechKey] = useState(0);
   const [showMethod, setShowMethod] = useState(false);
@@ -273,7 +319,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
    *  can then only confirm the count (no change) or drop it to one step fewer,
    *  which moves the progress bar slightly FORWARD — never backward. */
   const [offersHealth, setOffersHealth] = useState(
-    () => nativeIosHealthBridge() && !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer(),
+    () => !firstRun && nativeIosHealthBridge() && !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer(),
   );
 
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -291,7 +337,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   const sequence: NutritionSetupStep[] = [
     "profile",
     "height",
-    "weight",
+    // First run asks height and weight on one screen, so there is no weight step.
+    ...(firstRun ? [] : (["weight"] as const)),
     ...(offersHealth ? (["health"] as const) : []),
     "goal",
     ...(skipsActivity ? [] : (["activity"] as const)),
@@ -331,7 +378,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     let cancelled = false;
     void isAppleHealthAvailable().then((available) => {
       if (cancelled) return;
-      setOffersHealth(available && !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer());
+      setOffersHealth(!firstRun && available && !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer());
     });
     return () => {
       cancelled = true;
@@ -694,6 +741,18 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     persistAndGoGoal(true);
   };
 
+  /** First run: the height and the weight are asked on one screen. The rulers
+   *  only offer values the profile accepts, so this saves and moves on. */
+  const submitBody = () => {
+    trackEvent("onboarding_step_completed", {
+      step: "height",
+      skipped: false,
+      unit_system: units,
+      has_height: resolvedHeightCm() != null,
+    });
+    persistAndGoGoal(true);
+  };
+
   /** Read the Apple Health workouts and let them set the activity level.
    *
    *  The access request and the read happen here, on the tap — never on
@@ -718,16 +777,21 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       // Apple Health answered the question, so there is nothing left to ask
       // here: show the result for a moment, then move on by itself.
       if (result.persisted) {
+        // First run: the derived level is also the manual fallback, so the
+        // saved profile is complete whatever Apple Health says later.
+        if (firstRun) setActivity(result.activity);
         cue("success");
         if (healthAdvance.current != null) window.clearTimeout(healthAdvance.current);
         healthAdvance.current = window.setTimeout(() => {
           healthAdvance.current = null;
           advanceFromActivity.current(true);
-        }, HEALTH_CONFIRM_MS);
+        }, firstRun ? FIRST_RUN_HEALTH_ADVANCE_MS : HEALTH_CONFIRM_MS);
+      } else if (firstRun) {
+        setActivityManual(true);
       }
       return;
     }
-    if (result.outcome === "no_data") {
+    if (result.outcome === "no_data" && !firstRun) {
       // Synced, with nothing to read yet. Apple Health still decides: no
       // picker, just a note that the level fills in on its own.
       setActivityManual(false);
@@ -754,6 +818,25 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     }
   };
 
+  /** First run, native iOS only: the activity step asks Apple Health for the
+   *  workouts the moment it arrives. Granted with a level: it reads, saves and
+   *  moves on by itself. Anything else (denied, nothing recorded, an error, the
+   *  web): the slider. Asked once per setup. */
+  const askedHealth = useRef(false);
+  const [healthReading, setHealthReading] = useState(false);
+  useLayoutEffect(() => {
+    if (!firstRun || step !== "activity" || askedHealth.current || skipsActivity) return;
+    askedHealth.current = true;
+    if (!nativeIosHealthBridge()) {
+      setActivityManual(true);
+      return;
+    }
+    setHealthReading(true);
+    void syncWorkouts().finally(() => setHealthReading(false));
+    // Once, when the activity step first arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
   const pickManualActivity = (option: ActivityLevel) => {
     const next = activity === option ? "" : option;
     setActivity(next);
@@ -764,6 +847,43 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       selected: Boolean(next),
       surface: "onboarding",
     });
+  };
+
+  /** The first-run height, in inches or centimetres as the units say. */
+  const heightValue = (): number => {
+    if (units === "imperial") {
+      const ft = Number(heightFeet);
+      const inc = Number(heightInches);
+      const total = (Number.isFinite(ft) ? ft : 0) * 12 + (Number.isFinite(inc) ? inc : 0);
+      return Math.round(total) || FIRST_RUN_HEIGHT_IN;
+    }
+    return Math.round(parseOptionalNumber(heightCmText) ?? FIRST_RUN_HEIGHT_IN * 2.54);
+  };
+  const setHeightValue = (value: number) => {
+    if (units === "imperial") {
+      setHeightFeet(String(Math.floor(value / 12)));
+      setHeightInches(String(value % 12));
+      setHeightCmText(String(round(value * 2.54, 1)));
+    } else {
+      setHeightCmText(String(value));
+      const fi = cmToFeetInches(value);
+      setHeightFeet(String(fi.feet));
+      setHeightInches(String(Math.round(fi.inches)));
+    }
+  };
+  /** The first-run weight, in pounds or kilograms as the units say. */
+  const weightValue = (): number => {
+    if (units === "imperial") return Math.round(parseOptionalNumber(weightLbText) ?? FIRST_RUN_WEIGHT_LB);
+    return round(parseOptionalNumber(weightKgText) ?? FIRST_RUN_WEIGHT_LB * KG_PER_LB, 1);
+  };
+  const setWeightValue = (value: number) => {
+    if (units === "imperial") {
+      setWeightLbText(String(value));
+      setWeightKgText(String(round(value * KG_PER_LB, 1)));
+    } else {
+      setWeightKgText(String(value));
+      setWeightLbText(String(kgToLb(value)));
+    }
   };
 
   const advanceFromExclusions = (clearExclusions = false) => {
@@ -805,7 +925,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     if (step === "height") goTo("profile", "back");
     else if (step === "weight") goTo("height", "back");
     else if (step === "health") goTo("weight", "back");
-    else if (step === "goal") goTo(offersHealth ? "health" : "weight", "back");
+    else if (step === "goal") goTo(firstRun ? "height" : offersHealth ? "health" : "weight", "back");
     else if (step === "activity") goTo(activityBackStep, "back");
     else if (step === "exclusions") goTo(skipsActivity ? activityBackStep : "activity", "back");
     else if (step === "reminders") goTo("exclusions", "back");
@@ -844,7 +964,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   const hasExclusions = state.preferences.diet !== "none" || state.preferences.exclusions.length > 0;
 
   return (
-    <div className="ns-flow" data-testid="nutrition-setup" data-step={step}>
+    <div
+      className="ns-flow"
+      data-testid="nutrition-setup"
+      data-step={step}
+      data-tv3={firstRun ? "true" : undefined}
+      data-tv3-fam={firstRun && stepNum > 0 ? TARGETS_STEP_FAMILIES[Math.min(stepNum, TARGETS_STEP_FAMILIES.length) - 1] : undefined}
+    >
       <div className="ns-top">
         <button
           ref={backButton}
@@ -856,10 +982,14 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
         >
           Back
         </button>
-        <p className="ns-header-label">{stepNum === 0 ? "Setup" : `${stepNum} of ${totalSteps}`}</p>
+        {firstRun ? (
+          <TargetsProgress step={Math.max(1, stepNum)} total={totalSteps} />
+        ) : (
+          <p className="ns-header-label">{stepNum === 0 ? "Setup" : `${stepNum} of ${totalSteps}`}</p>
+        )}
       </div>
 
-      {stepNum !== 0 ? (
+      {stepNum !== 0 && !firstRun ? (
         <div
           className="ns-progress"
           role="progressbar"
@@ -882,7 +1012,193 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
         data-first={hasMovedSteps.current ? undefined : "true"}
         key={step}
       >
-        {step === "profile" ? (
+        {firstRun && step === "profile" ? (
+          <form className="ns-form tv3-form" onSubmit={submitAbout} noValidate>
+            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Make it yours</h1>
+
+            <AgeWheel
+              value={Number(age) || FIRST_RUN_AGE}
+              min={AGE_MIN}
+              max={AGE_WHEEL_MAX}
+              onChange={(next) => {
+                setAge(String(next));
+                setFieldError(null);
+              }}
+            />
+
+            <GenderSwitch value={sex} onChange={setSex} />
+
+            <div className="ns-actions tv3-actions">
+              <button type="submit" className="mike-button mike-button-full" data-testid="ns-about-continue">
+                Continue
+              </button>
+            </div>
+          </form>
+        ) : firstRun && step === "height" ? (
+          <form
+            className="ns-form tv3-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitBody();
+            }}
+            noValidate
+          >
+            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Your height and weight</h1>
+
+            <div className="ns-unit-segmented tv3-units" role="group" aria-label="Measurement system">
+              <button
+                type="button"
+                className={`ns-unit-tab${units === "imperial" ? " is-selected" : ""}`}
+                aria-pressed={units === "imperial"}
+                data-testid="ns-unit-imperial"
+                onClick={() => chooseUnits("imperial")}
+              >
+                Imperial
+              </button>
+              <button
+                type="button"
+                className={`ns-unit-tab${units === "metric" ? " is-selected" : ""}`}
+                aria-pressed={units === "metric"}
+                data-testid="ns-unit-metric"
+                onClick={() => chooseUnits("metric")}
+              >
+                Metric
+              </button>
+            </div>
+
+            <div className="tv3-body-card" data-testid="ns-height-card">
+              <p className="tv3-body-label">Height</p>
+              <p className="tv3-body-value" data-testid="ns-height-value">
+                {units === "imperial"
+                  ? `${Math.floor(heightValue() / 12)}′ ${heightValue() % 12}″`
+                  : `${heightValue()} cm`}
+              </p>
+              <BodyRuler
+                key={`height-${units}`}
+                label="Height"
+                testId="ns-height-ruler"
+                min={units === "imperial" ? HEIGHT_IN_RANGE[0] : HEIGHT_CM_RANGE[0]}
+                max={units === "imperial" ? HEIGHT_IN_RANGE[1] : HEIGHT_CM_RANGE[1]}
+                step={1}
+                value={heightValue()}
+                isMajor={units === "imperial" ? (v) => v % 12 === 0 : (v) => v % 10 === 0}
+                valueText={
+                  units === "imperial"
+                    ? `${Math.floor(heightValue() / 12)} feet ${heightValue() % 12} inches`
+                    : `${heightValue()} centimetres`
+                }
+                onChange={setHeightValue}
+              />
+            </div>
+
+            <div className="tv3-body-card" data-testid="ns-weight-card">
+              <p className="tv3-body-label">Weight</p>
+              <p className="tv3-body-value" data-testid="ns-weight-value">
+                {units === "imperial" ? `${weightValue()} lb` : `${weightValue()} kg`}
+              </p>
+              <BodyRuler
+                key={`weight-${units}`}
+                label="Weight"
+                testId="ns-weight-ruler"
+                min={units === "imperial" ? WEIGHT_LB_RANGE[0] : WEIGHT_KG_RANGE[0]}
+                max={units === "imperial" ? WEIGHT_LB_RANGE[1] : WEIGHT_KG_RANGE[1]}
+                step={units === "imperial" ? 1 : 0.5}
+                value={weightValue()}
+                isMajor={units === "imperial" ? (v) => v % 10 === 0 : (v) => v % 5 === 0}
+                valueText={units === "imperial" ? `${weightValue()} pounds` : `${weightValue()} kilograms`}
+                onChange={setWeightValue}
+              />
+            </div>
+
+            {storageError ? (
+              <p className="fm-error ns-error-block" role="alert">
+                {storageError}
+              </p>
+            ) : null}
+
+            <div className="ns-actions tv3-actions">
+              <button type="submit" className="mike-button mike-button-full" data-testid="ns-height-continue">
+                Continue
+              </button>
+            </div>
+          </form>
+        ) : firstRun && step === "goal" ? (
+          <div className="ns-form tv3-form">
+            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>What’s your goal?</h1>
+
+            <GoalCardsV3 value={goal} onChange={chooseGoal} />
+
+            {storageError ? (
+              <p className="fm-error ns-error-block" role="alert">
+                {storageError}
+              </p>
+            ) : null}
+
+            <div className="ns-actions tv3-actions">
+              <button
+                type="button"
+                className="mike-button mike-button-full"
+                data-testid="ns-goal-continue"
+                onClick={() => persistAndGoActivity(true)}
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        ) : firstRun && step === "activity" ? (
+          <div className="ns-form tv3-form">
+            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>How active are you?</h1>
+
+            {activitySyncing || healthReading ? (
+              <p className="tv3-reading" role="status" data-testid="ns-activity-reading">
+                <span className="tv3-reading-dot" aria-hidden="true" />
+                Reading your workouts…
+              </p>
+            ) : healthSetsActivity && appleHealthActivity ? (
+              <p className="tv3-reading" role="status" data-testid="ns-activity-health" data-state="set">
+                <span className="tv3-reading-level" data-testid="ns-activity-health-level">
+                  {activityLabel(appleHealthActivity)}
+                </span>
+              </p>
+            ) : (
+              <ActivitySlider
+                value={ACTIVITY_OPTIONS.find((option) => option.id === activity)?.id ?? FIRST_RUN_ACTIVITY}
+                onChange={(level) => {
+                  setActivitySource("manual");
+                  setActivity(level);
+                  trackEvent("onboarding_activity_inspected", {
+                    activity_level: level,
+                    selected: true,
+                    surface: "onboarding",
+                  });
+                }}
+              />
+            )}
+
+            {activityError ? (
+              <p className="ns-error" role="alert">
+                {activityError}
+              </p>
+            ) : null}
+            {storageError ? (
+              <p className="fm-error ns-error-block" role="alert">
+                {storageError}
+              </p>
+            ) : null}
+
+            <div className="ns-actions tv3-actions">
+              <button
+                type="button"
+                className="mike-button mike-button-full"
+                data-testid="ns-activity-continue"
+                disabled={activitySyncing || healthReading}
+                onClick={() => persistAndGoExclusions(true)}
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        ) : step === "profile" ? (
           <form className="ns-form" onSubmit={submitAbout} noValidate>
             <div className="fm-step-intro">
               <div>
@@ -951,8 +1267,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 })}
               </div>
             </div>
-
-            <TargetPreview age={age} sex={sex} />
 
             <div className="ns-actions">
               <button type="submit" className="mike-button mike-button-full" data-testid="ns-about-continue">
