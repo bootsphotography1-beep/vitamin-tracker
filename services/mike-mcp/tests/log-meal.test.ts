@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG_MAP, LIT_PERCENT, mealCoverage, mealMoment, RING_NUTRIENT_ORDER } from "../src/app";
 import { entryFromRow, entryToRow } from "../../../src/lib/sync/client";
+import adapterSource from "../../../src/lib/sync/adapter.ts?raw";
 import { unpackFoodId } from "../../../src/lib/sync/types";
+import { SNAPSHOT_FOOD_PREFIX } from "../src/tools";
 import { harness } from "./support/harness";
 
 const OATS = "usda-173904";
@@ -195,12 +197,14 @@ describe("catalogue matching and the estimate fallback", () => {
     // per-100 g snapshot is the portion scaled to 100 g; carbs and fat (no custom_foods column) live here
     expect(entry.per_100g_snapshot).toEqual({ energy: 180, protein: 10, carbohydrates: 20, totalFat: 6.667, fiber: 1.333, calcium: 100, vitaminC: 2 });
     expect(entry.servings_snapshot).toEqual({
-      mike: { foodId: food.client_entry_id },
+      mike: { foodId: `snap-${entry.client_entry_id}` },
       servings: [{ label: "300 g", grams: 300 }],
       agent: { client: "Claude", grantId: "grant-A", batch: expect.stringMatching(UUID), estimate: true },
     });
-    // the app maps custom entries back to the custom food through its client id
-    expect(unpackFoodId(entry.servings_snapshot)).toBe(food.client_entry_id);
+    // the packed food id is the app's own snapshot-food id, so the app rebuilds the food from the entry's FULL snapshot
+    // (carbs, fat, micros) instead of the 10-column custom_foods row
+    expect(unpackFoodId(entry.servings_snapshot)!.startsWith(SNAPSHOT_FOOD_PREFIX)).toBe(true);
+    expect(adapterSource).toContain(`const SNAP_PREFIX = "${SNAPSHOT_FOOD_PREFIX}";`); // pinned to the app's own constant
   });
 
   it("prefers the catalogue over an estimate when the match is confident", async () => {

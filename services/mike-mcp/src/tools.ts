@@ -41,6 +41,8 @@ export interface ToolContext {
 const MEALS = ["breakfast", "lunch", "dinner", "snacks"] as const;
 const NUTRIENT_IDS = Object.keys(NUTRIENT_MAP) as [NutrientId, ...NutrientId[]];
 const AGENT_QUALIFIER = "agent estimate";
+/** Mirrors SNAP_PREFIX in src/lib/sync/adapter.ts (a test pins it to the app's own isSnapshotFoodId). */
+export const SNAPSHOT_FOOD_PREFIX = "snap-";
 export const MAX_ITEMS = 20;
 
 /* ------------------------------------------------------------------ results */
@@ -259,7 +261,10 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
             const customClientId = `agent:${grantId}:${ctx.uuid()}`;
             customRows.push(customFoodRow(r, owner, customId, customClientId, nowIso));
             foodRefId = customId;
-            servingsSnapshot = { ...(packServingsSnapshot(customClientId, [{ label: `${r.grams} g`, grams: r.grams }]) as object), agent };
+            // custom_foods has only 10 nutrient columns; the entry's snapshot has everything. Pack the app's own snapshot-food id
+            // (`snap-<clientEntryId>`, see sync/adapter.ts) so the app builds the food from the full snapshot instead of resolving
+            // the 10-column row, which would drop carbs, fat and the other micros from its day totals.
+            servingsSnapshot = { ...(packServingsSnapshot(`${SNAPSHOT_FOOD_PREFIX}${clientEntryId}`, [{ label: `${r.grams} g`, grams: r.grams }]) as object), agent };
           }
           const per100 = r.kind === "catalogue" ? per100gOf(r.food) : r.per100;
           const row: EntryRow = {
