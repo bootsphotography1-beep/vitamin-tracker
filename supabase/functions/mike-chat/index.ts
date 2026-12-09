@@ -1862,8 +1862,15 @@ async function handleGeminiMode(
     if (error instanceof GeminiTimeoutError) {
       return jsonResponse(504, { error: "provider_timeout", message: "Gemini took too long. Try again." }, cors);
     }
-    console.error(`mike-chat ${kind} failed`);
-    return jsonResponse(502, { error: "provider_error", message: "Gemini is unavailable right now." }, cors);
+    // The upstream status (never the key or the prompt) makes a failing
+    // Gemini mode diagnosable from the client and the function logs.
+    const upstream = error instanceof Error ? /HTTP (\d{3})/.exec(error.message)?.[1] : undefined;
+    console.error(`mike-chat ${kind} failed`, upstream ? `upstream ${upstream}` : error instanceof Error ? error.name : "");
+    return jsonResponse(
+      502,
+      { error: "provider_error", message: "Gemini is unavailable right now.", ...(upstream ? { upstream: Number(upstream) } : {}) },
+      cors,
+    );
   }
 }
 
