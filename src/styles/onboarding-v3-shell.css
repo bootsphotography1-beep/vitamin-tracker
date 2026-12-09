@@ -1,0 +1,298 @@
+/* Welcome */
+.lf-welcome::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 4% 23%, var(--fam-sun) 0%, transparent 32%),
+    radial-gradient(ellipse at 98% 19%, var(--fam-berry) 0%, transparent 30%),
+    radial-gradient(ellipse at 1% 46%, var(--fam-leaf) 0%, transparent 28%),
+    radial-gradient(ellipse at 66% 45%, var(--fam-sky) 0%, transparent 27%),
+    radial-gradient(ellipse at 99% 42%, var(--fam-coral) 0%, transparent 25%);
+  filter: blur(24px);
+  opacity: 0.42;
+}
+
+.lf-welcome .lf-stage {
+  flex: 0 0 auto;
+  min-height: clamp(320px, 53dvh, 490px);
+}
+
+.lf-welcome .lf-stage::after {
+  max-height: none;
+}
+
+.lf-welcome .lf-footer {
+  flex: 1 0 auto;
+  gap: 28px;
+  padding-top: 0;
+  padding-bottom: calc(var(--safe-bottom, 0px) + 34px);
+  background: transparent;
+}
+
+.lf-welcome .lf-headline {
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(2rem, 8.65vw, 2.75rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.lf-welcome:has(.lf-feed) .wnr-symbols {
+  display: none;
+}
+
+.lf-welcome .wnr-caption {
+  font-style: italic;
+}
+
+.lf-welcome .lf-actions {
+  margin-top: auto;
+}
+
+.lf-welcome .lf-cta-primary,
+.fm-shell-result .mike-button-full:not(.mike-button-quiet) {
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  min-height: 56px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lf-welcome[data-motion="animated"]::before {
+    animation: lf-family-drift 8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes lf-family-drift {
+  from { transform: translate(-1%, -1%) scale(1.04); }
+  to { transform: translate(2%, 2%) scale(1.11); }
+}
+
+@media (max-height: 660px) {
+  .lf-welcome .lf-footer {
+    padding-bottom: calc(var(--safe-bottom, 0px) + 12px);
+  }
+}
+
+/* Meal result and receipt rings */
+.fmr .fmr-seg {
+  stroke: var(--fmr-family);
+}
+
+.fmr .fmr-seg-trace {
+  opacity: 0.28;
+}
+
+.fm-shell-result .fmr-seg-trace,
+.fm-keep-card .fmr-seg-trace {
+  display: none;
+}
+
+.fmr-particle {
+  fill: var(--fmr-family);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fmr[data-motion="animated"] .fmr-particle {
+    animation: fm-particle-out 520ms cubic-bezier(0.16, 1, 0.3, 1) var(--fmr-delay);
+  }
+}
+
+@keyframes fm-particle-out {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--fmr-dx), var(--fmr-dy)); }
+}
+
+.fm-inner.fm-shell-result {
+  gap: 0;
+  min-height: calc(var(--vv-visible, 100dvh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 46px);
+  padding-top: 18px;
+}
+
+.fm-shell-result .fm-result-ring {
+  isolation: isolate;
+  max-width: 74vw;
+  margin: 8px auto 28px;
+}
+
+.fm-shell-result .fm-result-ring::before {
+  position: absolute;
+  z-index: -1;
+  inset: -22px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--fm-result-tint), transparent 68%);
+  filter: blur(22px);
+  opacity: 0.32;
+  content: "";
+  pointer-events: none;
+}
+
+.fm-shell-result .fm-result-kcal {
+  font-size: 34px;
+  line-height: 1;
+}
+
+.fm-shell-result .fm-result-line {
+  font-size: 16px;
+}
+
+.fm-result-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 330px;
+  padding: 0;
+  margin: 18px 0 0;
+  list-style: none;
+}
+
+.fm-result-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 29px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--fm-chip-tint);
+  color: var(--mike-text);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-result-chips li::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fm-chip-color);
+  content: "";
+}
+
+.fm-shell-result .fm-result-account-actions {
+  margin-top: auto;
+  padding-top: 36px;
+  gap: 2px;
+}
+
+.fm-shell-result .fm-shell-undo {
+  align-self: center;
+  min-height: 44px;
+  color: var(--mike-text-2);
+  font-size: 13px;
+}
+
+.fm-overlay .fm-progress > span {
+  background: var(--fm-meal-color);
+}
+
+/* Account */
+.fm-overlay[data-screen="account"] {
+  background:
+    radial-gradient(ellipse 420px 340px at calc(50% + 138px) 0,
+      color-mix(in srgb, var(--fam-leaf) 38%, transparent), transparent),
+    var(--mike-canvas);
+}
+
+.signin.fm-shell-account {
+  display: flex;
+  min-height: calc(var(--vv-visible, 100dvh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 32px);
+  gap: 12px;
+}
+
+.signin.fm-shell-account .fm-top {
+  margin-bottom: 0;
+}
+
+.signin.fm-shell-account .screen-head > .fm-title {
+  min-height: 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-weight: 400;
+}
+
+.signin.fm-shell-account .screen-sub {
+  min-height: 0;
+  color: var(--mike-text-2);
+}
+
+.fm-shell-account .fm-keep-card {
+  gap: 14px;
+  padding: 12px;
+  margin: 6px 0 12px;
+  border-radius: 22px;
+  background: var(--mike-surface);
+}
+
+.signin.fm-shell-account .signin-providers {
+  gap: 12px;
+}
+
+.signin.fm-shell-account .signin-providers .oauth-btn {
+  width: 100%;
+  min-height: 60px;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.signin.fm-shell-account .signin-apple {
+  background: #111417;
+  color: #fff;
+}
+
+.signin.fm-shell-account .signin-google {
+  background: #fff;
+  color: #111417;
+}
+
+.signin.fm-shell-account .signin-providers .oauth-btn:disabled {
+  background: var(--mike-surface);
+  color: var(--mike-text-2);
+  opacity: 0.72;
+}
+
+.signin.fm-shell-account .signin-email-toggle {
+  align-self: center;
+  min-height: 44px;
+  padding-inline: 16px;
+}
+
+.signin.fm-shell-account .signin-account[hidden] {
+  display: none;
+}
+
+.signin.fm-shell-account .signin-account {
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+}
+
+.signin.fm-shell-account .signin-account form {
+  gap: 8px;
+}
+
+.signin.fm-shell-account .signin-skip-wrap {
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.fm-shell-result .fm-skip-account,
+.fm-shell-account .signin-skip-btn {
+  background: transparent;
+  font-size: 15px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fm-overlay[data-motion="animated"] .fm-shell-account .fm-keep-card {
+    animation: fm-keep-arrive 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes fm-keep-arrive {
+  from { opacity: 0; transform: translateY(12px); }
+}

@@ -115,7 +115,7 @@ export interface FirstMealApi {
   setMeal(meal: MealSlot): WriteOutcome;
 
   /* transactions (one durable write each; idempotent) */
-  commit(): CommitOutcome;
+  commit(options?: { fromApp?: boolean }): CommitOutcome;
   /** Same action as commit — a failed write kept the input, so retrying
    *  re-runs it without losing anything. */
   retry(): CommitOutcome;
@@ -180,8 +180,8 @@ export function useFirstMeal(): FirstMealApi {
     [diskPayload, write],
   );
 
-  const commit = useCallback((): CommitOutcome => {
-    const plan = buildFirstMealCommit(diskPayload(), { today: todayKey(), now: Date.now() });
+  const commit = useCallback((options?: { fromApp?: boolean }): CommitOutcome => {
+    const plan = buildFirstMealCommit(diskPayload(), { today: todayKey(), now: Date.now(), fromApp: options?.fromApp });
     if (!plan.ok) return { ok: false, replayed: false, error: plan.error };
     if (plan.plan.kind === "replay") return { ok: true, replayed: true, error: null };
     const out = write(plan.plan.next, { firstMeal: plan.plan.next.firstMeal ?? null, addEntries: plan.plan.entries });

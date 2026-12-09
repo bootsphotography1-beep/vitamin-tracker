@@ -125,7 +125,7 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
     expect(sanitizeFirstMeal(skipped)?.onboarding.skippedAccount).toBe(true);
   });
 
-  it("offers Set my targets + Skip for now on FirstMealResult, skips to Today, and saves custom foods as guest", async () => {
+  it("offers Set my targets + Skip for now on FirstMealResult, skips targets and the account, and saves custom foods as guest", async () => {
     const date = todayKey();
     const entry: DiaryEntry = {
       id: "fm-1",
@@ -172,24 +172,17 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
 
     const host = mount(createElement(Providers, null, createElement(FirstMealFlow)));
     await settle();
-    // Before targets the result offers one way forward; the account comes later.
     expect(host.querySelector('[data-testid="fm-set-targets"]')?.textContent).toContain("Set my targets");
     const skipBtn = host.querySelector('[data-testid="fm-skip-account"]');
     expect(skipBtn?.textContent).toContain("Skip for now");
-    expect(host.querySelector('[data-testid="fm-jump-to-meal"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="fm-jump-to-meal"]')).toBeNull();
 
     click(skipBtn);
     await settle();
-    // "Skip for now" leaves setup for later: straight to Today as a guest.
     expect(host.querySelector('[data-testid="nutrition-setup"]')).toBeNull();
-    expect(host.querySelector('[data-testid="signin-account-card"]')).toBeNull();
-    expect(loadState().state.firstMeal?.onboarding.skippedAccount).toBe(true);
-    // JourneyStartsMoment greets the user before closing the flow cleanly into Today.
-    const journeyBtn = host.querySelector('[data-testid="fm-journey-begin"]');
-    if (journeyBtn) {
-      click(journeyBtn);
-      await settle();
-    }
+    expect(host.querySelector("h1")?.textContent).toBe("Keep your lunch");
+    click(host.querySelector('[data-testid="signin-skip-account"]'));
+    await settle();
     const saved = loadState().state;
     expect(saved.firstMeal?.onboarding.skippedAccount).toBe(true);
     expect(saved.firstMeal?.onboarding.deferred).toBe(true);

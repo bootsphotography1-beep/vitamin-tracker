@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { haptic } from "../../lib/haptics";
-import { RING_SIZE, segmentPath } from "../micronutrientRingGeometry";
+import { familyColor, familyOfRingIndex } from "../../lib/nutrientFamilies";
+import { cue } from "../../lib/sfx";
+import { polar, RING_NUTRIENT_ORDER, RING_SIZE, segmentPath } from "../micronutrientRingGeometry";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { LIT_PERCENT } from "./mealCoverage";
 import "../../styles/first-meal-ring.css";
 
-const COUNT = 28;
-/** Time between two segments lighting, and before the first one. */
-export const SEGMENT_STAGGER_MS = 55;
+const COUNT = RING_NUTRIENT_ORDER.length;
+export const SEGMENT_STAGGER_MS = 60;
 export const RING_START_MS = 260;
 
 export interface MealNutrientRingProps {
@@ -17,6 +18,8 @@ export interface MealNutrientRingProps {
   size: number;
   /** Draw the lit segments in one by one, with a haptic tick each. */
   animate?: boolean;
+  /** Throw particles and end the sequence with the saved-meal cue. */
+  celebrate?: boolean;
   /** Spoken summary, e.g. "Lit 9 of 28 nutrients". */
   label: string;
   children?: ReactNode;
@@ -31,26 +34,23 @@ export interface MealNutrientRingProps {
  * meal carried is hidden. The same ring the Today screen scores the day
  * with, so the first meal reads as the first piece of that ring.
  */
-export function MealNutrientRing({ percents, size, animate = true, label, children, className, testId }: MealNutrientRingProps) {
+export function MealNutrientRing({ percents, size, animate = true, celebrate = false, label, children, className, testId }: MealNutrientRingProps) {
   const reduced = useReducedMotion();
   const moving = animate && !reduced;
-  const litIndexes = percents
-    .map((percent, index) => (percent != null && percent >= LIT_PERCENT ? index : -1))
-    .filter((index) => index >= 0);
-  const litKey = litIndexes.join(",");
+  const litCount = percents.filter((percent) => percent != null && percent >= LIT_PERCENT).length;
 
   // One selection tick per segment as it lights, in step with the drawing.
-  const fired = useRef(false);
   useEffect(() => {
-    if (!moving || fired.current || litIndexes.length === 0) return;
-    fired.current = true;
-    const timers = litIndexes.map((_, order) =>
+    if (!moving) return;
+    const timers = Array.from({ length: litCount }, (_, order) =>
       window.setTimeout(() => haptic("selection"), RING_START_MS + order * SEGMENT_STAGGER_MS),
     );
+    if (celebrate) {
+      const end = RING_START_MS + Math.max(0, litCount - 1) * SEGMENT_STAGGER_MS + 180;
+      timers.push(window.setTimeout(() => cue("success"), end));
+    }
     return () => timers.forEach((id) => window.clearTimeout(id));
-    // The ticks belong to the first drawing only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moving, litKey]);
+  }, [moving, litCount, celebrate]);
 
   let order = 0;
   return (
@@ -71,14 +71,39 @@ export function MealNutrientRing({ percents, size, animate = true, label, childr
             if (percent == null || percent <= 0) return null;
             const lit = percent >= LIT_PERCENT;
             const delay = lit ? RING_START_MS + order++ * SEGMENT_STAGGER_MS : RING_START_MS;
+            const angle = -90 + ((index + 0.5) * 360) / COUNT;
             return (
-              <path
+              <g
                 key={index}
-                className={lit ? "fmr-seg fmr-seg-lit" : "fmr-seg fmr-seg-trace"}
-                d={segmentPath(index, COUNT)}
-                pathLength={1}
-                style={{ "--fmr-delay": `${delay}ms` } as CSSProperties}
-              />
+                style={{
+                  "--fmr-delay": `${delay}ms`,
+                  "--fmr-family": familyColor(familyOfRingIndex(index)),
+                } as CSSProperties}
+              >
+                <path
+                  className={lit ? "fmr-seg fmr-seg-lit" : "fmr-seg fmr-seg-trace"}
+                  d={segmentPath(index, COUNT)}
+                  pathLength={1}
+                />
+                {lit && moving && celebrate ? [-9, 8, 2].map((offset, particle) => {
+                  const start = polar(angle + offset * 0.42);
+                  const direction = ((angle + offset) * Math.PI) / 180;
+                  const distance = 13 + particle * 5;
+                  return (
+                    <circle
+                      key={offset}
+                      className="fmr-particle"
+                      cx={start.x}
+                      cy={start.y}
+                      r={particle === 1 ? 2.2 : 1.5}
+                      style={{
+                        "--fmr-dx": `${Math.cos(direction) * distance}px`,
+                        "--fmr-dy": `${Math.sin(direction) * distance}px`,
+                      } as CSSProperties}
+                    />
+                  );
+                }) : null}
+              </g>
             );
           })}
         </g>
