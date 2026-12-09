@@ -28,7 +28,9 @@ import {
 import { TodayEditBar, TodayEditSections } from "./TodayLayoutEditor";
 import { GlucoseDetailPage, TodayGlucoseCard, useGlucoseOverview } from "./GlucoseCharts";
 import { GetStartedCard } from "./GetStartedCard";
+import { agentSourceOf } from "../lib/agentSource";
 import "../styles/today-layout.css";
+import "../styles/connected-agents.css";
 import {
   averageScore,
   buildCaloriesLeft,
@@ -953,6 +955,7 @@ function FoodList({
         const micros = nutrients ? countReportedMicros(nutrients) : 0;
         const energyId = `${rowPrefix}-${e.id}-energy`;
         const timeLabel = formatLogTime(e.addedAt);
+        const agent = agentSourceOf(e);
         return (
           <div key={e.id} data-just-logged={justLoggedId === e.id ? "true" : undefined}>
             <SwipeableFoodRow
@@ -982,7 +985,7 @@ function FoodList({
                 type="button"
                 className="mike-food-row"
                 tabIndex={tabHidden ? -1 : undefined}
-                aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}, ${portionText(e)}`}
+                aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}${agent ? `, via ${agent}` : ""}, ${portionText(e)}`}
                 aria-describedby={energyId}
                 onClick={() => {
                   if (isQuick && rawCustom && onEditQuick) {
@@ -1001,6 +1004,12 @@ function FoodList({
                   </span>
                   <span className="mike-food-portion-sub">
                     <span>{isQuick ? "Quick macros" : portionText(e)}</span>
+                    {agent ? (
+                      <>
+                        <span className="mike-sub-dot" aria-hidden="true">·</span>
+                        <span className="mike-food-agent-tag" data-testid={`diary-agent-tag-${e.id}`}>{`via ${agent}`}</span>
+                      </>
+                    ) : null}
                     <span className="mike-sub-dot" aria-hidden="true">·</span>
                     <CompactMacros per100g={food?.per100g} grams={e.grams} />
                   </span>

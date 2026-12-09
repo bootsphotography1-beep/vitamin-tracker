@@ -43,6 +43,9 @@ import {
 } from "../lib/streakPreferences";
 import { haptic } from "../lib/haptics";
 import { consumePendingPreferencesSubpage } from "../lib/gettingStartedModel";
+import { agentMcpBaseUrl } from "../lib/agentGrants";
+import { isUuid } from "../lib/sync/types";
+import { ConnectedAgentsScreen } from "./ConnectedAgentsScreen";
 
 type DietOption = { id: DietPattern; label: string };
 
@@ -72,6 +75,7 @@ export function PreferencesScreen() {
   const [showProfile, setShowProfile] = useState(consumeGoalsEditorRequest);
   const [showHealth, setShowHealth] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [showAgents, setShowAgents] = useState(false);
   const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());
   const consumedSubpageRef = useRef(false);
   // Null outside a PremiumProvider (standalone tests): the Superwall bridge
@@ -170,13 +174,19 @@ export function PreferencesScreen() {
         ? "health"
         : showExport
           ? "export"
-          : "root";
+          : showAgents
+            ? "agents"
+            : "root";
   const closeSub = () => {
     setShowReference(false);
     setShowProfile(false);
     setShowHealth(false);
     setShowExport(false);
+    setShowAgents(false);
   };
+  // Connected agents exist for a signed-in account with a real identity (not an on-device one) and only
+  // where the MCP server is configured for this build.
+  const showAgentsRow = auth.status === "authenticated" && isUuid(auth.user?.id) && agentMcpBaseUrl() !== null;
 
   return (
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
@@ -197,6 +207,8 @@ export function PreferencesScreen() {
         <AppleHealthPanel variant="settings" onBack={() => setShowHealth(false)} onEnabledChange={setHealthEnabled} />
       ) : showExport ? (
         <DataExportPanel profile={profile} onUpdateProfile={update} onBack={() => setShowExport(false)} />
+      ) : showAgents ? (
+        <ConnectedAgentsScreen onBack={() => setShowAgents(false)} />
       ) : (
         <>
           <h1 className="sr-only mike-page-title" tabIndex={-1}>More</h1>
@@ -234,6 +246,19 @@ export function PreferencesScreen() {
               actionLabel="Open account"
               onClick={() => dispatch({ type: "navigate", view: "account" })}
             />
+            {showAgentsRow ? (
+              <SettingsRow
+                title="Connected agents"
+                detail="Log food from Claude, ChatGPT and more"
+                icon="spark"
+                testId="open-connected-agents"
+                actionLabel="Open connected agents"
+                onClick={() => {
+                  haptic("light");
+                  setShowAgents(true);
+                }}
+              />
+            ) : null}
             {auth.status !== "authenticated" ? (
               <SettingsRow title="Sign in" detail="Sign in to back up your diary" icon="user" actionLabel="Sign in" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })} />
             ) : null}

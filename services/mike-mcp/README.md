@@ -1,0 +1,172 @@
+# mike-mcp
+
+Log food with your own AI. `mike-mcp` is a remote [Model Context Protocol](https://modelcontextprotocol.io) server that lets any MCP-capable agent (Claude, ChatGPT, Cursor, Claude Code or your own client) write meals to a person's Mike food diary.
+
+A person sends their agent a meal photo. The agent works out the foods and grams, then calls Mike's tools. Mike matches each food against its USDA catalogue and writes it to the person's diary, which syncs to the Mike iPhone app. Mike tracks all 28 vitamins and minerals for each entry.
+
+The photo is read by the agent, not by Mike. Mike only receives food names and grams.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `search_foods` | Find USDA catalogue entries that match a food name, and return their ids. |
+| `log_meal` | Write one or more matched foods, with grams, to the person's diary in one call. Pass a `request_id`, and reuse it when retrying the same call: a replay returns the original result with `already_logged: true` and logs nothing twice. |
+| `get_day` | Read today's logged food and nutrient totals. |
+| `get_targets` | Read the person's daily nutrient targets. |
+| `delete_entry` | Remove one diary entry by id. Deleting it again succeeds with `already_deleted: true`. |
+| `undo_last` | Remove the most recent `log_meal` call the agent made, as one batch (every food in that meal). |
+
+For the exact instructions an agent should follow, see [docs/agent-instructions.md](./docs/agent-instructions.md).
+
+## Rules for agents
+
+Mike sends these rules to every agent when it connects. They are short on purpose, so any MCP client can follow them.
+
+1. **Log a whole meal in one `log_meal` call**, with every food in `items`. Do not search first: `log_meal` matches food names itself. Use `search_foods` only if `log_meal` returns `unresolved_items`.
+2. **Always send a `request_id`.** After a network error, retry **once** with the **same** `request_id`. Never change it for the same meal.
+3. **Do not read the diary after every log.** `log_meal` returns the day's totals. Call `get_targets` at most once per conversation.
+4. **Keep calls few.** About 5 tool calls per message at most. No polling and no loops.
+5. **Respect limits.** On a `rate_limited` result, stop, tell the person, and wait `retry_after` seconds.
+6. **Photos stay with the agent.** The agent names the foods and estimates grams. Send names and grams only, never the image.
+
+## Authentication
+
+- **OAuth 2.1** with **PKCE** (S256) for every client. Clients do not need a pre-shared key.
+- **Dynamic client registration**, so an MCP client can register itself the first time it connects.
+- **Sign-in through Supabase**: Apple, Google, or an email one-time code. The consent page is served from `src/ui/`.
+- **Scopes**:
+  - `diary:write`: log food to the person's Mike diary.
+  - `diary:read`: see today's food and the person's targets.
+- People can see and revoke connected agents at any time in **Mike → Settings → Connected agents**.
+
+## Local development
+
+Requirements: Node.js 20 or later, and a Cloudflare account for deploys.
+
+```bash
+cd services/mike-mcp
+npm install
+npx wrangler dev
+```
+
+The server listens on `http://localhost:8787/mcp` by default.
+
+To try the tools without an agent, run the MCP Inspector and connect it to that URL:
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+Local secrets go in `.dev.vars`, which is git-ignored. Never commit it.
+
+## Deploy
+
+```bash
+cd services/mike-mcp
+npx wrangler secret put SUPABASE_URL      # TODO: list the real secret names from wrangler.jsonc
+npx wrangler secret put SUPABASE_ANON_KEY # TODO: confirm
+npx wrangler deploy
+```
+
+The production endpoint is `https://mcp.mike.app/mcp` <!-- TODO: placeholder, confirm the custom domain before launch -->.
+
+## Runs on the Workers Free plan
+
+Mike's server runs on the Workers Free plan: no paid product is required. It uses only the Workers, Durable Objects (SQLite) and KV features that the Free plan includes. Upgrade to Workers Paid ($5 a month) only when a trigger below is reached.
+
+### Budget
+
+An **active user** is a person who uses their agent on a given day. The estimates assume 3 meals logged a day (3 `log_meal` calls), about 14 tool calls, about 21 MCP HTTP requests (tool calls plus session setup), about 70 Durable Object requests (each budget check, vault call and MCP request is one), 2 KV reads per MCP request, and one access-token refresh a day (2 KV writes). These are estimates, not measurements: check them against the first week of real usage.
+
+| Free-plan limit | Limit per day | Our cost per active user per day | Active users that fit |
+| --- | --- | --- | --- |
+| KV writes | 1,000 | 2 (one refresh: grant and token) | **about 500** (first to hit) |
+| Durable Object requests | 100,000 | about 70 | about 1,400 |
+| KV reads | 100,000 | about 42 (21 requests, 2 reads each) | about 2,400 |
+| Durable Object rows written | 100,000 | about 40 (estimate, not measured) | about 2,500 |
+| Workers requests | 100,000 | about 21 | about 4,700 |
+| Durable Object duration | 13,000 GB-s | about 2 GB-s (14 calls of about 1 s wall time, 128 MB) | about 6,500 |
+| Durable Object rows read | 5 million | about 30 (estimate, not measured) | not binding |
+| KV deletes and list | 1,000 each | 0 unless a person revokes a connection | not binding |
+| Durable Object storage | 5 GB total | a few KB per person (estimate) | not binding |
+
+Per-invocation limits do not add up across users, so they are not in the table: Workers CPU is 10 ms per HTTP request, subrequests 50 per request, Worker size 64 MiB uncompressed, and startup 1 second. Our Worker is 6.3 MiB uncompressed and 1.4 MiB gzipped (`npm run bundle-size`). Each Supabase call is one subrequest.
+
+**Which limit hits first:** KV writes. Access tokens last one day (see `src/index.ts`), so each active user costs about two writes a day. At about 500 active users, the daily KV write allowance is used up. Durable Object requests come next, at about 1,400 users.
+
+**The per-connection caps are per agent connection, not per person.** Each connection (grant) has 60 writes an hour and 300 reads a day. A person with three connected agents has three allowances. We did not add a per-person counter, because it would cost a second Durable Object request on every call and bring the request limit forward. One runaway connection can use at most about 1,740 tool calls a day under the caps (300 reads, and 60 writes an hour for 24 hours), which is a few thousand Durable Object requests, about 5% of the daily allowance.
+
+### When to upgrade to Workers Paid ($5 a month)
+
+Upgrade when any of these is true:
+
+- You expect more than about 400 active users a day (80% of the KV writes allowance).
+- A normal day shows Error 1027 (daily request limit) or any "limit exceeded" error in the dashboard.
+- The Durable Object CPU question below is answered "10 ms", and workerd measurements of a cold first tool call are above 10 ms.
+
+Paid includes 1 million Durable Object requests and 400,000 GB-s of duration a month, and it removes the daily KV write and read caps. Its daily KV limits are unlimited on the [KV limits page](https://developers.cloudflare.com/kv/platform/limits/).
+
+### Open question: Durable Object CPU on the Free plan
+
+The [Workers limits page](https://developers.cloudflare.com/workers/platform/limits/) lists CPU time per HTTP request as 10 ms on Free and 5 minutes (30 seconds by default) on Paid. The [Durable Objects limits page](https://developers.cloudflare.com/durable-objects/platform/limits/) lists CPU per request as 30 seconds by default, configurable to 5 minutes, and does not give a Free-plan figure. Its FAQ says Durable Objects "have the same per invocation CPU limits as any Workers do". So the docs do not say which limit applies to a Durable Object request on Free.
+
+The tools run inside the `MikeMcpAgent` and `GrantVault` Durable Objects. The Worker entry only routes requests and checks the bearer token. Until this is confirmed, treat 10 ms as the bound for a cold first tool call. Our Node measurement of a cold first search is about 6.8 ms, and it has not been measured in workerd.
+
+### Other Free-plan facts we rely on
+
+- Durable Objects with SQLite storage are on the Free plan. The key-value storage backend is not used.
+- The Durable Objects limits page says 5 GB of storage in total on Free. Its FAQ says 1 GB per object. Each person's data is a few KB, so this does not matter at our size.
+- The standing GET stream is refused (405), so a connection does not hold a Durable Object open for hours.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  P[Person] -->|meal photo| A[Their AI agent<br/>Claude, ChatGPT, Cursor, ...]
+  A -->|MCP over HTTPS<br/>OAuth 2.1 + PKCE| M[mike-mcp<br/>Cloudflare Worker]
+  M -->|sign-in and consent| S[Supabase Auth<br/>Apple, Google, email code]
+  M -->|search_foods| U[(USDA catalogue)]
+  M -->|log_meal, get_day, ...| D[(Mike diary)]
+  D -->|sync| I[Mike iPhone app]
+```
+
+- `src/**` holds the server core and the tool handlers. Pages in `src/ui/` render the consent flow.
+- `public/` holds the static setup page for people who want to connect an agent.
+- `docs/` holds agent guidance.
+
+## Registry
+
+`server.json` is the manifest for the [MCP Registry](https://registry.modelcontextprotocol.io). Before publishing, replace the `OWNER` placeholders in `name` and `repository`. The `name` must be in the form `io.github.<your-github-owner>/mike-mcp` so the registry can verify the namespace.
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md). To report a security problem, see [SECURITY.md](./SECURITY.md). Please do not open public issues for vulnerabilities.
+
+## Licence
+
+MIT. See [LICENSE](./LICENSE).
+
+## Server internals
+
+### Layout
+
+| Path | What |
+|---|---|
+| `src/index.ts` | Worker entry: `OAuthProvider` (`/token`, `/register`, `/.well-known/*`), `/mcp` + `/sse` → `MikeMcpAgent` |
+| `src/tools.ts` | The six tools, the prompt, scope + rate-limit enforcement (transport independent) |
+| `src/app.ts` | The only file importing the iPhone app's own modules (catalogue, search ranking, nutrients, DRI tables, targets, sync wire types) |
+| `src/vault.ts` | `GrantVault` Durable Object: encrypted Supabase refresh token (single-flight rotation), per-connection budgets (60 writes/hour, 300 reads/day) |
+| `src/oauth/authorize.ts` | `/authorize`, `/callback`, email-code sign-in, approval; `src/oauth/grants-api.ts` is `/api/grants` |
+| `src/supabase/` | Auth (Apple/Google PKCE, email OTP, refresh, `/user`) and PostgREST **as the user** (anon key + user JWT; RLS enforces ownership) |
+| `src/ui/` | Consent pages. `consent.stub.ts` is a placeholder; the UI agent's `consent.ts` replaces it |
+| `tests/` | vitest; `support/supabase-mock.ts` enforces the real schema's constraints and RLS |
+
+### The approval form contract (for the UI)
+
+All forms POST `application/x-www-form-urlencoded` with the hidden fields `csrf` and `state` that `renderConsentPage` is given.
+
+- `emailStartAction` (`/authorize/email/start`): `email`
+- `emailVerifyAction` (`/authorize/email/verify`): `email`, `code`
+- **Approve / deny** (step `approve`): POST to **`/authorize`** with `decision=approve` or `decision=deny`
+  (optional repeated `scope` checkboxes: `diary:read`, `diary:write`; none sent = everything requested).

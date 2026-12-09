@@ -1,0 +1,37 @@
+{
+  // Mike Agent Connector (MCP server). Not deployed from this repo: run `wrangler deploy` after the steps in README "Deploy".
+  // Runs on the Workers Free plan; see README "Runs on the Workers Free plan" for the budget.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mike-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Production config. ENVIRONMENT must stay "production": the dev-only fake user is honoured only when it is "dev",
+  // which can only be set through the git-ignored .dev.vars file used by `wrangler dev`.
+  "vars": {
+    "ENVIRONMENT": "production",
+    "SUPABASE_URL": "https://REPLACE_WITH_PROJECT_REF.supabase.co",
+    "PUBLIC_BASE_URL": "https://REPLACE_WITH_MCP_HOST"
+  },
+
+  // Secrets (set with `wrangler secret put`, never in this file): SUPABASE_ANON_KEY, TOKEN_ENC_KEY
+
+  "kv_namespaces": [
+    // OAuth provider storage: clients, grants, tokens, and short-lived consent state.
+    { "binding": "OAUTH_KV", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
+  ],
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "MCP_OBJECT", "class_name": "MikeMcpAgent" },
+      { "name": "GRANT_VAULT", "class_name": "GrantVault" }
+    ]
+  },
+
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["MikeMcpAgent", "GrantVault"] }
+  ],
+
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 }
+}

@@ -1,0 +1,9 @@
+# Local development only. Copy to .dev.vars (git-ignored). NEVER commit real values.
+ENVIRONMENT=dev
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_ANON_KEY=dev-anon-key
+# 32 random bytes, base64:  openssl rand -base64 32
+TOKEN_ENC_KEY=
+# Dev-only fake sign-in (honoured ONLY when ENVIRONMENT=dev AND the request host is localhost):
+DEV_FAKE_USER_ID=00000000-0000-4000-8000-000000000001
+DEV_FAKE_USER_EMAIL=dev@example.test
