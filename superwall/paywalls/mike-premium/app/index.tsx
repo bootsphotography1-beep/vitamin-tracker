@@ -192,6 +192,7 @@ export default function Index() {
             items={[
               { id: "ask_mike", label: t("benefits.askMike") },
               { id: "ai_food_scan", label: t("benefits.aiFoodScan") },
+              { id: "mcp", label: t("benefits.mcp") },
               { id: "future", label: t("benefits.futureFeatures") },
             ]}
           />

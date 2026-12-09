@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
+import { PremiumProvider } from "../src/state/PremiumContext";
+import { PREMIUM_PAYWALL_STORAGE_KEY } from "../src/lib/premiumOffer";
 import { FirstMealFlow } from "../src/components/firstmeal/FirstMealFlow";
 import { FirstMealConnectAgent } from "../src/components/firstmeal/FirstMealConnectAgent";
 import { haptic } from "../src/lib/haptics";
@@ -48,8 +50,17 @@ function withProviders(node: ReactNode) {
   return createElement(
     AuthProvider,
     null,
-    createElement(AppStateProvider, null, createElement(ReminderProvider, null, node)),
+    createElement(AppStateProvider, null, createElement(PremiumProvider, null, createElement(ReminderProvider, null, node))),
   );
+}
+
+
+/** Connecting your own AI is Premium-only (owner, 2026-12-09). These tests cover the page itself,
+ *  so the device carries a founding claim: once the account signs in, it is Premium. */
+function seedFoundingClaim(): void {
+  window.localStorage.setItem(PREMIUM_PAYWALL_STORAGE_KEY, JSON.stringify({
+    variant: "claim", firstShownAt: null, dismissedAt: null, claimedAt: null, pendingClaimAt: "2026-12-01T10:00:00.000Z",
+  }));
 }
 
 /** Shows the view the app is on, so a test can see where the run landed. */
@@ -112,7 +123,8 @@ function stubSignIn(): void {
           access_token: jwt,
           refresh_token: "refresh-agent",
           expires_in: 3600,
-          user: { id: "user-agent", email: EMAIL },
+          // A founding member: connecting your own AI is Premium-only (owner, 2026-12-09).
+          user: { id: "user-agent", email: EMAIL, user_metadata: { founding_premium_claimed_at: "2026-12-01T10:00:00.000Z" } },
         }),
       } as Response;
     }
@@ -187,6 +199,7 @@ function stubClipboard(writeText: (text: string) => Promise<void>): ReturnType<t
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.localStorage.clear();
+  seedFoundingClaim();
   resetAnalyticsForTests();
   records = [];
   unsubscribe = onAnalyticsEvent((record) => records.push(record));
@@ -366,7 +379,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
         accessToken: "token-agent",
         refreshToken: "refresh-agent",
         expiresAt: Date.now() + 3_600_000,
-        user: { id: "user-agent", email: EMAIL },
+        user: { id: "user-agent", email: EMAIL, foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
       }),
     );
     vi.spyOn(globalThis, "fetch").mockImplementation(

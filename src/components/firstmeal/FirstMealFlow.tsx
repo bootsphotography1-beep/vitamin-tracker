@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useAppState } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
+import { usePremiumOptional } from "../../state/PremiumContext";
 import { useFirstMeal } from "../../state/useFirstMeal";
 import { useMikeCustomizationOptional } from "../../state/MikeCustomizationContext";
 import { formatShort, todayKey } from "../../lib/dates";
@@ -151,6 +152,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
   const auth = useAuth();
+  const premium = usePremiumOptional();
   const customization = useMikeCustomizationOptional();
   /** The app's Reduce Motion answer (the same hook the splash, the welcome and
    *  the shell read). The overlay mirrors it as `data-motion` so the step
@@ -484,9 +486,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   };
 
   /** The "Connect your AI" page is offered only when the MCP server is configured
-   *  (`VITE_AGENT_MCP_URL`) and the walkthrough is a first run, not a replay from You.
-   *  In every other case the run closes exactly as it always did. */
-  const offerConnectAgent = () => !fromYou && agentMcpBaseUrl() !== null;
+   *  (`VITE_AGENT_MCP_URL`), the walkthrough is a first run (not a replay from You),
+   *  and the account is Premium: connecting your own AI is a paid feature (owner,
+   *  2026-12-09). In every other case the run closes exactly as it always did. */
+  const offerConnectAgent = () => !fromYou && agentMcpBaseUrl() !== null && premium?.isPremium === true;
+  const [finishAfterAccount, setFinishAfterAccount] = useState(false);
 
   /** The meal is already durable in `bloom:v1`. Account creation only closes
    *  the walkthrough and lands on the saved date — nothing is cleared. */
@@ -503,12 +507,22 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       transitionOnboarding("forward", () => setScreen("journey"));
       return;
     }
+    // Decided after the next render: an account that just signed in brings its
+    // Premium status with it, and only then can "Connect your AI" (paid) be offered.
+    setFinishAfterAccount(true);
+  };
+
+  useEffect(() => {
+    if (!finishAfterAccount) return;
+    setFinishAfterAccount(false);
     if (offerConnectAgent()) {
       transitionOnboarding("forward", () => setScreen("connect-agent"));
       return;
     }
     completeFirstRun();
-  };
+    // Once per finished account step, with this render's auth and Premium state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishAfterAccount]);
 
   const finishAfterTargets = (hasProfileNow: boolean) => {
     if (auth.status === "authenticated") {
