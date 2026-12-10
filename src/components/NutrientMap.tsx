@@ -3,7 +3,7 @@ import { Icon } from "./ui/Icon";
 import { createPortal } from "react-dom";
 import type { NutrientId } from "../data/nutrients";
 import type { MicronutrientSegment } from "./diaryNutrientPreviewModel";
-import { segmentTargetPoint, segmentTopColor } from "./ScoreRing3D";
+import { ringTargetPoint, segmentTopColor } from "./ScoreRing3D";
 import { haptic } from "../lib/haptics";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import "../styles/nutrient-map.css";
@@ -148,7 +148,7 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
     const metrics = tileRefs.current.map((tile, index) => {
       if (!tile) return null;
       const rect = tile.getBoundingClientRect();
-      const point = segmentTargetPoint(stageBox, index, count, latest.current.segments[index]?.coverage ?? 0);
+      const point = ringTargetPoint(stageBox, index, count, latest.current.segments[index]?.coverage ?? 0);
       return {
         tile,
         inner: tile.firstElementChild as HTMLElement | null,
@@ -286,7 +286,7 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
         </div>
         <div className="nm-grid" data-testid="nutrient-map-grid">
           {segments.map((segment, index) => {
-            const color = hexCss(segmentTopColor(segment.coverage, dark));
+            const color = hexCss(segmentTopColor(segment.coverage, dark, segment.group));
             const status = nutrientMapStatus(segment);
             /* Earlier tiles sit above later ones: a chip still travelling to a later slot passes
              * under the tiles that have already bloomed, never over them. */

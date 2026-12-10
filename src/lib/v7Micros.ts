@@ -9,8 +9,13 @@ const ELECTROLYTES = new Set<NutrientId>(["potassium", "sodium", "chloride", "ma
 // Magnesium reads blue in v7 (a mineral); the electrolyte tone is potassium, sodium and chloride only.
 ELECTROLYTES.delete("magnesium");
 
+/** The one grouping every screen reads: Today's gauge and legend, the score model, and the Log food micro dots.
+ *  Electrolytes are potassium, sodium and chloride; magnesium and calcium stay minerals; choline is counted
+ *  with the vitamins, as Today always has. Sodium is a limit, so it is not one of the 28 scored nutrients,
+ *  which leaves potassium and chloride in the electrolyte arc. */
 export function toneOf(id: NutrientId): MicroTone {
   if (ELECTROLYTES.has(id)) return "electrolyte";
+  if (id === "choline") return "vitamin";
   return NUTRIENT_MAP[id].category === "vitamins" ? "vitamin" : "mineral";
 }
 

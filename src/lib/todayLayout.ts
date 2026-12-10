@@ -23,11 +23,12 @@ export interface TodaySectionDef {
 /** Default order, top to bottom. */
 export const TODAY_SECTIONS: readonly TodaySectionDef[] = [
   { id: "week", label: "Week strip", detail: "The seven days to switch between", defaultOn: true },
-  { id: "score", label: "Micronutrient score", detail: "Your vitamin and mineral ring", defaultOn: true },
-  { id: "body", label: "Sleep & weight", detail: "Last night and your latest weigh-in", defaultOn: true },
+  { id: "score", label: "Micronutrient score", detail: "Your vitamin, mineral and electrolyte gauge", defaultOn: true },
   { id: "calories", label: "Calories & macros", detail: "Calories left, protein, carbs and fat", defaultOn: true },
-  { id: "glucose", label: "Glucose", detail: "Today's readings from Apple Health", defaultOn: false },
+  // Food logging comes first (owner 2026-12-10): Meals sit right under the summary, then the rest.
   { id: "meals", label: "Meals", detail: "Breakfast, lunch, dinner and snacks", defaultOn: true, required: true },
+  { id: "body", label: "Sleep & weight", detail: "Last night and your latest weigh-in", defaultOn: true },
+  { id: "glucose", label: "Glucose", detail: "Today's readings from Apple Health", defaultOn: false },
   { id: "summary", label: "Day summary", detail: "How complete today's log is", defaultOn: true },
 ];
 

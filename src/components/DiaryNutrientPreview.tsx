@@ -8,11 +8,13 @@ import {
   applySegmentCoverage,
   type CaloriesLeftModel,
   MICRONUTRIENT_RING_SEGMENTS,
+  SCORE_RING_CENTRE,
   type MacroColumnModel,
   type MicronutrientScore,
   type MicronutrientSegment,
 } from "./diaryNutrientPreviewModel";
 import { ScoreRing3D, useScoreRing3D, type ScoreRing3DHandle } from "./ScoreRing3D";
+import { MicronutrientGauge } from "./MicronutrientGauge";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
 import { RollingNumber, useSettled } from "./RollingNumber";
@@ -23,7 +25,7 @@ import "../styles/phone-trends.css";
 import "../styles/today-health-and-macro.css";
 import "../styles/today-bento.css";
 
-export { segmentTargetPoint } from "./ScoreRing3D";
+export { segmentTargetPoint, ringTargetPoint } from "./ScoreRing3D";
 import { segmentTopColor } from "./ScoreRing3D";
 import { RING_SIZE, segmentPath } from "./micronutrientRingGeometry";
 
@@ -47,8 +49,8 @@ export function MicronutrientRing({ segments }: { segments: MicronutrientSegment
           data-segment={segment.state}
           style={{
             "--seg-index": index,
-            "--seg-c-l": hexCss(segmentTopColor(segment.coverage, false)),
-            "--seg-c-d": hexCss(segmentTopColor(segment.coverage, true)),
+            "--seg-c-l": hexCss(segmentTopColor(segment.coverage, false, segment.group)),
+            "--seg-c-d": hexCss(segmentTopColor(segment.coverage, true, segment.group)),
           } as CSSProperties}
         />
       ))}
@@ -152,9 +154,13 @@ export function DiaryNutrientPreview({
     const paths = stageNode.querySelectorAll<SVGPathElement>(".mike-score-seg");
     // `visibility`, not `opacity`: the segments' own entry animation owns their opacity.
     paths.forEach((path, index) => { path.style.visibility = index < count ? "hidden" : ""; });
+    // The v7 gauge is three arcs, not one path per nutrient: it fades out as the segments leave.
+    const gauge = stageNode.querySelector<SVGElement>(".mike-gauge");
+    const total = score.segments.length || MICRONUTRIENT_RING_SEGMENTS;
+    if (gauge) gauge.style.opacity = count > 0 ? String(Math.max(0, 1 - count / total)) : "";
     const centre = stageNode.querySelector<HTMLElement>(".mike-score-center");
-    if (centre) centre.style.opacity = count > 0 && paths.length > 0 ? String(Math.max(0, 1 - count / paths.length)) : "";
-  }, []);
+    if (centre) centre.style.opacity = count > 0 ? String(Math.max(0, 1 - count / (paths.length || total))) : "";
+  }, [score.segments.length]);
   const setStage = useCallback((el: HTMLDivElement | null) => {
     stageElRef.current = el;
     setStageEl(el);
@@ -178,6 +184,10 @@ export function DiaryNutrientPreview({
   const coverLabel = scoreText === EM_DASH
     ? "Micronutrient score — of 100. Log food to see your score."
     : `Micronutrient score ${scoreText} of 100, ${covered} of ${score.total} nutrients covered`;
+  // One number in the middle (SCORE_RING_CENTRE); the other is the small line beside the gauge.
+  const centreCovered = SCORE_RING_CENTRE === "covered";
+  const centreNumber = centreCovered ? (scoreText === EM_DASH ? EM_DASH : String(covered)) : scoreText;
+  const centreOf = centreCovered ? `of ${score.total}` : "of 100";
 
   const titleRow = (
     <div className="mike-today-row">
@@ -216,7 +226,7 @@ export function DiaryNutrientPreview({
         data-ring={ring.ready ? "3d" : "flat"}
         data-ring-reason={ring.ready ? undefined : ring.reason ?? undefined}
       >
-        <MicronutrientRing segments={resolvedSegments} />
+        <MicronutrientGauge segments={resolvedSegments} />
         {ring.enabled ? (
           <ScoreRing3D
             ref={ringRef}
@@ -227,8 +237,8 @@ export function DiaryNutrientPreview({
           />
         ) : null}
         <div className="mike-score-center">
-          <span className="mike-score-number" data-testid="score-number">{scoreText}</span>{" "}
-          <span className="mike-score-of">of 100</span>
+          <span className="mike-score-number" data-testid="score-number">{centreNumber}</span>{" "}
+          <span className="mike-score-of">{centreOf}</span>
         </div>
       </div>
       <span id="mike-score-open-hint" className="ms-sr-only">Opens every nutrient</span>
@@ -247,11 +257,10 @@ export function DiaryNutrientPreview({
       ) : null}
     </>
   );
+  const secondary = centreCovered ? "Score out of 100" : `${score.covered} of ${score.total} covered`;
   const captionNode = (
     <p className="mike-score-caption">
-      {hasEntries
-        ? `${score.covered} of ${score.total} covered`
-        : "Log food to see your score"}
+      {hasEntries ? secondary : "Log food to see your score"}
     </p>
   );
   const sidePages = pages.filter((page) => page.id !== "mike");
@@ -277,6 +286,7 @@ export function DiaryNutrientPreview({
               <div className="mike-score-groups">
                 <SubScore label="Vitamins" covered={score.vitamins.covered} total={score.vitamins.total} />
                 <SubScore label="Minerals" covered={score.minerals.covered} total={score.minerals.total} />
+                <SubScore label="Electrolytes" covered={score.electrolytes.covered} total={score.electrolytes.total} />
               </div>
             </div>
           </div>
@@ -305,13 +315,21 @@ export function DiaryNutrientPreview({
             }}
           >
             {titleRow}
-            {stageNode}
-            {captionNode}
-            <p className="mike-bento-groups" data-testid="score-groups">
-              <span data-group="vitamins">Vitamins <strong>{score.vitamins.covered}/{score.vitamins.total}</strong></span>
-              <span className="mike-bento-groups-dot" aria-hidden="true">·</span>
-              <span data-group="minerals">Minerals <strong>{score.minerals.covered}/{score.minerals.total}</strong></span>
-            </p>
+            <div className="mike-score-body">
+              {stageNode}
+              <div className="mike-score-side">
+                {captionNode}
+                <ul className="mike-bento-groups" data-testid="score-groups">
+                  {([["vitamins", "Vitamins", score.vitamins], ["minerals", "Minerals", score.minerals], ["electrolytes", "Electrolytes", score.electrolytes]] as const).map(([key, label, count]) => (
+                    <li key={key} data-group={key}>
+                      <i className="mike-group-dot" aria-hidden="true" />
+                      <span className="mike-group-label">{label}</span>
+                      <strong>{count.covered} of {count.total}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div> : null}
           {sidePages.length > 0 ? (
             <div className="mike-bento-side" data-testid="score-bento-side">
@@ -378,7 +396,8 @@ function CalorieGauge({ fill }: { fill: number }) {
   );
 }
 
-function MacroRing({ fill, color }: { fill: number; color: string }) {
+/** The old ring-style macro. Today uses MacroBar; this stays for a screen that wants rings. */
+export function MacroRing({ fill, color }: { fill: number; color: string }) {
   const settled = useSettled();
   const shown = settled ? Math.min(1, Math.max(0, fill)) : 0;
   return (
@@ -402,6 +421,18 @@ function MacroRing({ fill, color }: { fill: number; color: string }) {
   );
 }
 
+/** A thin bar for one macro: the macro's own hue on the v7 track. It sits under the calories, so it
+ *  is a bar, not a ring. The fill moves with a scale transform (instant under Reduce Motion). */
+function MacroBar({ fill, color }: { fill: number; color: string }) {
+  const settled = useSettled();
+  const shown = settled ? Math.min(1, Math.max(0, fill)) : 0;
+  return (
+    <span className="mike-macro-bar" aria-hidden="true">
+      <span className="mike-macro-bar-fill" style={{ background: color, transform: `scaleX(${shown})`, opacity: fill > 0 ? 1 : 0 }} />
+    </span>
+  );
+}
+
 /** Calories hero (an inverted bone card: eaten kcal on the left, a gauge with
  *  the kcal left on the right) and the three macro cards under it. Part of the
  *  hero by default; the configurable Today can place it on its own. */
@@ -419,6 +450,7 @@ export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
         data-over={calories.isOver ? "true" : undefined}
         data-track-only={calories.trackOnly ? "true" : undefined}
       >
+        <div className="mike-kcal-top">
         <div className="mike-kcal-hero-text">
           <span className="mike-today-kicker mike-kcal-hero-label">
             Calories
@@ -432,21 +464,23 @@ export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
           ) : (
             <>
               <RollingNumber value={eaten} className="mike-kcal-eaten" data-testid="kcal-eaten" />
-              <span className="mike-kcal-hero-sub">{target === EM_DASH ? "eaten" : `of ${target} eaten`}</span>
+              {/* The left figure sits in the text, not inside the ring: the ring is a plain gauge. */}
+              <span className="mike-kcal-hero-sub">
+                {target === EM_DASH ? "eaten" : `of ${target} eaten`}
+                {" · "}
+                <RollingNumber value={calories.leftText} className="mike-kcal-left" data-testid="kcal-left" />
+                {calories.isOver ? " over" : " left"}
+              </span>
             </>
           )}
         </div>
         {calories.trackOnly ? null : (
           <div className="mike-kcal-gauge">
             <CalorieGauge fill={calories.fill} />
-            <div className="mike-kcal-gauge-center">
-              <RollingNumber value={calories.leftText} className="mike-kcal-number" data-testid="kcal-left" />
-              <span className="mike-kcal-gauge-unit">{calories.isOver ? "over" : "left"}</span>
-            </div>
           </div>
         )}
-      </div>
-      <div className="mike-macro-columns">
+        </div>
+        <div className="mike-macro-columns">
         {macros.map((macro) => {
           const plain = macro.trackOnly || calories.trackOnly;
           return (
@@ -455,7 +489,7 @@ export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
                 <span className="mike-macro-dot" aria-hidden="true" style={{ background: MACRO_COLOR[macro.id] }} />
                 {macro.label}
               </span>
-              {plain ? null : <MacroRing fill={macro.fill} color={MACRO_COLOR[macro.id]} />}
+              {plain ? null : <MacroBar fill={macro.fill} color={MACRO_COLOR[macro.id]} />}
               {plain ? (
                 <strong className="mike-macro-value">
                   <RollingNumber value={leadingNumber(macro.valueText)} />
@@ -470,6 +504,7 @@ export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
             </div>
           );
         })}
+        </div>
       </div>
     </section>
   );

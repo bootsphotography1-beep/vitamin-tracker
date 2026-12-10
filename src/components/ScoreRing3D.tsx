@@ -7,6 +7,8 @@ import {
   type MicronutrientSegment,
 } from "./diaryNutrientPreviewModel";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { DEFAULT_GAUGE_GROUPS, GAUGE_RADIUS, GAUGE_SIZE, gaugeSegmentAngle } from "./micronutrientGaugeGeometry";
+import type { MicroTone } from "../lib/v7Micros";
 
 /* The WebGL score ring (design handoff §4, spec 204:1191).
  *
@@ -39,14 +41,29 @@ export const SCORE_RING_MAX_PIXEL_RATIO = 2;
  *  after the perspective magnification. */
 export const SCORE_RING_VIEW_MARGIN = 24;
 
-/* Each segment is one nutrient. Bone Mono (owner 2026-12-09): missing = the
- * ring's track colour, covered = the clay accent, and a partly covered nutrient
- * sits between them at accent 45%. No green, no red: the same clay the rest of
- * the app uses (--mike-accent / --mike-track). */
+/* Each segment is one nutrient. Mike v7 (owner brief 2026-12-10): missing = the
+ * ring's grey track, covered = its group colour (vitamins amber, minerals blue),
+ * and a partly covered nutrient sits proportionally between them. No clay, no
+ * peach, no warm bone tones. Values are the v7 tokens: --v7-radio, --v7-vitamin-fill,
+ * --v7-mineral (the dark vitamin is the 04 frame's #FFB020). */
 export const SCORE_RING_PALETTE = {
-  dark: { track: 0x2a2622, accent: 0xe8a87c, missing: 0x2a2622, mid: 0x80614b },
-  light: { track: 0xe6ded2, accent: 0xa4572c, missing: 0xe6ded2, mid: 0xc8a187 },
+  dark: { track: 0x3a3a3a, accent: 0xffb020, mineral: 0x4da3ff, electrolyte: 0x34d399, missing: 0x3a3a3a },
+  light: { track: 0xdadada, accent: 0xe09400, mineral: 0x1e7fe8, electrolyte: 0x12a672, missing: 0xdadada },
 } as const;
+
+export type ScoreRingGroup = MicroTone;
+
+/** The covered colour of a group: vitamins amber, minerals blue, electrolytes green. */
+export function groupAccent(dark: boolean, group: ScoreRingGroup = "vitamin"): number {
+  const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
+  return group === "mineral" ? palette.mineral : group === "electrolyte" ? palette.electrolyte : palette.accent;
+}
+
+/** Today draws its ring flat (the v7 gauge). The WebGL ring stays in the code, off:
+ *  flip this, or call `setScoreRing3DEnabled(true)` in a test, to bring it back. */
+let ring3DEnabled = false;
+export function setScoreRing3DEnabled(on: boolean): void { ring3DEnabled = on; }
+export function isScoreRing3DEnabled(): boolean { return ring3DEnabled; }
 
 const RAD = Math.PI / 180;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -124,16 +141,15 @@ export function scaleHex(hex: number, factor: number): number {
   return (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
-/** Top face colour by coverage: track (missing) → accent at 45% (half) → accent (covered). */
-export function segmentTopColor(coverage: number, dark: boolean): number {
+/** Top face colour by coverage: the grey track (missing) → the group colour (covered). */
+export function segmentTopColor(coverage: number, dark: boolean, group: ScoreRingGroup = "vitamin"): number {
   const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
-  const k = clamp(coverage, 0, 1);
-  return k < 0.5 ? mixHex(palette.missing, palette.mid, k / 0.5) : mixHex(palette.mid, palette.accent, (k - 0.5) / 0.5);
+  return mixHex(palette.missing, groupAccent(dark, group), clamp(coverage, 0, 1));
 }
 
 /** Side walls sit at 55% of the face brightness. */
-export function segmentSideColor(coverage: number, dark: boolean): number {
-  return scaleHex(segmentTopColor(coverage, dark), SCORE_RING_SIDE_BRIGHTNESS);
+export function segmentSideColor(coverage: number, dark: boolean, group: ScoreRingGroup = "vitamin"): number {
+  return scaleHex(segmentTopColor(coverage, dark, group), SCORE_RING_SIDE_BRIGHTNESS);
 }
 
 /* ---- Camera and projection (shared by the renderer and segmentTargetPoint) ---- */
@@ -192,6 +208,34 @@ export function segmentTargetPoint(
     radius * Math.sin(angle),
     segmentDepth(coverage),
   );
+}
+
+/** Viewport coordinates of the centre of a segment on the flat v7 gauge (the SVG in
+ *  `.mike-score-stage`, an 88-unit square scaled to the stage). */
+export function flatSegmentTargetPoint(
+  stageRect: { left: number; top: number; width: number; height: number },
+  segmentIndex: number,
+  totalSegments: number = MICRONUTRIENT_RING_SEGMENTS,
+): { x: number; y: number } {
+  const groups = totalSegments === DEFAULT_GAUGE_GROUPS.length ? DEFAULT_GAUGE_GROUPS : DEFAULT_GAUGE_GROUPS.slice(0, totalSegments);
+  const a = (gaugeSegmentAngle(segmentIndex, groups) * Math.PI) / 180;
+  const scale = Math.min(stageRect.width, stageRect.height) / GAUGE_SIZE;
+  return {
+    x: stageRect.left + stageRect.width / 2 + GAUGE_RADIUS * scale * Math.cos(a),
+    y: stageRect.top + stageRect.height / 2 + GAUGE_RADIUS * scale * Math.sin(a),
+  };
+}
+
+/** The point a landing particle flies to: the flat ring's segment, or the 3D one when 3D is on. */
+export function ringTargetPoint(
+  stageRect: DOMRect,
+  segmentIndex: number,
+  totalSegments: number = MICRONUTRIENT_RING_SEGMENTS,
+  coverage = 1,
+): { x: number; y: number } {
+  return ring3DEnabled
+    ? segmentTargetPoint(stageRect, segmentIndex, totalSegments, coverage)
+    : flatSegmentTargetPoint(stageRect, segmentIndex, totalSegments);
 }
 
 /* ---- Capability checks ---- */
@@ -268,7 +312,7 @@ type ThreeModule = typeof import("three");
 export type ScoreRing3DFallbackReason = "context-lost" | "unavailable";
 /** Why the stage shows the flat ring, or is about to show the 3D one. `null`
  *  once the 3D ring has drawn its first frame. */
-export type ScoreRing3DReason = "loading" | "reduced-motion" | "no-webgl" | ScoreRing3DFallbackReason;
+export type ScoreRing3DReason = "loading" | "reduced-motion" | "no-webgl" | "flat" | ScoreRing3DFallbackReason;
 type PulseMap = Partial<Record<NutrientId, number>> | null | undefined;
 
 interface Spring {
@@ -292,6 +336,7 @@ interface SegmentNode {
   flare: boolean;
   lastPulseTs: number | undefined;
   hidden: boolean;
+  group: ScoreRingGroup;
 }
 
 interface Engine {
@@ -437,6 +482,7 @@ function createEngine(
   const radius = (SCORE_RING_OUTER_RADIUS + SCORE_RING_INNER_RADIUS) / 2;
   const coverageById = new Map<NutrientId, number>();
   segments.forEach((segment) => coverageById.set(segment.id, clamp(segment.coverage, 0, 1)));
+  const groupById = new Map<NutrientId, ScoreRingGroup>(segments.map((segment) => [segment.id, segment.group]));
 
   let dark = prefersDark();
   const nodes: SegmentNode[] = [];
@@ -445,17 +491,17 @@ function createEngine(
 
   SCORE_NUTRIENT_IDS.forEach((id, index) => {
     const coverage = coverageById.get(id) ?? 0;
-    const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
+    const segGroup = groupById.get(id) ?? "vitamin";
     const top = new MeshStandardMaterial({
-      color: segmentTopColor(coverage, dark),
-      emissive: palette.accent,
+      color: segmentTopColor(coverage, dark, segGroup),
+      emissive: groupAccent(dark, segGroup),
       emissiveIntensity: segmentEmissive(coverage),
       metalness: 0.05,
       roughness: 0.5,
     });
     const side = new MeshStandardMaterial({
-      color: segmentSideColor(coverage, dark),
-      emissive: segmentSideColor(coverage, dark),
+      color: segmentSideColor(coverage, dark, segGroup),
+      emissive: segmentSideColor(coverage, dark, segGroup),
       emissiveIntensity: 0.35,
       metalness: 0.05,
       roughness: 0.7,
@@ -470,7 +516,7 @@ function createEngine(
     if (haloTexture) {
       const haloMaterial = new SpriteMaterial({
         map: haloTexture,
-        color: palette.accent,
+        color: groupAccent(dark, segGroup),
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -493,7 +539,7 @@ function createEngine(
       id, mesh, top, side, halo,
       coverage, from: coverage, to: coverage,
       pulseStart: null, flare: false,
-      lastPulseTs: pulses?.[id], hidden: false,
+      lastPulseTs: pulses?.[id], hidden: false, group: segGroup,
     };
     nodes.push(node);
     nodeById.set(id, node);
@@ -505,18 +551,18 @@ function createEngine(
     node.mesh.visible = !node.hidden;
     if (node.halo) node.halo.visible = !node.hidden && node.halo.material.opacity > 0.003;
     const glow = 1 + (SCORE_RING_GLOW_PEAK - 1) * flare; // 1 → 1.25 → 1
-    const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
-    const sideHex = segmentSideColor(coverage, dark);
+    const accent = groupAccent(dark, node.group);
+    const sideHex = segmentSideColor(coverage, dark, node.group);
     const depth = segmentDepth(coverage);
-    node.top.color.setHex(segmentTopColor(coverage, dark));
-    node.top.emissive.setHex(palette.accent);
+    node.top.color.setHex(segmentTopColor(coverage, dark, node.group));
+    node.top.emissive.setHex(accent);
     node.top.emissiveIntensity = emissive * glow + LANDING_FLASH_EMISSIVE * flare;
     node.side.color.setHex(sideHex);
     node.side.emissive.setHex(sideHex);
     node.mesh.scale.z = depth / GEOMETRY_DEPTH;
     if (node.halo) {
       const strength = bloom * glow + LANDING_FLASH_BLOOM * flare;
-      node.halo.material.color.setHex(palette.accent);
+      node.halo.material.color.setHex(accent);
       node.halo.material.blending = dark ? AdditiveBlending : NormalBlending;
       node.halo.material.opacity = clamp(strength * (dark ? 0.5 : 0.3), 0, 1);
       node.halo.visible = !node.hidden && node.halo.material.opacity > 0.003;
@@ -961,8 +1007,10 @@ export function useScoreRing3D(): ScoreRing3DMode {
   const [probe] = useState(probeWebGL);
   const [failure, setFailure] = useState<{ reason: ScoreRing3DFallbackReason; message?: string } | null>(null);
   const [ready, setReady] = useState(false);
-  const enabled = !reducedMotion && probe.ok && failure == null;
-  const reason: ScoreRing3DReason | null = reducedMotion
+  const enabled = ring3DEnabled && !reducedMotion && probe.ok && failure == null;
+  const reason: ScoreRing3DReason | null = !ring3DEnabled
+    ? "flat"
+    : reducedMotion
     ? "reduced-motion"
     : !probe.ok
       ? "no-webgl"
@@ -978,7 +1026,7 @@ export function useScoreRing3D(): ScoreRing3DMode {
   // `xcrun simctl launch --console` or Xcode shows; it is not in `log stream`.
   const detail = reason === "no-webgl" ? probe.detail : failure?.message;
   useEffect(() => {
-    if (reason == null || reason === "loading") return;
+    if (reason == null || reason === "loading" || reason === "flat") return;
     console.warn("[score-ring] fallback:", reason, detail);
   }, [reason, detail]);
 

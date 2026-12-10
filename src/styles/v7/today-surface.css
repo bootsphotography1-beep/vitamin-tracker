@@ -1,0 +1,312 @@
+/*
+ * Today, v7 surface (owner brief 2026-12-10; spec: today-v7-restyle.md).
+ *
+ * While Today is mounted, DiaryScreen sets data-surface="today-v7" on <html>. These
+ * rules re-point the warm Bone Mono tokens (--mike-*) at the v7 neutrals, so the
+ * header, week strip, summary card, calories card, macro cards, meals and the
+ * chrome around them lose the bone, clay and peach tones. Other screens keep their
+ * own palette: the attribute is removed when Today unmounts, and tokens.css is
+ * untouched.
+ *
+ *   page    #FFFFFF / #000000      --v7-bg
+ *   card    #F6F6F6 / #0D0D0D      --v7-card, 1 pt rule #E2E2E2 / #262626
+ *   tile    #F0F0F0 / #1A1A1A      --v7-pill (food tiles and chips)
+ *   track   #DADADA / #3A3A3A      --v7-radio
+ *
+ * Numbers are never serif: the system sans with tabular figures. Newsreader is for
+ * titles and headers only. No gradients, no shadow, no sheen.
+ */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] {
+  --mike-canvas: #ffffff;
+  --mike-surface: #f6f6f6;
+  --mike-sunken: #f0f0f0;
+  --mike-chip: #f0f0f0;
+  --mike-track: #dadada;
+  --mike-rule: #e2e2e2;
+  --mike-ink: #000000;
+  --mike-ink-2: #4d4d4d;
+  --mike-ink-3: #666666;
+  --mike-cta: #000000;
+  --mike-on-cta: #ffffff;
+  --mike-accent: #000000;
+  --mike-accent-text: #000000;
+  --mike-accent-soft: #f0f0f0;
+  --mike-aura: transparent;
+  --mike-hero: #000000;
+  --mike-hero-ink: #ffffff;
+  --mike-hero-sub: #666666;
+  /* Macros have their own hues: never the gauge's amber, blue or green. */
+  --mike-protein: #7c5cbf;
+  --mike-carbs: #c0397a;
+  --mike-fat: #000000;
+  --gauge-vitamin: #e09400;
+  --gauge-mineral: #1e7fe8;
+  --gauge-electrolyte: #12a672;
+  --mike-protein-soft: #f0f0f0;
+  --mike-carbs-soft: #f0f0f0;
+  --mike-fat-soft: #f0f0f0;
+  --mike-glass-fill: rgba(246, 246, 246, 0.94);
+  --mike-quiet-fill: rgba(240, 240, 240, 0.9);
+  --mike-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="bone-mono"][data-surface="today-v7"]:not([data-theme="light"]) {
+    --mike-canvas: #000000;
+    --mike-surface: #0d0d0d;
+    --mike-sunken: #1a1a1a;
+    --mike-chip: #1a1a1a;
+    --mike-track: #3a3a3a;
+    --mike-rule: #262626;
+    --mike-ink: #ffffff;
+    --mike-ink-2: #a8a8a8;
+    --mike-ink-3: #a8a8a8;
+    --mike-cta: #ffffff;
+    --mike-on-cta: #000000;
+    --mike-accent: #ffffff;
+    --mike-accent-text: #ffffff;
+    --mike-accent-soft: #1a1a1a;
+    --mike-hero: #ffffff;
+    --mike-hero-ink: #000000;
+    --mike-hero-sub: #a8a8a8;
+    --mike-protein: #a78bfa;
+    --mike-carbs: #f472b6;
+    --mike-fat: #ffffff;
+    --gauge-vitamin: #ffb020;
+    --gauge-mineral: #4da3ff;
+    --gauge-electrolyte: #34d399;
+    --mike-protein-soft: #1a1a1a;
+    --mike-carbs-soft: #1a1a1a;
+    --mike-fat-soft: #1a1a1a;
+    --mike-glass-fill: rgba(13, 13, 13, 0.94);
+    --mike-quiet-fill: rgba(26, 26, 26, 0.9);
+  }
+}
+
+:root[data-skin="bone-mono"][data-surface="today-v7"][data-theme="dark"] {
+  --mike-canvas: #000000;
+  --mike-surface: #0d0d0d;
+  --mike-sunken: #1a1a1a;
+  --mike-chip: #1a1a1a;
+  --mike-track: #3a3a3a;
+  --mike-rule: #262626;
+  --mike-ink: #ffffff;
+  --mike-ink-2: #a8a8a8;
+  --mike-ink-3: #a8a8a8;
+  --mike-cta: #ffffff;
+  --mike-on-cta: #000000;
+  --mike-accent: #ffffff;
+  --mike-accent-text: #ffffff;
+  --mike-accent-soft: #1a1a1a;
+  --mike-hero: #ffffff;
+  --mike-hero-ink: #000000;
+  --mike-hero-sub: #a8a8a8;
+  --mike-protein: #a78bfa;
+  --mike-carbs: #f472b6;
+  --mike-fat: #ffffff;
+  --gauge-vitamin: #ffb020;
+  --gauge-mineral: #4da3ff;
+  --gauge-electrolyte: #34d399;
+  --mike-protein-soft: #1a1a1a;
+  --mike-carbs-soft: #1a1a1a;
+  --mike-fat-soft: #1a1a1a;
+  --mike-glass-fill: rgba(13, 13, 13, 0.94);
+  --mike-quiet-fill: rgba(26, 26, 26, 0.9);
+}
+
+/* ---------- Cards: one fill, one 1 pt rule, radius 26 ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-card,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-hero,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe-fg,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty {
+  background-color: var(--v7-card);
+  background-image: none;
+  border: 1px solid var(--v7-rule);
+  border-radius: 26px;
+  box-shadow: none;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe-tray,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe-delete { border-radius: 26px; }
+
+/* ---------- Header: the greeting is the only serif; the date is a number line (sans) ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .v7-today-head .mike-today-title {
+  font-family: var(--v7-serif);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 30px;
+  letter-spacing: -0.02em;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-date { font-family: var(--v7-num); font-size: 12px; line-height: 16px; margin: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-head.v7-today-head { min-height: 44px; padding: 2px 0 0; gap: 10px; }
+/* The chosen buddy's art (Cap, Sprig or Ringo), 40 pt. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .v7-today-head .v7-art { width: 40px; height: 40px; border-radius: 12px; }
+/* "Meals" is a plain section heading: sans, not serif. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row .mike-today-section-title {
+  font-family: var(--v7-sans);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- Vertical rhythm: about 18% tighter ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today.mike-diary-stack { gap: 10px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week { padding: 2px 0 4px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-arrow { height: 40px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day { min-height: 52px; padding: 2px 0; gap: 4px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-chip { width: 36px; height: 36px; font-size: 15px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento { margin: 0; gap: 10px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-calories { margin: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meals { padding: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .diary-meals { gap: 8px; margin-top: 6px; }
+
+/* ---------- Score card: the gauge on the left, the legend on the right ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento.is-score-only { grid-template-columns: minmax(0, 1fr); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score { min-height: 0; padding: 12px 14px; gap: 8px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .mike-today-row { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 8px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .mike-today-section-title { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--v7-ink); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .mike-today-delta { font-size: 12px; line-height: 16px; color: var(--v7-ink-3); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-body { display: flex; align-items: center; gap: 16px; min-width: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score .mike-score-stage,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score .mike-score-stage.is-3d { flex: none; width: 88px; height: 88px; margin: 0; aspect-ratio: auto; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-stage .mike-score-ring { width: 88px; height: 88px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-side .mike-score-caption { margin: 0; text-align: left; font-size: 12px; line-height: 16px; color: var(--v7-ink-3); }
+
+/* The gauge: flat arcs, butt ends, grey remainder. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-gauge path { fill: none; stroke-linecap: butt; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-gauge-rest { stroke: var(--v7-radio); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-gauge-fill { transition: stroke-dasharray 600ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease; }
+@media (prefers-reduced-motion: reduce) { :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-gauge-fill { transition: none; } }
+
+/* One number in the centre, SF Pro with tabular figures. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-stage .mike-score-center { gap: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-stage .mike-score-number { font-size: 28px; line-height: 30px; font-weight: 600; letter-spacing: -0.02em; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-stage .mike-score-of { font-size: 12px; line-height: 14px; color: var(--v7-ink-3); }
+
+/* Legend: dot, label, value. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups > li { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups .mike-group-label { font-weight: 600; color: var(--v7-ink); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups strong { margin-left: auto; font-weight: 500; color: var(--v7-ink-3); }
+.mike-group-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--gauge-vitamin); }
+.mike-bento-groups [data-group="minerals"] .mike-group-dot { background: var(--gauge-mineral); }
+.mike-bento-groups [data-group="electrolytes"] .mike-group-dot { background: var(--gauge-electrolyte); }
+
+/* ---------- Calories: one compact card ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-hero { padding: 12px 14px 12px 16px; min-height: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-eaten { font-size: 34px; margin: 0 0 2px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-hero-label { font-size: 13px; line-height: 16px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-hero-sub { font-size: 13px; line-height: 16px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge-svg { width: 76px; height: 76px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-number { font-size: 18px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge-unit { font-size: 12px; line-height: 14px; margin-top: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge-fill { stroke: var(--v7-ink); stroke-linecap: butt; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge-track { stroke: var(--v7-radio); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge-svg circle { stroke-width: 10px; stroke-linecap: butt; }
+
+/* ---------- Calories card: eaten, the gauge, and the three macros as thin bars underneath ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-hero { display: block; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--v7-rule); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-label { font-size: 12px; line-height: 16px; color: var(--v7-ink-2); gap: 5px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-dot { width: 7px; height: 7px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-value { font-size: 13px; line-height: 17px; justify-content: flex-start; white-space: nowrap; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-goal { font-size: 12px; word-spacing: 0; margin-left: 0.3em; color: var(--v7-ink-3); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-bar { display: block; height: 4px; margin-top: 2px; border-radius: 2px; background: var(--v7-radio); overflow: hidden; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-bar-fill { display: block; height: 100%; width: 100%; border-radius: 2px; transform-origin: left center; transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease; }
+@media (prefers-reduced-motion: reduce) { :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-bar-fill { transition: none; } }
+
+/* ---------- Meals first: clear add buttons, 40 pt tiles, tight rows ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row { padding: 0 2px 2px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-head { min-height: 40px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-lead { min-height: 40px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-title, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-title { font-size: 16px; line-height: 22px; font-weight: 600; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty { padding: 0 8px 0 14px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-head, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-lead { min-height: 48px; }
+/* The add button is the one filled control in a meal: ink on the card, 32 pt visible, 44 pt to hit. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-add, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-add, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-more, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-more { position: relative; width: 32px; height: 32px; background: var(--v7-pill); border: 0; color: var(--v7-ink); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-add, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-add { color: var(--v7-ink-3); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-add::after { content: ""; position: absolute; inset: -6px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-more::after { content: ""; position: absolute; inset: -6px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-rows { padding: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe-motion-inner { padding-bottom: 6px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe-fg { padding: 8px 8px 8px 10px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-row { min-height: 40px; gap: 10px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .v7-tile.mike-food-thumb { width: 40px; height: 40px; border-radius: 12px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-identity { gap: 3px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-name { font-size: 15px; line-height: 20px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-energy-val { font-size: 16px; line-height: 20px; font-family: var(--v7-num); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-energy-unit { font-size: 12px; }
+/* "+19 micros" is grey: no warm accent. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-micros, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meta-accent { color: var(--v7-ink-3); font-weight: 500; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .food-star { color: var(--v7-ink-3); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .food-star.is-on { color: var(--v7-ink); }
+
+/* Macros in a row: a coloured dot and the value, no pill. "19 g" keeps its space. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-compact-macro { padding: 0; background: none; border-radius: 0; gap: 4px; align-items: center; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-macros-line { gap: 10px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-key { width: 7px; height: 7px; border-radius: 50%; font-size: 0; line-height: 0; overflow: hidden; flex: none; background: var(--mike-ink-3); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-key.is-protein { background: var(--mike-protein); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-key.is-carbohydrates, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-key.is-carbs { background: var(--mike-carbs); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-key.is-total-fat, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-key.is-fat, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-key.is-totalFat { background: var(--mike-fat); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-val { font-size: 12px; font-weight: 500; color: var(--v7-ink-2); font-variant-numeric: tabular-nums; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-unit { margin-left: 0.2em; }
+
+/* ---------- Secondary: Sleep and Weight sit under the meals, side by side and short ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento.is-side-only .mike-bento-side .mike-bento-tiles { grid-template-columns: 1fr 1fr; grid-template-rows: auto; gap: 8px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-tiles > .mike-bento-card { padding: 10px 12px; min-height: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-tiles .mike-bento-link { min-height: 32px; margin: 0; color: var(--v7-ink); text-decoration: underline; text-underline-offset: 3px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-tiles .mike-tile-value { font-size: 20px; margin: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-tiles .mike-today-kicker { color: var(--v7-ink-2); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-edit { margin-top: 2px; }
+
+/* ---------- Numbers: SF Pro with tabular figures, never serif ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-number,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-of,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-eaten,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-number,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-value,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-goal,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-chip,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-energy-val,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-micros,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-tile-value,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups strong,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meta,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-subtotal {
+  font-family: var(--v7-num);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* The calories card is a card like the rest: ink on the card fill, not the inverted bone hero. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-hero {
+  --mike-hero-ink: var(--v7-ink);
+  --mike-hero-sub: var(--v7-ink-3);
+}
+
+/* Nothing smaller than 12 pt. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-tile-caption,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-sleep-note,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-delta { font-size: 12px; line-height: 16px; }
+
+/* Meal kcal on the right: grey. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-subtotal { color: var(--v7-ink-3); }
+
+/* The calories ring is a plain gauge: no number inside. The left figure is in the text beside it. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-left { font-family: var(--v7-num); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--v7-ink); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge-center { display: none; }

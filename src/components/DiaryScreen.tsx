@@ -4,6 +4,7 @@ import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppState
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
+import { CompactMacros } from "./CompactMacroLine";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { CustomMealSheet } from "./CustomMealSheet";
 import { WeightLogScreen } from "./WeightLogScreen";
@@ -31,10 +32,8 @@ import { agentSourceOf } from "../lib/agentSource";
 import "../styles/today-layout.css";
 import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
-import { BuddyAvatar } from "./v7/BuddyAvatar";
-import { FoodTile } from "./v7/FoodTile";
-import { microShares } from "../lib/v7Micros";
-import { V7TodayBubble, V7TodayMicros } from "./v7/TodayV7";
+import "../styles/v7/today-surface.css";
+import { BuddyArt } from "./v7/BuddyAvatar";
 import { MikePillMark } from "./v7/MikePillMark";
 import { useBuddyPrefs } from "../state/buddyStore";
 import "../styles/connected-agents.css";
@@ -53,6 +52,7 @@ import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar } from "./ui/FoodRowIcon";
+import { FoodTile } from "./v7/FoodTile";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
@@ -414,6 +414,12 @@ export function DiaryScreen() {
    * directly so no wrapper disturbs the stack's gap or the sections' refs. The
    * keyframes are skipped under Reduce Motion in tokens.css. */
   const stackRef = useRef<HTMLDivElement | null>(null);
+  // Today wears the v7 surface tokens (src/styles/v7/today-surface.css) only while it is mounted.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-surface", "today-v7");
+    return () => { if (root.getAttribute("data-surface") === "today-v7") root.removeAttribute("data-surface"); };
+  }, []);
   useLayoutEffect(() => {
     const stack = stackRef.current;
     if (!stack) return;
@@ -437,7 +443,7 @@ export function DiaryScreen() {
   return (
     <JustLoggedContext.Provider value={justLoggedId}>
     <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
-    <div className="mike-diary-stack mike-today" data-testid="today-screen" ref={stackRef}>
+    <div className="mike-diary-stack mike-today v7" data-testid="today-screen" ref={stackRef}>
       {logMotionNode}
       <PinnedSummary visible={pinned && !editing} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
@@ -445,7 +451,7 @@ export function DiaryScreen() {
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
         {/* v7: the chosen buddy sits top-left (the Mike pill mark until one is chosen). */}
         {buddyPrefs.buddy ? (
-          <BuddyAvatar buddy={buddyPrefs.buddy} size={46} />
+          <BuddyArt buddy={buddyPrefs.buddy} size={40} />
         ) : (
           <span className="v7-mike-mark-tile v7-today-mark" aria-hidden="true"><MikePillMark size={26} /></span>
         )}
@@ -566,23 +572,10 @@ export function DiaryScreen() {
             }
           }}
         />
-      ) : (
-        /* v7 Today (frame 04): the buddy's line, the micros card, then Meals; calories, body tiles and glucose follow. */
-        <>
-          {renderers.lead()}
-          {renderers.week()}
-          <V7TodayBubble score={score} hasEntries={hasEntries} />
-          <V7TodayMicros score={score} hasEntries={hasEntries} />
-          {renderers.meals()}
-          {renderers.calories()}
-          {renderers.hero(false, true)}
-          {renderers.glucose()}
-          {renderers.summary()}
-        </>
-      );
+      ) : renderTodaySections(sections, renderers);
       })()}
 
-      {true ? null : (
+      {editing ? null : (
         <button type="button" className="mike-today-edit" data-testid="today-edit-layout" onClick={startEditing}>
           <Icon name="edit" size={16} />
           Edit Today
@@ -1005,6 +998,7 @@ function FoodList({
         const nutrients = food ? scaleFood(food, e.grams) : null;
         const kcal = nutrients?.energy ?? null;
         const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
+        const micros = nutrients ? countReportedMicros(nutrients) : 0;
         const energyId = `${rowPrefix}-${e.id}-energy`;
         const timeLabel = formatLogTime(e.addedAt);
         const agent = agentSourceOf(e);
@@ -1047,7 +1041,7 @@ function FoodList({
                   }
                 }}
               >
-                <FoodTile name={e.name} id={e.foodId} size={36} radius={11} />
+                <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={40} radius={12} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>
@@ -1062,9 +1056,8 @@ function FoodList({
                         <span className="mike-food-agent-tag" data-testid={`diary-agent-tag-${e.id}`}>{`via ${agent}`}</span>
                       </>
                     ) : null}
-                    {food ? microShares(food, e.grams).slice(0, 2).map((m) => (
-                      <span key={m.id} className="v7 v7-row-micro"><i className="v7-dot" data-tone={m.tone} />{m.short} <span className="v7-num">{m.pct}%</span></span>
-                    )) : null}
+                    <span className="mike-sub-dot" aria-hidden="true">·</span>
+                    <CompactMacros per100g={food?.per100g} grams={e.grams} />
                   </span>
                 </span>
                 <span className="mike-food-measures">
@@ -1073,6 +1066,7 @@ function FoodList({
                     {kcal != null ? <span className="mike-food-energy-unit">kcal</span> : null}
                     {food ? <span className="ms-sr-only"> {sourceLineFor(food)}</span> : null}
                   </span>
+                  {micros > 0 ? <span className="mike-food-micros">+{micros} micros</span> : null}
                 </span>
               </button>
               <FavouriteStar foodId={e.foodId} name={e.name} qualifier={e.qualifier} />

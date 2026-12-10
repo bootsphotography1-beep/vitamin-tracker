@@ -269,10 +269,10 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     expect(timeEl?.textContent).toContain("8:14");
     const row = host.querySelector(".mike-food-row");
     expect(row?.getAttribute("aria-label")).toContain("logged at");
-    // v7 Today rows show the food's two biggest nutrients with their % daily value (none when the test food reports none), not P/C/F chips.
-    const microDots = host.querySelectorAll(".mike-food-row .v7-row-micro");
-    expect(microDots.length).toBeLessThanOrEqual(2);
-    expect(host.querySelector(".mike-food-macros-line")).toBeNull();
+    const macrosLine = host.querySelector(".mike-food-macros-line")?.textContent ?? "";
+    expect(macrosLine).toContain("P7g");
+    expect(macrosLine).toContain("C9g");
+    expect(macrosLine).toContain("F6.4g");
 
     // Verify Time logged input in PortionScreen updates addedAt
     function PortionHarness() {

@@ -99,17 +99,67 @@ describe("Today hero and calories block", () => {
     expect(host.textContent).not.toContain("Low today");
   });
 
-  it("draws the canonical 28-segment ring from the shared score", () => {
+  it("draws the v7 gauge from the shared score: one flat arc per group over the 28 nutrients", () => {
     const host = mount(hero([entry], reported));
     expect(MICRONUTRIENT_RING_SEGMENTS).toBe(28);
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
-    expect(host.querySelectorAll("[data-segment]")).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
+    expect(host.querySelectorAll('[data-testid="score-gauge"]')).toHaveLength(1);
+    const groups = [...host.querySelectorAll("[data-testid='score-gauge'] g[data-group]")].map((g) => g.getAttribute("data-group"));
+    expect(groups).toEqual(["vitamin", "mineral", "electrolyte"]);
+    // Three continuous arcs, not 28 segments.
+    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(0);
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(3);
   });
 
-  it("never reports an empty day's segments as low", () => {
+  it("shows one number in the centre (the 0 to 100 score) and covered micros as the small line beside it", () => {
+    const host = mount(hero([entry], reported));
+    const centre = host.querySelector('[data-testid="score-number"]')?.textContent ?? "";
+    expect(centre).toMatch(/^\d+$/);
+    expect(host.querySelector(".mike-score-of")?.textContent).toBe("of 100");
+    expect(host.querySelector(".mike-score-caption")?.textContent).toMatch(/^\d+ of 28 covered$/);
+  });
+
+  it("folds protein, carbs and fat into the calories card as three thin bars, with no macro rings", () => {
+    const host = mount(hero([entry], reported));
+    const card = host.querySelector(".mike-kcal-hero")!;
+    expect(card.querySelectorAll(".mike-macro-bar")).toHaveLength(3);
+    expect(card.querySelectorAll("[data-macro]")).toHaveLength(3);
+    expect(host.querySelectorAll(".mike-macro-ring")).toHaveLength(0);
+    // Value plus spaced unit: "60 / 150 g".
+    const text = [...card.querySelectorAll(".mike-macro-goal")].map((g) => g.textContent);
+    for (const t of text) expect(t).toMatch(/^ \/ \d[\d.,]* g$/);
+  });
+
+  it("makes each gauge arc show its group's covered count out of its total, the legend's own numbers", () => {
+    // A food that covers vitamin C, potassium and a few more, so the arcs are not all empty.
+    const rich = { ...reported, per100g: { ...reported.per100g, vitaminC: 5000, potassium: 20000, chloride: 20000, calcium: 20000, vitaminD: 5000 } } as Food;
+    const host = mount(hero([entry], rich));
+    const legend = new Map<string, [number, number]>();
+    for (const li of host.querySelectorAll("[data-testid='score-groups'] li")) {
+      const m = /(\d+) of (\d+)/.exec(li.querySelector("strong")?.textContent ?? "")!;
+      legend.set(li.getAttribute("data-group")!, [Number(m[1]), Number(m[2])]);
+    }
+    const arcs = new Map([...host.querySelectorAll("[data-testid='score-gauge'] g[data-group]")].map((g) => [g.getAttribute("data-group")!, Number(g.getAttribute("data-fill"))]));
+    const pairs: Array<[string, string]> = [["vitamins", "vitamin"], ["minerals", "mineral"], ["electrolytes", "electrolyte"]];
+    let anyCovered = false;
+    for (const [legendKey, arcKey] of pairs) {
+      const [covered, total] = legend.get(legendKey)!;
+      expect(arcs.get(arcKey), `${arcKey} arc`).toBeCloseTo(covered / total, 3);
+      if (covered > 0) anyCovered = true;
+    }
+    expect(anyCovered).toBe(true);
+  });
+
+  it("keeps the calories ring a plain gauge: the left figure is in the text, not inside the ring", () => {
+    const host = mount(hero([entry], reported));
+    expect(host.querySelector(".mike-kcal-gauge .mike-kcal-number")).toBeNull();
+    expect(host.querySelector(".mike-kcal-gauge-center")).toBeNull();
+    expect(host.querySelector(".mike-kcal-hero-sub")?.textContent).toMatch(/of 2,000 eaten · 1,344 left/);
+  });
+
+  it("never reports an empty day's arcs as covered", () => {
     const host = mount(hero([], unknownFood));
-    expect(host.querySelectorAll('[data-segment="low"]')).toHaveLength(0);
-    expect(host.querySelectorAll('[data-segment="unknown"]')).toHaveLength(SCORE_NUTRIENT_IDS.length);
+    const fills = [...host.querySelectorAll("[data-testid='score-gauge'] g[data-fill]")].map((g) => g.getAttribute("data-fill"));
+    expect(fills).toEqual(["0.000", "0.000", "0.000"]);
   });
 
   it("does not invent low nutrients for a food that reports no micronutrients", () => {
@@ -140,7 +190,7 @@ describe("micronutrient score", () => {
     expect(SCORE_NUTRIENT_IDS).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
     expect(score.total).toBe(SCORE_NUTRIENT_IDS.length);
     expect(score.segments.some((s) => s.id === "sodium")).toBe(false);
-    expect(score.vitamins.total + score.minerals.total).toBe(score.total);
+    expect(score.vitamins.total + score.minerals.total + score.electrolytes.total).toBe(score.total);
   });
 
   it("shows the change against last week only when last week has data", () => {
