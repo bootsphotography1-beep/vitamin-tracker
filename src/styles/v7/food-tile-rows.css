@@ -1,0 +1,20 @@
+/* Food tiles inside Diary and Search rows: the same 46 pt tile, #F0F0F0 / #1A1A1A, art at 68%. */
+.v7-tile.mike-food-thumb,
+:root[data-skin="bone-mono"] .mike-today .v7-tile.mike-food-thumb,
+.v7-tile.search-result-icon,
+.food-search-results .v7-tile.search-result-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--v7-pill);
+}
+.v7-tile.mike-food-thumb img,
+.v7-tile.search-result-icon img,
+.food-search-results .v7-tile.search-result-icon img {
+  width: 68%;
+  height: 68%;
+  object-fit: contain;
+}

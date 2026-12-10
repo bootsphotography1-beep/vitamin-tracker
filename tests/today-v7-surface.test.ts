@@ -1,0 +1,73 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8");
+const css = read("src/styles/v7/today-surface.css");
+const rule = (selectorStart: string) => {
+  const i = css.indexOf(selectorStart);
+  expect(i, selectorStart).toBeGreaterThanOrEqual(0);
+  return css.slice(i, css.indexOf("}", i));
+};
+
+describe("Today v7 surface tokens", () => {
+  const light = rule(':root[data-skin="bone-mono"][data-surface="today-v7"] {');
+  const dark = rule(':root[data-skin="bone-mono"][data-surface="today-v7"][data-theme="dark"] {');
+
+  it("uses one token pair for cards and food tiles: card #F6F6F6 / #0D0D0D, tile #F0F0F0 / #1A1A1A", () => {
+    expect(light).toMatch(/--mike-surface: #f6f6f6/);
+    expect(light).toMatch(/--mike-sunken: #f0f0f0/);
+    expect(light).toMatch(/--mike-chip: #f0f0f0/);
+    expect(dark).toMatch(/--mike-surface: #0d0d0d/);
+    expect(dark).toMatch(/--mike-sunken: #1a1a1a/);
+    expect(dark).toMatch(/--mike-chip: #1a1a1a/);
+  });
+
+  it("puts the page on pure white and black, with the v7 rule and track", () => {
+    expect(light).toMatch(/--mike-canvas: #ffffff/);
+    expect(light).toMatch(/--mike-rule: #e2e2e2/);
+    expect(light).toMatch(/--mike-track: #dadada/);
+    expect(dark).toMatch(/--mike-canvas: #000000/);
+    expect(dark).toMatch(/--mike-rule: #262626/);
+    expect(dark).toMatch(/--mike-track: #3a3a3a/);
+  });
+
+  it("has none of the warm Bone Mono hexes", () => {
+    const warm = ["#F4EFE7", "#12100E", "#FFFCF7", "#1B1815", "#ECE5DA", "#161411", "#EFE8DD", "#24201C", "#E3DACD", "#2E2A25", "#E6DED2", "#2A2622", "#A4572C", "#E8A87C"];
+    for (const hex of warm) expect(css.toLowerCase(), hex).not.toContain(hex.toLowerCase());
+  });
+
+  it("is scoped to Today: other screens keep tokens.css, and the attribute is set only while Today is mounted", () => {
+    expect(css.match(/^:root\[data-skin="bone-mono"\]\[data-surface="today-v7"\]/gm)?.length).toBeGreaterThan(0);
+    expect(css).not.toMatch(/^:root\[data-skin="bone-mono"\] \{/m);
+    const diary = read("src/components/DiaryScreen.tsx");
+    expect(diary).toContain('setAttribute("data-surface", "today-v7")');
+    expect(diary).toContain('removeAttribute("data-surface")');
+  });
+
+  it("sets numbers in the system sans with tabular figures, and uses no gradient, sheen or shadow", () => {
+    expect(rule(':root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-number,')).toMatch(/--v7-num/);
+    const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(code).not.toMatch(/gradient|box-shadow: [^n]/);
+    expect(code).not.toMatch(/text-transform:\s*uppercase/);
+    const numberRule = css.slice(css.indexOf(".mike-score-number,"), css.indexOf("}", css.indexOf(".mike-score-number,")));
+    expect(numberRule).not.toMatch(/serif|newsreader/i);
+  });
+
+  it("makes cards radius 26", () => {
+    expect(css).toMatch(/border-radius: 26px/);
+  });
+});
+
+describe("Diary and Search rows use the v7 food tile", () => {
+  it("routes both through FoodTile, not the line glyphs or photos", () => {
+    for (const file of ["src/components/DiaryScreen.tsx", "src/components/SearchScreen.tsx"]) {
+      const src = read(file);
+      expect(src, file).toContain("<FoodTile");
+      expect(src, file).not.toContain("<FoodRowIcon");
+    }
+    const tile = read("src/components/v7/FoodTile.tsx");
+    expect(tile).not.toContain("FoodRowIcon");
+    expect(tile).not.toContain("foodPhotos");
+  });
+});

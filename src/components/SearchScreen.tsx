@@ -20,7 +20,8 @@ import {
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { mealTitle } from "./firstmeal/firstMealFormat";
 import { Icon } from "./ui/Icon";
-import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
+import { FavouriteStar } from "./ui/FoodRowIcon";
+import { FoodTile } from "./v7/FoodTile";
 import { formatShort } from "../lib/dates";
 import { newFoodLogDraftId, searchIsDirty, type FoodLogDraft } from "../lib/foodLogDraft";
 import { DirtyExitDialog } from "./FoodLogDraft";
@@ -612,7 +613,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               onKeyDown={desktopRowKeyDown}
               {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
             >
-              <FoodRowIcon className="search-result-icon" id={f.id} name={f.name} size={48} />
+              <FoodTile className="search-result-icon" id={f.id} name={f.name} size={46} radius={14} />
               <span className="food-content">
                 <span className="food-name-line">
                   <span className="food-name">{f.name}</span>

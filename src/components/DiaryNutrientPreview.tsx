@@ -23,7 +23,7 @@ import "../styles/phone-trends.css";
 import "../styles/today-health-and-macro.css";
 import "../styles/today-bento.css";
 
-export { segmentTargetPoint } from "./ScoreRing3D";
+export { segmentTargetPoint, ringTargetPoint } from "./ScoreRing3D";
 import { segmentTopColor } from "./ScoreRing3D";
 import { RING_SIZE, segmentPath } from "./micronutrientRingGeometry";
 
@@ -47,8 +47,8 @@ export function MicronutrientRing({ segments }: { segments: MicronutrientSegment
           data-segment={segment.state}
           style={{
             "--seg-index": index,
-            "--seg-c-l": hexCss(segmentTopColor(segment.coverage, false)),
-            "--seg-c-d": hexCss(segmentTopColor(segment.coverage, true)),
+            "--seg-c-l": hexCss(segmentTopColor(segment.coverage, false, segment.group)),
+            "--seg-c-d": hexCss(segmentTopColor(segment.coverage, true, segment.group)),
           } as CSSProperties}
         />
       ))}
@@ -308,9 +308,9 @@ export function DiaryNutrientPreview({
             {stageNode}
             {captionNode}
             <p className="mike-bento-groups" data-testid="score-groups">
-              <span data-group="vitamins">Vitamins <strong>{score.vitamins.covered}/{score.vitamins.total}</strong></span>
+              <span data-group="vitamins"><i className="mike-group-dot" aria-hidden="true" />Vitamins <strong>{score.vitamins.covered}/{score.vitamins.total}</strong></span>
               <span className="mike-bento-groups-dot" aria-hidden="true">·</span>
-              <span data-group="minerals">Minerals <strong>{score.minerals.covered}/{score.minerals.total}</strong></span>
+              <span data-group="minerals"><i className="mike-group-dot" aria-hidden="true" />Minerals <strong>{score.minerals.covered}/{score.minerals.total}</strong></span>
             </p>
           </div> : null}
           {sidePages.length > 0 ? (

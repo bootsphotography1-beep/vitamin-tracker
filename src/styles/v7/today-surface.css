@@ -1,0 +1,188 @@
+/*
+ * Today, v7 surface (owner brief 2026-12-10; spec: today-v7-restyle.md).
+ *
+ * While Today is mounted, DiaryScreen sets data-surface="today-v7" on <html>. These
+ * rules re-point the warm Bone Mono tokens (--mike-*) at the v7 neutrals, so the
+ * header, week strip, summary card, calories card, macro cards, meals and the
+ * chrome around them lose the bone, clay and peach tones. Other screens keep their
+ * own palette: the attribute is removed when Today unmounts, and tokens.css is
+ * untouched.
+ *
+ *   page    #FFFFFF / #000000      --v7-bg
+ *   card    #F6F6F6 / #0D0D0D      --v7-card, 1 pt rule #E2E2E2 / #262626
+ *   tile    #F0F0F0 / #1A1A1A      --v7-pill (food tiles and chips)
+ *   track   #DADADA / #3A3A3A      --v7-radio
+ *
+ * Numbers are never serif: the system sans with tabular figures. Newsreader is for
+ * titles and headers only. No gradients, no shadow, no sheen.
+ */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] {
+  --mike-canvas: #ffffff;
+  --mike-surface: #f6f6f6;
+  --mike-sunken: #f0f0f0;
+  --mike-chip: #f0f0f0;
+  --mike-track: #dadada;
+  --mike-rule: #e2e2e2;
+  --mike-ink: #000000;
+  --mike-ink-2: #4d4d4d;
+  --mike-ink-3: #666666;
+  --mike-cta: #000000;
+  --mike-on-cta: #ffffff;
+  --mike-accent: #e8691a;
+  --mike-accent-text: #e8691a;
+  --mike-accent-soft: #f0f0f0;
+  --mike-aura: transparent;
+  --mike-hero: #000000;
+  --mike-hero-ink: #ffffff;
+  --mike-hero-sub: #666666;
+  --mike-protein: #1e7fe8;
+  --mike-carbs: #e09400;
+  --mike-fat: #e5483b;
+  --mike-protein-soft: #f0f0f0;
+  --mike-carbs-soft: #f0f0f0;
+  --mike-fat-soft: #f0f0f0;
+  --mike-glass-fill: rgba(246, 246, 246, 0.94);
+  --mike-quiet-fill: rgba(240, 240, 240, 0.9);
+  --mike-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="bone-mono"][data-surface="today-v7"]:not([data-theme="light"]) {
+    --mike-canvas: #000000;
+    --mike-surface: #0d0d0d;
+    --mike-sunken: #1a1a1a;
+    --mike-chip: #1a1a1a;
+    --mike-track: #3a3a3a;
+    --mike-rule: #262626;
+    --mike-ink: #ffffff;
+    --mike-ink-2: #a8a8a8;
+    --mike-ink-3: #a8a8a8;
+    --mike-cta: #ffffff;
+    --mike-on-cta: #000000;
+    --mike-accent: #ff8a3d;
+    --mike-accent-text: #ff8a3d;
+    --mike-accent-soft: #1a1a1a;
+    --mike-hero: #ffffff;
+    --mike-hero-ink: #000000;
+    --mike-hero-sub: #a8a8a8;
+    --mike-protein: #4da3ff;
+    --mike-carbs: #ffb020;
+    --mike-fat: #ff6b5e;
+    --mike-protein-soft: #1a1a1a;
+    --mike-carbs-soft: #1a1a1a;
+    --mike-fat-soft: #1a1a1a;
+    --mike-glass-fill: rgba(13, 13, 13, 0.94);
+    --mike-quiet-fill: rgba(26, 26, 26, 0.9);
+  }
+}
+
+:root[data-skin="bone-mono"][data-surface="today-v7"][data-theme="dark"] {
+  --mike-canvas: #000000;
+  --mike-surface: #0d0d0d;
+  --mike-sunken: #1a1a1a;
+  --mike-chip: #1a1a1a;
+  --mike-track: #3a3a3a;
+  --mike-rule: #262626;
+  --mike-ink: #ffffff;
+  --mike-ink-2: #a8a8a8;
+  --mike-ink-3: #a8a8a8;
+  --mike-cta: #ffffff;
+  --mike-on-cta: #000000;
+  --mike-accent: #ff8a3d;
+  --mike-accent-text: #ff8a3d;
+  --mike-accent-soft: #1a1a1a;
+  --mike-hero: #ffffff;
+  --mike-hero-ink: #000000;
+  --mike-hero-sub: #a8a8a8;
+  --mike-protein: #4da3ff;
+  --mike-carbs: #ffb020;
+  --mike-fat: #ff6b5e;
+  --mike-protein-soft: #1a1a1a;
+  --mike-carbs-soft: #1a1a1a;
+  --mike-fat-soft: #1a1a1a;
+  --mike-glass-fill: rgba(13, 13, 13, 0.94);
+  --mike-quiet-fill: rgba(26, 26, 26, 0.9);
+}
+
+/* ---------- Cards: one fill, one 1 pt rule, radius 26 ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-card,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-hero,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe-fg,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty {
+  background-color: var(--v7-card);
+  background-image: none;
+  border: 1px solid var(--v7-rule);
+  border-radius: 26px;
+  box-shadow: none;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe-tray,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-swipe-delete { border-radius: 26px; }
+
+/* ---------- Header: greeting is a title (serif); the date is a number line (sans) ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .v7-today-head .mike-today-title {
+  font-family: var(--v7-serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-date { font-family: var(--v7-num); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row .mike-today-section-title {
+  font-family: var(--v7-serif);
+  font-weight: 400;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Numbers: SF Pro with tabular figures, never serif ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-number,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-of,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-eaten,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-number,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-value,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-goal,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-chip,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-energy-val,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-micros,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-tile-value,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups strong,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meta,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-subtotal {
+  font-family: var(--v7-num);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* ---------- Ring: flat gauge, v7 colours, no shadow ---------- */
+
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-stage .mike-score-seg { stroke-linecap: butt; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-stage::after { content: none; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-stage .mike-score-number { font-weight: 600; letter-spacing: -0.02em; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-score-stage .mike-score-of { color: var(--v7-ink-4); }
+
+/* Legend: a dot in the group colour, the label, the value. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups { align-items: center; color: var(--v7-ink); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups > span { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups strong { color: var(--v7-ink-3); font-weight: 500; }
+.mike-group-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--v7-vitamin-fill); }
+.mike-bento-groups [data-group="minerals"] .mike-group-dot { background: var(--v7-mineral); }
+:root[data-theme="dark"] .mike-bento-groups [data-group="vitamins"] .mike-group-dot { background: #ffb020; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-bento-groups [data-group="vitamins"] .mike-group-dot { background: #ffb020; }
+}
+
+/* Calories gauge and macro rings in the v7 colours. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge-fill { stroke: var(--v7-ink); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge-track { stroke: var(--v7-radio); }
+
+/* The calories card is a card like the rest: ink on the card fill, not the inverted bone hero. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-hero {
+  --mike-hero-ink: var(--v7-ink);
+  --mike-hero-sub: var(--v7-ink-3);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups { flex-direction: column; align-items: flex-start; gap: 4px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-groups > span.mike-bento-groups-dot { display: none; }

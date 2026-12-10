@@ -32,6 +32,7 @@ import { agentSourceOf } from "../lib/agentSource";
 import "../styles/today-layout.css";
 import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
+import "../styles/v7/today-surface.css";
 import { BuddyAvatar } from "./v7/BuddyAvatar";
 import { MikePillMark } from "./v7/MikePillMark";
 import { useBuddyPrefs } from "../state/buddyStore";
@@ -50,7 +51,8 @@ import { ResumeCard } from "./firstmeal/ResumeCard";
 import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
 import { Icon } from "./ui/Icon";
-import { FavouriteStar, FoodRowIcon } from "./ui/FoodRowIcon";
+import { FavouriteStar } from "./ui/FoodRowIcon";
+import { FoodTile } from "./v7/FoodTile";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
@@ -412,6 +414,12 @@ export function DiaryScreen() {
    * directly so no wrapper disturbs the stack's gap or the sections' refs. The
    * keyframes are skipped under Reduce Motion in tokens.css. */
   const stackRef = useRef<HTMLDivElement | null>(null);
+  // Today wears the v7 surface tokens (src/styles/v7/today-surface.css) only while it is mounted.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-surface", "today-v7");
+    return () => { if (root.getAttribute("data-surface") === "today-v7") root.removeAttribute("data-surface"); };
+  }, []);
   useLayoutEffect(() => {
     const stack = stackRef.current;
     if (!stack) return;
@@ -435,7 +443,7 @@ export function DiaryScreen() {
   return (
     <JustLoggedContext.Provider value={justLoggedId}>
     <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
-    <div className="mike-diary-stack mike-today" data-testid="today-screen" ref={stackRef}>
+    <div className="mike-diary-stack mike-today v7" data-testid="today-screen" ref={stackRef}>
       {logMotionNode}
       <PinnedSummary visible={pinned && !editing} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
@@ -1033,7 +1041,7 @@ function FoodList({
                   }
                 }}
               >
-                <FoodRowIcon className="mike-food-thumb" id={e.foodId} name={e.name} size={48} />
+                <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={46} radius={14} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>

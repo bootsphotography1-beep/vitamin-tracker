@@ -9,7 +9,7 @@ import {
   SCORE_NUTRIENT_IDS,
   selectDiaryTargets,
 } from "../src/components/diaryNutrientPreviewModel";
-import { ringFollowsInput, SCORE_RING_TILT_DEG } from "../src/components/ScoreRing3D";
+import { ringFollowsInput, SCORE_RING_TILT_DEG, setScoreRing3DEnabled } from "../src/components/ScoreRing3D";
 import { NUTRIENT_MAP, type NutrientId } from "../src/data/nutrients";
 import type { NutrientTotal } from "../src/lib/nutrition";
 
@@ -230,6 +230,8 @@ const stageOf = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-te
 const mapOf = () => document.querySelector('[data-testid="nutrient-map"]');
 
 beforeEach(() => {
+  // Today draws the flat v7 ring by default; these tests are about the WebGL ring, so turn it on.
+  setScoreRing3DEnabled(true);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   document.documentElement.setAttribute("data-theme", "dark");
@@ -240,6 +242,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setScoreRing3DEnabled(false);
   if (cleanup) await act(async () => { cleanup?.(); });
   cleanup = undefined;
   window.matchMedia = originalMatchMedia;
