@@ -99,17 +99,29 @@ describe("Today hero and calories block", () => {
     expect(host.textContent).not.toContain("Low today");
   });
 
-  it("draws the canonical 28-segment ring from the shared score", () => {
+  it("draws the v7 gauge from the shared score: one flat arc per group over the 28 nutrients", () => {
     const host = mount(hero([entry], reported));
     expect(MICRONUTRIENT_RING_SEGMENTS).toBe(28);
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
-    expect(host.querySelectorAll("[data-segment]")).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
+    expect(host.querySelectorAll('[data-testid="score-gauge"]')).toHaveLength(1);
+    const groups = [...host.querySelectorAll("[data-testid='score-gauge'] g[data-group]")].map((g) => g.getAttribute("data-group"));
+    expect(groups).toEqual(["vitamin", "mineral", "electrolyte"]);
+    // Three continuous arcs, not 28 segments.
+    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(0);
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(3);
   });
 
-  it("never reports an empty day's segments as low", () => {
+  it("shows one number in the centre (the 0 to 100 score) and covered micros as the small line beside it", () => {
+    const host = mount(hero([entry], reported));
+    const centre = host.querySelector('[data-testid="score-number"]')?.textContent ?? "";
+    expect(centre).toMatch(/^\d+$/);
+    expect(host.querySelector(".mike-score-of")?.textContent).toBe("of 100");
+    expect(host.querySelector(".mike-score-caption")?.textContent).toMatch(/^\d+ of 28 covered$/);
+  });
+
+  it("never reports an empty day's arcs as covered", () => {
     const host = mount(hero([], unknownFood));
-    expect(host.querySelectorAll('[data-segment="low"]')).toHaveLength(0);
-    expect(host.querySelectorAll('[data-segment="unknown"]')).toHaveLength(SCORE_NUTRIENT_IDS.length);
+    const fills = [...host.querySelectorAll("[data-testid='score-gauge'] g[data-fill]")].map((g) => g.getAttribute("data-fill"));
+    expect(fills).toEqual(["0.000", "0.000", "0.000"]);
   });
 
   it("does not invent low nutrients for a food that reports no micronutrients", () => {
@@ -140,7 +152,7 @@ describe("micronutrient score", () => {
     expect(SCORE_NUTRIENT_IDS).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
     expect(score.total).toBe(SCORE_NUTRIENT_IDS.length);
     expect(score.segments.some((s) => s.id === "sodium")).toBe(false);
-    expect(score.vitamins.total + score.minerals.total).toBe(score.total);
+    expect(score.vitamins.total + score.minerals.total + score.electrolytes.total).toBe(score.total);
   });
 
   it("shows the change against last week only when last week has data", () => {

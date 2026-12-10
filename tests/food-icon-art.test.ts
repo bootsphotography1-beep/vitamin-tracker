@@ -115,7 +115,8 @@ describe("v7 food art files", () => {
     const colours = new Set(shapes.flatMap((s) => [s.fill, s.stroke]).filter(Boolean));
     expect(colours.size).toBeLessThanOrEqual(6);
     // Live area: inside the 32 grid with room to spare (a long thin food may reach 28 plus the stroke).
-    for (const s of shapes) {
+    // Shapes inside a transformed group are in the group's own coordinates, so only untransformed shapes are checked.
+    for (const s of shapesOf(svg.replace(/<g transform="[^"]*">[\s\S]*?<\/g>/g, ""))) {
       if (s.raw.includes("transform=")) continue;
       expect(s.bbox[0], id).toBeGreaterThanOrEqual(1);
       expect(s.bbox[1], id).toBeGreaterThanOrEqual(1);
@@ -180,6 +181,22 @@ describe("resolving a food to its art", () => {
     expect(undrawn.icon).toBe("popcorn");
     expect(undrawn.shown).toBe(FALLBACK_ICON);
     expect(undrawn.fallback).toBe(true);
+  });
+
+  it("pins the two review cases: roasted chicken breast shows poultry, cooked brown rice shows a bowl of grain", () => {
+    const chicken = foodIconArt("Chicken breast, roasted");
+    expect(chicken.icon).toBe("chicken-breast");
+    expect(chicken.shown).toBe("chicken-drumstick");
+    expect(chicken.fallback).toBe(false);
+    expect(chicken.src).toBe(FOOD_ART["chicken-drumstick"]);
+    const rice = foodIconArt("Brown rice, cooked");
+    expect(rice.icon).toBe("rice-bowl");
+    expect(rice.shown).toBe("grain-bowl");
+    expect(rice.fallback).toBe(false);
+    expect(rice.src).toBe(FOOD_ART["grain-bowl"]);
+    // Neither shows the generic plate.
+    expect(chicken.src).not.toBe(FOOD_ART["meal-plate"]);
+    expect(rice.src).not.toBe(FOOD_ART["meal-plate"]);
   });
 
   it("keeps the old rules out of the picture: avocado oil is oil, not an avocado", () => {

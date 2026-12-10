@@ -26,7 +26,7 @@ const C = {
   gold: "#FFB020", cream: "#FFF3DC", paper: "#F4F1EC", greyMid: "#7A7A7A", stoneMid: "#8C7A62",
   leaf: "#4C9A2A", leafL: "#CFE88A", leafMid: "#3F8F2E", lime: "#8CC63F",
   blue: "#4C63D6", blueL: "#5A73E8", blueD: "#3F55C4",
-  red: "#C94A3F", redL: "#FFD9CC", tomato: "#D8402F",
+  red: "#C94A3F", redL: "#FFD9CC", tomato: "#D8402F", pink: "#F2B0A8", silver: "#AEB6BE", beanRed: "#8E2F2A", beanPale: "#F2C7BE", potato: "#A08B72", potatoMid: "#6E5A44",
   maroon: "#8A3A44", maroonL: "#C5707C", ham: "#F29CA3", hamD: "#C25560",
   choc: "#7A4A2E", chocL: "#C08A5E", orange: "#FF9F2E", slate: "#5E6F7A",
 };
@@ -57,6 +57,12 @@ const blob = (circles, fill) => path(circles.map(([cx, cy, r]) => `M${f(cx - r)}
 const bean = (cx, cy, deg, s, fill) =>
   path("M-6.5 -1C-6.5 -4.8 -2.5 -5.2 0.5 -4.3C4 -3.3 7 -3.4 7 0C7 3.6 3.5 5 0 4.8C-2.5 4.6 -1.8 2.2 -3.5 1.6C-5.2 1.2 -6.5 1.6 -6.5 -1Z", fill, { transform: `translate(${cx} ${cy}) rotate(${deg}) scale(${s})` });
 
+/** A kidney bean with its pale hilum line, drawn at the origin and placed by a transform. */
+const beanG = (cx, cy, deg, sc) =>
+  group(`translate(${cx} ${cy}) rotate(${deg}) scale(${sc})`,
+    path("M-6.5 -1C-6.5 -4.8 -2.5 -5.2 0.5 -4.3C4 -3.3 7 -3.4 7 0C7 3.6 3.5 5 0 4.8C-2.5 4.6 -1.8 2.2 -3.5 1.6C-5.2 1.2 -6.5 1.6 -6.5 -1Z", C.beanRed),
+    line("M-3.4 0.2C-2.2 -0.7 -0.6 -1 0.8 -0.5", C.beanPale));
+
 const svg = (...shapes) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">\n${shapes.join("\n")}\n</svg>\n`;
 
@@ -83,9 +89,9 @@ const ICONS = {
     line("M13 14.2L14.2 14.8M18.4 16.8L19.6 16.3M14.6 20.4L15.8 20.9", "#C98A4B"),
   ),
   "food-grains-bread-roll": svg(
-    path("M4.5 20C4.5 12 9.5 7.5 16 7.5C22.5 7.5 27.5 12 27.5 20C27.5 24 24 25.5 16 25.5C8 25.5 4.5 24 4.5 20Z", "#E0A055"),
-    path("M5 20.2C6 24 9 25.2 16 25.2C23 25.2 26 24 27 20.2C24 22 20 22.6 16 22.6C12 22.6 8 22 5 20.2Z", "#A9692F"),
-    line("M11 11.5C11.8 13 12 14.6 11.8 16.2M16 10.3C16.8 12 17 14 16.8 16M21 11.5C21.8 13 22 14.6 21.8 16.2", C.tanL),
+    path("M4.5 23.5C4.5 14 9.5 8 16 8C22.5 8 27.5 14 27.5 23.5C27.5 24.8 26.8 25.5 25.5 25.5H6.5C5.2 25.5 4.5 24.8 4.5 23.5Z", "#E0A055"),
+    path("M4.6 21.8H27.4V23.5C27.4 24.8 26.7 25.5 25.4 25.5H6.6C5.3 25.5 4.6 24.8 4.6 23.5Z", "#A9692F"),
+    line("M11.4 12.8C13.2 14.6 13.6 17.4 12.6 19.6M18 11.6C19.8 13.4 20.2 16.2 19.2 18.4", C.tanL),
   ),
   "food-grains-cracker": svg(
     rect(5.5, 7, 17.5, 17.5, 3, "#C98A4B", { transform: rot(-14, 14, 15.5) }),
@@ -95,8 +101,9 @@ const ICONS = {
 
   // Seafood
   "food-seafood-fish-fillet": svg(
-    edged("M3.5 17C5 11 12 8 19 9.5C24 10.5 28.5 13 28.8 15.2C28.5 17.5 24 21 18 22.5C11 24.2 4 22.5 3.5 17Z", "#F6EEDC", C.stoneMid),
-    line("M10 13.5C11.5 15 11.5 17.5 10 19.2M15.5 12.2C17 14.4 17 17.8 15.5 20.4M21 12.8C22.4 14.4 22.4 17 21 18.8", "#C4AE86"),
+    edged("M4.5 9C4.5 8.4 5 8 5.6 8H17C23 8.4 28.5 12.5 29 16C28.5 19.5 23.5 23 17 23.6H5.6C5 23.6 4.5 23.2 4.5 22.6Z", "#F6EEDC", C.stoneMid),
+    path("M5.4 20.2H17.4C21.8 19.8 25.8 18.2 28.2 16.6C26.8 19.4 22.6 22.4 17 22.9H5.4Z", C.silver),
+    line("M10 11.8C11.4 13.2 11.4 15.4 10 16.8M15 11.4C16.6 13 16.6 15.8 15 17.8M20 12C21.4 13.2 21.6 15.2 20.4 16.6", "#C4AE86"),
   ),
 
   // Poultry
@@ -111,54 +118,51 @@ const ICONS = {
 
   // Red meat
   "food-red-meat-beef-steak": svg(
-    path("M5 16C4 9.5 10 5.5 16.5 6C22 6.3 28 8.5 28 15C28 22 22 26.5 15 26C9 25.6 5.7 22 5 16Z", C.red),
-    path("M17 8.2C21.5 8.6 25 10.5 25.4 14.5C23.5 12.3 20.5 11 16.4 10.8Z", C.redL),
-    line("M9.5 14.5C11.5 13.4 13.6 13.8 15 15.2M13 20.5C15.6 21.8 18.8 21.4 21.2 19.6M17.6 15.8C19.4 15.4 21 16 22 17.2", C.redL),
+    path("M4 19C3 12 8 6.5 15 6C21 5.6 24.5 7.5 27 10.5C29.5 13.5 29 19 26 23C23 27 17 28 12 27C7.5 26 4.8 23 4 19Z", C.red),
+    path("M15.6 7.6C20.6 7.4 23.8 9 25.8 11.6C27.6 14 27.6 17.4 25.8 20.4C26.4 16.6 25.4 13.4 23 11.4C20.8 9.6 18 9 15.6 9.2Z", C.cream),
+    line("M8.6 18.4L14.6 12.6M11.6 23L19.6 15.4", C.cream),
   ),
   "food-red-meat-beef-ground": svg(
-    blob([[9.5, 20, 5.5], [16, 21, 6], [22.5, 20, 5.5], [12.5, 14.5, 5], [19.5, 14.5, 5], [16, 10.5, 4.2]], "#B8503F"),
-    line("M10 19C11.5 17.8 13 18 14 19.2M17.5 22C19 21 20.5 21.2 21.5 22.4M14.5 12.5C15.7 11.6 17 11.8 17.8 12.8M21 16.5C22 16 23 16.4 23.5 17.2", "#EFA08A"),
-    line("M8.2 21.8l1 .5M18 17.6l1 .6M12.4 15.9l.9.7", C.cream),
+    blob([[9.5, 20, 5.5], [16, 21, 6], [22.5, 20, 5.5], [12.5, 14.5, 5], [19.5, 14.5, 5], [16, 10.5, 4.2]], C.red),
+    blob([[10, 19, 0.8], [14.5, 22.5, 0.8], [20.5, 21, 0.8], [23.5, 18.5, 0.8], [13, 14.5, 0.8], [18.5, 12.5, 0.8], [16.5, 17.5, 0.8], [8.5, 22, 0.8]], C.cream),
   ),
   "food-red-meat-pork-chop": svg(
-    path("M4.5 18C4 11 10 6.5 17 6.8C24 7 28.5 11.5 28 17.5C27.5 23.5 21.5 26.5 15 26C9.5 25.5 5 23.5 4.5 18Z", "#EBA19B"),
-    path("M17.4 8.6C23 9 26.2 12.4 26.2 16.6C25 13.8 22 11.4 17 10.6Z", C.cream),
-    rect(7.4, 10.6, 3.4, 12, 1.7, C.cream, { transform: rot(-10, 9.1, 16.6) }),
-    line("M15 12.8C18.6 12.4 22.4 14.2 23.6 17.6", C.coralMid),
-    line("M14 20.4C17 21.4 20.6 21 22.6 19.4", C.coralMid),
+    edged("M7 11.5C9 7.8 13 6 17.5 6.2C24 6.5 28.8 10.8 28.8 16.4C28.8 22.4 23.6 26.6 17 26.6C12.4 26.6 8.6 24.8 6.6 21.6L10.6 17.2Z", C.cream, C.coralMid),
+    path("M7 11.5C9 7.8 13 6 17.5 6.2C24 6.5 28.8 10.8 28.8 16.4C28.8 22.4 23.6 26.6 17 26.6C12.4 26.6 8.6 24.8 6.6 21.6L10.6 17.2Z", C.pink, { transform: "translate(4.32 3.94) scale(0.76)" }),
+    rect(3.8, 14.8, 9, 3.6, 1.8, C.cream, { stroke: C.coralMid, "stroke-width": W, transform: rot(-8, 8.3, 16.6) }),
+    line("M15 12.6C18.6 12.2 22.4 14 23.6 17.4", C.coralMid),
   ),
-  "food-red-meat-lamb-chop": svg(group(rot(24, 16, 20),
-    path("M5 23C4 16.5 9.5 11.5 16 11.5C22 11.5 27.5 16 27 22C26.5 26.5 21.5 28 16 28C10 28 5.5 26.5 5 23Z", "#A63D40"),
-    path("M5.8 19C7 14.5 11 12.3 16 12.3C21 12.3 25.5 14.8 26.7 19C24 16.2 20 15.2 16 15.2C12 15.2 8.5 16.2 5.8 19Z", C.cream),
-    rect(14.6, 5.5, 2.8, 7.5, 0.4, C.cream),
-    circle(16, 4.8, 2.5, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
-    line("M14.6 6.5V12.6M17.4 6.5V12.6", C.stoneMid),
-    line("M11 22.4C13.5 23.6 18.5 23.6 21 22.4", C.maroonL),
-  )),
+  "food-red-meat-lamb-chop": svg(
+    rect(20.6, 5.2, 3, 9, 1.5, C.cream, { stroke: C.stoneMid, "stroke-width": W, transform: rot(45, 22.1, 9.7) }),
+    circle(26.4, 4.4, 2, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
+    circle(28, 8.6, 2, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
+    path("M3.6 19C3.2 12.8 8.4 8.8 14.8 9C21 9.2 25.8 12.6 26 17.8C26.2 23.4 21 26.8 14.8 26.6C8.6 26.4 3.9 24 3.6 19Z", C.cream, { stroke: C.coralMid, "stroke-width": W, "stroke-linejoin": "round" }),
+    path("M5.8 20.4C5.8 16.4 9.6 14.2 14.6 14.4C19.6 14.6 23.2 16.6 23.4 20C23.6 23.4 19.6 24.8 14.6 24.6C9.8 24.4 5.8 23.6 5.8 20.4Z", C.maroon),
+    line("M9.4 20.4C12 21.8 16.6 21.8 19.4 20.2", C.maroonL),
+  ),
   "food-red-meat-deli-meat": svg(
-    ellipse(19, 14, 10, 9, C.hamD, { transform: rot(-12, 19, 14) }),
-    path("M5 17C4 11 9 8 14 9C18 6.5 25 8.5 25.5 14.5C28.5 18 25.5 25 19 25C15 27.5 8 26.5 6.5 22C4.5 21 4.5 19 5 17Z", C.ham),
-    line("M9.5 15.2C11.5 13.6 14.5 13.6 16.6 15.4M12 20C14.2 21 17 21 19.5 19.6", C.hamD),
-    line("M8.5 11.2C10 10.3 11.6 10.2 13 10.6", C.cream),
+    circle(21.5, 12.5, 7.5, C.pink, { stroke: C.coralMid, "stroke-width": W }),
+    circle(16, 16, 7.5, C.pink, { stroke: C.coralMid, "stroke-width": W }),
+    circle(10.5, 19.5, 7.5, C.pink, { stroke: C.coralMid, "stroke-width": W }),
+    line("M6.2 18.4C6.8 16.2 8.4 14.8 10.4 14.6M7.4 22.4C8.6 24.2 10.6 24.8 12.6 24.4", C.cream),
   ),
-  "food-red-meat-sausage": svg(
-    rect(4, 7.5, 23, 8.5, 4.2, "#C9604A", { transform: rot(-26, 16, 16) }),
-    rect(5, 16.5, 23, 8.5, 4.2, "#B8503A", { transform: rot(-26, 16, 16) }),
-    line("M9 12.4L22 5.8", "#F0A58C"),
-    line("M12 19.3l3 -1.4M17 17l3 -1.4M22 14.8l2.6 -1.2", "#7A2E22"),
-  ),
+  "food-red-meat-sausage": svg(group(rot(-26),
+    rect(4, 7.5, 23, 8.5, 4.2, C.red),
+    rect(5, 16.5, 23, 8.5, 4.2, C.maroon),
+    line("M8 10.4H21", C.cream),
+    line("M11 19.8v2.8M16 19.8v2.8M21 19.8v2.8", C.maroonL),
+  )),
   "food-red-meat-organ-meat": svg(
-    path("M3.5 17C3 11 8.5 7 15 7.5C19 7.8 20.5 10 24 10.5C27.5 11 29 13.5 28.5 17C28 22.5 22 26.5 15 26C8.5 25.5 4 22.5 3.5 17Z", C.maroon),
-    line("M13.5 9.5C14.5 13 14.2 17.5 12.6 24", C.maroonL),
-    line("M14 15C17 14.4 21 15.6 24.5 14M13.6 19.6C17 19 20 20.2 23 19", C.maroonL),
+    path("M3.5 15C3.5 9.5 8 6.5 13 7C16 7.3 17 9.5 19 10.2C21 10.8 24 9.6 26.5 11.5C29 13.5 28.8 17.5 27 20.5C24.8 24.2 20 26 14 25.6C8 25.2 3.5 21.5 3.5 15Z", C.maroon),
+    line("M17 9.8C17.6 14 16.4 19.4 13.4 24", C.maroonL),
+    line("M18.6 15.2C21.4 15 24.2 16 26 18M9.6 12.6C11.2 14.2 12.4 16 12.6 19", C.maroonL),
   ),
 
   // Legumes
   "food-legumes-beans": svg(
-    bean(11, 12, -20, 1.05, "#A7382E"),
-    bean(21.5, 14.5, 25, 1.05, "#B8402E"),
-    bean(14, 22, 8, 1.05, "#A7382E"),
-    line("M7.4 9.6C8.8 8.9 10.4 9 11.6 9.6M18.2 12.8C19.6 12.2 21.2 12.4 22.4 13.2M10.6 20C12 19.4 13.6 19.5 14.8 20.2", "#F2A99C"),
+    beanG(11, 12, -20, 1.05),
+    beanG(21.5, 14.5, 25, 1.05),
+    beanG(14, 22, 8, 1.05),
   ),
 
   // Vegetables
@@ -168,9 +172,9 @@ const ICONS = {
     line("M16 9V27M16 15L12.6 12.4M16 15L19.4 12.4M16 20.4L12.6 18M16 20.4L19.4 18", "#E4F2B8", { transform: rot(14, 16, 28) }),
   ),
   "food-vegetables-potato": svg(
-    path("M4.5 17C4 11 9 7 16 7.5C22.5 8 28 11 28 17C28 23 22 26.5 15.5 26C9 25.5 5 22.5 4.5 17Z", "#C8955A", { transform: rot(-14) }),
-    ellipse(20.5, 12.5, 3.6, 2.1, "#DDB074", { transform: rot(-14, 20.5, 12.5) }),
-    line("M9.5 15.5l1.6 .8M14 21l1.6 .6M20.5 19.5l1.4 -.8M12 11.5l1.2 .9", C.brownMid),
+    path("M5 18C3.5 13 7 9 11.5 8.8C14 7 18.5 6.8 21.5 8.5C26.5 9 29 13 28.5 17.5C28 22.5 23.5 26 18.5 25.5C16 27 11.5 26.8 9.5 24.8C6.5 24 5.4 21 5 18Z", C.potato),
+    ellipse(20.5, 12.8, 3.4, 1.9, "#B9A78F", { transform: rot(-14, 20.5, 12.8) }),
+    line("M10.5 14l1.4.8M18 19l1.4-.5M13.5 21.6l1.2.6", C.potatoMid),
   ),
   "food-vegetables-green-pod": svg(
     path("M3.5 18.5C5.5 27.5 24 28.5 28.5 9.5C21 16 9.5 14.5 3.5 18.5Z", C.leafMid),
@@ -226,10 +230,11 @@ const ICONS = {
     line("M11.5 9.2C10.2 7.8 12.8 6.6 11.6 4.8M16.5 9.2C15.2 7.8 17.8 6.6 16.6 4.8M21.5 9.2C20.2 7.8 22.8 6.6 21.6 4.8", C.greyMid),
   ),
   "food-meals-meal-plate": svg(
-    circle(16, 16, 12.5, C.paper, { stroke: C.stoneMid, "stroke-width": W }),
-    ellipse(12.4, 16.6, 3.6, 5, C.coral, { transform: rot(-12, 12.4, 16.6) }),
-    path("M18 11.2C20.8 10.6 23.4 12 23 14.4C22.8 15.8 21.4 16.4 20.4 15.6C19.4 16.8 17.2 16.2 16.8 14.6C16.4 13.2 16.8 11.6 18 11.2Z", C.leaf),
-    ellipse(19.2, 20.2, 3.6, 2.6, C.tanL, { stroke: C.tanD, "stroke-width": W }),
+    ellipse(16, 18.8, 13, 8, "#E4DFD6", { stroke: C.stoneMid, "stroke-width": W }),
+    ellipse(16, 17, 13, 8, C.paper, { stroke: C.stoneMid, "stroke-width": W }),
+    ellipse(11.8, 17.2, 3.8, 2.4, C.coral, { transform: rot(-10, 11.8, 17.2) }),
+    path("M16 15C16 12.8 18.4 11.6 20.4 12.2C22.6 12.6 24 14 23.4 15.4C22.8 16.4 21.6 16.6 20.6 16.2C19.4 17 17.4 16.8 16.6 16Z", C.leaf),
+    ellipse(19.8, 20, 3.4, 2, C.tanL, { stroke: C.stoneMid, "stroke-width": W }),
   ),
   "food-meals-pizza": svg(
     path("M3.5 8.5C10 5 22 5 28.5 8.5C29 10.5 27.5 11.5 26.5 10.8C21 8.5 11 8.5 5.5 10.8C4.5 11.5 3 10.5 3.5 8.5Z", "#B97A3A"),
@@ -240,18 +245,18 @@ const ICONS = {
 
   // Condiments and fats
   "food-condiments-sauce": svg(
-    path("M11 12C11 10 12.6 9 14 8.4V7H18V8.4C19.4 9 21 10 21 12V26C21 27.2 20 28.5 18.6 28.5H13.4C12 28.5 11 27.2 11 26Z", C.tomato),
-    rect(13.4, 3, 5.2, 4.8, 1.2, "#F2B84B"),
-    rect(12.8, 14.5, 6.4, 7.6, 1.6, C.cream),
-    circle(16, 18.3, 1.7, C.tomato),
-    line("M12.6 11.6V13.2", C.cream),
+    path("M10.5 13C10.5 11 12.2 9.8 14 9.2V8H18V9.2C19.8 9.8 21.5 11 21.5 13V26C21.5 27.5 20.4 28.8 18.8 28.8H13.2C11.6 28.8 10.5 27.5 10.5 26Z", C.tomato),
+    path("M13 9.8V8.4C13 8 13.3 7.7 13.7 7.7L15.2 2.6H16.8L18.3 7.7C18.7 7.7 19 8 19 8.4V9.8Z", "#F2B84B"),
+    rect(12.6, 15, 6.8, 7.8, 1.6, C.cream),
+    path("M16 16.8C17 18 17.5 18.7 17.5 19.4C17.5 20.3 16.8 20.9 16 20.9C15.2 20.9 14.5 20.3 14.5 19.4C14.5 18.7 15 18 16 16.8Z", C.tomato),
+    line("M12.4 12.4V13.4", C.cream),
   ),
   "food-condiments-oil": svg(
-    path("M13.2 6V12C13.2 13.6 8.8 14.6 8.8 19.8V26C8.8 27.4 9.8 28.5 11.2 28.5H20.8C22.2 28.5 23.2 27.4 23.2 26V19.8C23.2 14.6 18.8 13.6 18.8 12V6Z", "#E5A528"),
-    rect(12.4, 2.5, 7.2, 4.4, 1.2, C.brownMid),
-    rect(11.4, 17.4, 9.2, 7, 1.6, C.cream),
-    path("M16 18.6C17.2 19.9 17.8 20.7 17.8 21.4C17.8 22.4 17 23 16 23C15 23 14.2 22.4 14.2 21.4C14.2 20.7 14.8 19.9 16 18.6Z", C.brownMid),
-    line("M11.4 12.6C10.6 14 10.2 15.4 10.2 16.8", "#FFD27A"),
+    path("M13.4 5.2L22 3.6L19.2 8V12C19.2 14 22.4 15 22.4 19.4V26.8C22.4 28 21.4 29 20.2 29H11.8C10.6 29 9.6 28 9.6 26.8V19.4C9.6 15 12.8 14 12.8 12V8Z", "#E5A528"),
+    path("M17.8 4.8L22 3.6L19.2 8L18.2 7.4Z", C.brownMid),
+    rect(11.2 , 18.4, 9.6, 6.6, 1.6, C.cream),
+    path("M16 19.4C17.2 20.6 17.8 21.4 17.8 22C17.8 23 17 23.6 16 23.6C15 23.6 14.2 23 14.2 22C14.2 21.4 14.8 20.6 16 19.4Z", C.brownMid),
+    line("M11.4 15.6C10.8 16.6 10.6 17.2 10.6 17.6", "#FFD27A"),
   ),
 
   // Nuts and seeds

@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
-<circle cx="16" cy="16" r="12.5" fill="#F4F1EC" stroke="#8C7A62" stroke-width="1.5"/>
-<ellipse cx="12.4" cy="16.6" rx="3.6" ry="5" fill="#FF8A6B" transform="rotate(-12 12.4 16.6)"/>
-<path d="M18 11.2C20.8 10.6 23.4 12 23 14.4C22.8 15.8 21.4 16.4 20.4 15.6C19.4 16.8 17.2 16.2 16.8 14.6C16.4 13.2 16.8 11.6 18 11.2Z" fill="#4C9A2A"/>
-<ellipse cx="19.2" cy="20.2" rx="3.6" ry="2.6" fill="#F0D9A0" stroke="#C98A4B" stroke-width="1.5"/>
+<ellipse cx="16" cy="18.8" rx="13" ry="8" fill="#E4DFD6" stroke="#8C7A62" stroke-width="1.5"/>
+<ellipse cx="16" cy="17" rx="13" ry="8" fill="#F4F1EC" stroke="#8C7A62" stroke-width="1.5"/>
+<ellipse cx="11.8" cy="17.2" rx="3.8" ry="2.4" fill="#FF8A6B" transform="rotate(-10 11.8 17.2)"/>
+<path d="M16 15C16 12.8 18.4 11.6 20.4 12.2C22.6 12.6 24 14 23.4 15.4C22.8 16.4 21.6 16.6 20.6 16.2C19.4 17 17.4 16.8 16.6 16Z" fill="#4C9A2A"/>
+<ellipse cx="19.8" cy="20" rx="3.4" ry="2" fill="#F0D9A0" stroke="#8C7A62" stroke-width="1.5"/>
 </svg>

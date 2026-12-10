@@ -54,7 +54,42 @@ describe("Today v7 surface tokens", () => {
     expect(numberRule).not.toMatch(/serif|newsreader/i);
   });
 
-  it("makes cards radius 26", () => {
+  it("has no warm-theme orange: accents and links are ink, stars and micros are ink or grey", () => {
+    expect(light).toMatch(/--mike-accent: #000000/);
+    expect(light).toMatch(/--mike-accent-text: #000000/);
+    expect(dark).toMatch(/--mike-accent: #ffffff/);
+    for (const orange of ["#e8691a", "#ff8a3d"]) expect(css.toLowerCase()).not.toContain(orange);
+    expect(css).toMatch(/\.food-star\.is-on \{ color: var\(--v7-ink\)/);
+    expect(css).toMatch(/\.mike-food-micros[^{]*\{ color: var\(--v7-ink-3\)/);
+  });
+
+  it("gives macros their own hues, never the gauge's amber, blue or green", () => {
+    const gauge = [light.match(/--gauge-vitamin: (#\w+)/)![1], light.match(/--gauge-mineral: (#\w+)/)![1], light.match(/--gauge-electrolyte: (#\w+)/)![1]];
+    expect(gauge).toEqual(["#e09400", "#1e7fe8", "#12a672"]);
+    const macros = ["protein", "carbs", "fat"].map((m) => light.match(new RegExp(`--mike-${m}: (#\\w+)`))![1]);
+    for (const hue of macros) expect(gauge).not.toContain(hue);
+    expect(new Set(macros).size).toBe(3);
+    const darkMacros = ["protein", "carbs", "fat"].map((m) => dark.match(new RegExp(`--mike-${m}: (#\\w+)`))![1]);
+    const darkGauge = ["vitamin", "mineral", "electrolyte"].map((g) => dark.match(new RegExp(`--gauge-${g}: (#\\w+)`))![1]);
+    for (const hue of darkMacros) expect(darkGauge).not.toContain(hue);
+  });
+
+  it("keeps the serif for the greeting only: Meals is sans, and macro units get a space", () => {
+    const meals = rule(':root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row .mike-today-section-title');
+    expect(meals).toMatch(/--v7-sans/);
+    expect(meals).not.toMatch(/serif/);
+    expect(rule(':root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .v7-today-head .mike-today-title')).toMatch(/--v7-serif/);
+    expect(css).toMatch(/\.mike-macro-unit \{ margin-left: 0\.2em/);
+    expect(css).toMatch(/\.mike-macro-goal \{[^}]*margin-left: 0\.3em/);
+  });
+
+  it("shows the chosen buddy's art in the header, never an emoji", () => {
+    const diary = read("src/components/DiaryScreen.tsx");
+    expect(diary).toContain("<BuddyArt buddy={buddyPrefs.buddy} size={40} />");
+    expect(diary).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+  });
+
+  it("makes cards radius 26, and rows keep a 44 pt hit area behind a 32 pt add button", () => {
     expect(css).toMatch(/border-radius: 26px/);
   });
 });

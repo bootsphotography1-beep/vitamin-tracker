@@ -206,7 +206,8 @@ function exampleScore(covered = 17, score: number | null = 62): MicronutrientSco
     total: segments.length,
     score,
     vitamins: { covered: 9, total: 14 },
-    minerals: { covered: 8, total: 14 },
+    minerals: { covered: 8, total: 12 },
+    electrolytes: { covered: 0, total: 2 },
     lowLabels: [],
   };
 }

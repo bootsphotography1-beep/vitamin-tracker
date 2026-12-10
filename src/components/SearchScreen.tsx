@@ -613,7 +613,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               onKeyDown={desktopRowKeyDown}
               {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
             >
-              <FoodTile className="search-result-icon" id={f.id} name={f.name} size={46} radius={14} />
+              <FoodTile className="search-result-icon" id={f.id} name={f.name} size={40} radius={12} />
               <span className="food-content">
                 <span className="food-name-line">
                   <span className="food-name">{f.name}</span>

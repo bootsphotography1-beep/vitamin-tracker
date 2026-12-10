@@ -44,12 +44,12 @@ if (mode === "sheet") {
   <div class="grid">${ids.map((id) => `<div class="cell"><div class="row">${tile(id, 46, "light")}${tile(id, 46, "dark")}${tile(id, 62, "light")}${tile(id, 62, "dark")}</div><div class="lab">${id}</div></div>`).join("")}</div>
   <h2>New hues added in batch 1 (base, light, mid detail tone)</h2>
   <div class="hues">${[
-    ["Beef red", "#C94A3F", "#FFD9CC", "#B8402E"], ["Organ maroon", "#8A3A44", "#C5707C", ""], ["Ham pink", "#F29CA3", "#FFE6E0", "#C25560"],
-    ["Pork pink", "#EBA19B", "#FFF3DC", "#B8402E"], ["Lamb red", "#A63D40", "#FFF3DC", "#C5707C"], ["Bean red", "#A7382E", "#F2A99C", ""],
+    ["Meat red", "#C94A3F", "#FFF3DC", "#B8402E"], ["Pale pink", "#F2B0A8", "#FFF3DC", "#B8402E"], ["Maroon", "#8A3A44", "#C5707C", ""],
+    ["Bean red", "#8E2F2A", "#F2C7BE", ""], ["Silver skin", "#AEB6BE", "#F6EEDC", "#8C7A62"], ["Potato grey-brown", "#A08B72", "#B9A78F", "#6E5A44"],
     ["Chocolate", "#7A4A2E", "#C08A5E", ""], ["Foil gold", "#F2C94C", "", "#B9922A"], ["Bread crust", "#A9692F", "#F7E5B8", "#C98A4B"],
-    ["Roast gold", "#D2813A", "#F2B766", ""], ["Tomato", "#D8402F", "#FFF3DC", ""], ["Sausage", "#B8503A", "#F0A58C", "#7A2E22"],
-    ["Candy pink", "#E8487A", "#FF8FB0", ""], ["Caramel", "#E8A93A", "", "#A9561E"], ["Glass slate", "#E8F0F4", "", "#5E6F7A"],
-    ["Pizza cheese", "#F5B02E", "", "#C93A32"], ["White fish", "#F6EEDC", "#C4AE86", "#8C7A62"], ["Stone edge", "#F4F1EC", "", "#8C7A62"],
+    ["Roast gold", "#D2813A", "#F2B766", ""], ["Tomato", "#D8402F", "#F2B84B", ""], ["Candy pink", "#E8487A", "#FF8FB0", ""],
+    ["Caramel", "#E8A93A", "", "#A9561E"], ["Glass slate", "#E8F0F4", "", "#5E6F7A"], ["Pizza cheese", "#F5B02E", "", "#C93A32"],
+    ["White fish", "#F6EEDC", "#C4AE86", "#8C7A62"], ["Stone edge", "#F4F1EC", "#E4DFD6", "#8C7A62"],
   ].map(([n, a, b, c]) => `<div class="hue"><span class="sw" style="background:${a}"></span>${b ? `<span class="sw" style="background:${b}"></span>` : ""}${c ? `<span class="sw" style="background:${c}"></span>` : ""}<em>${n}</em></div>`).join("")}</div>
   <h2>Style anchors (the existing v7 art)</h2>
   <div class="grid">${ANCHORS.map((id) => `<div class="cell"><div class="row">${tile(id, 46, "light")}${tile(id, 46, "dark")}${tile(id, 62, "light")}${tile(id, 62, "dark")}</div><div class="lab">${id}</div></div>`).join("")}</div>`;

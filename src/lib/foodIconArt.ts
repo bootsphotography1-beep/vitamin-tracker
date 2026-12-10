@@ -17,6 +17,18 @@ export const FOOD_ART: Readonly<Record<string, string>> = Object.fromEntries(
   }),
 );
 
+/**
+ * Icons that are not drawn yet but have a near relative that is. The food keeps its own
+ * icon id (the mapper still says chicken-breast); only the picture borrows. Drop an entry
+ * when the real drawing lands.
+ *   chicken-breast -> chicken-drumstick  (poultry reads as poultry, not as a plate)
+ *   rice-bowl      -> grain-bowl         (a bowl of grain, until rice gets its own drawing)
+ */
+export const ART_ALIAS: Readonly<Record<string, FoodIconId>> = {
+  "chicken-breast": "chicken-drumstick",
+  "rice-bowl": "grain-bowl",
+};
+
 /** The picture a food shows when its own icon is not drawn yet, and for anything unmatched. */
 export const FALLBACK_ICON: FoodIconId = "meal-plate";
 
@@ -35,5 +47,7 @@ export function foodIconArt(name: string | null | undefined): FoodIconArt {
   const { icon, fallback } = iconForFood(name);
   const own = FOOD_ART[icon];
   if (own) return { icon, shown: icon, src: own, fallback };
+  const alias = ART_ALIAS[icon];
+  if (alias && FOOD_ART[alias]) return { icon, shown: alias, src: FOOD_ART[alias], fallback };
   return { icon, shown: FALLBACK_ICON, src: FOOD_ART[FALLBACK_ICON], fallback: true };
 }

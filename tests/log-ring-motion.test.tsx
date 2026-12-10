@@ -97,7 +97,7 @@ function score(base: number, over: Partial<Record<NutrientId, number>> = {}): Mi
     state: "low" as const,
     coverage: over[id] ?? base,
   }));
-  return { segments, covered: 0, total: segments.length, score: 10, vitamins: { covered: 0, total: 14 }, minerals: { covered: 0, total: 14 }, lowLabels: [] };
+  return { segments, covered: 0, total: segments.length, score: 10, vitamins: { covered: 0, total: 14 }, minerals: { covered: 0, total: 12 }, electrolytes: { covered: 0, total: 2 }, lowLabels: [] };
 }
 
 /** The reference log: oats on an empty day lights well over 12 segments. */

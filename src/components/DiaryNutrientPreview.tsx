@@ -8,11 +8,13 @@ import {
   applySegmentCoverage,
   type CaloriesLeftModel,
   MICRONUTRIENT_RING_SEGMENTS,
+  SCORE_RING_CENTRE,
   type MacroColumnModel,
   type MicronutrientScore,
   type MicronutrientSegment,
 } from "./diaryNutrientPreviewModel";
 import { ScoreRing3D, useScoreRing3D, type ScoreRing3DHandle } from "./ScoreRing3D";
+import { MicronutrientGauge } from "./MicronutrientGauge";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
 import { RollingNumber, useSettled } from "./RollingNumber";
@@ -152,9 +154,13 @@ export function DiaryNutrientPreview({
     const paths = stageNode.querySelectorAll<SVGPathElement>(".mike-score-seg");
     // `visibility`, not `opacity`: the segments' own entry animation owns their opacity.
     paths.forEach((path, index) => { path.style.visibility = index < count ? "hidden" : ""; });
+    // The v7 gauge is three arcs, not one path per nutrient: it fades out as the segments leave.
+    const gauge = stageNode.querySelector<SVGElement>(".mike-gauge");
+    const total = score.segments.length || MICRONUTRIENT_RING_SEGMENTS;
+    if (gauge) gauge.style.opacity = count > 0 ? String(Math.max(0, 1 - count / total)) : "";
     const centre = stageNode.querySelector<HTMLElement>(".mike-score-center");
-    if (centre) centre.style.opacity = count > 0 && paths.length > 0 ? String(Math.max(0, 1 - count / paths.length)) : "";
-  }, []);
+    if (centre) centre.style.opacity = count > 0 ? String(Math.max(0, 1 - count / (paths.length || total))) : "";
+  }, [score.segments.length]);
   const setStage = useCallback((el: HTMLDivElement | null) => {
     stageElRef.current = el;
     setStageEl(el);
@@ -178,6 +184,10 @@ export function DiaryNutrientPreview({
   const coverLabel = scoreText === EM_DASH
     ? "Micronutrient score — of 100. Log food to see your score."
     : `Micronutrient score ${scoreText} of 100, ${covered} of ${score.total} nutrients covered`;
+  // One number in the middle (SCORE_RING_CENTRE); the other is the small line beside the gauge.
+  const centreCovered = SCORE_RING_CENTRE === "covered";
+  const centreNumber = centreCovered ? (scoreText === EM_DASH ? EM_DASH : String(covered)) : scoreText;
+  const centreOf = centreCovered ? `of ${score.total}` : "of 100";
 
   const titleRow = (
     <div className="mike-today-row">
@@ -216,7 +226,7 @@ export function DiaryNutrientPreview({
         data-ring={ring.ready ? "3d" : "flat"}
         data-ring-reason={ring.ready ? undefined : ring.reason ?? undefined}
       >
-        <MicronutrientRing segments={resolvedSegments} />
+        <MicronutrientGauge segments={resolvedSegments} />
         {ring.enabled ? (
           <ScoreRing3D
             ref={ringRef}
@@ -227,8 +237,8 @@ export function DiaryNutrientPreview({
           />
         ) : null}
         <div className="mike-score-center">
-          <span className="mike-score-number" data-testid="score-number">{scoreText}</span>{" "}
-          <span className="mike-score-of">of 100</span>
+          <span className="mike-score-number" data-testid="score-number">{centreNumber}</span>{" "}
+          <span className="mike-score-of">{centreOf}</span>
         </div>
       </div>
       <span id="mike-score-open-hint" className="ms-sr-only">Opens every nutrient</span>
@@ -247,11 +257,10 @@ export function DiaryNutrientPreview({
       ) : null}
     </>
   );
+  const secondary = centreCovered ? "Score out of 100" : `${score.covered} of ${score.total} covered`;
   const captionNode = (
     <p className="mike-score-caption">
-      {hasEntries
-        ? `${score.covered} of ${score.total} covered`
-        : "Log food to see your score"}
+      {hasEntries ? secondary : "Log food to see your score"}
     </p>
   );
   const sidePages = pages.filter((page) => page.id !== "mike");
@@ -277,6 +286,7 @@ export function DiaryNutrientPreview({
               <div className="mike-score-groups">
                 <SubScore label="Vitamins" covered={score.vitamins.covered} total={score.vitamins.total} />
                 <SubScore label="Minerals" covered={score.minerals.covered} total={score.minerals.total} />
+                <SubScore label="Electrolytes" covered={score.electrolytes.covered} total={score.electrolytes.total} />
               </div>
             </div>
           </div>
@@ -305,13 +315,21 @@ export function DiaryNutrientPreview({
             }}
           >
             {titleRow}
-            {stageNode}
-            {captionNode}
-            <p className="mike-bento-groups" data-testid="score-groups">
-              <span data-group="vitamins"><i className="mike-group-dot" aria-hidden="true" />Vitamins <strong>{score.vitamins.covered}/{score.vitamins.total}</strong></span>
-              <span className="mike-bento-groups-dot" aria-hidden="true">·</span>
-              <span data-group="minerals"><i className="mike-group-dot" aria-hidden="true" />Minerals <strong>{score.minerals.covered}/{score.minerals.total}</strong></span>
-            </p>
+            <div className="mike-score-body">
+              {stageNode}
+              <div className="mike-score-side">
+                {captionNode}
+                <ul className="mike-bento-groups" data-testid="score-groups">
+                  {([["vitamins", "Vitamins", score.vitamins], ["minerals", "Minerals", score.minerals], ["electrolytes", "Electrolytes", score.electrolytes]] as const).map(([key, label, count]) => (
+                    <li key={key} data-group={key}>
+                      <i className="mike-group-dot" aria-hidden="true" />
+                      <span className="mike-group-label">{label}</span>
+                      <strong>{count.covered} of {count.total}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div> : null}
           {sidePages.length > 0 ? (
             <div className="mike-bento-side" data-testid="score-bento-side">

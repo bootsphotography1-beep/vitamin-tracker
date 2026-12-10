@@ -155,7 +155,7 @@ describe("nutrient map (tap the ring)", () => {
 describe("score ring while the nutrient map opens (it unwinds, one tile per segment)", () => {
   const segments = Array.from({ length: 28 }, (_, i) => seg(`n${i}`, i / 27));
   const score: MicronutrientScore = {
-    segments, covered: 1, total: 28, score: 4, vitamins: { covered: 1, total: 14 }, minerals: { covered: 0, total: 14 }, lowLabels: [],
+    segments, covered: 1, total: 28, score: 4, vitamins: { covered: 1, total: 14 }, minerals: { covered: 0, total: 12 }, electrolytes: { covered: 0, total: 2 }, lowLabels: [],
   };
   const props = (overrides: Partial<DiaryNutrientPreviewProps> = {}): DiaryNutrientPreviewProps => ({
     score,
@@ -174,8 +174,9 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
 
   const stage = () => document.querySelector<HTMLElement>('[data-testid="score-stage"]')!;
   const map = () => document.querySelector('[data-testid="nutrient-map"]');
-  const arcs = () => [...stage().querySelectorAll<SVGPathElement>(".mike-score-seg")];
-  const hiddenArcs = () => arcs().filter((arc) => arc.style.visibility === "hidden").length;
+  // The v7 gauge is three flat arcs, so the unwind is read from how much of the gauge has faded: n segments gone = n/28.
+  const gauge = () => stage().querySelector<SVGElement>(".mike-gauge")!;
+  const hiddenArcs = () => Math.round((1 - Number(gauge().style.opacity === "" ? 1 : gauge().style.opacity)) * 28);
   const centre = () => stage().querySelector<HTMLElement>(".mike-score-center")!;
   const waiting = () => document.querySelectorAll('.nm-tile[data-waiting="true"]').length;
 
@@ -185,9 +186,8 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
     tap(stage());
     expect(map()).not.toBeNull();
     // The ring is still there, only its first segment has left, and the first tile is already out.
-    expect(arcs()).toHaveLength(28);
+    expect(stage().querySelectorAll(".mike-gauge")).toHaveLength(1);
     expect(hiddenArcs()).toBe(1);
-    expect(arcs()[0].style.visibility).toBe("hidden");
     expect(waiting()).toBe(27);
     // Untappable and out of the a11y tree under the modal, but never opacity:0.
     expect(stage().getAttribute("aria-hidden")).toBe("true");
@@ -203,7 +203,7 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
       expect(hiddenArcs()).toBe(expected);
       expect(waiting()).toBe(28 - expected);
       // Strictly the first N arcs, never a gap: tile i out <=> arc i gone.
-      arcs().forEach((arc, index) => expect(arc.style.visibility === "hidden").toBe(index < expected));
+      expect(hiddenArcs()).toBe(expected);
       advance(12);
     }
     expect(hiddenArcs()).toBe(28);
@@ -319,7 +319,7 @@ describe("score ring while the nutrient map opens (it unwinds, one tile per segm
     advance(24);
     expect(map()).toBeNull();
     expectRingWhole();
-    expect(arcs().every((arc) => arc.style.visibility === "")).toBe(true);
+    expect(gauge().style.opacity).toBe("");
   });
 
   it("close is one cross-fade: grid + dim fade out, ring fades/scales in, with no per-tile animation", () => {

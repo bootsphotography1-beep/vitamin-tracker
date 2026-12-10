@@ -1,3 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
-<g transform="rotate(24 16 20)"><path d="M5 23C4 16.5 9.5 11.5 16 11.5C22 11.5 27.5 16 27 22C26.5 26.5 21.5 28 16 28C10 28 5.5 26.5 5 23Z" fill="#A63D40"/><path d="M5.8 19C7 14.5 11 12.3 16 12.3C21 12.3 25.5 14.8 26.7 19C24 16.2 20 15.2 16 15.2C12 15.2 8.5 16.2 5.8 19Z" fill="#FFF3DC"/><rect x="14.6" y="5.5" width="2.8" height="7.5" rx="0.4" fill="#FFF3DC"/><circle cx="16" cy="4.8" r="2.5" fill="#FFF3DC" stroke="#8C7A62" stroke-width="1.5"/><path d="M14.6 6.5V12.6M17.4 6.5V12.6" stroke="#8C7A62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 22.4C13.5 23.6 18.5 23.6 21 22.4" stroke="#C5707C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="20.6" y="5.2" width="3" height="9" rx="1.5" fill="#FFF3DC" stroke="#8C7A62" stroke-width="1.5" transform="rotate(45 22.1 9.7)"/>
+<circle cx="26.4" cy="4.4" r="2" fill="#FFF3DC" stroke="#8C7A62" stroke-width="1.5"/>
+<circle cx="28" cy="8.6" r="2" fill="#FFF3DC" stroke="#8C7A62" stroke-width="1.5"/>
+<path d="M3.6 19C3.2 12.8 8.4 8.8 14.8 9C21 9.2 25.8 12.6 26 17.8C26.2 23.4 21 26.8 14.8 26.6C8.6 26.4 3.9 24 3.6 19Z" fill="#FFF3DC" stroke="#B8402E" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M5.8 20.4C5.8 16.4 9.6 14.2 14.6 14.4C19.6 14.6 23.2 16.6 23.4 20C23.6 23.4 19.6 24.8 14.6 24.6C9.8 24.4 5.8 23.6 5.8 20.4Z" fill="#8A3A44"/>
+<path d="M9.4 20.4C12 21.8 16.6 21.8 19.4 20.2" stroke="#C5707C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

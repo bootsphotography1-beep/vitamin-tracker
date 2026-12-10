@@ -161,18 +161,18 @@ describe("configurable Today layout", () => {
   afterEach(() => window.localStorage.removeItem(TODAY_LAYOUT_KEY));
 
   it("starts on the default order with Glucose off", () => {
-    expect(visibleTodaySections(DEFAULT_TODAY_LAYOUT)).toEqual(["week", "score", "body", "calories", "meals", "summary"]);
+    expect(visibleTodaySections(DEFAULT_TODAY_LAYOUT)).toEqual(["week", "score", "calories", "meals", "body", "summary"]);
     expect(loadTodayLayout()).toEqual(DEFAULT_TODAY_LAYOUT);
   });
 
   it("moves, hides and saves; Meals can move but not hide", () => {
     let layout = moveTodaySection(DEFAULT_TODAY_LAYOUT, "calories", -1);
-    expect(layout.order.slice(0, 4)).toEqual(["week", "score", "calories", "body"]);
+    expect(layout.order.slice(0, 4)).toEqual(["week", "calories", "score", "meals"]);
     expect(moveTodaySection(layout, "week", -1)).toBe(layout);
     layout = setTodaySectionVisible(layout, "body", false);
     layout = setTodaySectionVisible(layout, "glucose", true);
     layout = setTodaySectionVisible(layout, "meals", false);
-    expect(visibleTodaySections(layout)).toEqual(["week", "score", "calories", "glucose", "meals", "summary"]);
+    expect(visibleTodaySections(layout)).toEqual(["week", "calories", "score", "meals", "glucose", "summary"]);
     saveTodayLayout(layout);
     expect(loadTodayLayout()).toEqual(layout);
   });
@@ -190,7 +190,7 @@ describe("configurable Today layout", () => {
   it("reorders only the shown sections; hidden ones keep their slots", () => {
     const layout = setTodaySectionVisible(DEFAULT_TODAY_LAYOUT, "body", false);
     const next = reorderVisibleTodaySections(layout, ["meals", "week", "score", "calories", "summary"]);
-    expect(next.order).toEqual(["meals", "week", "body", "score", "glucose", "calories", "summary"]);
+    expect(next.order).toEqual(["meals", "week", "score", "calories", "body", "glucose", "summary"]);
     expect(next.hidden).toEqual(layout.hidden);
     expect(reorderVisibleTodaySections(layout, ["week"])).toBe(layout);
   });

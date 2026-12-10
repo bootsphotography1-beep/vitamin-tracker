@@ -241,7 +241,8 @@ function exampleScore(covered = 17, score: number | null = 62): MicronutrientSco
     total: segments.length,
     score,
     vitamins: { covered: 9, total: 14 },
-    minerals: { covered: 8, total: 14 },
+    minerals: { covered: 8, total: 12 },
+    electrolytes: { covered: 0, total: 2 },
     lowLabels: [],
   };
 }
@@ -361,11 +362,11 @@ describe("3D score ring · spec constants", () => {
   });
 
   it("flies a landing particle to the flat ring's segment when 3D is off, and to the 3D face when it is on", () => {
-    const rect = { left: 10, top: 20, width: 174, height: 174, right: 184, bottom: 194, x: 10, y: 20, toJSON() { return {}; } } as DOMRect;
-    // Segment 0 starts at 12 o'clock and runs clockwise: its centre sits just right of the top.
+    const rect = { left: 10, top: 20, width: 88, height: 88, right: 98, bottom: 108, x: 10, y: 20, toJSON() { return {}; } } as DOMRect;
+    // The gauge starts at bottom left and runs clockwise: segment 0 (a vitamin) sits low on the left.
     const flat = flatSegmentTargetPoint(rect, 0, 28);
-    expect(flat.y).toBeLessThan(rect.top + 87);
-    expect(flat.x).toBeGreaterThan(rect.left + 87);
+    expect(flat.x).toBeLessThan(rect.left + 44);
+    expect(flat.y).toBeGreaterThan(rect.top + 44);
     setScoreRing3DEnabled(false);
     expect(ringTargetPoint(rect, 3, 28, 1)).toEqual(flatSegmentTargetPoint(rect, 3, 28));
     setScoreRing3DEnabled(true);
@@ -562,7 +563,10 @@ describe("3D score ring · centre text and VoiceOver", () => {
     }));
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("44");
     expect(stageOf(host).getAttribute("aria-label")).toBe("Micronutrient score 44 of 100, 18 of 28 nutrients covered");
-    expect(host.querySelectorAll('[data-segment="covered"]')).toHaveLength(18);
+    // Ticket 5 drives coverage: the gauge arc fills from it.
+    const fills = [...host.querySelectorAll("g[data-fill]")].map((g) => Number(g.getAttribute("data-fill")));
+    expect(fills).toHaveLength(1);
+    expect(fills[0]).toBeGreaterThan(0);
   });
 
   it("styles the centre as Bold 58/64 tabular and Medium 15/20 ink-3, with no rules or borders", () => {
@@ -591,7 +595,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     stubReduceMotion(true);
     const { host } = mount(hero(exampleScore()));
     await advance(40);
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(host.querySelector('[data-testid="score-ring-3d"]')).toBeNull();
     expect(canvasOf()).toBeNull();
     expect(three.state.renderers).toHaveLength(0);
@@ -604,7 +609,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     stubReduceMotion(false);
     const { host } = mount(hero(exampleScore()));
     await advance(40);
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(host.querySelector('[data-testid="score-ring-3d"]')).toBeNull();
     expect(canvasOf()).toBeNull();
     expect(three.state.renderers).toHaveLength(0);
@@ -619,7 +625,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     await advance(60);
     expect(host.querySelector('[data-testid="score-ring-3d"]')).toBeNull();
     expect(canvasOf()).toBeNull();
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(stageOf(host).classList.contains("is-3d")).toBe(false);
   });
 
@@ -636,7 +643,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     expect(stageOf(host).classList.contains("is-3d")).toBe(true);
     expect(stageOf(host).classList.contains("is-3d-ready")).toBe(true);
     expect(stageOf(host).dataset.ring).toBe("3d");
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
 
     const lost = new Event("webglcontextlost", { cancelable: true });
     act(() => { canvas!.dispatchEvent(lost); });
@@ -648,7 +656,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     expect(stageOf(host).classList.contains("is-3d")).toBe(false);
     expect(stageOf(host).classList.contains("is-3d-ready")).toBe(false);
     expect(stageOf(host).dataset.ring).toBe("flat");
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(three.state.renderers[0].disposed).toBe(true);
     // The centre text and label survive the swap.
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("62");
@@ -678,7 +687,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     flag.reduced = true;
     await act(async () => { notify?.(); await sleep(20); });
     expect(canvasOf()).toBeNull();
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(stageOf(host).classList.contains("is-3d")).toBe(false);
     expect(three.state.renderers[0].disposed).toBe(true);
   });
@@ -820,7 +830,8 @@ describe("3D score ring · context creation retry", () => {
     expect(three.state.rendererParams).toHaveLength(2);
     expect(canvasOf()).toBeNull();
     expect(stageOf(host).getAttribute("data-ring-reason")).toBe("unavailable");
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
   });
 });
 

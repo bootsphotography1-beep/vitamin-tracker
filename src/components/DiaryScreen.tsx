@@ -33,7 +33,7 @@ import "../styles/today-layout.css";
 import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
 import "../styles/v7/today-surface.css";
-import { BuddyAvatar } from "./v7/BuddyAvatar";
+import { BuddyArt } from "./v7/BuddyAvatar";
 import { MikePillMark } from "./v7/MikePillMark";
 import { useBuddyPrefs } from "../state/buddyStore";
 import "../styles/connected-agents.css";
@@ -451,7 +451,7 @@ export function DiaryScreen() {
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
         {/* v7: the chosen buddy sits top-left (the Mike pill mark until one is chosen). */}
         {buddyPrefs.buddy ? (
-          <BuddyAvatar buddy={buddyPrefs.buddy} size={46} />
+          <BuddyArt buddy={buddyPrefs.buddy} size={40} />
         ) : (
           <span className="v7-mike-mark-tile v7-today-mark" aria-hidden="true"><MikePillMark size={26} /></span>
         )}
@@ -1041,7 +1041,7 @@ function FoodList({
                   }
                 }}
               >
-                <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={46} radius={14} />
+                <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={40} radius={12} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>

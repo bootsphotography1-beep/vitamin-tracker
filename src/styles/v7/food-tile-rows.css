@@ -1,4 +1,5 @@
-/* Food tiles inside Diary and Search rows: the same 46 pt tile, #F0F0F0 / #1A1A1A, art at 68%. */
+/* Food tiles inside Diary and Search rows: 40 pt (the dense rows), #F0F0F0 / #1A1A1A, art at 68%. The row around
+   the tile keeps a 44 pt hit area. */
 .v7-tile.mike-food-thumb,
 :root[data-skin="bone-mono"] .mike-today .v7-tile.mike-food-thumb,
 .v7-tile.search-result-icon,
@@ -6,9 +7,9 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: var(--v7-pill);
 }
 .v7-tile.mike-food-thumb img,

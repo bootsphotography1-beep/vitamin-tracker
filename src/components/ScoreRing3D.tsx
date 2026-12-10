@@ -7,7 +7,8 @@ import {
   type MicronutrientSegment,
 } from "./diaryNutrientPreviewModel";
 import { useReducedMotion } from "./motion/useReducedMotion";
-import { RING_RADIUS, RING_SIZE } from "./micronutrientRingGeometry";
+import { DEFAULT_GAUGE_GROUPS, GAUGE_RADIUS, GAUGE_SIZE, gaugeSegmentAngle } from "./micronutrientGaugeGeometry";
+import type { MicroTone } from "../lib/v7Micros";
 
 /* The WebGL score ring (design handoff §4, spec 204:1191).
  *
@@ -46,16 +47,16 @@ export const SCORE_RING_VIEW_MARGIN = 24;
  * peach, no warm bone tones. Values are the v7 tokens: --v7-radio, --v7-vitamin-fill,
  * --v7-mineral (the dark vitamin is the 04 frame's #FFB020). */
 export const SCORE_RING_PALETTE = {
-  dark: { track: 0x3a3a3a, accent: 0xffb020, mineral: 0x4da3ff, missing: 0x3a3a3a },
-  light: { track: 0xdadada, accent: 0xe09400, mineral: 0x1e7fe8, missing: 0xdadada },
+  dark: { track: 0x3a3a3a, accent: 0xffb020, mineral: 0x4da3ff, electrolyte: 0x34d399, missing: 0x3a3a3a },
+  light: { track: 0xdadada, accent: 0xe09400, mineral: 0x1e7fe8, electrolyte: 0x12a672, missing: 0xdadada },
 } as const;
 
-export type ScoreRingGroup = "vitamin" | "mineral";
+export type ScoreRingGroup = MicroTone;
 
-/** The covered colour of a group. Vitamins are `accent`; minerals are `mineral`. */
+/** The covered colour of a group: vitamins amber, minerals blue, electrolytes green. */
 export function groupAccent(dark: boolean, group: ScoreRingGroup = "vitamin"): number {
   const palette = dark ? SCORE_RING_PALETTE.dark : SCORE_RING_PALETTE.light;
-  return group === "mineral" ? palette.mineral : palette.accent;
+  return group === "mineral" ? palette.mineral : group === "electrolyte" ? palette.electrolyte : palette.accent;
 }
 
 /** Today draws its ring flat (the v7 gauge). The WebGL ring stays in the code, off:
@@ -209,18 +210,19 @@ export function segmentTargetPoint(
   );
 }
 
-/** Viewport coordinates of the centre of a segment on the flat v7 ring (the SVG in
- *  `.mike-score-stage`, a 174-unit square scaled to the stage). */
+/** Viewport coordinates of the centre of a segment on the flat v7 gauge (the SVG in
+ *  `.mike-score-stage`, an 88-unit square scaled to the stage). */
 export function flatSegmentTargetPoint(
   stageRect: { left: number; top: number; width: number; height: number },
   segmentIndex: number,
   totalSegments: number = MICRONUTRIENT_RING_SEGMENTS,
 ): { x: number; y: number } {
-  const angle = segmentCenterAngle(segmentIndex, totalSegments);
-  const scale = Math.min(stageRect.width, stageRect.height) / RING_SIZE;
+  const groups = totalSegments === DEFAULT_GAUGE_GROUPS.length ? DEFAULT_GAUGE_GROUPS : DEFAULT_GAUGE_GROUPS.slice(0, totalSegments);
+  const a = (gaugeSegmentAngle(segmentIndex, groups) * Math.PI) / 180;
+  const scale = Math.min(stageRect.width, stageRect.height) / GAUGE_SIZE;
   return {
-    x: stageRect.left + stageRect.width / 2 + RING_RADIUS * scale * Math.cos(angle),
-    y: stageRect.top + stageRect.height / 2 - RING_RADIUS * scale * Math.sin(angle),
+    x: stageRect.left + stageRect.width / 2 + GAUGE_RADIUS * scale * Math.cos(a),
+    y: stageRect.top + stageRect.height / 2 + GAUGE_RADIUS * scale * Math.sin(a),
   };
 }
 
