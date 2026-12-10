@@ -34,7 +34,7 @@
             <p><strong>The short version</strong></p>
             <ul>
               <li>You can use Mike without an account. Without an account, your diary, goals and settings stay on your iPhone. If you sign in, Mike backs up your diary, custom foods, recipes, saved portions, goals and diet preferences to your account and keeps them in sync on every device you sign in on.</li>
-              <li>Mike’s cloud AI sends limited data to Google’s Gemini API, a third-party AI service, and only after you allow it in the app: Ask Mike’s cloud replies, logging by text or voice, recipe search and reading nutrition labels (section 4). Mike uses Google’s free Gemini tier, so Google may use what is sent to improve its products, which can include human review. You can turn it off any time in More, then Privacy.</li>
+              <li>Mike’s cloud AI is used only to log food: the food you type or say, and nutrition-label photos, go to Google’s Gemini API, a third-party AI service, and only after you allow it in the app (section 4). No Apple Health data goes to it. Mike uses Google’s free Gemini tier, so Google may use what is sent to improve its products, which can include human review. You can turn it off any time in More, then Privacy.</li>
               <li>A few other features send limited data off your phone: online food lookups, signing in, subscriptions, product analytics, contributing a barcode, connecting your own AI agent, and tapping the TestFlight links on this website. Each one is described below.</li>
               <li>We do not sell your personal data, show ads, or track you. Mike does not combine its data with other companies’ data for advertising, does not share data with data brokers, does not use your advertising identifier, and does not show the App Tracking Transparency prompt because it does not track.</li>
               <li>This website’s home page counts visits and how far people scroll through it, using PostHog. It sets no cookies and never sends your email address (section 11).</li>
@@ -47,7 +47,7 @@
             <li><a href="#who">1. Who we are</a></li>
             <li><a href="#device">2. What stays on your iPhone</a></li>
             <li><a href="#account">3. Accounts (optional)</a></li>
-            <li><a href="#ask-mike">4. Ask Mike and cloud AI (Google Gemini)</a></li>
+            <li><a href="#ask-mike">4. Logging food with cloud AI (Google Gemini)</a></li>
             <li><a href="#food-data">5. Food databases and barcodes</a></li>
             <li><a href="#camera-voice">6. Camera, photos and voice</a></li>
             <li><a href="#health">7. Apple Health</a></li>
@@ -90,19 +90,17 @@
             <li>Cloud AI (section 4) works with or without an account, once you allow it.</li>
           </ul>
 
-          <h2 id="ask-mike">4. Ask Mike and cloud AI (Google Gemini)</h2>
-          <p>Ask Mike can answer on your iPhone. On supported iPhones it can use Apple’s on-device language model. Mike also has optional cloud AI features. They send a request to Mike’s server, a function we run on Supabase, which passes it to <strong>Google’s Gemini API</strong>, a third-party AI service, and returns the answer.</p>
-          <p><strong>Mike asks first.</strong> Before the first request goes to the cloud AI, Mike shows what would be sent, who receives it and how Google may use it, and asks you to choose Allow or Don’t allow. Nothing is sent until you choose Allow. If you choose Don’t allow, Mike stays on your iPhone: it answers and matches foods on the device, and you type nutrition-label numbers in yourself. You can turn cloud AI on or off any time in More, then Privacy. If we ever move to a different AI provider, we will update this policy and ask you again before sending anything to it.</p>
-          <p>Depending on what you ask for, the request contains:</p>
+          <h2 id="ask-mike">4. Logging food with cloud AI (Google Gemini)</h2>
+          <p>Mike uses cloud AI for one job: turning food you log into diary entries. When you type or say what you ate, or photograph a nutrition label, Mike can send that to Mike’s server, a function we run on Supabase, which passes it to <strong>Google’s Gemini API</strong>, a third-party AI service, and returns the foods and portions. Mike’s chat answers and recipe suggestions are switched off in the current app, so nothing else goes to Gemini. If we turn them back on, we will update this policy and ask you again before sending anything new.</p>
+          <p><strong>Mike asks first.</strong> Before the first request goes to the cloud AI, Mike shows what would be sent, who receives it and how Google may use it, and asks you to choose Allow or Don’t allow. Nothing is sent until you choose Allow. If you choose Don’t allow, Mike stays on your iPhone: it matches the foods you log on the device, and you type nutrition-label numbers in yourself. You can turn cloud AI on or off any time in More, then Privacy. If we ever move to a different AI provider, we will update this policy and ask you again before sending anything to it.</p>
+          <p>A request contains only:</p>
           <ul>
-            <li><strong>Ask Mike chat and meal ideas:</strong> your message, your most recent messages in that conversation (up to 8), your diet pattern, foods to avoid and the nutrients you are focusing on, and a summary of the day you are viewing: the names of up to 12 foods you logged, your calorie, protein, carbohydrate and fat totals, your daily targets, which nutrients are running low, and any day tags (Cycle, Sick, Travel, Postpartum) you set for that day. Your targets are calculated from your profile, which can include an activity level that was set from Apple Health.</li>
-            <li><strong>Online recipe search:</strong> your request, your meal slot, diet, foods to avoid, and the likes and dislikes Mike has noted. Our server may also open public recipe web pages to check what it found.</li>
-            <li><strong>Nutrition-label photos:</strong> a downsized JPEG of the label, and the barcode number if you scanned one.</li>
-            <li><strong>Logging by text or voice:</strong> the words you typed or said (never the audio) and the hour of the day.</li>
+            <li><strong>Logging food by text or voice:</strong> the words you typed or said to log a meal (never the audio) and the hour of the day.</li>
+            <li><strong>Reading a nutrition label:</strong> a downsized JPEG of the label, and the barcode number if you scanned one.</li>
           </ul>
-          <p>These requests do <strong>not</strong> include your name, email address, account identifier or Apple Health records. Our server does not save the content of these requests in its database.</p>
+          <p>These requests do <strong>not</strong> include your name, email address, account identifier, the rest of your diary, your goals or targets, or any Apple Health data or anything calculated from it. Our server does not save the content of these requests in its database.</p>
           <p><strong>How Google may use it.</strong> Mike uses Google’s free (unpaid) Gemini API tier. Under Google’s terms for that tier, Google may use the content Mike sends, and the answers it generates, to provide, improve and develop Google’s products and services, including its AI models. To do that, human reviewers at Google may read and annotate it. Google keeps this content under its own retention practices, which we do not control. Because of this, please don’t type, say or photograph anything you don’t want shared, such as private personal or medical details. If you prefer not to share anything with Google, choose Don’t allow, or turn cloud AI off in More, then Privacy.</p>
-          <p><strong>Who can use cloud AI:</strong> anyone who allows it, signed in or not. Without it, Ask Mike, food search and logging still work on your phone, and if the cloud is not reachable Mike falls back to its on-device answers. Reading a nutrition label needs cloud AI; without it you type the label in.</p>
+          <p><strong>Who can use cloud AI:</strong> anyone who allows it, signed in or not. Without it, food search and logging still work on your phone, and if the cloud is not reachable Mike falls back to matching foods on the device. Reading a nutrition label needs cloud AI; without it you type the label in.</p>
 
           <h2 id="food-data">5. Food databases and barcodes</h2>
           <p>Mike includes a built-in food catalogue. When you search for a food or look up a barcode, Mike can also ask these services, directly from your phone:</p>
@@ -127,7 +125,7 @@
           <ul>
             <li><strong>What Mike reads (if you allow it):</strong> active energy, resting energy, workouts, body weight, sleep, heart rate, resting heart rate and blood glucose. It uses them to show calories out, weight trends, sleep duration, heart rate during sleep, your glucose readings next to the meals you log, and activity summaries.</li>
             <li><strong>What Mike writes (only if you turn on “Save meals to Apple Health”):</strong> the dietary energy, protein, carbohydrates and fat of the meals you log.</li>
-            <li>Mike does not send Apple Health records to our servers, to Google’s Gemini API or to any other company, and does not store them anywhere except on your iPhone.</li>
+            <li>Mike does not send Apple Health data to our servers, to Google’s Gemini API or to any other company, and does not store them anywhere except on your iPhone.</li>
             <li>Mike never uses Health data for advertising or marketing, never sells it, and never gives it to data brokers or advertising platforms.</li>
           </ul>
           <p>One detail we want to be open about: if you let Apple Health set your activity level during setup, the setup step records that coarse category (for example “moderate”) in a product-analytics event, if analytics is switched on (see section 8). That event does not contain individual workouts, weights, sleep or any other Health record.</p>

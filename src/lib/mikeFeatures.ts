@@ -7,7 +7,12 @@
  *  suggestions are both off. Typed, spoken, photographed and scanned food still
  *  logs to the diary; anything else gets one short local reply. Turn both back
  *  on once there is a paid model key. The weekly meal-plan tab stays hidden; it
- *  has its own switch. */
+ *  has its own switch.
+ *
+ *  Privacy: turning answers or recipes back on sends more to Gemini (chat text,
+ *  a day summary with targets that can come from Apple Health). Before that,
+ *  update AI_SENT_ITEMS / AI_SHEET_POINTS (AiConsentSheet.tsx), the privacy
+ *  policy section 4 and the App Privacy notes, and bump AI_CONSENT_KEY. */
 let recipesEnabled = false;
 let answersEnabled = false;
 let mealPlanEnabled = false;

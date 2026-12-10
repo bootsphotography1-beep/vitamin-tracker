@@ -97,10 +97,11 @@ tests across 80 files (2026-12-01).
   (email, Sign in with Apple or Google) goes through Supabase.
 - Apple Health is read only after you allow it, and meals are written to it
   only when you turn that on.
-- Mike's cloud AI (Ask Mike replies, logging by text or voice, recipe search,
-  nutrition-label reading) goes through the `mike-chat` Edge Function to
-  Google's Gemini API, and only after the person taps Allow on the consent
-  sheet (`src/lib/aiConsent.ts`). More › Privacy turns it off again; declining
+- Mike's cloud AI is used only to log food (AI answers and recipes are off in
+  `src/lib/mikeFeatures.ts`): typed or spoken food lines and nutrition-label
+  photos go through the `mike-chat` Edge Function to Google's Gemini API, and
+  only after the person taps Allow on the consent sheet
+  (`src/lib/aiConsent.ts`). More › Privacy turns it off again; declining
   keeps everything on the device.
 - Subscriptions run through Superwall (StoreKit); purchase events also go to
   PostHog. Product analytics (PostHog) run only when a PostHog key is

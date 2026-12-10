@@ -1,9 +1,10 @@
 /**
  * Consent for Mike's cloud AI (App Review Guideline 5.1.2(i)).
  *
- * Ask Mike's cloud replies, logging by text or voice, recipe search and
- * nutrition-label reading send data through Mike's server to a third-party AI
- * (Google Gemini). Nothing is sent until the person says yes:
+ * Logging food by text or voice and reading nutrition labels send data
+ * through Mike's server to a third-party AI (Google Gemini). Ask Mike's chat
+ * answers and recipe search would too, but they are off in this build
+ * (src/lib/mikeFeatures.ts). Nothing is sent until the person says yes:
  *
  *  - "unset"    never asked. The first cloud request opens the consent sheet
  *               and waits for the answer.

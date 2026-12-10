@@ -104,7 +104,7 @@ export function PrivacyPanel({ onBack }: { onBack: () => void }) {
           {AI_NOT_SENT} Mike uses Google’s free Gemini tier: {AI_GOOGLE_USE}
         </p>
         <p className="mike-ai-consent-hint">
-          With cloud AI off, Mike answers and matches foods on your iPhone, and you type label numbers in yourself.
+          With cloud AI off, Mike matches the foods you log on your iPhone, and you type label numbers in yourself.
         </p>
       </div>
 
