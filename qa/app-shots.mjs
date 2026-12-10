@@ -38,15 +38,30 @@ scenarios.connectEmpty = async (page) => {
   await page.route("**/api/grants", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ grants: [] }) }));
   await scenarios.connect(page);
 };
+scenarios.logAgentNone = async (page) => {
+  await page.unroute("**/api/grants");
+  await page.route("**/api/grants", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ grants: [] }) }));
+  await scenarios.log(page);
+  await page.waitForTimeout(500);
+};
+scenarios.logAgentDismissed = async (page) => {
+  await scenarios.log(page);
+  await page.getByTestId("ql-agent-dismiss").click();
+  await page.waitForTimeout(500);
+};
 scenarios.logEmpty = async (page) => { await scenarios.log(page); };
 // Dynamic Type stand-in: the whole page scaled 1.35x (about the first accessibility size) so every row has to cope with ~28% less width.
 scenarios.logLarge = async (page) => {
-  await page.evaluate(() => { document.documentElement.setAttribute("data-mike-large-text", ""); document.documentElement.style.zoom = "1.35"; });
   await scenarios.log(page);
+  await page.evaluate(() => { document.documentElement.setAttribute("data-mike-large-text", ""); document.documentElement.style.zoom = "1.35"; });
+  await page.waitForTimeout(900);
 };
 scenarios.dropdownLarge = async (page) => {
+  await scenarios.portion(page);
   await page.evaluate(() => { document.documentElement.setAttribute("data-mike-large-text", ""); document.documentElement.style.zoom = "1.35"; });
-  await scenarios.dropdown(page);
+  await page.waitForTimeout(500);
+  await page.locator(".v7-unit-pill").click();
+  await page.waitForTimeout(900);
 };
 scenarios.buddyPicker = async (page) => {
   await page.getByTestId("header-profile-avatar").click();

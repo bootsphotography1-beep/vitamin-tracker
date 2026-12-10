@@ -23,6 +23,7 @@ import { favouriteAdd, useFavouriteCatalogReady, useFavouriteFoods } from "../li
 import { QuickLogActions } from "./StickyActions";
 import { haptic } from "../lib/haptics";
 import { requestConnectedAgents } from "../lib/agentsRequest";
+import { setBuddyPrefs, useBuddyPrefs } from "../state/buddyStore";
 import { listGrants, agentMcpBaseUrl } from "../lib/agentGrants";
 import { useAuthOptional } from "../state/AuthContext";
 import { usePremiumOptional } from "../state/PremiumContext";
@@ -86,41 +87,57 @@ function LogTabs() {
   );
 }
 
-/** "Log with your agent": the way into Connect an agent. Shown where connected agents exist (signed in, Premium, server set up). */
+/** "Log with your agent": the way into Connect an agent. Shown where connected agents exist (signed in, Premium, server set up)
+ *  until it is dismissed with the x; dismissing is remembered on this device and More › Connected agents still reaches the screen. */
 function AgentRow() {
   const { dispatch } = useAppState();
   const auth = useAuthOptional();
   const premium = usePremiumOptional();
+  const { agentRowDismissed } = useBuddyPrefs();
   const available = auth?.status === "authenticated" && isUuid(auth.user?.id) && agentMcpBaseUrl() !== null && premium?.isPremium === true;
   const [connected, setConnected] = useState<string | null>(null);
   useEffect(() => {
-    if (!available) return undefined;
+    if (!available || agentRowDismissed) return undefined;
     let active = true;
     listGrants().then(
       (grants) => { if (active) setConnected(grants[0]?.clientName ?? null); },
       () => { if (active) setConnected(null); },
     );
     return () => { active = false; };
-  }, [available]);
-  if (!available) return null;
+  }, [available, agentRowDismissed]);
+  if (!available || agentRowDismissed) return null;
   return (
-    <button
-      type="button"
-      className="v7-agent-row"
-      data-testid="ql-agent-row"
-      onClick={() => {
-        haptic("light");
-        requestConnectedAgents();
-        dispatch({ type: "navigate", view: "preferences" });
-      }}
-    >
-      <Icon name="spark" size={16} />
-      <span>Log with your agent</span>
-      <span className="v7-agent-state">
-        {connected ? <><i className="v7-agent-dot" /><span className="v7-agent-label">{connected} connected</span></> : null}
-        <Icon name="chevronRight" size={16} />
-      </span>
-    </button>
+    <div className="v7-agent-wrap">
+      <button
+        type="button"
+        className="v7-agent-row"
+        data-testid="ql-agent-row"
+        onClick={() => {
+          haptic("light");
+          requestConnectedAgents();
+          dispatch({ type: "navigate", view: "preferences" });
+        }}
+      >
+        <Icon name="spark" size={16} />
+        <span>Log with your agent</span>
+        <span className="v7-agent-state">
+          {connected ? <><i className="v7-agent-dot" /><span className="v7-agent-label">{connected} connected</span></> : <span className="v7-agent-label">Connect an agent</span>}
+          <Icon name="chevronRight" size={16} />
+        </span>
+      </button>
+      <button
+        type="button"
+        className="v7-agent-dismiss"
+        data-testid="ql-agent-dismiss"
+        aria-label="Hide Log with your agent"
+        onClick={() => {
+          haptic("light");
+          setBuddyPrefs({ agentRowDismissed: true });
+        }}
+      >
+        <Icon name="close" size={16} />
+      </button>
+    </div>
   );
 }
 

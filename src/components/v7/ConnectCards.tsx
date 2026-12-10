@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import "../../styles/v7/v7.css";
 import { Icon } from "../ui/Icon";
-import { Qr } from "./Qr";
 
 export function SectionLabel({ children }: { children: ReactNode }) {
   return <p className="v7-label">{children}</p>;
@@ -29,17 +28,8 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-/** MCP server URL (copy), optional connection token (copy), QR code and what it is for. */
-export function ConnectionCard({
-  url,
-  token,
-  onRegenerate,
-}: {
-  url: string;
-  /** Masked token text, e.g. "mk_live_••••••••••". Only given when the server really issues one. */
-  token?: { masked: string; copyValue: string };
-  onRegenerate?: () => void;
-}) {
+/** The MCP server URL with a copy button. The agent signs in to your Mike account itself over MCP (OAuth), so there is no token to copy. */
+export function ConnectionCard({ url }: { url: string }) {
   return (
     <div className="v7-card v7-connect-card">
       <div className="v7-field-row">
@@ -49,29 +39,7 @@ export function ConnectionCard({
         </div>
         <CopyButton value={url} label="server URL" />
       </div>
-      {token ? (
-        <div className="v7-field-row">
-          <div className="v7-field-text">
-            <span className="v7-field-label">Connection token</span>
-            <span className="v7-field-value">{token.masked}</span>
-          </div>
-          <CopyButton value={token.copyValue} label="connection token" />
-        </div>
-      ) : null}
-      <div className="v7-qr-row">
-        <Qr value={url} label="QR code for the Mike server address" />
-        <div className="v7-qr-text">
-          <span className="v7-qr-title">Scan from your agent</span>
-          <p className="v7-qr-body">
-            {token
-              ? "Open your agent’s MCP settings and scan to add Mike. The token is shown once."
-              : "Open your agent’s MCP settings and scan to add Mike. You sign in when it asks."}
-          </p>
-          {token && onRegenerate ? (
-            <button type="button" className="v7-link-btn" onClick={onRegenerate}>Regenerate token</button>
-          ) : null}
-        </div>
-      </div>
+      <p className="v7-connect-how">Add this URL to your agent, then sign in with your Mike account when it asks.</p>
     </div>
   );
 }

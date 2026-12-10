@@ -101,7 +101,7 @@ export function DevGallery() {
       <section>
         <h2>Connect an agent</h2>
         <SectionLabel>Connect</SectionLabel>
-        <ConnectionCard url="https://mcp.mike.app/v1/mcp" token={{ masked: "mk_live_••••••••••", copyValue: "mk_live_example" }} onRegenerate={() => undefined} />
+        <ConnectionCard url="https://mcp.mike.app/v1/mcp" />
         <SectionLabel>Connected agents</SectionLabel>
         <ConnectedAgentCard name="Dots" status="Connected · last active 8:05 AM" />
         <SectionLabel>Permissions</SectionLabel>

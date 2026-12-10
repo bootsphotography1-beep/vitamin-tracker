@@ -15,14 +15,14 @@ async function load() {
 describe("buddyStore", () => {
   it("starts empty", async () => {
     const { getBuddyPrefs } = await load();
-    expect(getBuddyPrefs()).toEqual({ buddy: null, glp1: null, glp1Schedule: null, introDone: false });
+    expect(getBuddyPrefs()).toEqual({ buddy: null, glp1: null, glp1Schedule: null, introDone: false, agentRowDismissed: false });
   });
 
   it("sets, gets and merges patches", async () => {
     const { getBuddyPrefs, setBuddyPrefs } = await load();
     setBuddyPrefs({ buddy: "sprig" });
     setBuddyPrefs({ glp1: "yes", glp1Schedule: "weekly" });
-    expect(getBuddyPrefs()).toEqual({ buddy: "sprig", glp1: "yes", glp1Schedule: "weekly", introDone: false });
+    expect(getBuddyPrefs()).toEqual({ buddy: "sprig", glp1: "yes", glp1Schedule: "weekly", introDone: false, agentRowDismissed: false });
   });
 
   it("persists to localStorage under mike.v7.buddy and restores on load", async () => {
@@ -37,7 +37,20 @@ describe("buddyStore", () => {
   it("rejects invalid stored values", async () => {
     window.localStorage.setItem(KEY, JSON.stringify({ buddy: "dragon", glp1: "maybe", glp1Schedule: "hourly", introDone: "yes" }));
     const { getBuddyPrefs } = await load();
-    expect(getBuddyPrefs()).toEqual({ buddy: null, glp1: null, glp1Schedule: null, introDone: false });
+    expect(getBuddyPrefs()).toEqual({ buddy: null, glp1: null, glp1Schedule: null, introDone: false, agentRowDismissed: false });
+  });
+
+  it("remembers that the Log with your agent row was dismissed, and only a real true counts", async () => {
+    const first = await load();
+    first.setBuddyPrefs({ agentRowDismissed: true });
+    expect(JSON.parse(window.localStorage.getItem(KEY)!)).toMatchObject({ agentRowDismissed: true });
+    vi.resetModules();
+    const second = await load();
+    expect(second.getBuddyPrefs().agentRowDismissed).toBe(true);
+    window.localStorage.setItem(KEY, JSON.stringify({ agentRowDismissed: "true" }));
+    vi.resetModules();
+    const third = await load();
+    expect(third.getBuddyPrefs().agentRowDismissed).toBe(false);
   });
 
   it("falls back to empty on corrupt JSON", async () => {

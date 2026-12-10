@@ -12,10 +12,12 @@ export interface BuddyPrefs {
   glp1Schedule: Glp1Schedule | null;
   /** The v7 intro (buddy, then GLP-1) has been completed or left on its own. */
   introDone: boolean;
+  /** The "Log with your agent" row on Log food was dismissed (Settings still reaches Connect an agent). */
+  agentRowDismissed: boolean;
 }
 
 const KEY = "mike.v7.buddy";
-const EMPTY: BuddyPrefs = { buddy: null, glp1: null, glp1Schedule: null, introDone: false };
+const EMPTY: BuddyPrefs = { buddy: null, glp1: null, glp1Schedule: null, introDone: false, agentRowDismissed: false };
 const BUDDY_IDS: readonly BuddyId[] = ["cap", "sprig", "ringo"];
 
 function read(): BuddyPrefs {
@@ -28,6 +30,7 @@ function read(): BuddyPrefs {
       glp1: parsed.glp1 === "yes" || parsed.glp1 === "no" ? parsed.glp1 : null,
       glp1Schedule: parsed.glp1Schedule === "weekly" || parsed.glp1Schedule === "daily" || parsed.glp1Schedule === "unsure" ? parsed.glp1Schedule : null,
       introDone: parsed.introDone === true,
+      agentRowDismissed: parsed.agentRowDismissed === true,
     };
   } catch {
     return EMPTY;

@@ -113,17 +113,14 @@ describe("AmountCard", () => {
 });
 
 describe("ConnectionCard", () => {
-  it("shows the server URL and QR, and no token row unless a token is given", () => {
+  it("shows the server URL and the one-line sign-in instruction, with no QR code and no token row", () => {
     const host = mount(createElement(ConnectionCard, { url: "https://mcp.example.invalid/mcp" }));
     expect(host.textContent).toContain("https://mcp.example.invalid/mcp");
+    expect(host.textContent).toContain("Add this URL to your agent, then sign in with your Mike account when it asks.");
     expect(host.textContent).not.toContain("Connection token");
-    expect(host.querySelector(".v7-qr-row")).not.toBeNull();
-  });
-
-  it("adds a token row when a token prop is given", () => {
-    const host = mount(createElement(ConnectionCard, { url: "https://mcp.example.invalid/mcp", token: { masked: "mk_live_••••", copyValue: "mk_live_secret" } }));
-    expect(host.textContent).toContain("Connection token");
-    expect(host.textContent).toContain("mk_live_••••");
+    expect(host.textContent).not.toContain("Regenerate");
+    expect(host.querySelector(".v7-qr, svg[role=img]")).toBeNull();
+    expect(host.querySelector('button[aria-label="Copy server URL"]')).not.toBeNull();
   });
 });
 
