@@ -28,7 +28,7 @@ export function foodArt(name: string): string | null {
 export function FoodTile({ name, id, size, radius, fluid = false }: { name: string; id?: string; size: number; radius: number; /** Fill the parent (square) instead of a fixed size. */ fluid?: boolean }) {
   const art = foodArt(name);
   return (
-    <span className="v7-tile" style={fluid ? { width: "100%", aspectRatio: "1", borderRadius: radius } : { width: size, height: size, borderRadius: radius }} aria-hidden="true">
+    <span className="v7 v7-tile" style={fluid ? { width: "100%", aspectRatio: "1", borderRadius: radius } : { width: size, height: size, borderRadius: radius }} aria-hidden="true">
       {art ? <img src={art} alt="" /> : <FoodRowIcon name={name} id={id} size={Math.round(size * 0.52)} className="v7-glyph" />}
     </span>
   );

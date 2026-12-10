@@ -49,6 +49,7 @@ scenarios.logAgentDismissed = async (page) => {
   await page.getByTestId("ql-agent-dismiss").click();
   await page.waitForTimeout(500);
 };
+scenarios.existingUser = async (page) => { await page.waitForSelector(".v7-intro", { timeout: 8000 }); await page.waitForTimeout(600); };
 scenarios.logEmpty = async (page) => { await scenarios.log(page); };
 // Dynamic Type stand-in: the whole page scaled 1.35x (about the first accessibility size) so every row has to cope with ~28% less width.
 scenarios.logLarge = async (page) => {
@@ -95,11 +96,11 @@ for (const w of widths) for (const scheme of ["light", "dark"]) {
   const page = await ctx.newPage();
   await page.route(/posthog/, (r) => r.abort());
   await page.route("**/api/grants", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ grants: [{ id: "g1", client_name: "Dots", created_at: "2026-12-08T10:00:00Z", last_used_at: "2026-12-10T08:05:00Z", scopes: ["diary:read", "diary:write"] }] }) }));
-  await seed(page, { intro: !["intro","introPicked","glp1","glp1Yes"].includes(scenario), withDiary: scenario !== "logEmpty", withFavs: scenario !== "logEmpty" });
+  await seed(page, { buddy: scenario === "existingUser" ? null : "cap", intro: !["intro","introPicked","glp1","glp1Yes"].includes(scenario), withDiary: scenario !== "logEmpty", withFavs: scenario !== "logEmpty" });
   await page.goto(BASE, { waitUntil: "networkidle" });
   await page.waitForTimeout(1500);
   const hide = page.getByRole("button", { name: "Hide Get started" });
-  if (await hide.count()) { await hide.click(); await page.waitForTimeout(500); }
+  if (scenario !== "existingUser" && (await hide.count())) { await hide.click(); await page.waitForTimeout(500); }
   await scenarios[scenario](page);
   await page.screenshot({ path: `qa/v7-screenshots/${scenario}-${w}-${scheme}.png` });
   await ctx.close();

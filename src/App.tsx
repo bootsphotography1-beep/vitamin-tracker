@@ -270,9 +270,11 @@ function FirstMealHost({
     api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
   const buddyPrefs = useBuddyPrefs();
   /* v7 onboarding steps 1–2 (buddy, GLP-1) come first on a true first run only. */
-  const showsIntro = kind === "first-run" && firstLaunch.current && !buddyPrefs.introDone && !desktop;
   const showsFlow = (kind === "first-run" && firstLaunch.current) ||
     kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || pendingSavedResult;
+  /* v7 steps 1–2 (buddy, GLP-1): first on a true first run, and once for everyone who already has an account on this device
+   * (they never saw them in onboarding), so every user gets the buddy on Today. Not while another onboarding flow is open. */
+  const showsIntro = !desktop && !buddyPrefs.introDone && (showsFlow ? kind === "first-run" && firstLaunch.current : true);
   const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
   useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, desktop });
   const wasShowingFlow = useRef(showsFlow);

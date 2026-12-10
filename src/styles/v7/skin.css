@@ -1,0 +1,28 @@
+/*
+ * Mike v7 palette for the whole app (owner, 2026-12-10: every screen shows v7, not just the new ones).
+ * Re-points the Bone Mono tokens at the v7 greys: white / black ground, #F6F6F6 / #0D0D0D cards, black / white primary.
+ * `:root:root` outranks the Bone Mono token blocks whatever order the stylesheets load in.
+ */
+:root:root[data-skin="bone-mono"] {
+  --mike-canvas: #ffffff; --mike-surface: #f6f6f6; --mike-sunken: #f0f0f0; --mike-track: #e2e2e2; --mike-chip: #f0f0f0;
+  --mike-ink: #000000; --mike-ink-2: #4d4d4d; --mike-ink-3: #666666; --mike-rule: #e2e2e2;
+  --mike-cta: #000000; --mike-on-cta: #ffffff; --mike-hero: #000000; --mike-hero-ink: #ffffff; --mike-hero-sub: #b0b0b0;
+  --mike-aura: transparent; --mike-glass-fill: rgba(255, 255, 255, 0.96); --mike-quiet-fill: rgba(240, 240, 240, 0.92);
+  --mike-accent: #000000; --mike-accent-text: #4d4d4d; --mike-accent-soft: #f0f0f0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:root[data-skin="bone-mono"]:not([data-theme="light"]) {
+    --mike-canvas: #000000; --mike-surface: #0d0d0d; --mike-sunken: #1a1a1a; --mike-track: #262626; --mike-chip: #1a1a1a;
+    --mike-ink: #ffffff; --mike-ink-2: #a8a8a8; --mike-ink-3: #a8a8a8; --mike-rule: #262626;
+    --mike-cta: #ffffff; --mike-on-cta: #000000; --mike-hero: #ffffff; --mike-hero-ink: #000000; --mike-hero-sub: #595959;
+    --mike-aura: transparent; --mike-glass-fill: rgba(13, 13, 13, 0.96); --mike-quiet-fill: rgba(26, 26, 26, 0.92);
+    --mike-accent: #ffffff; --mike-accent-text: #a8a8a8; --mike-accent-soft: #1a1a1a;
+  }
+}
+:root:root[data-skin="bone-mono"][data-theme="dark"] {
+  --mike-canvas: #000000; --mike-surface: #0d0d0d; --mike-sunken: #1a1a1a; --mike-track: #262626; --mike-chip: #1a1a1a;
+  --mike-ink: #ffffff; --mike-ink-2: #a8a8a8; --mike-ink-3: #a8a8a8; --mike-rule: #262626;
+  --mike-cta: #ffffff; --mike-on-cta: #000000; --mike-hero: #ffffff; --mike-hero-ink: #000000; --mike-hero-sub: #595959;
+  --mike-aura: transparent; --mike-glass-fill: rgba(13, 13, 13, 0.96); --mike-quiet-fill: rgba(26, 26, 26, 0.92);
+  --mike-accent: #ffffff; --mike-accent-text: #a8a8a8; --mike-accent-soft: #1a1a1a;
+}

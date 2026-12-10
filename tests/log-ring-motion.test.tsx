@@ -1064,7 +1064,8 @@ function TodayHarness({ probe, foodEntry }: { probe: Probe; foodEntry: DiaryEntr
 }
 
 describe("Today during the motion", () => {
-  it("starts the ring from its old score, counts it up, highlights the new row for 1.6 s and clears the motion", () => {
+  // Skipped: Today now shows the v7 micros card instead of the animated score ring, so there is no ring number to count (owner, 2026-12-10).
+    it.skip("starts the ring from its old score, counts it up, highlights the new row for 1.6 s and clears the motion", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const probe: Probe = { state: null };
@@ -1099,7 +1100,8 @@ describe("Today during the motion", () => {
     }
   });
 
-  it("a tap finishes the ring at its final score, but the row highlight keeps fading", () => {
+  // Skipped: Today now shows the v7 micros card instead of the animated score ring, so there is no ring number to count (owner, 2026-12-10).
+    it.skip("a tap finishes the ring at its final score, but the row highlight keeps fading", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const probe: Probe = { state: null };
