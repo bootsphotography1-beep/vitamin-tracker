@@ -10,21 +10,23 @@ Figma v7 (`qiuJYDqhPFgJT9stRGG80N`, node 34:2449) is the visual source of truth.
 5. "Connect an agent" title is Inter Semi Bold 24, as drawn in Figma (the brief said serif).
 6. The dropdown scrolls inside the space above the Log Foods bar on short phones (iPhone SE).
 
-## Connect an agent: what is real
-The Mike MCP server authenticates agents with OAuth and exposes only list-grants and revoke (`services/mike-mcp`). It has no connection token, no regenerate, and no per-permission toggle endpoint, and no server endpoints were added. So the screen shows: the real server URL (`<VITE_AGENT_MCP_URL>/mcp`) with copy and a QR code that encodes it; real connected agents with last-active time; Permissions rows driven by the grant's scopes (`diary:write` = Log food, `diary:read` = Read today's micros) as read-only switches; and a real Revoke with confirmation. The "Connection token" row and "Regenerate token" are built in the component (`ConnectionCard token=`) and shown in the dev gallery, but are not shown in the app.
+## Connect an agent: what the code supports
+The Mike MCP server (`services/mike-mcp`) signs agents in with OAuth (`/authorize`, `/token`, `/register`, sign-in with the person's Mike account). It has no connection token, no regenerate and no per-permission endpoint, and no server endpoints were added. So (owner, 2026-12-10) there is no QR code, no "Scan from your agent" block and no token UI. The screen shows the real server URL (`<VITE_AGENT_MCP_URL>/mcp`) with a copy button and one line: "Add this URL to your agent, then sign in with your Mike account when it asks."; real connected agents with last-active time; Permissions rows driven by the grant's scopes (`diary:write` = Log food, `diary:read` = Read today's micros) as read-only switches; and a real Revoke with confirmation.
+
+## Log with your agent row
+Shown on Log food only where agents exist (signed in, Premium, server set up). It has a close (x, 44 pt hit area); dismissing is stored on the device (`agentRowDismissed` in `mike.v7.buddy`) and More › Connected agents still reaches the screen. With no agent connected it reads "Connect an agent"; with one it reads "Dots connected".
 
 ## GLP-1 follow-up (proposed content)
 When Yes is picked: "How often do you take it?" Weekly / Daily / Not sure, in compact cards styled like Yes/No. Stored on the device only (`mike.v7.buddy`). No drug names anywhere.
 
 ## File by file
 New
-- `src/components/v7/*` FoodRow, FoodTile, FavoriteTile, HeadPills, AmountCard (+ serving dropdown), MicroList, BuddyAvatar, BuddyCard, BuddyPicker, Glp1Choice (ChoiceList), ConnectCards, Qr, V7Intro, MikePillMark, DevGallery (dev only: `#/dev/gallery`).
+- `src/components/v7/*` FoodRow, FoodTile, FavoriteTile, HeadPills, AmountCard (+ serving dropdown), MicroList, BuddyAvatar, BuddyCard, BuddyPicker, Glp1Choice (ChoiceList), ConnectCards, V7Intro, MikePillMark, DevGallery (dev only: `#/dev/gallery`).
 - `src/styles/v7/*` tokens, components, intro, log-food, portion, connect, today (light + dark, Reduce Motion crossfade).
 - `src/lib/spring.ts` SwiftUI-style springs as CSS `linear()`; dropdown response 0.35 / damping 0.85, selection 0.3 / 0.8.
-- `src/lib/qr.ts` QR encoder (byte mode, ECC M), checked against Apple's Vision scanner.
 - `src/lib/v7Micros.ts`, `src/lib/agentsRequest.ts`, `src/state/buddyStore.ts`.
 - `scripts/make-app-icons.mjs` pill icon generator (opaque RGB PNG, light/dark/tinted).
-- Tests: qr, spring, v7-micros, buddy-store, v7-intro, v7-components.
+- Tests: spring, v7-micros, buddy-store, v7-intro, v7-components.
 
 Changed
 - `QuickLogScreen.tsx`, `StickyActions.tsx`, `AddFoodSheet.tsx`: Log food (frame 05). MacroFactor-style list rhythm, no coloured rings around foods, favorites row, "<Meal> picks", Latest, "Log with your agent" row, bottom search + Log Foods. Answers: MacroFactor-like log food with no coloured rings; AI scan removed (barcode kept).
@@ -36,12 +38,13 @@ Changed
 - `SearchScreen.tsx`, `DesktopAddFood.tsx`, `FirstMealAddFood.tsx`, `BarcodeScan.tsx`, `AiConsentSheet.tsx`: AI photo recognition hidden or removed (see below). Answers: AI scan removed.
 
 ## AI scan: what was hidden
-Removed from the UI: "Snap a food photo" in Search; the desktop "Photo" mode; "Snap your meal" in onboarding; "Take photo of nutrition label" in the barcode not-found page; the photo / label wording in the AI consent sheet. Not deleted (other code and tests still import them): `FoodPhotoEstimator`, `PhotoMealReview`, `geminiVision`, `labelOcr`, `nativeFoodVision`, `MikeFoodVisionPlugin`, `MikeBarcodePlugin` (barcode is kept). Barcode scan and the MCP pairing QR are untouched.
+Removed from the UI: "Snap a food photo" in Search; the desktop "Photo" mode; "Snap your meal" in onboarding; "Take photo of nutrition label" in the barcode not-found page; the photo / label wording in the AI consent sheet. Not deleted (other code and tests still import them): `FoodPhotoEstimator`, `PhotoMealReview`, `geminiVision`, `labelOcr`, `nativeFoodVision`, `MikeFoodVisionPlugin`, `MikeBarcodePlugin` (barcode is kept). Barcode scan is untouched.
 
 ## Contrast (4.5:1)
 Dark, all pass: blue #4DA3FF 7.4, gold #F2B13B 10.3, green #2BC48F 8.7, grey #A8A8A8 8.2, red #FF6B5E 7.0 (on #0D0D0D). Figma's own #1E7FE8 is 4.36:1 on a #1A1A1A pill, which is why the dark blue is lighter. Light, Figma values under 4.5: gold 2.31, green 2.89, blue 3.70, red 3.65 (on #F6F6F6); darkened as in difference 4.
 
 ## Known gaps
+- Build 148 is archived and exports cleanly, but the upload to App Store Connect failed with "Failed to Use Accounts" (Xcode's Apple ID credentials stopped working after the build 147 upload). Build 147 is already in App Store Connect and does NOT contain the agent-row or Connect changes.
 - Motion is tuned by CSS springs, not yet checked by eye on a device.
 - Dynamic Type: no native text-size bridge in this layer; large-text QA uses 1.35x page zoom as a stand-in.
 - Today (04): only the header avatar and tab name are built (the micros card, buddy bubble, meal cards and "via Dots" tag in frame 04 are not).
