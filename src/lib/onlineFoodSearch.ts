@@ -599,54 +599,107 @@ async function hydrateOffProduct(
   });
 }
 
+/** One Search-a-licious query, hydrated into foods. Empty when it finds nothing usable. */
+async function querySearchALicious(query: string, maxHits: number, signal?: AbortSignal): Promise<Food[]> {
+  const salParams = new URLSearchParams({
+    q: query,
+    page_size: "8",
+    fields: "code,product_name,brands,serving_size,serving_quantity,ingredients_text",
+  });
+  const salPayload = await requestJson<{ hits?: OffSalHit[]; products?: OffProduct[] }>(
+    `${OFF_SAL_SEARCH_URL}?${salParams.toString()}`,
+    {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal,
+      timeoutMs: 4500,
+    },
+  );
+
+  // Support direct `products` shape if mocked in tests or returned directly.
+  if (Array.isArray(salPayload.products)) {
+    const direct: Food[] = [];
+    const seen = new Set<string>();
+    for (const item of salPayload.products) {
+      const food = mapOpenFoodFactsItem(item);
+      if (!food || seen.has(food.id)) continue;
+      seen.add(food.id);
+      direct.push(food);
+    }
+    if (direct.length > 0) return direct;
+  }
+
+  const hits = (salPayload.hits ?? [])
+    .filter((h) => typeof h.code === "string" && h.code.trim().length > 0)
+    .slice(0, maxHits);
+  if (hits.length === 0) return [];
+  const settled = await Promise.allSettled(hits.map((h) => hydrateOffProduct(h, signal)));
+  return dedupeFoods(
+    settled.flatMap((res) => (res.status === "fulfilled" && res.value ? [res.value] : [])),
+  );
+}
+
+/** Drops repeat ids and repeat names, keeping the first of each. */
+function dedupeFoods(foods: readonly Food[]): Food[] {
+  const out: Food[] = [];
+  const seen = new Set<string>();
+  const seenNames = new Set<string>();
+  for (const food of foods) {
+    const nameKey = food.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (seen.has(food.id) || (nameKey && seenNames.has(nameKey))) continue;
+    seen.add(food.id);
+    if (nameKey) seenNames.add(nameKey);
+    out.push(food);
+  }
+  return out;
+}
+
+/** Hits below this from the full query trigger the per-word re-query. */
+const THIN_RESULTS = 3;
+
+/**
+ * The most distinctive words of a query, for the per-word re-query: the
+ * longest first, since a brand ("kirkland") or a specific food word is more
+ * telling than filler ("water"). Short words ("of", "and", "2%") are skipped.
+ */
+export function queryRetryWords(query: string): string[] {
+  const words = [
+    ...new Set(
+      query
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word.length >= 4),
+    ),
+  ];
+  return words.sort((a, b) => b.length - a.length).slice(0, 3);
+}
+
+/**
+ * Open Food Facts matches every word of a query, in its own index. A product
+ * whose name is worded differently, or that is missing one of the words
+ * ("kirkland coconut water" when the record says "Kirkland Signature Coconut
+ * Water" under other words), can be missed by the full phrase. When the full
+ * phrase is thin, ask for each leading word on its own too. The caller's
+ * local matcher then keeps only the records that carry every word.
+ */
 async function queryOpenFoodFacts(query: string, signal?: AbortSignal): Promise<Food[]> {
   // Primary: Open Food Facts Search-a-licious (fast global index, ~10ms)
   // hydrated with official v2 product nutrition facts (CORS *).
   try {
-    const salParams = new URLSearchParams({
-      q: query,
-      page_size: "8",
-      fields: "code,product_name,brands,serving_size,serving_quantity,ingredients_text",
-    });
-    const salPayload = await requestJson<{ hits?: OffSalHit[]; products?: OffProduct[] }>(
-      `${OFF_SAL_SEARCH_URL}?${salParams.toString()}`,
-      {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        signal,
-        timeoutMs: 4500,
-      },
-    );
-
-    // Support direct `products` shape if mocked in tests or returned directly.
-    if (Array.isArray(salPayload.products)) {
-      const direct: Food[] = [];
-      const seen = new Set<string>();
-      for (const item of salPayload.products) {
-        const food = mapOpenFoodFactsItem(item);
-        if (!food || seen.has(food.id)) continue;
-        seen.add(food.id);
-        direct.push(food);
-      }
-      if (direct.length > 0) return direct;
-    }
-
-    const hits = (salPayload.hits ?? []).filter((h) => typeof h.code === "string" && h.code.trim().length > 0).slice(0, 6);
-    if (hits.length > 0) {
-      const settled = await Promise.allSettled(hits.map((h) => hydrateOffProduct(h, signal)));
-      const mapped: Food[] = [];
-      const seen = new Set<string>();
-      const seenNames = new Set<string>();
-      for (const res of settled) {
-        if (res.status !== "fulfilled" || !res.value) continue;
-        const food = res.value;
-        const nameKey = food.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-        if (seen.has(food.id) || (nameKey && seenNames.has(nameKey))) continue;
-        seen.add(food.id);
-        if (nameKey) seenNames.add(nameKey);
-        mapped.push(food);
-      }
+    const mapped = await querySearchALicious(query, 6, signal);
+    const retryWords = queryRetryWords(query);
+    if (mapped.length >= THIN_RESULTS || retryWords.length < 2) {
       if (mapped.length > 0) return mapped;
+    } else {
+      const extra = await Promise.allSettled(
+        retryWords.map((word) => querySearchALicious(word, 3, signal)),
+      );
+      const merged = [...mapped];
+      for (const res of extra) {
+        if (res.status === "fulfilled") merged.push(...res.value);
+      }
+      const result = dedupeFoods(merged);
+      if (result.length > 0) return result;
     }
   } catch (err) {
     if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) {

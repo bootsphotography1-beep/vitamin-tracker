@@ -4,7 +4,7 @@ import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
-import { rememberBarcodeFood } from "../lib/barcodeLookup";
+import { rememberBarcodeFood, rememberedBarcodeFoods } from "../lib/barcodeLookup";
 import { nativeBarcodePlugin } from "../lib/nativeBarcode";
 import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
@@ -216,12 +216,17 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
     [state.customFoods],
   );
   const getFood = useFoodResolver(state.customFoods);
+  /* Barcode products this device has scanned before. They were only ever
+   * resolved by barcode, so a name search could not find them. Read again
+   * each time a search starts, so a product scanned just now is included. */
+  const remembered = useMemo<Food[]>(() => (needsCatalog ? rememberedBarcodeFoods() : []), [needsCatalog]);
   /** Everything the search can reach: the user's own foods, the local USDA
-   *  catalog, and live online USDA FDC + Open Food Facts matches. */
+   *  catalog, remembered barcode scans, and live online USDA FDC + Open Food
+   *  Facts matches. */
   const all = useMemo<Food[]>(() => {
-    const local = needsCatalog && catalogFoods ? [...custom, ...catalogFoods] : custom;
+    const local = [...custom, ...remembered, ...(needsCatalog && catalogFoods ? catalogFoods : [])];
     return mergeSearchFoods(local, onlineFoods);
-  }, [custom, catalogFoods, needsCatalog, onlineFoods]);
+  }, [custom, remembered, catalogFoods, needsCatalog, onlineFoods]);
   /** A blank query keeps showing the curated picks, as before. */
   const curated = useMemo<Food[]>(() => [...custom, ...FOODS], [custom]);
 

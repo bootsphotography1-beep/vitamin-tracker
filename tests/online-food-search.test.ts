@@ -150,6 +150,8 @@ describe("onlineFoodSearch — mapping, sanitization & ranking", () => {
     // Second call hits session/memory cache without firing fetch again.
     const second = await searchOnlineFoods("  BEEF   bacon ");
     expect(second.foods.length).toBe(2);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // FDC + the full Open Food Facts phrase + one re-query per leading word
+    // ("beef", "bacon") because the phrase was thin. The repeat adds none.
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });
