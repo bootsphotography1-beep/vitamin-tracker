@@ -86,9 +86,9 @@ describe("Today v7 surface tokens", () => {
     expect(tok(darkBlocks, "--v7-electrolyte")).toBe("#34d399");
   });
 
-  it("gives fat full ink, which is clearly visible on the card in both modes", () => {
-    expect(light).toMatch(/--mike-fat: #000000/);
-    expect(dark).toMatch(/--mike-fat: #ffffff/);
+  it("gives fat Cronometer red, which is clearly visible on the card in both modes", () => {
+    expect(light).toMatch(/--mike-fat: #d8352a/);
+    expect(dark).toMatch(/--mike-fat: #ff5a4a/);
     const lum = (hex: string) => {
       const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
       return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -97,7 +97,7 @@ describe("Today v7 surface tokens", () => {
     expect(ratio("#000000", "#f6f6f6")).toBeGreaterThan(15);
     expect(ratio("#ffffff", "#0d0d0d")).toBeGreaterThan(15);
     // Every macro hue clears 3:1 on its card in both modes.
-    for (const [hex, card] of [["#7c5cbf", "#f6f6f6"], ["#c0397a", "#f6f6f6"], ["#a78bfa", "#0d0d0d"], ["#f472b6", "#0d0d0d"]] as const) {
+    for (const [hex, card] of [["#3e8e1f", "#f6f6f6"], ["#2b4fe0", "#f6f6f6"], ["#d8352a", "#f6f6f6"], ["#6fd14f", "#0d0d0d"], ["#5b7cff", "#0d0d0d"], ["#ff5a4a", "#0d0d0d"]] as const) {
       expect(ratio(hex, card), hex).toBeGreaterThanOrEqual(3);
     }
   });

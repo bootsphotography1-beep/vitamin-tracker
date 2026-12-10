@@ -65,9 +65,9 @@ describe("one grouping of the micronutrients (src/lib/v7Micros toneOf)", () => {
 });
 
 describe("the 270 degree gauge", () => {
-  it("is 88 pt across with a 10 pt stroke, open at the bottom", () => {
+  it("is 88 pt across with a 6 pt stroke, open at the bottom", () => {
     expect(GAUGE_SIZE).toBe(88);
-    expect(GAUGE_STROKE).toBe(10);
+    expect(GAUGE_STROKE).toBe(6);
     expect(GAUGE_SWEEP_DEG).toBe(270);
     // 135 is bottom left, 405 (= 45) is bottom right: the 90 degrees between them, at the bottom, are open.
     expect(GAUGE_START_DEG).toBe(135);

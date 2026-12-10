@@ -597,8 +597,10 @@ test("reduced motion removes the table's transitions", async ({ page }) => {
 
 test("a deep link and another day keep the title and selected week day in step", async ({ page }) => {
   await openToday(page, { fixture: "history" });
-  const yesterday = page.locator("button.mike-week-day").nth(5);
-  await yesterday.click();
+  // The strip is Monday to Sunday: yesterday is the enabled day before today, or the last day of the previous week on a Monday.
+  const enabled = page.locator("button.mike-week-day:not([disabled])");
+  if ((await enabled.count()) < 2) await page.getByRole("button", { name: "Previous week" }).click();
+  await enabled.nth((await enabled.count()) - (new Date().getDay() === 1 ? 1 : 2)).click();
   await expect(page.locator(".mike-today-title").first()).toContainText("Yesterday");
   await expect(page.locator(".mike-week-day.is-selected")).toHaveCount(1);
   await expect(row(page, "Rolled oats")).toBeVisible();

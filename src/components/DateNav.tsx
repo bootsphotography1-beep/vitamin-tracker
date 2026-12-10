@@ -5,12 +5,12 @@ import { Icon } from "./ui/Icon";
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/** The last day shown by the strip: today while the selected day is in the
- *  last week, otherwise the week that ends three days after the selection. */
-export function weekStripEnd(selected: string, today: string): string {
-  if (selected > addDays(today, -7)) return today;
-  const end = addDays(selected, 3);
-  return end > today ? today : end;
+/** The Monday to Sunday week that holds `key`. Calendar arithmetic on local day keys, so a daylight saving change cannot shift a day. */
+export function weekDays(key: string): string[] {
+  const [y, m, d] = key.split("-").map(Number);
+  const dow = new Date(y, m - 1, d).getDay(); // 0 = Sunday
+  const monday = addDays(key, -((dow + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
 function StripArrow({ dir, disabled, onClick }: { dir: -1 | 1; disabled?: boolean; onClick: () => void }) {
@@ -36,8 +36,9 @@ export function WeekStrip() {
   const { state, dispatch } = useAppState();
   const today = todayKey();
   const logged = new Set(state.diary.map((entry) => entry.date));
-  const end = weekStripEnd(state.selectedDate, today);
-  const days = Array.from({ length: 7 }, (_, index) => addDays(end, index - 6));
+  // Monday to Sunday, not a rolling seven days: the days after today stay in the strip, dimmed and not selectable.
+  const days = weekDays(state.selectedDate);
+  const weekHasToday = days.includes(today) || days[0] > today;
   const stepWeek = (dir: -1 | 1) => {
     const next = addDays(state.selectedDate, dir * 7);
     dispatch({ type: "setDate", date: next > today ? today : next });
@@ -73,7 +74,7 @@ export function WeekStrip() {
           );
         })}
       </div>
-      <StripArrow dir={1} disabled={end === today} onClick={() => stepWeek(1)} />
+      <StripArrow dir={1} disabled={weekHasToday} onClick={() => stepWeek(1)} />
     </div>
   );
 }

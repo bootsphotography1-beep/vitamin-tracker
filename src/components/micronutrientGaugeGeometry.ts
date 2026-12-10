@@ -1,5 +1,5 @@
 /** The Today score gauge (Mike v7, frame 04): a 270 degree arc, open at the bottom,
- *  about 88 pt across with a 10 pt stroke and butt ends. Each group (vitamins,
+ *  about 88 pt across with a 6 pt stroke and butt ends. Each group (vitamins,
  *  minerals, electrolytes) is one flat continuous arc; the part not yet covered
  *  is the grey track. Pure geometry, shared by the gauge, the nutrient map hop
  *  and the log-to-ring animation. */
@@ -9,7 +9,8 @@ import { toneOf, type MicroTone } from "../lib/v7Micros";
 import type { NutrientId } from "../data/nutrients";
 
 export const GAUGE_SIZE = 88;
-export const GAUGE_STROKE = 10;
+/** 6 pt, as drawn in the run 18 frames: the arcs are a thin line, not a band (it had read thick at 10). */
+export const GAUGE_STROKE = 6;
 export const GAUGE_RADIUS = (GAUGE_SIZE - GAUGE_STROKE) / 2;
 /** SVG angles run clockwise from 3 o'clock, so 135 is bottom left and 405 (= 45) is bottom right. */
 export const GAUGE_START_DEG = 135;

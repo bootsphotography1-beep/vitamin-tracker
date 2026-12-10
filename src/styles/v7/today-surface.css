@@ -36,10 +36,10 @@
   --mike-hero: #000000;
   --mike-hero-ink: #ffffff;
   --mike-hero-sub: #666666;
-  /* Macros have their own hues: never the gauge's amber, blue or green. */
-  --mike-protein: #7c5cbf;
-  --mike-carbs: #c0397a;
-  --mike-fat: #000000;
+  /* Macro colours follow Cronometer's convention (protein green, carbs blue, fat red), tuned per mode. Never the gauge's exact amber, blue or green. */
+  --mike-protein: #3e8e1f;
+  --mike-carbs: #2b4fe0;
+  --mike-fat: #d8352a;
   --gauge-vitamin: #e09400;
   --gauge-mineral: #1e7fe8;
   --gauge-electrolyte: #12a672;
@@ -70,9 +70,9 @@
     --mike-hero: #ffffff;
     --mike-hero-ink: #000000;
     --mike-hero-sub: #a8a8a8;
-    --mike-protein: #a78bfa;
-    --mike-carbs: #f472b6;
-    --mike-fat: #ffffff;
+    --mike-protein: #6fd14f;
+    --mike-carbs: #5b7cff;
+    --mike-fat: #ff5a4a;
     --gauge-vitamin: #ffb020;
     --gauge-mineral: #4da3ff;
     --gauge-electrolyte: #34d399;
@@ -102,9 +102,9 @@
   --mike-hero: #ffffff;
   --mike-hero-ink: #000000;
   --mike-hero-sub: #a8a8a8;
-  --mike-protein: #a78bfa;
-  --mike-carbs: #f472b6;
-  --mike-fat: #ffffff;
+  --mike-protein: #6fd14f;
+  --mike-carbs: #5b7cff;
+  --mike-fat: #ff5a4a;
   --gauge-vitamin: #ffb020;
   --gauge-mineral: #4da3ff;
   --gauge-electrolyte: #34d399;
