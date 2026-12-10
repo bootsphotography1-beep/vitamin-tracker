@@ -97,7 +97,17 @@ tests across 80 files (2026-12-01).
   (email, Sign in with Apple or Google) goes through Supabase.
 - Apple Health is read only after you allow it, and meals are written to it
   only when you turn that on.
-- Questions to Ask Mike are sent to the `mike-chat` Edge Function to answer.
-- Product analytics (PostHog) run only when a PostHog key is configured.
+- Mike's cloud AI (Ask Mike replies, logging by text or voice, recipe search,
+  nutrition-label reading) goes through the `mike-chat` Edge Function to
+  Google's Gemini API, and only after the person taps Allow on the consent
+  sheet (`src/lib/aiConsent.ts`). More › Privacy turns it off again; declining
+  keeps everything on the device.
+- Subscriptions run through Superwall (StoreKit); purchase events also go to
+  PostHog. Product analytics (PostHog) run only when a PostHog key is
+  configured.
+- Mike does not track: no ad or attribution SDK, no IDFA, no ATT prompt. The
+  privacy manifest (`native/ios/App/App/PrivacyInfo.xcprivacy`), the App
+  Privacy answers and the policy (`landing/privacy.html`) must stay in step;
+  see [`docs/launch/app-privacy.md`](docs/launch/app-privacy.md).
 
 Created in [T3 Code](https://t3.codes).

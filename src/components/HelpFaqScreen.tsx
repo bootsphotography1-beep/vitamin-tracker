@@ -53,7 +53,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "privacy",
     question: "Where is my food log stored?",
     answer:
-      "Your logged foods, custom foods, and goals stay saved privately on your device.",
+      "On your iPhone. If you sign in, Mike also backs up your diary, custom foods, goals and preferences to your account so they sync between devices. More › Privacy lists everything that leaves your iPhone, including Mike’s optional cloud AI.",
   },
 ];
 
