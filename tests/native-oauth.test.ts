@@ -595,13 +595,65 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
     });
     await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
 
-    expect(mounted.host.querySelector(".signin-apple-hint")?.textContent).toBe(
-      "Sign in with Apple needs an Apple Account on this device (Settings). You can use Google or email instead.",
+    expect(mounted.host.querySelector(".signin-apple-hint")?.textContent).toContain(
+      "Sign in with Apple needs an Apple Account on this device (Settings).",
     );
+    expect(mounted.host.querySelector(".signin-apple-prompt")).not.toBeNull();
+    expect(buttonByText(mounted.host, "Sign in another way")).toBeTruthy();
     await act(async () => {
       buttonByText(mounted!.host, "Continue without an account").click();
     });
     expect(onContinueAsGuest).toHaveBeenCalledOnce();
+  });
+
+  it("offers a non-Apple error (Google) no Apple prompt and no guest button", async () => {
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => ({ canceled: true })),
+      startWebAuth: vi.fn(async () => {
+        throw new Error("Google web auth broke");
+      }),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen, { onboarding: true, onContinueAsGuest: vi.fn() }), createElement(AuthProbe))),
+    );
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Google").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    expect(mounted.host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't sign in with Google. Try again or use email.");
+    expect(mounted.host.querySelector(".signin-apple-prompt")).toBeNull();
+    expect(mounted.host.querySelector('[data-testid="signin-continue-without-account"]')).toBeNull();
+    expect(mounted.host.querySelector('[data-testid="signin-another-way"]')).toBeNull();
+  });
+
+  it("Sign in another way reveals the email form and puts focus in its first field", async () => {
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        throw Object.assign(new Error("unavailable"), { code: "APPLE_ACCOUNT_UNAVAILABLE" });
+      }),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen, { onboarding: true, onContinueAsGuest: vi.fn() }), createElement(AuthProbe))),
+    );
+    const emailSection = mounted.host.querySelector('[data-testid="signin-account-card"]') as HTMLElement;
+    expect(emailSection.hidden).toBe(true);
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Sign in another way").click();
+    });
+    expect(emailSection.hidden).toBe(false);
+    expect(document.activeElement).toBe(emailSection.querySelector('input[type="email"]'));
   });
 
   it("ignores a second Apple tap after error 1000: no iOS call and no event, and the button stays enabled", async () => {

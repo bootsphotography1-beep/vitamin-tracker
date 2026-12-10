@@ -270,8 +270,19 @@
   color: var(--mike-text-2);
 }
 
-/* Inline guest path under an error in onboarding: same pill as the Apple and Google buttons. */
-.signin.fm-shell-account .signin-guest-continue {
+/* Apple-only prompt after a failed Sign in with Apple: neutral text and pill buttons, no accent colour. */
+.signin-apple-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.signin-apple-prompt .signin-apple-hint {
+  text-align: center;
+}
+
+.signin .signin-apple-prompt .signin-guest-continue,
+.signin .signin-apple-prompt .signin-another-way {
   min-height: 60px;
   border-radius: 999px;
   box-shadow: none;
