@@ -68,6 +68,7 @@ import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { useFirstMeal } from "./state/useFirstMeal";
 import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallController";
+import { AiConsentHost } from "./components/AiConsentSheet";
 import "./styles/removal-toast-motion.css";
 import "./styles/desktop.css";
 
@@ -215,6 +216,7 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
           </MikeCustomizationProvider>
         </SyncProvider>
       </AppPremiumProvider>
+      <AiConsentHost />
     </AppStateProvider>
   );
 }

@@ -4,7 +4,7 @@ import type { Food } from "../data/foodTypes";
 import { rememberBarcodeFood } from "./barcodeLookup";
 import { customToFood } from "./foods";
 import { isFoodScaleQuestion } from "./mikeChat";
-import { cloudRoute, fetchJson } from "./mikeRecipeAssistant";
+import { consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
 import { scaleFood, type MealSlot } from "./nutrition";
 import { searchOnlineFoods } from "./onlineFoodSearch";
 import { universalUnitsForFood } from "./portionUnits";
@@ -716,7 +716,7 @@ export async function parseAndResolveVoiceLog(
     return foodPlan.intent === "log_food" ? { ...foodPlan, question: split.question } : foodPlan;
   }
 
-  const route = options.offlineOnly ? null : cloudRoute();
+  const route = options.offlineOnly ? null : await consentedAiRoute();
   if (route && (typeof navigator === "undefined" || navigator.onLine !== false)) {
     try {
       const response = await fetchJson<VoiceLogResult>(route.url, {

@@ -46,6 +46,7 @@ import { consumePendingPreferencesSubpage } from "../lib/gettingStartedModel";
 import { agentMcpBaseUrl } from "../lib/agentGrants";
 import { isUuid } from "../lib/sync/types";
 import { ConnectedAgentsScreen } from "./ConnectedAgentsScreen";
+import { PrivacyPanel } from "./PrivacyPanel";
 
 type DietOption = { id: DietPattern; label: string };
 
@@ -76,6 +77,7 @@ export function PreferencesScreen() {
   const [showHealth, setShowHealth] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showAgents, setShowAgents] = useState(false);
+  const [showPrivacy, setShowPrivacy] = useState(false);
   const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());
   const consumedSubpageRef = useRef(false);
   // Null outside a PremiumProvider (standalone tests): the Superwall bridge
@@ -176,13 +178,16 @@ export function PreferencesScreen() {
           ? "export"
           : showAgents
             ? "agents"
-            : "root";
+            : showPrivacy
+              ? "privacy"
+              : "root";
   const closeSub = () => {
     setShowReference(false);
     setShowProfile(false);
     setShowHealth(false);
     setShowExport(false);
     setShowAgents(false);
+    setShowPrivacy(false);
   };
   // Connected agents exist for a signed-in account with a real identity (not an on-device one) and only
   // where the MCP server is configured for this build. Connecting your own AI over MCP is a Premium
@@ -211,6 +216,8 @@ export function PreferencesScreen() {
         <DataExportPanel profile={profile} onUpdateProfile={update} onBack={() => setShowExport(false)} />
       ) : showAgents ? (
         <ConnectedAgentsScreen onBack={() => setShowAgents(false)} />
+      ) : showPrivacy ? (
+        <PrivacyPanel onBack={() => setShowPrivacy(false)} />
       ) : (
         <>
           <h1 className="sr-only mike-page-title" tabIndex={-1}>More</h1>
@@ -283,6 +290,14 @@ export function PreferencesScreen() {
             <SettingsRow id="first-meal-walkthrough" title="Intro Tour" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open intro tour" onClick={() => firstMeal.replay()} />
             <SoundEffectsRow />
             <StreaksSettingsRows />
+            <SettingsRow
+              title="Privacy"
+              detail="Cloud AI, your data and the privacy policy"
+              icon="lock"
+              testId="open-privacy"
+              actionLabel="Open Privacy"
+              onClick={() => setShowPrivacy(true)}
+            />
             <SettingsRow
               title="Export & backup data"
               detail="Spreadsheet export or full backup file"

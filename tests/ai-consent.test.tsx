@@ -1,0 +1,198 @@
+/**
+ * Cloud AI consent (App Review 5.1.2(i)): nothing reaches the third-party AI
+ * before the person says yes, "Don't allow" keeps Mike on the device, and the
+ * answer can be changed in More › Privacy.
+ */
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AI_CONSENT_DECLINED,
+  AI_CONSENT_KEY,
+  PRIVACY_POLICY_URL,
+  getAiConsent,
+  registerAiConsentAsker,
+  requestAiConsent,
+  setAiConsent,
+  setAiConsentDefaultForTests,
+} from "../src/lib/aiConsent";
+import { aiRoute, consentedAiRoute } from "../src/lib/mikeRecipeAssistant";
+import { askMikeConversation } from "../src/lib/mikeConversation";
+import { analyzeNutritionLabelPhoto, cloudLabelOcrAvailable } from "../src/lib/labelOcr";
+import { analyzePhotoWithGemini, cloudVisionAvailable } from "../src/lib/geminiVision";
+import { parseAndResolveVoiceLog } from "../src/lib/voiceFoodLog";
+import { AiConsentHost } from "../src/components/AiConsentSheet";
+import { PrivacyPanel } from "../src/components/PrivacyPanel";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const ROUTE = "https://proxy.example.test/mike-chat";
+
+function fetchSpy() {
+  const spy = vi.fn(async () => new Response(JSON.stringify({ reply: "ok" }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  }));
+  vi.stubGlobal("fetch", spy);
+  return spy;
+}
+
+beforeEach(() => {
+  // App builds start unasked; the suite-wide test default is "granted".
+  setAiConsentDefaultForTests("unset");
+  vi.stubEnv("VITE_RECIPE_AI_URL", ROUTE);
+});
+
+afterEach(() => {
+  setAiConsentDefaultForTests("granted");
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("consent state", () => {
+  it("starts unasked and never sends without a consent sheet to ask", async () => {
+    expect(getAiConsent()).toBe("unset");
+    expect(await requestAiConsent()).toBe(false);
+    expect(await consentedAiRoute()).toBeNull();
+    // Still unasked: the person was never shown the question.
+    expect(window.localStorage.getItem(AI_CONSENT_KEY)).toBeNull();
+  });
+
+  it("asks once for concurrent requests and remembers a yes", async () => {
+    const ask = vi.fn(async () => true);
+    const unregister = registerAiConsentAsker(ask);
+    const [a, b] = await Promise.all([requestAiConsent(), requestAiConsent()]);
+    expect([a, b]).toEqual([true, true]);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(getAiConsent()).toBe("granted");
+    expect(await requestAiConsent()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(1);
+    unregister();
+  });
+
+  it("remembers a no and does not ask again", async () => {
+    const ask = vi.fn(async () => false);
+    const unregister = registerAiConsentAsker(ask);
+    expect(await requestAiConsent()).toBe(false);
+    expect(getAiConsent()).toBe("declined");
+    expect(await requestAiConsent()).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    unregister();
+  });
+
+  it("reports AI features unavailable once declined, without asking", () => {
+    expect(aiRoute()).not.toBeNull();
+    expect(cloudLabelOcrAvailable()).toBe(true);
+    expect(cloudVisionAvailable()).toBe(true);
+    setAiConsent("declined");
+    expect(aiRoute()).toBeNull();
+    expect(cloudLabelOcrAvailable()).toBe(false);
+    expect(cloudVisionAvailable()).toBe(false);
+  });
+});
+
+describe("nothing reaches the AI without consent", () => {
+  it("Ask Mike stays on the device when declined", async () => {
+    const spy = fetchSpy();
+    registerAiConsentAsker(async () => false);
+    const reply = await askMikeConversation({ prompt: "what should I eat?", diet: "none", exclusions: [] } as never);
+    expect(reply).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("logging by text or voice parses on the device when declined", async () => {
+    const spy = fetchSpy();
+    setAiConsent("declined");
+    await parseAndResolveVoiceLog("two eggs and toast", { now: new Date(2026, 11, 9, 8, 0) });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("label reading and photo scans refuse to upload when declined", async () => {
+    const spy = fetchSpy();
+    setAiConsent("declined");
+    await expect(analyzeNutritionLabelPhoto("data:image/jpeg;base64,AAAA")).rejects.toThrow("not_configured");
+    await expect(analyzePhotoWithGemini({ mimeType: "image/jpeg", data: "AAAA" }, "lunch")).rejects.toThrow("not_configured");
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("a label photo waits for the answer and is not sent on Don't allow", async () => {
+    const spy = fetchSpy();
+    registerAiConsentAsker(async () => false);
+    await expect(analyzeNutritionLabelPhoto("data:image/jpeg;base64,AAAA")).rejects.toThrow(AI_CONSENT_DECLINED);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("sends only after Allow", async () => {
+    const spy = fetchSpy();
+    registerAiConsentAsker(async () => true);
+    await askMikeConversation({ prompt: "what should I eat?", diet: "none", exclusions: [] } as never);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(String((spy.mock.calls[0] as unknown[])[0])).toBe(ROUTE);
+  });
+});
+
+describe("consent sheet and More › Privacy", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("shows the provider and what is sent before the first request, and Allow sends", async () => {
+    act(() => root.render(createElement(AiConsentHost)));
+    expect(host.querySelector("[data-testid='ai-consent-sheet']")).toBeNull();
+
+    let answer: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      answer = requestAiConsent();
+    });
+    const sheet = host.querySelector("[data-testid='ai-consent-sheet']");
+    expect(sheet).not.toBeNull();
+    expect(sheet?.textContent).toContain("Google Gemini");
+    expect(sheet?.textContent).toContain("Nutrition-label photos");
+    expect(sheet?.textContent).toContain("Apple Health");
+    expect(sheet?.querySelector("a")?.getAttribute("href")).toBe(PRIVACY_POLICY_URL);
+
+    await act(async () => {
+      (host.querySelector("[data-testid='ai-consent-allow']") as HTMLButtonElement).click();
+    });
+    expect(await answer).toBe(true);
+    expect(getAiConsent()).toBe("granted");
+    expect(host.querySelector("[data-testid='ai-consent-sheet']")).toBeNull();
+  });
+
+  it("Don't allow keeps cloud AI off", async () => {
+    act(() => root.render(createElement(AiConsentHost)));
+    let answer: Promise<boolean> = Promise.resolve(true);
+    await act(async () => {
+      answer = requestAiConsent();
+    });
+    await act(async () => {
+      (host.querySelector("[data-testid='ai-consent-decline']") as HTMLButtonElement).click();
+    });
+    expect(await answer).toBe(false);
+    expect(getAiConsent()).toBe("declined");
+  });
+
+  it("the Privacy switch revokes and restores consent and links the policy", () => {
+    setAiConsent("granted");
+    act(() => root.render(createElement(PrivacyPanel, { onBack: () => {} })));
+    const toggle = host.querySelector("[data-testid='ai-consent-toggle']") as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    act(() => toggle.click());
+    expect(getAiConsent()).toBe("declined");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    act(() => toggle.click());
+    expect(getAiConsent()).toBe("granted");
+    expect(host.querySelector("[data-testid='privacy-policy-link']")?.getAttribute("href")).toBe(PRIVACY_POLICY_URL);
+    expect(host.textContent).toContain("doesn’t track you");
+  });
+});

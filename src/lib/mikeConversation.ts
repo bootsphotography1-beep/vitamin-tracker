@@ -16,7 +16,7 @@ import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import type { NutrientId } from "../data/nutrients";
 import type { MikeChatContext } from "./mikeChat";
 import { mealMoment, remainingKcal } from "./mikeMealMoment";
-import { cloudRoute, fetchJson, textViolatesPreferences } from "./mikeRecipeAssistant";
+import { consentedAiRoute, fetchJson, textViolatesPreferences } from "./mikeRecipeAssistant";
 
 /** Plain, honest text for when no model can answer. No diary CTA. */
 export const MIKE_UNAVAILABLE_REPLY =
@@ -461,7 +461,7 @@ function isAbortError(error: unknown): boolean {
  * the model is unavailable. An abort is rethrown as an AbortError.
  */
 export async function askMikeConversation(params: AskMikeConversationParams): Promise<string | null> {
-  const route = cloudRoute();
+  const route = await consentedAiRoute();
   if (!route) return null;
   const { prompt, diet, exclusions, signal, context } = params;
   const moment = mealMoment();

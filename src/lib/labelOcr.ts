@@ -1,6 +1,7 @@
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { downscalePhoto } from "./geminiVision";
-import { cloudRoute, fetchJson } from "./mikeRecipeAssistant";
+import { aiRoute, cloudRoute, consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
+import { AI_CONSENT_DECLINED } from "./aiConsent";
 import type { CustomFood } from "./storage";
 import type { AppState } from "../state/AppStateContext";
 
@@ -89,7 +90,7 @@ export function parseLabelOcrToCustomDraft(
 }
 
 export function cloudLabelOcrAvailable(): boolean {
-  return cloudRoute() != null;
+  return aiRoute() != null;
 }
 
 export async function analyzeNutritionLabelPhoto(
@@ -97,8 +98,9 @@ export async function analyzeNutritionLabelPhoto(
   gtinUpc?: string,
   signal?: AbortSignal,
 ): Promise<CustomFoodDraft> {
-  const route = cloudRoute();
-  if (!route) throw new Error("not_configured");
+  if (!aiRoute()) throw new Error("not_configured");
+  const route = await consentedAiRoute();
+  if (!route) throw new Error(AI_CONSENT_DECLINED);
   const image = await downscalePhoto(source);
   const res = await fetchJson<{ label?: LabelOcrResponsePayload }>(route.url, {
     method: "POST",
