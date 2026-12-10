@@ -15,6 +15,20 @@ export const AI_SENT_ITEMS: readonly string[] = [
 export const AI_NOT_SENT =
   "Never sent: your name, email, account ID, or any Apple Health records.";
 
+/** Google's free (unpaid) Gemini API tier: Google may use what it receives to
+ *  improve its products, and people may review it. Said in the sheet, in
+ *  More › Privacy and in the policy (section 4). */
+export const AI_GOOGLE_USE =
+  "Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.";
+
+/** The consent sheet, kept short (owner, 2026-12-09: the first version was
+ *  confusing): what is sent, who gets it, and how Google may use it. */
+export const AI_SHEET_POINTS: readonly string[] = [
+  "Sends what you type or say, a summary of your day, and label photos.",
+  `Goes to ${AI_PROVIDER_NAME} through Mike’s server. Never your name, email or Health data.`,
+  AI_GOOGLE_USE,
+];
+
 /** Asks once, before the first request reaches the cloud AI. Mounted at the
  *  app root; it renders nothing until a cloud feature asks for consent. */
 export function AiConsentHost() {
@@ -79,28 +93,19 @@ export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => v
     >
       <div className="mike-ai-consent-body">
         <h2 id={titleId} ref={headingRef} tabIndex={-1}>Use Mike’s cloud AI?</h2>
-        <p id={descId} className="mike-ai-consent-lead">
-          To answer you, log what you type or say, find recipes and read nutrition labels, Mike sends what it needs
-          to {AI_PROVIDER_NAME}, a third-party AI from Google, through Mike’s server.
-        </p>
-        <div className="mike-ai-consent-well">
-          <p className="mike-ai-consent-label">What is sent</p>
-          <ul>
-            {AI_SENT_ITEMS.map((item) => <li key={item}>{item}</li>)}
-          </ul>
-          <p className="mike-ai-consent-hint">{AI_NOT_SENT}</p>
-        </div>
-        <p className="mike-ai-consent-hint">
-          If you don’t allow it, Mike stays on your iPhone: it answers and matches foods on the device, and you type
-          label numbers in yourself. You can change this any time in More › Privacy.{" "}
-          <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a>
-        </p>
+        <ul id={descId} className="mike-ai-consent-points">
+          {AI_SHEET_POINTS.map((point) => <li key={point}>{point}</li>)}
+        </ul>
         <div className="mike-ai-consent-actions">
           <Button data-testid="ai-consent-allow" onClick={() => onAnswer(true)}>Allow</Button>
           <Button variant="secondary" data-testid="ai-consent-decline" onClick={() => onAnswer(false)}>
             Don’t allow
           </Button>
         </div>
+        <p className="mike-ai-consent-note">
+          Change it later in More › Privacy ·{" "}
+          <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a>
+        </p>
       </div>
     </dialog>
   );

@@ -33,11 +33,16 @@ advertising measurement, or sharing it with data brokers. Checked on
   without ATT and does not count as tracking.
 - PostHog: first-party product analytics only. No autocapture, replay,
   heatmaps or surveys. Events carry the Supabase account UUID once the person
-  signs in. **Fin to confirm:** no PostHog "destinations" or exports send
-  events to an ad platform (Meta, Google Ads, TikTok). If any exist, remove
-  them; otherwise this would become tracking.
-- Google Gemini (through `supabase/functions/mike-chat`) only answers the
-  request. Nothing is used for advertising.
+  signs in. PostHog derives coarse location (country, region, city) from the
+  IP address (GeoIP); the app sends nothing that turns this off. For it to
+  work, PostHog's project setting "Discard client IP data" must be OFF.
+- Google Gemini (through `supabase/functions/mike-chat`) answers the request.
+  The key is on Google's **free (unpaid) tier** (owner, 2026-12-09), so under
+  Google's terms Google may use the content to improve its products,
+  including human review. That is disclosed in the consent sheet, More ›
+  Privacy and policy section 4. It is not advertising and not tracking.
+- PostHog: no destinations or exports to any ad platform (confirmed by Fin,
+  2026-12-09).
 
 ## App Privacy answers (App Store Connect)
 
@@ -69,8 +74,8 @@ by Apple; Mike never gets the audio), Gameplay Content, Customer Support,
 Browsing History, Advertising Data, Crash Data, Performance Data, Other
 Diagnostic Data.
 
-Optional: if PostHog's project setting "Discard client IP data" is turned on,
-Coarse Location can be removed from the label, the manifest and the policy.
+Coarse Location is kept on purpose (owner, 2026-12-09). It is IP-derived
+only: Mike asks for no location permission and does not use Core Location.
 
 ## Review notes (App Review Information › Notes)
 
@@ -80,17 +85,22 @@ Coarse Location can be removed from the label, the manifest and the policy.
 > product analytics) are not used for tracking and are not connected to any ad
 > network or data broker. The App Privacy answers now say "Not used to track
 > you" for every data type, and the privacy manifest declares
-> NSPrivacyTracking = false with no tracking domains.
+> NSPrivacyTracking = false with no tracking domains. Coarse location is
+> estimated from the IP address by our analytics provider; the app does not
+> request location permission.
 >
 > Third-party AI: Mike's cloud AI features (Ask Mike replies, logging food by
 > text or voice, recipe search, reading nutrition labels) send data to Google
-> Gemini through our server. Before the first request the app shows "Use
-> Mike's cloud AI?", which names Google Gemini and lists exactly what is sent.
-> Nothing is sent until the user taps Allow; "Don't allow" keeps the app
-> working on the device. To see it, open the Mike tab and type a food, for
-> example "2 eggs and toast". The choice can be changed in More (tap the
-> profile picture on Today) › Privacy, which also links to the privacy policy.
-> Apple Health data is never sent to our server or to the AI.
+> Gemini through our server. We use Google's free Gemini API tier, so Google
+> may use the content to improve its products, which can include human review.
+> Before the first request the app shows "Use Mike's cloud AI?", which says
+> what is sent, that it goes to Google Gemini, and that Google may use it to
+> improve its products including human review. Nothing is sent until the user
+> taps Allow; "Don't allow" keeps the app working on the device. To see it,
+> open the Mike tab and type a food, for example "2 eggs and toast". The choice
+> can be changed in More (tap the profile picture on Today) › Privacy, which
+> also links to the privacy policy. Apple Health data is never sent to our
+> server or to the AI.
 
 ## Reply to App Review (Resolution Center)
 
@@ -98,8 +108,9 @@ Coarse Location can be removed from the label, the manifest and the policy.
 >
 > Mike does not track users. The "Used to track you" answers for Purchase
 > History, Other Usage Data and Other Data Types in our App Privacy
-> information were set by mistake. We have corrected them to "No" in App Store
-> Connect.
+> information were set by mistake. We have corrected them in App Store
+> Connect, and the app's privacy information no longer lists any data used to
+> track you.
 >
 > Mike has no advertising or attribution SDK, does not access the advertising
 > identifier, does not combine app data with other companies' data for
@@ -111,7 +122,10 @@ Coarse Location can be removed from the label, the manifest and the policy.
 > In the new build we also added a privacy manifest that declares no tracking,
 > an in-app Privacy page (More › Privacy) with a link to our privacy policy,
 > and a consent step before any data is sent to our third-party AI provider,
-> Google Gemini. The privacy policy at https://mike-beta.pages.dev/privacy has
-> been updated to match.
+> Google Gemini. Because we use Google's free Gemini tier, the consent step
+> and our privacy policy tell users that Google may use what is sent to
+> improve its products, which can include human review. Nothing is sent to
+> Google unless the user taps Allow. The privacy policy at
+> https://mike-beta.pages.dev/privacy has been updated to match.
 >
 > Thank you.

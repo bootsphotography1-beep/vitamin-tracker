@@ -43,6 +43,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     const sheet = page.getByTestId("ai-consent-sheet");
     await expect(sheet).toBeVisible({ timeout: 15_000 });
     await expect(sheet).toContainText("Google Gemini");
+    await expect(sheet).toContainText("improve its products");
+    await expect(sheet.locator("li")).toHaveCount(3);
     expect(aiCalls).toEqual([]);
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${OUT}/${colorScheme}-1-consent-sheet.png` });

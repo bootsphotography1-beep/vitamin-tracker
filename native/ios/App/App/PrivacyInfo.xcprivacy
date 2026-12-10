@@ -90,7 +90,8 @@
 				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
 			</array>
 		</dict>
-		<!-- PostHog estimates country and city from the IP address. -->
+		<!-- PostHog estimates country, region and city from the IP address
+		     (GeoIP). No Core Location and no location permission. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeCoarseLocation</string>

@@ -9,7 +9,7 @@ import {
   type AiConsent,
 } from "../lib/aiConsent";
 import { haptic } from "../lib/haptics";
-import { AI_NOT_SENT, AI_SENT_ITEMS } from "./AiConsentSheet";
+import { AI_GOOGLE_USE, AI_NOT_SENT, AI_SENT_ITEMS } from "./AiConsentSheet";
 import { Icon } from "./ui/Icon";
 import "../styles/ai-consent.css";
 import "../styles/connected-agents.css";
@@ -101,8 +101,10 @@ export function PrivacyPanel({ onBack }: { onBack: () => void }) {
           {AI_SENT_ITEMS.map((item) => <li key={item}>{item}</li>)}
         </ul>
         <p className="mike-ai-consent-hint">
-          {AI_NOT_SENT} With cloud AI off, Mike answers and matches foods on your iPhone, and you type label numbers
-          in yourself.
+          {AI_NOT_SENT} Mike uses Google’s free Gemini tier: {AI_GOOGLE_USE}
+        </p>
+        <p className="mike-ai-consent-hint">
+          With cloud AI off, Mike answers and matches foods on your iPhone, and you type label numbers in yourself.
         </p>
       </div>
 

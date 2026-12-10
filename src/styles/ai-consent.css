@@ -51,35 +51,24 @@
   margin: 0;
 }
 
-.mike-ai-consent-lead {
-  font-size: 15px;
+/* Three short points, each a line or two. */
+.mike-ai-consent-points {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px 14px 34px;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+  font-size: 16px;
   line-height: 22px;
   color: var(--mike-ink);
 }
 
-.mike-ai-consent-well {
-  display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--mike-sunken);
-}
-
-.mike-ai-consent-label {
+.mike-ai-consent-note {
   font-size: 13px;
-  font-weight: 600;
-  line-height: 18px;
-  color: var(--mike-ink);
-}
-
-.mike-ai-consent-well ul {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding-left: 18px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--mike-ink);
+  line-height: 19px;
+  color: var(--mike-ink-2);
+  text-align: center;
 }
 
 .mike-ai-consent-hint {

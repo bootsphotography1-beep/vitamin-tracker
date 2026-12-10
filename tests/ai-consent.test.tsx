@@ -156,9 +156,20 @@ describe("consent sheet and More › Privacy", () => {
     });
     const sheet = host.querySelector("[data-testid='ai-consent-sheet']");
     expect(sheet).not.toBeNull();
-    expect(sheet?.textContent).toContain("Google Gemini");
-    expect(sheet?.textContent).toContain("Nutrition-label photos");
-    expect(sheet?.textContent).toContain("Apple Health");
+    // Short on purpose: a headline, three points, two buttons, one note.
+    expect(sheet?.querySelectorAll("h2")).toHaveLength(1);
+    const points = Array.from(sheet?.querySelectorAll("li") ?? []).map((li) => li.textContent ?? "");
+    expect(points).toHaveLength(3);
+    // What is sent, who gets it, and how Google may use it (free Gemini tier).
+    expect(points[0]).toMatch(/what you type or say.*summary of your day.*label photos/i);
+    expect(points[1]).toContain("Google Gemini");
+    expect(points[1]).toMatch(/never your name, email or health data/i);
+    expect(points[2]).toMatch(/Google may use it to improve its products/);
+    expect(points[2]).toMatch(/people reviewing it/);
+    expect(sheet?.querySelectorAll("button")).toHaveLength(2);
+    expect(host.querySelector("[data-testid='ai-consent-allow']")?.textContent).toBe("Allow");
+    expect(host.querySelector("[data-testid='ai-consent-decline']")?.textContent).toBe("Don’t allow");
+    expect(sheet?.textContent).toContain("More › Privacy");
     expect(sheet?.querySelector("a")?.getAttribute("href")).toBe(PRIVACY_POLICY_URL);
 
     await act(async () => {
@@ -194,5 +205,7 @@ describe("consent sheet and More › Privacy", () => {
     expect(getAiConsent()).toBe("granted");
     expect(host.querySelector("[data-testid='privacy-policy-link']")?.getAttribute("href")).toBe(PRIVACY_POLICY_URL);
     expect(host.textContent).toContain("doesn’t track you");
+    expect(host.textContent).toContain("free Gemini tier");
+    expect(host.textContent).toContain("free Gemini tier: Google may use it to improve its products, which can include people reviewing it.");
   });
 });
