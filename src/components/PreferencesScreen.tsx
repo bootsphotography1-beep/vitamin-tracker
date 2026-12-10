@@ -46,6 +46,7 @@ import { consumePendingPreferencesSubpage } from "../lib/gettingStartedModel";
 import { agentMcpBaseUrl } from "../lib/agentGrants";
 import { isUuid } from "../lib/sync/types";
 import { consumeConnectedAgentsRequest } from "../lib/agentsRequest";
+import { EarnedItems } from "./mascot/EarnedItems";
 import { BuddyPicker } from "./v7/BuddyPicker";
 import { Glp1Settings } from "./v7/Glp1Settings";
 import { buddyById } from "./v7/buddies";
@@ -178,7 +179,8 @@ export function PreferencesScreen() {
 
   const todayLayout = useTodayLayout();
 
-  const subKey = showReference
+  const [showItems, setShowItems] = useState(false);
+  const subKey = showItems ? "mascotItems" : showReference
     ? "reference"
     : showProfile
       ? "profile"
@@ -196,6 +198,7 @@ export function PreferencesScreen() {
               ? "privacy"
               : "root";
   const closeSub = () => {
+    if (showItems) { setShowItems(false); return; }
     setShowReference(false);
     setShowProfile(false);
     setShowHealth(false);
@@ -213,7 +216,9 @@ export function PreferencesScreen() {
 
   return (
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
-      {showReference ? (
+      {showItems ? (
+        <EarnedItems onBack={() => setShowItems(false)} />
+      ) : showReference ? (
         <ReferenceSettings
           profile={profile}
           onSave={update}
@@ -233,7 +238,7 @@ export function PreferencesScreen() {
       ) : showGlp1 ? (
         <Glp1Settings onBack={() => setShowGlp1(false)} />
       ) : showBuddy ? (
-        <BuddyPicker onBack={() => setShowBuddy(false)} />
+        <BuddyPicker onBack={() => setShowBuddy(false)} onItems={() => setShowItems(true)} />
       ) : showAgents ? (
         <ConnectedAgentsScreen onBack={() => setShowAgents(false)} />
       ) : showPrivacy ? (

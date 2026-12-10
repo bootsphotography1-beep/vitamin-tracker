@@ -9,8 +9,9 @@ import { trackMascot } from "../mascot/mascotAnalytics";
 import { haptic } from "../../lib/haptics";
 
 /** More › Buddy: switch Cap, Sprig or Ringo any time. The choice stays on this device. */
-export function BuddyPicker({ onBack }: { onBack: () => void }) {
+export function BuddyPicker({ onBack, onItems }: { onBack: () => void; onItems: () => void }) {
   const { buddy } = useBuddyPrefs();
+  const { unseen } = useLedger();
   return (
     <div className="v7 v7-buddy-picker" data-testid="buddy-picker">
       <div className="v7-connect-head" style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
@@ -25,6 +26,13 @@ export function BuddyPicker({ onBack }: { onBack: () => void }) {
         ))}
       </div>
       <BuddySwitches />
+      <section className="mike-more-list-card" aria-label="Buddy items" style={{ marginTop: 16 }}>
+        <button type="button" className="settings-row" onClick={onItems}>
+          <span className="settings-row-copy"><strong>Earned items</strong></span>
+          {unseen.length > 0 && <span className="mk-unseen" aria-label="New items" />}
+          <Icon name="chevronRight" size={16} />
+        </button>
+      </section>
     </div>
   );
 }
@@ -33,7 +41,7 @@ export function BuddyPicker({ onBack }: { onBack: () => void }) {
 function BuddySwitches() {
   const { settings } = useLedger();
   const rows: { key: "show" | "reactions" | "haptics"; title: string; on: string; off: string }[] = [
-    { key: "show", title: "Show buddy on Today", on: "On · your buddy keeps you company on Today", off: "Off · the top left shows your buddy's picture" },
+    { key: "show", title: "Show buddy on Today", on: "On · your buddy keeps you company on Today", off: "Off · the perch stays empty" },
     { key: "reactions", title: "Buddy reactions", on: "On · small moves and short speech bubbles", off: "Off · your buddy stays still and quiet" },
     { key: "haptics", title: "Buddy haptics", on: "On · one tap when a moment peaks", off: "Off · no buzzes from your buddy" },
   ];

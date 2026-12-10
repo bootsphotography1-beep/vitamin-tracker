@@ -123,9 +123,10 @@ describe("Today v7 surface tokens", () => {
     expect(css).toMatch(/\.mike-macro-goal \{[^}]*margin-left: 0\.3em/);
   });
 
-  it("shows the chosen buddy's art in the header, never an emoji", () => {
+  it("keeps the chosen buddy’s perch in the header, never an emoji", () => {
     const diary = read("src/components/DiaryScreen.tsx");
-    expect(diary).toContain("<BuddyArt buddy={buddyPrefs.buddy} size={40} />");
+    expect(diary).toContain('className="mk-home-perch" data-mascot-home');
+    expect(diary).not.toContain("<BuddyArt");
     expect(diary).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 

@@ -33,8 +33,6 @@ import "../styles/today-layout.css";
 import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
 import "../styles/v7/today-surface.css";
-import { BuddyArt } from "./v7/BuddyAvatar";
-import { useLedger } from "./mascot/rewardLedger";
 import { publishMascotDay } from "./mascot/mascotDay";
 import { computeEarnCovered } from "./mascot/earnCoverage";
 import { nutrientsAboveLimit } from "../lib/upperLimits";
@@ -334,7 +332,6 @@ export function DiaryScreen() {
   // large title is never seen sliced.
   const titleLabel = relativeLabel(date);
   const buddyPrefs = useBuddyPrefs();
-  const mascotLedger = useLedger();
   const titleRef = useRef<HTMLParagraphElement | null>(null);
   const [titleScrolled, setTitleScrolled] = useState(false);
   useEffect(() => {
@@ -470,10 +467,8 @@ export function DiaryScreen() {
 
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
         {/* v7: the chosen buddy sits top-left (the Mike pill mark until one is chosen). */}
-        {buddyPrefs.buddy && mascotLedger.settings.show ? (
+        {buddyPrefs.buddy ? (
           <span className="mk-home-perch" data-mascot-home aria-hidden="true" />
-        ) : buddyPrefs.buddy ? (
-          <BuddyArt buddy={buddyPrefs.buddy} size={40} />
         ) : (
           <span className="v7-mike-mark-tile v7-today-mark" aria-hidden="true"><MikePillMark size={26} /></span>
         )}

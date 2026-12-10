@@ -351,6 +351,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             webView.configuration.userContentController.add(firstPaintHandler, name: "mikeFirstPaint")
             installAccessibilitySettings(in: webView)
             installKeyboardVisibility(in: webView)
+            installBuddyEnvironment(in: webView)
             installScrollLock(in: webView)
             installSafeArea(in: webView)
             configureScrollView(in: webView)
@@ -525,6 +526,32 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.5, execute: work)
         }
         pushSafeAreaInsets(immediate: true)
+    }
+
+    private func installBuddyEnvironment(in webView: WKWebView) {
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        webView.configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.__mikeBuddyEnvironment = { active: true, lowPower: \(lowPower) };",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true
+        ))
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(buddyPowerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil
+        )
+    }
+
+    @objc private func buddyPowerChanged() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.publishBuddyEnvironment(active: self.view.window?.windowScene?.activationState == .foregroundActive)
+        }
+    }
+
+    func publishBuddyEnvironment(active: Bool) {
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        webView?.evaluateJavaScript("""
+            window.__mikeBuddyEnvironment = { active: \(active), lowPower: \(lowPower) };
+            window.dispatchEvent(new Event('mike:buddy-environment'));
+            """)
     }
 
     private func installAccessibilitySettings(in webView: WKWebView) {
@@ -743,8 +770,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// The keyboard clamp must not outlive the keyboard: resign active drops the native clamp only
     /// (a transient resign, e.g. Control Center, can leave the keyboard up); entering the background
     /// also tells the page the keyboard is closed.
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        (window?.rootViewController as? MikeBridgeViewController)?.publishBuddyEnvironment(active: true)
+    }
+
     func sceneWillResignActive(_ scene: UIScene) {
-        (window?.rootViewController as? MikeBridgeViewController)?.resetKeyboardState(notifyWeb: false)
+        let controller = window?.rootViewController as? MikeBridgeViewController
+        controller?.publishBuddyEnvironment(active: false)
+        controller?.resetKeyboardState(notifyWeb: false)
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {

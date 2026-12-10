@@ -26,6 +26,7 @@ export interface RigOptions {
   css?: boolean;
   /** Draw the props group (sparkles, zzz). */
   props?: boolean;
+  halo?: boolean;
 }
 
 type Arm = "up" | "down" | "out";
@@ -204,7 +205,7 @@ export function rigSvg(opts: RigOptions): string {
         const look = eyes === "look-l" ? -1.7 : eyes === "look-r" ? 1.7 : 0;
         const rs = wide ? 5 : 4.3;
         const rp = wide ? 2.9 : 2.5;
-        return `<circle cx="${n(ex)}" cy="${n(cy)}" r="${rs}" fill="#FFFFFF"/><circle cx="${n(ex + look)}" cy="${n(cy)}" r="${rp}" fill="${pupil}"/><circle cx="${n(ex + look + 0.9)}" cy="${n(cy - 0.9)}" r="0.8" fill="#FFFFFF"/>`;
+        return `<circle cx="${n(ex)}" cy="${n(cy)}" r="${rs}" fill="#FFFFFF"/><circle data-pupil="" cx="${n(ex + look)}" cy="${n(cy)}" r="${rp}" fill="${pupil}"/><circle data-pupil="" cx="${n(ex + look + 0.9)}" cy="${n(cy - 0.9)}" r="0.8" fill="#FFFFFF"/>`;
       }
     }
   });
@@ -243,7 +244,7 @@ export function rigSvg(opts: RigOptions): string {
     props = `<g id="props">${parts.join("")}</g>`;
   }
 
-  const halo = P.halo
+  const halo = P.halo || opts.halo
     ? `<circle id="halo" cx="${def.haloC[0]}" cy="${def.haloC[1]}" r="${def.haloC[2]}" stroke="${vit}" stroke-opacity="0.45" stroke-width="2" fill="none"/>`
     : "";
 

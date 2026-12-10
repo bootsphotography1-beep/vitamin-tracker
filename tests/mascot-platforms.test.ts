@@ -1,6 +1,8 @@
+import type { MascotWorld } from "../src/components/mascot/mascotWorld";
+import { clearPath, routeAcrossPerches } from "../src/components/mascot/mascotPaths";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { buildPlatforms, coversKeepout, freeIntervals, CLEARANCE, MIN_WIDTH, MARGIN, type Rect } from "../src/components/mascot/platforms";
+import { buildPlatforms, coversKeepout, freeIntervals, CLEARANCE, MIN_WIDTH, MARGIN, type Platform, type Rect } from "../src/components/mascot/platforms";
 
 const measured = JSON.parse(readFileSync("qa/mascot-v1/measure-dark.json", "utf8")) as { keepouts: Rect[]; cards: Rect[]; home: number[]; chrome: Rect[]; platforms: { kind: string; id: string; y: number; x1: number; x2: number }[] };
 const input = {
@@ -53,5 +55,50 @@ describe("platform solver", () => {
 
   it("is deterministic: the same rects give the same platforms", () => {
     expect(buildPlatforms(input)).toEqual(buildPlatforms(input));
+  });
+});
+
+describe("routes along live card edges", () => {
+  const world = (platforms: Platform[], keepouts: Rect[] = []): MascotWorld => ({
+    platforms, keepouts, cards: [], stamp: 1, scrollLimit: 0, home: null, ring: null, calories: null, meals: {},
+    viewport: { w: 393, h: 852 }, insets: { top: 44, bottom: 34 }, edgePeek: { x: 393, y: 527 },
+  });
+  const perch = (id: string, y: number, x1: number, x2: number, kind: Platform["kind"] = "card"): Platform =>
+    ({ id, y, x1, x2, kind });
+
+  it("walks the top of a card and uses intervening ledges to step down to the floor", () => {
+    const tested = world([
+      perch("micros", 180, 40, 130),
+      perch("calories", 250, 110, 230),
+      perch("meal", 320, 180, 290),
+      perch("floor", 390, 150, 340, "floor"),
+    ]);
+    expect(routeAcrossPerches({ x: 50, y: 180 }, { x: 120, y: 180 }, tested))
+      .toEqual([{ to: { x: 120, y: 180 }, kind: "walk" }]);
+    const down = routeAcrossPerches({ x: 100, y: 180 }, { x: 280, y: 390 }, tested);
+    expect(down?.map((leg) => [leg.kind, leg.to.y])).toEqual([
+      ["hop", 250], ["hop", 320], ["hop", 390],
+    ]);
+  });
+
+  it("rejects a route whose arc or walk would cross a keep-out between safe landings", () => {
+    const tested = world([
+      perch("card-left", 200, 45, 90), perch("card-right", 200, 140, 170),
+    ], [{ x: 109, y: 80, w: 12, h: 132 }]);
+    expect(clearPath({ x: 72, y: 200 }, { x: 152, y: 200 }, tested)).toBe(false);
+    expect(routeAcrossPerches({ x: 72, y: 200 }, { x: 152, y: 200 }, tested)).toBeNull();
+  });
+
+  it("moves the feet line with measured geometry and rejects a crowded card on resize", () => {
+    const layout = {
+      viewport: { w: 393, h: 852 }, insets: { top: 44, bottom: 34 },
+      home: null, cards: [{ x: 18, y: 350, w: 357, h: 120 }], keepouts: [], chromeTop: 754,
+    };
+    expect(buildPlatforms(layout).some((p) => p.kind === "card" && p.y === 350)).toBe(true);
+    expect(buildPlatforms({ ...layout, cards: [{ ...layout.cards[0], y: 272 }] })
+      .some((p) => p.kind === "card" && p.y === 272)).toBe(true);
+    expect(buildPlatforms({ ...layout, viewport: { w: 375, h: 852 },
+      keepouts: [{ x: 0, y: 300, w: 375, h: 74 }] })
+      .some((p) => p.kind === "card")).toBe(false);
   });
 });

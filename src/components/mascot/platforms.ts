@@ -74,9 +74,9 @@ export function buildPlatforms(input: PlatformInput): Platform[] {
   }
 
   const seen = new Set<string>();
-  const addLine = (y: number, kind: PlatformKind, tag: string) => {
+  const addLine = (y: number, kind: PlatformKind, tag: string, left = lo, right = hi) => {
     if (y < topLimit || y > bottomLimit) return;
-    freeIntervals(y, lo, hi, keepouts).forEach(([a, b], i) => {
+    freeIntervals(y, Math.max(lo, left), Math.min(hi, right), keepouts).forEach(([a, b], i) => {
       const x1 = Math.max(lo, a + FOOT_W / 2), x2 = Math.min(hi, b - FOOT_W / 2);
       if (x2 - x1 < 0) return;
       const key = `${Math.round(y)}:${Math.round(a)}:${Math.round(b)}`;
@@ -87,8 +87,8 @@ export function buildPlatforms(input: PlatformInput): Platform[] {
   };
 
   cards.forEach((c, ci) => {
-    // Feet rest on the card's top edge (-2) or in its top padding band (6, 14 and 22 pt below it).
-    [-8, -2, 6, 14, 22].forEach((d) => addLine(c.y + d, "card", `c${ci}-${d}`));
+    // Prefer the actual card edge; nearby clear bands give dense cards alternate landings.
+    [0, -2, -8, 6, 14, 22].forEach((d) => addLine(c.y + d, "card", `c${ci}-${d}`, c.x, c.x + c.w));
   });
   // A floor along the bottom when the content ends above the chrome.
   addLine(bottomLimit, "floor", "floor");
