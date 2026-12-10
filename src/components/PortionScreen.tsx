@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { createPortal } from "react-dom";
 import { useAppState, useFoodLogRecovery, labelMeal } from "../state/AppStateContext";
 import { GramsAmountInput } from "./GramsAmountInput";
@@ -258,8 +259,8 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
   const [removeOpen, setRemoveOpen] = useState(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const [microsOpen, setMicrosOpen] = useState(true);
-  const [showAllMicros, setShowAllMicros] = useState(false);
+  const [microsOpen, setMicrosOpen] = useDisclosureState<boolean>("portion-micros", true);
+  const [showAllMicros, setShowAllMicros] = useDisclosureState<boolean>("portion-micros-all", false);
   const [measureGuideOpen, setMeasureGuideOpen] = useState(false);
 
   /* The calorie block is the hero. Once it scrolls out of view, a solid

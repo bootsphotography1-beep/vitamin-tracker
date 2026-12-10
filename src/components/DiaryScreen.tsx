@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { createPortal } from "react-dom";
 import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
+import { useDisclosureState } from "../lib/disclosureState";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
 import { CompactMacros } from "./CompactMacroLine";
@@ -660,7 +661,8 @@ export function MealGroup({
   const restoredRows = useContext(RestoredRowsContext);
   // An explicit restore is putting a row back in this meal right now.
   const restoringHere = restoredRows.length > 0 && entries.some((e) => restoredRows.includes(e.id));
-  const [collapsed, setCollapsed] = useState(isEmpty);
+  // Remembered per meal across relaunches; an empty meal starts folded only when nothing is stored.
+  const [collapsed, setCollapsed] = useDisclosureState<boolean>(`diary-meal:${meal}`, isEmpty);
   const [menuOpen, setMenuOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [customMealOpen, setCustomMealOpen] = useState(false);

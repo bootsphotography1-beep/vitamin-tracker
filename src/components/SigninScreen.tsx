@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
@@ -71,7 +72,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const { dispatch } = useAppState();
   const auth = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [emailExpanded, setEmailExpanded] = useState(false);
+  const [emailExpanded, setEmailExpanded] = useDisclosureState<boolean>("signin-email-expanded", false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);

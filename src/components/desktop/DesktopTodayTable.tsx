@@ -16,6 +16,7 @@ import { formatNumber } from "../../lib/format";
 import { mealOf, useFoodResolver } from "../../lib/foods";
 import { addDays, relativeLabel } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
+import { readDisclosureState, writeDisclosureState } from "../../lib/disclosureState";
 import { ROW_HIGHLIGHT_MS } from "../../lib/logRingMotion";
 import {
   loadManualWeightLog,
@@ -221,7 +222,10 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [tableFocused, setTableFocused] = useState(false);
   const [menu, setMenu] = useState<MenuState>(null);
-  const [folded, setFolded] = useState<ReadonlySet<MealSlot>>(() => new Set());
+  // Each meal's folded state is remembered across relaunches (one key per meal).
+  const [folded, setFolded] = useState<ReadonlySet<MealSlot>>(
+    () => new Set(MEAL_IDS.filter((meal) => readDisclosureState(`desktop-diary-meal:${meal}`, false))),
+  );
   const [copyMeal, setCopyMeal] = useState<MealSlot | null>(null);
   const [customMeal, setCustomMeal] = useState<{ meal: MealSlot; editing: { entry: DiaryEntry; food: CustomFood } | null } | null>(null);
   const [weightOpen, setWeightOpen] = useState(false);
@@ -502,6 +506,7 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
                   const next = new Set(current);
                   if (next.has(meal)) next.delete(meal);
                   else next.add(meal);
+                  writeDisclosureState(`desktop-diary-meal:${meal}`, next.has(meal));
                   return next;
                 })}
                 currentId={currentId}
