@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useDisclosureState } from "../../lib/disclosureState";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import {
   ACTIVITY_OPTIONS,
@@ -153,7 +154,7 @@ export function NutritionProfileForm({
   const [lbText, setLbText] = useState<string>(() => (profile.weightKg == null ? "" : String(kgToLb(profile.weightKg))));
   const [spokenActivity, setSpokenActivity] = useState<ActivityLevel | null>(null);
   const [speechKey, setSpeechKey] = useState(0);
-  const [showMethod, setShowMethod] = useState(false);
+  const [showMethod, setShowMethod] = useDisclosureState<boolean>("nutrition-profile-method", false);
   const heightRef = useRef<HTMLInputElement>(null);
   const weightRef = useRef<HTMLInputElement>(null);
 

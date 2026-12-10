@@ -187,6 +187,9 @@ describe("GoalPacePanel rendering", () => {
 
     // gain mode
     mounted.unmount();
+    // The cut-mode step above opened "Advanced settings", and that is now remembered
+    // across remounts. Forget it so this step starts from a fresh, closed panel.
+    window.localStorage.clear();
     mounted = mount(createElement(GoalPacePanel, {
       goal: "gain", units: "metric", magnitudeKg: 4.5, paceKgPerWeek: 0.25,
       onPaceChange, calories: 2950,

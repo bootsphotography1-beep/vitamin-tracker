@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useDisclosureState } from "../../lib/disclosureState";
 import { todayKey } from "../../lib/dates";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
 import type { DietPattern, ExclusionTag } from "../../data/foodTypes";
@@ -258,7 +259,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   const [activity, setActivity] = useState<string>(() => profile.activity ?? (firstRun ? FIRST_RUN_ACTIVITY : ""));
   const [spokenActivity, setSpokenActivity] = useState<ActivityLevel | null>(null);
   const [speechKey, setSpeechKey] = useState(0);
-  const [showMethod, setShowMethod] = useState(false);
+  const [showMethod, setShowMethod] = useDisclosureState<boolean>("nutrition-setup-method", false);
 
   // The goal: which way the target moves, and by how much. The change is
   // signed in kilograms; the ruler works on its size.

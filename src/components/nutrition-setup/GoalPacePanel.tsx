@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useDisclosureState } from "../../lib/disclosureState";
 import { groupThousands } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
 import { round } from "../../lib/nutrition";
@@ -60,8 +61,8 @@ export function GoalPacePanel({
   sex,
   fromDate,
 }: GoalPacePanelProps) {
-  const [showHow, setShowHow] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showHow, setShowHow] = useDisclosureState<boolean>("goal-pace-how", false);
+  const [showAdvanced, setShowAdvanced] = useDisclosureState<boolean>("goal-pace-advanced", false);
   const lastTickValueRef = useRef(paceKgPerWeek);
 
   useEffect(() => {

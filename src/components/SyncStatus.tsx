@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { useSyncStatus, type SyncStatusApi } from "../state/SyncContext";
 import type { ConflictRecord, SyncViewState } from "../lib/sync";
 import { diaryPlace } from "./AdoptDeviceDiarySheet";
@@ -324,7 +325,7 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
   const d = describeSync(sync);
   const guest = sync.phase === "disabled";
   const message = useSyncAnnouncement(d.key, (announce ?? true) && !wide);
-  const [keptOpen, setKeptOpen] = useState(false);
+  const [keptOpen, setKeptOpen] = useDisclosureState<boolean>("sync-status-kept", false);
   const kept = describeKeptCopies(sync);
   const adoptionLine = describeAdoptionLine(sync);
   const setAsideLine = describeSetAside(sync);

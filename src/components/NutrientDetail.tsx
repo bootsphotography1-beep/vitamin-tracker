@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { NUTRIENT_MAP } from "../data/nutrients";
 import { MICRONUTRIENT_EDUCATION } from "../data/micronutrientEducation";
 import type { Food } from "../data/foodTypes";
@@ -24,6 +25,7 @@ interface NutrientDetailProps {
 
 /** One detail template, backed by the registry and the selected day's entries. */
 export function NutrientDetail({ date, total, entries, getFood, profile, trendPoints = [], onBack, onSelectEntry }: NutrientDetailProps) {
+  const [sourcesOpen, setSourcesOpen] = useDisclosureState<boolean>("nutrient-sources", false);
   const { id, label, unit } = total;
   const definition = NUTRIENT_MAP[id];
   const education = MICRONUTRIENT_EDUCATION[id];
@@ -126,7 +128,7 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
       </section>
       {education ? (
         <section>
-          <details className="nutrient-sources-details">
+          <details className="nutrient-sources-details" open={sourcesOpen} onToggle={(event) => setSourcesOpen(event.currentTarget.open)}>
             <summary>Where these numbers come from ({education.sources.length} sources)</summary>
             <ul className="nutrient-detail-sources">
               {education.sources.map(({ url, label: sourceLabel }) => (
