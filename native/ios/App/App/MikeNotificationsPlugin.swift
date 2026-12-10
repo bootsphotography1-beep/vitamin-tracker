@@ -157,7 +157,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                 subtitle: call.getString("subtitle"),
                 body: call.getString("body"),
                 showsProgress: call.getString("privacyMode") == "progress",
-                slot: Self.mealSlot(call.getString("mealSlot"))
+                slot: Self.mealSlot(call.getString("mealSlot")),
+                weekly: false
             )
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)
             let request = UNNotificationRequest(identifier: Self.testPrefix + UUID().uuidString, content: content, trigger: trigger)
