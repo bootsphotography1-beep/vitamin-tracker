@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from "react";
+import { glp1ProfileFromStored, storedFromGlp1Profile, type Glp1Profile } from "../lib/glp1Profile";
 
 /** The buddy the person picked in onboarding, and the optional GLP-1 answers.
- *  Device-only: stored in localStorage, never sent anywhere. */
+ *  Device-only: stored in localStorage, never sent anywhere.
+ *  Read and write the GLP-1 answers through glp1Profile.ts (useGlp1Profile / setGlp1Profile),
+ *  which is the single place that says what they mean. */
 export type BuddyId = "cap" | "sprig" | "ringo";
 export type Glp1Answer = "yes" | "no";
 export type Glp1Schedule = "weekly" | "daily" | "unsure";
@@ -75,4 +78,14 @@ function subscribe(listener: () => void) {
 
 export function useBuddyPrefs(): BuddyPrefs {
   return useSyncExternalStore(subscribe, getBuddyPrefs, () => EMPTY);
+}
+
+/** The GLP-1 profile (Yes/No, frequency) as the rest of the app reads it. */
+export function useGlp1Profile(): Glp1Profile {
+  return glp1ProfileFromStored(useBuddyPrefs());
+}
+
+/** The one writer for the GLP-1 answers. Onboarding and Settings both use it. */
+export function setGlp1Profile(profile: Glp1Profile): void {
+  setBuddyPrefs(storedFromGlp1Profile(profile));
 }

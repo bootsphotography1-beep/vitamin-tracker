@@ -82,10 +82,12 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             let items = (call.getArray("items") as? [[String: Any]]) ?? []
             var desired: [String: UNNotificationRequest] = [:]
             for item in items {
-                // Every reminder is a meal reminder and needs a valid meal slot. Anything
-                // else (such as the retired daily check-in) is skipped here, and any copy
-                // still pending from an older build is removed as stale below.
-                guard let slot = Self.mealSlot(item["mealSlot"] as? String),
+                // A meal reminder needs a valid meal slot. The weekly check-in ("weekly")
+                // has none and opens the app's default view. Anything else (such as the
+                // retired daily check-in) is skipped here, and any copy still pending from
+                // an older build is removed as stale below.
+                let slot = Self.mealSlot(item["mealSlot"] as? String)
+                guard slot != nil || item["kind"] as? String == "weekly",
                       let id = item["id"] as? String, !id.isEmpty,
                       let fireAt = item["fireAt"] as? String,
                       let date = Self.parseISO(fireAt), date > now else { continue }

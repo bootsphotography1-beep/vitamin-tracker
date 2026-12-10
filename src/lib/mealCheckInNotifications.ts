@@ -12,11 +12,24 @@ import type { DiaryEntry } from "./storage";
 import type { ReminderSchedule } from "./reminderSchedule";
 import { defaultSchedule } from "./reminderSchedule";
 import { isInsideQuietWindow, isPastBedtime } from "./mealPlan";
+import { glp1MealCopy, glp1WeeklyCopy } from "./glp1Copy";
+import { reminderCadence, tailorsReminders, type Glp1Profile } from "./glp1Profile";
+import { PRIVATE_PAYLOAD_BODY, PRIVATE_PAYLOAD_HINT, PRIVATE_PAYLOAD_TITLE } from "./notificationPayload";
+import type { BuddyId } from "../state/buddyStore";
 
 export type MealCheckInSlot = "breakfast" | "lunch" | "dinner";
 export type NotificationPrivacyMode = "private" | "progress";
 
 export const NOTIFICATION_PRIVACY_KEY = "mike:notification-privacy:v1";
+
+/** Meal reminders are delivered only when this is true. It stays false: the owner
+ *  has not re-enabled them. Turning it on changes what every user receives, so it
+ *  is a separate decision, not part of GLP-1 tailoring. */
+export const MEAL_REMINDERS_ENABLED = false;
+
+/** The Weekly rhythm check-in is delivered at this local time on Sunday. */
+export const WEEKLY_CHECK_IN_TIME = "18:00";
+const SUNDAY = 0;
 
 export interface MealCheckInInputs {
   schedule: ReminderSchedule | null;
@@ -27,6 +40,10 @@ export interface MealCheckInInputs {
   privacyMode: NotificationPrivacyMode;
   now: Date;
   pausedDates?: readonly string[];
+  /** The GLP-1 profile (device only). Null or unanswered, or No, keeps today's reminders. */
+  glp1?: Glp1Profile | null;
+  /** The buddy who speaks tailored reminders. Null falls back to Mike. */
+  buddy?: BuddyId | null;
 }
 
 export interface MealCheckInWidgetSnapshot {
@@ -46,9 +63,9 @@ export interface MealCheckInWidgetSnapshot {
 export interface MissedMealScheduleItem {
   id: string;
   fireAt: string;
-  /** Meal check-ins route by slot. */
+  /** Meal check-ins route by slot. The weekly check-in has no slot. */
   mealSlot?: MealCheckInSlot;
-  kind?: "meal";
+  kind?: "meal" | "weekly";
   title: string;
   subtitle: string;
   body: string;
@@ -134,25 +151,78 @@ function mealWindows(schedule: ReminderSchedule, today: string, pausedDates: rea
   return windows;
 }
 
+/** Does the diary hold a water log for this day? The catalogue has no plain-water
+ *  food yet, so until one exists this is false and hydration copy stays generic. */
+export function hasWaterLog(diary: readonly DiaryEntry[], date: string): boolean {
+  return diary.some(
+    (entry) => entry.date === date && !entry.id.startsWith("demo-") && entry.name.trim().toLowerCase() === "water",
+  );
+}
+
+function weekdayOfKey(key: string): number {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
 export function buildMissedMealScheduleItems(input: MealCheckInInputs): MissedMealScheduleItem[] {
   const { schedule, diary, now, privacyMode, pausedDates = [] } = input;
   if (!schedule || !isValidTimeZone(schedule.timeZone)) return [];
 
+  if (reminderCadence(input.glp1) === "weekly-check-in") return weeklyCheckInItems(input, schedule);
+
   const today = localDateInZone(now.getTime(), schedule.timeZone);
   const logged = loggedSlotsByDate(diary);
   const showsProgress = privacyMode === "progress";
+  // Tailoring only ever reaches the progress copy. The private lock-screen copy stays the owner-approved constant.
+  const tailored = showsProgress && tailorsReminders(input.glp1);
   return mealWindows(schedule, today, pausedDates)
     .filter(({ date, slot, fire }) => fire > now.getTime() && !logged.get(date)?.has(slot))
-    .map(({ date, slot, fire }) => ({
-      id: `${slot}@${date}`,
+    .map(({ date, slot, fire }) => {
+      const item: MissedMealScheduleItem = {
+        id: `${slot}@${date}`,
+        fireAt: new Date(fire).toISOString(),
+        mealSlot: slot,
+        kind: "meal",
+        title: "Mike",
+        subtitle: showsProgress ? `${MEAL_LABELS[slot]} window is passing` : "Your meal idea is ready.",
+        body: showsProgress ? `Open Mike to log ${slot}.` : "Open Mike to see it.",
+        privacyMode,
+      };
+      if (!tailored) return item;
+      const copy = glp1MealCopy(input.buddy ?? null, slot, hasWaterLog(diary, date));
+      return { ...item, title: copy.title, subtitle: copy.subtitle, body: copy.body };
+    });
+}
+
+/** The Weekly cadence: one check-in on the next Sunday (or today, if it is still ahead).
+ *  Quiet hours, bedtime and pauses apply exactly as they do to meal check-ins. */
+function weeklyCheckInItems(input: MealCheckInInputs, schedule: ReminderSchedule): MissedMealScheduleItem[] {
+  const { now, privacyMode, pausedDates = [] } = input;
+  const today = localDateInZone(now.getTime(), schedule.timeZone);
+  const paused = new Set(pausedDates);
+  const showsProgress = privacyMode === "progress";
+  const items: MissedMealScheduleItem[] = [];
+  // Eight local days always reach the next Sunday.
+  for (let offset = 0; offset <= 7; offset++) {
+    const date = addDaysToKey(today, offset);
+    if (weekdayOfKey(date) !== SUNDAY || paused.has(date)) continue;
+    const fire = resolveLocalTime(date, WEEKLY_CHECK_IN_TIME, schedule.timeZone)?.epochMs;
+    if (fire == null || fire <= now.getTime()) continue;
+    if (isInsideQuietWindow(fire, schedule) || isPastBedtime(fire, date, schedule)) continue;
+    const copy = showsProgress
+      ? glp1WeeklyCopy(input.buddy ?? null)
+      : { title: PRIVATE_PAYLOAD_TITLE, subtitle: PRIVATE_PAYLOAD_BODY, body: PRIVATE_PAYLOAD_HINT };
+    items.push({
+      id: `weekly@${date}`,
       fireAt: new Date(fire).toISOString(),
-      mealSlot: slot,
-      kind: "meal",
-      title: "Mike",
-      subtitle: showsProgress ? `${MEAL_LABELS[slot]} window is passing` : "Your meal idea is ready.",
-      body: showsProgress ? `Open Mike to log ${slot}.` : "Open Mike to see it.",
+      kind: "weekly",
+      title: copy.title,
+      subtitle: copy.subtitle,
+      body: copy.body,
       privacyMode,
-    }));
+    });
+  }
+  return items;
 }
 
 export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCheckInWidgetSnapshot {

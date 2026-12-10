@@ -6,7 +6,8 @@ import { BuddyCard } from "./BuddyCard";
 import { BuddyAvatar } from "./BuddyAvatar";
 import { ChoiceList, Glp1Choice } from "./Glp1Choice";
 import { MikePillMark } from "./MikePillMark";
-import { setBuddyPrefs, useBuddyPrefs, type BuddyId, type Glp1Schedule } from "../../state/buddyStore";
+import { setBuddyPrefs, setGlp1Profile, useBuddyPrefs, type BuddyId } from "../../state/buddyStore";
+import type { Glp1Frequency } from "../../lib/glp1Profile";
 
 /** The first two onboarding steps: choose a buddy, then the GLP-1 question. Everything stays on this device. */
 export function V7Intro({ onDone }: { onDone?: () => void }) {
@@ -78,7 +79,7 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
   );
 }
 
-const SCHEDULES: ReadonlyArray<{ value: Glp1Schedule; title: string }> = [
+const SCHEDULES: ReadonlyArray<{ value: Glp1Frequency; title: string }> = [
   { value: "weekly", title: "Weekly" },
   { value: "daily", title: "Daily" },
   { value: "unsure", title: "Not sure" },
@@ -96,13 +97,13 @@ function Glp1Step({ name, buddyId }: { name: string; buddyId: BuddyId | null }) 
       <div className="v7-intro-cards">
         <Glp1Choice
           value={prefs.glp1}
-          onChange={(next) => setBuddyPrefs({ glp1: next, glp1Schedule: next === "no" ? null : prefs.glp1Schedule })}
+          onChange={(next) => setGlp1Profile({ onGlp1: next === "yes", frequency: next === "yes" ? prefs.glp1Schedule : null })}
         />
         <div className="v7-followup" data-open={prefs.glp1 === "yes"} aria-hidden={prefs.glp1 !== "yes"}>
           <div>
             <div className="v7-followup-inner">
               <p className="v7-followup-q">How often do you take it?</p>
-              <ChoiceList compact label="How often" options={SCHEDULES} value={prefs.glp1Schedule} onChange={(v) => setBuddyPrefs({ glp1Schedule: v })} />
+              <ChoiceList compact label="How often" options={SCHEDULES} value={prefs.glp1Schedule} onChange={(v) => setGlp1Profile({ onGlp1: true, frequency: v })} />
             </div>
           </div>
         </div>
