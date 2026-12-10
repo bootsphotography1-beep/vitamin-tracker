@@ -1,0 +1,53 @@
+/* The buddy layer (v1, static). Spec: qa/mascot-v1 and the Mascot v1 page in Figma. */
+:root { --z-mascot: 10; /* above Today's scroll content, below the tab pill and + button (.phone-bottom is 11) and every sheet */ }
+
+.mk-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-mascot);
+  pointer-events: none;
+  /* The layer never takes a touch, a scroll or focus: only .mk-hit can, and it is off for now. */
+}
+
+.mk-buddy {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  /* Colour roles for the rig (rigSvg css mode). Light and dark share the v7 nutrient tokens. */
+  --mk-vit: var(--v7-vitamin-fill, #FFB020);
+  --mk-min: var(--v7-mineral, #4DA3FF);
+  --mk-ele: var(--v7-electrolyte, #34D399);
+}
+
+.mk-stage { width: 100%; height: 100%; }
+.mk-stage svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.mk-hit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: none; /* auto once taps exist; never touch-action: none, so a scroll that starts on it still scrolls Today */
+}
+
+/* Today's header slot while the buddy owns it: an empty, soft perch (no layout shift: same 40 x 40 box). */
+.mk-home-perch {
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mike-ink, #1a1a1a) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mike-ink, #1a1a1a) 8%, transparent);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mk-home-perch { background: var(--mike-sunken, rgba(128, 128, 128, 0.14)); }
+}

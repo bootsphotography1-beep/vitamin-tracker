@@ -34,6 +34,10 @@ import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
 import "../styles/v7/today-surface.css";
 import { BuddyArt } from "./v7/BuddyAvatar";
+import { useLedger } from "./mascot/rewardLedger";
+import { publishMascotDay } from "./mascot/mascotDay";
+import { computeEarnCovered } from "./mascot/earnCoverage";
+import { nutrientsAboveLimit } from "../lib/upperLimits";
 import { MikePillMark } from "./v7/MikePillMark";
 import { useBuddyPrefs } from "../state/buddyStore";
 import "../styles/connected-agents.css";
@@ -203,6 +207,21 @@ export function DiaryScreen() {
   );
   const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries, trackOnly);
   const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly);
+  // The buddy's reward gates read the same score the ring shows. Nothing here is stored or sent.
+  useEffect(() => {
+    const energy = totals.totals.energy.sum;
+    publishMascotDay({
+      dayKey: date,
+      todayKey: todayKey(),
+      isSample: summaryEntries.length > 0 && summaryEntries.every((e) => e.id.startsWith("demo-")),
+      hasEntries,
+      score,
+      earnCovered: computeEarnCovered(summaryEntries, getFood, profile),
+      aboveLimit: nutrientsAboveLimit(totals.totals),
+      caloriesRatio: !trackOnly && energy != null && targets.energy > 0 ? energy / targets.energy : null,
+    });
+    return () => publishMascotDay(null);
+  }, [date, summaryEntries, totals, hasEntries, score, getFood, profile, trackOnly, targets.energy]);
   // Only the seven days before the selected one feed the weekly comparison, so
   // a change to today's rows (restore, delete, log) leaves this list, and the
   // scoring below, as it was.
@@ -315,6 +334,7 @@ export function DiaryScreen() {
   // large title is never seen sliced.
   const titleLabel = relativeLabel(date);
   const buddyPrefs = useBuddyPrefs();
+  const mascotLedger = useLedger();
   const titleRef = useRef<HTMLParagraphElement | null>(null);
   const [titleScrolled, setTitleScrolled] = useState(false);
   useEffect(() => {
@@ -450,7 +470,9 @@ export function DiaryScreen() {
 
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
         {/* v7: the chosen buddy sits top-left (the Mike pill mark until one is chosen). */}
-        {buddyPrefs.buddy ? (
+        {buddyPrefs.buddy && mascotLedger.settings.show ? (
+          <span className="mk-home-perch" data-mascot-home aria-hidden="true" />
+        ) : buddyPrefs.buddy ? (
           <BuddyArt buddy={buddyPrefs.buddy} size={40} />
         ) : (
           <span className="v7-mike-mark-tile v7-today-mark" aria-hidden="true"><MikePillMark size={26} /></span>

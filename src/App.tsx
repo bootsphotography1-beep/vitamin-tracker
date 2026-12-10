@@ -1,3 +1,4 @@
+import { MascotLayer } from "./components/mascot/MascotLayer";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
 import { createPortal } from "react-dom";
@@ -1000,6 +1001,8 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           </RouteBlend>
         </div>
       </div>
+      {/* The buddy: a see-through layer above Today's scroll content and below the dock (.phone-bottom, z 11) and every sheet. */}
+      <MascotLayer />
       {/* Add food sheet renders before the dock footer so its commit lane precedes the dock in DOM and tab order. */}
       <AddFoodSheet
         open={isAddFoodSheetOpen}
