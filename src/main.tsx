@@ -19,6 +19,7 @@ import "./styles/bone-mono/onboarding.css";
 import "./styles/v7/v7.css";
 import "./styles/v7/skin.css";
 import "./styles/v7/glass.css";
+import "./styles/v7/run15.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
 import { installGlobalTapHaptics } from "./lib/haptics";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
