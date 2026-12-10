@@ -75,6 +75,25 @@ function readAuthProbe(host: HTMLElement): {
   return JSON.parse(raw);
 }
 
+/** Type into the real controlled email and password inputs, then submit the sign-in form. */
+async function submitEmailForm(host: HTMLElement, email: string, password: string): Promise<void> {
+  const setValue = (input: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const emailInput = host.querySelector('input[type="email"]') as HTMLInputElement;
+  const passwordInput = host.querySelector('input[type="password"]') as HTMLInputElement;
+  await act(async () => {
+    setValue(emailInput, email);
+    setValue(passwordInput, password);
+  });
+  const form = passwordInput.closest("form") as HTMLFormElement;
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+}
+
 function buttonByText(host: HTMLElement, label: string): HTMLButtonElement {
   const button = Array.from(host.querySelectorAll("button")).find(
     (el) => (el.textContent ?? "").trim() === label,
@@ -604,6 +623,71 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
       buttonByText(mounted!.host, "Continue without an account").click();
     });
     expect(onContinueAsGuest).toHaveBeenCalledOnce();
+  });
+
+  it("a wrong email password in onboarding shows its own error, never the Apple prompt, guest button or another-way button", async () => {
+    installCapacitor({ platform: "ios", plugin: null });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ error: "invalid_grant", error_description: "Invalid login credentials" }), { status: 400 }),
+      ),
+    );
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen, { onboarding: true, initialMode: "signin", onContinueAsGuest: vi.fn() }), createElement(AuthProbe))),
+    );
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Use email instead").click();
+    });
+    await submitEmailForm(mounted.host, "ada@example.com", "wrong-password-123");
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    const alert = mounted.host.querySelector('[role="alert"]')?.textContent ?? "";
+    expect(alert.length).toBeGreaterThan(0);
+    expect(alert).not.toContain("Apple");
+    expect(alert).not.toContain("Google");
+    expect(mounted.host.querySelector(".signin-apple-prompt")).toBeNull();
+    expect(mounted.host.querySelector('[data-testid="signin-continue-without-account"]')).toBeNull();
+    expect(mounted.host.querySelector('[data-testid="signin-another-way"]')).toBeNull();
+    expect(mounted.host.querySelector(".signin-apple-hint")).toBeNull();
+  });
+
+  it("after an Apple error, a wrong email password replaces it and the Apple prompt goes away", async () => {
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        throw Object.assign(new Error("unavailable"), { code: "APPLE_ACCOUNT_UNAVAILABLE" });
+      }),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ error: "invalid_grant", error_description: "Invalid login credentials" }), { status: 400 }),
+      ),
+    );
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen, { onboarding: true, initialMode: "signin", onContinueAsGuest: vi.fn() }), createElement(AuthProbe))),
+    );
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector(".signin-apple-prompt") !== null && !readAuthProbe(mounted!.host).busy);
+    expect(mounted.host.querySelector(".signin-apple-prompt")).not.toBeNull();
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Use email instead").click();
+    });
+    await submitEmailForm(mounted.host, "ada@example.com", "wrong-password-123");
+    await flushUi(() => mounted!.host.querySelector(".signin-apple-prompt") === null && !readAuthProbe(mounted!.host).busy);
+
+    const alert = mounted.host.querySelector('[role="alert"]')?.textContent ?? "";
+    expect(alert.length).toBeGreaterThan(0);
+    expect(alert).not.toContain("Apple");
+    expect(mounted.host.querySelector('[data-testid="signin-continue-without-account"]')).toBeNull();
+    expect(mounted.host.querySelector('[data-testid="signin-another-way"]')).toBeNull();
   });
 
   it("offers a non-Apple error (Google) no Apple prompt and no guest button", async () => {
