@@ -50,3 +50,13 @@
 /* Result subtitle: source on one line, macros under it; no stray leading dot. */
 .mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-sub { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; font-size: 12px; }
 .mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-sub-dot { display: none; }
+
+/* Every result is built the same: a 40 pt tile at the same inset, whatever the row (usual pick or not). Matches the Figma frames. */
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .food-row.search-result,
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .food-row.search-result.is-usual {
+  padding: 12px 16px; background: var(--v7-glass-fill, var(--v7-card)); border: 1px solid var(--v7-glass-edge, var(--v7-rule)); box-shadow: var(--v7-glass-shadow, none);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-icon {
+  flex: none; width: 40px; height: 40px; min-width: 40px; margin: 0; border-radius: 12px; background: var(--v7-pill); display: grid; place-items: center; overflow: hidden;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-icon img { width: 68%; height: 68%; object-fit: contain; }
