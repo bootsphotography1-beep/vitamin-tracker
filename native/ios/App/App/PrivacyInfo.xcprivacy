@@ -44,9 +44,8 @@
 			</array>
 		</dict>
 		<!-- Diary, profile (age, sex, height, weight, goal) backed up to the
-		     account; day summary sent to the AI provider for Ask Mike; coarse
-		     setup choices in analytics. Apple Health records never leave the
-		     device. -->
+		     account; coarse setup choices in analytics. Nothing Health-related
+		     goes to Gemini, and Apple Health records never leave the device. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeHealth</string>
@@ -118,7 +117,7 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- Ask Mike messages and voice-log text (to the AI provider), and
+		<!-- The words of a typed or spoken food log (to Google Gemini), and
 		     barcode products a signed-in person contributes (with the account). -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
