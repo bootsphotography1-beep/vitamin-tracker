@@ -9,6 +9,8 @@ import type {
 import { useAppState, type View } from "../state/AppStateContext";
 import { NAV_ADD_LABEL, NAV_ITEMS, type NavItem, type NavItemId } from "./navItems";
 import { haptic } from "../lib/haptics";
+import { useBuddyPrefs } from "../state/buddyStore";
+import { buddyById } from "./v7/buddies";
 import { DiaryActions } from "./StickyActions";
 import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
@@ -577,20 +579,23 @@ function NavTab({
   register: (el: HTMLButtonElement | null) => void;
   onActivate: (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => void;
 }) {
+  // v7: the third tab carries the chosen buddy's name (Cap, Sprig or Ringo) in place of "Mike".
+  const buddy = buddyById(useBuddyPrefs().buddy);
+  const label = item.id === "recommendations" && buddy ? buddy.name : item.label;
   return (
     <button
       ref={register}
       type="button"
       className={`nav-item${active ? " nav-item-active" : ""}`}
-      aria-label={item.label}
+      aria-label={label}
       aria-current={active ? "page" : undefined}
       onClick={(event) => onActivate(event, item)}
     >
       <span className="nav-icon field-nav-icon" aria-hidden="true">
         <Icon name={NAV_TAB_ICON[item.id]} />
       </span>
-      <span className="nav-label-slot" data-label={item.label} aria-hidden="true">
-        <span className="nav-label">{item.label}</span>
+      <span className="nav-label-slot" data-label={label} aria-hidden="true">
+        <span className="nav-label">{label}</span>
       </span>
     </button>
   );

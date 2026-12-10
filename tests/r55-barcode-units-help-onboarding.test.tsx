@@ -163,42 +163,35 @@ describe("R55 · Universal serving units (g, oz, lb, ml, fl oz, tsp, tbsp, cup) 
       act(() => {
         trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-      const options = Array.from(
-        document.querySelectorAll<HTMLButtonElement>('[data-testid="portion-unit-select-listbox"] [role="option"]'),
-      ).map((el) => el.textContent ?? "");
-
-      expect(options.some((t) => t.includes("g (grams)"))).toBe(true);
-      expect(options.some((t) => t.includes("oz (ounces)"))).toBe(true);
-      expect(options.some((t) => t.includes("lb (pounds)"))).toBe(true);
-      expect(options.some((t) => t.includes("ml (milliliters)"))).toBe(true);
-      expect(options.some((t) => t.includes("fl oz"))).toBe(true);
-      expect(options.some((t) => t.includes("tsp"))).toBe(true);
-      expect(options.some((t) => t.includes("tbsp"))).toBe(true);
-      expect(options.some((t) => t.includes("cup"))).toBe(true);
+      expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      const rows = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitemradio"]'));
+      const labels = rows.map((el) => el.querySelector("span")?.textContent?.trim());
+      for (const unit of ["g", "oz", "lb", "ml", "fl oz", "tsp", "tbsp", "cup"]) {
+        expect(labels, `unit row ${unit}`).toContain(unit);
+      }
+      expect(rows.find((r) => r.getAttribute("aria-checked") === "true")?.querySelector("span")?.textContent).toBe("g");
 
       // Select oz (ounces) and type 4 -> ~113.4 g persisted
-      const ozOpt = document.querySelector<HTMLButtonElement>(
-        '[data-testid="portion-unit-select-listbox"] [role="option"][data-value="__unit:oz__"]',
-      )!;
+      const ozOpt = rows.find((r) => r.querySelector("span")?.textContent?.trim() === "oz")!;
       act(() => {
         ozOpt.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(trigger.textContent?.trim()).toBe("oz");
 
-      const input = mounted.host.querySelector<HTMLInputElement>("input.field-input")!;
-      const label = mounted.host.querySelector<HTMLLabelElement>(`label[for="${input.id}"]`);
-      expect(label?.textContent).toBe("Amount (oz)");
+      const input = mounted.host.querySelector<HTMLInputElement>('[data-testid="portion-amount-input"]')!;
+      expect(input.getAttribute("aria-label")).toBe("Amount (oz)");
 
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
       act(() => {
         setter.call(input, "4");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      expect(mounted.host.textContent).toContain("4 oz (113.4 g)");
+      expect(mounted.host.querySelector(".v7-amount-per")?.textContent).toContain("4 oz (113.4 g)");
 
-      const addBtn = Array.from(mounted.host.querySelectorAll("button")).find(
-        (b) => /Add to breakfast/.test(b.textContent ?? ""),
-      )!;
-      expect(addBtn.textContent).toMatch(/^Add to breakfast · .+ kcal$/);
+      const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
+      expect(addBtn.textContent?.trim()).toBe("Log Foods");
       act(() => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });

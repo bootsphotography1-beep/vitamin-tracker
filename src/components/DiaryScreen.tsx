@@ -30,6 +30,11 @@ import { GlucoseDetailPage, TodayGlucoseCard, useGlucoseOverview } from "./Gluco
 import { GetStartedCard } from "./GetStartedCard";
 import { agentSourceOf } from "../lib/agentSource";
 import "../styles/today-layout.css";
+import "../styles/v7/v7.css";
+import "../styles/v7/today-v7.css";
+import { BuddyAvatar } from "./v7/BuddyAvatar";
+import { MikePillMark } from "./v7/MikePillMark";
+import { useBuddyPrefs } from "../state/buddyStore";
 import "../styles/connected-agents.css";
 import {
   averageScore,
@@ -307,6 +312,7 @@ export function DiaryScreen() {
   // scroller's top edge: the root shrinks by the title's own height, so the
   // large title is never seen sliced.
   const titleLabel = relativeLabel(date);
+  const buddyPrefs = useBuddyPrefs();
   const titleRef = useRef<HTMLParagraphElement | null>(null);
   const [titleScrolled, setTitleScrolled] = useState(false);
   useEffect(() => {
@@ -434,10 +440,16 @@ export function DiaryScreen() {
       <PinnedSummary visible={pinned && !editing} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
 
-      <header className="mike-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
+      <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
+        {/* v7: the chosen buddy sits top-left (the Mike pill mark until one is chosen). */}
+        {buddyPrefs.buddy ? (
+          <BuddyAvatar buddy={buddyPrefs.buddy} size={46} />
+        ) : (
+          <span className="v7-mike-mark-tile v7-today-mark" aria-hidden="true"><MikePillMark size={26} /></span>
+        )}
         <div className="mike-today-heading">
-          <p className="mike-today-date">{formatDayLabel(date)}</p>
-          <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
+          <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
+          <p ref={titleRef} className="mike-today-title" aria-hidden="true">{date === todayKey() ? greetingFor(new Date()) : titleLabel}</p>
         </div>
       </header>
 
@@ -607,6 +619,12 @@ export function DiaryScreen() {
     </RestoredRowsContext.Provider>
     </JustLoggedContext.Provider>
   );
+}
+
+/** Morning, afternoon or evening. */
+function greetingFor(now: Date): string {
+  const hour = now.getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
 
 /** "Monday, Nov 30" for the selected day. */

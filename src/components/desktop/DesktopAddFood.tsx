@@ -1,25 +1,18 @@
 import { startTransition, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
-import { flushSync } from "react-dom";
 import { useAppState } from "../../state/AppStateContext";
 import { SearchScreen } from "../SearchScreen";
 import { PortionScreen } from "../PortionScreen";
 import { QuickLogScreen } from "../QuickLogScreen";
 import { DesktopQuickLogActions } from "../StickyActions";
 import { CustomFoodScreen } from "../CustomFoodScreen";
-import { FoodPhotoEstimator } from "../FoodPhotoEstimator";
-import { loadCatalog, loadedCatalogFoods } from "../../data/catalogAccess";
-import { FOODS } from "../../data/foods";
-import { customToFood } from "../../lib/foods";
-import { todayKey } from "../../lib/dates";
 import { Icon } from "../ui/Icon";
 import "../../styles/desktop-add.css";
 
-export type DesktopAddFoodMode = "Search" | "Barcode" | "Photo" | "Voice" | "Quick log" | "Custom";
+export type DesktopAddFoodMode = "Search" | "Barcode" | "Voice" | "Quick log" | "Custom";
 
 const ADD_MODES = [
   { label: "Search", icon: "search" },
   { label: "Barcode", icon: "barcode" },
-  { label: "Photo", icon: "camera" },
   { label: "Voice", icon: "mic" },
   { label: "Quick log", icon: "quickLog" },
   { label: "Custom", icon: "custom" },
@@ -179,10 +172,8 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   // That Escape cancels the pick and returns the method to Search, so no scanner can open behind a Barcode label.
   const escapeCancelsPick = useRef(false);
   const [mode, setMode] = useState<DesktopAddFoodMode>("Search");
-  const [foods, setFoods] = useState(loadedCatalogFoods() ?? FOODS);
   const [voiceText, setVoiceText] = useState("");
   const [voiceError, setVoiceError] = useState("");
-  const customFoods = state.customFoods.filter((food) => !food.quickMacro).map(customToFood);
   const activeMode = state.customOpen ? "Custom"
     : state.quickLog.open && !state.search.open && !state.portion ? "Quick log"
     : mode;
@@ -282,7 +273,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   }, [activeMode]);
 
   useEffect(() => {
-    nestedModeArmed.current = activeMode === "Barcode" || activeMode === "Photo";
+    nestedModeArmed.current = activeMode === "Barcode";
   }, [activeMode]);
 
   const lastLogRef = useRef(state.lastLog);
@@ -311,16 +302,8 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
       else if (next === "Custom") dispatch({ type: "openCustom" });
       else if (!state.search.open) dispatch({ type: "openSearch", meal: state.search.meal });
     };
-    modeFocusPending.current = next !== "Barcode" && next !== "Photo";
-    nestedModeArmed.current = next === "Barcode" || next === "Photo";
-    if (next === "Photo") {
-      // Clear the previous input and mount the chooser within the user's tap.
-      flushSync(() => {
-        switchInput();
-        setMode("Photo");
-      });
-      return;
-    }
+    modeFocusPending.current = next !== "Barcode";
+    nestedModeArmed.current = next === "Barcode";
     // Batch route changes so the Add food dialog stays open.
     startTransition(switchInput);
     setMode(next === "Quick log" || next === "Custom" ? "Search" : next);
@@ -341,14 +324,6 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     recognition.onerror = () => setVoiceError("We couldn’t hear that. Try again or search by typing.");
     recognition.start();
   };
-
-  useEffect(() => {
-    const loaded = loadedCatalogFoods();
-    if (loaded) { setFoods(loaded); return; }
-    let active = true;
-    void loadCatalog().then((catalog) => { if (active && catalog) setFoods([...customFoods, ...catalog]); });
-    return () => { active = false; };
-  }, [state.customFoods]);
 
   return (
     <dialog ref={dialogRef} className="desktop-add-dialog" aria-labelledby="desktop-add-title" onCancel={(event) => {
@@ -376,7 +351,6 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
           <section className="desktop-add-results" aria-label="Search and results"><SearchScreen key={activeMode === "Barcode" ? "barcode" : "search"} desktop startInBarcode={activeMode === "Barcode"} /></section>
           <aside className="desktop-add-context" role="complementary" aria-label="Portion details" tabIndex={0}>{state.portion ? <PortionScreen desktop /> : <div className="desktop-add-empty"><h2>Choose a food</h2><p>Its portion and day total will appear here.</p></div>}</aside>
         </div> : null}
-        {activeMode === "Photo" ? <FoodPhotoEstimator open desktop startWith="camera" mealLabel={state.quickLog.open ? state.quickLog.meal : "today"} foods={[...customFoods, ...foods]} diet={state.preferences.diet} exclusions={state.preferences.exclusions} onClose={() => setMode("Search")} onApplyEstimate={(food, grams) => { dispatch({ type: "openPortion", target: { foodId: food.id, meal: state.search.meal ?? "breakfast", presetGrams: grams } }); setMode("Search"); }} onDirectLog={(food, grams) => dispatch({ type: "saveEntry", entry: { id: `entry-${Date.now().toString(36)}`, date: state.selectedDate ?? todayKey(), foodId: food.id, grams, name: food.name, qualifier: food.qualifier, meal: state.search.meal ?? "breakfast", addedAt: Date.now() } })} /> : null}
         {activeMode === "Voice" ? <section className="desktop-add-mode-panel"><h2>Voice entry</h2><p>Say a food and amount. We’ll put the words into Search so you can choose the matching food and check its portion.</p><button className="mike-button" type="button" onClick={beginVoice}>Start voice entry</button>{voiceText ? <p role="status">Heard: {voiceText}</p> : null}{voiceError ? <p role="alert">{voiceError}</p> : null}</section> : null}
         {activeMode === "Quick log" ? <section className="desktop-add-mode-panel"><QuickLogScreen />{state.quickLog.open && !state.quickLog.reviewingMeal ? <DesktopQuickLogActions /> : null}</section> : null}
         {activeMode === "Custom" ? <section className="desktop-add-mode-panel"><CustomFoodScreen /></section> : null}

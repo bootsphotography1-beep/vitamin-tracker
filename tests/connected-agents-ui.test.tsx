@@ -34,7 +34,8 @@ function mount(node: ReactNode): HTMLElement {
     root.render(node);
   });
   mounted = { root, host };
-  return host;
+  // The screen renders into a portal on document.body (the Settings stack is transformed).
+  return document.body;
 }
 
 /** Let pending promises (the grants request) and React's updates settle. */
@@ -45,6 +46,11 @@ async function flush(): Promise<void> {
   await act(async () => {
     await new Promise((resolveTimer) => setTimeout(resolveTimer, 0));
   });
+}
+
+/** The v7 revoke button sits inside a `display: contents` span carrying the test id. */
+function revokeButton(host: HTMLElement, id: string): Element | null {
+  return host.querySelector(`[data-testid="agent-disconnect-${id}"] button`);
 }
 
 function click(el: Element | null): void {
@@ -118,7 +124,7 @@ const GRANTS = {
     {
       id: "grant-1",
       clientName: "Claude",
-      scopes: ["diary:write"],
+      scopes: ["diary:write", "diary:read"],
       createdAt: new Date(Date.now() - 6 * 24 * HOUR).toISOString(),
       lastUsedAt: new Date(Date.now() - 2 * HOUR).toISOString(),
     },
@@ -175,32 +181,29 @@ describe("Connected agents screen", () => {
     const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
     await flush();
 
-    expect(host.querySelector("h1")?.textContent).toBe("Connected agents");
+    expect(host.querySelector("h1")?.textContent).toBe("Connect an agent");
     const claude = host.querySelector('[data-testid="agent-grant-grant-1"]')!;
     expect(claude.textContent).toContain("Claude");
-    expect(claude.textContent).toContain("Connected ");
-    expect(claude.textContent).toContain("· last used 2 h ago");
+    expect(claude.textContent).toMatch(/Connected · last active /);
     const chatgpt = host.querySelector('[data-testid="agent-grant-grant-2"]')!;
     expect(chatgpt.textContent).toContain("ChatGPT");
-    expect(chatgpt.textContent).toContain("never used");
+    expect(chatgpt.textContent).toContain("Connected · not used yet");
     expect(host.querySelector('[data-testid="connected-agents-empty"]')).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(vi.mocked(fetchMock).mock.calls[0][1]).toMatchObject({ method: "GET" });
 
-    const howTo = host.querySelector<HTMLAnchorElement>('[data-testid="connected-agents-howto"]');
-    expect(howTo?.getAttribute("href")).toBe(`${BASE}/`);
-    expect(howTo?.getAttribute("target")).toBe("_blank");
-    expect(howTo?.getAttribute("rel")).toContain("noopener");
+    // The connection card shows the MCP server address.
+    expect(host.textContent).toContain(`${BASE}/mcp`);
   });
 
-  it("shows 'No agents yet.' when nothing is connected", async () => {
+  it("shows 'No agents yet' when nothing is connected", async () => {
     mockFetch([{ method: "GET", path: "/api/grants", respond: () => json({ grants: [] }) }]);
     seedSession();
 
     const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
     await flush();
 
-    expect(host.querySelector('[data-testid="connected-agents-empty"]')?.textContent).toContain("No agents yet.");
+    expect(host.querySelector('[data-testid="connected-agents-empty"]')?.textContent).toContain("No agents yet");
     expect(host.querySelector('[data-testid="agent-grant-grant-1"]')).toBeNull();
   });
 
@@ -232,13 +235,13 @@ describe("Connected agents screen", () => {
     await flush();
     expect(host.querySelector('[data-testid="connected-agents-error"]')?.textContent).toContain("Couldn’t load your connected agents");
 
-    click(host.querySelector("button.mike-agent-btn--quiet"));
+    click(host.querySelector('[data-testid="connected-agents-error"] button'));
     await flush();
     expect(host.querySelector('[data-testid="agent-grant-grant-1"]')).not.toBeNull();
     expect(attempts).toBe(2);
   });
 
-  it("asks before disconnecting, then removes the agent and buzzes with a warning", async () => {
+  it("asks before revoking, then removes the agent and buzzes with a warning", async () => {
     const fetchMock = mockFetch([
       { method: "GET", path: "/api/grants", respond: () => json(GRANTS) },
       { method: "DELETE", path: "/api/grants/grant-1", respond: () => new Response(null, { status: 204 }) },
@@ -248,8 +251,8 @@ describe("Connected agents screen", () => {
     const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
     await flush();
 
-    click(host.querySelector('[data-testid="agent-disconnect-grant-1"]'));
-    expect(host.querySelector('[data-testid="agent-confirm-grant-1"]')?.textContent).toContain("Disconnect Claude?");
+    click(revokeButton(host, "grant-1"));
+    expect(host.querySelector('[data-testid="agent-confirm-grant-1"]')?.textContent).toContain("Claude stops logging food");
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
 
     click(host.querySelector('[data-testid="agent-confirm-disconnect-grant-1"]'));
@@ -263,21 +266,21 @@ describe("Connected agents screen", () => {
     expect(host.querySelector('[data-testid="agent-grant-grant-2"]')).not.toBeNull();
   });
 
-  it("cancelling the confirmation disconnects nothing", async () => {
+  it("cancelling the confirmation revokes nothing", async () => {
     const fetchMock = mockFetch([{ method: "GET", path: "/api/grants", respond: () => json(GRANTS) }]);
     seedSession();
 
     const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
     await flush();
-    click(host.querySelector('[data-testid="agent-disconnect-grant-1"]'));
-    click(host.querySelector("button.mike-agent-btn--quiet:not([data-testid])"));
+    click(revokeButton(host, "grant-1"));
+    click(Array.from(host.querySelectorAll('[data-testid="agent-confirm-grant-1"] button')).find((b) => b.textContent === "Cancel") ?? null);
 
     expect(host.querySelector('[data-testid="agent-confirm-grant-1"]')).toBeNull();
     expect(host.querySelector('[data-testid="agent-grant-grant-1"]')).not.toBeNull();
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
   });
 
-  it("keeps the agent listed and says so when disconnecting fails", async () => {
+  it("keeps the agent listed and says so when revoking fails", async () => {
     mockFetch([
       { method: "GET", path: "/api/grants", respond: () => json(GRANTS) },
       { method: "DELETE", path: "/api/grants/grant-1", respond: () => json({ error: "boom" }, 500) },
@@ -286,12 +289,12 @@ describe("Connected agents screen", () => {
 
     const host = mount(withProviders(createElement(ConnectedAgentsScreen, { onBack: () => {} })));
     await flush();
-    click(host.querySelector('[data-testid="agent-disconnect-grant-1"]'));
+    click(revokeButton(host, "grant-1"));
     click(host.querySelector('[data-testid="agent-confirm-disconnect-grant-1"]'));
     await flush();
 
     expect(host.querySelector('[data-testid="agent-grant-grant-1"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="agent-confirm-grant-1"]')?.textContent).toContain("Couldn’t disconnect this agent");
+    expect(host.querySelector('[data-testid="agent-confirm-grant-1"]')?.textContent).toContain("Couldn’t revoke this agent");
   });
 });
 
@@ -342,6 +345,6 @@ describe("Settings: the Connected agents row", () => {
     await flush();
 
     expect(host.querySelector('[data-testid="connected-agents-screen"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="connected-agents-empty"]')?.textContent).toContain("No agents yet.");
+    expect(host.querySelector('[data-testid="connected-agents-empty"]')?.textContent).toContain("No agents yet");
   });
 });

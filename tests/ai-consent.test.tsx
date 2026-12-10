@@ -162,7 +162,8 @@ describe("consent sheet and More › Privacy", () => {
     expect(points).toHaveLength(3);
     // What is sent, who gets it, and how Google may use it (free Gemini tier).
     // Mike only logs food: no day summary, chat or recipes reach Gemini.
-    expect(points[0]).toMatch(/only the food you type or say to log, and nutrition-label photos/i);
+    expect(points[0]).toMatch(/only the food you type or say to log/i);
+    expect(points[0]).not.toMatch(/photo/i);
     expect(sheet?.textContent).not.toMatch(/summary|recipe|chat/i);
     expect(points[1]).toContain("Google Gemini");
     expect(points[1]).toMatch(/never your name, email, diary or health data/i);

@@ -226,7 +226,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       // Nothing picked: no duplicate sticky CTA; the search door is the way into full Search.
       expect(sheet!.querySelector("button.sticky-action-main")).toBeNull();
       // The search door in the Log sheet opens the full-screen Add food sheet.
-      const searchFoods = sheet!.querySelector<HTMLButtonElement>("button.qla-search-door")!;
+      const searchFoods = sheet!.querySelector<HTMLButtonElement>('[data-testid="ql-search-door"]')!;
       await act(async () => {
         searchFoods.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -381,7 +381,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       const sheet = mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]')!;
       expect(sheet.className).toContain("is-entering");
       expect(sheet.querySelector(".mike-route-status")).toBeNull();
-      expect(sheet.querySelector("button.qla-search-door")).not.toBeNull();
+      expect(sheet.querySelector('[data-testid="ql-search-door"]')).not.toBeNull();
     } finally {
       window.matchMedia = originalMatchMedia;
       mounted.unmount();
@@ -416,7 +416,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       expect(sheet()?.className).not.toContain("is-entering");
 
       act(() => {
-        sheet()!.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]')!
+        sheet()!.querySelector<HTMLButtonElement>('button.v7-pill[aria-label="Close"]')!
           .dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       expect(sheet()?.className).toContain("is-exiting");

@@ -321,14 +321,14 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     }
   });
 
-  it("shows search, camera and barcode actions in order and lets search add a food", async () => {
+  it("shows search and barcode actions in order (no camera) and lets search add a food", async () => {
     const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
     await settle();
     await reachAddFood(host);
 
     const actions = Array.from(host.querySelectorAll(".fm-search-pill, .food-v3-method"));
     expect(actions.map((action) => action.getAttribute("data-testid"))).toEqual([
-      "fm-add-another-food", "fm-snap-photo", "fm-scan-barcode",
+      "fm-add-another-food", "fm-scan-barcode",
     ]);
     expect(host.querySelector('[data-testid="fm-quick-picks"]')).toBeNull();
     expect(host.querySelector('[data-testid="fm-save-meal"]')).toBeNull();

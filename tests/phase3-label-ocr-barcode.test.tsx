@@ -308,7 +308,7 @@ describe("Phase 3 WS 8: Barcode lookup priority & BarcodeScan -> CustomFoodScree
     }
   });
 
-  it("prompts for label photo on not-found, scans with reading state, prefills CustomFoodScreen, and saves locally", async () => {
+  it("offers manual label entry on not-found (no label-photo control), prefills CustomFoodScreen with the barcode, and saves locally", async () => {
     vi.stubGlobal("process", {
       ...process,
       env: { ...process.env, VITE_BARCODE_LOOKUP_URL: "https://lookup.test/barcode" },
@@ -319,25 +319,12 @@ describe("Phase 3 WS 8: Barcode lookup priority & BarcodeScan -> CustomFoodScree
     );
 
     const onCreateWithDraft = vi.fn();
-    const analyzer = vi.fn(async (_blob: string | Blob, gtin?: string) => ({
-      name: "Scanned Almond Bar",
-      brand: "NutHouse",
-      gtinUpc: gtin ?? "012345678905",
-      ocrWarnings: ["Serving weight wasn’t printed. Check it before saving."],
-      sourceLabelPhotoScanned: true,
-      submitToDb: true,
-      servingGrams: "45",
-      servingUnitId: "g",
-      values: { energy: "210", protein: "7", vitaminC: "0" },
-    }));
-
     const host = mount(
       createElement(BarcodeScan, {
         onClose: vi.fn(),
         onSelect: vi.fn(),
         onCreate: vi.fn(),
         onCreateWithDraft,
-        ocrAnalyzer: analyzer,
       }),
     );
 
@@ -353,21 +340,20 @@ describe("Phase 3 WS 8: Barcode lookup priority & BarcodeScan -> CustomFoodScree
     });
 
     expect(host.querySelector('[data-testid="barcode-not-found"]')).not.toBeNull();
-    expect(host.textContent).toContain("We don’t have this barcode yet");
-    expect(host.querySelector('[data-testid="barcode-take-label-photo"]')).not.toBeNull();
+    expect(host.textContent).toContain("We don’t have this barcode yet. You can add it from its nutrition label.");
+    // Photo recognition is removed: no label-photo button and no file input.
+    expect(host.querySelector('[data-testid="barcode-take-label-photo"]')).toBeNull();
+    expect(host.querySelector('[data-testid="barcode-label-photo-input"]')).toBeNull();
+    expect(host.querySelector('input[type="file"]')).toBeNull();
+    expect(host.textContent).not.toMatch(/photo/i);
 
-    // Simulate choosing/taking a nutrition label photo
-    const fileInput = host.querySelector<HTMLInputElement>('[data-testid="barcode-label-photo-input"]')!;
-    const photo = new File([new Uint8Array([1, 2, 3])], "label.jpg", { type: "image/jpeg" });
-    Object.defineProperty(fileInput, "files", { configurable: true, value: [photo] });
+    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Enter label manually")) ?? null);
     await act(async () => {
-      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 400));
     });
-
-    expect(analyzer).toHaveBeenCalledTimes(1);
     expect(onCreateWithDraft).toHaveBeenCalledTimes(1);
     const draft = onCreateWithDraft.mock.calls[0][0];
+    expect(draft.gtinUpc).toBe("012345678905");
 
     // Now render CustomFoodScreen with that OCR draft and verify warnings + opt-in + save
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultState()));
@@ -389,15 +375,17 @@ describe("Phase 3 WS 8: Barcode lookup priority & BarcodeScan -> CustomFoodScree
 
     const customHost = mount(createElement(Providers, null, createElement(DraftHarness)));
     click(customHost.querySelector('[data-testid="open-draft"]'));
-    expect(customHost.querySelector('[data-testid="custom-food-ocr-warnings"]')).not.toBeNull();
+    expect(customHost.querySelector('[data-testid="custom-food-ocr-warnings"]')).toBeNull();
     expect(customHost.querySelector('[data-testid="custom-food-gtin"]')?.textContent).toBe("012345678905");
     expect(customHost.querySelector('[data-testid="custom-food-submit-db"]')?.getAttribute("aria-checked")).toBe("true");
 
+    changeInput(customHost.querySelector<HTMLInputElement>('input[placeholder="My fortified oat drink"]')!, "Typed Almond Bar");
+    changeInput(customHost.querySelector<HTMLInputElement>('input[placeholder="240"]')!, "45");
+    changeInput(customHost.querySelector<HTMLInputElement>('input[data-hint-unit="kcal"]')!, "210");
     click([...customHost.querySelectorAll("button")].find((b) => b.textContent?.includes("Save custom food")) ?? null);
-    const savedFood = loadState().state.customFoods.find((f) => f.name === "Scanned Almond Bar");
+    const savedFood = loadState().state.customFoods.find((f) => f.name === "Typed Almond Bar");
     expect(savedFood).toBeTruthy();
     expect(savedFood?.gtinUpc).toBe("012345678905");
-    expect(savedFood?.sourceLabelPhotoScanned).toBe(true);
-    expect(savedFood?.perServing.vitaminC).toBe(0);
+    expect(savedFood?.sourceLabelPhotoScanned).toBeFalsy();
   });
 });

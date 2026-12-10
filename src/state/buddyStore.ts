@@ -1,0 +1,75 @@
+import { useSyncExternalStore } from "react";
+
+/** The buddy the person picked in onboarding, and the optional GLP-1 answers.
+ *  Device-only: stored in localStorage, never sent anywhere. */
+export type BuddyId = "cap" | "sprig" | "ringo";
+export type Glp1Answer = "yes" | "no";
+export type Glp1Schedule = "weekly" | "daily" | "unsure";
+
+export interface BuddyPrefs {
+  buddy: BuddyId | null;
+  glp1: Glp1Answer | null;
+  glp1Schedule: Glp1Schedule | null;
+  /** The v7 intro (buddy, then GLP-1) has been completed or left on its own. */
+  introDone: boolean;
+}
+
+const KEY = "mike.v7.buddy";
+const EMPTY: BuddyPrefs = { buddy: null, glp1: null, glp1Schedule: null, introDone: false };
+const BUDDY_IDS: readonly BuddyId[] = ["cap", "sprig", "ringo"];
+
+function read(): BuddyPrefs {
+  try {
+    const raw = window.localStorage.getItem(KEY);
+    if (!raw) return EMPTY;
+    const parsed = JSON.parse(raw) as Partial<BuddyPrefs>;
+    return {
+      buddy: BUDDY_IDS.includes(parsed.buddy as BuddyId) ? (parsed.buddy as BuddyId) : null,
+      glp1: parsed.glp1 === "yes" || parsed.glp1 === "no" ? parsed.glp1 : null,
+      glp1Schedule: parsed.glp1Schedule === "weekly" || parsed.glp1Schedule === "daily" || parsed.glp1Schedule === "unsure" ? parsed.glp1Schedule : null,
+      introDone: parsed.introDone === true,
+    };
+  } catch {
+    return EMPTY;
+  }
+}
+
+let snapshot: BuddyPrefs = typeof window === "undefined" ? EMPTY : read();
+const listeners = new Set<() => void>();
+
+function emit() {
+  listeners.forEach((l) => l());
+}
+
+export function getBuddyPrefs(): BuddyPrefs {
+  return snapshot;
+}
+
+export function setBuddyPrefs(patch: Partial<BuddyPrefs>): void {
+  snapshot = { ...snapshot, ...patch };
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(snapshot));
+  } catch {
+    /* Private mode or full storage: the choice still holds for this session. */
+  }
+  emit();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === KEY) {
+      snapshot = read();
+      listener();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+export function useBuddyPrefs(): BuddyPrefs {
+  return useSyncExternalStore(subscribe, getBuddyPrefs, () => EMPTY);
+}

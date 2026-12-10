@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import type { Food } from "../data/foodTypes";
 import { startBarcodeCapture, type CapturedBarcode } from "../lib/barcodeCapture";
 import { lookupBarcode, rememberBarcodeFood } from "../lib/barcodeLookup";
-import { analyzeNutritionLabelPhoto, cloudLabelOcrAvailable, type CustomFoodDraft } from "../lib/labelOcr";
-import { AI_CONSENT_DECLINED, getAiConsent } from "../lib/aiConsent";
+import type { CustomFoodDraft } from "../lib/labelOcr";
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
 import type { CustomFood } from "../lib/storage";
 import { sourceLineFor } from "../data/catalogAccess";
@@ -12,8 +11,6 @@ import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import "../styles/barcode-scan.css";
 
-const LABEL_AI_OFF =
-  "Cloud AI is off, so Mike can’t read the label. Enter the numbers below, or turn on Cloud AI in More › Privacy.";
 
 type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-found" | "unavailable";
 
@@ -33,7 +30,6 @@ export function BarcodeScan({
   onCreate,
   onCreateWithDraft,
   customFoods,
-  ocrAnalyzer = analyzeNutritionLabelPhoto,
   desktop = false,
 }: {
   onClose: () => void;
@@ -41,7 +37,6 @@ export function BarcodeScan({
   onCreate: () => void;
   onCreateWithDraft?: (draft: CustomFoodDraft) => void;
   customFoods?: CustomFood[];
-  ocrAnalyzer?: (source: string | Blob, gtinUpc?: string, signal?: AbortSignal) => Promise<CustomFoodDraft>;
   desktop?: boolean;
 }) {
   const [page, setPage] = useState<ScanPage>("camera");
@@ -50,18 +45,13 @@ export function BarcodeScan({
   const [error, setError] = useState("");
   const [cameraPermissionDenied, setCameraPermissionDenied] = useState(false);
   const [foods, setFoods] = useState<Food[]>([]);
-  const [ocrReading, setOcrReading] = useState(false);
-  const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null);
-  const [ocrError, setOcrError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   const barcodeImageInput = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const lookup = useRef<AbortController | null>(null);
   const camera = useRef<AbortController | null>(null);
-  const ocrAbort = useRef<AbortController | null>(null);
   /** Set once a food has been handed to onSelect: the scanner never selects twice. */
   const delivered = useRef(false);
   const onSelectRef = useRef(onSelect);
@@ -96,23 +86,13 @@ export function BarcodeScan({
     dialog.current?.showModal();
     return () => {
       lookup.current?.abort();
-      ocrAbort.current?.abort();
     };
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (ocrPreviewUrl && ocrPreviewUrl.startsWith("blob:")) {
-        URL.revokeObjectURL(ocrPreviewUrl);
-      }
-    };
-  }, [ocrPreviewUrl]);
 
   const close = useCallback((afterClose = onClose) => {
     pending.current = null;
     camera.current?.abort();
     lookup.current?.abort();
-    ocrAbort.current?.abort();
     dialog.current?.close();
     afterClose();
   }, [onClose]);
@@ -149,8 +129,6 @@ export function BarcodeScan({
     setDigits(code.digits);
     setShortFormat(code.format === "ean8" || code.format === "upc_e" ? code.format : "");
     setError("");
-    setOcrError("");
-    setOcrReading(false);
     setPage("checking");
     void lookupBarcode(code.digits, code.format, request.signal, { customFoods }).then((result) => {
       if (!current()) return;
@@ -170,47 +148,6 @@ export function BarcodeScan({
       setPage("unavailable");
     });
   }, [customFoods]);
-
-  const handleLabelPhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    if (!cloudLabelOcrAvailable() && ocrAnalyzer === analyzeNutritionLabelPhoto) {
-      setOcrError(getAiConsent() === "declined"
-        ? LABEL_AI_OFF
-        : "Nutrition label reading needs a cloud connection. Enter the label manually below.");
-      return;
-    }
-    ocrAbort.current?.abort();
-    const controller = new AbortController();
-    ocrAbort.current = controller;
-    setOcrError("");
-    setOcrReading(true);
-    try {
-      const preview = typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
-      if (preview) setOcrPreviewUrl(preview);
-    } catch {
-      setOcrPreviewUrl(null);
-    }
-    try {
-      const barcode = canonicalizeProductBarcode(digits, shortFormat ? { format: shortFormat } : {});
-      const canonical = "searchTerm" in barcode ? barcode.searchTerm : digits;
-      const draft = await ocrAnalyzer(file, canonical, controller.signal);
-      if (controller.signal.aborted) return;
-      setOcrReading(false);
-      if (onCreateWithDraft) {
-        close(() => onCreateWithDraft(draft));
-      } else {
-        close(onCreate);
-      }
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setOcrReading(false);
-      setOcrError(error instanceof Error && error.message === AI_CONSENT_DECLINED
-        ? LABEL_AI_OFF
-        : "Couldn’t read that label photo. Retake in bright light or enter the numbers manually.");
-    }
-  };
 
   const openManualWithBarcode = () => {
     const barcode = canonicalizeProductBarcode(digits, shortFormat ? { format: shortFormat } : {});
@@ -383,40 +320,9 @@ export function BarcodeScan({
         ) : page === "not-found" || page === "unavailable" ? (
           <div className="mike-barcode-not-found" data-testid="barcode-not-found">
             {digits ? <p className="barcode-digits mike-barcode-pill">{digits}</p> : null}
-            {ocrReading ? (
-              <div className="mike-label-reading" role="status" data-testid="barcode-ocr-reading">
-                <div className="mike-scan-line-wrap">
-                  {ocrPreviewUrl ? (
-                    <img src={ocrPreviewUrl} alt="Nutrition label preview" className="mike-label-preview-img" />
-                  ) : (
-                    <div className="mike-label-preview-placeholder" aria-hidden="true" />
-                  )}
-                  <span className="mike-scan-line" aria-hidden="true" />
-                </div>
-                <p className="fm-body">Reading the label…</p>
-              </div>
-            ) : (
+            {(
               <>
-                <p className="fm-body">{page === "unavailable" ? "We couldn’t reach barcode lookup. You can still add this food from its nutrition label." : "Take a photo of the Nutrition Facts label and Mike will fill it in for you."}</p>
-                {ocrError ? <p className="fm-error" role="alert">{ocrError}</p> : null}
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="image/*"
-                  {...(desktop ? {} : { capture: "environment" })}
-                  className="sr-only"
-                  data-testid="barcode-label-photo-input"
-                  onChange={handleLabelPhotoChange}
-                />
-                <button
-                  type="button"
-                  className="mike-button mike-button-full"
-                  data-testid="barcode-take-label-photo"
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <Icon name="camera" size={20} />
-                  <span>{desktop ? "Choose a nutrition label photo" : "Take photo of nutrition label"}</span>
-                </button>
+                <p className="fm-body">{page === "unavailable" ? "We couldn’t reach barcode lookup. You can still add this food from its nutrition label." : "We don’t have this barcode yet. You can add it from its nutrition label."}</p>
                 <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => { lookup.current?.abort(); setPage("checking"); search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined }); }}>Retry lookup</button>
                 <button
                   type="button"

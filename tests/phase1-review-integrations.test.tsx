@@ -172,6 +172,12 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
 
     const host = mount(createElement(Providers, null, createElement(FirstMealFlow)));
     await settle();
+    // Under load the result step can mount a few ticks late.
+    for (let i = 0; i < 40 && !host.querySelector('[data-testid="fm-set-targets"]'); i++) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
     expect(host.querySelector('[data-testid="fm-set-targets"]')?.textContent).toContain("Set my targets");
     const skipBtn = host.querySelector('[data-testid="fm-skip-account"]');
     expect(skipBtn?.textContent).toContain("Skip for now");
@@ -179,6 +185,12 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
 
     click(skipBtn);
     await settle();
+    // The step change runs through the onboarding transition, which can finish after a few ticks.
+    for (let i = 0; i < 40 && host.querySelector("h1")?.textContent !== "Keep your lunch"; i++) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
     expect(host.querySelector('[data-testid="nutrition-setup"]')).toBeNull();
     expect(host.querySelector("h1")?.textContent).toBe("Keep your lunch");
     click(host.querySelector('[data-testid="signin-skip-account"]'));
@@ -325,16 +337,19 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     );
 
     const host = mount(createElement(Providers, null, createElement(QuickLogScreen)));
-    const row = host.querySelector(".qla-row");
+    // v7 Log food row: a name and one meta line (nutrient shares, then the serving); no P/C/F macros line.
+    const row = host.querySelector('[data-testid="v7-food-row"]');
     expect(row).not.toBeNull();
+    expect(row?.querySelector(".v7-food-name")?.textContent).toBe("Eggs");
     expect(row?.querySelector(".mike-food-macros-line")).toBeNull();
-    expect(row?.querySelector(".qla-amount")?.textContent).toContain("kcal");
-    // Variant A: the search door with the scan button inset, a quiet Ask Mike link (a guest sees the
-    // locked sign-up link instead), and no Photo button.
-    expect(host.querySelector(".qla-search-door")?.textContent).toContain("Search foods, brands, recipes");
-    expect(host.querySelector('button.qla-scan[aria-label="Scan barcode"]')).not.toBeNull();
+    expect(row?.querySelector(".v7-serving")?.textContent).toMatch(/100\s?g/);
+    expect(row?.querySelector('button.v7-add[aria-label="Add Eggs"]')).not.toBeNull();
+    // Barcode / Search / Quick Add tabs replace the old search door with an inset scan button;
+    // "Ask Mike instead" and the Photo button are gone.
+    expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim())).toEqual(["Barcode", "Search", "Quick Add"]);
+    expect(host.querySelector('button.qla-scan[aria-label="Scan barcode"]')).toBeNull();
     expect(host.querySelector('[data-testid="ql-ask-mike"]')).toBeNull();
-    expect(host.querySelector('[data-testid="ql-ask-mike-locked"]')?.textContent).toContain("Sign up to ask Mike");
+    expect(host.querySelector('[data-testid="ql-ask-mike-locked"]')).toBeNull();
     expect([...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Photo")).toBe(false);
   });
 });

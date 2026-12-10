@@ -5,6 +5,8 @@ import { AppStateProvider, useAppState, type PortionTarget } from "../src/state/
 import { PortionScreen } from "../src/components/PortionScreen";
 import { MikeSelect } from "../src/components/ui/MikeSelect";
 import { installGlobalTapHaptics } from "../src/lib/haptics";
+import type { DiaryEntry } from "../src/lib/storage";
+import { todayKey } from "../src/lib/dates";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,12 +67,13 @@ function settle() {
   });
 }
 
-function PortionHarness({ target }: { target: PortionTarget }) {
+function PortionHarness({ target, seed }: { target: PortionTarget; seed?: DiaryEntry }) {
   const { state, dispatch } = useAppState();
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
+    if (seed) dispatch({ type: "saveEntry", entry: seed });
     dispatch({ type: "openPortion", target });
   }, [dispatch, target]);
   return state.portion ? createElement(PortionScreen) : null;
@@ -81,6 +84,24 @@ function portionApp() {
     AppStateProvider,
     null,
     createElement(PortionHarness, { target: { foodId: "usda-173904", meal: "lunch" } }),
+  );
+}
+
+/** The phone meal MikeSelect only exists when editing an existing entry, so seed one and open it. */
+function editEntryApp() {
+  const seed: DiaryEntry = {
+    id: "entry-lunch-oats",
+    date: todayKey(),
+    foodId: "usda-173904",
+    grams: 40,
+    name: "Rolled oats",
+    meal: "lunch",
+    addedAt: 1,
+  };
+  return createElement(
+    AppStateProvider,
+    null,
+    createElement(PortionHarness, { target: { foodId: "usda-173904", meal: "lunch", entryId: seed.id }, seed }),
   );
 }
 
@@ -110,19 +131,26 @@ describe("round10 · dropdown selection haptics", () => {
     const mounted = mount(portionApp());
     try {
       const trigger = mounted.host.querySelector<HTMLButtonElement>('[data-testid="portion-unit-select"]')!;
-      expect(trigger.getAttribute("data-value")).toBe("__grams__");
+      const menu = mounted.host.querySelector('[role="menu"]')!;
+      const rowFor = (label: string) => Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'))
+        .find((r) => r.querySelector("span")?.textContent?.trim() === label)!;
+      expect(trigger.textContent?.trim()).toBe("g");
+      // A new phone log has no meal select; it only appears when editing an entry.
+      expect(mounted.host.querySelector('[data-testid="portion-meal-select"]')).toBeNull();
+      expect(rowFor("g").getAttribute("aria-checked")).toBe("true");
       tap(trigger);
       settle();
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
-      const listbox = document.querySelector('[data-testid="portion-unit-select-listbox"]')!;
-      expect(listbox).not.toBeNull();
-      const oz = listbox.querySelector<HTMLButtonElement>('[role="option"][data-value="__unit:oz__"]')!;
-      expect(oz).not.toBeNull();
+      const oz = rowFor("oz");
+      expect(oz).toBeDefined();
 
       tap(oz);
       settle();
 
-      expect(trigger.getAttribute("data-value")).toBe("__unit:oz__");
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(trigger.textContent?.trim()).toBe("oz");
+      expect(rowFor("oz").getAttribute("aria-checked")).toBe("true");
       expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
       expect(plugin.calls).toEqual(["selectionStart", "selectionChanged"]);
     } finally {
@@ -131,7 +159,7 @@ describe("round10 · dropdown selection haptics", () => {
   });
 
   it("fires one selectionChanged, after selectionStart, when Meal changes lunch → dinner", () => {
-    const mounted = mount(portionApp());
+    const mounted = mount(editEntryApp());
     try {
       const trigger = mounted.host.querySelector<HTMLButtonElement>('[data-testid="portion-meal-select"]')!;
       expect(trigger.getAttribute("data-value")).toBe("lunch");

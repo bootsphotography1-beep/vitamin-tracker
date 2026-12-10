@@ -208,7 +208,11 @@ function ColdStartRoot() {
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 
-if (isColdStartSplashHeld() || (!isFreshFirstLaunch() && shouldShowColdStartSplash())) {
+if (import.meta.env.DEV && window.location.hash.startsWith("#/dev/gallery")) {
+  // Dev-only v7 component gallery (never part of a production build).
+  const { DevGallery } = await import("./components/v7/DevGallery");
+  root.render(<DevGallery />);
+} else if (isColdStartSplashHeld() || (!isFreshFirstLaunch() && shouldShowColdStartSplash())) {
   root.render(
     <React.StrictMode>
       <ColdStartRoot />

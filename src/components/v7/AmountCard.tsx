@@ -1,0 +1,156 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import "../../styles/v7/v7.css";
+import { Icon } from "../ui/Icon";
+import { springCss, DROPDOWN_SPRING } from "../../lib/spring";
+import { useReducedMotion } from "../motion/useReducedMotion";
+import { Num } from "./Num";
+
+const dd = springCss(DROPDOWN_SPRING.response, DROPDOWN_SPRING.dampingFraction);
+const DD_STYLE = { "--v7-dd-dur": `${dd.durationMs}ms`, "--v7-dd-ease": dd.easing } as CSSProperties;
+
+export interface UnitOption {
+  id: string;
+  /** What the pill and the row's left side show: "g", "oz", "serving". */
+  label: string;
+  /** The row's right side: its gram equivalent, "28.3 g". The selected row shows its own name ("grams") instead. */
+  grams: string;
+  /** The selected row's right-hand word. */
+  name?: string;
+}
+export interface UnitGroup {
+  label: string;
+  options: ReadonlyArray<UnitOption>;
+}
+
+/** The amount card: the big number, the unit pill, and the dropdown that grows out of the pill. */
+export function AmountCard({
+  value,
+  onValueChange,
+  unitId,
+  groups,
+  onUnitChange,
+  perLabel,
+  amountLabel = "Amount",
+  error,
+  unitTestId,
+  defaultOpen = false,
+}: {
+  value: string;
+  onValueChange?: (next: string) => void;
+  unitId: string;
+  groups: ReadonlyArray<UnitGroup>;
+  onUnitChange: (id: string) => void;
+  perLabel: string;
+  /** Accessible name of the amount field. */
+  amountLabel?: string;
+  /** An error for the amount, announced and tied to the field. */
+  error?: string | null;
+  unitTestId?: string;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const reduced = useReducedMotion();
+  const pillRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [scrimTop, setScrimTop] = useState(0);
+  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
+  const menuId = useId();
+  const errorId = useId();
+  const current = groups.flatMap((g) => g.options).find((o) => o.id === unitId);
+
+  // The scrim dims what is below the amount card; the card itself and what sits above it stay clear.
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (cardRef.current) setScrimTop(cardRef.current.getBoundingClientRect().bottom);
+    const pill = pillRef.current?.getBoundingClientRect();
+    // Short phones (iPhone SE): the list scrolls inside the space between the pill and the Log Foods bar.
+    if (pill) setMaxHeight(Math.max(180, Math.floor(window.innerHeight - pill.bottom - 8 - 96)));
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        pillRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <div ref={cardRef} className="v7-card v7-amount" style={DD_STYLE}>
+      <div className="v7-amount-row">
+        <input
+          className="v7-amount-value"
+          inputMode="decimal"
+          aria-label={amountLabel}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          data-testid="portion-amount-input"
+          onFocus={(e) => e.currentTarget.select()}
+          value={value}
+          onChange={(e) => onValueChange?.(e.target.value)}
+          readOnly={!onValueChange}
+        />
+        <div className="v7-dropdown-anchor">
+          <button
+            ref={pillRef}
+            type="button"
+            className="v7-unit-pill"
+            data-testid={unitTestId}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-controls={menuId}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <span>{current?.label ?? "g"}</span>
+            <Icon name="chevronDown" size={16} />
+          </button>
+          <div
+            id={menuId}
+            role="menu"
+            className="v7-dropdown"
+            data-open={open}
+            data-reduced={reduced || undefined}
+            style={maxHeight ? { maxHeight } : undefined}
+            aria-hidden={!open}
+            // @ts-expect-error `inert` is valid HTML but not yet in React 18's typings.
+            inert={open ? undefined : ""}
+          >
+            {groups.map((group) => (
+              <div key={group.label} role="group" aria-label={group.label}>
+                <div className="v7-dd-group"><p className="v7-label">{group.label}</p></div>
+                {group.options.map((opt) => {
+                  const selected = opt.id === unitId;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      className="v7-dd-row"
+                      onClick={() => {
+                        onUnitChange(opt.id);
+                        setOpen(false);
+                        pillRef.current?.focus();
+                      }}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="v7-dd-eq"><Num>{selected && opt.name ? opt.name : opt.grams}</Num></span>
+                      {selected ? <span className="v7-dd-check"><Icon name="check" size={16} /></span> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <p className="v7-amount-per"><Num>{perLabel}</Num></p>
+      {error ? <p id={errorId} className="v7-error" role="alert">{error}</p> : null}
+      {open ? <div className="v7-scrim" data-open="true" style={{ top: scrimTop }} onClick={() => setOpen(false)} aria-hidden="true" /> : null}
+    </div>
+  );
+}

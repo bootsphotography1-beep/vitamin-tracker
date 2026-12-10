@@ -84,13 +84,17 @@ function parseGrant(value: unknown): AgentGrant | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
   if (typeof row.id !== "string" || !row.id) return null;
-  if (typeof row.clientName !== "string" || !row.clientName.trim()) return null;
+  // The server sends snake_case (client_name, created_at, last_used_at); camelCase is accepted too.
+  const name = typeof row.clientName === "string" ? row.clientName : typeof row.client_name === "string" ? row.client_name : "";
+  if (!name.trim()) return null;
+  const created = typeof row.createdAt === "string" ? row.createdAt : typeof row.created_at === "string" ? row.created_at : "";
+  const used = typeof row.lastUsedAt === "string" ? row.lastUsedAt : typeof row.last_used_at === "string" ? row.last_used_at : "";
   return {
     id: row.id,
-    clientName: row.clientName.trim(),
+    clientName: name.trim(),
     scopes: Array.isArray(row.scopes) ? row.scopes.filter((scope): scope is string => typeof scope === "string") : [],
-    createdAt: typeof row.createdAt === "string" ? row.createdAt : "",
-    lastUsedAt: typeof row.lastUsedAt === "string" && row.lastUsedAt ? row.lastUsedAt : null,
+    createdAt: created,
+    lastUsedAt: used || null,
   };
 }
 

@@ -3,6 +3,8 @@ import { act, createElement, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { AppStateProvider, useAppState, type PortionTarget } from "../src/state/AppStateContext";
 import { PortionScreen } from "../src/components/PortionScreen";
+import type { DiaryEntry } from "../src/lib/storage";
+import { todayKey } from "../src/lib/dates";
 import { MikeSelect } from "../src/components/ui/MikeSelect";
 import { FoodParticleReveal } from "../src/components/FoodParticleReveal";
 import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup";
@@ -39,12 +41,13 @@ function click(el: Element) {
   });
 }
 
-function PortionHarness({ target }: { target: PortionTarget }) {
+function PortionHarness({ target, seed }: { target: PortionTarget; seed?: DiaryEntry }) {
   const { state, dispatch } = useAppState();
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
+    if (seed) dispatch({ type: "saveEntry", entry: seed });
     dispatch({ type: "openPortion", target });
   }, [dispatch, target]);
   return state.portion ? createElement(PortionScreen) : null;
@@ -60,16 +63,18 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
   });
 
   it("PortionScreen uses an icon × close button and zero native <select> elements", () => {
+    // The phone meal select only exists when editing an existing entry, so open one.
+    const seed: DiaryEntry = { id: "entry-lunch-oats", date: todayKey(), foodId: "usda-173904", grams: 40, name: "Rolled oats", meal: "lunch", addedAt: 1 };
     const mounted = mount(
       createElement(
         AppStateProvider,
         null,
-        createElement(PortionHarness, { target: { foodId: "usda-173904", meal: "lunch" } }),
+        createElement(PortionHarness, { target: { foodId: "usda-173904", meal: "lunch", entryId: seed.id }, seed }),
       ),
     );
     try {
-      // Top-right close button is the unified .mike-close-btn with SVG × and aria-label="Close"
-      const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]');
+      // Top-left close button is the v7 icon pill with an SVG × and aria-label="Close"
+      const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.v7-pill[aria-label="Close"]');
       expect(closeBtn).not.toBeNull();
       expect(closeBtn?.querySelector("svg")).not.toBeNull();
       expect(closeBtn?.textContent?.trim()).toBe("");
@@ -101,7 +106,9 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
 
       expect(mealTrigger.getAttribute("data-value")).toBe("dinner");
       expect(mealTrigger.getAttribute("aria-expanded")).toBe("false");
-      expect(mounted.host.textContent).toContain("Add to dinner");
+      // Editing an entry: the commit button stays "Save changes", and the meal reads Dinner under the food name.
+      expect(mounted.host.querySelector(".v7-portion-sub")?.textContent).toContain("Dinner");
+      expect(mounted.host.querySelector('[data-testid="portion-commit-lane"] button')?.textContent?.trim()).toBe("Save changes");
     } finally {
       mounted.unmount();
     }

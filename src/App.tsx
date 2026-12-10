@@ -65,6 +65,8 @@ import {
 } from "./lib/keyboardViewport";
 import { Icon } from "./components/ui/Icon";
 import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
+import { V7Intro } from "./components/v7/V7Intro";
+import { useBuddyPrefs } from "./state/buddyStore";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { useFirstMeal } from "./state/useFirstMeal";
 import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallController";
@@ -265,6 +267,9 @@ function FirstMealHost({
     rewardMatches(state.logReward, api.firstMeal.receipt?.entryIds ?? []);
   const pendingSavedResult = api.step === "result" &&
     api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
+  const buddyPrefs = useBuddyPrefs();
+  /* v7 onboarding steps 1–2 (buddy, GLP-1) come first on a true first run only. */
+  const showsIntro = kind === "first-run" && firstLaunch.current && !buddyPrefs.introDone && !desktop;
   const showsFlow = (kind === "first-run" && firstLaunch.current) ||
     kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || pendingSavedResult;
   const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
@@ -304,7 +309,8 @@ function FirstMealHost({
       showsOnboardingFlow={showsFlow}
     >
       {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} removalInFooter={removalInFooter} />}
-      {showsFlow ? (
+      {showsIntro ? <V7Intro /> : null}
+      {showsFlow && !showsIntro ? (
         <FirstMealFlow
           initialWelcomeAction={initialWelcomeAction}
           welcomeHandoff={welcomeHandoff}
