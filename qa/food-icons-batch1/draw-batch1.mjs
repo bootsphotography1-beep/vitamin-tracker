@@ -135,8 +135,9 @@ const ICONS = {
     path("M9 5.5C19 2.6 30 7 30 15.5C30 23.5 20 28.4 9 25.5C19 24.6 26.6 20.8 26.8 15.8C26.9 10.8 20 6.4 9 5.5Z", C.cream),
     line("M13.5 3.6C21 3.2 28.6 6.8 29.2 12.6", C.coralMid),
     line("M13.4 12.8C17.2 11.8 21.4 12.8 23 16.2", C.coralMid),
-    rect(6.2, 8.6, 3.2, 13.4, 1.6, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
-    rect(2.6, 21.6, 6.8, 3.4, 1.7, C.cream, { stroke: C.stoneMid, "stroke-width": W, transform: rot(-28, 8, 23.3) }),
+    // The bone is a short notch inside the outline, not a pole along the edge.
+    rect(9.4, 11.4, 3.2, 8.6, 1.6, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
+    line("M9 8.4V9.6M9 22V23.2", C.stoneMid),
   )),
   // Frenched rib chop: a small teardrop eye at the bottom with a fat cap on its top edge only, and a long thin bone
   // (about 2.5 times the eye's width) angled up and to the right at 45 degrees with a small knob at the tip.

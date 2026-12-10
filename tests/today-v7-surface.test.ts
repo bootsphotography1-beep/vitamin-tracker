@@ -74,6 +74,18 @@ describe("Today v7 surface tokens", () => {
     for (const hue of darkMacros) expect(darkGauge).not.toContain(hue);
   });
 
+  it("has one value per group colour: the gauge, the legend and the v7 tokens agree (frame 04 is the source)", () => {
+    const v7 = read("src/styles/v7/v7.css");
+    const darkBlocks = v7.slice(v7.indexOf(':root[data-theme="dark"] .v7 {'));
+    const lightBlock = v7.slice(v7.indexOf(".v7 {"), v7.indexOf("@media (prefers-color-scheme: dark)"));
+    const tok = (block: string, name: string) => new RegExp(`${name}: (#[0-9a-f]{6})`).exec(block)![1];
+    const g = (block: string, name: string) => new RegExp(`--gauge-${name}: (#[0-9a-f]{6})`).exec(block)![1];
+    expect([g(light, "vitamin"), g(light, "mineral"), g(light, "electrolyte")]).toEqual([tok(lightBlock, "--v7-vitamin-fill"), tok(lightBlock, "--v7-mineral"), tok(lightBlock, "--v7-electrolyte")]);
+    expect([g(dark, "vitamin"), g(dark, "mineral"), g(dark, "electrolyte")]).toEqual([tok(darkBlocks, "--v7-vitamin-fill"), tok(darkBlocks, "--v7-mineral"), tok(darkBlocks, "--v7-electrolyte")]);
+    expect(tok(darkBlocks, "--v7-vitamin-fill")).toBe("#ffb020");
+    expect(tok(darkBlocks, "--v7-electrolyte")).toBe("#34d399");
+  });
+
   it("gives fat full ink, which is clearly visible on the card in both modes", () => {
     expect(light).toMatch(/--mike-fat: #000000/);
     expect(dark).toMatch(/--mike-fat: #ffffff/);

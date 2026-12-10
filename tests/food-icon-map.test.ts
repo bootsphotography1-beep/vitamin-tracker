@@ -183,6 +183,7 @@ function changeType(old: string, now: string, name: string): string | null {
   if (old === "peanut" && now === "mixed-nuts" && /mixed nuts/.test(n)) return "mixed nuts with peanuts are mixed nuts";
   if (old === "seeds" && !/seed|sesame|flax|chia|sunflower|poppy|pepita|hemp/.test(n.split(",")[0])) return "seeds named as an ingredient, not the food";
   if (old === "pasta-short" && now === "seeds" && /seed kernels from shell/.test(n)) return "sunflower seeds from the shell are seeds, not pasta shells";
+  if (now === "smoothie" && /protein powder|malt powder|ovaltine|supplement/.test(n)) return "protein and malt powders are shake mixes";
   return null;
 }
 
@@ -233,8 +234,8 @@ describe("food icon mapper against the audit CSV", () => {
     expect(byType["long and medium grain rice is rice"]).toBe(23);
   });
 
-  it("falls back for fewer than 50 foods", () => {
+  it("falls back for no food in the catalogue", () => {
     const fallbacks = rows.filter((row) => iconForFood(row.name).fallback);
-    expect(fallbacks.length).toBeLessThan(50);
+    expect(fallbacks.map((row) => row.name)).toEqual([]);
   });
 });

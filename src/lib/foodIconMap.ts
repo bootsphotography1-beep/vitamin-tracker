@@ -181,24 +181,24 @@ const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   ["oil", /\boils?\b(?!-)|\blard\b|\bshortening\b|\btallow\b|\bdrippings?\b|\bcooking spray|\bfat, (?:animal|vegetable|cooking)/],
   // Named dishes.
   ["sushi", /\bsushi\b|\bnigiri|\bmakizushi|\bsashimi|\bcalifornia roll|\bseaweed\b|\bnori\b|\bkelp\b|\bwakame|\bdulse\b|\bspirulina|\bhijiki/],
-  ["burger", /\bburgers?\b(?! king)|\bquarter pounder|\bhamburgers?\b|\bcheeseburgers?\b|\bbig mac\b|\bwhopper|\bsliders?\b/],
+  ["burger", /\bburgers?\b(?! king)|\bquarter pounder|\bhamburgers?\b|\bcheeseburgers?\b|\bbig mac\b|\bwhopper|\bsliders?\b|\bclassic double\b|\bdouble stack\b|\bhot 'n juicy|\bdave's/],
   ["sandwich", /\bsandwich|\bmcmuffin|\bcroissan'?wich|\bhoagie|\bsubmarine|\bpanini|\bsubway\b|\bsubs?\b|\bgyros?\b|\bbanh mi|\bcroque/],
   ["pizza", /\bpizzas?\b|\bcalzone|\bstromboli/],
   ["taco", /\btacos?\b|\bburritos?\b|\bquesadillas?\b|\benchiladas?\b|\bfajitas?\b|\btamales?\b|\btaquitos?\b|\bchimichang|\bwraps?\b/],
   ["pancake", /\bpancakes?\b|\bwaffles?\b|\bcrepes?\b|\bhotcakes?|\bflapjacks?|\bblinis?\b|\bfrench toast|\bpikelets?|\bfritters?\b/],
   ["dumpling", /\bdumplings?\b|\bravioli|\bgyoza|\bwontons?\b|\bpierogi|\bpot ?stickers?|\bspring rolls?|\begg rolls?|\bsamosas?|\bempanadas?|\bpasties?\b|\bpiroshki|\bbao\b|\bmantou|\bdim sum/],
-  ["fries", /\bfries\b|\bhush ?puppies|\bfrench fried|\bfrench fries|\bhash ?browns?|\bwedges?\b|\btater tots?|\bonion rings?|\bpotato sticks?/],
+  ["fries", /\bfries\b|\bhush ?puppies|\bfrench fried|\bfrench fries|\bhash ?browns?|\bwedges?\b|\btater tots?|\bonion rings?|\bpotato sticks?|\bmozzarella (?:cheese )?sticks?\b|\bfried mozzarella\b/],
   ["salad", /\bsalads?\b|\bcoleslaw|\bcole slaw|\bslaw\b/],
   ["soup", /\bsoups?\b|\bbroth\b|\bbouillon|\bconsomm|\bchowder|\bbisque|\bgazpacho/],
-  ["smoothie", /\bsmoothies?\b|\bmilk ?shakes?\b|\bshakes?\b|\bprotein shakes?|\bfrappes?\b|\bfrappuccino|\bmalted\b|\bdrink mix\b|\bensure\b|\bboost\b|\bready-to-drink\b/],
+  ["smoothie", /\bsmoothies?\b|\bmilk ?shakes?\b|\bshakes?\b|\bprotein shakes?|\bfrappes?\b|\bfrappuccino|\bmalted\b|\bdrink mix\b|\bensure\b|\bboost\b|\bready-to-drink\b|\bprotein (?:powder|supplement)|\bnutritional supplement|\btoddler drink|\bmalt powder|\bovaltine|\bmeal replacement|\bmuscle milk|\bslimfast/],
   ["yogurt-cup", /\byogh?urt\b|\bkefir\b|\blabneh\b|\bskyr\b|\bquark\b/],
-  ["plant-milk", /\b(?:soy|soya|almond|oat|rice|coconut|cashew|hemp|pea|flax|plant|macadamia)\s?(?:milk|beverage|drink)\b|\bsoymilk\b|\bsoy ?milk\b|\bsilk\b|\bcoconut (?:milk|cream)\b|\bnon-?dairy\b/],
+  ["plant-milk", /\b(?:soy|soya|almond|oat|rice|coconut|cashew|hemp|pea|flax|plant|macadamia)\s?(?:milk|beverage|drink)\b|\bsoymilk\b|\bsoy ?milk\b|\bsilk\b|\bcoconut (?:milk|cream)\b|\bnon-?dairy\b|\bhorchata/],
   // Sweet baked goods before spices, so "cinnamon rolls" is a croissant.
   // Wafers: which rule they hit decides the icon. Rye "crackers, wafers" are crackers, an
   // ice cream cone is not a cookie, candy bars built on wafers are chocolate, a cookie-type
   // pie crust is a crust. Plain wafers (vanilla, sugar, gluten free) stay cookies below.
   ["cracker", /^crackers?,/],
-  ["ice-cream", /\bice cream cones?\b/],
+  ["ice-cream", /\bice cream cones?\b|\bfrosty\b/],
   ["chocolate", /^candies,.*\bwafers?\b|\bkit ?kat\b/],
   ["pie", /^pie crust\b/],
   ["cake", /(?<!rice )\bcakes?\b|\bcupcakes?|\bbrownies?\b|(?<!english )\bmuffins?\b|\bcheesecakes?|\bpound cake|\bsponge cake|\bbundt|\bpanettone|\bcannolis?|\bshortcake|\bcake mix/],
@@ -216,12 +216,12 @@ const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   ["candy", /\bcandy\b|\bcandies\b|\bgumm(?:y|ies)\b|\bmarshmallows?\b|\bjelly beans?|\blicorice|\bliquorice|\blollipops?|\btoffee|\bcaramels?\b|\bfudge\b|\bnougat|\bmints?\b|\bbutterscotch|\bjawbreakers?|\bchewing gum|\bpraline|\bfruit snacks?|\bfruit roll|\bfruit leather|\bbrittle\b/],
   // Named flatbreads that USDA files under "Bread," before the loaf rule.
   ["flatbread", /^bread, (?:pita|naan|chapati|paratha|roti|lavash|flatbread)|\bfrybread/],
-  ["bread-loaf", /\bbreads?\b|\btoast\b|\bsourdough|\bbrioche\b|\bpumpernickel|\brye\b(?! flour)|\bciabatta|\bfocaccia|\bchallah|\bcornbread|\bstuffing|\bsandwich bread|\bbreadsticks?|\bbread ?pudding/],
+  ["bread-loaf", /\bbreads?\b|\btoast\b|\bsourdough|\bbrioche\b|\bpumpernickel|\brye\b(?! flour)|\bciabatta|\bfocaccia|\bchallah|\bcornbread|\bstuffing|\bsandwich bread|\bbreadsticks?|\bbread ?pudding|\bfrench loaf/],
   ["bread-roll", /(?<!cube )\brolls?\b|\bbuns?\b|\bbagels?\b|\bbiscuits?\b|\bcrumpets?\b|\benglish muffins?|\bkaiser|\bdinner rolls?|\bhamburger buns?|\bhot dog buns?|\bsubroll/],
   ["honey-syrup", /\bhoney\b|\bdulce de leche|\bsyrups?\b|\bmaple\b|\bjams?\b|\bjellies\b|\bjelly\b|\bpreserves\b|\bmarmalade|\bmolasses|^sugars?\b|\bsweetener|\bagave\b|\bfruit spread|\bdextrose|\bfrostings?\b|\bicing\b/],
   // Drinks before dairy and fruit ("orange juice", "milk shake").
   ["juice", /\bjuices?\b|\bnectars?\b|\blemonades?\b|\bpunch\b|\bkool-?aid|\bades?\b|\blemonad\w*|\blimeade/],
-  ["soda", /\bsodas?\b|\bcolas?\b|\bsoft drinks?\b|\bpop\b|\benergy drinks?|\bsports drinks?|\bgatorade|\bpowerade|\bflavored water|\bginger ?ale|\broot beer|\btonic\b|\bsparkling(?! water)\b|\bcream soda|\bkombucha|\bclub soda|\bseltzer/],
+  ["soda", /\bsodas?\b|\bcolas?\b|\bsoft drinks?\b|\bpop\b|\benergy drinks?|\bsports drinks?|\bgatorade|\bpowerade|\bflavored water|\bginger ?ale|\broot beer|\btonic\b|\bsparkling(?! water)\b|\bcream soda|\bkombucha|\bclub soda|\bseltzer|\belectrolyte solution|\bpedialyte|\bfluid replacement/],
   ["beer", /\bbeers?\b|\bales?\b|\blagers?\b|\bstouts?\b|\bpilsners?\b|\bciders?\b|\bmalt liquor|\bmalt beverage|\bhard seltzer/],
   ["wine", /\bwines?\b|\bliquors?\b|\bwhisk(?:e)?y\b|\bbourbon|\bvodka|\brum\b|\bgin\b|\btequila|\bbrandy|\bcognac|(?<!shrimp )\bcocktails?\b|\bmargaritas?|\bsangria|\bmartinis?\b|\bspirits\b|\bsake\b|\bmead\b|\bliqueurs?|\bvermouth|\bchampagne|\bprosecco|\bmojitos?|\bdaiquiri|\bschnapps|\bgrappa|\bmoonshine|\bpi[nñ]a colada|\bcr[eè]me de (?:menthe|cacao)/],
   ["coffee", /\bcoffees?\b|\bespresso|\bcappuccino|\blatte\b|\bmocha\b|\bmacchiato|\bcold brew|\bcaf[eé]\b|\bcaffe\b/],
@@ -231,18 +231,18 @@ const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   ["herb-spice", /^(?:spices?|herbs?|seasonings?|salt|pepper|black pepper|white pepper|cinnamon(?! (?:buns?|rolls?|toast))|cumin|paprika|oregano|basil|parsley|cilantro|thyme|rosemary|sage|dill|mint|curry powder|vanilla|vanilla extract|nutmeg|cloves?|turmeric|saffron|bay leaves?|chives?|ginger|cayenne|chili powder|garlic powder|onion powder|coriander|cardamom|mustard seed|mustard powder|fennel seed|caraway|sumac|zaatar|garam masala|five spice|marjoram|tarragon|peppermint|spearmint)\b/],
   // Snacks.
   ["popcorn", /\bpopcorn\b/],
-  ["chips", /\bchips?\b|\bsunchips|\bcrisps?\b|\bfrites\b|\bpork rinds?|\bcracklings|\bcorn nuts|\bsnack mix|\bnachos?\b/],
+  ["chips", /\bchips?\b|\bsunchips|\bcrisps?\b|\bfrites\b|\bpork rinds?|\bcracklings|\bcorn nuts|\bsnack mix|\bnachos?\b|\bcornnuts?/],
   ["granola-bar", /\bgranola\b(?! cereal)|\bcereal bars?|\bnutrition bars?|\bprotein bars?|\benergy bars?|\bsnack bars?|\bformulated bars?|\bbars?\b/],
   ["cracker", /\bcrackers?\b(?! barrel)|\bcrispbreads?|\bcrisp bread|\brice cakes?|\bsaltines?|\bcroutons?|\bpretzels?\b|\bwheat thins?|\brusk|\bzwieback|\bmelba/],
   // Seafood before eggs and meat ("fish, whitefish, eggs" is fish).
   ["shrimp", /\bshrimps?\b|\bprawns?\b/],
   ["crab-lobster", /\bcrabs?\b|\blobsters?\b|\bcrayfish|\bcrawfish|\bcrustaceans?\b/],
-  ["shellfish", /\bclams?\b|\bmussels?\b|\boysters?\b|\bscallops?\b|\bmollusks?\b|\bmollusc|\bcockles?|\bwhelks?|\babalone|\bconchs?\b|\bsquid\b|\boctopus|\bcalamari|\bcuttlefish|\bcephalopod|\bgeoduck|\bperiwinkle|\bjellyfish/],
+  ["shellfish", /\bclams?\b|\bmussels?\b|\boysters?\b|\bscallops?\b|\bmollusks?\b|\bmollusc|\bcockles?|\bwhelks?|\babalone|\bconchs?\b|\bsquid\b|\boctopus|\bcalamari|\bcuttlefish|\bcephalopod|\bgeoduck|\bperiwinkle|\bjellyfish|\btunicates?\b|\bascidians?\b|\boopah\b/],
   ["fish-small", /\bsardines?\b|\banchov(?:y|ies)|\bherrings?\b|\bsmelts?\b|\bmackerel|\bsprats?\b|\bkipper|\bbrisling|\bbloater|\bcaviar|\bfish roe|\broe\b/],
   ["fish-steak", /\bsalmon\b|\btrout\b|\btuna\b|\bswordfish|\bmahi|\bbonito|\bsablefish|\bsturgeon|\bshark\b|\bmarlin|\bamberjack|\bbluefish|\bbarracuda|\bwahoo|\bbluefin/],
   ["fish-fillet", /\bcod\b|\btilapia|\bhaddock|\bpollock|\bpollack|\bhalibut|\bsole\b|\bflounder|\bcatfish|\bbass\b|\bperch\b|\bsnapper|\bwhitefish|\bgrouper|\bhake\b|\bpike\b|\bcarp\b|\bpompano|\bmullet|\bbream|\bturbot|\bsunfish|\bbowfin|\bpaddlefish|\bpanfish|\bbuffalofish|\bseafood|\bfish ?sticks|\bfish\b/],
   // Vegetable and herb words that also sit inside other names.
-  ["mushroom", /\bmushrooms?\b|\bshiitake|\bportobello|\bchanterelle|\bmorels?\b|\benoki|\btruffles?\b|\bchampignons?|\boyster mushrooms?|\bjew'?s ear|\bpepeao/],
+  ["mushroom", /\bmushrooms?\b|\bshiitake|\bportobello|\bchanterelle|\bmorels?\b|\benoki|\btruffles?\b|\bchampignons?|\boyster mushrooms?|\bjew'?s ear|\bpepeao|\bfungi\b|\bcloud ears?/],
   ["pepper", /\bpeppers?\b|\bjalape|\bserrano|\bpoblano|\bhabanero|\bcapsicum|\bpimientos?|\bpeppercini|\bbanana peppers?|\bhot peppers?|\bchili peppers?/],
   // Stews before meats and poultry ("chicken curry" is a curry).
   ["stew-curry", /\bstews?\b|\bcurry\b|\bcurries\b|\bchili\b(?!,? ?(?:pepper|powder|sauce))|\bchilli\b|\bgoulash|\bhot ?pot\b|\bragout|\bgumbo|\bjambalaya|\bcasseroles?\b|\bbiryani|\bmasala\b|\bvindaloo|\bkorma|\btagine|\bmole\b|\bpot pie|\bpot roast|\bstroganoff|\bpaella|\bmeat ?loaf/],
@@ -265,9 +265,9 @@ const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   ["beans", /\bcowpeas?\b|\bblack-?eyed|\bpigeon peas?/],
   ["lentil", /\blentils?\b|\bsplit peas?\b|\bpeas?, split|\bdal\b|\bdhal|\bmung\b|\bblack gram/],
   ["chickpea", /\bchickpeas?\b|\bgarbanzo|\bhummus|\bfalafel/],
-  ["tofu", /\btofu\b|\bmiso\b|\btempeh|\bseitan|\bbean curd|\bsoy protein|\btextured (?:vegetable|soy) protein|\bsoy ?meat|\bnatto|\byuba\b|\bokara\b|\bsoy meal/],
+  ["tofu", /\btofu\b|\bmiso\b|\btempeh|\bseitan|\bbean curd|\bsoy protein|\btextured (?:vegetable|soy) protein|\bsoy ?meat|\bnatto|\byuba\b|\bokara\b|\bsoy meal|\bvegetarian fillets?/],
   ["green-pod", /\bgreen beans?\b|\bsnap beans?\b|\bstring beans?\b|\bwax beans?\b|\bsnow peas?\b|\bsugar ?snap|\bbeans?, (?:snap|green|wax|string)|\bpeas?\b|\bpea pods?\b|\bokra\b|\bedamame\b|\bgreen soybeans?|\bsoybeans?, (?:green|immature)/],
-  ["beans", /\bbeans?\b|\bkidney beans?\b|\bred kidney|\bpinto\b|\bnavy\b|\bcannellini|\bgreat northern|\blima\b|\bbutter beans?|\bbroad beans?|\bfava|\bsoybeans?|\bsuccotash|\bcranberry beans?|\brefried/],
+  ["beans", /\bbeans?\b|\bkidney beans?\b|\bred kidney|\bpinto\b|\bnavy\b|\bcannellini|\bgreat northern|\blima\b|\bbutter beans?|\bbroad beans?|\bfava|\bsoybeans?|\bsuccotash|\bcranberry beans?|\brefried|\bbroad ?beans?\b|\blupins?\b|\bmoth ?beans?\b/],
   // Nuts and seeds. Nut butters before butter.
   ["coconut", /\bcoconuts?\b/],
   ["nut-butter", /\bpeanut butter|\bnut butters?|\balmond butter|\bcashew butter|\btahini|\bsunflower seed butter|\bnutella|\bhazelnut spread|\bpeanut spread/],
@@ -286,13 +286,13 @@ const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   ["tomato", /\btomato(?:e)?s?\b|\btomatillos?/],
   ["cucumber-celery", /\bcucumbers?\b|\bpickles?\b|\bgherkins?|\bcelery\b|\bfennel\b|\bgourd|\bcapers?\b|\brhubarb/],
   ["carrot", /\bcarrots?\b/],
-  ["potato", /\bpotato(?:es)?\b|\byams?\b|\bcassava|\byuca|\btaro\b|\bmanioc|\byautia/],
+  ["potato", /\bpotato(?:es)?\b|\byams?\b|\bcassava|\byuca|\btaro\b|\bmanioc|\byautia|\bpoi\b|\btubers?\b|\bwocas\b/],
   ["onion", /\bonions?\b|\bleeks?\b|\bshallots?\b|\bscallions?\b|\bgarlic\b|\bramps?\b|\bspring onions?|\bpearl onion/],
   ["eggplant", /\beggplants?\b|\baubergine/],
   ["squash", /\bsquash|\bzucchini|\bcourgette|\bpumpkins?\b|\bbalsam-?pear|\bbitter melon|\bchayote|\bpattypan|\bkabocha|\bbutternut/],
   ["corn", /\bcorn\b(?!,?\s*(?:flour|meal|starch|syrup|oil|chips?|tortillas?|bread|muffin|nuts?|dogs?))|\bsweet corn|\bcorn on the cob|\bcorn kernels?|\bhominy|\bmaize/],
   ["asparagus", /\basparagus\b/],
-  ["beet-root", /\bbeets?\b|\bbeetroot|\bturnips?\b|\bparsnips?\b|\bradish(?:es)?\b|\brutabagas?\b|\bswede\b|\bcelery root|\bceleriac|\bcelariac|\bjicama|\bdaikon|\bsalsify|\bsunchokes?|\bjerusalem artichoke|\bhorseradish|\bwasabi\b|\bburdock/],
+  ["beet-root", /\bbeets?\b|\bbeetroot|\bturnips?\b|\bparsnips?\b|\bradish(?:es)?\b|\brutabagas?\b|\bswede\b|\bcelery root|\bceleriac|\bcelariac|\bjicama|\bdaikon|\bsalsify|\bsunchokes?|\bjerusalem artichoke|\bhorseradish|\bwasabi\b|\bburdock|\bmashu\b|\browal\b|\beppaw\b|\broots?\b/],
   // Grains and flours, rice.
   ["grain-bowl", /\bquinoa|\bbulgur|\bbulghur|\bcouscous|\bbarley|\bmillet|\bsorghum|\bfreekeh|\bfarro|\bbuckwheat|\bamaranth|\bspelt\b|\bwheat berr|\bwheat germ|\bcracked wheat|(?<!-)\bgrains?\b|\bteff\b|\bkamut|\bkhorasan|\btriticale|\barrowroot|\bpuffed (?:kamut|spelt)|\bcornmeal|\bpolenta|(?<!fried, )(?<!battered, )\bflours?\b(?!, ?(?:cooked|fried))|\bstarch\b|\bcornstarch|\bcorn starch|\bbaking (?:powder|soda|mix)|\bleavening|\byeast\b|\bwheat\b|\bbread crumbs?|\bpanko|\bcrumbs?\b|\bsemolina/],
   ["rice-bowl", /\brice\b|\bcongee|\brisotto|\bparboiled|\bbasmati|\bjasmine\b|\bsticky rice|\bglutinous rice|\bsushi rice|\bpilaf|\bpilau|\bpaella/],
@@ -313,14 +313,14 @@ const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   ["avocado", /\bavocados?\b|\bguacamole/],
   ["fruit-mixed", /\bfruits?\b|\bfigs?\b|\btamarinds?|\bjujube|\brambutan|\bloquats?|\bpawpaw|\babiyuch|\bnance\b|\bnaranjilla|\broselle|\brose hips?|\bbaobab|\bcrabapples?|\bchokecherr/],
   // Meat and poultry. Ground meat and sausage before whole cuts.
-  ["chicken-breast", /\b(?:chicken|turkey|poultry|hen)\b.*\b(?:breast|tenders?|cutlets?|nuggets?|strips?)\b|\b(?:breast|tenders?|cutlets?|nuggets?)\b.*\b(?:chicken|turkey|poultry)\b/],
+  ["chicken-breast", /\b(?:chicken|turkey|poultry|hen)\b.*\b(?:breast|tenders?|cutlets?|nuggets?|strips?)\b|\b(?:breast|tenders?|cutlets?|nuggets?)\b.*\b(?:chicken|turkey|poultry)\b|\bchick-n-(?:strips?|nuggets?)/],
   ["sausage", /\bsausages?\b|\bfrankfurters?\b|\bhot ?dogs?\b|\bwieners?\b|\bbratwurst|\bkielbasa|\bchorizo|\bknockwurst|\bbockwurst|\bweisswurst|\bliverwurst|\bpolish sausage|\bmerguez|\bandouille|\bboudin|\bpepperoni|\bsummer sausage|\bcorn dogs?/],
   ["bacon", /\bbacon\b|\bpancetta|\blardons?\b/],
   ["deli-meat", /\bham\b|\bbologna|\bsalami|\bluncheon|\bpastrami|\bprosciutto|\bcorned beef|\bdeli\b|\bcold cuts?|\bjerky|\bbiltong|\bspam\b|\bpotted meat|\bmortadella|\bbresaola|\bcapicola|\bcoppa|\bsoppressata|\bcanned meat|\bprocessed meat/],
   ["organ-meat", /\bliver\b|\bkidneys?\b|\bheart\b|\bvariety meats\b|\blungs?\b|\bspleen\b|\bgizzard|\bsweetbreads?\b|\btripe\b|\boffal|\bgiblets?|\btongue\b|\bbrains?\b|\bchitterlings/],
   // Venison, bison, rabbit and other game read as red meat (game-meat merged into beef-steak).
-  ["beef-steak", /\bvenison|\bbison\b|\belk\b|\bcaribou|\brabbit|\bhare\b|\bboar\b|\bkangaroo|\bmoose\b|\bgame\b|\bwalrus|\bseal\b|\bwhale|\bsea lion|\bsquirrel|\bopossum|\braccoon|\bbear\b|\balligator|\bfrog|\bpronghorn|\bantelope/],
-  ["duck-goose", /\bduck\b|\bgoose\b|\bgeese\b|\bquail\b|\bpheasant|\bemu\b|\bostrich|\bpartridge|\bsquab|\bgame bird|\bgrouse|\bpigeon|\bguinea|\bcornish hen|\bdove\b/],
+  ["beef-steak", /\bvenison|\bbison\b|\belk\b|\bcaribou|\brabbit|\bhare\b|\bboar\b|\bkangaroo|\bmoose\b|\bgame\b|\bwalrus|\bseal\b|\bwhale|\bsea lion|\bsquirrel|\bopossum|\braccoon|\bbear\b|\balligator|\bfrog|\bpronghorn|\bantelope|\bturtle\b/],
+  ["duck-goose", /\bduck\b|\bgoose\b|\bgeese\b|\bquail\b|\bpheasant|\bemu\b|\bostrich|\bpartridge|\bsquab|\bgame bird|\bgrouse|\bpigeon|\bguinea|\bcornish hen|\bdove\b|\bowl\b/],
   ["beef-ground", /\bground\b|\bmince\b|\bminced\b|\bpatty\b|\bpatties\b|\bmeatballs?\b|\bhamburger\b/],
   ["chicken-drumstick", /\bchicken\b|\bturkey\b|\bpoultry\b|\bdrumsticks?\b|\bthighs?\b|\bwings?\b|\bhen\b|\bbroilers?\b|\bfryers?\b|\bdrumettes?/],
   ["lamb-chop", /\blamb\b|\bmutton\b|\bgoat\b|\bchevon/],
@@ -349,7 +349,7 @@ const ANCHORED: ReadonlySet<FoodIconId> = new Set<FoodIconId>([
   "sandwich", "burger", "pizza", "taco", "pancake", "dumpling", "fries", "salad", "soup",
 ]);
 // Dish icons that may still match anywhere in the name when the head has no food word.
-const DISH: ReadonlySet<FoodIconId> = new Set<FoodIconId>(["sandwich", "burger", "pizza", "taco", "pancake", "dumpling", "fries", "salad", "soup"]);
+const DISH: ReadonlySet<FoodIconId> = new Set<FoodIconId>(["smoothie", "plant-milk", "sandwich", "burger", "pizza", "taco", "pancake", "dumpling", "fries", "salad", "soup"]);
 // Category words that head USDA and restaurant names, never the food itself.
 const CATEGORY_HEADS = /^(?:cheese|spices?|herbs?|seasonings?|nuts?|cereals?|candies|milk|butter|oil|margarine-like)$/;
 const GENERIC_SEGMENT = /^(?:beverages?|alcoholic beverages?|fast foods?|fast food|restaurant|school lunch|snacks?|chinese|mexican|italian|japanese|thai|indian|french)$/;

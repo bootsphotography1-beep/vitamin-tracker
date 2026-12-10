@@ -18,23 +18,11 @@ export const FOOD_ART: Readonly<Record<string, string>> = Object.fromEntries(
 );
 
 /**
- * Icons that are not drawn yet but have a near relative that is. The food keeps its own
- * icon id (the mapper still says chicken-breast); only the picture borrows. Drop an entry
- * when the real drawing lands.
- *   chicken-breast -> chicken-drumstick  (poultry reads as poultry, not as a plate)
- *   rice-bowl      -> grain-bowl         (a bowl of grain, until rice gets its own drawing)
- *   almond, peanut, nut-butter, seeds -> mixed-nuts
+ * Icons that are not drawn yet but have a near relative that is. Every icon in the taxonomy now has its own
+ * drawing (batch 1 and batch 2), so this is empty; it stays as the one place a stand-in would go if a new
+ * icon id is added before its art. The food keeps its own icon id; only the picture borrows.
  */
-export const ART_ALIAS: Readonly<Record<string, FoodIconId>> = {
-  "chicken-breast": "chicken-drumstick",
-  "rice-bowl": "grain-bowl",
-  // The nuts and seeds family shares one drawing for now: almonds, peanuts, nut butters and seeds
-  // all show the mixed-nuts art instead of the generic plate.
-  almond: "mixed-nuts",
-  peanut: "mixed-nuts",
-  "nut-butter": "mixed-nuts",
-  seeds: "mixed-nuts",
-};
+export const ART_ALIAS: Readonly<Record<string, FoodIconId>> = {};
 
 /** The picture a food shows when its own icon is not drawn yet, and for anything unmatched. */
 export const FALLBACK_ICON: FoodIconId = "meal-plate";

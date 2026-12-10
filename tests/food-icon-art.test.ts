@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { FoodTile } from "../src/components/v7/FoodTile";
-import { FALLBACK_ICON, FOOD_ART, foodIconArt } from "../src/lib/foodIconArt";
+import { ART_ALIAS, FALLBACK_ICON, FOOD_ART, foodIconArt } from "../src/lib/foodIconArt";
 import { FOOD_ICONS } from "../src/lib/foodIconMap";
 
 const DIR = join(__dirname, "..", "src/assets/v7/foods");
@@ -21,7 +21,8 @@ const BATCH1 = [
 ];
 /** The eight Figma-exported v7 files that set the style. Their art is kept, with only a darker detail tone added where one was missing. */
 const ANCHORS = ["oats", "egg", "citrus-orange", "banana", "berries-blue", "yogurt-cup", "avocado", "fish-steak"];
-const NEW_ICONS = BATCH1.filter((id) => !ANCHORS.includes(id));
+/** Every drawn icon except the eight Figma anchors follows the 32-grid style rules (batch 1 and batch 2). */
+const NEW_ICONS = FILES.map(idOf).filter((id) => !ANCHORS.includes(id));
 
 const LIGHT_TILE = "#F0F0F0";
 const DARK_TILE = "#1A1A1A";
@@ -171,29 +172,31 @@ describe("resolving a food to its art", () => {
     for (const [name, icon] of cases) expect(foodIconArt(name).shown, name).toBe(icon);
   });
 
-  it("falls back to the meal plate for unmatched foods and for icons not drawn yet", () => {
+  it("falls back to the meal plate only for a food no rule matches", () => {
     const unmatched = foodIconArt("Zzqx brand mystery item");
     expect(unmatched.shown).toBe(FALLBACK_ICON);
     expect(unmatched.fallback).toBe(true);
     expect(unmatched.src).toBe(FOOD_ART["meal-plate"]);
-    // Popcorn is in the taxonomy but is not in batch 1.
-    const undrawn = foodIconArt("Popcorn, air-popped");
-    expect(undrawn.icon).toBe("popcorn");
-    expect(undrawn.shown).toBe(FALLBACK_ICON);
-    expect(undrawn.fallback).toBe(true);
   });
 
-  it("pins the two review cases: roasted chicken breast shows poultry, cooked brown rice shows a bowl of grain", () => {
+  it("has a drawing for every icon in the taxonomy (no stand-ins, no undrawn icons)", () => {
+    for (const def of FOOD_ICONS) expect(FOOD_ART[def.id], def.id).toBeTruthy();
+    expect(ART_ALIAS).toEqual({});
+  });
+
+  it("pins the two review cases: roasted chicken breast and cooked brown rice have their own icons, not stand-ins", () => {
     const chicken = foodIconArt("Chicken breast, roasted");
     expect(chicken.icon).toBe("chicken-breast");
-    expect(chicken.shown).toBe("chicken-drumstick");
+    expect(chicken.shown).toBe("chicken-breast");
     expect(chicken.fallback).toBe(false);
-    expect(chicken.src).toBe(FOOD_ART["chicken-drumstick"]);
+    expect(chicken.src).toBe(FOOD_ART["chicken-breast"]);
+    expect(chicken.src).not.toBe(FOOD_ART["chicken-drumstick"]);
     const rice = foodIconArt("Brown rice, cooked");
     expect(rice.icon).toBe("rice-bowl");
-    expect(rice.shown).toBe("grain-bowl");
+    expect(rice.shown).toBe("rice-bowl");
     expect(rice.fallback).toBe(false);
-    expect(rice.src).toBe(FOOD_ART["grain-bowl"]);
+    expect(rice.src).toBe(FOOD_ART["rice-bowl"]);
+    expect(rice.src).not.toBe(FOOD_ART["grain-bowl"]);
     // Neither shows the generic plate.
     expect(chicken.src).not.toBe(FOOD_ART["meal-plate"]);
     expect(rice.src).not.toBe(FOOD_ART["meal-plate"]);

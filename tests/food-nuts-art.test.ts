@@ -12,12 +12,12 @@ const rows = readFileSync(join(__dirname, "..", "qa/food-icon-map.csv"), "utf8")
 
 const NUT_FAMILY = new Set(["almond", "peanut", "mixed-nuts", "nut-butter", "seeds"]);
 
-describe("nuts and seeds show the mixed-nuts art, never the meal plate", () => {
-  it("maps almonds to the mixed-nuts drawing", () => {
+describe("nuts and seeds show their own drawings, never the meal plate", () => {
+  it("maps almonds to the almond drawing", () => {
     const almonds = foodIconArt("Almonds");
     expect(almonds.icon).toBe("almond");
-    expect(almonds.shown).toBe("mixed-nuts");
-    expect(almonds.src).toBe(FOOD_ART["mixed-nuts"]);
+    expect(almonds.shown).toBe("almond");
+    expect(almonds.src).toBe(FOOD_ART.almond);
     expect(almonds.src).not.toBe(FOOD_ART["meal-plate"]);
   });
 
@@ -31,10 +31,10 @@ describe("nuts and seeds show the mixed-nuts art, never the meal plate", () => {
     ["Nuts, walnuts, english", "mixed-nuts"],
     ["Nuts, pistachio nuts, raw", "mixed-nuts"],
     ["Snacks, trail mix, regular", "mixed-nuts"],
-  ])("%s shows mixed-nuts", (name, icon) => {
+  ])("%s shows %s", (name, icon) => {
     const art = foodIconArt(name);
     expect(art.icon).toBe(icon);
-    expect(art.shown).toBe("mixed-nuts");
+    expect(art.shown).toBe(icon);
   });
 
   it("fixes the names that only mention a nut or seed", () => {
