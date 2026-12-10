@@ -1038,3 +1038,70 @@ export function foodImageUrl(food: Food): string | undefined {
   const url = (food as Food & { imageUrl?: unknown }).imageUrl;
   return typeof url === "string" && url.length > 0 ? url : undefined;
 }
+
+/** Brand words a query can be corrected to even before the catalogue loads:
+ *  the popular and regional store brands, plus every brand alias. */
+const KNOWN_BRAND_WORDS: ReadonlySet<string> = new Set([
+  ...POPULAR_BRANDS.flatMap((brand) => tokenize(brand)),
+  ...REGIONAL_STORE_BRANDS.flatMap((brand) => tokenize(brand)),
+  ...Object.keys(BRAND_ALIASES),
+  ...Object.values(BRAND_ALIASES).flat(),
+]);
+
+const FOOD_WORDS_CACHE = new WeakMap<readonly Food[], Set<string>>();
+
+/** Every word a food list can be found by: names, qualifiers and brands. */
+export function foodWordsOf(foods: readonly Food[]): Set<string> {
+  const cached = FOOD_WORDS_CACHE.get(foods);
+  if (cached) return cached;
+  const words = new Set<string>();
+  for (const food of foods) {
+    for (const word of tokenize(searchText(food))) words.add(word);
+  }
+  FOOD_WORDS_CACHE.set(foods, words);
+  return words;
+}
+
+/**
+ * The one known word a misspelt query word is a typo of, or null. A word is
+ * corrected only when it is five letters or more, is not already a known word,
+ * and exactly one known word lies nearest within the typo budget. An
+ * ambiguous word is left as typed.
+ */
+function uniqueTypoCorrection(word: string, foodWords: ReadonlySet<string>): string | null {
+  const budget = typoBudget(word);
+  for (let distance = 1; distance <= budget; distance += 1) {
+    let found: string | null = null;
+    let ambiguous = false;
+    for (const candidate of [...foodWords, ...KNOWN_BRAND_WORDS]) {
+      if (candidate.length < 4 || candidate === word) continue;
+      if (!withinEditDistance(word, candidate, distance)) continue;
+      if (found !== null && found !== candidate) ambiguous = true;
+      found = candidate;
+    }
+    if (found !== null) return ambiguous ? null : found;
+  }
+  return null;
+}
+
+/**
+ * The query with obvious misspellings corrected against the catalogue's words
+ * and the known brands: "kirkand cocnut water" becomes "kirkland coconut
+ * water". Used to build the remote requests, which match words exactly. The
+ * caller keeps the typed query for local ranking. With no catalogue words to
+ * check against, the query is returned unchanged.
+ */
+export function correctTypos(query: string, foodWords: ReadonlySet<string> | undefined): string {
+  if (!foodWords || foodWords.size === 0) return query;
+  let changed = false;
+  const words = query.trim().split(/\s+/).map((raw) => {
+    const word = raw.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (word.length < 5) return raw;
+    if (foodWords.has(word) || foodWords.has(stem(word)) || KNOWN_BRAND_WORDS.has(word)) return raw;
+    const corrected = uniqueTypoCorrection(word, foodWords);
+    if (corrected === null) return raw;
+    changed = true;
+    return corrected;
+  });
+  return changed ? words.join(" ") : query;
+}
