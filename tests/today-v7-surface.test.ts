@@ -74,6 +74,34 @@ describe("Today v7 surface tokens", () => {
     for (const hue of darkMacros) expect(darkGauge).not.toContain(hue);
   });
 
+  it("gives fat full ink, which is clearly visible on the card in both modes", () => {
+    expect(light).toMatch(/--mike-fat: #000000/);
+    expect(dark).toMatch(/--mike-fat: #ffffff/);
+    const lum = (hex: string) => {
+      const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    expect(ratio("#000000", "#f6f6f6")).toBeGreaterThan(15);
+    expect(ratio("#ffffff", "#0d0d0d")).toBeGreaterThan(15);
+    // Every macro hue clears 3:1 on its card in both modes.
+    for (const [hex, card] of [["#7c5cbf", "#f6f6f6"], ["#c0397a", "#f6f6f6"], ["#a78bfa", "#0d0d0d"], ["#f472b6", "#0d0d0d"]] as const) {
+      expect(ratio(hex, card), hex).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("sets the hierarchy: Meals 20 pt, meal names 16 pt, kcal grey, and a secondary grey add button like the more button", () => {
+    expect(rule(':root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row .mike-today-section-title')).toMatch(/font-size: 20px/);
+    expect(css).toMatch(/\.mike-meal-title[^{]*\{ font-size: 16px; line-height: 22px; font-weight: 600; \}/);
+    expect(css).toMatch(/\.mike-meal-subtotal \{ color: var\(--v7-ink-3\)/);
+    // The add button is a grey tile with an ink glyph, no fill of its own; the Log button in the tab bar stays the one filled primary.
+    const add = css.slice(css.indexOf(".mike-meal-add, "), css.indexOf("}", css.indexOf(".mike-meal-add, ")));
+    expect(add).toMatch(/background: var\(--v7-pill\)/);
+    expect(add).toMatch(/color: var\(--v7-ink\)/);
+    expect(add).not.toMatch(/background: var\(--v7-ink\)/);
+    expect(css).toMatch(/\.mike-meal-add::after \{ content: ""; position: absolute; inset: -6px; \}/);
+  });
+
   it("keeps the serif for the greeting only: Meals is sans, and macro units get a space", () => {
     const meals = rule(':root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row .mike-today-section-title');
     expect(meals).toMatch(/--v7-sans/);

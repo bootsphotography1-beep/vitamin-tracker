@@ -118,6 +118,17 @@ describe("Today hero and calories block", () => {
     expect(host.querySelector(".mike-score-caption")?.textContent).toMatch(/^\d+ of 28 covered$/);
   });
 
+  it("folds protein, carbs and fat into the calories card as three thin bars, with no macro rings", () => {
+    const host = mount(hero([entry], reported));
+    const card = host.querySelector(".mike-kcal-hero")!;
+    expect(card.querySelectorAll(".mike-macro-bar")).toHaveLength(3);
+    expect(card.querySelectorAll("[data-macro]")).toHaveLength(3);
+    expect(host.querySelectorAll(".mike-macro-ring")).toHaveLength(0);
+    // Value plus spaced unit: "60 / 150 g".
+    const text = [...card.querySelectorAll(".mike-macro-goal")].map((g) => g.textContent);
+    for (const t of text) expect(t).toMatch(/^ \/ \d[\d.,]* g$/);
+  });
+
   it("never reports an empty day's arcs as covered", () => {
     const host = mount(hero([], unknownFood));
     const fills = [...host.querySelectorAll("[data-testid='score-gauge'] g[data-fill]")].map((g) => g.getAttribute("data-fill"));

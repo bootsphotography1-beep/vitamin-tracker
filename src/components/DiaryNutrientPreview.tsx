@@ -396,7 +396,8 @@ function CalorieGauge({ fill }: { fill: number }) {
   );
 }
 
-function MacroRing({ fill, color }: { fill: number; color: string }) {
+/** The old ring-style macro. Today uses MacroBar; this stays for a screen that wants rings. */
+export function MacroRing({ fill, color }: { fill: number; color: string }) {
   const settled = useSettled();
   const shown = settled ? Math.min(1, Math.max(0, fill)) : 0;
   return (
@@ -420,6 +421,18 @@ function MacroRing({ fill, color }: { fill: number; color: string }) {
   );
 }
 
+/** A thin bar for one macro: the macro's own hue on the v7 track. It sits under the calories, so it
+ *  is a bar, not a ring. The fill moves with a scale transform (instant under Reduce Motion). */
+function MacroBar({ fill, color }: { fill: number; color: string }) {
+  const settled = useSettled();
+  const shown = settled ? Math.min(1, Math.max(0, fill)) : 0;
+  return (
+    <span className="mike-macro-bar" aria-hidden="true">
+      <span className="mike-macro-bar-fill" style={{ background: color, transform: `scaleX(${shown})`, opacity: fill > 0 ? 1 : 0 }} />
+    </span>
+  );
+}
+
 /** Calories hero (an inverted bone card: eaten kcal on the left, a gauge with
  *  the kcal left on the right) and the three macro cards under it. Part of the
  *  hero by default; the configurable Today can place it on its own. */
@@ -437,6 +450,7 @@ export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
         data-over={calories.isOver ? "true" : undefined}
         data-track-only={calories.trackOnly ? "true" : undefined}
       >
+        <div className="mike-kcal-top">
         <div className="mike-kcal-hero-text">
           <span className="mike-today-kicker mike-kcal-hero-label">
             Calories
@@ -463,8 +477,8 @@ export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
             </div>
           </div>
         )}
-      </div>
-      <div className="mike-macro-columns">
+        </div>
+        <div className="mike-macro-columns">
         {macros.map((macro) => {
           const plain = macro.trackOnly || calories.trackOnly;
           return (
@@ -473,7 +487,7 @@ export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
                 <span className="mike-macro-dot" aria-hidden="true" style={{ background: MACRO_COLOR[macro.id] }} />
                 {macro.label}
               </span>
-              {plain ? null : <MacroRing fill={macro.fill} color={MACRO_COLOR[macro.id]} />}
+              {plain ? null : <MacroBar fill={macro.fill} color={MACRO_COLOR[macro.id]} />}
               {plain ? (
                 <strong className="mike-macro-value">
                   <RollingNumber value={leadingNumber(macro.valueText)} />
@@ -488,6 +502,7 @@ export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
             </div>
           );
         })}
+        </div>
       </div>
     </section>
   );

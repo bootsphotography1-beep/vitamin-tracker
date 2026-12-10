@@ -180,6 +180,9 @@ function changeType(old: string, now: string, name: string): string | null {
   if (old === "candy" && now === "butter") return "margarine is butter";
   if (/sunchips/.test(n) && now === "chips") return "former fallback now matched";
   if (old === "onion" && now === "chips") return "SunChips onion flavour is chips";
+  if (old === "peanut" && now === "mixed-nuts" && /mixed nuts/.test(n)) return "mixed nuts with peanuts are mixed nuts";
+  if (old === "seeds" && !/seed|sesame|flax|chia|sunflower|poppy|pepita|hemp/.test(n.split(",")[0])) return "seeds named as an ingredient, not the food";
+  if (old === "pasta-short" && now === "seeds" && /seed kernels from shell/.test(n)) return "sunflower seeds from the shell are seeds, not pasta shells";
   return null;
 }
 

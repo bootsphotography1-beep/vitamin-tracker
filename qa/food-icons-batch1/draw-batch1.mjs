@@ -26,7 +26,7 @@ const C = {
   gold: "#FFB020", cream: "#FFF3DC", paper: "#F4F1EC", greyMid: "#7A7A7A", stoneMid: "#8C7A62",
   leaf: "#4C9A2A", leafL: "#CFE88A", leafMid: "#3F8F2E", lime: "#8CC63F",
   blue: "#4C63D6", blueL: "#5A73E8", blueD: "#3F55C4",
-  red: "#C94A3F", redL: "#FFD9CC", tomato: "#D8402F", pink: "#F2B0A8", silver: "#AEB6BE", beanRed: "#8E2F2A", beanPale: "#F2C7BE", potato: "#A08B72", potatoMid: "#6E5A44",
+  red: "#C94A3F", redL: "#FFD9CC", pork: "#E4B4A2", tomato: "#D8402F", pink: "#F2B0A8", silver: "#AEB6BE", beanRed: "#8E2F2A", beanPale: "#F2C7BE", potato: "#A08B72", potatoMid: "#6E5A44",
   maroon: "#8A3A44", maroonL: "#C5707C", ham: "#F29CA3", hamD: "#C25560",
   choc: "#7A4A2E", chocL: "#C08A5E", orange: "#FF9F2E", slate: "#5E6F7A",
 };
@@ -126,20 +126,26 @@ const ICONS = {
     blob([[9.5, 20, 5.5], [16, 21, 6], [22.5, 20, 5.5], [12.5, 14.5, 5], [19.5, 14.5, 5], [16, 10.5, 4.2]], C.red),
     blob([[10, 19, 0.8], [14.5, 22.5, 0.8], [20.5, 21, 0.8], [23.5, 18.5, 0.8], [13, 14.5, 0.8], [18.5, 12.5, 0.8], [16.5, 17.5, 0.8], [8.5, 22, 0.8]], C.cream),
   ),
-  "food-red-meat-pork-chop": svg(
-    edged("M7 11.5C9 7.8 13 6 17.5 6.2C24 6.5 28.8 10.8 28.8 16.4C28.8 22.4 23.6 26.6 17 26.6C12.4 26.6 8.6 24.8 6.6 21.6L10.6 17.2Z", C.cream, C.coralMid),
-    path("M7 11.5C9 7.8 13 6 17.5 6.2C24 6.5 28.8 10.8 28.8 16.4C28.8 22.4 23.6 26.6 17 26.6C12.4 26.6 8.6 24.8 6.6 21.6L10.6 17.2Z", C.pink, { transform: "translate(4.32 3.94) scale(0.76)" }),
-    rect(3.8, 14.8, 9, 3.6, 1.8, C.cream, { stroke: C.coralMid, "stroke-width": W, transform: rot(-8, 8.3, 16.6) }),
-    line("M15 12.6C18.6 12.2 22.4 14 23.6 17.4", C.coralMid),
-  ),
-  "food-red-meat-lamb-chop": svg(
-    rect(20.6, 5.2, 3, 9, 1.5, C.cream, { stroke: C.stoneMid, "stroke-width": W, transform: rot(45, 22.1, 9.7) }),
-    circle(26.4, 4.4, 2, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
-    circle(28, 8.6, 2, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
-    path("M3.6 19C3.2 12.8 8.4 8.8 14.8 9C21 9.2 25.8 12.6 26 17.8C26.2 23.4 21 26.8 14.8 26.6C8.6 26.4 3.9 24 3.6 19Z", C.cream, { stroke: C.coralMid, "stroke-width": W, "stroke-linejoin": "round" }),
-    path("M5.8 20.4C5.8 16.4 9.6 14.2 14.6 14.4C19.6 14.6 23.2 16.6 23.4 20C23.6 23.4 19.6 24.8 14.6 24.6C9.8 24.4 5.8 23.6 5.8 20.4Z", C.maroon),
-    line("M9.4 20.4C12 21.8 16.6 21.8 19.4 20.2", C.maroonL),
-  ),
+  // Pork loin chop: a "P" silhouette. A full rounded loin eye on the right, a straight edge on the left carrying a
+  // narrow white bone strip with a short bone tab, and a white fat crescent along the curved edge.
+  // A D-shaped loin chop: a rounded eye with a straight edge carrying a narrow white bone strip and a short bone tab,
+  // a white fat crescent along the curved edge, cooked-pork beige-pink, no all-round rim.
+  "food-red-meat-pork-chop": svg(group(rot(-8, 16, 16),
+    path("M9 5.5C19 2.6 30 7 30 15.5C30 23.5 20 28.4 9 25.5Z", C.pork),
+    path("M9 5.5C19 2.6 30 7 30 15.5C30 23.5 20 28.4 9 25.5C19 24.6 26.6 20.8 26.8 15.8C26.9 10.8 20 6.4 9 5.5Z", C.cream),
+    line("M13.5 3.6C21 3.2 28.6 6.8 29.2 12.6", C.coralMid),
+    line("M13.4 12.8C17.2 11.8 21.4 12.8 23 16.2", C.coralMid),
+    rect(6.2, 8.6, 3.2, 13.4, 1.6, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
+    rect(2.6, 21.6, 6.8, 3.4, 1.7, C.cream, { stroke: C.stoneMid, "stroke-width": W, transform: rot(-28, 8, 23.3) }),
+  )),
+  // Frenched rib chop: a small teardrop eye at the bottom with a fat cap on its top edge only, and a long thin bone
+  // (about 2.5 times the eye's width) angled up and to the right at 45 degrees with a small knob at the tip.
+  "food-red-meat-lamb-chop": svg(group(`translate(-1.6 0.6) ${rot(45, 8.5, 24)}`,
+    rect(7.4, -0.2, 2.2, 21.6, 1.1, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
+    circle(8.5, -0.2, 2.3, C.cream, { stroke: C.stoneMid, "stroke-width": W }),
+    path("M8.5 19.4C12.4 19.6 14.6 21.4 14.6 23.8C14.6 26.2 12 28 8.5 28C5 28 2.4 26.2 2.4 23.8C2.4 21.4 4.6 19.6 8.5 19.4Z", C.red),
+    path("M8.5 19.4C12.4 19.6 14.6 21.4 14.6 23.8C12.8 22.4 10.8 21.9 8.5 21.9C6.2 21.9 4.2 22.4 2.4 23.8C2.4 21.4 4.6 19.6 8.5 19.4Z", C.cream),
+  )),
   "food-red-meat-deli-meat": svg(
     circle(21.5, 12.5, 7.5, C.pink, { stroke: C.coralMid, "stroke-width": W }),
     circle(16, 16, 7.5, C.pink, { stroke: C.coralMid, "stroke-width": W }),

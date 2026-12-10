@@ -252,7 +252,7 @@ const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   ["oats", /\boats?\b|\boatmeal|\boat bran|\bporridge|\bgrits?\b|\bcream of (?:wheat|rice|oat)/],
   // Pasta and noodles before eggs and cheese ("pasta made with egg", "macaroni and cheese").
   ["pasta-long", /\bspaghetti\b|\blinguine|\bfettuccine|\bfettucini|\bfettuccini|\bangel hair|\bcapellini|\bpappardelle|\btagliatelle|\bvermicelli|\bbucatini|\bcappelletti|\bpasta\b/],
-  ["pasta-short", /\bmacaroni|\bpenne|\brotini|\bfusilli|\brigatoni|\bfarfalle|\bbow ?ties?\b|\bshells?\b|\blasagn[ae]|\bziti|\bcavatappi|\belbow|\bconchiglie|\borzo|\bgnocchi|\bcasarecce|\bgemelli|\bmanicotti|\bcannelloni/],
+  ["pasta-short", /\bmacaroni|\bpenne|\brotini|\bfusilli|\brigatoni|\bfarfalle|\bbow ?ties?\b|(?<!from )(?<!in )\bshells?\b|\blasagn[ae]|\bziti|\bcavatappi|\belbow|\bconchiglie|\borzo|\bgnocchi|\bcasarecce|\bgemelli|\bmanicotti|\bcannelloni/],
   ["noodle-bowl", /\bnoodles?\b|\bramen|\budon|\bsoba\b|\bpho\b|\bchow mein|\blo mein|\bpad thai|\bmein\b|\bglass noodles?|\bcellophane noodles?|\bcup noodles?|\binstant noodles?/],
   ["egg", /\beggs?\b|\bomelet|\bomelette|\bfrittata|\bquiche|\bdeviled|\bscrambled|\bfried egg|\bmeringue/],
   // Cheese before cream and butter ("cream cheese" is a cheese).
@@ -273,7 +273,7 @@ const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   ["nut-butter", /\bpeanut butter|\bnut butters?|\balmond butter|\bcashew butter|\btahini|\bsunflower seed butter|\bnutella|\bhazelnut spread|\bpeanut spread/],
   ["almond", /\balmonds?\b|\bmarzipan/],
   ["peanut", /\bpeanuts?\b|\bgroundnuts?/],
-  ["seeds", /\bseeds?\b|\bchia\b|\bflax|\blinseed|\bsesame\b|\bhemp (?:seeds?|hearts)|\bsunflower|\bpepitas?\b|\bpoppy\b|\bsquash seeds|\bwatermelon seeds/],
+  ["seeds", /\bseeds?\b|\bchia\b|\bflax|\blinseed|\bsesame\b(?! (?:chicken|beef|pork|shrimp|tofu|noodles|bagels?))|\bhemp (?:seeds?|hearts)|\bsunflower|\bpepitas?\b|\bpoppy\b|\bsquash seeds|\bwatermelon seeds/],
   ["mixed-nuts", /\bwalnuts?\b|\bpecans?\b|\bcashews?\b|\bhazelnuts?|\bfilberts?|\bpistachios?|\bmacadamias?|\bbrazil nuts?|\bpine nuts?|\bpignolia|\bchestnuts?\b|\bbeechnuts?|\bnuts?\b|\btree nuts?|\bmixed nuts|\btrail mix|\bnut mix/],
   // Butter after the legume and nut names that contain it ("butter beans", "peanut butter").
   ["butter", /\bbutter\b|\bghee\b|\bmargarine/],
@@ -344,6 +344,8 @@ const ANCHORED: ReadonlySet<FoodIconId> = new Set<FoodIconId>([
   "honey-syrup", "herb-spice", "oil", "sauce", "cheese-slice", "cheese-fresh",
   "cheese-soft", "cheese-hard", "cream-pot", "butter", "milk-glass", "yogurt-cup",
   "egg", "plant-milk", "popcorn", "cake",
+  // "with peanuts" or "with seeds" in a name is an ingredient, not the food.
+  "peanut", "seeds",
   "sandwich", "burger", "pizza", "taco", "pancake", "dumpling", "fries", "salad", "soup",
 ]);
 // Dish icons that may still match anywhere in the name when the head has no food word.

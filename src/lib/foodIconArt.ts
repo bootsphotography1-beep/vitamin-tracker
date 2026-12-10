@@ -23,10 +23,17 @@ export const FOOD_ART: Readonly<Record<string, string>> = Object.fromEntries(
  * when the real drawing lands.
  *   chicken-breast -> chicken-drumstick  (poultry reads as poultry, not as a plate)
  *   rice-bowl      -> grain-bowl         (a bowl of grain, until rice gets its own drawing)
+ *   almond, peanut, nut-butter, seeds -> mixed-nuts
  */
 export const ART_ALIAS: Readonly<Record<string, FoodIconId>> = {
   "chicken-breast": "chicken-drumstick",
   "rice-bowl": "grain-bowl",
+  // The nuts and seeds family shares one drawing for now: almonds, peanuts, nut butters and seeds
+  // all show the mixed-nuts art instead of the generic plate.
+  almond: "mixed-nuts",
+  peanut: "mixed-nuts",
+  "nut-butter": "mixed-nuts",
+  seeds: "mixed-nuts",
 };
 
 /** The picture a food shows when its own icon is not drawn yet, and for anything unmatched. */

@@ -4,6 +4,7 @@
 //   node qa/food-icons-batch1/render-sheets.mjs sheet  <outPng>   46 and 62 pt tiles, light and dark (the review sheet)
 //   node qa/food-icons-batch1/render-sheets.mjs zoom   <outPng>   120 pt tiles, for drawing checks
 //   node qa/food-icons-batch1/render-sheets.mjs small  <outPng>   20 pt squint test, light and dark
+//   node qa/food-icons-batch1/render-sheets.mjs meats  <outPng>   steak, pork, lamb and deli side by side at 20 pt and 46 pt
 
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -44,7 +45,7 @@ if (mode === "sheet") {
   <div class="grid">${ids.map((id) => `<div class="cell"><div class="row">${tile(id, 46, "light")}${tile(id, 46, "dark")}${tile(id, 62, "light")}${tile(id, 62, "dark")}</div><div class="lab">${id}</div></div>`).join("")}</div>
   <h2>New hues added in batch 1 (base, light, mid detail tone)</h2>
   <div class="hues">${[
-    ["Meat red", "#C94A3F", "#FFF3DC", "#B8402E"], ["Pale pink", "#F2B0A8", "#FFF3DC", "#B8402E"], ["Maroon", "#8A3A44", "#C5707C", ""],
+    ["Meat red", "#C94A3F", "#FFF3DC", "#B8402E"], ["Pale pink (deli)", "#F2B0A8", "#FFF3DC", "#B8402E"], ["Cooked pork beige-pink", "#E4B4A2", "#FFF3DC", "#B8402E"], ["Maroon", "#8A3A44", "#C5707C", ""],
     ["Bean red", "#8E2F2A", "#F2C7BE", ""], ["Silver skin", "#AEB6BE", "#F6EEDC", "#8C7A62"], ["Potato grey-brown", "#A08B72", "#B9A78F", "#6E5A44"],
     ["Chocolate", "#7A4A2E", "#C08A5E", ""], ["Foil gold", "#F2C94C", "", "#B9922A"], ["Bread crust", "#A9692F", "#F7E5B8", "#C98A4B"],
     ["Roast gold", "#D2813A", "#F2B766", ""], ["Tomato", "#D8402F", "#F2B84B", ""], ["Candy pink", "#E8487A", "#FF8FB0", ""],
@@ -53,6 +54,10 @@ if (mode === "sheet") {
   ].map(([n, a, b, c]) => `<div class="hue"><span class="sw" style="background:${a}"></span>${b ? `<span class="sw" style="background:${b}"></span>` : ""}${c ? `<span class="sw" style="background:${c}"></span>` : ""}<em>${n}</em></div>`).join("")}</div>
   <h2>Style anchors (the existing v7 art)</h2>
   <div class="grid">${ANCHORS.map((id) => `<div class="cell"><div class="row">${tile(id, 46, "light")}${tile(id, 46, "dark")}${tile(id, 62, "light")}${tile(id, 62, "dark")}</div><div class="lab">${id}</div></div>`).join("")}</div>`;
+} else if (mode === "meats") {
+  const MEATS = ["beef-steak", "pork-chop", "lamb-chop", "deli-meat"];
+  body = `<h1>Red meats: 20 pt and 46 pt, light and dark</h1><p class="sub">Each one should be nameable at 20 pt.</p>
+  <div class="grid m">${MEATS.map((id) => `<div class="cell"><div class="row">${tile(id, 20, "light")}${tile(id, 20, "dark")}${tile(id, 46, "light")}${tile(id, 46, "dark")}</div><div class="lab">${id}</div></div>`).join("")}</div>`;
 } else if (mode === "zoom") {
   body = `<div class="grid z">${ids.map((id) => `<div class="cell"><div class="row">${tile(id, 120, "light")}${tile(id, 120, "dark")}</div><div class="lab">${id}</div></div>`).join("")}</div>`;
 } else {
@@ -64,7 +69,7 @@ const html = `<!doctype html><meta charset="utf-8"><style>
   h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; } h2 { font-size: 15px; margin: 22px 0 8px; font-weight: 600; }
   .sub { margin: 0 0 14px; font-size: 12px; color: #555; }
   .grid { display: grid; grid-template-columns: repeat(5, max-content); gap: 14px 22px; }
-  .grid.z { grid-template-columns: repeat(5, max-content); } .grid.s { grid-template-columns: repeat(8, max-content); }
+  .grid.z { grid-template-columns: repeat(5, max-content); } .grid.s { grid-template-columns: repeat(8, max-content); } .grid.m { grid-template-columns: repeat(4, max-content); }
   .row { display: flex; gap: 8px; align-items: flex-end; padding: 8px; border-radius: 12px; background: #fff; border: 1px solid #e6e6e6; }
   .lab { font-size: 11px; color: #555; margin-top: 4px; }
   .tile { display: inline-flex; align-items: center; justify-content: center; flex: none; }
