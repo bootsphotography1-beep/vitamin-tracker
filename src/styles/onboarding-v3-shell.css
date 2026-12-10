@@ -261,6 +261,22 @@
   padding-inline: 16px;
 }
 
+/* Neutral helper under Apple after "no Apple Account": text colour only, no accent. */
+.signin.fm-shell-account .signin-apple-hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--mike-text-2);
+}
+
+/* Inline guest path under an error in onboarding: same pill as the Apple and Google buttons. */
+.signin.fm-shell-account .signin-guest-continue {
+  min-height: 60px;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
 .signin.fm-shell-account .signin-account[hidden] {
   display: none;
 }

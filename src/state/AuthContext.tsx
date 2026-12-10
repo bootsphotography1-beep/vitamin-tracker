@@ -50,6 +50,8 @@ import { identifySuperwallUser, resetSuperwall } from "../lib/superwall";
 
 export interface OAuthOutcome extends AuthOutcome {
   canceled: boolean;
+  /** Coarse failure category when `ok` is false (never error text); absent on success and cancel. */
+  reason?: OAuthFailureReason;
 }
 
 /** What sync must do with the account that just left, when it was DELETED (D2-R3): `erase` = the device is being erased
@@ -85,6 +87,25 @@ const APPLE_ACCOUNT_UNAVAILABLE_MESSAGE = "Couldn't sign in with Apple. Check yo
 function nativeErrorCode(error: unknown): string | undefined {
   const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
   return typeof code === "string" ? code : undefined;
+}
+
+/** Numbers the native plugin attaches to a failure (its reject `data`): the iOS error code, and the underlying
+ *  error's domain and code when iOS attached one. Never text. */
+interface NativeFailureDetails {
+  error_code?: number;
+  underlying_domain?: string;
+  underlying_code?: number;
+}
+
+function nativeFailureDetails(error: unknown): NativeFailureDetails {
+  const data = typeof error === "object" && error !== null ? (error as { data?: unknown }).data : undefined;
+  if (typeof data !== "object" || data === null) return {};
+  const fields = data as Record<string, unknown>;
+  const details: NativeFailureDetails = {};
+  if (typeof fields.error_code === "number") details.error_code = fields.error_code;
+  if (typeof fields.underlying_domain === "string") details.underlying_domain = fields.underlying_domain.slice(0, 80);
+  if (typeof fields.underlying_code === "number") details.underlying_code = fields.underlying_code;
+  return details;
 }
 
 export interface AuthState {
@@ -131,6 +152,8 @@ interface AuthContextValue extends AuthState {
   clearError: () => void;
   oauthUrl: (provider: "apple" | "google") => string | null;
   signInWithOAuth: (provider: "apple" | "google") => Promise<OAuthOutcome>;
+  /** True after iOS said no Apple Account, until the app returns to the foreground: Apple taps make no call. */
+  appleSignInBlocked: () => boolean;
   claimFoundingPremium: (options?: { variant?: "subscribe" | "claim" | null }) => Promise<ClaimExecutionResult>;
   savePaywallVariant: (variant: "subscribe" | "claim") => Promise<void>;
 }
@@ -156,11 +179,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const pendingCallback = useRef<AuthSession | null>();
   const verifiedCallbackToken = useRef<string>();
   const oauthInFlight = useRef(false);
+  /** Apple said iOS can't start sign-in (no Apple Account): ignore further Apple taps until the app is foregrounded. */
+  const appleSuppressed = useRef(false);
+  /** Sign-in attempts started this app session, per provider (for `attempt` on `auth_oauth_failed`). */
+  const oauthAttempts = useRef<Record<"apple" | "google", number>>({ apple: 0, google: 0 });
   /** Set just before the session is cleared by a sign-out that erases the device; read once by SyncProvider. */
   const eraseLocalRef = useRef<LocalTeardown>(null);
   /** Last user id identified to Superwall; cleared on sign-out so a future
    *  sign-in re-identifies after `resetSuperwall()` reset the profile. */
   const lastSuperwallUserId = useRef<string | null>(null);
+
+  const appleSignInBlocked = useCallback(() => appleSuppressed.current, []);
+
+  // Returning to the foreground re-arms Apple sign-in after an "no Apple Account" failure.
+  useEffect(() => {
+    const rearm = () => {
+      if (document.visibilityState === "visible") appleSuppressed.current = false;
+    };
+    document.addEventListener("visibilitychange", rearm);
+    return () => document.removeEventListener("visibilitychange", rearm);
+  }, []);
 
   // Consume a real signup email callback (access/refresh tokens in the URL
   // hash) exactly once on boot in a configured build.
@@ -443,12 +481,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fail = (
       platform: "ios" | "web",
       reason: OAuthFailureReason,
-      message = OAUTH_FAILURE_MESSAGE[provider],
+      options: { message?: string; native?: NativeFailureDetails; attempt?: number } = {},
     ): OAuthOutcome => {
-      trackEvent("auth_oauth_failed", { provider, platform, reason });
+      const message = options.message ?? OAUTH_FAILURE_MESSAGE[provider];
+      const native = options.native ?? {};
+      trackEvent("auth_oauth_failed", {
+        provider,
+        platform,
+        reason,
+        error_code: native.error_code,
+        underlying_domain: native.underlying_domain,
+        underlying_code: native.underlying_code,
+        attempt: options.attempt,
+      });
       setError(message);
-      return { ok: false, canceled: false, message, session: null, needsConfirmation: false };
+      return { ok: false, canceled: false, message, session: null, needsConfirmation: false, reason };
     };
+
+    // After iOS said no Apple Account, further Apple taps do nothing until the app returns to the foreground:
+    // no iOS call and no events. The button stays enabled; the error and helper stay on screen.
+    if (provider === "apple" && appleSuppressed.current) {
+      return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+    }
 
     // A ref, not just `busy` state: two taps in the same tick both see the old state.
     // An extra tap while a sheet is opening is ignored silently (treated like a cancel).
@@ -467,10 +521,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     oauthInFlight.current = true;
     setBusy(true);
     setError(null);
+    const attempt = ++oauthAttempts.current[provider];
     trackEvent("auth_oauth_started", { provider, platform: "ios" });
+    const failIos = (
+      reason: OAuthFailureReason,
+      options: { message?: string; native?: NativeFailureDetails } = {},
+    ): OAuthOutcome => fail("ios", reason, { ...options, attempt });
     try {
       const plugin = nativeAuthPlugin();
-      if (!configured || !plugin) return fail("ios", configured ? "no_native_plugin" : "not_configured");
+      if (!configured || !plugin) return failIos(configured ? "no_native_plugin" : "not_configured");
 
       let outcome: AuthOutcome | null = null;
       if (provider === "apple") {
@@ -482,33 +541,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
         }
         const idToken = "identityToken" in nativeResult ? nativeResult.identityToken : "";
-        if (typeof idToken !== "string" || !idToken.trim()) return fail("ios", "no_identity_token");
+        if (typeof idToken !== "string" || !idToken.trim()) return failIos("no_identity_token");
         outcome = await signInWithAppleIdToken(idToken, rawNonce);
       } else {
         const codeVerifier = createCodeVerifier();
         const codeChallenge = await codeChallengeS256(codeVerifier);
         const authUrl = nativeOAuthUrl("google", codeChallenge);
-        if (!authUrl) return fail("ios", "no_auth_url");
+        if (!authUrl) return failIos("no_auth_url");
         const webResult = await plugin.startWebAuth({ url: authUrl, callbackScheme: NATIVE_OAUTH_CALLBACK_SCHEME });
         if ("canceled" in webResult && webResult.canceled === true) {
           trackEvent("auth_oauth_canceled", { provider, platform: "ios" });
           return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
         }
         const callbackUrl = "callbackUrl" in webResult ? webResult.callbackUrl : "";
-        if (typeof callbackUrl !== "string" || !callbackUrl) return fail("ios", "no_callback");
+        if (typeof callbackUrl !== "string" || !callbackUrl) return failIos("no_callback");
         const parsed = parseNativeOAuthCallback(callbackUrl);
-        if (!parsed.ok) return fail("ios", "bad_callback");
+        if (!parsed.ok) return failIos("bad_callback");
         outcome = await exchangePkceCode(parsed.code, codeVerifier);
       }
 
-      if (!outcome.ok || !outcome.session) return fail("ios", "token_exchange_failed");
+      if (!outcome.ok || !outcome.session) return failIos("token_exchange_failed");
       setSession(outcome.session);
       trackEvent("auth_oauth_succeeded", { provider, platform: "ios" });
       return { ...outcome, canceled: false };
     } catch (error) {
-      return nativeErrorCode(error) === "APPLE_ACCOUNT_UNAVAILABLE"
-        ? fail("ios", "apple_account_unavailable", APPLE_ACCOUNT_UNAVAILABLE_MESSAGE)
-        : fail("ios", "native_error");
+      const native = nativeFailureDetails(error);
+      if (nativeErrorCode(error) === "APPLE_ACCOUNT_UNAVAILABLE") {
+        appleSuppressed.current = true;
+        return failIos("apple_account_unavailable", { message: APPLE_ACCOUNT_UNAVAILABLE_MESSAGE, native });
+      }
+      return failIos("native_error", { native });
     } finally {
       oauthInFlight.current = false;
       setBusy(false);
@@ -576,10 +638,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearError,
       oauthUrl,
       signInWithOAuth,
+      appleSignInBlocked,
       claimFoundingPremium,
       savePaywallVariant,
     }),
-    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, deleteAccount, hasAppleIdentity, canReauthWithApple, reauthenticateWithApple, consumeEraseLocal, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth, claimFoundingPremium, savePaywallVariant],
+    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, deleteAccount, hasAppleIdentity, canReauthWithApple, reauthenticateWithApple, consumeEraseLocal, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth, appleSignInBlocked, claimFoundingPremium, savePaywallVariant],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -78,6 +78,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
   const [verifyCode, setVerifyCode] = useState("");
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
+  /** iOS said no Apple Account on this device: show the Settings / Google / email helper under Apple. */
+  const [appleAccountMissing, setAppleAccountMissing] = useState(false);
   const verifyHeading = useRef<HTMLHeadingElement>(null);
   /** "Skip for now" asks first: what a guest gives up (owner, 2026-12-04). */
   const [confirmSkip, setConfirmSkip] = useState(false);
@@ -138,6 +140,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
 
   const startOAuth = async (provider: "apple" | "google") => {
     if (auth.busy) return;
+    // A repeat Apple tap after "no Apple Account" makes no iOS call, so keep the explanation on screen.
+    if (provider === "apple" && auth.appleSignInBlocked()) return;
     setLocalError(null);
     auth.clearError();
     if (!isNativeIOS()) {
@@ -149,6 +153,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     }
     const outcome = await auth.signInWithOAuth(provider);
     if (outcome.canceled) return;
+    setAppleAccountMissing(provider === "apple" && outcome.reason === "apple_account_unavailable");
     if (!outcome.ok) {
       setLocalError(outcome.message);
       return;
@@ -203,6 +208,11 @@ export function SigninScreen(props: SigninScreenProps = {}) {
         <AppleBrandMark />
         Continue with Apple
       </Button>
+      {appleAccountMissing ? (
+        <p className="signin-apple-hint">
+          Sign in with Apple needs an Apple Account on this device (Settings). You can use Google or email instead.
+        </p>
+      ) : null}
       <Button
         variant="secondary"
         className="oauth-btn signin-google"
@@ -329,6 +339,21 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                 Use email instead
               </button>
               {!emailExpanded && shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
+              {onContinueAsGuest && shownError ? (
+                <Button
+                  variant="secondary"
+                  full
+                  className="signin-guest-continue"
+                  data-testid="signin-continue-without-account"
+                  data-sfx="none"
+                  onClick={() => {
+                    haptic("light");
+                    onContinueAsGuest();
+                  }}
+                >
+                  Continue without an account
+                </Button>
+              ) : null}
             </>
           ) : null}
 
