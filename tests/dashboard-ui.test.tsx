@@ -129,6 +129,33 @@ describe("Today hero and calories block", () => {
     for (const t of text) expect(t).toMatch(/^ \/ \d[\d.,]* g$/);
   });
 
+  it("makes each gauge arc show its group's covered count out of its total, the legend's own numbers", () => {
+    // A food that covers vitamin C, potassium and a few more, so the arcs are not all empty.
+    const rich = { ...reported, per100g: { ...reported.per100g, vitaminC: 5000, potassium: 20000, chloride: 20000, calcium: 20000, vitaminD: 5000 } } as Food;
+    const host = mount(hero([entry], rich));
+    const legend = new Map<string, [number, number]>();
+    for (const li of host.querySelectorAll("[data-testid='score-groups'] li")) {
+      const m = /(\d+) of (\d+)/.exec(li.querySelector("strong")?.textContent ?? "")!;
+      legend.set(li.getAttribute("data-group")!, [Number(m[1]), Number(m[2])]);
+    }
+    const arcs = new Map([...host.querySelectorAll("[data-testid='score-gauge'] g[data-group]")].map((g) => [g.getAttribute("data-group")!, Number(g.getAttribute("data-fill"))]));
+    const pairs: Array<[string, string]> = [["vitamins", "vitamin"], ["minerals", "mineral"], ["electrolytes", "electrolyte"]];
+    let anyCovered = false;
+    for (const [legendKey, arcKey] of pairs) {
+      const [covered, total] = legend.get(legendKey)!;
+      expect(arcs.get(arcKey), `${arcKey} arc`).toBeCloseTo(covered / total, 3);
+      if (covered > 0) anyCovered = true;
+    }
+    expect(anyCovered).toBe(true);
+  });
+
+  it("keeps the calories ring a plain gauge: the left figure is in the text, not inside the ring", () => {
+    const host = mount(hero([entry], reported));
+    expect(host.querySelector(".mike-kcal-gauge .mike-kcal-number")).toBeNull();
+    expect(host.querySelector(".mike-kcal-gauge-center")).toBeNull();
+    expect(host.querySelector(".mike-kcal-hero-sub")?.textContent).toMatch(/of 2,000 eaten · 1,344 left/);
+  });
+
   it("never reports an empty day's arcs as covered", () => {
     const host = mount(hero([], unknownFood));
     const fills = [...host.querySelectorAll("[data-testid='score-gauge'] g[data-fill]")].map((g) => g.getAttribute("data-fill"));

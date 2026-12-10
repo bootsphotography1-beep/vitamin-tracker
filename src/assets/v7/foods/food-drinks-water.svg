@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
-<path d="M13 6.5H19V9.4C19 11 23 11.8 23 15.5V27C23 28.2 22.2 29 21 29H11C9.8 29 9 28.2 9 27V15.5C9 11.8 13 11 13 9.4Z" fill="#E8F0F4" stroke="#5E6F7A" stroke-width="1.5" stroke-linejoin="round"/>
-<rect x="12.2" y="2" width="7.6" height="4.2" rx="1.2" fill="#58B4EA"/>
-<path d="M10 17.4C12 16.2 14 18.4 16 17.4C18 16.2 20 18.4 22 17.4V26.8C22 27.6 21.5 28.2 20.8 28.2H11.2C10.5 28.2 10 27.6 10 26.8Z" fill="#58B4EA"/>
-<circle cx="13.6" cy="23.6" r="1.3" fill="#E6F6FD"/>
-<circle cx="18.2" cy="21.2" r="1" fill="#E6F6FD"/>
-<circle cx="17" cy="25.6" r="0.8" fill="#E6F6FD"/>
+<path d="M13.21 7.26H18.79V9.95C18.79 11.44 22.51 12.18 22.51 15.63V26.32C22.51 27.44 21.77 28.18 20.65 28.18H11.35C10.23 28.18 9.49 27.44 9.49 26.32V15.63C9.49 12.18 13.21 11.44 13.21 9.95Z" fill="#E8F0F4" stroke="#5E6F7A" stroke-width="1.5" stroke-linejoin="round"/>
+<rect x="12.47" y="3.07" width="7.07" height="3.91" rx="1.12" fill="#58B4EA"/>
+<path d="M10.42 17.39C12.28 16.28 14.14 18.32 16 17.39C17.86 16.28 19.72 18.32 21.58 17.39V26.13C21.58 26.88 21.11 27.44 20.46 27.44H11.54C10.88 27.44 10.42 26.88 10.42 26.13Z" fill="#58B4EA"/>
+<circle cx="13.77" cy="23.16" r="1.21" fill="#FFFFFF"/>
+<circle cx="18.05" cy="20.93" r="0.93" fill="#FFFFFF"/>
+<circle cx="16.93" cy="25.02" r="0.74" fill="#FFFFFF"/>
 </svg>

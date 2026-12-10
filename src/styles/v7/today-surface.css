@@ -237,6 +237,7 @@
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-head, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-lead { min-height: 48px; }
 /* The add button is the one filled control in a meal: ink on the card, 32 pt visible, 44 pt to hit. */
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-add, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-add, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-more, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-more { position: relative; width: 32px; height: 32px; background: var(--v7-pill); border: 0; color: var(--v7-ink); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-add, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal--empty .mike-meal-add { color: var(--v7-ink-3); }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-add::after { content: ""; position: absolute; inset: -6px; }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-more::after { content: ""; position: absolute; inset: -6px; }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-rows { padding: 0; }
@@ -250,7 +251,7 @@
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-energy-unit { font-size: 12px; }
 /* "+19 micros" is grey: no warm accent. */
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-micros, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meta-accent { color: var(--v7-ink-3); font-weight: 500; }
-:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .food-star { color: var(--v7-ink); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .food-star { color: var(--v7-ink-3); }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .food-star.is-on { color: var(--v7-ink); }
 
 /* Macros in a row: a coloured dot and the value, no pill. "19 g" keeps its space. */
@@ -305,3 +306,7 @@
 
 /* Meal kcal on the right: grey. */
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-meal-subtotal { color: var(--v7-ink-3); }
+
+/* The calories ring is a plain gauge: no number inside. The left figure is in the text beside it. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-left { font-family: var(--v7-num); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--v7-ink); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-gauge-center { display: none; }

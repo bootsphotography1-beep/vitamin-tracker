@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import { FoodTile } from "../src/components/v7/FoodTile";
 import { ART_ALIAS, FALLBACK_ICON, FOOD_ART, foodIconArt } from "../src/lib/foodIconArt";
 import { FOOD_ICONS } from "../src/lib/foodIconMap";
+import { HEXES, HEX_SET } from "../qa/food-icons-batch2/palette.mjs";
+import { iconBounds } from "./helpers/svgBounds";
 
 const DIR = join(__dirname, "..", "src/assets/v7/foods");
 const FILES = readdirSync(DIR).filter((n) => n.endsWith(".svg")).sort();
@@ -22,7 +24,7 @@ const BATCH1 = [
 /** The eight Figma-exported v7 files that set the style. Their art is kept, with only a darker detail tone added where one was missing. */
 const ANCHORS = ["oats", "egg", "citrus-orange", "banana", "berries-blue", "yogurt-cup", "avocado", "fish-steak"];
 /** Every drawn icon except the eight Figma anchors follows the 32-grid style rules (batch 1 and batch 2). */
-const NEW_ICONS = FILES.map(idOf).filter((id) => !ANCHORS.includes(id));
+const NEW_ICONS = FILES.map(idOf);
 
 const LIGHT_TILE = "#F0F0F0";
 const DARK_TILE = "#1A1A1A";
@@ -115,15 +117,25 @@ describe("v7 food art files", () => {
     for (const weight of svg.matchAll(/stroke-width="([\d.]+)"/g)) expect(weight[1]).toBe("1.5");
     const colours = new Set(shapes.flatMap((s) => [s.fill, s.stroke]).filter(Boolean));
     expect(colours.size).toBeLessThanOrEqual(6);
-    // Live area: inside the 32 grid with room to spare (a long thin food may reach 28 plus the stroke).
-    // Shapes inside a transformed group are in the group's own coordinates, so only untransformed shapes are checked.
-    for (const s of shapesOf(svg.replace(/<g transform="[^"]*">[\s\S]*?<\/g>/g, ""))) {
-      if (s.raw.includes("transform=")) continue;
-      expect(s.bbox[0], id).toBeGreaterThanOrEqual(1);
-      expect(s.bbox[1], id).toBeGreaterThanOrEqual(1);
-      expect(s.bbox[2], id).toBeLessThanOrEqual(31);
-      expect(s.bbox[3], id).toBeLessThanOrEqual(31);
-    }
+    // Live area: the visual box (transforms and strokes included) sits inside the 3-unit padding, 3 to 29.
+    const box = iconBounds(svg);
+    expect(box.minX, `${id} left edge ${box.minX.toFixed(2)}`).toBeGreaterThanOrEqual(2.75);
+    expect(box.minY, `${id} top edge ${box.minY.toFixed(2)}`).toBeGreaterThanOrEqual(2.75);
+    expect(box.maxX, `${id} right edge ${box.maxX.toFixed(2)}`).toBeLessThanOrEqual(29.25);
+    expect(box.maxY, `${id} bottom edge ${box.maxY.toFixed(2)}`).toBeLessThanOrEqual(29.25);
+    // A body is outlined only when it is pale: a non-pale food takes a darker fill tone, not an edge.
+    const body = shapes.filter((x) => x.fill).sort((p, q) => q.area - p.area)[0];
+    if (body?.stroke && body.fill) expect(contrast(body.fill, LIGHT_TILE), `${id} outlines a non-pale body`).toBeLessThan(1.6);
+  });
+
+  it.each(FILES.map(idOf))("%s uses only palette colours", (id) => {
+    const colours = new Set([...source(id).matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase()));
+    for (const c of colours) expect(HEX_SET.has(c), `${id}: ${c} is not in the shared palette`).toBe(true);
+  });
+
+  it("keeps the shared palette to one set per hue (about 47 colours)", () => {
+    expect(HEXES.length).toBeLessThanOrEqual(52);
+    expect(new Set(HEXES).size).toBe(HEXES.length);
   });
 });
 

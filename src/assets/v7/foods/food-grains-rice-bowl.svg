@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
-<path d="M4.5 15C4.5 22.5 9.5 27.5 16 27.5C22.5 27.5 27.5 22.5 27.5 15Z" fill="#C94A3F"/>
-<ellipse cx="16" cy="15" rx="11.5" ry="4" fill="#FFD9CC"/>
-<path d="M7 15C7 8 11 5.5 16 5.5C21 5.5 25 8 25 15C25 17.4 21 18.8 16 18.8C11 18.8 7 17.4 7 15Z" fill="#FFF3DC" stroke="#8C7A62" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M11.5 10.5L12.8 11.4M16.5 8.6L17.4 9.8M19.8 12.2L21 12.8M13.6 14.6L14.9 15.2M18 15.6L19.2 15.2" stroke="#8C7A62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M7 16C7 8.4 11 5.5 16 5.5C21 5.5 25 8.4 25 16Z" fill="#FFFFFF" stroke="#8C7A62" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M4.5 15C4.5 22.5 9.5 27.5 16 27.5C22.5 27.5 27.5 22.5 27.5 15Z" fill="#FFF3DC" stroke="#8C7A62" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M4.83 18.2C5.12 19.6 5.62 20.87 6.27 22L25.73 22C26.38 20.87 26.88 19.6 27.17 18.2Z" fill="#4C63D6" stroke="#4C63D6" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M11.5 9.8L12.8 10.8M16.6 8.4L17.5 9.6M19.8 11.4L21 12.2M13.4 13.2L14.8 13.8M17.8 13.6L19 13" stroke="#8C7A62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

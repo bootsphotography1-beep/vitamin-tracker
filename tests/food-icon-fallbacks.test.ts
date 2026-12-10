@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { iconForFood } from "../src/lib/foodIconMap";
 
@@ -44,5 +46,45 @@ describe("former meal-plate fallbacks", () => {
     expect(iconForFood("Ice creams, BREYERS, No Sugar Added, Butter Pecan").icon).toBe("ice-cream");
     expect(iconForFood("Snacks, granola bars, hard, almond").icon).toBe("granola-bar");
     expect(iconForFood("Protein Bar, Peanut Butter").icon).toBe("granola-bar");
+  });
+});
+
+describe("run 5 mapping fixes", () => {
+  it("sends every chicken and turkey giblet, liver, heart and gizzard food to the poultry drumstick, not organ-meat", () => {
+    const names = [
+      "Chicken, broilers or fryers, meat and skin and giblets and neck, raw",
+      "Chicken, broilers or fryers, giblets, cooked, fried",
+      "Chicken, liver, all classes, raw",
+      "Chicken, heart, all classes, cooked, simmered",
+      "Chicken, gizzard, all classes, raw",
+      "Turkey, whole, giblets, raw",
+      "Turkey, all classes, liver, cooked, simmered",
+      "Chicken, capons, meat and skin and giblets and neck, cooked, roasted",
+      "Pate, chicken liver, canned",
+    ];
+    for (const name of names) expect(iconForFood(name).icon, name).toBe("chicken-drumstick");
+    // Real organ meats stay organ-meat.
+    expect(iconForFood("Beef, variety meats and by-products, liver, raw").icon).toBe("organ-meat");
+    expect(iconForFood("Veal, variety meats and by-products, kidneys, raw").icon).toBe("organ-meat");
+  });
+
+  it("no catalogue food that names chicken or turkey is on organ-meat", () => {
+    const csv = readFileSync(join(__dirname, "..", "qa/food-icon-map.csv"), "utf8").split("\n").slice(1);
+    const bad = csv
+      .map((l) => /^(usda-\d+),\d+,[\w-]+,(?:"((?:[^"]|"")*)"|([^,]*)),/.exec(l))
+      .filter((m): m is RegExpExecArray => !!m)
+      .map((m) => (m[2] ?? m[3] ?? "").replace(/""/g, '"'))
+      .filter((name) => /chicken|turkey/i.test(name) && iconForFood(name).icon === "organ-meat");
+    expect(bad).toEqual([]);
+  });
+
+  it.each([
+    ["Snacks, popcorn, caramel-coated, with peanuts", "popcorn"],
+    ["Popcorn, sugar syrup/caramel, fat-free", "popcorn"],
+    ["Liver cheese, pork", "deli-meat"],
+    ["Melon, banana (Navajo)", "melon"],
+    ["Crabapples, raw", "apple-pear"],
+  ])("%s -> %s", (name, icon) => {
+    expect(iconForFood(name).icon).toBe(icon);
   });
 });

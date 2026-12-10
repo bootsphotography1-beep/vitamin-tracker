@@ -11,6 +11,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fitSvg } from "./svg-bounds.mjs";
+import { snapSvg, PALETTE } from "./palette.mjs";
+export { PALETTE };
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const OUT = join(ROOT, "src/assets/v7/foods");
@@ -70,6 +73,6 @@ export const svg = (...shapes) =>
 
 /** Write icons: { "food-<category>-<icon id>": svgString }. Prints what it wrote. */
 export function writeIcons(icons) {
-  for (const [name, body] of Object.entries(icons)) writeFileSync(join(OUT, `${name}.svg`), body);
+  for (const [name, body] of Object.entries(icons)) writeFileSync(join(OUT, `${name}.svg`), fitSvg(snapSvg(body)));
   console.log(`wrote ${Object.keys(icons).length} icons to ${OUT}`);
 }

@@ -169,6 +169,12 @@ const ICON_IDS: ReadonlySet<string> = new Set(FOOD_ICONS.map((icon) => icon.id))
 // milk" is milk before it is oats, and "chicken soup" is soup.
 const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   // Brand and specialist baby foods first.
+  // Names the general rules below would misfile: poultry giblets are poultry, liver cheese is a deli meat,
+  // banana melon is a melon, a crabapple is an apple.
+  ["chicken-drumstick", /^(?=.*\b(?:chicken|turkey)\b)(?=.*\b(?:giblets?|liver|hearts?|gizzards?)\b)/],
+  ["deli-meat", /\bliver cheese\b/],
+  ["melon", /\bmelon, banana\b|\bbanana melon\b/],
+  ["apple-pear", /\bcrab ?apples?\b/],
   ["baby-food", /\bbaby ?food|\binfant cereal|\bbabyfood/],
   ["formula", /\bformula\b|\bfollow-?on formula|\bnutritional formula/],
   ["cereal", /\bcereals?\b(?!.*\bbars?\b)|\bcorn flakes?|\bcornflakes|\bmuesli|\bgranola\b(?! bars?)|\bshredded wheat|\bpuffed (?:rice|wheat|corn|millet)|\bcrispy rice|\brice krispies|\bbran flakes|\bcheerios/],
@@ -213,6 +219,7 @@ const RULES: ReadonlyArray<readonly [FoodIconId, RegExp]> = [
   // Named bars before chocolate and candy ("granola bar, chocolate coated"); the broad bar rule stays below.
   ["granola-bar", /\bgranola bars?\b|\bformulated bars?\b|\bnutrition bars?\b|\bprotein bars?\b|\benergy bars?\b|\bsnack bars?\b|\bcereal bars?\b/],
   ["chocolate", /\bchocolates?\b|\bcocoa\b|\bcacao|\bcandy bars?\b|\bbon ?bons?|\bcarob/],
+  ["popcorn", /\bpopcorn\b/],
   ["candy", /\bcandy\b|\bcandies\b|\bgumm(?:y|ies)\b|\bmarshmallows?\b|\bjelly beans?|\blicorice|\bliquorice|\blollipops?|\btoffee|\bcaramels?\b|\bfudge\b|\bnougat|\bmints?\b|\bbutterscotch|\bjawbreakers?|\bchewing gum|\bpraline|\bfruit snacks?|\bfruit roll|\bfruit leather|\bbrittle\b/],
   // Named flatbreads that USDA files under "Bread," before the loaf rule.
   ["flatbread", /^bread, (?:pita|naan|chapati|paratha|roti|lavash|flatbread)|\bfrybread/],

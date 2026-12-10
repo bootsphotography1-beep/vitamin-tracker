@@ -464,17 +464,19 @@ export function TodayCaloriesCard({ calories, macros, caloriesRef }: {
           ) : (
             <>
               <RollingNumber value={eaten} className="mike-kcal-eaten" data-testid="kcal-eaten" />
-              <span className="mike-kcal-hero-sub">{target === EM_DASH ? "eaten" : `of ${target} eaten`}</span>
+              {/* The left figure sits in the text, not inside the ring: the ring is a plain gauge. */}
+              <span className="mike-kcal-hero-sub">
+                {target === EM_DASH ? "eaten" : `of ${target} eaten`}
+                {" · "}
+                <RollingNumber value={calories.leftText} className="mike-kcal-left" data-testid="kcal-left" />
+                {calories.isOver ? " over" : " left"}
+              </span>
             </>
           )}
         </div>
         {calories.trackOnly ? null : (
           <div className="mike-kcal-gauge">
             <CalorieGauge fill={calories.fill} />
-            <div className="mike-kcal-gauge-center">
-              <RollingNumber value={calories.leftText} className="mike-kcal-number" data-testid="kcal-left" />
-              <span className="mike-kcal-gauge-unit">{calories.isOver ? "over" : "left"}</span>
-            </div>
           </div>
         )}
         </div>

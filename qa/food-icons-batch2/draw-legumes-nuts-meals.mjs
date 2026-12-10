@@ -24,19 +24,22 @@ const stick = (cx, cy, len, w, deg) => {
   return "M" + pts.map(([x, y]) => `${f(cx + x)} ${f(cy + y)}`).join("L") + "Z";
 };
 
-const chickpea = (x, y, deg) => group(`translate(${x} ${y}) rotate(${deg})`,
-  edged("M-5.4 0.2C-5.4 -3.4 -3 -5.4 -0.2 -5.4C1.4 -5.4 2.4 -5.7 3.2 -6.5C3.6 -5.4 4.4 -4.6 5.1 -3.6C5.7 -2.4 5.7 -0.6 5.4 0.8C4.8 3.8 2.6 5.8 -0.2 5.8C-3.2 5.8 -5.4 3.6 -5.4 0.2Z", X.chick, C.brownMid),
-  line("M-1.2 -3C-2.8 -0.8 -2.8 1.6 -1.6 3.2", C.brownMid),
+const chickpea = (x, y, deg, body) => group(`translate(${x} ${y}) rotate(${deg})`,
+  path("M-5.4 0.2C-5.4 -3.4 -3 -5.4 -0.2 -5.4C1.4 -5.4 2.4 -5.7 3.2 -6.5C3.6 -5.4 4.4 -4.6 5.1 -3.6C5.7 -2.4 5.7 -0.6 5.4 0.8C4.8 3.8 2.6 5.8 -0.2 5.8C-3.2 5.8 -5.4 3.6 -5.4 0.2Z", body),
+  line("M-0.6 -1.6C-1.6 0 -1.4 1.6 -0.6 2.8", C.brownMid),
 );
 const almond = (x, y, deg, body) => group(`translate(${x} ${y}) rotate(${deg})`,
   path("M0 -10.6C4.4 -6.6 6.6 -2 5.9 3.2C5.4 7.3 2.7 10.2 0 10.2C-2.7 10.2 -5.4 7.3 -5.9 3.2C-6.6 -2 -4.4 -6.6 0 -10.6Z", body),
-  line("M-2.8 -3.4C-3.5 0 -3.1 3.6 -1.8 6.2", C.tanL),
   line("M2.4 -5.2C3.4 -2 3.4 1.6 2.6 4.4", C.brownMid),
 );
 const sunSeed = (x, y, deg) => group(`translate(${x} ${y}) rotate(${deg})`,
   path("M-8 0C-8 -4.8 -1.5 -6.4 9.4 0C-1.5 6.4 -8 4.8 -8 0Z", X.seed),
   line("M-4.6 -1.8C-1.4 -2.8 3 -2.2 6 0M-4.6 1.8C-1.4 2.8 3 2.2 6 0", X.seedL),
 );
+
+// Seed mound: [x, y, angle] per seed, sunflower and pumpkin interleaved so neighbours differ.
+const SUN = [[6.8, 25.4, -12], [16.8, 24.6, 8], [26.2, 25.2, -8], [11.6, 20.2, 24], [21.6, 20.4, -20], [16.4, 15.6, 16], [16.6, 10.6, -8]];
+const PUMP = [[11.8, 25.2, 10], [21.6, 25.4, -14], [6.8, 20.4, -22], [16.6, 20, 6], [26.4, 20.6, 18], [11.6, 15.4, -14], [21.6, 15.4, 22]];
 
 const ICONS = {
   // ---------- legumes ----------
@@ -48,9 +51,9 @@ const ICONS = {
     line("M12.4 22.2L13 22.4M16.6 21.2L17.2 21M21.2 21.4L21.8 21.6M15 18L15.6 18.2M22.2 18.2L22.8 18M17.2 13.4L17.8 13.6", C.brownMid),
   ),
   "food-legumes-chickpea": svg(
-    chickpea(10, 20.5, -20),
-    chickpea(22, 20.5, 25),
-    chickpea(16, 10, 5),
+    chickpea(9.6, 20.6, -20, C.tanD),
+    chickpea(22, 20.6, 25, C.tanD),
+    chickpea(16, 10, 5, C.tan),
   ),
 
   "food-legumes-tofu": svg(
@@ -69,23 +72,24 @@ const ICONS = {
     almond(21.8, 15.6, 24, "#B5834F"),
   ),
   "food-nuts-peanut": svg(group("translate(16 16) rotate(-35)",
-    edged("M-13 0C-13 -5 -9.4 -6.2 -6 -5.4C-3 -4.8 -1.6 -3 0 -3C1.6 -3 3 -4.8 6 -5.4C9.4 -6.2 13 -5 13 0C13 5 9.4 6.2 6 5.4C3 4.8 1.6 3 0 3C-1.6 3 -3 4.8 -6 5.4C-9.4 6.2 -13 5 -13 0Z", "#E0B070", C.brownMid),
+    path("M-13 0C-13 -5 -9.4 -6.2 -6 -5.4C-3 -4.8 -1.6 -3 0 -3C1.6 -3 3 -4.8 6 -5.4C9.4 -6.2 13 -5 13 0C13 5 9.4 6.2 6 5.4C3 4.8 1.6 3 0 3C-1.6 3 -3 4.8 -6 5.4C-9.4 6.2 -13 5 -13 0Z", C.tan),
     line("M-9 -1.8h.01M-6.4 1.6h.01M-9.4 2.2h.01M-4 -1.2h.01M-1.8 0.6h.01M8.6 -1.8h.01M6.4 1.6h.01M9.4 2.2h.01M4 -1.2h.01M1.8 0.6h.01M-7 -3.4h.01M7 -3.4h.01", C.brownMid),
   )),
   "food-nuts-nut-butter": svg(
     path("M4 15C4 13.5 5 12.5 6.5 12.5H16.5C18 12.5 19 13.5 19 15V26C19 27.4 18 28.5 16.5 28.5H6.5C5 28.5 4 27.4 4 26Z", C.tan),
     rect(3.4, 7.5, 16.2, 5.6, 1.8, C.red),
     rect(6, 16.5, 11, 7, 1.6, C.cream),
-    line("M8.2 20.2C9.8 18.4 11.4 22 13 20.2C14 19.2 14.6 19.4 15 19.8", C.brownMid),
+    path("M-13 0C-13 -5 -9.4 -6.2 -6 -5.4C-3 -4.8 -1.6 -3 0 -3C1.6 -3 3 -4.8 6 -5.4C9.4 -6.2 13 -5 13 0C13 5 9.4 6.2 6 5.4C3 4.8 1.6 3 0 3C-1.6 3 -3 4.8 -6 5.4C-9.4 6.2 -13 5 -13 0Z", C.brownMid, { transform: "translate(11.5 20) rotate(-32) scale(0.4)" }),
     path(stick(25.4, 14.4, 16, 2.2, 22), C.silver),
     ellipse(22.6, 23.5, 4.4, 3.2, C.silver),
     ellipse(22.6, 22.4, 3.4, 2.2, C.tanD),
   ),
+  // A mound of small seeds (each 6 units long): striped dark sunflower seeds and flat green pumpkin seeds.
   "food-nuts-seeds": svg(
-    sunSeed(12.5, 9, -24),
-    sunSeed(20.5, 16.4, 20),
-    sunSeed(10.5, 22, -8),
-    path([lens(22.4, 26, 2.4, 1.5, 12), lens(27, 24.4, 2.2, 1.4, -35), lens(26, 28.4, 2.2, 1.4, 15)].join(""), C.tanL),
+    path(SUN.map(([x, y, d]) => lens(x, y, 3, 1.9, d)).join(""), "#6E5A44"),
+    path(SUN.map(([x, y, d]) => lens(x, y, 2.1, 0.5, d)).join(""), "#C4AE86"),
+    path(PUMP.map(([x, y, d]) => lens(x, y, 3, 1.9, d)).join(""), "#8CC63F"),
+    path(PUMP.map(([x, y, d]) => lens(x, y, 1.7, 0.75, d)).join(""), "#3F8F2E"),
   ),
 
   // ---------- meals ----------
@@ -108,7 +112,7 @@ const ICONS = {
     path("M4.5 12.6C9 16 23 16 27.5 12.6C25.5 8 6.5 8 4.5 12.6Z", C.choc),
     path("M4 12C3 9 5.6 7 7.4 8.6C8.2 5.6 11.4 5.6 12.4 8C13.6 5.2 17 5.4 17.8 8C19.4 5.8 22.8 6.4 23 9C25.2 7.6 27.6 9.8 27 12.5Z", C.leafMid),
     path("M17.6 10.6A2.2 2.2 0 1 0 22 10.6A2.2 2.2 0 1 0 17.6 10.6ZM9 11.2A1.9 1.9 0 1 0 12.8 11.2A1.9 1.9 0 1 0 9 11.2Z", C.tomato),
-    edged("M3 12C9 16.5 23 16.5 29 12C28 21 23 26.5 16 26.5C9 26.5 4 21 3 12Z", X.chick, C.brownMid),
+    path("M3 12C9 16.5 23 16.5 29 12C28 21 23 26.5 16 26.5C9 26.5 4 21 3 12Z", C.tan),
     line("M9 20.4h.01M14 22.4h.01M19.6 21.6h.01M23.6 18.6h.01", C.brownMid),
   )),
   "food-meals-salad": svg(

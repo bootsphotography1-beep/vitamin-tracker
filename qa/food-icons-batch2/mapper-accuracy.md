@@ -7,7 +7,7 @@ Mapper: `src/lib/foodIconMap.ts`. Art: `src/lib/foodIconArt.ts`. Reference: `qa/
 - Foods: 8258.
 - Icons in the taxonomy: 117. Drawn: 117. Undrawn: 0.
 - Art aliases still in use: none.
-- Raw agreement with the audit CSV: 94.09% (7770 of 8258); the 488 differences are all intended changes, each named in `tests/food-icon-map.test.ts`.
+- Raw agreement with the audit CSV: 93.61% (7730 of 8258); the 528 differences are all intended changes, each named in `tests/food-icon-map.test.ts`.
 - Foods that fall through every rule (mapper fallback): **0**.
 - Foods that match a plated-meal rule (real meals): 2, e.g. McDONALD'S, BIG BREAKFAST; McDONALD'S, Deluxe Breakfast, with syrup and margarine.
 - Foods that show the meal-plate picture in the app: **2** of 8258 (0.02%). Examples: McDONALD'S, BIG BREAKFAST; McDONALD'S, Deluxe Breakfast, with syrup and margarine.
@@ -37,7 +37,7 @@ Mapper: `src/lib/foodIconMap.ts`. Art: `src/lib/foodIconArt.ts`. Reference: `qa/
 | shrimp | Seafood | 15 |
 | crab-lobster | Seafood | 22 |
 | shellfish | Seafood | 56 |
-| chicken-drumstick | Poultry | 292 |
+| chicken-drumstick | Poultry | 328 |
 | chicken-breast | Poultry | 67 |
 | duck-goose | Poultry | 64 |
 | beef-steak | Red meat | 1035 |
@@ -46,34 +46,34 @@ Mapper: `src/lib/foodIconMap.ts`. Art: `src/lib/foodIconArt.ts`. Reference: `qa/
 | lamb-chop | Red meat | 257 |
 | bacon | Red meat | 21 |
 | sausage | Red meat | 92 |
-| deli-meat | Red meat | 166 |
-| organ-meat | Red meat | 167 |
+| deli-meat | Red meat | 167 |
+| organ-meat | Red meat | 131 |
 | egg | Eggs | 38 |
 | milk-glass | Dairy | 64 |
 | yogurt-cup | Dairy | 71 |
 | cream-pot | Dairy | 31 |
 | butter | Dairy | 53 |
 | plant-milk | Dairy | 52 |
-| cheese-hard | Cheese | 52 |
+| cheese-hard | Cheese | 51 |
 | cheese-soft | Cheese | 14 |
 | cheese-fresh | Cheese | 29 |
 | cheese-slice | Cheese | 24 |
-| apple-pear | Fruit | 46 |
-| banana | Fruit | 14 |
+| apple-pear | Fruit | 47 |
+| banana | Fruit | 13 |
 | citrus-orange | Fruit | 38 |
 | citrus-lemon | Fruit | 6 |
 | berries-blue | Fruit | 12 |
 | berries-red | Fruit | 45 |
 | grape | Fruit | 9 |
 | stone-fruit | Fruit | 62 |
-| melon | Fruit | 13 |
+| melon | Fruit | 14 |
 | pineapple | Fruit | 12 |
 | tropical | Fruit | 26 |
 | kiwi | Fruit | 4 |
 | avocado | Fruit | 4 |
 | coconut | Fruit | 8 |
 | dried-fruit | Fruit | 35 |
-| fruit-mixed | Fruit | 40 |
+| fruit-mixed | Fruit | 39 |
 | leafy-green | Vegetables | 172 |
 | broccoli | Vegetables | 16 |
 | tomato | Vegetables | 34 |
@@ -100,14 +100,14 @@ Mapper: `src/lib/foodIconMap.ts`. Art: `src/lib/foodIconArt.ts`. Reference: `qa/
 | nut-butter | Nuts & seeds | 27 |
 | seeds | Nuts & seeds | 52 |
 | chips | Snacks | 55 |
-| popcorn | Snacks | 12 |
+| popcorn | Snacks | 15 |
 | granola-bar | Snacks | 58 |
 | cookie | Sweets | 116 |
 | cake | Sweets | 68 |
 | donut | Sweets | 9 |
 | pie | Sweets | 53 |
 | chocolate | Sweets | 110 |
-| candy | Sweets | 91 |
+| candy | Sweets | 88 |
 | ice-cream | Sweets | 81 |
 | pudding | Sweets | 84 |
 | honey-syrup | Sweets | 59 |

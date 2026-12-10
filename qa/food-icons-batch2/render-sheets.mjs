@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
+import { PALETTE, HEXES } from "./palette.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FOODS = join(ROOT, "src/assets/v7/foods");
@@ -59,6 +60,7 @@ async function shoot(html, png, width = 1100) {
     .tile { display: inline-flex; align-items: center; justify-content: center; flex: none; }
     .tile img { width: 68%; height: 68%; display: block; } .light { background: #F0F0F0; } .dark { background: #1A1A1A; }
     .miss { color: #c00; font-size: 14px; }
+    .pals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 24px; } .pal { font-size: 11px; color: #555; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; } .pal b { width: 100%; color: #111; font-size: 12px; } .sw { width: 18px; height: 18px; border-radius: 5px; border: 1px solid #ddd; display: inline-block; } .pal i { font-style: normal; margin-right: 8px; }
   </style>${html}`);
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
@@ -84,5 +86,7 @@ if (mode === "zoom") {
 } else {
   const groups = [...new Set(table.map((t) => t.group))];
   const body = groups.map((g) => `<h2>${g}</h2><div class="grid">${table.filter((t) => t.group === g).map((t) => cell(t.id, [46, 62])).join("")}</div>`).join("");
-  await shoot(`<h1>Mike food icons: all ${table.length}</h1><p class="sub">Tiles: light #F0F0F0 and dark #1A1A1A. Row tile 46 pt, favourites tile 62 pt. Art at 68% of the tile. A red ? means not drawn yet.</p>${body}`, out, 1500);
+  const swatches = Object.entries(PALETTE).map(([hue, tones]) => `<div class="pal"><b>${hue}</b>${Object.entries(tones).map(([n, h]) => `<span class="sw" title="${n}" style="background:${h}"></span><i>${n} ${h}</i>`).join("")}</div>`).join("");
+  const palette = `<h2>Shared palette: ${HEXES.length} colours, one set per hue</h2><div class="pals">${swatches}</div>`;
+  await shoot(`<h1>Mike food icons: all ${table.length}</h1><p class="sub">Tiles: light #F0F0F0 and dark #1A1A1A. Row tile 46 pt, favourites tile 62 pt. Art at 68% of the tile. A red ? means not drawn yet.</p>${body}${palette}`, out, 1500);
 }

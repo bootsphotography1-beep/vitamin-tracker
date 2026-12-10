@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
-<path d="M7.5 8.5H24.5L22.6 27.2C22.5 28.2 21.9 28.8 21 28.8H11C10.1 28.8 9.5 28.2 9.4 27.2Z" fill="#FFB020" stroke="#5E6F7A" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M7.2 9.5C5.6 9.5 5.2 6.6 7.4 6C7.6 3.8 10.4 3.2 12 4.4C13.4 2.6 17.4 2.6 18.8 4.2C20.4 3 23.4 3.8 23.8 5.8C26.2 6.2 26.6 9.5 24.8 9.5Z" fill="#FFF3DC" stroke="#5E6F7A" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M11.8 14.5V22.5M16 15.5V19M20.2 14.5V16.5" stroke="#FFD27A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M23.22 12.95C28.09 12.56 28.29 21.72 22.44 22.11" stroke="#8A6A00" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M6.84 9.15H23.8L22.24 27.38C22.14 28.35 21.56 28.94 20.68 28.94H9.96C9.08 28.94 8.49 28.35 8.4 27.38Z" fill="#D98A1E"/>
+<path d="M8.59 11.19H22.05L20.68 26.6C20.68 27.09 20.29 27.38 19.8 27.38H10.83C10.35 27.38 10.05 27.09 9.96 26.6Z" fill="#FFB020"/>
+<path d="M6.45 10.12C4.89 10.12 4.5 7.29 6.64 6.71C6.84 4.56 9.57 3.98 11.13 5.15C12.49 3.39 16.39 3.39 17.76 4.95C19.32 3.78 22.24 4.56 22.63 6.51C24.97 6.9 25.36 10.12 23.61 10.12Z" fill="#FFF3DC" stroke="#8A6A00" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M12.3 15V22.8M16.39 15.97V19.38" stroke="#FFF0B0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
