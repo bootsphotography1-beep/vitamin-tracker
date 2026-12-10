@@ -14,7 +14,7 @@ import {
   msUntilChatExpiry,
   nextChatEpoch,
 } from "../../lib/mikeChatSession";
-import { cloudRoute } from "../../lib/mikeRecipeAssistant";
+import { aiRoute } from "../../lib/mikeRecipeAssistant";
 import { computeTotals, percentOfDailyValue, type MealSlot, type NutrientTotal } from "../../lib/nutrition";
 import { ideaHeading, servingText } from "../../lib/planCopy";
 import { computeRecommendations, type FoodAddition, type FoodSwap } from "../../lib/recommendations";
@@ -303,7 +303,7 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
   const { profile } = useNutritionProfile();
   const getChatContext = useMikeChatContext();
   const isOnline = useOnline(online);
-  const cloudReady = useMemo(() => (cloudAvailable !== undefined ? cloudAvailable : cloudRoute() !== null), [cloudAvailable]);
+  const cloudReady = useMemo(() => (cloudAvailable !== undefined ? cloudAvailable : aiRoute() !== null), [cloudAvailable]);
 
   // The default ask is the existing chat. Tests and W-11 can pass a stub instead.
   const defaultAsk = useCallback<MikeAsk>(async ({ prompt, history, signal }) => {

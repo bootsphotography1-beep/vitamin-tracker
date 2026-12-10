@@ -30,6 +30,8 @@
 		AA00000F000000000000000F /* MikeWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA0000060000000000000006 /* MikeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA0000010000000000000001 /* MikeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000030000000000000003 /* MikeWidgets.swift */; };
 		AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000040000000000000004 /* MikeWidgetsBundle.swift */; };
+		B1A2C3D4E5F6071829304A5C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */; };
+		B1A2C3D4E5F6071829304A5E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -83,6 +85,8 @@
 		AA0000060000000000000006 /* MikeWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MikeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		AA0000140000000000000014 /* MikeWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MikeWidgets.entitlements; sourceTree = "<group>"; };
+		B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -144,6 +148,7 @@
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
@@ -156,6 +161,7 @@
 				AA0000030000000000000003 /* MikeWidgets.swift */,
 				AA0000040000000000000004 /* MikeWidgetsBundle.swift */,
 				AA0000050000000000000005 /* Info.plist */,
+				B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */,
 				AA0000140000000000000014 /* MikeWidgets.entitlements */,
 			);
 			path = MikeWidgets;
@@ -270,6 +276,7 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				B1A2C3D4E5F6071829304A5C /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -277,6 +284,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1A2C3D4E5F6071829304A5E /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -3,6 +3,7 @@ import type { Food } from "../data/foodTypes";
 import { startBarcodeCapture, type CapturedBarcode } from "../lib/barcodeCapture";
 import { lookupBarcode, rememberBarcodeFood } from "../lib/barcodeLookup";
 import { analyzeNutritionLabelPhoto, cloudLabelOcrAvailable, type CustomFoodDraft } from "../lib/labelOcr";
+import { AI_CONSENT_DECLINED, getAiConsent } from "../lib/aiConsent";
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
 import type { CustomFood } from "../lib/storage";
 import { sourceLineFor } from "../data/catalogAccess";
@@ -10,6 +11,9 @@ import { canonicalizeProductBarcode } from "../../backend/food-data/gtin";
 import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import "../styles/barcode-scan.css";
+
+const LABEL_AI_OFF =
+  "Cloud AI is off, so Mike can’t read the label. Enter the numbers below, or turn on Cloud AI in More › Privacy.";
 
 type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-found" | "unavailable";
 
@@ -172,7 +176,9 @@ export function BarcodeScan({
     event.target.value = "";
     if (!file) return;
     if (!cloudLabelOcrAvailable() && ocrAnalyzer === analyzeNutritionLabelPhoto) {
-      setOcrError("Nutrition label reading needs a cloud connection. Enter the label manually below.");
+      setOcrError(getAiConsent() === "declined"
+        ? LABEL_AI_OFF
+        : "Nutrition label reading needs a cloud connection. Enter the label manually below.");
       return;
     }
     ocrAbort.current?.abort();
@@ -197,10 +203,12 @@ export function BarcodeScan({
       } else {
         close(onCreate);
       }
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return;
       setOcrReading(false);
-      setOcrError("Couldn’t read that label photo. Retake in bright light or enter the numbers manually.");
+      setOcrError(error instanceof Error && error.message === AI_CONSENT_DECLINED
+        ? LABEL_AI_OFF
+        : "Couldn’t read that label photo. Retake in bright light or enter the numbers manually.");
     }
   };
 

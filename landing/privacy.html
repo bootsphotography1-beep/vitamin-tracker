@@ -27,16 +27,17 @@
       <div class="shell">
         <article class="doc-body">
           <h1>Privacy Policy</h1>
-          <p class="doc-meta">Mike: The Micronutrient App · Effective 8 December 2026</p>
+          <p class="doc-meta">Mike: The Micronutrient App · Effective 9 December 2026</p>
           <p class="doc-lede">Mike is a food diary for your iPhone. This policy explains what Mike keeps on your phone, what it sends elsewhere, and who receives it. It covers the iPhone app and this website.</p>
 
           <div class="doc-note">
             <p><strong>The short version</strong></p>
             <ul>
               <li>You can use Mike without an account. Without an account, your diary, goals and settings stay on your iPhone. If you sign in, Mike backs up your diary, custom foods, recipes, saved portions, goals and diet preferences to your account and keeps them in sync on every device you sign in on.</li>
-              <li>A few optional features send limited data off your phone: Ask Mike’s cloud replies, nutrition-label and voice reading, online food lookups, signing in, contributing a barcode, and tapping the TestFlight links on this website. Each one is described below.</li>
-              <li>We do not sell your personal data, show ads, or track you across other companies’ apps and websites. Mike does not use your advertising identifier and does not show the App Tracking Transparency prompt.</li>
-              <li>This website’s home page counts visits and how far people scroll through it, using PostHog. It sets no cookies and never sends your email address (section 9).</li>
+              <li>Mike’s cloud AI sends limited data to Google’s Gemini API, a third-party AI service, and only after you allow it in the app: Ask Mike’s cloud replies, logging by text or voice, recipe search and reading nutrition labels (section 4). Mike uses Google’s free Gemini tier, so Google may use what is sent to improve its products, which can include human review. You can turn it off any time in More, then Privacy.</li>
+              <li>A few other features send limited data off your phone: online food lookups, signing in, subscriptions, product analytics, contributing a barcode, connecting your own AI agent, and tapping the TestFlight links on this website. Each one is described below.</li>
+              <li>We do not sell your personal data, show ads, or track you. Mike does not combine its data with other companies’ data for advertising, does not share data with data brokers, does not use your advertising identifier, and does not show the App Tracking Transparency prompt because it does not track.</li>
+              <li>This website’s home page counts visits and how far people scroll through it, using PostHog. It sets no cookies and never sends your email address (section 11).</li>
               <li>Apple Health data is used only to show you information inside Mike, and to save your meals back to Health if you choose. It is never used for advertising or marketing and is never sold.</li>
               <li>You can delete your account, and everything backed up to it, inside the app: More, then Account, then Delete account.</li>
             </ul>
@@ -46,18 +47,20 @@
             <li><a href="#who">1. Who we are</a></li>
             <li><a href="#device">2. What stays on your iPhone</a></li>
             <li><a href="#account">3. Accounts (optional)</a></li>
-            <li><a href="#ask-mike">4. Ask Mike and other cloud features</a></li>
+            <li><a href="#ask-mike">4. Ask Mike and cloud AI (Google Gemini)</a></li>
             <li><a href="#food-data">5. Food databases and barcodes</a></li>
             <li><a href="#camera-voice">6. Camera, photos and voice</a></li>
             <li><a href="#health">7. Apple Health</a></li>
             <li><a href="#analytics">8. Product analytics</a></li>
-            <li><a href="#website">9. This website and the TestFlight beta</a></li>
-            <li><a href="#sharing">10. Who receives data, and what we never do</a></li>
-            <li><a href="#deletion">11. Keeping, exporting and deleting your data</a></li>
-            <li><a href="#children">12. Children</a></li>
-            <li><a href="#medical">13. Not medical advice</a></li>
-            <li><a href="#changes">14. Changes to this policy</a></li>
-            <li><a href="#contact">15. Contact</a></li>
+            <li><a href="#subscriptions">9. Subscriptions</a></li>
+            <li><a href="#agents">10. Connecting your own AI agent</a></li>
+            <li><a href="#website">11. This website and the TestFlight beta</a></li>
+            <li><a href="#sharing">12. Who receives data, and no tracking</a></li>
+            <li><a href="#deletion">13. Keeping, exporting and deleting your data</a></li>
+            <li><a href="#children">14. Children</a></li>
+            <li><a href="#medical">15. Not medical advice</a></li>
+            <li><a href="#changes">16. Changes to this policy</a></li>
+            <li><a href="#contact">17. Contact</a></li>
           </ul>
 
           <h2 id="who">1. Who we are</h2>
@@ -84,20 +87,22 @@
             <li><strong>When cloud sign-in is not available</strong> in the version you are using, Mike creates an account that exists only on your iPhone. Its password is stored as a salted hash and never leaves the device.</li>
             <li><strong>Backup and sync.</strong> When you are signed in with a cloud account, Mike stores these in our Supabase database, linked to your account, and keeps them in sync on every device you sign in on: your food diary, the foods and recipes you create, your saved portions, your goals and profile (age, sex, height, weight, activity level and weight goal) and your diet preferences. Only you can read them; our database rules block every other account. These stay on your iPhone only, even when you are signed in: Apple Health data, your weight log, reminders, your Ask Mike conversations and notes, and display settings.</li>
             <li><strong>Food logged before you signed in.</strong> The first time you sign in on a device, Mike asks whether to add the diary already on that device to your account. Nothing is added unless you choose Add.</li>
-            <li>The account also lets you use the cloud features in section 4.</li>
+            <li>Cloud AI (section 4) works with or without an account, once you allow it.</li>
           </ul>
 
-          <h2 id="ask-mike">4. Ask Mike and other cloud features</h2>
-          <p>Ask Mike can answer on your iPhone. On supported iPhones it can use Apple’s on-device language model. When Mike’s cloud features are available to you, some requests are sent to Mike’s server instead. That server is a function we run on Supabase. It passes the request on to <strong>a third-party AI model provider</strong>, chosen in our server settings, and returns the answer. The provider can change as we change that setting.</p>
+          <h2 id="ask-mike">4. Ask Mike and cloud AI (Google Gemini)</h2>
+          <p>Ask Mike can answer on your iPhone. On supported iPhones it can use Apple’s on-device language model. Mike also has optional cloud AI features. They send a request to Mike’s server, a function we run on Supabase, which passes it to <strong>Google’s Gemini API</strong>, a third-party AI service, and returns the answer.</p>
+          <p><strong>Mike asks first.</strong> Before the first request goes to the cloud AI, Mike shows what would be sent, who receives it and how Google may use it, and asks you to choose Allow or Don’t allow. Nothing is sent until you choose Allow. If you choose Don’t allow, Mike stays on your iPhone: it answers and matches foods on the device, and you type nutrition-label numbers in yourself. You can turn cloud AI on or off any time in More, then Privacy. If we ever move to a different AI provider, we will update this policy and ask you again before sending anything to it.</p>
           <p>Depending on what you ask for, the request contains:</p>
           <ul>
             <li><strong>Ask Mike chat and meal ideas:</strong> your message, your most recent messages in that conversation (up to 8), your diet pattern, foods to avoid and the nutrients you are focusing on, and a summary of the day you are viewing: the names of up to 12 foods you logged, your calorie, protein, carbohydrate and fat totals, your daily targets, which nutrients are running low, and any day tags (Cycle, Sick, Travel, Postpartum) you set for that day. Your targets are calculated from your profile, which can include an activity level that was set from Apple Health.</li>
             <li><strong>Online recipe search:</strong> your request, your meal slot, diet, foods to avoid, and the likes and dislikes Mike has noted. Our server may also open public recipe web pages to check what it found.</li>
             <li><strong>Nutrition-label photos:</strong> a downsized JPEG of the label, and the barcode number if you scanned one.</li>
-            <li><strong>Voice logging:</strong> the text of what you said (not the audio) and the hour of the day.</li>
+            <li><strong>Logging by text or voice:</strong> the words you typed or said (never the audio) and the hour of the day.</li>
           </ul>
-          <p>These requests do <strong>not</strong> include your name, email address, account identifier or Apple Health records. Our server does not save the content of these requests in its database. The AI provider processes them under its own terms and retention practices, which we do not control.</p>
-          <p><strong>Who can use cloud features:</strong> they are available when you are signed in with a cloud account. Signed-out guests, and on-device-only accounts, do not send these requests unless a build has been specifically set up to allow guests. Without them, Ask Mike, food search and logging still work on your phone, and if the cloud is not reachable Mike falls back to its on-device answers. Reading a nutrition label needs the cloud.</p>
+          <p>These requests do <strong>not</strong> include your name, email address, account identifier or Apple Health records. Our server does not save the content of these requests in its database.</p>
+          <p><strong>How Google may use it.</strong> Mike uses Google’s free (unpaid) Gemini API tier. Under Google’s terms for that tier, Google may use the content Mike sends, and the answers it generates, to provide, improve and develop Google’s products and services, including its AI models. To do that, human reviewers at Google may read and annotate it. Google keeps this content under its own retention practices, which we do not control. Because of this, please don’t type, say or photograph anything you don’t want shared, such as private personal or medical details. If you prefer not to share anything with Google, choose Don’t allow, or turn cloud AI off in More, then Privacy.</p>
+          <p><strong>Who can use cloud AI:</strong> anyone who allows it, signed in or not. Without it, Ask Mike, food search and logging still work on your phone, and if the cloud is not reachable Mike falls back to its on-device answers. Reading a nutrition label needs cloud AI; without it you type the label in.</p>
 
           <h2 id="food-data">5. Food databases and barcodes</h2>
           <p>Mike includes a built-in food catalogue. When you search for a food or look up a barcode, Mike can also ask these services, directly from your phone:</p>
@@ -111,8 +116,8 @@
 
           <h2 id="camera-voice">6. Camera, photos and voice</h2>
           <ul>
-            <li><strong>Camera and photo library.</strong> Mike asks for camera access to scan barcodes, photograph nutrition labels and photograph meals, and for photo-library access only when you pick a photo yourself. Nutrition-label reading is cloud-only: Mike sends the label photo as described in section 4, and if the cloud is not available it asks you to type the label in.</li>
-            <li><strong>Meal photos.</strong> When you photograph a meal while setting up Mike, Apple Vision reads it on your iPhone to suggest the food and its weight. The photo is not uploaded, stored or shared, and you confirm or change the suggestion before anything is logged.</li>
+            <li><strong>Camera and photo library.</strong> Mike asks for camera access to scan barcodes, photograph nutrition labels and photograph meals, and for photo-library access only when you pick a photo yourself. Nutrition-label reading uses cloud AI: if you allow it, Mike sends the label photo as described in section 4; otherwise, or if the cloud is not available, it asks you to type the label in.</li>
+            <li><strong>Meal photos.</strong> When you photograph a meal, Apple Vision reads it on your iPhone to suggest the food and its weight. The photo is not uploaded, stored or shared, and you confirm or change the suggestion before anything is logged.</li>
             <li><strong>Microphone and speech.</strong> When you tap Talk, Mike uses Apple’s speech recognition. Mike asks Apple to run it on your iPhone whenever your device and language support that. If they do not, Apple may process the audio on its servers under Apple’s own terms. Mike never receives or stores a recording. Only the resulting text may be sent, as described in section 4.</li>
           </ul>
           <p>You can turn any of these permissions off at any time in iOS Settings.</p>
@@ -120,9 +125,9 @@
           <h2 id="health">7. Apple Health</h2>
           <p>Connecting Apple Health is optional, and you choose what to allow in the iOS permission sheet.</p>
           <ul>
-            <li><strong>What Mike reads (if you allow it):</strong> active energy, resting energy, workouts, body weight and sleep. It uses them to show calories out, weight trends, sleep duration and activity summaries.</li>
+            <li><strong>What Mike reads (if you allow it):</strong> active energy, resting energy, workouts, body weight, sleep, heart rate, resting heart rate and blood glucose. It uses them to show calories out, weight trends, sleep duration, heart rate during sleep, your glucose readings next to the meals you log, and activity summaries.</li>
             <li><strong>What Mike writes (only if you turn on “Save meals to Apple Health”):</strong> the dietary energy, protein, carbohydrates and fat of the meals you log.</li>
-            <li>Mike does not send Apple Health records to our servers or to the AI provider, and does not store them anywhere except on your iPhone.</li>
+            <li>Mike does not send Apple Health records to our servers, to Google’s Gemini API or to any other company, and does not store them anywhere except on your iPhone.</li>
             <li>Mike never uses Health data for advertising or marketing, never sells it, and never gives it to data brokers or advertising platforms.</li>
           </ul>
           <p>One detail we want to be open about: if you let Apple Health set your activity level during setup, the setup step records that coarse category (for example “moderate”) in a product-analytics event, if analytics is switched on (see section 8). That event does not contain individual workouts, weights, sleep or any other Health record.</p>
@@ -130,42 +135,58 @@
 
           <h2 id="analytics">8. Product analytics</h2>
           <p>Mike can send basic usage events to PostHog, a product-analytics service, so we can see where people get stuck in setup and which parts of the app are useful. This works only in app builds that include an analytics key. When there is no key, analytics does nothing and sends no data.</p>
-          <p><strong>What an event can contain:</strong> the name of the step or action (for example “onboarding step viewed” or “first meal logged”), the app and platform (iOS), and simple choices made in setup: unit system, goal direction and size, activity level, diet pattern, the number of foods avoided, and the meal type and number of items in a logged meal. It also records yes or no answers such as “entered an age”. To learn which screens people use and where they leave, the app also records the name of each screen you open (for example “Today”, “Charts” or “Mike”), how many seconds you spend on it, when the app is opened or closed, and your local hour, weekday and time zone. When you send Mike a message, only the kind of request and a rough length (short, medium or long) are recorded, never the words. When you are signed in, events are linked to an internal account identifier. They are not linked to your email address.</p>
-          <p><strong>What we do not collect through analytics:</strong> food names, diary contents, your typed messages, your email address, or your actual age, height or weight. Mike turns off automatic click capture, session recording, heatmaps and surveys, and honours your browser’s Do Not Track setting. PostHog’s servers are in the United States unless we configure otherwise, and PostHog keeps a randomly generated device identifier in the app’s storage.</p>
+          <p><strong>What an event can contain:</strong> the name of the step or action (for example “onboarding step viewed” or “first meal logged”), the app and platform (iOS), and simple choices made in setup: unit system, goal direction and size, activity level, diet pattern, the number of foods avoided, and the meal type and number of items in a logged meal. It also records yes or no answers such as “entered an age”. To learn which screens people use and where they leave, the app also records the name of each screen you open (for example “Today”, “Charts” or “Mike”), how many seconds you spend on it, when the app is opened or closed, and your local hour, weekday and time zone. When you send Mike a message, only the kind of request and a rough length (short, medium or long) are recorded, never the words. When you open a subscription screen, or buy, restore or start a trial, the event records the screen’s name, the product identifier and the test variant, never payment details. When you are signed in, events are linked to an internal account identifier. They are not linked to your email address. PostHog also receives your IP address, which it uses to estimate an approximate location: your country, region and city. Mike does not ask for location permission and never uses your iPhone’s precise location.</p>
+          <p><strong>What we do not collect through analytics:</strong> food names, diary contents, your typed messages, your email address, or your actual age, height or weight. Mike turns off automatic click capture, session recording, heatmaps and surveys, and honours your browser’s Do Not Track setting. PostHog’s servers are in the United States unless we configure otherwise, and PostHog keeps a randomly generated device identifier in the app’s storage. We use analytics only to improve Mike. We do not use it for advertising and do not share it with advertisers or data brokers.</p>
 
-          <h2 id="website">9. This website and the TestFlight beta</h2>
+          <h2 id="subscriptions">9. Subscriptions</h2>
+          <p>Mike Premium is sold through the App Store. Apple handles payment, and we never see your card details. To show subscription offers and to know whether you have Premium, Mike uses <strong>Superwall</strong>, a subscription service.</p>
+          <ul>
+            <li><strong>What Superwall receives:</strong> the random identifier of your Mike account (when you are signed in), Apple’s identifier for vendor for this device, your device model, iOS version, language and region, the subscription screens you see, and your purchases, restores and trial starts. Mike also tells it four settings: whether you are a founding member, whether you are signed in, your diet pattern (none, vegetarian or vegan) and whether you finished setup.</li>
+            <li><strong>Apple Search Ads attribution:</strong> Superwall asks Apple whether Mike was installed from an Apple Search Ads ad, using Apple’s AdServices attribution. This does not use your advertising identifier and Apple provides it without tracking permission.</li>
+            <li>Superwall does not receive your diary, Health data, name or email address. We have not connected Superwall to any advertising or attribution partner.</li>
+          </ul>
+
+          <h2 id="agents">10. Connecting your own AI agent</h2>
+          <p>Premium members can connect an AI assistant they already use, such as Claude, ChatGPT or Cursor, to Mike through Mike’s agent connector, a server we run on Cloudflare. Nothing is shared until you sign in on Mike’s connector page and approve the connection.</p>
+          <ul>
+            <li><strong>What an approved agent can do:</strong> log foods to your diary, remove entries, and read the foods you logged today, your nutrient totals and your daily targets.</li>
+            <li>What the agent reads is then handled by the company behind that agent under its own terms. The agent sends Mike only food names and amounts. A photo you show your agent stays with the agent; Mike never receives it.</li>
+            <li>You can disconnect an agent at any time in Mike (More, then Connected agents) or in the agent’s app.</li>
+          </ul>
+
+          <h2 id="website">11. This website and the TestFlight beta</h2>
           <p>This website is hosted on Cloudflare Pages, which processes standard request information, such as your IP address, to deliver the pages. The site’s fonts and scripts are served from the site itself. It does not run advertising scripts or use cookies.</p>
           <p><strong>Website analytics:</strong> to see how far visitors get through the home page and where they leave, the home page sends a few events to PostHog (section 8). They record that the page opened and closed, which parts of it you scrolled to and how long you stayed, how long it took to load and whether the 3D or the plain version showed, and whether you tapped “Join the TestFlight beta” or “Install TestFlight”, and whether you tapped or closed the free premium banner. With them, PostHog receives the address of the page that linked here, any campaign tags in the link, your browser, device type and screen size, and your IP address, which it uses to estimate an approximate location such as your country and city. These events never include your email address or anything you type. Nothing is stored on your device for analytics: the random identifier for your visit lasts only while the page is open. The privacy and support pages send no analytics, and the site honours your browser’s Do Not Track setting.</p>
           <p>This website collects no email address. Its TestFlight links go straight to Apple’s public TestFlight page. If you join the beta through TestFlight, Apple handles your tester details under its own terms.</p>
 
-          <h2 id="sharing">10. Who receives data, and what we never do</h2>
-          <p>The only companies that handle your data for Mike are the service providers described above: Supabase (accounts, the barcode list and our server functions), the AI model provider (section 4), PostHog (sections 8 and 9), Cloudflare (this website), and, when you use them, USDA FoodData Central, Open Food Facts, Apple and Google. They may process data in the United States and other countries.</p>
+          <h2 id="sharing">12. Who receives data, and no tracking</h2>
+          <p>The only companies that handle your data for Mike are the service providers described above: Supabase (accounts, backups, the barcode list and our server functions), Google (the Gemini API, section 4, only after you allow cloud AI), Superwall (subscriptions, section 9), PostHog (analytics, sections 8 and 11), Cloudflare (the agent connector and this website), and, when you use them, USDA FoodData Central, Open Food Facts, Apple and Google sign-in. If you connect your own AI agent, the company behind it receives what that agent reads (section 10). They may process data in the United States and other countries.</p>
           <ul>
             <li>We do not sell your personal data.</li>
-            <li>We do not share it for advertising, and we do not track you across other companies’ apps and websites.</li>
+            <li><strong>Mike does not track you.</strong> We do not link data from Mike with data from other companies’ apps, websites or offline sources for targeted advertising or to measure advertising, and we do not share data with data brokers. Our service providers use the data only to provide their service to us.</li>
             <li>Mike has no advertising SDK, does not read your advertising identifier, and does not ask for App Tracking Transparency permission.</li>
             <li>We may disclose information if the law requires it.</li>
           </ul>
 
-          <h2 id="deletion">11. Keeping, exporting and deleting your data</h2>
+          <h2 id="deletion">13. Keeping, exporting and deleting your data</h2>
           <ul>
             <li><strong>On your phone.</strong> Data stays until you delete it. You can remove individual foods from your diary in the app, or remove everything by deleting the app. When you delete your account in the app, Mike can also erase everything on this phone; that choice is on by default.</li>
             <li><strong>Export.</strong> In Mike, open More, then Export &amp; backup data. You can export your diary as a CSV spreadsheet or save a full backup file, and restore a backup later.</li>
             <li><strong>Deleting your account.</strong> In Mike, open More, then Account, then Delete account. This permanently deletes your cloud account and everything stored with it on our servers: your backed-up diary, foods, recipes, portions, goals and preferences, and your link to any barcodes you contributed. Deleting the app on its own does not delete your cloud account.</li>
             <li><strong>Requests.</strong> Depending on where you live, such as the EEA, the UK or California, you may also have the right to ask what we hold about you, to correct it, or to object to its use. Use the same contact details.</li>
-            <li><strong>Other companies.</strong> To remove data held by Apple, Google, USDA, Open Food Facts, PostHog or the AI provider, use their own tools. Apple Health data is managed in the Health app.</li>
+            <li><strong>Other companies.</strong> To remove data held by Apple, Google, USDA, Open Food Facts or an AI agent you connected, use their own tools. To delete what PostHog or Superwall hold about you, contact us. Apple Health data is managed in the Health app.</li>
           </ul>
 
-          <h2 id="children">12. Children</h2>
+          <h2 id="children">14. Children</h2>
           <p>Mike is not directed at children under 13, and we do not knowingly collect personal data from them. If you believe a child has given us personal data, contact us and we will delete it.</p>
 
-          <h2 id="medical">13. Not medical advice</h2>
+          <h2 id="medical">15. Not medical advice</h2>
           <p>Mike’s nutrient figures and suggestions are for general information. They are not medical advice, diagnosis or treatment. Talk to a qualified professional about your diet, supplements, allergies or any health condition.</p>
 
-          <h2 id="changes">14. Changes to this policy</h2>
+          <h2 id="changes">16. Changes to this policy</h2>
           <p>If we change how Mike handles data, we will update this page and its effective date. If a change is significant, we will also tell you in the app or on this website.</p>
 
-          <h2 id="contact">15. Contact</h2>
+          <h2 id="contact">17. Contact</h2>
           <p>For privacy questions or to ask us to delete your data:</p>
           <p>
             <a data-contact href="mailto:bootsphotography1@gmail.com">bootsphotography1@gmail.com</a>

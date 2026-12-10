@@ -21,6 +21,7 @@ import type { NutritionProfile } from "./nutrientReference";
 import type { MealSlot } from "./nutrition";
 import { mealMoment, remainingKcal } from "./mikeMealMoment";
 import { readStoredSession, readSupabaseConfig } from "./supabaseAuth";
+import { getAiConsent, requestAiConsent } from "./aiConsent";
 import { hasCompletePlanNutrition } from "./weeklyMealPlan";
 import { searchWebRecipes, webRecipeSourceOverride } from "./webRecipes";
 import { applyTaste, learnFromStatement, readTaste, recordShownRecipes, tasteForSearch, tasteScore } from "./recipeTaste";
@@ -1377,7 +1378,7 @@ async function searchLiveRecipes(
   requestPrompt?: string,
 ) {
   const override = webRecipeSourceOverride();
-  const route = override ? null : cloudRoute();
+  const route = override ? null : await consentedAiRoute();
   if (!override && !route) return { recipes: [] as DiscoveredOnlineRecipe[], offline: Boolean(requestPrompt) };
   const terms = termsOverride ?? intent.searchTerms;
   const taste = readTaste();
@@ -2079,6 +2080,22 @@ export function cloudRoute(): CloudRoute | null {
   return null;
 }
 
+/** The cloud route for AI features (Gemini behind Mike's server), or null when
+ *  the person turned cloud AI off. A synchronous availability check: it does
+ *  not ask. Requests use `consentedAiRoute`. */
+export function aiRoute(): CloudRoute | null {
+  return getAiConsent() === "declined" ? null : cloudRoute();
+}
+
+/** The cloud route for an AI request, only after the person has allowed cloud
+ *  AI (asking them first if they have not been asked). Null means stay on the
+ *  device: nothing is sent. */
+export async function consentedAiRoute(): Promise<CloudRoute | null> {
+  if (!aiRoute()) return null;
+  if (!(await requestAiConsent())) return null;
+  return aiRoute();
+}
+
 function suggestionAllowed(suggestion: MikeRecipeSuggestion, diet: DietPattern, exclusions: readonly ExclusionTag[]): boolean {
   if (suggestion.kind === "curated") return matchesRecipePreferences(suggestion.evaluated.recipe, diet, exclusions);
   return onlineRecipeMatchesPreferences(
@@ -2179,7 +2196,7 @@ export async function askMikeCloudCoach(
   params: AskMikeRecipesParams,
   options: { requirePreviousCard?: boolean } = {},
 ): Promise<string | null> {
-  const route = cloudRoute();
+  const route = await consentedAiRoute();
   if (!route) return null;
   const modeChanged = Boolean(params.modeSwitched || didFoodModeSwitch(params.lookingFor, params.previousLookingFor));
   const scopedHistory = historyForActiveMode(params.history, params.lookingFor, params.previousLookingFor, modeChanged);
@@ -2453,7 +2470,7 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
     return freshPass;
   };
 
-  const route = cloudRoute();
+  const route = await consentedAiRoute();
   const previousVerified = modeChanged
     ? []
     : (previousSuggestions ?? []).filter((suggestion) =>

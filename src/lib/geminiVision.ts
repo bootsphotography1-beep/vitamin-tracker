@@ -8,7 +8,7 @@
 import type { Food } from "../data/foodTypes";
 import { scaleFood } from "./nutrition";
 import { filterFoods } from "./search";
-import { cloudRoute, fetchJson } from "./mikeRecipeAssistant";
+import { aiRoute, consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
 
 export interface VisionItem {
   name: string;
@@ -33,7 +33,7 @@ const JPEG_QUALITY = 0.8;
 const LOW_CONFIDENCE = 0.4;
 
 export function cloudVisionAvailable(): boolean {
-  return cloudRoute() != null;
+  return aiRoute() != null;
 }
 
 /** A data URL or blob → a JPEG no larger than 1024px on its long edge. */
@@ -65,7 +65,7 @@ export async function analyzePhotoWithGemini(
   mealSlot: string,
   signal?: AbortSignal,
 ): Promise<VisionItem[]> {
-  const route = cloudRoute();
+  const route = await consentedAiRoute();
   if (!route) throw new Error("not_configured");
   const payload = await fetchJson<{ items?: unknown }>(route.url, {
     method: "POST",

@@ -1,0 +1,128 @@
+/* Cloud AI consent sheet (App Review 5.1.2(i)) and the More › Privacy page.
+   Same shape as the delete-account sheet: Stone & Tide tokens, no divider
+   lines, bottom sheet below 768 px and a centred card above. */
+
+.mike-ai-consent {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  max-width: 100%;
+  max-height: 90dvh;
+  margin: 0 auto;
+  padding: 24px 20px max(24px, env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--mike-surface);
+  color: var(--mike-ink);
+}
+
+.mike-ai-consent::backdrop {
+  background: rgb(0 0 0 / 0.48);
+}
+
+.mike-ai-consent:focus {
+  outline: none;
+}
+
+.mike-ai-consent-body,
+.mike-privacy-page {
+  display: grid;
+  gap: 16px;
+}
+
+.mike-ai-consent h2 {
+  margin: 0;
+  font: 400 28px/1.1 var(--mike-display, inherit);
+  color: var(--mike-ink);
+}
+
+/* The heading takes focus when the sheet opens (so VoiceOver reads it first);
+   it is not a control, so it shows no focus ring. */
+.mike-ai-consent h2:focus {
+  outline: none;
+}
+
+.mike-ai-consent p,
+.mike-privacy-page p {
+  margin: 0;
+}
+
+/* Three short points, each a line or two. */
+.mike-ai-consent-points {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px 14px 34px;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--mike-ink);
+}
+
+.mike-ai-consent-note {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--mike-ink-2);
+  text-align: center;
+}
+
+.mike-ai-consent-hint {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--mike-ink-2);
+}
+
+.mike-ai-consent a,
+.mike-privacy-page a {
+  color: var(--mike-accent-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mike-ai-consent-actions {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 768px) {
+  .mike-ai-consent {
+    inset: 0;
+    margin: auto;
+    height: fit-content;
+    border-radius: 20px;
+    padding: 28px 28px 24px;
+  }
+}
+
+/* ---- More › Privacy ---- */
+
+.mike-privacy-page h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+}
+
+.mike-privacy-section {
+  display: grid;
+  gap: 8px;
+}
+
+.mike-privacy-page ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px 12px 32px;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mike-ink);
+}
