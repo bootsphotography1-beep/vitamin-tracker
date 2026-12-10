@@ -16,7 +16,7 @@
 }
 
 .food-v3-empty .fm-food-title {
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-weight: 400;
   font-size: clamp(1.75rem, 8vw, 2.15rem);
   line-height: 1.08;
@@ -148,7 +148,7 @@ label.grams-amount-field .grams-amount-row input.grams-amount-input {
   border-radius: 12px;
   background: transparent;
   color: var(--mike-text);
-  font: 400 3rem/1.1 var(--font-display, "Newsreader", Georgia, serif);
+  font: 400 3rem/1.1 var(--font-display);
   font-variant-numeric: lining-nums tabular-nums;
   text-align: center;
   caret-color: var(--mike-text);
@@ -163,7 +163,7 @@ label.grams-amount-field .grams-amount-row input.grams-amount-input[aria-invalid
 
 .grams-amount-unit {
   color: var(--mike-text-2);
-  font: 400 1.5rem/1 var(--font-display, "Newsreader", Georgia, serif);
+  font: 400 1.5rem/1 var(--font-display);
 }
 
 .grams-amount-error { margin: 8px 0 0; }
@@ -171,7 +171,7 @@ label.grams-amount-field .grams-amount-row input.grams-amount-input[aria-invalid
 .food-v3-portion-top { justify-content: space-between; }
 
 .food-v3-portion .food-detail-title .heading {
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-weight: 400;
 }
 
@@ -248,7 +248,7 @@ html.kb-open .phone-shell[data-route="portion"] > .phone-bottom:has(.portion-com
 .calai-grams-estimate {
   margin: 0;
   color: var(--mike-text);
-  font: 400 2.25rem/1.1 var(--font-display, "Newsreader", Georgia, serif);
+  font: 400 2.25rem/1.1 var(--font-display);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }

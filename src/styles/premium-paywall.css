@@ -30,7 +30,7 @@
   --pw-chip-bg: rgba(17, 20, 23, 0.04);
   --pw-ring-from: rgb(27, 138, 145);
   --pw-ring-to: rgb(30, 142, 78);
-  --pw-serif: "Newsreader", "New York", Georgia, serif;
+  --pw-serif: var(--font-display);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -382,7 +382,7 @@
 
 .pw-f-sig {
   font-family: var(--pw-serif);
-  font-style: italic;
+  font-style: normal;
   font-size: 14px;
   color: var(--pw-ink-2);
   margin-top: 6px;

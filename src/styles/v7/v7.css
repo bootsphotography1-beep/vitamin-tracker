@@ -4,13 +4,13 @@
  *
  * Scoped to `.v7`, so Bone Mono screens that v7 does not touch keep their own palette.
  * Type rules (owner, 2026-12-10):
- *   · Newsreader (serif) only for screen titles, headers, buddy names and the words Yes / No.
+ *   · Satoshi (serif) only for screen titles, headers, buddy names and the words Yes / No.
  *   · Every number is the system sans with tabular figures (`.v7-num`). Never the serif.
  *   · No all caps. Group labels are sentence case, same small grey size, no letter-spacing.
  */
 
 .v7 {
-  --v7-serif: "Newsreader", "New York", Georgia, serif;
+  --v7-serif: var(--font-display);
   --v7-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   --v7-num: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, sans-serif;
 

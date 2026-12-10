@@ -2,7 +2,7 @@
  *
  * Make it yours (sky) -> Your height and weight (leaf) -> What's your goal?
  * (berry) -> How active are you? (coral) -> Building your day -> the reveal.
- * A title, one control and a button per step. Titles are Newsreader (the
+ * A title, one control and a button per step. Titles are Satoshi (the
  * `.ns-title` rule in editorial-type.css); everything else is the system sans.
  * Colours come from the nutrient families (nutrient-families.css) and Mike's
  * tokens, so light and dark need no extra rules here, except where noted. */
@@ -247,7 +247,7 @@
 .tv3-body-value {
   margin: 2px 0 6px;
   text-align: center;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-weight: 400;
   font-size: 44px;
   line-height: 50px;
@@ -417,7 +417,7 @@
 
 .tv3-act-name {
   margin: 0 0 6px;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 28px;
   line-height: 32px;
   font-weight: 400;
@@ -529,7 +529,7 @@
 }
 
 .tv3-reading-level {
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 30px;
   line-height: 34px;
   color: var(--mike-text);
@@ -576,7 +576,7 @@
   align-items: center;
   justify-content: center;
   margin: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 56px;
   line-height: 1;
   font-weight: 400;
@@ -589,7 +589,7 @@
 
 .tv3-build-title {
   margin: 28px 0 22px;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: clamp(2rem, 9vw, 2.4rem);
   font-weight: 400;
   line-height: 1.1;

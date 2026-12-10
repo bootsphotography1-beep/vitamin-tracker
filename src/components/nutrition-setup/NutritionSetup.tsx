@@ -1,3 +1,4 @@
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { todayKey } from "../../lib/dates";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
@@ -990,19 +991,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       </div>
 
       {stepNum !== 0 && !firstRun ? (
-        <div
+        <OnboardingProgress
+          chapter={3}
+          fill={progressRatio}
           className="ns-progress"
-          role="progressbar"
-          aria-label="Setup progress"
-          aria-valuemin={1}
-          aria-valuemax={totalSteps}
-          aria-valuenow={stepNum}
-        >
-          <span
-            className="ns-progress-fill"
-            style={{ transform: `scaleX(${progressRatio})` }}
-          />
-        </div>
+          fillClassName="ns-progress-fill"
+          ariaLabel="Setup progress"
+          ariaNow={stepNum}
+          ariaMax={totalSteps}
+        />
       ) : null}
 
       <div

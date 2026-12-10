@@ -241,7 +241,7 @@ button.wnr:focus-visible {
 }
 
 .wnr-name {
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: calc(var(--wnr-d) * 0.06944); /* 15 at 216 */
   font-weight: 400;
   line-height: 1;

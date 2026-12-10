@@ -1,0 +1,66 @@
+/*
+ * Type: Satoshi for titles, Inter for body and buttons, SF Pro (system, tabular) for numbers.
+ * Figma: page "Type + onboarding" (type scale, before and after of every serif spot).
+ *
+ * Satoshi (Fontshare, ITF Free Font License v2.0, see src/assets/fonts/LICENSE-FFL.txt) is bundled unmodified.
+ * The @font-face skips the digits 0 to 9 with unicode-range, so numbers fall through to the system font and never render
+ * in Satoshi (the rule pinned by tests/today-v7-surface.test.ts). The file itself is not touched.
+ * No italics anywhere, no all caps. Line heights are multiples of 4; sizes are +1 px over a General Sans scale for Satoshi's smaller x-height.
+ */
+@font-face {
+  font-family: "Mike Display";
+  src: url("../../assets/fonts/Satoshi-Variable.woff2") format("woff2");
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-002F, U+003A-10FFFF;
+}
+
+:root {
+  --font-display: "Mike Display", -apple-system, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+  --font-ui: "Inter", -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --font-num: -apple-system, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+
+  /* Named scale: weight size / line-height family. Tracking sits beside each in its own token. */
+  --type-display: 600 41px/44px var(--font-display);       --type-display-ls: -0.025em;  /* welcome headline */
+  --type-title: 600 33px/40px var(--font-display);          --type-title-ls: -0.02em;     /* v7 and onboarding question titles */
+  --type-heading: 600 29px/32px var(--font-display);        --type-heading-ls: -0.02em;   /* Today greeting, Yes and No */
+  --type-subheading: 600 23px/28px var(--font-display);     --type-subheading-ls: -0.015em; /* buddy card name */
+  --type-chip: 600 19px/24px var(--font-display);           --type-chip-ls: -0.01em;      /* buddy chip, Mike mark name */
+  --type-body: 400 16px/24px var(--font-ui);
+  --type-body-s: 400 14px/20px var(--font-ui);
+  --type-caption: 500 12px/16px var(--font-ui);              /* hints, bubbles, labels: sentence case */
+  --type-button: 600 17px/24px var(--font-ui);
+  --type-num-s: 500 17px/24px var(--font-num);
+  --type-num-l: 600 50px/52px var(--font-num);               --type-num-l-ls: -0.03em;
+}
+
+/* ---------- titles ---------- */
+:root:root .v7-title, :root:root .v7-intro-title {
+  font: var(--type-title); letter-spacing: var(--type-title-ls); font-style: normal; text-wrap: balance;
+}
+:root:root :is(.fm-title, .fm-food-title, .fm-result-title, .fm-targets-title, .fm2-title, .ns-title, .tv3-build-title, .fm-connect-agent-title) {
+  font-family: var(--font-display); font-weight: 600; letter-spacing: var(--type-title-ls); font-style: normal; text-wrap: balance;
+}
+:root:root .lf-headline { font: var(--type-display); letter-spacing: var(--type-display-ls); font-style: normal; text-wrap: balance; }
+:root:root .mike-today-title,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-title,
+:root[data-skin="bone-mono"] .mike-today .mike-today-head.v7-today-head .mike-today-title {
+  font: var(--type-heading); letter-spacing: var(--type-heading-ls); font-style: normal;
+}
+:root:root .v7-choice-title { font: var(--type-heading); letter-spacing: var(--type-heading-ls); }
+:root:root .v7-buddy-card-name { font: var(--type-subheading); letter-spacing: var(--type-subheading-ls); }
+:root:root :is(.v7-buddy-chip-name, .v7-mike-mark-name) { font: var(--type-chip); letter-spacing: var(--type-chip-ls); }
+:root:root :is(.tv3-act-name, .tv3-reading-level, .pw-f-h, .mc-empty-title) { font-family: var(--font-display); font-weight: 600; letter-spacing: var(--type-heading-ls); font-style: normal; }
+:root:root .wnr-name { font-family: var(--font-display); font-weight: 500; }
+:root:root :is(.mc-card-copy h3, .mc-detail-copy h2, .mc-detail-copy h3) { font-weight: 600; letter-spacing: -0.01em; }
+
+/* ---------- strays that were italic or all caps ---------- */
+:root:root :is(.fm-result-next, .fm-glyph-picks-label, .pw-f-sig) { font-family: var(--font-ui); font-style: normal; font-weight: 500; }
+:root:root :is(.fm-chip, .fm-food-kicker, .fm2-eyebrow) { font: var(--type-caption); letter-spacing: 0; text-transform: none; }
+
+/* ---------- spacing (8 pt rhythm, 20 pt side margins, 353 content width) ---------- */
+.v7 .v7-intro-title { margin-top: 32px; }
+.v7 .v7-intro-sub { margin-top: 8px; max-width: 353px; }
+.v7-intro-cards { margin-top: 24px; }
+.v7-intro-cards[data-first] { margin-top: 56px; }

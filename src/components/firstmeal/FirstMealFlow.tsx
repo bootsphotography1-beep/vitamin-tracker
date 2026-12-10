@@ -1,3 +1,4 @@
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useAppState } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
@@ -599,17 +600,15 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       {progress > 0 && fromApp ? (
         <div className="fm-progress-group">
           <p className="fm-progress-step" aria-hidden="true">Meal step {progress} of {mealSteps}</p>
-          <div
+          <OnboardingProgress
+            chapter={2}
+            fill={progress / mealSteps}
             className="fm-progress"
-            role="progressbar"
-            aria-label="First meal progress"
-            aria-valuemin={0}
-            aria-valuemax={mealSteps}
-            aria-valuenow={progress}
-            aria-valuetext={`Step ${progress} of ${mealSteps}: ${STEP_PROGRESS_LABEL[step]}`}
-          >
-            <span style={{ transform: `scaleX(${progress / mealSteps})` }} />
-          </div>
+            ariaLabel="First meal progress"
+            ariaNow={progress}
+            ariaMax={mealSteps}
+            ariaText={`Step ${progress} of ${mealSteps}: ${STEP_PROGRESS_LABEL[step]}`}
+          />
         </div>
       ) : null}
       <div ref={content} className="fm-journey-viewport">

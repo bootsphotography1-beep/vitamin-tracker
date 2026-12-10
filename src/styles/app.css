@@ -2410,8 +2410,8 @@ html.kb-open .toast.toast-removal {
   font-size: 12px;
   line-height: 18px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--color-muted);
 }
 
@@ -10657,7 +10657,7 @@ html.kb-open .mike-add-sheet-footer {
 .fm2-title,
 .fm2-journey-title {
   margin: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-weight: 400;
   color: var(--mike-text);
   overflow-wrap: anywhere;
@@ -10685,7 +10685,7 @@ html.kb-open .mike-add-sheet-footer {
 
 /* The borderless inline name field: one line, one caret, one underline.
    Qualified to out-rank the global iOS 16px auto-zoom floor in
-   mike-ios-redesign.css while keeping the editorial 32px Newsreader scale. */
+   mike-ios-redesign.css while keeping the editorial 32px Satoshi scale. */
 .fm2-screen .fm2-form input.fm2-input[type="text"] {
   width: 100%;
   max-width: 20rem;
@@ -10694,7 +10694,7 @@ html.kb-open .mike-add-sheet-footer {
   border: 0;
   border-radius: 0;
   background: transparent;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: clamp(1.75rem, 7.5vw, 2rem);
   line-height: 1.25;
   text-align: center;
@@ -10922,7 +10922,7 @@ html.kb-open .mike-add-sheet-footer {
 .fm2-journey-beat {
   max-width: 19ch;
   margin: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-weight: 400;
   color: var(--fm2-journey-on-night);
   text-align: center;
@@ -11249,7 +11249,7 @@ html.kb-open .mike-add-sheet-footer {
 
 .fm2-wheel-kcal {
   margin-top: 6px;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 1.75rem;
   line-height: 30px;
 }
@@ -12753,7 +12753,7 @@ html[data-mike-large-text] .ns-choice-grid {
 
 .ns-pace-prompt {
   margin: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 1.5rem;
   line-height: 1.25;
   text-align: center;

@@ -1,6 +1,4 @@
 import { useLayoutEffect, useRef } from "react";
-import "@fontsource/newsreader/latin-500.css";
-import "@fontsource/newsreader/latin-500-italic.css";
 import { haptic } from "../../lib/haptics";
 import {
   PAYWALL_CTA_LABELS,

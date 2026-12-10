@@ -79,7 +79,7 @@ body {
 .mascot { display: block; margin: 0 auto 8px; }
 h1 {
   margin: 8px 0 10px;
-  font-family: Newsreader, Georgia, "Times New Roman", serif;
+  font-family: -apple-system, "SF Pro Display", system-ui, sans-serif;
   font-weight: 600;
   font-size: 32px;
   line-height: 1.12;
@@ -198,11 +198,8 @@ export function documentShell(opts: { title: string; body: string }): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">
 <title>${escapeHtml(opts.title)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
 <style>${STYLES}</style>
 </head>
 <body>

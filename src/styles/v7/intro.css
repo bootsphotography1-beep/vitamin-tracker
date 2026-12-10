@@ -3,11 +3,11 @@
   position: fixed; inset: 0; z-index: 200; background: var(--v7-bg); color: var(--v7-ink);
   display: flex; flex-direction: column; overflow: hidden;
 }
-.v7-intro-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 3px) 20px 24px; max-width: 393px; width: 100%; margin-inline: auto; }
-.v7-intro-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
-.v7-progress { display: inline-flex; gap: 5px; align-items: center; }
-.v7-progress i { display: block; width: 12px; height: 5px; border-radius: 2.5px; background: var(--v7-rule); transition: width 300ms ease, background-color 300ms ease; }
-.v7-progress i[data-on="true"] { width: 22px; background: var(--v7-ink); }
+.v7-intro-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 24px; max-width: 393px; width: 100%; margin-inline: auto; }
+/* Fixed header: the back button, the identity and the progress bar never scroll or move with the step. */
+.v7-intro-top { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: calc(env(safe-area-inset-top, 0px) + 3px) 20px 0; max-width: 393px; width: 100%; margin-inline: auto; }
+.v7-intro-top .v7-back { margin-left: -12px; flex: none; }
+.v7-intro-top .v7-intro-progress { margin-left: auto; }
 .v7 .v7-intro-title { margin-top: 28px; }
 .v7 .v7-intro-sub { margin-top: 12px; max-width: 340px; }
 .v7-intro-cards { margin-top: 26px; display: flex; flex-direction: column; gap: 12px; }
@@ -15,6 +15,5 @@
 .v7-intro-buddy { position: relative; margin-top: 18px; min-height: 130px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
 .v7-intro-buddy .v7-bubble { margin-bottom: 20px; }
 .v7-intro-buddy img { flex: none; width: 120px; height: 120px; }
-@media (prefers-reduced-motion: reduce) { .v7-progress i { transition: none; } }
 
 .v7-intro-cards[data-first] { margin-top: 58px; }

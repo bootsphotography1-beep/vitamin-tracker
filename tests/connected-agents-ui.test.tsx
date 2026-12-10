@@ -169,7 +169,7 @@ describe("Today: the 'via <agent>' tag", () => {
     const css = readFileSync(resolve(process.cwd(), "src/styles/connected-agents.css"), "utf8");
     expect(css).toMatch(/\.mike-food-agent-tag \{[^}]*color: var\(--mike-text-2\);[^}]*font-size: 12px;/);
     expect(css).not.toContain("--mike-rule");
-    expect(css).toMatch(/\.mike-agents-subpage \.mike-agents-title \{[^}]*font-family: var\(--font-display, "Newsreader", Georgia, serif\);/);
+    expect(css).toMatch(/\.mike-agents-subpage \.mike-agents-title \{[^}]*font-family: var\(--font-display\);/);
   });
 });
 

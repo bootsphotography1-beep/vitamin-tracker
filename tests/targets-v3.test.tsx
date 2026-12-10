@@ -308,13 +308,14 @@ describe("ActivitySlider", () => {
 });
 
 describe("TargetsProgress", () => {
-  it("draws four bars in the targets colours with N of 4", () => {
+  it("is chapter 3 of the one four-part onboarding bar, and still says N of 4", () => {
     const { host } = mount(createElement(TargetsProgress, { step: 3, total: 4 }));
     const bar = byTestId(host, "ns-progress")!;
     expect(bar.getAttribute("aria-valuetext")).toBe("3 of 4");
     expect(bar.textContent).toBe("3 of 4");
-    const fills = Array.from(bar.querySelectorAll<HTMLElement>(".tv3-progress-fill")).map((f) => f.style.background);
-    expect(fills).toEqual(["var(--fam-sky)", "var(--fam-leaf)", "var(--fam-berry)", "var(--fam-coral)"]);
+    const fills = Array.from(bar.querySelectorAll<HTMLElement>(".onb-fill")).map((f) => f.style.transform);
+    // Two chapters done, the third three quarters in, the fourth not started: always four segments.
+    expect(fills).toEqual(["scaleX(1)", "scaleX(1)", "scaleX(0.75)", "scaleX(0)"]);
   });
 });
 

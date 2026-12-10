@@ -32,7 +32,7 @@
 
 .mike-agents-subpage .mike-agents-title {
   margin: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 30px;
   font-weight: 500;
   line-height: 1.15;
@@ -76,7 +76,7 @@
 
 .mike-agents-empty .mike-agents-empty-title {
   margin: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 22px;
   line-height: 1.2;
   color: var(--mike-text);

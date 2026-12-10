@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Icon } from "../ui/Icon";
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import "../../styles/v7/v7.css";
 import "../../styles/v7/intro.css";
 import { BUDDIES, buddyById } from "./buddies";
@@ -16,6 +18,17 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
   const [pick, setPick] = useState<BuddyId | null>(prefs.buddy);
   const buddy = buddyById(pick);
 
+  const back = () => setStep("buddy");
+  // Swipe back (static, no follow animation): a clear right swipe from anywhere on the GLP-1 step goes back. Vertical scroll wins.
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const onDown = (e: ReactPointerEvent) => { swipe.current = { x: e.clientX, y: e.clientY }; };
+  const onUp = (e: ReactPointerEvent) => {
+    const s0 = swipe.current; swipe.current = null;
+    if (!s0 || step !== "glp1") return;
+    const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
+    if (dx > 90 && Math.abs(dy) < Math.abs(dx) * 0.5) back();
+  };
+
   const finish = () => {
     setBuddyPrefs({ introDone: true });
     onDone?.();
@@ -23,29 +36,29 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
 
   return (
     <div className="v7 v7-intro" role="dialog" aria-modal="true" aria-label={step === "buddy" ? "Choose your buddy" : "GLP-1 medications"}>
-      <div className="v7-intro-scroll">
-        <div className="v7-intro-top">
-          {buddy ? (
-            <span className="v7-buddy-chip">
-              <BuddyAvatar buddy={buddy.id} size={36} />
-              <span className="v7-buddy-chip-name">{buddy.name}</span>
-            </span>
-          ) : (
-            <span className="v7-mike-mark">
-              <span className="v7-mike-mark-tile"><MikePillMark size={22} /></span>
-              <span className="v7-mike-mark-name">Mike</span>
-            </span>
-          )}
-          <span className="v7-progress" aria-hidden="true">
-            {[0, 1, 2, 3].map((i) => (
-              <i key={i} data-on={i <= (step === "buddy" ? 0 : 1)} />
-            ))}
+      <div className="v7-intro-top">
+        {step === "glp1" ? (
+          <button type="button" className="v7-back" aria-label="Back" data-testid="v7-intro-back" onClick={back}>
+            <Icon name="chevronLeft" size={20} />
+          </button>
+        ) : null}
+        {buddy ? (
+          <span className="v7-buddy-chip">
+            <BuddyAvatar buddy={buddy.id} size={36} />
+            <span className="v7-buddy-chip-name">{buddy.name}</span>
           </span>
-        </div>
-
+        ) : (
+          <span className="v7-mike-mark">
+            <span className="v7-mike-mark-tile"><MikePillMark size={22} /></span>
+            <span className="v7-mike-mark-name">Mike</span>
+          </span>
+        )}
+        <OnboardingProgress chapter={1} fill={step === "buddy" ? 1 / 3 : 2 / 3} className="v7-intro-progress" />
+      </div>
+      <div className="v7-intro-scroll" onPointerDown={onDown} onPointerUp={onUp}>
         {step === "buddy" ? (
           <>
-            <h1 className="v7-title v7-intro-title" style={{ fontSize: 38 }}>Choose your buddy</h1>
+            <h1 className="v7-title v7-intro-title">Choose your buddy</h1>
             <p className="v7-subline v7-intro-sub">They keep you company along the way. You can switch anytime in settings.</p>
             <div className="v7-intro-cards" data-first role="radiogroup" aria-label="Buddy">
               {BUDDIES.map((b) => (
@@ -90,7 +103,7 @@ function Glp1Step({ name, buddyId }: { name: string; buddyId: BuddyId | null }) 
   const def = buddyById(buddyId);
   return (
     <>
-      <h1 className="v7-title v7-intro-title" style={{ fontSize: 36 }}>Are you on any GLP-1 medications?</h1>
+      <h1 className="v7-title v7-intro-title">Are you on any GLP-1 medications?</h1>
       <p className="v7-subline v7-intro-sub">
         This helps {name} tailor your reminders. Share only what you are comfortable with, and change it anytime.
       </p>
