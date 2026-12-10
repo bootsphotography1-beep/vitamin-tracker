@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Food } from "../src/data/foodTypes";
-import { microShares, microsAtFull, shortNutrient, toneOf } from "../src/lib/v7Micros";
+import { microShares, shortNutrient, toneOf } from "../src/lib/v7Micros";
 
 const FOOD: Food = {
   id: "test-food",
@@ -41,16 +41,5 @@ describe("microShares", () => {
   it("scales with the portion and is empty for a non-positive amount", () => {
     expect(microShares(FOOD, 200).find((s) => s.id === "thiamin")?.pct).toBe(100);
     expect(microShares(FOOD, 0)).toEqual([]);
-  });
-});
-
-describe("microsAtFull", () => {
-  it("counts the nutrients at or above their daily value out of all vitamins and minerals", () => {
-    const none = microsAtFull({});
-    expect(none.reached).toBe(0);
-    expect(none.of).toBeGreaterThan(10);
-    const some = microsAtFull({ manganese: 2.3, thiamin: 0.5 });
-    expect(some).toEqual({ reached: 1, of: none.of });
-    expect(microsAtFull({ manganese: 5, thiamin: 1.2 }).reached).toBe(2);
   });
 });

@@ -11,6 +11,7 @@ import {
   PER_MEAL_CAP,
 } from "../data/planVersions";
 import { hashValue } from "./hash";
+import { mealIdeasEnabled } from "./mikeFeatures";
 import { addDaysToKey, localTimeInZone, isValidTimeZone, resolveLocalTime } from "./localTime";
 import { matchesPreferences } from "./recommendations";
 import { computeTotals, type MealSlot } from "./nutrition";
@@ -49,7 +50,9 @@ export type PlanState =
   | "consent_stale"
   | "paused"
   | "no_data"
-  | "unsupported_timezone";
+  | "unsupported_timezone"
+  /** Meal ideas are switched off (mikeFeatures.ts). Nothing is planned and the ledger is kept. */
+  | "disabled";
 
 export type SuppressionReason =
   | "consent_missing"
@@ -248,6 +251,9 @@ export function planMealOpportunities(input: PlanInput): PlanResult {
     },
     ledger: input.ledger,
   });
+
+  // With meal ideas off, no idea is planned and the ledger is returned untouched.
+  if (!mealIdeasEnabled()) return empty("disabled");
 
   const schedule = input.schedule;
   if (!schedule || !schedule.meals.length) return empty("no_schedule");

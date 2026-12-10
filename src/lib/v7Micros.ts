@@ -57,17 +57,3 @@ export function microShares(food: Food, grams: number): MicroShare[] {
   }
   return out.sort((a, b) => b.pct - a.pct);
 }
-
-/** How many micronutrients have reached 100% of the daily value across the given totals. */
-export function microsAtFull(totals: Partial<Record<NutrientId, number | null>>): { reached: number; of: number } {
-  let reached = 0;
-  let of = 0;
-  for (const n of NUTRIENTS) {
-    if (n.category !== "vitamins" && n.category !== "minerals") continue;
-    if (n.dailyValue == null || n.referenceFormNote) continue;
-    of += 1;
-    const sum = totals[n.id];
-    if (typeof sum === "number" && sum >= n.dailyValue) reached += 1;
-  }
-  return { reached, of };
-}

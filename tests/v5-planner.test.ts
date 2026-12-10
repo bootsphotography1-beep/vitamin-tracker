@@ -68,6 +68,10 @@ function ledgerWith(entries: Ledger["x"] extends never ? never : Record<string, 
   return entries as Ledger;
 }
 
+// Meal ideas are off by default. These tests cover the feature itself, so it is switched on here.
+import { setMealIdeasEnabled as __setMealIdeas } from "../src/lib/mikeFeatures";
+__setMealIdeas(true);
+
 describe("planner · consent gate", () => {
   it("plans nothing while reminder planning is off", () => {
     const result = planMealOpportunities(

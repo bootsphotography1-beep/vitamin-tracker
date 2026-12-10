@@ -3,10 +3,10 @@ import "../../styles/v7/v7.css";
 import { Icon } from "../ui/Icon";
 import { Num } from "./Num";
 import { useAppState } from "../../state/AppStateContext";
-import { scaleFood, type MealSlot } from "../../lib/nutrition";
-import { microsAtFull } from "../../lib/v7Micros";
+import { computeTotals, type MealSlot } from "../../lib/nutrition";
+import { buildMicronutrientScore } from "../diaryNutrientPreviewModel";
+import { useNutritionProfile } from "../reference/useNutritionProfile";
 import type { Food } from "../../data/foodTypes";
-import type { NutrientId } from "../../data/nutrients";
 
 /** The v7 top row: close, the time, the meal, and how many micronutrients the day has covered. */
 export function HeadPills({
@@ -24,21 +24,15 @@ export function HeadPills({
   context?: ReactNode;
 }) {
   const { state } = useAppState();
-  const totals = useMemo(() => {
-    const sum: Partial<Record<NutrientId, number>> = {};
-    for (const entry of state.diary) {
-      if (entry.date !== date) continue;
-      const food = getFood(entry.foodId);
-      if (!food) continue;
-      const scaled = scaleFood(food, entry.grams);
-      for (const key of Object.keys(scaled) as NutrientId[]) {
-        const value = scaled[key];
-        if (value != null) sum[key] = (sum[key] ?? 0) + value;
-      }
-    }
-    return sum;
-  }, [state.diary, date, getFood]);
-  const { reached, of } = microsAtFull(totals);
+  const { profile } = useNutritionProfile();
+  // The same score as Today: one source for the micronutrient count on every screen.
+  const dayEntries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
+  const score = useMemo(
+    () => buildMicronutrientScore(computeTotals(dayEntries, getFood).totals, profile, dayEntries.length > 0),
+    [dayEntries, getFood, profile],
+  );
+  const reached = score.covered;
+  const of = score.total;
   const hour = useMemo(() => new Date().toLocaleTimeString("en-US", { hour: "numeric" }), []);
   const fraction = of > 0 ? reached / of : 0;
   return (

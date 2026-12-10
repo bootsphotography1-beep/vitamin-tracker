@@ -73,6 +73,7 @@ import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallContr
 import { AiConsentHost } from "./components/AiConsentSheet";
 import "./styles/removal-toast-motion.css";
 import "./styles/desktop.css";
+import { mealIdeasEnabled } from "./lib/mikeFeatures";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
 const RecommendationsScreen = deferredScreen(async () => (await import("./components/RecommendationsScreen")).RecommendationsScreen);
@@ -1158,7 +1159,7 @@ function MobileBaseContent() {
     case "signin":
       return <SigninScreen initialMode={state.signinMode} />;
     case "mealIdea":
-      return <MealIdeaScreen />;
+      return mealIdeasEnabled() ? <MealIdeaScreen /> : null;
     case "help":
       return <HelpFaqScreen />;
     default:
@@ -1209,7 +1210,7 @@ function DesktopPage({ addOpen }: { addOpen: boolean }) {
     case "dailyPlan":
       return <DesktopMikePage />;
     case "mealIdea":
-      return <MealIdeaScreen />;
+      return mealIdeasEnabled() ? <MealIdeaScreen /> : null;
     case "preferences":
     case "rhythm":
     case "reminders":

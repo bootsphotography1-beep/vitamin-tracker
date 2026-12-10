@@ -81,6 +81,10 @@ function input(overrides: Partial<PlanInput> = {}): PlanInput {
 /* M1 · the snoozed state is read, never guessed                       */
 /* ------------------------------------------------------------------ */
 
+// Meal ideas are off by default. These tests cover the feature itself, so it is switched on here.
+import { setMealIdeasEnabled as __setMealIdeas } from "../src/lib/mikeFeatures";
+__setMealIdeas(true);
+
 describe("M1 · a snooze is only ever reported when it really happened", () => {
   it("never reports a snooze for an idea the user did not snooze", () => {
     const { plan } = planMealOpportunities(input());

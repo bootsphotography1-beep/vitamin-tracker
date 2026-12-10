@@ -151,14 +151,21 @@ interface LogItem {
   addedAt: number;
 }
 
-/** "1 serving (28 g)" when the amount is a defined serving of the food, otherwise "28 g". */
-function servingText(food: Food | undefined, grams: number): string {
+/** "1 serving (28 g)" when the amount is a defined serving of the food, otherwise "28 g".
+ *  A serving that already reads in grams ("100 g") is shown once, never as "100 g (100 g)". */
+export function servingText(food: Food | undefined, grams: number): string {
   const match = food?.servings.find((serving) => Math.abs(serving.grams - grams) < 0.5);
   const g = `${formatGrams(grams)} g`;
   if (!match) return g;
   const label = match.label.trim();
+  if (isGramLabel(label)) return g;
   if (label.includes("(")) return /^\d/.test(label) ? label : `1 ${label}`;
   return /^\d/.test(label) ? `${label} (${g})` : `1 ${label} (${g})`;
+}
+
+/** A serving label that is only a gram amount: "100 g", "28g", "1 g", "100 grams". */
+export function isGramLabel(label: string): boolean {
+  return /^\d*\.?\d*\s*(?:g|grams?)\.?$/i.test(label.trim());
 }
 
 function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {

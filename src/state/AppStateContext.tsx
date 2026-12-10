@@ -27,6 +27,7 @@ import { diffDiaryForAppleHealth, syncDiaryDiffToAppleHealth } from "../lib/appl
 import { readRefreshableSession } from "../lib/supabaseAuth";
 import { stampCreatedRows } from "../lib/sync/adapter";
 import { isUuid } from "../lib/sync/types";
+import { mealIdeasEnabled } from "../lib/mikeFeatures";
 
 export type View =
   | "diary"
@@ -674,7 +675,19 @@ function accumulateRemoval(
  *  describe (search, portion, custom food, Quick Log, Mike chat), then lands
  *  on the page, exactly as the matching navigation would. Nothing is written
  *  to storage: a URL is a view of the diary, never an edit of it. */
+/** While meal ideas are off, no state can sit on the meal-idea view: it lands on Today.
+ *  Every route (in-app navigation, web and notification deep links, the reminder "open idea" action)
+ *  passes through here, so the meal-idea screen cannot be reached. */
+function withoutMealIdeaView(state: AppState): AppState {
+  if (state.view !== "mealIdea" || mealIdeasEnabled()) return state;
+  return { ...state, view: "diary", mealIdeaKey: null };
+}
+
 export function applyWebRoute(state: AppState, route: WebRoute): AppState {
+  return withoutMealIdeaView(applyWebRouteCore(state, route));
+}
+
+function applyWebRouteCore(state: AppState, route: WebRoute): AppState {
   const closed: AppState = {
     ...state,
     search: { ...state.search, open: false, autoScan: undefined },
@@ -738,7 +751,7 @@ function initialAppStateForUrl(): AppState {
 
 /** Keep restore motion scoped to the diary and view that received the rows. */
 export function reducer(state: AppState, action: Action): AppState {
-  const next = reduceCore(state, action);
+  const next = withoutMealIdeaView(reduceCore(state, action));
   if (
     next.restoredEntryIds && next.restoredEntryIds === state.restoredEntryIds &&
     (next.diary !== state.diary || next.selectedDate !== state.selectedDate || next.view !== state.view)
