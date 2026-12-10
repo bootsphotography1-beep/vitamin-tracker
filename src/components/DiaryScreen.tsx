@@ -661,8 +661,8 @@ export function MealGroup({
   const restoredRows = useContext(RestoredRowsContext);
   // An explicit restore is putting a row back in this meal right now.
   const restoringHere = restoredRows.length > 0 && entries.some((e) => restoredRows.includes(e.id));
-  // Remembered per meal across relaunches; an empty meal starts folded only when nothing is stored.
-  const [collapsed, setCollapsed] = useDisclosureState<boolean>(`diary-meal:${meal}`, isEmpty);
+  // One key per meal, not per day: the choice carries across dates. An empty meal starts folded only when nothing is stored.
+  const [collapsed, setCollapsed, setCollapsedForSession] = useDisclosureState<boolean>(`diary-meal:${meal}`, isEmpty);
   const [menuOpen, setMenuOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [customMealOpen, setCustomMealOpen] = useState(false);
@@ -671,9 +671,15 @@ export function MealGroup({
   // very render that mounts the first row (an effect would paint one clipped
   // frame and then start a second, stacked animation).
   const [prevEmpty, setPrevEmpty] = useState(isEmpty);
-  if (prevEmpty !== isEmpty) {
+  const [prevDate, setPrevDate] = useState(activeDate);
+  if (prevEmpty !== isEmpty || prevDate !== activeDate) {
+    // Emptiness also flips when the screen moves to another day. That is not the
+    // person's choice, so it changes what is shown but is not remembered; only this
+    // meal's own food being added or removed on the same day is remembered.
+    const sameDay = prevDate === activeDate;
     setPrevEmpty(isEmpty);
-    setCollapsed(isEmpty);
+    setPrevDate(activeDate);
+    if (prevEmpty !== isEmpty) (sameDay ? setCollapsed : setCollapsedForSession)(isEmpty);
   }
   // An explicit restore also reveals a meal the person had folded away, once
   // per restore.

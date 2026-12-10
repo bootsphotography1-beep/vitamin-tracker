@@ -56,11 +56,16 @@ export function writeDisclosureState(id: string, value: DisclosureValue): void {
   }
 }
 
-/** `useState` for a collapsible section, remembered per `id` across relaunches. */
+/** `useState` for a collapsible section, remembered per `id` across relaunches.
+ *
+ *  Returns `[value, set, setForSession]`. `set` is what the person did and is
+ *  written to storage. `setForSession` changes what is shown now without writing
+ *  it: use it for a change that is not a choice, such as a meal that goes empty
+ *  because the screen moved to another day. */
 export function useDisclosureState<T extends DisclosureValue>(
   id: string,
   fallback: T,
-): [T, Dispatch<SetStateAction<T>>] {
+): [T, Dispatch<SetStateAction<T>>, Dispatch<SetStateAction<T>>] {
   const [value, setValue] = useState<T>(() => readDisclosureState(id, fallback));
   const set = useCallback<Dispatch<SetStateAction<T>>>(
     (next) => {
@@ -73,5 +78,5 @@ export function useDisclosureState<T extends DisclosureValue>(
     },
     [id],
   );
-  return [value, set];
+  return [value, set, setValue];
 }

@@ -19,25 +19,43 @@ let host: HTMLDivElement | null = null;
 
 const KEY = (id: string) => `mike:ui:section:${id}`;
 
+const DAY_A = "2020-01-01";
+const DAY_B = "2020-01-02";
+
 function entry(id: string, foodId: string, name: string, grams: number, meal: string): DiaryEntry {
-  return { id, date: todayKey(), foodId, name, grams, meal, addedAt: 1 } as DiaryEntry;
+  return { id, date: DAY_A, foodId, name, grams, meal, addedAt: 1 } as DiaryEntry;
 }
 
 const oats = entry("oats", "usda-173904", "Rolled oats, dry", 60, "breakfast");
 const chicken = entry("chicken", "usda-171477", "Chicken breast, roasted", 85, "lunch");
+const pasta = entry("pasta", "usda-173944", "Banana", 120, "dinner");
+const banana = entry("banana", "usda-173944", "Banana", 120, "snacks");
 
-/** The diary's meal sections, as the mobile Today screen renders them. */
-function Diary({ breakfastEntries = [oats], lunchEntries = [chicken] }: { breakfastEntries?: DiaryEntry[]; lunchEntries?: DiaryEntry[] }) {
+/** The diary's four meal sections, as the mobile Today screen renders them. */
+function Diary({
+  date = DAY_A,
+  breakfast = [oats],
+  lunch = [chicken],
+  dinner = [pasta],
+  snacks = [banana],
+}: {
+  date?: string;
+  breakfast?: DiaryEntry[];
+  lunch?: DiaryEntry[];
+  dinner?: DiaryEntry[];
+  snacks?: DiaryEntry[];
+}) {
   return (
     <AppStateProvider>
-      <MealGroup meal="breakfast" label="Breakfast" entries={breakfastEntries} />
-      <MealGroup meal="lunch" label="Lunch" entries={lunchEntries} />
-      <MealGroup meal="dinner" label="Dinner" entries={[]} />
+      <MealGroup meal="breakfast" label="Breakfast" date={date} entries={breakfast} />
+      <MealGroup meal="lunch" label="Lunch" date={date} entries={lunch} />
+      <MealGroup meal="dinner" label="Dinner" date={date} entries={dinner} />
+      <MealGroup meal="snacks" label="Snacks" date={date} entries={snacks} />
     </AppStateProvider>
   );
 }
 
-/** Cold start: a brand-new React tree. Returns the first committed DOM, before any effect runs. */
+/** Cold start: a brand-new React tree. The first commit happens synchronously, before any effect runs. */
 function launch(ui: ReactNode) {
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -53,8 +71,13 @@ async function kill() {
   host = null;
 }
 
+async function rerender(ui: ReactNode) {
+  await act(async () => root!.render(ui));
+}
+
 const mealLead = (meal: string) =>
   host!.querySelector<HTMLButtonElement>(`section[data-meal="${meal}"] .mike-meal-lead`)!;
+const mealSection = (meal: string) => host!.querySelector<HTMLElement>(`section[data-meal="${meal}"]`)!;
 const expandedOf = (meal: string) => mealLead(meal).getAttribute("aria-expanded");
 
 async function tap(element: Element) {
@@ -74,62 +97,102 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-describe("collapsible sections survive a full kill and relaunch", () => {
-  it("a collapsed meal stays collapsed after relaunch, with no expanded frame at first commit", async () => {
+describe("collapsible meal sections survive a full kill and relaunch", () => {
+  it("Breakfast, Lunch, Dinner and Snacks each keep their own collapsed or expanded state", async () => {
     launch(<Diary />);
     await act(async () => {});
-    expect(expandedOf("breakfast")).toBe("true");
+    for (const meal of ["breakfast", "lunch", "dinner", "snacks"]) expect(expandedOf(meal)).toBe("true");
 
+    // Fold three meals, leave Snacks open.
     await tap(mealLead("breakfast"));
+    await tap(mealLead("lunch"));
+    await tap(mealLead("dinner"));
+
+    await kill();
+    launch(<Diary />);
+    // Read before any effect has run: the very first commit already has the remembered states.
     expect(expandedOf("breakfast")).toBe("false");
-    // The stored value is the component's `collapsed` state, so hidden = true.
+    expect(expandedOf("lunch")).toBe("false");
+    expect(expandedOf("dinner")).toBe("false");
+    expect(expandedOf("snacks")).toBe("true");
+    await act(async () => {});
+
+    // Now the other way round: open Dinner, fold Snacks.
+    await tap(mealLead("dinner"));
+    await tap(mealLead("snacks"));
+
+    await kill();
+    launch(<Diary />);
+    await act(async () => {});
+    expect(expandedOf("breakfast")).toBe("false");
+    expect(expandedOf("lunch")).toBe("false");
+    expect(expandedOf("dinner")).toBe("true");
+    expect(expandedOf("snacks")).toBe("false");
+  });
+
+  it("the key is per meal, not per day: a choice made on one day holds on another day", async () => {
+    launch(<Diary date={DAY_A} />);
+    await act(async () => {});
+    await tap(mealLead("breakfast"));
     expect(localStorage.getItem(KEY("diary-meal:breakfast"))).toBe("true");
+    const storedKeys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "");
+    expect(storedKeys.some((k) => k.includes(DAY_A))).toBe(false);
+    expect(storedKeys).toContain(KEY("diary-meal:breakfast"));
 
     await kill();
-    launch(<Diary />);
-    // Read before any effect has run: the very first commit is already collapsed.
-    expect(expandedOf("breakfast")).toBe("false");
+    launch(<Diary date={DAY_B} />);
     await act(async () => {});
     expect(expandedOf("breakfast")).toBe("false");
   });
 
-  it("sections are independent: collapsing one leaves the others as they were", async () => {
-    launch(<Diary />);
+  it("switching to a day where the meal is empty does not overwrite the remembered choice", async () => {
+    launch(<Diary date={DAY_A} />);
     await act(async () => {});
+    await tap(mealLead("breakfast")); // fold
+    await tap(mealLead("breakfast")); // expand again: the choice to remember
+    expect(localStorage.getItem(KEY("diary-meal:breakfast"))).toBe("false");
 
-    await tap(mealLead("lunch"));
-    expect(expandedOf("lunch")).toBe("false");
+    // Another day with no breakfast: the screen shows that day's default (folded)...
+    await rerender(<Diary date={DAY_B} breakfast={[]} />);
+    expect(mealSection("breakfast").classList.contains("is-collapsed")).toBe(true);
+    // ...but the stored choice is untouched.
+    expect(localStorage.getItem(KEY("diary-meal:breakfast"))).toBe("false");
 
     await kill();
-    launch(<Diary />);
+    launch(<Diary date={DAY_A} />);
     await act(async () => {});
-    expect(expandedOf("lunch")).toBe("false");
     expect(expandedOf("breakfast")).toBe("true");
-
-    // Re-expanding one section persists only that section.
-    await tap(mealLead("lunch"));
-    expect(localStorage.getItem(KEY("diary-meal:lunch"))).toBe("false");
-    expect(localStorage.getItem(KEY("diary-meal:breakfast"))).toBeNull();
   });
 
-  it("an empty meal starts folded on a fresh install, when nothing is remembered yet", async () => {
-    launch(<Diary />);
+  it("a meal that gains food on the same day expands, and that is remembered", async () => {
+    launch(<Diary date={DAY_A} dinner={[]} />);
     await act(async () => {});
-    // Dinner has no food: it renders folded with nothing stored.
-    expect(host!.querySelector('section[data-meal="dinner"]')!.classList.contains("is-collapsed")).toBe(true);
+    // An empty meal starts folded on a fresh install (nothing stored yet).
+    expect(mealSection("dinner").classList.contains("is-collapsed")).toBe(true);
     expect(localStorage.getItem(KEY("diary-meal:dinner"))).toBeNull();
+
+    await rerender(<Diary date={DAY_A} dinner={[pasta]} />);
+    expect(expandedOf("dinner")).toBe("true");
+    expect(localStorage.getItem(KEY("diary-meal:dinner"))).toBe("false");
+
+    await kill();
+    launch(<Diary date={DAY_A} dinner={[pasta]} />);
+    await act(async () => {});
+    expect(expandedOf("dinner")).toBe("true");
   });
 
   it("the desktop Today table remembers each folded meal separately", async () => {
-    localStorage.setItem("bloom:v1", JSON.stringify({
+    const diaryState = {
       version: 1,
-      diary: [oats, chicken],
+      // The desktop table shows today's diary, so these entries are dated today.
+      diary: [{ ...oats, date: todayKey() }, { ...chicken, date: todayKey() }],
       customFoods: [],
       preferences: { diet: "none", exclusions: [] },
       demo: false,
       savedPortions: [],
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
-    }));
+    };
+    localStorage.setItem("bloom:v1", JSON.stringify(diaryState));
     launch(<AppStateProvider><DesktopTodayTable /></AppStateProvider>);
     await act(async () => {});
 
