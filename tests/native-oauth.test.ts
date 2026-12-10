@@ -538,6 +538,157 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
     expect(readAuthProbe(mounted.host).busy).toBe(false);
   });
 
+  it("sends the reason and the iOS error codes on auth_oauth_failed for error 1000, with no error text", async () => {
+    const events: AnalyticsRecord[] = [];
+    const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        throw Object.assign(new Error("Sign in with Apple isn't available on this device."), {
+          code: "APPLE_ACCOUNT_UNAVAILABLE",
+          data: { error_code: 1000, underlying_domain: "NSCocoaErrorDomain", underlying_code: 4 },
+        });
+      }),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
+    );
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    const failed = events.filter((e) => e.event === "auth_oauth_failed");
+    expect(failed).toHaveLength(1);
+    expect(failed[0].properties).toMatchObject({
+      provider: "apple",
+      platform: "ios",
+      reason: "apple_account_unavailable",
+      error_code: 1000,
+      underlying_domain: "NSCocoaErrorDomain",
+      underlying_code: 4,
+      attempt: 1,
+    });
+    expect(JSON.stringify(failed)).not.toContain("isn't available");
+    unsubscribe();
+  });
+
+  it("shows the Apple Account helper and a Continue without an account button under the error in onboarding", async () => {
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        throw Object.assign(new Error("unavailable"), { code: "APPLE_ACCOUNT_UNAVAILABLE" });
+      }),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+    const onContinueAsGuest = vi.fn();
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen, { onboarding: true, onContinueAsGuest }), createElement(AuthProbe))),
+    );
+    expect(mounted.host.querySelector('[data-testid="signin-continue-without-account"]')).toBeNull();
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    expect(mounted.host.querySelector(".signin-apple-hint")?.textContent).toBe(
+      "Sign in with Apple needs an Apple Account on this device (Settings). You can use Google or email instead.",
+    );
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue without an account").click();
+    });
+    expect(onContinueAsGuest).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a second Apple tap after error 1000: no iOS call and no event, and the button stays enabled", async () => {
+    const events: AnalyticsRecord[] = [];
+    const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        throw Object.assign(new Error("unavailable"), { code: "APPLE_ACCOUNT_UNAVAILABLE" });
+      }),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
+    );
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+    const eventsAfterFirstTap = events.filter((e) => e.event.startsWith("auth_oauth_")).length;
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(plugin.signInWithApple).toHaveBeenCalledOnce();
+    expect(events.filter((e) => e.event.startsWith("auth_oauth_")).length).toBe(eventsAfterFirstTap);
+    expect(buttonByText(mounted.host, "Continue with Apple").disabled).toBe(false);
+    expect(mounted.host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Couldn't sign in with Apple. Check you're signed in to Apple in Settings, or use email.",
+    );
+    unsubscribe();
+  });
+
+  it("re-arms Apple sign-in when the app returns to the foreground, but not on a background event", async () => {
+    const events: AnalyticsRecord[] = [];
+    const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        throw Object.assign(new Error("unavailable"), { code: "APPLE_ACCOUNT_UNAVAILABLE" });
+      }),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
+    );
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    // Still in the background: this must not re-arm.
+    visibility.mockReturnValue("hidden");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(plugin.signInWithApple).toHaveBeenCalledOnce();
+
+    // Back in the foreground: the next tap calls iOS again, and this is attempt 2.
+    visibility.mockReturnValue("visible");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => (plugin.signInWithApple as ReturnType<typeof vi.fn>).mock.calls.length === 2 && !readAuthProbe(mounted!.host).busy);
+    await flushUi(() => events.filter((e) => e.event === "auth_oauth_failed").length === 2);
+
+    const failed = events.filter((e) => e.event === "auth_oauth_failed");
+    expect(failed.map((e) => e.properties.attempt)).toEqual([1, 2]);
+    unsubscribe();
+  });
+
   it("shows Mike's Apple failure message when Supabase rejects id_token exchange", async () => {
     const plugin: MikeAuthPlugin = {
       signInWithApple: vi.fn(async () => ({
