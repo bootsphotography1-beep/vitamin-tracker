@@ -8,6 +8,7 @@ import { QuickLogActions } from "./StickyActions";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import "../styles/v7/v7.css";
 import "../styles/v7/log-food.css";
+import "../styles/v7/search-v7.css";
 /* Static on purpose. Both screens are already in the boot graph (App.tsx →
  * DesktopAddFood imports them), so a dynamic import here only added a
  * React.lazy wrapper: the Log sheet's first cold open rose with an empty Suspense
@@ -433,7 +434,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       />
       <div
         ref={sheetRef}
-        className={`mike-add-sheet${subRoute === "quick-log" || subRoute === "repeat-meal" || subRoute === "portion" ? " v7" : ""}${phase === "entering" ? " is-entering" : ""}${isExiting ? " is-exiting" : ""}`}
+        className={`mike-add-sheet${subRoute === "quick-log" || subRoute === "repeat-meal" || subRoute === "portion" || subRoute === "search" ? " v7" : ""}${phase === "entering" ? " is-entering" : ""}${isExiting ? " is-exiting" : ""}`}
         data-testid="mike-add-sheet"
         data-sheet-route={subRoute}
         role="dialog"

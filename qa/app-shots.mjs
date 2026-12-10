@@ -50,6 +50,14 @@ scenarios.logAgentDismissed = async (page) => {
   await page.waitForTimeout(500);
 };
 scenarios.existingUser = async (page) => { await page.waitForSelector(".v7-intro", { timeout: 8000 }); await page.waitForTimeout(600); };
+scenarios.search = async (page) => {
+  await scenarios.log(page);
+  await page.getByTestId("ql-search-door").click();
+  await page.waitForSelector("#food-search");
+  await page.fill("#food-search", "yogurt");
+  await page.waitForTimeout(1500);
+};
+scenarios.logPopover = async (page) => { await scenarios.log(page); await page.getByTestId("ql-context-pill").click(); await page.waitForTimeout(700); };
 scenarios.logEmpty = async (page) => { await scenarios.log(page); };
 // Dynamic Type stand-in: the whole page scaled 1.35x (about the first accessibility size) so every row has to cope with ~28% less width.
 scenarios.logLarge = async (page) => {

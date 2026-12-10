@@ -59,7 +59,7 @@ describe("Today v7 surface tokens", () => {
     expect(light).toMatch(/--mike-accent-text: #000000/);
     expect(dark).toMatch(/--mike-accent: #ffffff/);
     for (const orange of ["#e8691a", "#ff8a3d"]) expect(css.toLowerCase()).not.toContain(orange);
-    expect(css).toMatch(/\.food-star\.is-on \{ color: var\(--v7-ink\)/);
+    expect(css).toMatch(/\.food-star\.is-on \{ color: var\(--v7-ink-3\)/);
     expect(css).toMatch(/\.mike-food-micros[^{]*\{ color: var\(--v7-ink-3\)/);
   });
 
