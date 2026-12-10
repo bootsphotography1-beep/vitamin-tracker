@@ -1,6 +1,8 @@
 import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from "../data/foodTypes";
 import type { NutrientId } from "../data/nutrients";
 import { inferFoodExclusionTags } from "./allergens";
+import { loadedCatalogFoods } from "../data/catalogAccess";
+import { correctTypos, filterFoods, foodWordsOf } from "./search";
 import { matchesProductBarcode, type ProductBarcode } from "../../backend/food-data/gtin";
 
 /**
@@ -520,7 +522,12 @@ interface OffSalHit {
   nutriments?: Record<string, unknown>;
 }
 
-async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]> {
+/** One FoodData Central keyword search, mapped to foods. */
+async function fdcSearch(
+  query: string,
+  options: { dataTypes: string[]; pageSize: number; timeoutMs: number },
+  signal?: AbortSignal,
+): Promise<Food[]> {
   const apiKey = configuredFdcApiKey();
   const payload = await requestJson<{ foods?: FdcSearchFood[] }>(
     `${FDC_SEARCH_URL}?api_key=${encodeURIComponent(apiKey)}`,
@@ -529,12 +536,16 @@ async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]
       headers: { "Content-Type": "application/json" },
       body: {
         query,
-        dataType: ["Foundation", "Survey (FNDDS)", "SR Legacy", "Branded"],
-        pageSize: 25,
-        requireAllWords: query.trim().includes(" "),
+        dataType: options.dataTypes,
+        pageSize: options.pageSize,
+        // Loose: FDC ranks its own relevance, and the local matcher keeps only
+        // the records that carry the query. Strict matching drops "Kirkland
+        // Signature Coconut Water" for "kirkland coconut water" when a word is
+        // missing from its description.
+        requireAllWords: false,
       },
       signal,
-      timeoutMs: 5000,
+      timeoutMs: options.timeoutMs,
     },
   );
   const mapped: Food[] = [];
@@ -546,6 +557,29 @@ async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]
     mapped.push(food);
   }
   return mapped;
+}
+
+const FDC_ALL_TYPES = ["Foundation", "Survey (FNDDS)", "SR Legacy", "Branded"];
+
+/**
+ * USDA FoodData Central, searched for the whole query and, when that finds
+ * little, for the query's longest word. A brand is usually the longest word
+ * ("kirkland" in "kirkland coconut water"), and FDC's relevance order can
+ * push a brand's record past the first page for the whole phrase. The brand
+ * word alone returns that brand's records in one page, and the local matcher
+ * keeps the ones that carry the rest of the query.
+ */
+async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]> {
+  const phrase = await fdcSearch(query, { dataTypes: FDC_ALL_TYPES, pageSize: 25, timeoutMs: 5000 }, signal);
+  const words = queryRetryWords(query);
+  if (words.length < 2 || filterFoods(phrase, query, "all").length >= THIN_RESULTS) return phrase;
+  try {
+    const brandPage = await fdcSearch(words[0], { dataTypes: ["Branded"], pageSize: 200, timeoutMs: 8000 }, signal);
+    return dedupeFoods([...phrase, ...brandPage]);
+  } catch (err) {
+    if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
+    return phrase;
+  }
 }
 
 function normalizeSalBrand(brands?: string | string[]): string | undefined {
@@ -639,16 +673,30 @@ async function querySearchALicious(query: string, maxHits: number, signal?: Abor
   );
 }
 
-/** Drops repeat ids and repeat names, keeping the first of each. */
+/**
+ * Every key that makes two records the same product: the record id, the USDA
+ * id, the barcode (leading zeros ignored) and, for a branded record, its brand
+ * with its name. A name alone is not a key: two different sizes can share one.
+ */
+function dedupeKeysOf(food: Food): string[] {
+  const keys = [`id:${food.id}`];
+  if (food.fdcId) keys.push(`fdc:${food.fdcId}`);
+  const gtin = food.gtinUpc?.replace(/\D/g, "").replace(/^0+/, "");
+  if (gtin) keys.push(`gtin:${gtin}`);
+  const brand = food.brand?.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const name = food.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (brand && name) keys.push(`brand:${brand}|${name}`);
+  return keys;
+}
+
+/** Keeps the first record of each product, in the order given. */
 function dedupeFoods(foods: readonly Food[]): Food[] {
   const out: Food[] = [];
   const seen = new Set<string>();
-  const seenNames = new Set<string>();
   for (const food of foods) {
-    const nameKey = food.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    if (seen.has(food.id) || (nameKey && seenNames.has(nameKey))) continue;
-    seen.add(food.id);
-    if (nameKey) seenNames.add(nameKey);
+    const keys = dedupeKeysOf(food);
+    if (keys.some((key) => seen.has(key))) continue;
+    for (const key of keys) seen.add(key);
     out.push(food);
   }
   return out;
@@ -740,22 +788,9 @@ async function queryOpenFoodFacts(query: string, signal?: AbortSignal): Promise<
 /** Merge local and online food lists without duplicating ids or USDA FDC ids. */
 export function mergeSearchFoods(local: readonly Food[], online: readonly Food[]): Food[] {
   if (online.length === 0) return [...local];
-  const seenIds = new Set<string>();
-  const seenFdc = new Set<number>();
-  const out: Food[] = [];
-  for (const food of local) {
-    seenIds.add(food.id);
-    if (food.fdcId) seenFdc.add(food.fdcId);
-    out.push(food);
-  }
-  for (const food of online) {
-    if (seenIds.has(food.id)) continue;
-    if (food.fdcId && seenFdc.has(food.fdcId)) continue;
-    seenIds.add(food.id);
-    if (food.fdcId) seenFdc.add(food.fdcId);
-    out.push(food);
-  }
-  return out;
+  // Local records come first, so a product already on the device is kept
+  // over its online copy.
+  return dedupeFoods([...local, ...online]);
 }
 
 /** Live online multi-database food search with caching, abort support, and
@@ -782,9 +817,15 @@ export async function searchOnlineFoods(
   const sources: Array<"usda" | "openfoodfacts"> = [];
   let anySucceeded = false;
 
+  // The remote indexes match words exactly, so a typo ("kirkand cocnut") sends
+  // them nothing. Correct it for the remote calls only; local ranking keeps the
+  // query as typed, and its matcher already tolerates small typos.
+  const catalogWords = loadedCatalogFoods();
+  const remoteQuery = correctTypos(key, catalogWords ? foodWordsOf(catalogWords) : undefined);
+
   const [usdaResult, offResult] = await Promise.allSettled([
-    queryUsdaFdc(key, options?.signal),
-    queryOpenFoodFacts(key, options?.signal),
+    queryUsdaFdc(remoteQuery, options?.signal),
+    queryOpenFoodFacts(remoteQuery, options?.signal),
   ]);
 
   if (options?.signal?.aborted) {
@@ -793,24 +834,18 @@ export async function searchOnlineFoods(
 
   if (usdaResult.status === "fulfilled") {
     anySucceeded = true;
-    if (usdaResult.value.length > 0) {
-      sources.push("usda");
-      foods.push(...usdaResult.value);
-    }
+    if (usdaResult.value.length > 0) sources.push("usda");
+    foods.push(...usdaResult.value);
   }
 
   if (offResult.status === "fulfilled") {
     anySucceeded = true;
-    if (offResult.value.length > 0) {
-      sources.push("openfoodfacts");
-      for (const item of offResult.value) {
-        if (!foods.some((f) => f.id === item.id)) foods.push(item);
-      }
-    }
+    if (offResult.value.length > 0) sources.push("openfoodfacts");
+    foods.push(...offResult.value);
   }
 
   const outcome: OnlineFoodSearchOutcome = {
-    foods,
+    foods: dedupeFoods(foods),
     sources,
     status: anySucceeded ? "ok" : "error",
   };
