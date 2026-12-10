@@ -12,7 +12,7 @@ import type { DiaryEntry } from "./storage";
 import type { ReminderSchedule } from "./reminderSchedule";
 import { defaultSchedule } from "./reminderSchedule";
 import { isInsideQuietWindow, isPastBedtime } from "./mealPlan";
-import { glp1MealCopy, glp1WeeklyCopy } from "./glp1Copy";
+import { glp1MealCopy, glp1WeeklyCopy, WEEKLY_PRIVATE_COPY, WIDGET_WEEKLY_HEADLINE } from "./glp1Copy";
 import { reminderCadence, tailorsReminders, type Glp1Profile } from "./glp1Profile";
 import { PRIVATE_PAYLOAD_BODY, PRIVATE_PAYLOAD_HINT, PRIVATE_PAYLOAD_TITLE } from "./notificationPayload";
 import type { BuddyId } from "../state/buddyStore";
@@ -22,10 +22,11 @@ export type NotificationPrivacyMode = "private" | "progress";
 
 export const NOTIFICATION_PRIVACY_KEY = "mike:notification-privacy:v1";
 
-/** Meal reminders are delivered only when this is true. It stays false: the owner
- *  has not re-enabled them. Turning it on changes what every user receives, so it
- *  is a separate decision, not part of GLP-1 tailoring. */
-export const MEAL_REMINDERS_ENABLED = false;
+/** Meal reminders are scheduled only for people who answered Yes to GLP-1 (owner
+ *  decision, 2026-12-10). No, and unanswered, keep today's behaviour: reminders off. */
+export function mealRemindersEnabled(profile: Glp1Profile | null | undefined): boolean {
+  return tailorsReminders(profile);
+}
 
 /** The Weekly rhythm check-in is delivered at this local time on Sunday. */
 export const WEEKLY_CHECK_IN_TIME = "18:00";
@@ -184,8 +185,8 @@ export function buildMissedMealScheduleItems(input: MealCheckInInputs): MissedMe
         mealSlot: slot,
         kind: "meal",
         title: "Mike",
-        subtitle: showsProgress ? `${MEAL_LABELS[slot]} window is passing` : "Your meal idea is ready.",
-        body: showsProgress ? `Open Mike to log ${slot}.` : "Open Mike to see it.",
+        subtitle: showsProgress ? `${MEAL_LABELS[slot]} window is passing` : PRIVATE_PAYLOAD_BODY,
+        body: showsProgress ? `Open Mike to log ${slot}.` : PRIVATE_PAYLOAD_HINT,
         privacyMode,
       };
       if (!tailored) return item;
@@ -211,7 +212,7 @@ function weeklyCheckInItems(input: MealCheckInInputs, schedule: ReminderSchedule
     if (isInsideQuietWindow(fire, schedule) || isPastBedtime(fire, date, schedule)) continue;
     const copy = showsProgress
       ? glp1WeeklyCopy(input.buddy ?? null)
-      : { title: PRIVATE_PAYLOAD_TITLE, subtitle: PRIVATE_PAYLOAD_BODY, body: PRIVATE_PAYLOAD_HINT };
+      : { title: PRIVATE_PAYLOAD_TITLE, ...WEEKLY_PRIVATE_COPY };
     items.push({
       id: `weekly@${date}`,
       fireAt: new Date(fire).toISOString(),
@@ -229,7 +230,7 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
   const { diary, energyLogged, energyTarget, now, pausedDates = [], streakDays } = input;
   if (input.privacyMode === "private") {
     return {
-      headline: "Your meal idea is ready.",
+      headline: PRIVATE_PAYLOAD_BODY,
       timeRange: null,
       mealSlot: null,
       mealsLogged: null,
@@ -237,7 +238,7 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
       energyTarget: null,
       streakDays: null,
       privacyMode: "private",
-      footer: "Open Mike to see it.",
+      footer: PRIVATE_PAYLOAD_HINT,
     };
   }
 
@@ -249,11 +250,15 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
   const logged = loggedSlotsByDate(diary);
   const mealsLogged = logged.get(today)?.size ?? 0;
   const allMealsLogged = mealsLogged === 3;
-  const window = allMealsLogged ? undefined : mealWindows(schedule, today, pausedDates).find(
+  // A Weekly GLP-1 user gets no meal windows: the widget shows the weekly check-in instead.
+  const weekly = reminderCadence(input.glp1) === "weekly-check-in";
+  const window = weekly || allMealsLogged ? undefined : mealWindows(schedule, today, pausedDates).find(
     ({ date, slot, end }) => !logged.get(date)?.has(slot) && nowMs < end,
   );
 
-  let headline = allMealsLogged ? "All meals logged today" : "No meal check-ins right now";
+  let headline = weekly
+    ? WIDGET_WEEKLY_HEADLINE
+    : allMealsLogged ? "All meals logged today" : "No meal check-ins right now";
   let timeRange: string | null = null;
   if (window) {
     const meal = MEAL_LABELS[window.slot];

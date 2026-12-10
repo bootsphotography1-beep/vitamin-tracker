@@ -142,8 +142,8 @@ describe("private payload allowlist", () => {
     const payload = buildPrivatePayload("op_abc");
     expect(Object.keys(payload).sort()).toEqual(["body", "deepLink", "hint", "occurrenceId", "title"]);
     expect(payload.title).toBe("Mike");
-    expect(payload.body).toBe("Your meal idea is ready.");
-    expect(payload.hint).toBe("Open Mike to see it.");
+    expect(payload.body).toBe("Time to log a meal.");
+    expect(payload.hint).toBe("Open Mike when you're ready.");
     expect(payload.occurrenceId).toBe("op_abc");
     expect(payload.deepLink).toBe("/meal-idea?occurrence=op_abc");
   });
@@ -151,7 +151,7 @@ describe("private payload allowlist", () => {
   it("keeps the copy as three separate lines", () => {
     const payload = buildPrivatePayload("op_abc");
     expect(payload.body).not.toContain("Open Mike");
-    expect(payload.hint).not.toContain("Your meal idea");
+    expect(payload.hint).not.toContain("meal idea");
   });
 
   it("builds the same shape as the frontend builder", () => {

@@ -25,6 +25,9 @@ vi.mock("../src/lib/analytics", async (importOriginal) => {
 });
 
 const { Glp1Settings } = await import("../src/components/v7/Glp1Settings");
+const { AuthProvider } = await import("../src/state/AuthContext");
+const { AppStateProvider } = await import("../src/state/AppStateContext");
+const { ReminderProvider } = await import("../src/state/ReminderContext");
 const { setBuddyPrefs, getBuddyPrefs } = await import("../src/state/buddyStore");
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -94,7 +97,7 @@ describe("GLP-1 data never leaves the device", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root: Root = createRoot(host);
-    act(() => root.render(createElement(Glp1Settings, { onBack: () => undefined })));
+    act(() => root.render(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(ReminderProvider, null, createElement(Glp1Settings, { onBack: () => undefined }))))));
 
     const press = (predicate: (el: HTMLButtonElement) => boolean) => {
       const el = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(predicate);
@@ -105,6 +108,8 @@ describe("GLP-1 data never leaves the device", () => {
       press((el) => el.getAttribute("role") === "radio" && el.closest(`[aria-label="${group}"]`) !== null && el.textContent!.includes(text));
 
     radio("GLP-1 medications", "Yes");
+    press((el) => el.getAttribute("data-testid") === "lock-screen-details-toggle");
+    press((el) => el.getAttribute("data-testid") === "lock-screen-details-toggle");
     radio("How often", "Weekly");
     radio("How often", "Not sure");
     radio("GLP-1 medications", "No");

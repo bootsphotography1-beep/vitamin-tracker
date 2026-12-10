@@ -5,6 +5,7 @@ import { ChoiceList, Glp1Choice, type ChoiceOption } from "./Glp1Choice";
 import { FREQUENCY_TITLES, GLP1_SETTINGS_COPY, glp1SettingsIntro } from "../../lib/glp1Copy";
 import type { Glp1Frequency, Glp1Profile } from "../../lib/glp1Profile";
 import { setGlp1Profile, useBuddyPrefs, useGlp1Profile } from "../../state/buddyStore";
+import { useReminders } from "../../state/ReminderContext";
 
 const FREQUENCY_OPTIONS: ReadonlyArray<ChoiceOption<Glp1Frequency>> = (["weekly", "daily", "unsure"] as const).map(
   (value) => ({ value, title: FREQUENCY_TITLES[value] }),
@@ -12,11 +13,14 @@ const FREQUENCY_OPTIONS: ReadonlyArray<ChoiceOption<Glp1Frequency>> = (["weekly"
 
 /** More › GLP-1: change or clear the Yes/No answer and how often. The answer stays on this
  *  device. Every change goes through setGlp1Profile, and the reminder planner picks it up
- *  from the buddy store, so reminders are rescheduled straight away. */
+ *  from the buddy store, so reminders are rescheduled straight away. Choosing Yes asks for
+ *  notification permission (iOS asks only once). */
 export function Glp1Settings({ onBack }: { onBack: () => void }) {
   const profile = useGlp1Profile();
   const buddy = useBuddyPrefs().buddy;
+  const { privacyMode, setPrivacyMode, enableNativeNotifications } = useReminders();
   const choice = profile.onGlp1 === null ? null : profile.onGlp1 ? "yes" : "no";
+  const showsDetails = privacyMode === "progress";
   const update = (next: Glp1Profile) => setGlp1Profile(next);
 
   return (
@@ -33,23 +37,46 @@ export function Glp1Settings({ onBack }: { onBack: () => void }) {
       <div className="v7-intro-cards" style={{ marginTop: 8 }}>
         <Glp1Choice
           value={choice}
-          onChange={(next) => update({ onGlp1: next === "yes", frequency: next === "yes" ? profile.frequency : null })}
+          onChange={(next) => {
+            update({ onGlp1: next === "yes", frequency: next === "yes" ? profile.frequency : null });
+            if (next === "yes") void enableNativeNotifications();
+          }}
         />
       </div>
 
       {profile.onGlp1 === true ? (
-        <div style={{ marginTop: 16 }}>
-          <p className="v7-followup-q">{GLP1_SETTINGS_COPY.frequencyQuestion}</p>
-          <div style={{ marginTop: 8 }}>
-            <ChoiceList
-              compact
-              label={GLP1_SETTINGS_COPY.frequencyLabel}
-              options={FREQUENCY_OPTIONS}
-              value={profile.frequency}
-              onChange={(frequency) => update({ onGlp1: true, frequency })}
-            />
+        <>
+          <div style={{ marginTop: 16 }}>
+            <p className="v7-followup-q">{GLP1_SETTINGS_COPY.frequencyQuestion}</p>
+            <div style={{ marginTop: 8 }}>
+              <ChoiceList
+                compact
+                label={GLP1_SETTINGS_COPY.frequencyLabel}
+                options={FREQUENCY_OPTIONS}
+                value={profile.frequency}
+                onChange={(frequency) => update({ onGlp1: true, frequency })}
+              />
+            </div>
           </div>
-        </div>
+
+          <button
+            type="button"
+            className="settings-row"
+            role="switch"
+            aria-checked={showsDetails}
+            data-testid="lock-screen-details-toggle"
+            style={{ marginTop: 16, width: "100%" }}
+            onClick={() => setPrivacyMode(showsDetails ? "private" : "progress")}
+          >
+            <span className="settings-row-copy">
+              <strong>{GLP1_SETTINGS_COPY.detailsTitle}</strong>
+              <span>{GLP1_SETTINGS_COPY.detailsDetail}</span>
+            </span>
+            <span className="settings-row-state" data-on={showsDetails ? "true" : undefined} aria-hidden="true">
+              {showsDetails ? "On" : "Off"}
+            </span>
+          </button>
+        </>
       ) : null}
 
       <div style={{ marginTop: 20 }}>

@@ -2,24 +2,31 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The reminder planner's native bridge is replaced with a recorder. The meal-reminder
-// gate is switched on for this file only, so the Settings change has something to re-sync.
-const nativeCalls = vi.hoisted(() => ({
-  sync: vi.fn(async (_options: { items: Array<Record<string, unknown>> }) => ({ scheduled: 0, skipped: false })),
-  clear: vi.fn(async () => undefined),
-}));
-
-vi.mock("../src/lib/mealCheckInNotifications", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/lib/mealCheckInNotifications")>()),
-  MEAL_REMINDERS_ENABLED: true,
+// The native bridge is replaced with a recorder. `queue` mirrors what the native side would
+// hold: each sync replaces it, and a clear empties it.
+const native = vi.hoisted(() => ({
+  queue: [] as Array<Record<string, unknown>>,
+  syncs: 0,
+  clears: 0,
+  permissionRequests: 0,
 }));
 
 vi.mock("../src/lib/nativeNotifications", () => ({
   isNativeNotificationsAvailable: () => true,
   getNotificationAccessStatus: async () => ({ supported: true, status: "authorized", widgetKitAvailable: false }),
-  requestNotificationAccess: async () => ({ supported: true, status: "authorized", widgetKitAvailable: false }),
-  syncMealCheckInReminders: (options: { items: Array<Record<string, unknown>> }) => nativeCalls.sync(options),
-  clearMealReminders: () => nativeCalls.clear(),
+  requestNotificationAccess: async () => {
+    native.permissionRequests++;
+    return { supported: true, status: "authorized", widgetKitAvailable: false };
+  },
+  syncMealCheckInReminders: async (options: { items: Array<Record<string, unknown>> }) => {
+    native.syncs++;
+    native.queue = options.items;
+    return { scheduled: options.items.length, skipped: false };
+  },
+  clearMealReminders: async () => {
+    native.clears++;
+    native.queue = [];
+  },
   sendTestMealNotification: async () => true,
   syncWidgetSnapshot: async () => undefined,
 }));
@@ -36,6 +43,7 @@ const { NOTIFICATION_PRIVACY_KEY } = await import("../src/lib/mealCheckInNotific
 
 // Thursday 10 Dec 2026, 09:00 UTC. The next Sunday is 13 Dec.
 const NOW = new Date("2026-12-10T09:00:00Z");
+const MEAL_IDS = ["lunch@2026-12-10", "dinner@2026-12-10", "breakfast@2026-12-11", "lunch@2026-12-11", "dinner@2026-12-11"];
 const SUNDAY_ID = "weekly@2026-12-13";
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
@@ -68,6 +76,12 @@ function radio(host: HTMLElement, group: string, text: string): HTMLButtonElemen
   return el;
 }
 
+function buttonWith(host: HTMLElement, text: string): HTMLButtonElement {
+  const el = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent?.includes(text));
+  if (!el) throw new Error(`no button with ${text}`);
+  return el;
+}
+
 async function press(el: HTMLElement) {
   await act(async () => {
     el.click();
@@ -75,21 +89,17 @@ async function press(el: HTMLElement) {
   await settle();
 }
 
-/** The items the latest native sync was given. */
-function lastItems(): Array<Record<string, unknown>> {
-  const calls = nativeCalls.sync.mock.calls;
-  return calls.length ? (calls[calls.length - 1][0].items as Array<Record<string, unknown>>) : [];
-}
+const ids = () => native.queue.map((item) => item.id);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   window.localStorage.clear();
-  nativeCalls.sync.mockClear();
-  nativeCalls.clear.mockClear();
+  native.queue = [];
+  native.syncs = 0;
+  native.clears = 0;
+  native.permissionRequests = 0;
   setBuddyPrefs({ buddy: "cap", glp1: null, glp1Schedule: null, introDone: true });
-  // Tailored wording only reaches the lock screen in progress mode. The owner's private default keeps the generic line.
-  window.localStorage.setItem(NOTIFICATION_PRIVACY_KEY, "progress");
   window.localStorage.setItem(
     REMINDERS_STORAGE_KEY,
     JSON.stringify({ ...defaultPersistedReminders(), schedule: { ...defaultSchedule("UTC"), revision: 1, savedAt: 1 } }),
@@ -106,74 +116,123 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-describe("GLP-1 Settings: changing the answer reschedules reminders", () => {
-  it("unanswered schedules today's meal check-ins in Mike's voice", async () => {
+describe("GLP-1 Settings: only Yes gets meal reminders, and changes reschedule them", () => {
+  it("unanswered schedules nothing and clears the native queue, as today", async () => {
     mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
     await settle();
-    const items = lastItems();
-    expect(items.map((item) => item.id)).toEqual(["lunch@2026-12-10", "dinner@2026-12-10", "breakfast@2026-12-11", "lunch@2026-12-11", "dinner@2026-12-11"]);
-    expect(items.every((item) => item.title === "Mike")).toBe(true);
-    expect(nativeCalls.clear).toHaveBeenCalled();
+    expect(native.queue).toEqual([]);
+    expect(native.syncs).toBe(0);
+    expect(native.clears).toBeGreaterThan(0);
+  });
+
+  it("No schedules nothing", async () => {
+    setBuddyPrefs({ glp1: "no", glp1Schedule: null });
+    mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
+    await settle();
+    expect(native.queue).toEqual([]);
+    expect(native.syncs).toBe(0);
   });
 
   it("walks through Yes, Weekly, Daily, No and clear, and each step re-syncs the right reminders", async () => {
+    // Tailored wording shows in progress mode, so this walk opts in.
+    window.localStorage.setItem(NOTIFICATION_PRIVACY_KEY, "progress");
     const host = mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
     await settle();
-    const before = nativeCalls.sync.mock.calls.length;
 
-    // Yes: no frequency yet, so the daily meal check-ins are tailored for Cap.
+    // Yes: no frequency yet, so the daily meal check-ins are tailored for Cap. Permission is requested.
     await press(radio(host, "GLP-1 medications", "Yes"));
     expect(getBuddyPrefs()).toMatchObject({ glp1: "yes", glp1Schedule: null });
-    expect(nativeCalls.sync.mock.calls.length).toBeGreaterThan(before);
-    expect(lastItems().map((item) => item.id)).toEqual(["lunch@2026-12-10", "dinner@2026-12-10", "breakfast@2026-12-11", "lunch@2026-12-11", "dinner@2026-12-11"]);
-    expect(lastItems().every((item) => item.title === "Cap")).toBe(true);
+    expect(native.permissionRequests).toBe(1);
+    expect(ids()).toEqual(MEAL_IDS);
+    expect(native.queue.every((item) => item.title === "Cap")).toBe(true);
 
     // Weekly: the meal check-ins are replaced by one weekly check-in.
     await press(radio(host, "How often", "Weekly"));
     expect(getBuddyPrefs()).toMatchObject({ glp1: "yes", glp1Schedule: "weekly" });
-    expect(lastItems()).toEqual([
+    expect(native.queue).toEqual([
       expect.objectContaining({ id: SUNDAY_ID, kind: "weekly", title: "Cap", fireAt: "2026-12-13T18:00:00.000Z" }),
     ]);
-    expect(lastItems().some((item) => item.mealSlot !== undefined)).toBe(false);
+    expect(native.queue.some((item) => item.mealSlot !== undefined)).toBe(false);
 
     // Daily: back to meal check-ins.
     await press(radio(host, "How often", "Daily"));
     expect(getBuddyPrefs()).toMatchObject({ glp1Schedule: "daily" });
-    expect(lastItems().map((item) => item.id)).toEqual(["lunch@2026-12-10", "dinner@2026-12-10", "breakfast@2026-12-11", "lunch@2026-12-11", "dinner@2026-12-11"]);
+    expect(ids()).toEqual(MEAL_IDS);
 
-    // No: the frequency is dropped and today's copy and timing return.
+    // No: the frequency is dropped and the native queue is cleared.
     await press(radio(host, "GLP-1 medications", "No"));
     expect(getBuddyPrefs()).toMatchObject({ glp1: "no", glp1Schedule: null });
-    expect(lastItems().every((item) => item.title === "Mike")).toBe(true);
-    expect(lastItems().find((item) => item.id === "lunch@2026-12-10")?.subtitle).toBe("Lunch window is passing");
+    expect(native.queue).toEqual([]);
     expect(host.querySelector('[aria-label="How often"]')).toBeNull();
+    expect(host.querySelector('[data-testid="lock-screen-details-toggle"]')).toBeNull();
 
-    // Clear: unanswered again, and the frequency group is hidden.
-    await press(Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent === "Clear answer")!);
+    // Yes again, then clear: unanswered, nothing scheduled.
+    await press(radio(host, "GLP-1 medications", "Yes"));
+    expect(ids()).toEqual(MEAL_IDS);
+    await press(buttonWith(host, "Clear answer"));
     expect(getBuddyPrefs()).toMatchObject({ glp1: null, glp1Schedule: null });
-    expect(lastItems().every((item) => item.title === "Mike")).toBe(true);
+    expect(native.queue).toEqual([]);
   });
 
   it("Clear answer is disabled while unanswered", async () => {
     const host = mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
     await settle();
-    const clear = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent === "Clear answer")!;
-    expect(clear.disabled).toBe(true);
-  });
-
-  it("in the default private lock-screen mode, Yes keeps the generic copy and the weekly timing", async () => {
-    window.localStorage.removeItem(NOTIFICATION_PRIVACY_KEY);
-    setBuddyPrefs({ glp1: "yes", glp1Schedule: "daily" });
-    mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
-    await settle();
-    expect(lastItems().length).toBeGreaterThan(0);
-    expect(lastItems().every((item) => item.title === "Mike" && item.privacyMode === "private")).toBe(true);
+    expect(buttonWith(host, "Clear answer").disabled).toBe(true);
   });
 
   it("a stored Yes and Weekly, set outside Settings, is what the planner sees on mount", async () => {
     setBuddyPrefs({ glp1: "yes", glp1Schedule: "weekly" });
     mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
     await settle();
-    expect(lastItems().map((item) => item.id)).toEqual([SUNDAY_ID]);
+    expect(ids()).toEqual([SUNDAY_ID]);
+  });
+});
+
+describe("GLP-1 Settings: Show details on lock screen", () => {
+  it("is shown only for Yes, and is off by default", async () => {
+    window.localStorage.removeItem(NOTIFICATION_PRIVACY_KEY);
+    const host = mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
+    await settle();
+    expect(host.querySelector('[data-testid="lock-screen-details-toggle"]')).toBeNull();
+
+    await press(radio(host, "GLP-1 medications", "Yes"));
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="lock-screen-details-toggle"]')!;
+    expect(toggle.getAttribute("role")).toBe("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    // Off: the private copy.
+    expect(native.queue.every((item) => item.title === "Mike" && item.privacyMode === "private")).toBe(true);
+  });
+
+  it("on: uses progress mode, so the tailored copy shows; off again: the private copy returns", async () => {
+    window.localStorage.removeItem(NOTIFICATION_PRIVACY_KEY);
+    const host = mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
+    await settle();
+    await press(radio(host, "GLP-1 medications", "Yes"));
+
+    await press(host.querySelector<HTMLButtonElement>('[data-testid="lock-screen-details-toggle"]')!);
+    expect(window.localStorage.getItem(NOTIFICATION_PRIVACY_KEY)).toBe("progress");
+    expect(host.querySelector('[data-testid="lock-screen-details-toggle"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(native.queue.every((item) => item.title === "Cap" && item.privacyMode === "progress")).toBe(true);
+    expect(native.queue.find((item) => item.id === "lunch@2026-12-10")?.subtitle).toBe("Water counts too. Have a glass with lunch.");
+
+    await press(host.querySelector<HTMLButtonElement>('[data-testid="lock-screen-details-toggle"]')!);
+    expect(window.localStorage.getItem(NOTIFICATION_PRIVACY_KEY)).toBe("private");
+    expect(native.queue.every((item) => item.title === "Mike" && item.privacyMode === "private")).toBe(true);
+  });
+
+  it("in private mode, a Weekly user gets the weekly private line, not the meal line", async () => {
+    window.localStorage.removeItem(NOTIFICATION_PRIVACY_KEY);
+    setBuddyPrefs({ glp1: "yes", glp1Schedule: "weekly" });
+    mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
+    await settle();
+    expect(native.queue).toEqual([
+      expect.objectContaining({
+        id: SUNDAY_ID,
+        title: "Mike",
+        subtitle: "Your weekly check-in is ready.",
+        body: "Open Mike when you're ready.",
+        privacyMode: "private",
+      }),
+    ]);
   });
 });

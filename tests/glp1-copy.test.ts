@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildMealCheckInWidgetSnapshot, buildMissedMealScheduleItems } from "../src/lib/mealCheckInNotifications";
+import { defaultSchedule } from "../src/lib/reminderSchedule";
+import { buildPrivatePayload } from "../src/lib/notificationPayload";
+import { UNANSWERED_GLP1 as NO_ANSWER } from "../src/lib/glp1Profile";
 import {
   FREQUENCY_TITLES,
   GLP1_BUDDY_NAMES,
@@ -126,3 +132,47 @@ describe("GLP-1 copy rules", () => {
     expect(glp1MealCopy("cap", "lunch", false).subtitle).toContain("Water");
   });
 });
+
+/* No meal ideas or suggestions anywhere a notification or the Today widget can speak. The
+ * feature is not designed yet, so none of its wording may reach the lock screen or the widget. */
+describe("no meal ideas or suggestions in notification copy", () => {
+  const BANNED = /meal[\s-]?ideas?|suggest/i;
+  const NOW = new Date("2026-12-10T09:00:00Z");
+  const profiles = [NO_ANSWER, { onGlp1: false, frequency: null }, { onGlp1: true, frequency: null }, { onGlp1: true, frequency: "daily" as const }, { onGlp1: true, frequency: "weekly" as const }];
+  const water = { id: "w", date: "2026-12-10", meal: "snacks" as const, foodId: "water", name: "Water", grams: 250, addedAt: 1 };
+
+  it("bans the phrase in every scheduled item, widget snapshot and payload the code can produce", () => {
+    const strings: string[] = [];
+    for (const glp1 of profiles) {
+      for (const buddy of [null, "cap", "sprig", "ringo"] as const) {
+        for (const privacyMode of ["private", "progress"] as const) {
+          for (const diary of [[], [water]]) {
+            const input = { schedule: defaultSchedule("UTC"), diary, energyLogged: null, energyTarget: 2000, streakDays: 0, privacyMode, now: NOW, glp1, buddy };
+            for (const item of buildMissedMealScheduleItems(input)) strings.push(item.title, item.subtitle, item.body);
+            const widget = buildMealCheckInWidgetSnapshot(input);
+            strings.push(widget.headline, widget.footer, widget.timeRange ?? "");
+          }
+        }
+      }
+    }
+    const payload = buildPrivatePayload("occ_0123456789abcdef");
+    strings.push(payload.title, payload.body, payload.hint);
+    strings.push(...reminderStrings(ALL_REMINDER_LINES));
+    for (const text of strings) {
+      expect(text, `"${text}"`).not.toMatch(BANNED);
+    }
+  });
+
+  it("bans the phrase in the native lock-screen copy", () => {
+    const swift = readFileSync(join(__dirname, "..", "native/ios/App/App/MikeNotificationsPlugin.swift"), "utf8");
+    expect(swift).not.toMatch(BANNED);
+  });
+
+  it("uses the neutral private lines for the lock screen and the widget", () => {
+    const [mealItem] = buildMissedMealScheduleItems({ schedule: defaultSchedule("UTC"), diary: [], energyLogged: null, energyTarget: 2000, streakDays: 0, privacyMode: "private", now: NOW, glp1: { onGlp1: true, frequency: "daily" } });
+    expect(mealItem).toMatchObject({ title: "Mike", subtitle: "Time to log a meal.", body: "Open Mike when you're ready." });
+    const widget = buildMealCheckInWidgetSnapshot({ schedule: defaultSchedule("UTC"), diary: [], energyLogged: null, energyTarget: 2000, streakDays: 0, privacyMode: "private", now: NOW });
+    expect(widget).toMatchObject({ headline: "Time to log a meal.", footer: "Open Mike when you're ready." });
+  });
+});
+

@@ -103,7 +103,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                     subtitle: item["subtitle"] as? String,
                     body: item["body"] as? String,
                     showsProgress: item["privacyMode"] as? String == "progress",
-                    slot: slot
+                    slot: slot,
+                    weekly: item["kind"] as? String == "weekly"
                 )
                 let identifier = Self.reminderPrefix + id
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
@@ -239,13 +240,16 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         return value
     }
 
+    /// Private (lock-screen) copy. Must match PRIVATE_PAYLOAD_* in src/lib/notificationPayload.ts
+    /// and WEEKLY_PRIVATE_COPY in src/lib/glp1Copy.ts.
     private static func content(
-        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?
+        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?, weekly: Bool
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = showsProgress ? title ?? "Mike" : "Mike"
-        content.subtitle = showsProgress ? subtitle ?? "" : "Your meal idea is ready."
-        content.body = showsProgress ? body ?? "" : "Open Mike to see it."
+        let privateSubtitle = weekly ? "Your weekly check-in is ready." : "Time to log a meal."
+        content.subtitle = showsProgress ? subtitle ?? "" : privateSubtitle
+        content.body = showsProgress ? body ?? "" : "Open Mike when you're ready."
         content.sound = .default
         content.categoryIdentifier = categoryIdentifier
         var userInfo: [String: Any] = ["privacyMode": showsProgress ? "progress" : "private"]

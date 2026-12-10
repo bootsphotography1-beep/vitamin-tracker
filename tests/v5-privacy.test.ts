@@ -39,9 +39,9 @@ describe("private payload", () => {
     expect(payload.title).toBe(PRIVATE_PAYLOAD_TITLE);
     expect(payload.title).toBe("Mike");
     expect(payload.body).toBe(PRIVATE_PAYLOAD_BODY);
-    expect(payload.body).toBe("Your meal idea is ready.");
+    expect(payload.body).toBe("Time to log a meal.");
     expect(payload.hint).toBe(PRIVATE_PAYLOAD_HINT);
-    expect(payload.hint).toBe("Open Mike to see it.");
+    expect(payload.hint).toBe("Open Mike when you're ready.");
     expect(isPrivatePayload(payload)).toBe(true);
   });
 

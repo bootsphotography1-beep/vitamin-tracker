@@ -74,21 +74,21 @@ export function planIdentity(input: {
  * deep-link route.
  *
  * The copy is exactly three lines:
- *   "Mike" / "Your meal idea is ready." / "Open Mike to see it."
+ *   "Mike" / "Time to log a meal." / "Open Mike when you're ready."
  * The two lower lines are never merged into one, and the payload carries
  * no food, no nutrient, no portion, no meal name and no diary content.
  */
 export function buildPrivatePayload(occurrenceId: string): {
   title: "Mike";
-  body: "Your meal idea is ready.";
-  hint: "Open Mike to see it.";
+  body: "Time to log a meal.";
+  hint: "Open Mike when you're ready.";
   occurrenceId: string;
   deepLink: string;
 } {
   return {
     title: "Mike",
-    body: "Your meal idea is ready.",
-    hint: "Open Mike to see it.",
+    body: "Time to log a meal.",
+    hint: "Open Mike when you're ready.",
     occurrenceId,
     deepLink: `/meal-idea?occurrence=${occurrenceId}`,
   };

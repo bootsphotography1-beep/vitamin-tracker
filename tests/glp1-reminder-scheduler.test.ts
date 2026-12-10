@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildMealCheckInWidgetSnapshot,
   buildMissedMealScheduleItems,
   hasWaterLog,
-  MEAL_REMINDERS_ENABLED,
+  mealRemindersEnabled,
   type MealCheckInInputs,
   type MissedMealScheduleItem,
 } from "../src/lib/mealCheckInNotifications";
@@ -48,8 +49,18 @@ const byId = (items: MissedMealScheduleItem[], id: string) => items.find((item) 
 const GUILT = /missed|forgot|overdue|behind|late\b|failed|should|must|streak|lost|broke|miss\b|you didn't|haven't/i;
 
 describe("the scheduler's GLP-1 branches", () => {
-  it("keeps meal reminders off until the owner re-enables them", () => {
-    expect(MEAL_REMINDERS_ENABLED).toBe(false);
+  it("schedules meal reminders only for Yes, whatever the frequency", () => {
+    expect(mealRemindersEnabled(YES_WEEKLY)).toBe(true);
+    expect(mealRemindersEnabled(YES_DAILY)).toBe(true);
+    expect(mealRemindersEnabled(YES_UNSURE)).toBe(true);
+    expect(mealRemindersEnabled(YES_NO_FREQUENCY)).toBe(true);
+  });
+
+  it("schedules nothing for No, unanswered, or a missing profile", () => {
+    expect(mealRemindersEnabled(NO)).toBe(false);
+    expect(mealRemindersEnabled(UNANSWERED_GLP1)).toBe(false);
+    expect(mealRemindersEnabled(null)).toBe(false);
+    expect(mealRemindersEnabled(undefined)).toBe(false);
   });
 
   it("checks the sanity date: 13 Dec 2026 is a Sunday", () => {
@@ -93,13 +104,13 @@ describe("the scheduler's GLP-1 branches", () => {
       expect(buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY, pausedDates: [SUNDAY] }))).toEqual([]);
     });
 
-    it("keeps the private lock-screen copy generic, with the same timing", () => {
+    it("keeps the private lock-screen copy generic and weekly, with the same timing", () => {
       const [item] = buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY, privacyMode: "private", buddy: "cap" }));
       expect(item).toMatchObject({
         id: `weekly@${SUNDAY}`,
         title: "Mike",
-        subtitle: "Your meal idea is ready.",
-        body: "Open Mike to see it.",
+        subtitle: "Your weekly check-in is ready.",
+        body: "Open Mike when you're ready.",
         privacyMode: "private",
       });
     });
@@ -226,6 +237,40 @@ describe("the scheduler's GLP-1 branches", () => {
       expect(hasWaterLog([water(TODAY)], "2026-12-11")).toBe(false);
       expect(hasWaterLog([{ ...water(TODAY), id: "demo-water" }], TODAY)).toBe(false);
       expect(hasWaterLog([{ ...water(TODAY), name: "Oatmeal, cooked with water" }], TODAY)).toBe(false);
+    });
+  });
+
+  describe("the Today widget", () => {
+    const atOne = new Date(`${TODAY}T13:00:00Z`);
+
+    it("keeps the meal window for No and for Yes, Daily", () => {
+      for (const glp1 of [NO, YES_DAILY, null]) {
+        const snapshot = buildMealCheckInWidgetSnapshot(input({ glp1, now: atOne }));
+        expect(snapshot.headline).toBe("Lunch window is passing");
+        expect(snapshot.timeRange).toBe("12:30 PM – 3:00 PM");
+        expect(snapshot.mealSlot).toBe("lunch");
+      }
+    });
+
+    it("hides the meal windows for Weekly and shows the weekly check-in", () => {
+      const snapshot = buildMealCheckInWidgetSnapshot(input({ glp1: YES_WEEKLY, now: atOne }));
+      expect(snapshot).toMatchObject({
+        headline: "Weekly check-in",
+        timeRange: null,
+        mealSlot: null,
+        privacyMode: "progress",
+        footer: "0 of 3 meals logged today · — kcal",
+      });
+    });
+
+    it("keeps the private widget generic and neutral for Weekly too", () => {
+      const snapshot = buildMealCheckInWidgetSnapshot(input({ glp1: YES_WEEKLY, now: atOne, privacyMode: "private" }));
+      expect(snapshot).toMatchObject({
+        headline: "Time to log a meal.",
+        footer: "Open Mike when you're ready.",
+        timeRange: null,
+        mealSlot: null,
+      });
     });
   });
 });

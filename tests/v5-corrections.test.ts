@@ -287,8 +287,8 @@ describe("m2 · the private payload has one shape on both sides", () => {
   it("keeps the copy as three separate lines", () => {
     const payload = buildBackendPayload("op_abc123");
     expect(payload.title).toBe("Mike");
-    expect(payload.body).toBe("Your meal idea is ready.");
-    expect(payload.hint).toBe("Open Mike to see it.");
+    expect(payload.body).toBe("Time to log a meal.");
+    expect(payload.hint).toBe("Open Mike when you're ready.");
     expect(payload.body).not.toContain("Open Mike");
   });
 

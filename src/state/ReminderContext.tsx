@@ -18,7 +18,7 @@ import { useNutritionProfile } from "../components/reference/useNutritionProfile
 import {
   buildMealCheckInWidgetSnapshot,
   buildMissedMealScheduleItems,
-  MEAL_REMINDERS_ENABLED,
+  mealRemindersEnabled,
   NOTIFICATION_PRIVACY_KEY,
   type MealCheckInWidgetSnapshot,
   type NotificationPrivacyMode,
@@ -268,11 +268,11 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     [stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
   );
   const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput]);
-  // Meal reminders stay off (MEAL_REMINDERS_ENABLED). While they are off, every
-  // change clears any previously scheduled native reminders.
+  // Meal reminders are scheduled only for a Yes answer. For No or unanswered the list is
+  // empty, so any reminders left in the native queue are cleared, as they always were.
   const missedItems = useMemo(
-    () => MEAL_REMINDERS_ENABLED ? buildMissedMealScheduleItems(checkInInput) : [],
-    [checkInInput],
+    () => mealRemindersEnabled(glp1) ? buildMissedMealScheduleItems(checkInInput) : [],
+    [checkInInput, glp1],
   );
 
   const reminderItems = missedItems;

@@ -11,8 +11,8 @@ import { hashString } from "./hash";
  *  does. */
 
 export const PRIVATE_PAYLOAD_TITLE = "Mike";
-export const PRIVATE_PAYLOAD_BODY = "Your meal idea is ready.";
-export const PRIVATE_PAYLOAD_HINT = "Open Mike to see it.";
+export const PRIVATE_PAYLOAD_BODY = "Time to log a meal.";
+export const PRIVATE_PAYLOAD_HINT = "Open Mike when you're ready.";
 
 export interface PrivateNotificationPayload {
   title: string;

@@ -1,7 +1,10 @@
 import type { BuddyId } from "../state/buddyStore";
 import type { Glp1Frequency, Glp1Profile } from "./glp1Profile";
 
-/** Every line a tailored GLP-1 reminder or the GLP-1 Settings screen can show.
+/** Every line a tailored GLP-1 reminder, the Today widget or the GLP-1 Settings screen can show.
+ *
+ *  PLACEHOLDER: every string in this file is a stand-in until Fin sends his edits.
+ *  Do not treat the wording as final. Change the strings here, not in the callers.
  *
  *  Copy rules (tests/glp1-copy.test.ts enforces them):
  *   - no drug brand names, no dosing, no dose or injection timing, no weight-loss
@@ -89,6 +92,15 @@ const MEAL_LINES: Record<BuddyId, Record<TailoredMealLine, Line>> = {
   },
 };
 
+/** The private lock-screen line for a Weekly check-in. The private copy never names a buddy. */
+export const WEEKLY_PRIVATE_COPY = {
+  subtitle: "Your weekly check-in is ready.",
+  body: "Open Mike when you're ready.",
+} as const;
+
+/** The Today widget's headline in place of meal windows, for a Weekly user. */
+export const WIDGET_WEEKLY_HEADLINE = "Weekly check-in";
+
 const WEEKLY_LINES: Record<BuddyId, Line> = {
   cap: {
     subtitle: "Weekly check-in: look back on your week together.",
@@ -133,6 +145,8 @@ export const GLP1_SETTINGS_COPY = {
   frequencyQuestion: "How often do you take it?",
   frequencyLabel: "How often",
   clear: "Clear answer",
+  detailsTitle: "Show details on lock screen",
+  detailsDetail: "Off: Mike shows a short line only. On: your buddy's wording shows.",
 } as const;
 
 export const FREQUENCY_TITLES: Record<Glp1Frequency, string> = {
@@ -161,5 +175,6 @@ export function glp1ReminderCatalogue(): ReminderCopy[] {
     for (const slot of ["breakfast", "dinner"] as const) lines.push(glp1MealCopy(buddy, slot, false));
     lines.push(glp1MealCopy(buddy, "lunch", false), glp1MealCopy(buddy, "lunch", true), glp1WeeklyCopy(buddy));
   }
+  lines.push({ title: "Mike", ...WEEKLY_PRIVATE_COPY });
   return lines;
 }
