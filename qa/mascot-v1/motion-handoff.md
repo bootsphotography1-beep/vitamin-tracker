@@ -1,5 +1,7 @@
 # Mascot v1: motion handoff for the Codex thread
 
+> Superseded in part by run 7 (`qa/mascot-motion/README.md`): the buddy no longer roams. Sections 4 (perches), the walk, hop, dodge, peek, held and drop rows of 5, and the keep-out geometry no longer apply. The buddy is a face anchored in the scroll content that changes expression and pulses in place.
+
 Status: Claude finished the design and logic side of run 16. **The buddy does not move yet.** This file is everything needed to write the motion. Branch `t3/mike-v7-build`. Source spec: `/Users/fin/Desktop/mike-designs/mascot/mascot-spec.md` (section numbers below point into it). Every timing and spring below is **proposed** by the spec: tune on a device.
 
 Hard rules, repeated because they decide ties: no all caps, no italics, numbers in system sans with tabular figures, health data never reaches analytics, no dosing advice, never the banned low-intake word (a test scans `src/components/mascot/`), no sad or worried faces, never take anything away, nothing blocks the UI. No TestFlight upload, do not touch v1.0, no PR.

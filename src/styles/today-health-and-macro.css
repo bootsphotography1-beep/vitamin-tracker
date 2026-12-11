@@ -104,9 +104,11 @@
 /* Today's title handover (G5). The large title hides as soon as it reaches the
  * top edge, and the compact title fades into the minimal header in its place. */
 .mike-today-head .mike-today-title {
-  transition: opacity 180ms var(--mike-ease-standard);
+  /* No transition on the way back: the greeting must be there on the first frame the header returns. */
+  transition: none;
 }
 .mike-today-head[data-title-scrolled="true"] .mike-today-title { opacity: 0; }
+.mike-today-head[data-title-scrolled="true"] .mike-today-title { transition: opacity 180ms var(--mike-ease-standard); }
 
 .ms-header .mike-header-compact {
   position: absolute;

@@ -57,6 +57,8 @@ export interface HapticOptions {
   /** With no Capacitor Haptics plugin, buzz through `navigator.vibrate` where
    *  the browser has it. Off by default so existing taps stay silent on web. */
   webFallback?: boolean;
+  /** A discrete confirmation may retain its haptic in a reduced-motion pose. */
+  allowWithReducedMotion?: boolean;
 }
 
 /** A short tick, in milliseconds, for the browser fallback. */
@@ -86,7 +88,7 @@ function webVibrate(): void {
  * use `navigator.vibrate` when the native plugin is absent.
  */
 export function haptic(kind: HapticKind, options: HapticOptions = {}): void {
-  if (prefersReducedMotion()) return;
+  if (!options.allowWithReducedMotion && prefersReducedMotion()) return;
   const plugin = hapticsPlugin();
   if (!plugin) {
     if (options.webFallback) webVibrate();

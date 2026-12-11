@@ -1,3 +1,4 @@
+import { EarnedItems } from "./components/mascot/EarnedItems";
 import { MascotLayer } from "./components/mascot/MascotLayer";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
@@ -497,7 +498,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       return;
     }
     // Settings is reached from the avatar, not a tab: back returns to Today.
-    if (state.view === "preferences") {
+    if (state.view === "preferences" || state.view === "mascotItems") {
       dispatch({ type: "navigate", view: "diary" });
       return;
     }
@@ -1002,7 +1003,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         </div>
       </div>
       {/* The buddy: a see-through layer above Today's scroll content and below the dock (.phone-bottom, z 11) and every sheet. */}
-      <MascotLayer />
+      <MascotLayer scroller={scroller} suspended={suspended} />
       {/* Add food sheet renders before the dock footer so its commit lane precedes the dock in DOM and tab order. */}
       <AddFoodSheet
         open={isAddFoodSheetOpen}
@@ -1089,6 +1090,7 @@ function headerScrollTitle(route: string, view: View): string {
     case "recommendations":
       return "Mike";
     case "preferences":
+    case "mascotItems":
       return "";
     case "signin":
       return "Sign in";
@@ -1114,6 +1116,8 @@ function viewLabel(view: View): string {
       return "Meals";
     case "preferences":
       return "More";
+    case "mascotItems":
+      return "Earned items";
     case "education":
       return "Vitamin guide";
     case "account":
@@ -1145,9 +1149,11 @@ function PrimaryTabView({ view }: { view: View }) {
 
 /** Underlying phone content beneath the full-screen AddFoodSheet modal. */
 function MobileBaseContent() {
-  const { state } = useAppState();
+  const { state, dispatch } = useAppState();
   if (state.portion && state.portion.entryId) return <PortionScreen />;
   switch (state.view) {
+    case "mascotItems":
+      return <EarnedItems onBack={() => dispatch({ type: "navigate", view: "diary" })} />;
     case "nutrients":
       return <NutrientsScreen />;
     case "recommendations":

@@ -39,24 +39,68 @@ describe("the rig", () => {
   });
 });
 
-describe("the static renderer", () => {
-  it("draws the pose and equipped items, and every motion method is an inert seam", async () => {
+describe("the face renderer", () => {
+  it("draws only the cropped head and its expression: no limbs, no feet, no halo", () => {
+    for (const b of RIG_BUDDIES) for (const t of ["light", "dark"] as const) {
+      const svg = rigSvg({ buddy: b, theme: t, face: true });
+      ["eyes", "mouth", "body", "buddy"].forEach((id) => expect(svg).toContain(`id="${id}"`));
+      ["arm-l", "arm-r", "foot-l", "foot-r", "leg-l", "halo", "anchors"].forEach((id) => expect(svg).not.toContain(`id="${id}"`));
+      expect(svg).toContain("clip-path");
+      expect(svg.length).toBeLessThan(20_000);
+    }
+  });
+
+  it("swaps the expression and pulses the face with transform only, and never translates", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
-    const r = new SvgRenderer(host);
-    r.setBuddy("sprig", "dark");
-    expect(host.querySelector("#sprout-l")).toBeTruthy();
-    r.setLocomotion("sit");
-    expect(r.currentPose).toBe("sit");
-    r.equip({ head: "beanie", face: "round-glasses" });
-    expect(host.querySelector('[data-slot="head"]')).toBeTruthy();
-    expect(host.querySelector("#accessory-round-glasses")).toBeTruthy();
-    await r.play("cheer"); // resolves at once: no motion yet
-    r.setReducedMotion(true);
-    expect(host.hasAttribute("data-reduced")).toBe(true);
-    expect(host.getAnimations?.().length ?? 0).toBe(0);
-    r.destroy();
-    expect(host.querySelector("svg")).toBeNull();
+    const animated: Keyframe[][] = [];
+    const proto = Element.prototype as unknown as { animate?: (frames: Keyframe[]) => unknown };
+    const original = proto.animate;
+    proto.animate = function (frames: Keyframe[]) {
+      animated.push(frames);
+      return { finished: Promise.resolve(), cancel() { /* no-op */ } };
+    };
+    try {
+      const r = new SvgRenderer(host);
+      r.setBuddy("sprig", "dark");
+      expect(host.querySelector("#body-fruit")).toBeTruthy();
+      expect(host.querySelector("#arm-l")).toBeNull();
+      r.equip({ head: "beanie", face: "round-glasses" });
+      expect(host.querySelector('[data-slot="face"]')).toBeTruthy(); // the face wears what sits on the face
+      expect(host.querySelector('[data-slot="head"]')).toBeNull();
+      await r.play("cheer", { moment: "full" });
+      const properties = new Set(animated.flat().flatMap((f) => Object.keys(f)).filter((k) => !["offset", "easing", "composite"].includes(k)));
+      expect([...properties].every((k) => k === "transform" || k === "opacity")).toBe(true);
+      const transforms = animated.flat().map((f) => String(f.transform ?? "")).filter(Boolean);
+      expect(transforms.every((t) => /^scale\(/.test(t))).toBe(true); // a pulse, never a move
+      r.destroy();
+      expect(host.querySelector("svg")).toBeNull();
+    } finally {
+      proto.animate = original;
+    }
+  });
+
+  it("is a static expression swap under Reduce Motion: no scale and no translation", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const animated: Keyframe[][] = [];
+    const proto = Element.prototype as unknown as { animate?: (frames: Keyframe[]) => unknown };
+    const original = proto.animate;
+    proto.animate = function (frames: Keyframe[]) {
+      animated.push(frames);
+      return { finished: Promise.resolve(), cancel() { /* no-op */ } };
+    };
+    try {
+      const r = new SvgRenderer(host);
+      r.setReducedMotion(true);
+      expect(host.hasAttribute("data-reduced")).toBe(true);
+      await r.play("tap");
+      await r.play("cheer", { moment: "group" });
+      expect(animated.flat().some((f) => "transform" in f)).toBe(false);
+      r.destroy();
+    } finally {
+      proto.animate = original;
+    }
   });
 });
 

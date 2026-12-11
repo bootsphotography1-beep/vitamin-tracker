@@ -8,6 +8,7 @@ const VIEW_SCREENS: Record<View, string> = {
   nutrients: "charts",
   recommendations: "mike",
   preferences: "settings",
+  mascotItems: "settings",
   education: "education",
   account: "account",
   signin: "signin",
@@ -43,7 +44,7 @@ export function screenNameFor(state: AppState, inputs: ScreenInputs): string {
 export function useScreenAnalytics(state: AppState, inputs: ScreenInputs): void {
   const screen = screenNameFor(state, inputs);
   const layout = inputs.desktop ? "desktop" : "phone";
-  const nutrient = !inputs.onboarding && state.nutrientDetail ? state.nutrientDetail : null;
+  const nutrient = !inputs.onboarding && !state.privateNutrientDetail && state.nutrientDetail ? state.nutrientDetail : null;
   const previousScreen = useRef(screen);
 
   useEffect(() => {
