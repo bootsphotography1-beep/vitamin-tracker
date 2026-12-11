@@ -341,13 +341,19 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
       expect(off(squashAt! - t0, sb.holdMs + VISIBLE_LATENCY_MS)).toBeLessThan(60);
 
       // 2. Today is hidden until the iris: through hold and squash the backdrop is opaque with a closed hole.
+      // (The hole's animations start on the animation frame after the iris timer and the phase label one frame after that, so
+      // the last squash frame may already show a frame's worth of growth: closed until 45 ms before the label, and tiny after.)
       for (const x of samples.filter((q) => q.phase === "hold" || q.phase === "squash")) {
-        expect(x.r).toBe(0);
+        if (x.t < phaseAt.iris - 45) expect(x.r).toBe(0);
+        else expect(x.r).toBeLessThan(0.15 * irisEnd);
         expect(x.opacity).toBe("1");
       }
 
       // 3. The iris grows from the buddy over the storyboard duration: monotonic, many intermediate frames, no pop.
-      const iris = samples.filter((x) => x.phase === "iris" || x.phase === "flight" || x.phase === "land").filter((x) => x.r > 0);
+      const irisAll = samples.filter((x) => x.phase === "iris" || x.phase === "flight" || x.phase === "land").filter((x) => x.r > 0);
+      // (after the hole has passed the screen corner the animations are cancelled with the splash; those frames are not the iris)
+      const firstFull = irisAll.findIndex((x) => x.r >= 0.98 * irisEnd);
+      const iris = firstFull === -1 ? irisAll : irisAll.slice(0, firstFull + 1);
       expect(irisEnd).toBeGreaterThan(440); // px: the farthest screen corner from the iris centre
       const mid = iris.filter((x) => x.r > 0.1 * irisEnd && x.r < 0.9 * irisEnd);
       expect(mid.length).toBeGreaterThanOrEqual(5);

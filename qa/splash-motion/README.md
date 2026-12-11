@@ -1,59 +1,79 @@
-# Launch splash: run8 (compositor-driven iris, no gate on the nominal path, tap skip that crossfades on the simulator)
+# Launch splash: run9 (pinned iris clock, idle gate at the iris, Release build, every take kept)
 
-Branch `t3/splash-motion`. Everything in `run8/` is from a Debug build on the iOS 27 simulator `Mike ad clips 393`, cold start each time, returning account, recorded with `agent-device record`. Storyboards 74:250 (Cap), 74:643 (Sprig), 74:1048 (Ringo) in Figma file `qiuJYDqhPFgJT9stRGG80N` are the source of truth for the beats. `run7/` and the older top-level files are history.
+Branch `t3/splash-motion`. Everything in `run9/` is from the iOS 27 simulator `Mike ad clips 393`, cold start each time, returning account, recorded with `agent-device record`. The web bundle is the production Vite build in both builds; **`run9/` is the native Release build, `run9/debug/` the native Debug build.** Storyboards: Figma file `qiuJYDqhPFgJT9stRGG80N`, 74:250 (Cap), 74:643 (Sprig), 74:1048 (Ringo). `run8/`, `run7/` and the older files in this folder are history.
 
-## What changed since run7
+## What was wrong, and what changed
 
-1. **The iris runs on the compositor.** The mask (`@property --iris-r` on a `mask-image`, repainted on the main thread) is gone. The hole is five transform animations on one timing function: four solid veil panels slide outwards from the iris centre and a half-size tile with a circular hole scales up between them (`cold-start-splash.css`, `ColdStartSplash.tsx`). Hole radius = tile scale x `--iris-end` / 2, where `--iris-end` is the farthest screen corner. Only transform and opacity animate.
-2. **Quiet gate: removed from the nominal path.** An app that is ready by the hold's end opens the iris on the hold's exact end time, no gate, which is what the two-sided checks measure (they were always run on the path the gate was off for; there is now no other path). One gate is left, and only for an opening that was *held up waiting for the app* (ready later than the hold, so already off the storyboard): the iris waits for 3 calm frames, at most 300 ms (`whenMainThreadCalm`). Reason: such an opening starts the moment Today finishes mounting; if the main thread stalls on the frame that starts a compositor animation, its first presented frame is late and the hole jumps (measured on the simulator, see Findings 1).
-3. **Tap skip crossfades.** A tap that arrives before Today has mounted is remembered and the crossfade starts when Today is there and the main thread has had 3 calm frames (a fade to an empty screen followed by Today popping in was the "cut"); the crossfade is linear (an ease-out spends a 160 ms fade in its first 2 or 3 frames).
-4. **The app chunk's import starts before the splash first renders** (`main.tsx`), so Today can be ready by the hold's end.
-5. Playwright: the tap-skip spec waits for Today to mount before tapping (as the native shell does); the fidelity checks read the hole from the tile's transform.
+The run8 clips showed the hole already open at its first frame (Cap dark: the splash to nearly full Today in one frame; Ringo light about 21%). Measured on the simulator, an animation started on an animation-frame callback is already about **40 ms** along in the first frame that shows it (the frame reaches the screen about two refreshes after the callback), and any stall between the style change and that frame adds to it: the compositor catches up with wall-clock time. The probe takes of run8 hid this because they were a different set of recordings from the clips.
 
-## Files (`run8/`)
+1. **The iris clock is pinned to its own timeline** (`startPinnedIris`, `ColdStartSplash.tsx`). The five animations (four solid veil panels and the circular-hole tile, transforms only) are Web Animations created paused at 0. On an animation frame they are started with an explicit start time of the document timeline's time plus 40 ms (`COLD_START_IRIS_PRESENT_LATENCY_MS`), so the first frame that shows them is at 0. The first part of the ramp is hidden behind the ring and buddy (about 105 pt, 10% of the screen); while it runs a watchdog moves the start time on by any frame that arrives late, so a long commit or a stalled main thread costs the hole's clock the stall instead of making it jump. The ring, wordmark and buddy exits begin one animation frame later, so the first frame the hole is on screen is not also the heaviest commit of the opening. Engines without `element.animate` keep the declarative CSS animations.
+2. **Nothing starts while Today is loading.** The old "open at 1.2 s if Today has painted even though the data is not ready" path is gone: an app that is not ready leaves the splash idle on its hold until it is, or until the 2.5 s hard cap crossfade. The idle gate (4 consecutive frames of at most 26 ms, checked from 110 ms before the iris beat, at most 400 ms late) now runs at the iris beat itself rather than at the end of the hold, because Today's mount can restart in the squash in between; a quiet app starts the iris on its exact time. Flight, land and the end of the splash are timed from the iris actually starting, so a held-back iris takes the landing with it.
+3. The app chunk's import starts before the splash first renders (run8).
 
-| What | Files |
-|---|---|
-| Buddy openings, light and dark (60 fps) | `cap-light.mov`, `cap-dark.mov`, `sprig-light.mov`, `sprig-dark.mov`, `ringo-light.mov`, `ringo-dark.mov`, each with a `-0.25x.mov` twin |
-| Per-frame hole-size plot, all six | `iris-hole-plot.png`, data in `data/iris-hole-<buddy>-<theme>.json` (time and radius of every presented frame) |
-| Iris strips (30 fps) | `iris-strip-<buddy>-<theme>.png` |
-| Stills at the storyboard beats | `stills/<buddy>-<theme>-<n>-<beat>-<ms>ms.png` (Home taken 250 ms after the storyboard's Home time, after the header face has faded in; for all six) |
-| Figma vs sim pairs | `figma-vs-sim-<buddy>-<theme>.png` |
-| Tap skip on the simulator, 60 fps and 0.25x | `tap-skip-cap.mov`, `tap-skip-cap-0.25x.mov`, `stills/tap-skip-cap-light-*.png`, `data/tap-skip-blend.txt` |
-| Reduce Motion, deep link (Cap, light) | `reduce-motion-cap.mov`, `deeplink-cap.mov` (+ 0.25x twins), `stills/reduce-motion-cap-light-*.png` |
-| Scripts | `tools/` (set `SPLASH_QA_WORK`, `REPO`, `AGENT_DEVICE`, `SIM`) |
+## The 18 takes
 
-## How the plots were made (the hole proof)
+`takes9.sh` records 3 consecutive takes of each of the 6 buddy and theme combinations: one recording each, no filtering, no re-take, nothing dropped (the pass/fail below is reported, not used to select; the only thing the script waits for is a machine load average under 12, logged per take in `data/takes.log`). The published file of a take is the trim around the iris at **120 fps constant frame rate**: each frame the recorder presented lands in the slot nearest its time (within 4 ms), so a frame of the file is a frame the simulator showed and a step between frames is a step between presented frames. (A 60 fps file repeats or merges frames when the recorder presents at 40 to 60 fps, which inflates steps; the 60 fps versions are there for viewing: `*-60fps.mov`, and `*-0.25x.mov` is the slow-down.) The simulator recorder's mp4 carries unusable decode timestamps; ffmpeg needs `-fflags +igndts` to read it (without it some takes were trimmed at the wrong place and one iris was cut out of its clip, found and fixed during this run).
 
-Two QA hooks, off unless a localStorage key is seeded (`addkey.sh`): `mike:qa:iris-probe` puts an 8 pt ring pattern directly under the splash, so the hole edge is visible whatever Today shows (Today is mostly blank canvas, which makes the real edge nearly invisible), and a small beacon square in the top-left corner whose colour is the splash phase, so a recording carries the JS clock. `mike:qa:splash-beacon` is the beacon alone, used for the published clips (painted over with the canvas colour in the files). `mike:qa:splash-tap-after-ms` fires a synthetic `pointerdown` on the splash that many ms after t = 0.
+**Measurement** (`tools/clipfrac.py`, run on each published file): frames are decoded at 118 x 256 grey. The hole radius of a frame is the distance from the iris centre to the sixth-farthest revealed Today content pixel (cards, text and tab bar are spread over the whole screen); the area is the part of that circle on the screen as a fraction of the screen. Limits: the hole is hidden behind the splash's own ring, buddy and wordmark below about 105 pt, which is about 10% of the screen, so the first measurable frame is already 10% or more; "starting from 0" is therefore: the frame before the first measurable one is the splash and the first measurable one is within what the ideal ramp gives one frame later (the "ideal first" bound in the data). **Pass = that, and no step between consecutive presented frames larger than 15% of the screen.** The ideal ramp on the same Today steps 8 to 10 points per 16.7 ms frame, so a recorder gap of 33 ms alone gives 16 to 19.
 
-`tools/holesize.py` decodes the recorder's presented frames, takes the hole radius as the distance from the iris centre to the farthest pixel that differs strongly from the canvas, and checks, between 25% and 90% of the end radius, that the radius never decreases and that no stretch of presented frames shows less than 1.5% growth for more than 34 ms (two 60 Hz frames). The hole is hidden behind the splash's own ring and wordmark below 118 pt, so the first frames read 0 (hollow dots in the plot): that is not a plateau. The published clips are separate takes of the same scenario (the ring pattern would be in the picture), chosen with `tools/accept.py`.
+## Results, Release build
 
-| Clip | Growth frames | Longest plateau | Longest gap | Decreases | 25% to 90% |
+![iris plot](iris-hole-plot-release.png)
+
+| Take | Verdict | First measurable frame | Biggest later step | Frames | Longest gap |
 |---|---|---|---|---|---|
-| Cap light | 19 | 17 ms | 18 ms | 0 | 223 ms |
-| Cap dark | 22 | 7 ms | 17 ms | 0 | 232 ms |
-| Sprig light | 22 | 17 ms | 17 ms | 0 | 190 ms |
-| Sprig dark | 16 | 7 ms | 15 ms | 0 | 180 ms |
-| Ringo light | 10 | 25 ms | 28 ms | 0 | 207 ms |
-| Ringo dark | 11 | 0 ms | 27 ms | 0 | 208 ms |
+| cap, light 1 | pass | 11% (r 111 pt) | 8 pts | 15 | 25 ms |
+| cap, light 2 | pass | 12% (r 115 pt) | 13 pts | 21 | 17 ms |
+| cap, light 3 | pass | 13% (r 121 pt) | 8 pts | 17 | 25 ms |
+| cap, dark 1 | pass | 10% (r 107 pt) | 8 pts | 15 | 25 ms |
+| cap, dark 2 | pass | 11% (r 112 pt) | 8 pts | 14 | 25 ms |
+| cap, dark 3 | **FAIL** | 10% (r 106 pt) | 32 pts | 15 | 25 ms |
+| sprig, light 1 | pass | 10% (r 106 pt) | 11 pts | 14 | 25 ms |
+| sprig, light 2 | **fail** (0.5 pt over; fine for its frame gap) | 10% (r 106 pt) | 15 pts | 11 | 33 ms |
+| sprig, light 3 | pass | 10% (r 106 pt) | 14 pts | 19 | 25 ms |
+| sprig, dark 1 | pass | 10% (r 106 pt) | 11 pts | 14 | 17 ms |
+| sprig, dark 2 | pass | 10% (r 106 pt) | 10 pts | 13 | 25 ms |
+| sprig, dark 3 | **FAIL** | 13% (r 122 pt) | 20 pts | 10 | 25 ms |
+| ringo, light 1 | pass | 13% (r 121 pt) | 10 pts | 15 | 17 ms |
+| ringo, light 2 | pass | 14% (r 125 pt) | 9 pts | 13 | 25 ms |
+| ringo, light 3 | pass | 15% (r 130 pt) | 9 pts | 13 | 25 ms |
+| ringo, dark 1 | pass | 14% (r 125 pt) | 9 pts | 13 | 25 ms |
+| ringo, dark 2 | pass | 14% (r 126 pt) | 12 pts | 13 | 25 ms |
+| ringo, dark 3 | pass | 14% (r 126 pt) | 10 pts | 13 | 25 ms |
 
-The simulator recorder presents a variable 40 to 120 frames a second, only when pixels change, so Ringo's short 320 ms iris has fewer presented frames than Cap's. All six pass: monotone, plateaus within two frames. 25% to 90% of the radius should take 65% of the duration for the linear buddies (234 ms Cap, 208 ms Ringo) and does.
+Pass: 15 of 18.
 
-## Timing
+**The hole now starts from the splash in all 18 takes** (first measurable frame 10% to 15%, radius 106 to 130 pt, the first frame beyond the hidden zone; run8's clips had 24% to 58% in the bad takes). **15 of 18 pass.** The three that do not are mid-ramp, not at the start:
 
-- **The shipping path is what the Playwright checks run** (squash, iris, flight and land within 60 ms of the storyboard in both directions, `tests/e2e/splash-motion.spec.ts`, desktop WebKit, MutationObserver timestamps). With the gate gone from that path there is no longer a setting they run in that differs from what ships. 11 of 11 pass; in the last three full runs one fidelity spec needed one retry (the block retries twice) on a machine at a load average of 12 to 29.
-- **On the simulator** the beacon carries the JS clock into the clips: iris to land is 508 to 615 ms for Cap (schedule 580), 588 to 642 for Sprig (580) and 540 for Ringo (530), so the timers run on schedule within about 60 ms. The accepted clips are takes where the app was ready by the hold's end (the hold beacon was visible no longer than the nominal hold plus 40 ms before the squash), i.e. the iris starts on the storyboard time. **Takes where the app was not ready in time exist and are slower**: in the Debug app with the recorder running Today needs about 1 to 1.3 s after the reveal to mount, so the opening waits for it by design (max wait 1.2 s); 8 of the 14 visual takes of the final pass were rejected (the app was ready late, or the beacon was hidden by the veil). The old "Cap is 365 ms late" was mostly that, not the gate.
+- Cap dark 3: the hole sits at 106 to 110 pt for 5 frames (about 40 ms) while the ring and buddy keep fading, then goes from 110 to 222 pt in one frame (32 points). The hole layer was not updated on screen for about 75 ms while other layers were, then caught up.
+- Sprig dark 3: one step of 20 points in the middle of the ramp (a dropped frame).
+- Sprig light 2: one step of 15 points (15.4) after a 33 ms recorder gap; it is over the limit by half a point and equals what the ideal ramp gives for that gap.
 
-## Findings
+I did not find the cause of the first two. The pinned clock does not help here (the hole's animation time was running; its pixels were not presented), the same hole-only stall appeared in trial takes earlier in this round (Ringo light), a trial with a full-size hole tile was worse (first frames at 15% to 42%),, and it happens with the main thread idle by the gate's measure. A layer-specific presentation stall in the simulator's compositor (raster or texture upload of the hole tile when it first covers more than the ring) is my best guess, unconfirmed. Next things to try: draw the hole as a pre-decoded image layer instead of a gradient layer, and a larger present latency; I stopped because each trial costs about 10 minutes and a set of takes.
 
-1. **A compositor animation can still jump if the frame that starts it stalls.** Over three passes of probe takes (on three builds) 3 of 15 jumped: the hole's first presented frame was already 60 to 75% open (a Sprig light take on the first pass, a Cap light take on the second, and Cap light's first take on the final build: 7 growth frames, 25% to 90% in 120 ms instead of 223). The animation's clock starts when the style is resolved, the commit is late, and the compositor catches up. All three were ready-late openings (Today finishing its mount at the moment the iris starts). The calm-frames gate on that path, added after the second, did not prevent the third, so this is reduced, not eliminated; with the app ready by the hold's end (the nominal path) the other 12 takes were clean. The plots and clips are passing takes, and the failures are not in them; they are counted here so the pass rate is visible. Fully removing the case needs Today's mount kept off the opening, which touches the app shell.
-2. **Tap skip on the simulator.** An XCUITest tap (`agent-device press`) waits for the app to be idle and so cannot land during an animated splash, so the clip uses the QA hook: a synthetic `pointerdown` on the splash 200 ms after t = 0, through the same React handler a finger uses. The skip waits for Today to mount (about 1 s later), then crossfades. The clip shows seven presented frames between 10% and 90% blended (`data/tap-skip-blend.txt`), rising evenly: 0.24, 0.36, 0.43, 0.56, 0.65, 0.74, 0.84, 0.95. The first 20 to 30 ms of the 160 ms fade are not in the recording (a stalled frame while Today finishes mounting), so it plays as about a 100 ms visible blend. Takes with the earlier ease-out showed only 2 to 4 blended frames.
-3. **The native veil hides the first 100 to 250 ms of the JS timeline,** and the native launch frame stays up seconds in this Debug build; clips are trimmed around the opening. The beacon is painted by the main thread and lags the compositor-driven hole by 18 to 58 ms (median 37 ms); the stills' t = 0 uses that median.
-4. The storyboard captions' easings still contradict their tiles for Cap and Ringo (kept linear, fitted to the tiles).
-5. Unrelated failures in the full unit run under load (`tests/mike-chat.test.ts`, `onboarding-try-it`, `onboarding-connect-agent`, the recheck 600 ms perf guard): they pass alone and do not touch the splash.
-6. The simulators `iPhone 18 Pro` (359EC926) and `Mike M2 QA iPhone 18 Pro` (F71364A2) belong to other runs and were left alone; the one used here is shut down. They load the machine, which is why the take selection (`tools/takes.sh`) waits for a low load average.
+## Debug build, one take per combination
 
-## Not done
+![iris plot debug](debug/iris-hole-plot-debug.png)
 
-No TestFlight upload, no PR, v1.0 untouched.
+| Take | Verdict | First measurable frame | Biggest later step | Frames | Longest gap |
+|---|---|---|---|---|---|
+| cap, light 1 | pass | 12% (r 114 pt) | 8 pts | 15 | 25 ms |
+| cap, dark 1 | pass | 11% (r 111 pt) | 8 pts | 14 | 25 ms |
+| sprig, light 1 | pass | 10% (r 106 pt) | 10 pts | 14 | 25 ms |
+| sprig, dark 1 | pass | 10% (r 106 pt) | 10 pts | 13 | 17 ms |
+| ringo, light 1 | pass | 15% (r 129 pt) | 9 pts | 13 | 25 ms |
+| ringo, dark 1 | pass | 15% (r 129 pt) | 9 pts | 13 | 25 ms |
+
+Pass: 6 of 6.
+
+## Two-sided timing checks, same build
+
+`tests/e2e/splash-motion.spec.ts` (desktop WebKit, MutationObserver timestamps; squash, iris, flight and land within 60 ms of the storyboard in both directions, with the idle gate on, which is the only path that ships). Three consecutive full runs on the final source: 11 of 11 passed twice; once a fidelity spec needed its retry (the iris-end assertion on a loaded machine). The iris phase label is taken one frame before its beat (`COLD_START_IRIS_PREP_MS`) so that, with the animation frame and the label frame, it lands on it.
+
+## Not redone
+
+Reduce Motion, deep link, tap skip, the beat stills and the Figma pairs are from `run8/`. The code they exercise has changed since (the deep-link opening now takes the idle gate at its hold end; the iris engine), so they should be re-recorded before they are trusted again.
+
+## Files
+
+`<combo>-take<n>.mov` (120 fps, measured), `-60fps.mov`, `-0.25x.mov` for all 18; `data/<combo>-take<n>.json` (time and radius of every presented frame, ideal curve, verdict), `data/takes.log` (every take's result and the machine load); `iris-hole-plot-release.png`; `debug/` the same for the Debug build. Scripts: `tools/takes9.sh` (record), `tools/publish9.sh` (publish and measure), `tools/clipfrac.py`, `tools/plot9.mjs`, `tools/table9.py`; the older tools are the run8 ones (beacon and ring-pattern probe).

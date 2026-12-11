@@ -26,10 +26,12 @@ import {
   COLD_START_EARLY_HOLD_MS,
   COLD_START_EARLY_READY_THRESHOLD_MS,
   COLD_START_HARD_CAP_MS,
+  COLD_START_IRIS_PRESENT_LATENCY_MS,
+  COLD_START_IRIS_PREP_MS,
   COLD_START_QUIET_FRAME_MS,
   COLD_START_QUIET_FRAMES,
+  COLD_START_QUIET_LEAD_MS,
   COLD_START_QUIET_MAX_EXTRA_MS,
-  COLD_START_MAX_WAIT_MS,
   COLD_START_REDUCED_FADE_MS,
   COLD_START_REDUCED_MIN_HOLD_MS,
   COLD_START_SKIP_FADE_MS,
@@ -81,7 +83,6 @@ export {
   COLD_START_EARLY_HOLD_MS,
   COLD_START_EARLY_READY_THRESHOLD_MS,
   COLD_START_HARD_CAP_MS,
-  COLD_START_MAX_WAIT_MS,
   COLD_START_REDUCED_FADE_MS,
   COLD_START_REDUCED_MIN_HOLD_MS,
   COLD_START_SKIP_FADE_MS,
@@ -102,7 +103,6 @@ export const HANDOFF_TARGET_WAIT_MS = 3000;
 /** If the Welcome ring transition never reports its end, land this much later. */
 const HANDOFF_LAND_SLACK_MS = 120;
 /** Poll interval when waiting between 1.2 s max wait and 2.5 s hard cap for Today to paint. */
-const TODAY_PAINT_POLL_MS = 50;
 
 /** The splash's ring box and figure box, in CSS px (matched to LaunchRingMark / veil). */
 export const COLD_START_RING_PX = 176;
@@ -250,6 +250,13 @@ export function markColdStartDone(): void {
 /** Test helper: pretend the page has just cold-started. */
 export function resetColdStartSplashForTest(): void {
   coldStartDone = false;
+  // The unit tests drive time with fake timers and no frame loop, so the idle gate is off unless a test turns it on.
+  quietGateEnabled = false;
+}
+
+let quietGateEnabled = true;
+export function setColdStartQuietGateForTest(on: boolean): void {
+  quietGateEnabled = on;
 }
 
 /** `?splash=1` keeps the splash on screen so it can be inspected (Playwright). */
@@ -345,6 +352,70 @@ function whenMainThreadCalm(run: () => void): () => void {
   };
 }
 
+/**
+ * Calls `run` at `dueMs` from now, or, if the main thread is not idle then, at the first moment it has had
+ * COLD_START_QUIET_FRAMES calm frames in a row (at most COLD_START_QUIET_MAX_EXTRA_MS later). The idle check starts
+ * COLD_START_QUIET_LEAD_MS before `dueMs`, so an idle app is not delayed at all. Returns a cancel function.
+ */
+function runWhenIdle(dueMs: number, run: () => void): () => void {
+  const hasFrames = quietGateEnabled && typeof window !== "undefined" && typeof window.requestAnimationFrame === "function";
+  if (!hasFrames) {
+    const id = window.setTimeout(run, dueMs);
+    return () => window.clearTimeout(id);
+  }
+  let rafId = 0;
+  let calm = 0;
+  let due = false;
+  let done = false;
+  let last = 0;
+  let dueAt = 0;
+  const go = () => {
+    if (done) return;
+    done = true;
+    window.cancelAnimationFrame(rafId);
+    window.clearTimeout(leadId);
+    window.clearTimeout(dueId);
+    window.clearTimeout(capId);
+    run();
+  };
+  const tick = () => {
+    const now = performance.now();
+    calm = now - last <= COLD_START_QUIET_FRAME_MS ? calm + 1 : 0;
+    last = now;
+    if (calm >= COLD_START_QUIET_FRAMES && due) {
+      go();
+      return;
+    }
+    if (due && now - dueAt >= COLD_START_QUIET_MAX_EXTRA_MS) {
+      go();
+      return;
+    }
+    rafId = window.requestAnimationFrame(tick);
+  };
+  const leadId = window.setTimeout(() => {
+    last = performance.now();
+    rafId = window.requestAnimationFrame(tick);
+  }, Math.max(0, dueMs - COLD_START_QUIET_LEAD_MS));
+  const dueId = window.setTimeout(() => {
+    due = true;
+    dueAt = performance.now();
+    if (!rafId) {
+      last = dueAt;
+      rafId = window.requestAnimationFrame(tick);
+    } else if (calm >= COLD_START_QUIET_FRAMES) {
+      go();
+    }
+  }, dueMs);
+  const capId = window.setTimeout(go, dueMs + COLD_START_QUIET_MAX_EXTRA_MS + 150);
+  return () => {
+    done = true;
+    window.cancelAnimationFrame(rafId);
+    window.clearTimeout(leadId);
+    window.clearTimeout(dueId);
+    window.clearTimeout(capId);
+  };
+}
+
 export function ColdStartSplash({
   ready,
   onDone,
@@ -368,6 +439,16 @@ export function ColdStartSplash({
   const [useCssIris] = useState(() =>
     irisModeProp ? irisModeProp === "property" : true,
   );
+
+  // The hole's five transform animations run as Web Animations that this component starts itself, on a frame boundary and
+  // with an explicit start time, so their clock starts on the frame that carries them and not whenever the style happened to
+  // resolve. Engines without element.animate (and jsdom) keep the declarative CSS animations (`is-iris-active`).
+  const [useWaapiIris] = useState(
+    () => useCssIris && typeof document !== "undefined" && typeof document.createElement("div").animate === "function",
+  );
+  const pinnedIrisRef = useRef<{ stop: () => void } | null>(null);
+  const idleCancelRef = useRef<() => void>(() => {});
+  const afterIrisRef = useRef<() => void>(() => {});
 
   // Opening sequence states
   const [phase, setPhase] = useState<SplashPhase>(() => (veiled ? "veiled" : "hold"));
@@ -431,6 +512,10 @@ export function ColdStartSplash({
   const clearSequenceTimers = useCallback(() => {
     for (const id of seqTimersRef.current) window.clearTimeout(id);
     seqTimersRef.current = [];
+    pinnedIrisRef.current?.stop();
+    pinnedIrisRef.current = null;
+    idleCancelRef.current();
+    idleCancelRef.current = () => {};
     if (irisAnimRef.current) {
       try {
         irisAnimRef.current.cancel();
@@ -584,6 +669,111 @@ export function ColdStartSplash({
     [],
   );
 
+  // Starts the iris hole on its own clock. The five animations are created paused at 0 (so nothing of them is left to set up),
+  // and on the next animation frame they are started with an explicit start time: that frame's time plus the pipeline's
+  // latency (COLD_START_IRIS_PRESENT_LATENCY_MS). A frame is on screen about two refreshes after the callback that set it up,
+  // and an animation whose clock started at the callback is already that far along in its first presented frame, which is
+  // the "hole already open" first frame; started in the future, the first frame that shows it is at 0. `afterStart` runs one frame later and carries everything else that changes at the
+  // iris beat (ring, wordmark and buddy exits), so the first frame the hole is on screen is not also the heaviest commit of the
+  // opening.
+  const startPinnedIris = useCallback(
+    (endRadiusPx: number, durationMs: number, easing: string, afterStart: () => void): boolean => {
+      const backdrop = rootRef.current?.querySelector<HTMLElement>(".cold-start-splash__backdrop");
+      if (!backdrop || typeof window.requestAnimationFrame !== "function") return false;
+      const R = endRadiusPx;
+      const defs: Array<[string, string, string]> = [
+        [".cold-start-splash__veil--left", "translate3d(0.5px, 0, 0)", `translate3d(${0.5 - R}px, 0, 0)`],
+        [".cold-start-splash__veil--right", "translate3d(-0.5px, 0, 0)", `translate3d(${R - 0.5}px, 0, 0)`],
+        [".cold-start-splash__veil--top", "translate3d(0, 0.5px, 0)", `translate3d(0, ${0.5 - R}px, 0)`],
+        [".cold-start-splash__veil--bottom", "translate3d(0, -0.5px, 0)", `translate3d(0, ${R - 0.5}px, 0)`],
+        [".cold-start-splash__hole", "scale(0.002) translateZ(0)", "scale(2) translateZ(0)"],
+      ];
+      const anims: Animation[] = [];
+      try {
+        for (const [sel, from, to] of defs) {
+          const el = backdrop.querySelector<HTMLElement>(sel);
+          if (!el) continue;
+          const a = el.animate([{ transform: from }, { transform: to }], { duration: durationMs, easing, fill: "both" });
+          a.pause();
+          a.currentTime = 0;
+          anims.push(a);
+        }
+      } catch {
+        anims.forEach((a) => a.cancel());
+        return false;
+      }
+      if (anims.length === 0) return false;
+      let stopped = false;
+      let rafA = 0;
+      let rafB = 0;
+      let rafC = 0;
+      const timelineNow = () => (document.timeline?.currentTime as number | null | undefined) ?? performance.now();
+      // The first part of the ramp is hidden behind the ring and buddy (about 105 pt of the 516 pt). While it runs, a frame
+      // that arrives late (a long commit or a stalled main thread) is not allowed to eat the hole's clock: the start time is
+      // moved on by the stall, so the hole is still at 0 when it first shows instead of having caught up with the wall clock.
+      const hiddenMs = durationMs * (easing === "linear" ? 0.15 : 0.28);
+      rafA = window.requestAnimationFrame((ts) => {
+        if (stopped) return;
+        let startAt = timelineNow() + COLD_START_IRIS_PRESENT_LATENCY_MS;
+        for (const a of anims) {
+          a.currentTime = 0;
+          a.play();
+          try {
+            a.startTime = startAt;
+          } catch {
+            // the animation keeps the start time it was given by play()
+          }
+        }
+        let last = performance.now();
+        const watch = () => {
+          if (stopped) return;
+          const now = performance.now();
+          const delta = now - last;
+          last = now;
+          if (delta > COLD_START_QUIET_FRAME_MS + 2) {
+            startAt += delta - 17;
+            for (const a of anims) {
+              try {
+                a.startTime = startAt;
+              } catch {
+                // ignore
+              }
+            }
+          }
+          if (timelineNow() - startAt < hiddenMs) rafC = window.requestAnimationFrame(watch);
+        };
+        rafB = window.requestAnimationFrame(() => {
+          if (stopped) return;
+          afterStart();
+          watch();
+        });
+        void ts;
+      });
+      void Promise.all(anims.map((a) => a.finished))
+        .then(() => {
+          if (!stopped) setIrisDone(true);
+        })
+        .catch(() => {});
+      pinnedIrisRef.current = {
+        stop: () => {
+          stopped = true;
+          window.cancelAnimationFrame(rafA);
+          window.cancelAnimationFrame(rafB);
+          window.cancelAnimationFrame(rafC);
+          for (const a of anims) {
+            try {
+              a.cancel();
+            } catch {
+              // ignore
+            }
+          }
+        },
+      };
+      return true;
+    },
+    [],
+  );
+
   // Returning launch: start Beats 2 -> 3 -> 4 -> 5.
   const startOpeningSequence = useCallback(() => {
     if (openingStartedRef.current || finishedRef.current) return;
@@ -612,8 +802,18 @@ export function ColdStartSplash({
 
     const runIris = () => {
       if (finishedRef.current) return;
-      setPhase("iris");
-      setIrisStarted(true);
+      afterIrisRef.current();
+      const begin = () => {
+        setPhase("iris");
+        setIrisStarted(true);
+      };
+      if (useWaapiIris && startPinnedIris(irisEndPx, schedule.irisMs, schedule.irisEase, () => !finishedRef.current && begin())) {
+        // done is set when the animations finish; this timer is only a backstop if they never report
+        const doneId = window.setTimeout(() => setIrisDone(true), schedule.irisMs + 1500);
+        seqTimersRef.current.push(doneId);
+        return;
+      }
+      begin();
       if (!useCssIris) {
         animateSvgIris(irisEndPx, schedule.irisMs, schedule.irisEase);
       }
@@ -621,48 +821,58 @@ export function ColdStartSplash({
       seqTimersRef.current.push(doneId);
     };
 
+    // Beat 4 (flight) -> Beat 5 (land). No buddy art travels over Today: the buddy leaves in place with the ring
+    // (CSS, from the iris start), and at the storyboard's landing beat the mascot takes over in the header and fades
+    // in, so the splash ends on the buddy settled in the header and nothing roams over Today in between.
+    // These beats are timed from the iris actually starting (`afterIris`), so an iris held back by a busy main thread
+    // takes the landing with it instead of the buddy landing before the hole has opened.
+    // With the pinned (Web Animations) iris the beat's callback runs one frame early: the hole starts on the next animation
+    // frame and the phase label one frame after that, so the label (what the storyboard checks measure) is on the beat.
+    const irisPrepMs = useWaapiIris ? COLD_START_IRIS_PREP_MS : 0;
+    afterIrisRef.current = () => {
+      const sinceIris = (offsetMs: number) => Math.max(0, offsetMs - schedule.irisOffsetMs + irisPrepMs);
+      if (fliesToPerch && schedule.flightOffsetMs !== null && schedule.landOffsetMs !== null) {
+        const flightId = window.setTimeout(() => {
+          if (finishedRef.current) return;
+          setPhase("flight");
+          setFlightStarted(true);
+        }, sinceIris(schedule.flightOffsetMs));
+        seqTimersRef.current.push(flightId);
+
+        const landId = window.setTimeout(() => {
+          if (finishedRef.current) return;
+          setPhase("land");
+          setLandStarted(true);
+          const html = document.documentElement;
+          html.style.setProperty("--splash-fade-ms", `${Math.max(schedule.landMs, 120)}ms`);
+          html.setAttribute("data-splash-fade", "true");
+          performMascotHandoffOnce();
+        }, sinceIris(schedule.landOffsetMs));
+        seqTimersRef.current.push(landId);
+
+        const endId = window.setTimeout(
+          finish,
+          sinceIris(Math.max(schedule.landOffsetMs + schedule.landMs, schedule.irisOffsetMs + schedule.irisMs)),
+        );
+        seqTimersRef.current.push(endId);
+      } else {
+        // Returning user with buddy turned off in Settings (`figure === "mark"`):
+        // iris opens, M fades out cleanly, no perch flight.
+        const endId = window.setTimeout(finish, sinceIris(schedule.openSequenceMs));
+        seqTimersRef.current.push(endId);
+      }
+    };
+
     // Beat 2 (squash) -> Beat 3 (iris)
     if (schedule.squashMs > 0) {
       setPhase("squash");
-      const irisId = window.setTimeout(runIris, schedule.irisOffsetMs);
-      seqTimersRef.current.push(irisId);
+      // The iris must not start while Today is still loading: idle gate at the iris beat itself (a squash after the hold),
+      // checked from 110 ms before it, so a quiet app starts it on the exact time and a busy one waits (at most 400 ms).
+      idleCancelRef.current = runWhenIdle(Math.max(0, schedule.irisOffsetMs - irisPrepMs), runIris);
     } else {
       runIris();
     }
 
-    // Beat 4 (flight) -> Beat 5 (land). No buddy art travels over Today: the buddy leaves in place with the ring
-    // (CSS, from the iris start), and at the storyboard's landing beat the mascot takes over in the header and fades
-    // in, so the splash ends on the buddy settled in the header and nothing roams over Today in between.
-    if (fliesToPerch && schedule.flightOffsetMs !== null && schedule.landOffsetMs !== null) {
-      const flightId = window.setTimeout(() => {
-        if (finishedRef.current) return;
-        setPhase("flight");
-        setFlightStarted(true);
-      }, schedule.flightOffsetMs);
-      seqTimersRef.current.push(flightId);
-
-      const landId = window.setTimeout(() => {
-        if (finishedRef.current) return;
-        setPhase("land");
-        setLandStarted(true);
-        const html = document.documentElement;
-        html.style.setProperty("--splash-fade-ms", `${Math.max(schedule.landMs, 120)}ms`);
-        html.setAttribute("data-splash-fade", "true");
-        performMascotHandoffOnce();
-      }, schedule.landOffsetMs);
-      seqTimersRef.current.push(landId);
-
-      const endId = window.setTimeout(
-        finish,
-        Math.max(schedule.landOffsetMs + schedule.landMs, schedule.irisOffsetMs + schedule.irisMs),
-      );
-      seqTimersRef.current.push(endId);
-    } else {
-      // Returning user with buddy turned off in Settings (`figure === "mark"`):
-      // iris opens, M fades out cleanly, no perch flight.
-      const endId = window.setTimeout(finish, schedule.openSequenceMs);
-      seqTimersRef.current.push(endId);
-    }
   }, [animateSvgIris, finish, fliesToPerch, schedule, springStyles, useCssIris]);
 
   // Returning launch hold controller: early ready, nominal hold, max wait 1.2 s, hard cap 2.5 s.
@@ -692,59 +902,26 @@ export function ColdStartSplash({
         deepLink,
       });
 
-      // The iris is compositor-driven (transform animations), so a busy main thread cannot freeze it mid-way, and when the
-      // app was ready by the hold's end the opening starts on that exact time, no gating. The one case left is an opening
-      // that was held up waiting for the app: it starts the moment Today finishes mounting, when the main thread is at its
-      // busiest, and a frame stalled at the very start makes the animation's first presented frame a jump. Only then it
-      // waits for a few calm frames (at most COLD_START_QUIET_MAX_EXTRA_MS); that opening is already off the storyboard.
+      // The iris must not start while Today is still loading (a stalled frame at its start, or a stalled commit, makes the hole
+      // jump ahead). It starts on the hold's exact end when the main thread is idle by then, and as soon as it is idle otherwise.
       const wait = Math.max(0, targetAt - elapsed);
-      const readyBound = !reduced && !deepLink && readyAt > schedule.nominalHoldMs && typeof window.requestAnimationFrame === "function";
-      if (!readyBound) {
-        const dueId = window.setTimeout(openNow, wait);
-        return () => {
-          window.clearTimeout(dueId);
-        };
+      if (reduced || schedule.squashMs > 0) {
+        // (the idle gate then runs at the iris beat itself, a squash later: see startOpeningSequence)
+        const id = window.setTimeout(openNow, wait);
+        return () => window.clearTimeout(id);
       }
-      let cancelGate = () => {};
-      const dueId = window.setTimeout(() => {
-        cancelGate = whenMainThreadCalm(openNow);
-      }, wait);
-      return () => {
-        window.clearTimeout(dueId);
-        cancelGate();
-      };
+      return runWhenIdle(wait, openNow);
     }
 
-    // Data not ready yet: wait up to 1.2 s from reveal, then open only if Today has
-    // painted; otherwise hold up to the 2.5 s hard cap and crossfade cleanly.
-    let pollId = 0;
+    // Today is not ready: the splash stays idle on its hold (nothing starts, the iris least of all) until it is, or until
+    // the hard cap, when it crossfades cleanly.
     const hardCapWait = Math.max(0, COLD_START_HARD_CAP_MS - elapsed);
     const hardCapId = window.setTimeout(() => {
-      window.clearTimeout(pollId);
       if (!openingStartedRef.current && !finishedRef.current) {
         startCrossfade(reduced ? "reduced" : "hard-cap", COLD_START_REDUCED_FADE_MS);
       }
     }, hardCapWait);
-
-    const checkTodayPainted = () => {
-      if (openingStartedRef.current || finishedRef.current) return;
-      if (hasTodayPainted()) {
-        window.clearTimeout(hardCapId);
-        openNow();
-        return;
-      }
-      const nowElapsed = Math.max(0, Date.now() - origin);
-      if (nowElapsed < COLD_START_HARD_CAP_MS) {
-        pollId = window.setTimeout(checkTodayPainted, TODAY_PAINT_POLL_MS);
-      }
-    };
-
-    const maxWait = Math.max(0, COLD_START_MAX_WAIT_MS - elapsed);
-    const maxWaitId = window.setTimeout(checkTodayPainted, maxWait);
-
     return () => {
-      window.clearTimeout(maxWaitId);
-      window.clearTimeout(pollId);
       window.clearTimeout(hardCapId);
     };
   }, [active, revealed, ready, held, handoff, reduced, deepLink, schedule.nominalHoldMs, startCrossfade, startOpeningSequence]);
@@ -961,6 +1138,7 @@ export function ColdStartSplash({
       data-launch={handoff ? "first" : deepLink ? "deep-link" : "cold"}
       data-exit={exitReason}
       data-iris-mode={useCssIris ? "property" : "svg"}
+      data-iris-engine={useWaapiIris ? "waapi" : "css"}
       style={rootStyle}
       role="img"
       aria-label="Mike is opening"
@@ -970,7 +1148,7 @@ export function ColdStartSplash({
     >
       {/* Layer 4 (below ring/wordmark/buddy): solid v7 ground with circular iris opening */}
       <div
-        className={`cold-start-splash__backdrop${useCssIris ? " is-iris-css" : " is-iris-svg"}${irisStarted && !isFading ? " is-iris-active" : ""}${irisDone && !isFading ? " is-iris-done" : ""}`}
+        className={`cold-start-splash__backdrop${useCssIris ? " is-iris-css" : " is-iris-svg"}${irisStarted && !isFading && !useWaapiIris ? " is-iris-active" : ""}${irisDone && !isFading ? " is-iris-done" : ""}`}
         data-testid="cold-start-backdrop"
         aria-hidden="true"
       >
