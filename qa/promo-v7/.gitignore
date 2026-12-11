@@ -4,3 +4,4 @@ hf/*/.hyperframes/
 hf/*/.media/audio/
 hf/*/renders/
 hf/*/node_modules/
+tools/__pycache__/

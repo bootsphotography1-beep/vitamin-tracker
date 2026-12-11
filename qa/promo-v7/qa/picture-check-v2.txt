@@ -1,0 +1,22 @@
+v2/glp1-promo-vo.mp4: video stream md5 == v1
+  f 15 ( 0.50s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f 66 ( 2.20s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f108 ( 3.60s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f209 ( 6.97s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f288 ( 9.60s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f378 (12.60s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.207 max 54
+  f418 (13.93s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.092 max 13
+  f468 (15.60s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.144 max 51
+  f507 (16.90s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.162 max 51
+v2/v7-ui-promo-vo.mp4: video stream md5 == v1
+  f 15 ( 0.50s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f 66 ( 2.20s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f108 ( 3.60s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f209 ( 6.97s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f288 ( 9.60s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f378 (12.60s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f418 (13.93s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.000 max 0
+  f468 (15.60s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.115 max 34
+  f507 (16.90s) v2-v1 mean 0.000 max 0 | fresh render-v1 mean 0.134 max 33
+v2/glp1-promo-vo-4x5.mp4: video stream md5 == v1 4x5
+v2/v7-ui-promo-vo-4x5.mp4: video stream md5 == v1 4x5

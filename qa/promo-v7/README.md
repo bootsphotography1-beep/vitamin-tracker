@@ -5,6 +5,7 @@
 | `glp1-promo.mp4` | (A) GLP-1 mode: Mike as the nutrition companion on a GLP-1. 1080 × 1920, 30 fps, 17.0 s |
 | `v7-ui-promo.mp4` | (B) The v7 look: splash, onboarding transitions, Today, the face-reaction buddy. 1080 × 1920, 30 fps, 17.0 s |
 | `glp1-promo-4x5.mp4`, `v7-ui-promo-4x5.mp4` | 1080 × 1350 cuts: a centre crop (y 290–1640) of each master; the layout keeps every caption and the end card inside it |
+| `v2/*-vo*.mp4` | The same four films with the ElevenLabs voiceover (see "Voiceover") |
 
 H.264 CRF 14, yuv420p, AAC 256k 48 kHz, no metadata. No voiceover. The beats, captions, sound cues and claims check are in [STORYBOARD.md](STORYBOARD.md); the storyboard stills are in Figma (file `qiuJYDqhPFgJT9stRGG80N`, page **Promo v7**). Nothing was posted, no PR, no TestFlight.
 
@@ -57,6 +58,39 @@ Preview or snapshot a film: `cd hf/glp1 && npx hyperframes@0.10.4 preview` or `n
   - B: track `8f6fb10bf5cf4302849c7d4b4101a6a3`, "upbeat, glitchy modern pop electronic instrumental, playful and trendy, 125 BPM", from 4.08 s. Its 18.00 s section hit lands Cap on the end card (13.92 s).
 - SFX (HeyGen library via media-use): whoosh, pop, click, chime, riser, thud, swish (ids in `.media/manifest.jsonl`). Each cue is placed so the sound's measured peak lands on its frame. The style follows the Paywall Receipt (§15.6): physical sounds, rising clicks on the ring counts, a riser ending on the hit, and nothing tonal under the link.
 - Mix: music bed at 0.55, SFX at 0.22–0.62 (clicks boosted, they are quiet), then two-pass linear loudnorm to −15 LUFS, true peak −1.5 dBTP.
+
+## Voiceover (v2, 2026-12-11)
+
+`v2/` holds the voiced films: `glp1-promo-vo.mp4`, `v7-ui-promo-vo.mp4` (1080 × 1920) and `glp1-promo-vo-4x5.mp4`, `v7-ui-promo-vo-4x5.mp4` (1080 × 1350), all 17.0 s, 30 fps, AAC 256k. The v1 files above are untouched.
+
+- **Inputs:** `v2/VO_SCRIPT.md` (ElevenLabs Liam, eleven_v4; the lines and their times) and `v2/audio/glp1-vo.mp3`, `v7-ui-vo.mp3` (full 17 s tracks), generated elsewhere. No key is used or stored here.
+- **VO:** one `<audio id="vo">` track from t = 0 in each HyperFrames timeline (`hf/*/assets/audio/vo.wav`, built by `tools/vo.py`). Two lines are moved a few frames (A beat 2 −5 f, B beat 4 −3 f); see "As mixed" in `v2/VO_SCRIPT.md`.
+- **Music:** a HyperFrames volume lane on the music track, from the measured speech: −10 dB under each phrase (0.12 s down, 0.30 s back up). Measured on HyperFrames music-only stems: the music sits **9.8 dB** (A) and **8.7 dB** (B) lower under the voice than in the gaps.
+- **SFX:** same sounds, same timeline. Only cues that land on words are lowered (`tools/vo.py --solve` → `v2/audio/sfx_vo_gain.json`, applied by `tools/cues.py`). Each lowered cue sits at least 4 dB under the voice. A whoosh whose tail runs into a line keeps its peak and ramps down 60 ms before the first word (a per-cue volume lane). Cues in the gaps keep their v1 level. Clicks on words stay above the music under them. One v2-only timing change: the v7 drop whoosh is 4 frames later, because both ways of moving that line put a whip whoosh on a word. Ringo's landing pop and the link-pill swish sit under "Mike." in A and are held 4 dB under the word, so they read softly.
+- **Loudness:** HyperFrames mix → light limiter at −2.5 dBFS (at most 1.5 dB on a few peaks) → two-pass linear loudnorm (−14 LUFS, true peak target −2.0) → AAC.
+
+| File | Integrated | True peak |
+|---|---|---|
+| `v2/glp1-promo-vo.mp4` | −14.0 LUFS | −2.0 dBTP |
+| `v2/glp1-promo-vo-4x5.mp4` | −14.0 LUFS | −2.0 dBTP |
+| `v2/v7-ui-promo-vo.mp4` | −14.2 LUFS | −1.9 dBTP |
+| `v2/v7-ui-promo-vo-4x5.mp4` | −14.2 LUFS | −1.9 dBTP |
+
+- **Picture unchanged:** each v2 file carries the v1 video stream copied byte for byte (stream MD5s match). Sampled frames differ from v1 by exactly 0. A fresh HyperFrames render of the v2 timeline also matches v1 exactly for the first 12 s; after that it differs slightly (mean ≤ 0.21/255, in the GPU-rasterised settings image and the 3D layers), which is why the shipped picture is the v1 stream itself. See `qa/picture-check-v2.txt`.
+
+Re-render:
+
+```sh
+cd qa/promo-v7
+python3 tools/vo.py           # VO tracks, music duck lanes, VO tags (run first)
+python3 tools/vo.py --solve   # SFX gains, tails, the one shift -> v2/audio/sfx_vo_gain.json -> tools/cues.py
+WORKERS=2 tools/finish_vo.sh  # render each timeline, loudness, mux onto the v1 video streams -> v2/*.mp4
+python3 tools/picture_check.py glp1-promo.mp4 v2/glp1-promo-vo.mp4   # picture proof
+```
+
+The `hf/` projects now carry the voiceover. To rebuild the v1 masters (no VO, −15 LUFS), check out commit `47845d31` and run `tools/finish.sh`.
+
+Not verified for v2: a human listen of the mixes.
 
 ## Real vs illustrative
 

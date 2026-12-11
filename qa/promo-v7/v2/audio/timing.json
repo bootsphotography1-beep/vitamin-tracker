@@ -1,0 +1,114 @@
+{
+ "glp1": [
+  {
+   "beat": 1,
+   "text": "Smaller meals on a GLP-1?",
+   "start": 0.2,
+   "speech_end": 2.17,
+   "window_end": 2.45,
+   "ok": true,
+   "tempo": 1.15
+  },
+  {
+   "beat": 2,
+   "text": "Make every bite count.",
+   "start": 2.6,
+   "speech_end": 4.42,
+   "window_end": 5.1,
+   "ok": true,
+   "tempo": 1.0
+  },
+  {
+   "beat": 3,
+   "text": "See what your day covers.",
+   "start": 5.35,
+   "speech_end": 6.83,
+   "window_end": 7.4,
+   "ok": true,
+   "tempo": 1.0
+  },
+  {
+   "beat": 4,
+   "text": "Reminders, in your buddy's voice.",
+   "start": 7.75,
+   "speech_end": 9.87,
+   "window_end": 10.9,
+   "ok": true,
+   "tempo": 1.0
+  },
+  {
+   "beat": 5,
+   "text": "Your answer stays on your phone.",
+   "start": 11.15,
+   "speech_end": 13.04,
+   "window_end": 13.8,
+   "ok": true,
+   "tempo": 1.0
+  },
+  {
+   "beat": 6,
+   "text": "Mike. Make every bite count.",
+   "start": 14.2,
+   "speech_end": 16.63,
+   "window_end": 16.9,
+   "ok": true,
+   "tempo": 1.1
+  }
+ ],
+ "v7ui": [
+  {
+   "beat": 1,
+   "text": "Meet the new Mike.",
+   "start": 0.3,
+   "speech_end": 1.44,
+   "window_end": 2.3,
+   "ok": true,
+   "tempo": 1.0
+  },
+  {
+   "beat": 2,
+   "text": "Pick your buddy.",
+   "start": 2.6,
+   "speech_end": 3.38,
+   "window_end": 4.2,
+   "ok": true,
+   "tempo": 1.0
+  },
+  {
+   "beat": 3,
+   "text": "Every step flows smoothly.",
+   "start": 4.55,
+   "speech_end": 6.59,
+   "window_end": 7.1,
+   "ok": true,
+   "tempo": 1.0
+  },
+  {
+   "beat": 4,
+   "text": "Today, redesigned, and it moves.",
+   "start": 7.3,
+   "speech_end": 10.11,
+   "window_end": 9.95,
+   "ok": false,
+   "tempo": 1.12
+  },
+  {
+   "beat": 5,
+   "text": "A face that reacts to you.",
+   "start": 10.25,
+   "speech_end": 11.98,
+   "window_end": 13.3,
+   "ok": true,
+   "tempo": 1.0
+  },
+  {
+   "beat": 6,
+   "text": "Pick your buddy. Link below.",
+   "start": 14.05,
+   "speech_end": 15.61,
+   "window_end": 16.9,
+   "ok": true,
+   "tempo": 1.0
+  }
+ ]
+}
