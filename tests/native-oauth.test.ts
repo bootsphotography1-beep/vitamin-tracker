@@ -1017,3 +1017,22 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
     }
   });
 });
+
+describe("Sign-in layout outside onboarding (feedback 150)", () => {
+  it("puts Continue with Apple and Google above the email form, so a sheet never hides them below the fold", async () => {
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => ({ canceled: true as const })),
+      startWebAuth: vi.fn(async () => ({ canceled: true as const })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+    mounted = renderInto(withProviders(createElement(SigninScreen, { heading: "Create your free account to lock it in" })));
+    const providers = mounted.host.querySelector(".signin-providers");
+    const form = mounted.host.querySelector('[data-testid="signin-account-card"]');
+    expect(providers).not.toBeNull();
+    expect(form).not.toBeNull();
+    // Node.DOCUMENT_POSITION_FOLLOWING: the email card comes after the providers.
+    expect(providers!.compareDocumentPosition(form!) & 4).toBe(4);
+    expect(providers!.textContent).toContain("Continue with Apple");
+    expect(providers!.textContent).toContain("Continue with Google");
+  });
+});

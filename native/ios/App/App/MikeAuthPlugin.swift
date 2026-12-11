@@ -155,8 +155,8 @@ private struct AuthPluginFailure: Error, Sendable {
     }
 
     /// Reject `data` for the JS side: numbers and framework domain names only, never text or user data.
-    var diagnostics: [AnyHashable: Any] {
-        var data: [AnyHashable: Any] = [:]
+    var diagnostics: [String: Any] {
+        var data: [String: Any] = [:]
         if let iosErrorCode { data["error_code"] = iosErrorCode }
         if let underlyingDomain { data["underlying_domain"] = underlyingDomain }
         if let underlyingCode { data["underlying_code"] = underlyingCode }

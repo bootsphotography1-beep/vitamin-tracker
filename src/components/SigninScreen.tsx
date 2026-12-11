@@ -397,7 +397,14 @@ export function SigninScreen(props: SigninScreenProps = {}) {
               {!emailExpanded && shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
               {applePrompt}
             </>
-          ) : null}
+          ) : (
+            // Apple and Google sit above the email form outside onboarding too (feedback 150): in a sheet on a
+            // smaller iPhone, or with the keyboard up, buttons below the form were off screen and read as missing.
+            <>
+              {providers}
+              {applePrompt}
+            </>
+          )}
 
           <section
             ref={emailSection}
@@ -462,8 +469,6 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             </form>
           </section>
 
-          {onboarding ? null : providers}
-          {onboarding ? null : applePrompt}
 
           {onContinueAsGuest ? (
             <div className="signin-skip-wrap">
