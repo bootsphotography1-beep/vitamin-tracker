@@ -4,7 +4,7 @@ import { familyColor, familyOf, familySoft, MEAL_FAMILY } from "../../lib/nutrie
 import { loadProfile } from "../../lib/nutrientReference";
 import { rewardMatches, useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
-import { MikeMascot } from "../motion/MikeMascot";
+import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { RING_NUTRIENT_ORDER } from "../micronutrientRingGeometry";
 import { UndoSavedMeal } from "../UndoSavedMeal";
 import { fromThisMealLabel, mealTitle, undoRemovalAnnouncement } from "./firstMealFormat";
@@ -92,7 +92,7 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
         testId="fm-meal-ring"
         shared
       >
-        <MikeMascot size={86} variant="stage" pose={celebrates ? "thumbs-up" : "smile"} />
+        <OnboardingBuddyFace size={72} />
         <span className="fm-result-kcal" aria-hidden="true">
           {energyShown == null ? "—" : Math.round(energyShown)}
           <span> kcal</span>

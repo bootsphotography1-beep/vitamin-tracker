@@ -26,3 +26,4 @@
 .onb-identity { display: inline-flex; font-family: inherit; }
 /* In the flex headers (ns-top, fm-top) the chip sits next to the chevron and pushes the progress bar to the end. */
 :is(.ns-top, .fm-top) > .onb-identity { margin-right: auto; }
+.onb-buddy-face { display: inline-flex; flex: none; line-height: 0; }

@@ -93,6 +93,20 @@ describe("onboarding progress: one bar", () => {
     }
   });
 
+  it("shows the chosen buddy, not the black Mike figure, in every onboarding screen", () => {
+    const files = [
+      "src/components/firstmeal/FirstMealResult.tsx",
+      "src/components/firstmeal/FirstMealChooseMeal.tsx",
+      "src/components/nutrition-setup/NutritionSetup.tsx",
+      "src/components/nutrition-setup/AppleHealthPanel.tsx",
+      "src/components/nutrition-setup/MikeActivitySpeech.tsx",
+    ];
+    for (const f of files) {
+      expect(read(f), f).not.toContain("MikeMascot");
+      expect(read(f), f).toContain("OnboardingBuddyFace");
+    }
+  });
+
   it("replaced the three old styles", () => {
     expect(read("src/components/v7/V7Intro.tsx")).not.toContain("v7-progress");
     expect(read("src/components/v7/V7Intro.tsx")).toContain("OnboardingProgress");

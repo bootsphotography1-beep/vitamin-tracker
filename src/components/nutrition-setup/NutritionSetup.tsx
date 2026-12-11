@@ -39,7 +39,7 @@ import {
 import { useAppState } from "../../state/AppStateContext";
 import { cue } from "../../lib/sfx";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
-import { MikeMascot } from "../motion/MikeMascot";
+import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { Icon } from "../ui/Icon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeMultiSelect } from "../ui/MikeMultiSelect";
@@ -1204,7 +1204,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 <p className="ns-body"><strong className="ns-body-strong">Your age and gender</strong> set your daily vitamin and mineral targets.</p>
               </div>
               <div className="fm-step-mascot" aria-hidden="true">
-                <MikeMascot size={62} variant="stage" pose="smile" attentive />
+                <OnboardingBuddyFace size={62} />
               </div>
             </div>
 
@@ -1682,7 +1682,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 </p>
               </div>
               <div className="fm-step-mascot" aria-hidden="true">
-                <MikeMascot size={62} variant="stage" pose="smile" attentive />
+                <OnboardingBuddyFace size={62} />
               </div>
             </div>
 

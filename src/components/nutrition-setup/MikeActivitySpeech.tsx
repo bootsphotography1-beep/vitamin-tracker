@@ -1,5 +1,5 @@
 import { ACTIVITY_OPTIONS, type ActivityLevel } from "../../lib/nutritionTargets";
-import { MikeMascot } from "../motion/MikeMascot";
+import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import type { MikePose } from "../motion/motionModel";
 
 export const ACTIVITY_SPEECH: Record<ActivityLevel, { pose: MikePose; text: string }> = {
@@ -43,13 +43,7 @@ export function MikeActivitySpeech({
       aria-live="polite"
     >
       <div className="ns-mike-speech-avatar" aria-hidden="true">
-        <MikeMascot
-          size={48}
-          variant="stage"
-          pose={info.pose}
-          reactionKey={reactionKey}
-          shadow={false}
-        />
+        <OnboardingBuddyFace size={48} />
       </div>
       <div className="ns-mike-bubble">
         <p className="ns-mike-bubble-title">{label}</p>
